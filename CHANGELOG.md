@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.634.0] — 2026-11-28
+
+**F879 item F-12 — the two Messages pages stop disagreeing about a malformed inbox file.** The
+`msg-*.json` shape's two optional keys (the operator's attachments, D275, and a delivered
+report's id) were spelled in three places and the spellings had DRIFTED: the routine's own
+panel guarded `attachments` with `isinstance(…, list)`, the global page had no guard at all and
+coerced `report`, the engine's digest row did neither. From the same bytes, a malformed value
+rendered on one page and RAISED on the other — a string iterated into one row per character, a
+dict or an int raising outright. The duplication is how it got there; the disagreement is the
+defect.
+
+`engine/inbox.optional_freight` is the one spelling now, in the module that owns the shape and
+whose `file_message` is its only writer. Both page readers call it; the guard belongs to the
+shape rather than to whoever reads it next. The engine's own digest row deliberately does NOT
+use it and says so in place: that row carries no attachments by design, and folding it in would
+have meant calling the helper and discarding half its answer.
+
+One live defect the new end-to-end test caught rather than review: `api_audit.py` imports the
+inbox MODULE, but a local `inbox = routine_dir / "inbox"` shadows it inside the function, so a
+module-qualified call reached a `Path`. Imported by name now, with the reason at the call site.
+
+**Three of F879's seven items are void**, verified against the tree rather than carried:
+`notemeta._date` (module gone), the `migrate_frictions`/`migrate_overhead` twins (deleted with
+the 16 converged boot migrations), and the deprecated `/api/hooks/{slug}/{token}` alias (gone).
+
+**One is refuted rather than built**, which the row invites: `with_retries(base_delay=)` is not
+an unused knob. No caller passes it, but it is read three times inside the function — it sets
+the exponential multiplier, and `base_delay == 0` is the documented test-clock switch that also
+suppresses the 429 `Retry-After` hint. Removing it would trade an escape hatch for nothing.
+
 ## [0.633.0] — 2026-11-28
 
 **D256 first increment — the fast suite's most-shared test builders stop living in a 3,242-line
