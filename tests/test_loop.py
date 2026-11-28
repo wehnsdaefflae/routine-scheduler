@@ -16,56 +16,13 @@ from conftest import (
     wait_,
     write_file,
 )
-from helpers import server_for, set_capabilities
+from helpers import set_capabilities
 from rsched.config import ServerConfig
 from rsched.endpoints.base import EndpointError
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json, read_json
-
-TS = "20260708-070000"
-
-
-def _library_permission(server: ServerConfig, slug: str, requires_yaml: str) -> None:
-    """Drop a LIBRARY permission carrying a requires: block — the reserved-util vocabulary
-    and the doc denials name; enforcement reads the routine's own capabilities."""
-    server.permissions_home.mkdir(parents=True, exist_ok=True)
-    (server.permissions_home / f"{slug}.md").write_text(
-        f"---\ntags: [a, b, c]\n{requires_yaml}\n---\n# permission: {slug} — test doc\nbody\n",
-        encoding="utf-8")
-
-
-def _server(routine_dir, *, util_authoring: str | None = "never") -> ServerConfig:
-    # hermetic: the library holds only what a test declares (no utils) → sub-workflows use
-    # the builtin fallback body; util actions on a missing name return a "missing"
-    # observation. write_util rides the routine's CAPABILITIES: confirm defaults to "never"
-    # here (the legacy "false") so write_util tests don't block on approval; pass
-    # util_authoring=None to switch write_util off entirely. Both halves, as the shipped
-    # util-authoring doc requires them: create-only would refuse every REVISION these tests
-    # simulate by patching `utils_lib.exists`.
-    s = server_for(routine_dir)
-    caps_actions = ["memory_read", "memory_write"]
-    if util_authoring is not None:
-        _library_permission(s, "util-authoring",
-                            "requires:\n  actions: [write_util, revise_util]")
-        caps_actions = ["write_util", "revise_util", *caps_actions]
-        set_capabilities(routine_dir, actions=caps_actions, confirm=util_authoring)
-    else:
-        set_capabilities(routine_dir, actions=caps_actions)
-    return s
-
-
-def probe(say="Doing work."):
-    """A generic successful effectful action."""
-    return write_file("state/probe.txt", content="probe", say=say)
-
-
-def _run(make_routine, scripted, replies, *, slug="testr", ts=TS, **routine_kwargs):
-    d = make_routine(slug=slug, **routine_kwargs)
-    ep = scripted(replies)
-    status, run_dir = run_routine(d, _server(d), run_ts=ts)
-    events, _ = read_events(run_dir / "transcript.jsonl")
-    return d, ep, status, run_dir, events
+from scripted_run import TS, _library_permission, _run, _server, probe
 
 
 def types(events):

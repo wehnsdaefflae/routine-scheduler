@@ -180,8 +180,8 @@ def test_a_finishing_run_files_one_proposal_on_the_decisions_page(make_routine, 
     """End to end through the real engine: the run names a revision in its summary and the
     operator has a card for it, with the run's own words on it."""
     from rsched.engine.runtime import run_routine
-    from test_loop import TS, probe
-    from test_loop import _server as loop_server
+    from scripted_run import TS, probe
+    from scripted_run import _server as loop_server
 
     d = make_routine(slug="proposer")
     server = loop_server(d)
@@ -205,8 +205,8 @@ def test_a_finishing_run_files_one_proposal_on_the_decisions_page(make_routine, 
 
 def test_a_run_that_says_nothing_files_nothing(make_routine, scripted, tmp_path):
     from rsched.engine.runtime import run_routine
-    from test_loop import TS, probe
-    from test_loop import _server as loop_server
+    from scripted_run import TS, probe
+    from scripted_run import _server as loop_server
 
     d = make_routine(slug="quiet")
     server = loop_server(d)

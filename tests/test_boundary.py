@@ -171,7 +171,7 @@ def test_a_real_run_reads_its_stages_and_turn_budget(make_routine, monkeypatch):
     cursor at turn 60, 400 turns of budget."""
     from helpers import run_context
     from rsched.engine.loop import EngineLoop
-    from test_loop import TS, _server
+    from scripted_run import TS, _server
 
     d = make_routine(slug="stagey", budgets={"max_turns": 400},
                      workflow_md="# Flow\n\nRun `stages/gather.md`, then `stages/report.md`.\n")

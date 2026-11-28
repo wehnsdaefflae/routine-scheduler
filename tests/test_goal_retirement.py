@@ -160,8 +160,8 @@ def test_the_finish_that_proves_the_last_outcome_files_one_proposal(make_routine
                                                                    monkeypatch):
     from rsched.engine import verifier
     from rsched.engine.runtime import run_routine
-    from test_loop import TS, probe
-    from test_loop import _server as loop_server
+    from scripted_run import TS, probe
+    from scripted_run import _server as loop_server
 
     d = make_routine(slug="goalrun")
     server = loop_server(d)
@@ -187,8 +187,8 @@ def test_a_distance_does_not_retire_and_is_kept_for_the_next_run(make_routine, s
                                                                  monkeypatch):
     from rsched.engine import verifier
     from rsched.engine.runtime import run_routine
-    from test_loop import TS, probe
-    from test_loop import _server as loop_server
+    from scripted_run import TS, probe
+    from scripted_run import _server as loop_server
 
     d = make_routine(slug="notyet")
     server = loop_server(d)

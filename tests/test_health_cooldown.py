@@ -9,7 +9,7 @@ from helpers import health_events
 from rsched.engine.runtime import run_routine
 from rsched.health_events import REPEAT_COOLDOWN_HOURS, log_health_event
 from rsched.readmodels.health_stream import BLOCKED_EVENTS
-from test_loop import TS, _server, probe
+from scripted_run import TS, _server, probe
 
 
 def _home(tmp_path):

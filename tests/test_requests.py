@@ -16,7 +16,7 @@ from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.grantpolicy import GrantPolicy
 from rsched.paths import atomic_write_json, read_json
-from test_loop import _server
+from scripted_run import _server
 
 TS = "20260729-070000"
 

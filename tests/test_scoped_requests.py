@@ -18,7 +18,7 @@ from rsched.grantpolicy import GrantPolicy
 from rsched.paths import atomic_write_yaml, read_yaml
 from rsched.policyload import load_policy
 from rsched.web.grants_apply import apply_forever
-from test_loop import _server
+from scripted_run import _server
 from test_requests import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 
 

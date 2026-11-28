@@ -98,7 +98,7 @@ def test_ask_then_recreate_flow(make_routine, scripted):
     files a blocking access request for recreate:<slug>, the user allows it for this run,
     the retry goes through — and the decision is visible in the transcript as a normal
     answered blocking record."""
-    from test_loop import _server
+    from scripted_run import _server
 
     d = make_routine(slug="guardian", budgets={"ask_timeout_min": 1})
     server = _server(d)   # confirm "never": the recreate rule must gate on its own
@@ -187,7 +187,7 @@ def _path_loop(d, server):
 def test_write_util_path_outside_roots_declines(make_routine):
     """The path source rides the run's OWN read sandbox — no reach outside the roots."""
     from rsched.engine.authoring import handle_write_util
-    from test_loop import _server
+    from scripted_run import _server
 
     d = make_routine(slug="pathsrc")
     loop = _path_loop(d, _server(d))
@@ -202,7 +202,7 @@ def test_write_util_path_installs_exact_bytes(make_routine):
     """F280 end-to-end: the library copy is byte-identical to the source file, and the
     normal header + selftest gate still ran."""
     from rsched.engine.authoring import handle_write_util
-    from test_loop import _server
+    from scripted_run import _server
 
     d = make_routine(slug="pathsrc2")
     server = _server(d)

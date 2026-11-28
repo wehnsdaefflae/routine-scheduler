@@ -14,7 +14,8 @@ from pathlib import Path
 
 from helpers import tmp_server
 from rsched import health_vocab
-from test_loop import PARENT, _run, finish, subtask, wait_
+from scripted_run import _run
+from test_loop import PARENT, finish, subtask, wait_
 
 EVENT = "child_recipe_unavailable"
 

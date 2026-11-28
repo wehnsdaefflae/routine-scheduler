@@ -259,6 +259,10 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   paragraph; a CHANGELOG entry is ≤ 40 lines; a new contract gets ONE line here (≤ 300 lines)
 - Tests accompany every module in the same commit; `ScriptedEndpoint` (tests/conftest.py) is the
   main engine harness; network tests hide behind `RSCHED_LIVE_TESTS=1`
+- A SHARED test builder lives in `tests/helpers.py` (or `tests/conftest.py` when it needs a
+  fixture, `tests/scripted_run.py` for a scripted end-to-end run), never imported from another
+  test module — a private helper of one test file must not have a second owner. One caller means
+  it stays local; a variant is a keyword argument, never a "unified" pick between two behaviours
 - The seed trees are excluded from ruff; `util-seed/gu` is gated by `tests/test_dispatcher_seed.py`
 - **No engine or daemon path reaches a person by itself** — a message is an explicit util call by
   the run, behind a `messaging-*` permission (docs/notifications.md)

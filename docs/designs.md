@@ -145,24 +145,28 @@ duplicated helpers into `tests/helpers.py`, `tests/ui/helpers.py` and `tests/con
 changing a test, and proposed three things it was not scoped to do.
 
 - Helpers still imported from one TEST MODULE into another move into `tests/helpers.py` (or
-  conftest, when they need its fixtures): `test_loop`'s `_server`, `probe`, `TS` and `_run` (nine
-  importers), `test_loop_referral`'s (four), `test_run_gate`'s (three), and the single importers of
-  `test_assists`, `test_requests`, `test_util_outputs`, `test_reports`, `test_deploy_state`,
-  `test_api`, `test_token_calibration`, `test_oversize_prompt` and `tests/ui/test_mobile_nav`. A
-  private helper of one test file should not have a second owner.
+  conftest, when they need its fixtures). `test_loop`'s four are DONE — `TS`, `_server`, `probe`,
+  `_run` and the `_library_permission` they need now live in `tests/scripted_run.py`, their own
+  module because `helpers.py` sits at 307 of the 350 bar, and sixteen importers were re-pointed.
+  What remains: `test_loop_referral`'s (four importers), `test_run_gate`'s (three), and the single
+  importers of `test_assists`, `test_requests`, `test_util_outputs`, `test_reports`,
+  `test_deploy_state`, `test_api`, `test_token_calibration`, `test_oversize_prompt` and
+  `tests/ui/test_mobile_nav`. A private helper of one test file should not have a second owner.
 - `tests/conftest.py` is 684 lines (574 before the consolidation). Its plain builders — the ones
   that need no fixture — move to `tests/helpers.py`, about 70 import lines; fixtures stay. Since
   F611 that 684 is a frozen CEILING in `tests/size_ratchet.json`, so conftest cannot grow further
   while this is undone, and `tests/helpers.py` (under the bar) may not cross it — the builders
   that move need their own module once it gets close.
-- CLAUDE.md's Standards names the two helper modules as the home of shared test builders, with the
-  rules the consolidation kept: a helper with ONE caller stays local, and variants become keyword
-  arguments — never "unified" by picking one.
+- CLAUDE.md's Standards names the helper modules as the home of shared test builders, with the
+  rules the consolidation kept — DONE: the Standards bullet names all three homes, forbids a
+  cross-module import, and keeps both rules (one caller stays local; a variant is a keyword
+  argument, never a "unified" pick).
 
 The gate is the consolidation's: no assertion changes meaning, and both suites collect the same
-node ids before and after.
+node ids before and after. (Met for the increment below: 7,669 node ids, identical sets.)
 
-**First increment.** The CLAUDE.md line, then `test_loop`'s four.
+**Next increment.** `test_loop_referral`'s four importers, the same way — into
+`tests/scripted_run.py` if they are scripted-run builders, `tests/helpers.py` otherwise.
 
 ---
 

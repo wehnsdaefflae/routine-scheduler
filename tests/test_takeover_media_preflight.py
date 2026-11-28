@@ -60,7 +60,7 @@ def _loop_with_an_image(make_routine, registry, tmp_path):
     state a refused image turn reaches the takeover seam in.
     """
     from rsched.engine.loop import EngineLoop
-    from test_loop import TS, _server
+    from scripted_run import TS, _server
     d = make_routine(slug="d315")
     loop = EngineLoop(run_context(d, TS, server=_server(d), registry=registry),
                       "## Run flow", "instr")

@@ -22,7 +22,7 @@ from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json, read_json
 from rsched.web.app import create_app
-from test_loop import _server
+from scripted_run import _server
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 TS = "20261001-090000"

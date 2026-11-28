@@ -50,7 +50,7 @@
     "tests/test_lane_runs.py": 418,
     "tests/test_lanes.py": 531,
     "tests/test_lint.py": 556,
-    "tests/test_loop.py": 3242,
+    "tests/test_loop.py": 3199,
     "tests/test_machines.py": 408,
     "tests/test_patterns.py": 452,
     "tests/test_refusal_flag.py": 384,

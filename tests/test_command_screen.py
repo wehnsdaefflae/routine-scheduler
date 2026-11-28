@@ -128,7 +128,7 @@ def test_the_landed_action_event_carries_the_screened_command(make_routine):
     """`assistant_action` records the action itself, so screening only the observation would
     leave the same credential in the same transcript, one line above."""
     from rsched.engine.transcript import read_events
-    from test_loop import _server
+    from scripted_run import _server
 
     d = make_routine(slug="lander")
     loop = EngineLoop(run_context(d, TS, server=_server(d), registry=None), "## Run flow", "i")

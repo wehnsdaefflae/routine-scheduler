@@ -11,7 +11,7 @@ from helpers import health_events
 from rsched.endpoints.base import Completion
 from rsched.endpoints.usage import cache_read_share
 from rsched.engine.runtime import run_routine
-from test_loop import TS, _server, probe
+from scripted_run import TS, _server, probe
 
 
 def test_share_is_none_when_the_transport_reports_no_cache():

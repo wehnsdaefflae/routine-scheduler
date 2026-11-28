@@ -72,7 +72,7 @@ def _ctx(make_routine, registry, **kw):
     d = make_routine(slug="refunit")
     # run_context signature comes from helpers; mirror what test_loop_referral used
     from rsched.engine.loop import EngineLoop
-    from test_loop import TS, _server
+    from scripted_run import TS, _server
     loop = EngineLoop(run_context(d, TS, server=_server(d), registry=registry),
                       "## Run flow", "instr")
     loop.messages = [{"role": "user", "content": "task"}]

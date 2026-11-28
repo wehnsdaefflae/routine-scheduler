@@ -21,7 +21,7 @@ from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.completion import next_action
 from rsched.engine.loop import EngineLoop
 from rsched.engine.transcript import read_events
-from test_loop import TS, _server
+from scripted_run import TS, _server
 
 REFUSAL = Completion(text="I'm sorry, but I can't help with that request.", parsed=None,
                      usage={"in": 1, "out": 1})

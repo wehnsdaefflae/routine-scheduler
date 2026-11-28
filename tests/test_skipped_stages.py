@@ -4,7 +4,7 @@ from __future__ import annotations
 from conftest import finish
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
-from test_loop import TS, _server, probe
+from scripted_run import TS, _server, probe
 
 
 def _with_stages(d, *names: str):
