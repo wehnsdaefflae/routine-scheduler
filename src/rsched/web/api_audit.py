@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from ..engine import inbox
+from ..engine.inbox import optional_freight
 from ..ids import now_iso
 from ..item_records import SELF_AUDIT_SLUG
 from ..paths import atomic_write_json, file_lock, read_json
@@ -53,11 +54,13 @@ def queued_messages(routine_dir: Path) -> list[dict]:
                 "choice": str(obj.get("choice") or ""), "raw": str(obj.get("raw") or ""),
                 "from": str(obj.get("from") or obj.get("source") or obj.get("via") or "user"),
                 # D275: the files the operator attached, so the GLOBAL Messages page shows
-                # them back the way the routine's own panel does. Absent when there are none,
-                # like every other optional key of this row.
-                **({"attachments": [str(a) for a in obj["attachments"]]}
-                   if obj.get("attachments") else {}),
-                **({"report": str(obj["report"])} if obj.get("report") else {})}
+                # them back the way the routine's own panel does — in the one spelling the
+                # `msg-*` shape's owner defines (`engine/inbox.optional_freight`), which is
+                # also where the list guard lives. This copy had none, so a malformed
+                # `attachments` value rendered on the routine's page and raised here.
+                # by NAME, not `inbox.optional_freight`: the local `inbox` below is the
+                # directory Path and shadows the module for the rest of this function.
+                **optional_freight(obj)}
         out.append(item)
     return out
 

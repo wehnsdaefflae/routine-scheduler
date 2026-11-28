@@ -202,8 +202,33 @@ def queued_freight(routine_dir: Path, *, exclude_vias: tuple[str, ...]) -> list[
         # `next(…, "")`, not `[0]`: a whitespace-only text has no first line
         out.append({"file": path.name, "via": via, "ts": str(obj.get("ts") or ""),
                     "text": next(iter(str(obj["text"]).strip().splitlines()), ""),
+                    # NOT `optional_freight`, deliberately: this digest row carries no
+                    # attachments by design (one line, enough to recognise — the run is told
+                    # to go and look), and `from` rides with the report id only here.
                     **({"report": str(obj["report"]), "from": str(obj.get("from") or "")}
                        if obj.get("report") else {})})
+    return out
+
+
+def optional_freight(obj: dict) -> dict:
+    """The OPTIONAL keys a `msg-*.json` row carries when it has them — attachments (D275) and
+    the report id of a delivered report — in one spelling, for every reader of this shape.
+
+    This module owns the `msg-*` shape, so it owns what an optional key of that shape looks
+    like. Three readers spelled it three ways and the spellings had DRIFTED: one guarded
+    `attachments` with `isinstance(…, list)` and one did not, so a malformed value rendered on
+    one page and raised on the other; one passed `report` through raw and two coerced it. The
+    guard belongs to the shape rather than to whoever reads it next.
+
+    Absent rather than empty, like every other optional key of this row: a reader tests
+    presence, and an empty list that means "none" is a second way to say nothing.
+    """
+    out: dict = {}
+    attachments = obj.get("attachments")
+    if isinstance(attachments, list) and attachments:
+        out["attachments"] = [str(a) for a in attachments]
+    if obj.get("report"):
+        out["report"] = str(obj["report"])
     return out
 
 

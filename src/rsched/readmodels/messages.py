@@ -27,6 +27,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..engine.inbox import optional_freight
 from ..paths import read_json
 from ..reports import read_reports, reports_path
 from .stamps import instant
@@ -41,13 +42,12 @@ def _msg_row(path: Path, *, folder: str, editable: bool, run_ts: str = "") -> di
     return {"folder": folder, "file": path.name, "ts": str(rec.get("ts") or ""),
             "text": str(rec.get("text") or ""),
             "from": str(rec.get("from") or rec.get("source") or rec.get("via") or "user"),
-            # What the user attached (D275), rels under the routine dir — the page renders
-            # them through `/routines/{slug}/attachment`. Carried on a CONSUMED row too: the
-            # message moves into `runs/<ts>/consumed/`, the files never move, so history
-            # shows what a run was actually given rather than a block of paths.
-            **({"attachments": [str(a) for a in rec["attachments"]]}
-               if isinstance(rec.get("attachments"), list) and rec["attachments"] else {}),
-            **({"report": rec.get("report")} if rec.get("report") else {}),
+            # The optional keys of the `msg-*` shape, in the one spelling its owner defines
+            # (`engine/inbox.optional_freight`). Attachments (D275) are rels under the routine
+            # dir, rendered through `/routines/{slug}/attachment`, and are carried on a
+            # CONSUMED row too: the message moves into `runs/<ts>/consumed/` while the files
+            # never move, so history shows what a run was actually given.
+            **optional_freight(rec),
             **({"run_ts": run_ts} if run_ts else {}),
             "editable": editable}
 
