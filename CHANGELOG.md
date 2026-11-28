@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.632.0] — 2026-11-28
+
+**D170 phase 2 — which util calls deserve more isolation than the Landlock jail.** What was
+authorized is a SELECTOR, not a replacement: the jail stays the default and a VM is for calls
+with an untrusted-input or model-authored-code profile, *"affordable for a few calls per run and
+not for all of them"*. This ships the selection and only the selection — no guest is booted,
+nothing launches, and an unselected call composes byte-identically to before.
+
+**The criterion is net AND no declared credential**, and the reason it is not simply "the call
+touches the network" is arithmetic. A micro-VM boot was measured at 453.9 ms against the jail's
+61.8 ms (+392 ms), holding 179 MB per concurrent call. `net: outbound` alone is declared by 42 of
+56 utils and carries ~60% of all calls — about +7.8 s on a median run, exactly what the ruling
+excludes. Net-and-uncredentialed is 8 utils and 204 calls over 120 transcripts: **1.7 calls per
+run**, ~0.7 s, one call's memory at a time. It is also the only bucket a VM can serve — a call
+declaring no secret needs none injected into the guest, and an anonymous fetch-and-parse acts on
+bytes it just downloaded rather than on the run's roots.
+
+**Nothing new is declared and nothing can be forgotten.** The profile is read from the same
+`UtilNeeds` the dispatch already resolves TRANSITIVELY over `calls:`, so a util declaring nothing
+itself but reaching `web-request` is already net-opening, and one reaching a credentialed sibling
+is already credentialed. The second authorized profile is deliberately NOT derivable from a
+header: `model-authored-code` is the write_util selftest call site, and the same source is
+ordinary library code a minute later.
+
+**The cost is visible before anything is built on it**, which is why the selection ships first.
+The Stats tab marks each selected util beside its real call counts and states the set's rate —
+on this instance, 5 utils, 1.5 calls per run, ~0.6 s added, at the measured 392 ms and 179 MB.
+A share of all calls would not answer a ruling about a rate.
+
+`docs/sandboxing.md` gains the subsection, including the unavailable-VM answer: fall back to the
+jail and SAY so. Refusing would take out `websearch` and `pytest-run` rather than degrade them;
+a silent fallback is worse than no selector. The per-util table moved into its own
+`static/views/stats-utils.js` (`stats.js` was at 349/350; it is 294 now).
+
 ## [0.631.0] — 2026-11-28
 
 **R3811 — the Decisions page gave the most space to the item that needed the least.** Its stated
