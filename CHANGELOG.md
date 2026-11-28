@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.633.0] — 2026-11-28
+
+**D256 first increment — the fast suite's most-shared test builders stop living in a 3,242-line
+test file.** A private helper of one test file should not have a second owner, and
+`test_loop.py`'s `TS`, `_server`, `probe` and `_run` were imported by **sixteen** other test
+modules: the largest test file in the repo owned the fast suite's most-shared builders, and each
+of those modules collected all 3,242 lines to get a four-line fixture.
+
+They now live in `tests/scripted_run.py` with the `_library_permission` that `_server` needs —
+their own module rather than `tests/helpers.py`, which sits at 307 of the 350-line bar and would
+cross it, exactly as D256's entry anticipated. The module's subject is what the four are: the
+builders for a scripted end-to-end engine run. `test_loop.py` keeps its two own uses of
+`_library_permission` by importing it from the new home rather than keeping a second copy, shed
+a dead `server_for` import, and shrank 3,242 → **3,199** with the ratchet ceiling tightened to
+match.
+
+`probe` imports conftest's `write_file` inside its body deliberately: a module-level import
+would make every importer depend on pytest's conftest collection order, and it is the only
+function in the file that needs conftest.
+
+CLAUDE.md's Standards now names where a shared test builder lives, forbids importing one from
+another test module, and keeps the two rules of the original consolidation — one caller means it
+stays local, and a variant is a keyword argument rather than a "unified" pick.
+
+**D256's own gate, measured:** no assertion changed meaning and both trees collect an identical
+set of node ids (7,669 each, `diff` empty). Also recorded, because it changes what the next
+change to these builders may assume: four red-first neuters of the moved code came back
+**unproven** — breaking `TS`, `probe`'s output path or `_server`'s capability list leaves all
+sixteen importers green, verified by hand as well as by the harness. Builders shared by sixteen
+modules have no behavioural guard in the suite; adequate for a pure move, not for the next edit.
+
 ## [0.632.0] — 2026-11-28
 
 **D170 phase 2 — which util calls deserve more isolation than the Landlock jail.** What was
