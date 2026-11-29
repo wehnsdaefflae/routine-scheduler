@@ -149,3 +149,54 @@ def test_revising_on_the_banner_posts_the_new_text_to_the_revise_route(ui, ui_pa
     assert sent.value.post_data_json == {"text": "left, and keep the old one for a week"}, \
         sent.value.post_data_json
     expect(ask).to_contain_text("keep the old one for a week")   # the receipt shows the new text
+
+
+# ---- the RELOAD half (R3851): the payload is written once, at finish, so the client reconciles
+
+
+def _answered(ui, slug: str, qid: str, text: str):
+    """The inbox answer file the engine writes when the operator answers, which is what
+    `decisions_read._mark_answered` derives `answered` + `answer` from while the pending record
+    still waits for the next run to consume it.
+    """
+    inbox = ui.routines / slug / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    (inbox / f"answer-{qid}.json").write_text(
+        json.dumps({"qid": qid, "text": text, "source": "web"}), encoding="utf-8")
+
+
+def test_an_ask_answered_before_the_reload_shows_its_receipt_not_a_fresh_box(ui, ui_page):
+    """The finish payload is written ONCE, at finish, and selects the run's own OPEN asks, so an
+    ask answered after that is still on the banner as an ask; the receipt used to be reachable
+    only in the session that answered. A reload therefore offered a fresh answer box for a
+    question already answered — the operator's brief says those answers stay revisable in the
+    run's final summary, and they stayed revisable only until F5.
+    """
+    qid = "q-20261101-156000-8"
+    ui.seed_question("uir", qid, "which shape?", options=["left"])
+    _answered(ui, "uir", qid, "left, and keep the old one")
+    _finished_run_with(ui, "uir", "20261101-156000", {"closing_asks": [
+        {"qid": qid, "question": "which shape?", "options": ["left"]}]})
+    ui_page.goto(f"{ui.url}/#/run/uir:20261101-156000")
+    ask = ui_page.locator(f'.closing-ask[data-qid="{qid}"]')
+    expect(ask).to_have_count(1)
+    expect(ask).to_contain_text("left, and keep the old one")       # the words, after a reload
+    expect(ask).to_contain_text("it reaches the next run")
+    expect(ask.get_by_role("button", name="revise", exact=True)).to_have_count(1)
+    expect(ask.locator(".answer-input")).to_have_count(0)           # and NO second answer box
+
+
+def test_an_ask_still_open_keeps_its_answer_box_after_the_pass(ui, ui_page):
+    """The bound on the reconciliation, and the reason it acts on a POSITIVE fact only. It must
+    never take away the one control the reader came for: an ask the server reports as open and
+    unanswered is left exactly as it was, and so is one with no durable record behind it at all.
+    """
+    qid = "q-20261101-157000-9"
+    ui.seed_question("uir", qid, "which shape?", options=["left"])
+    _finished_run_with(ui, "uir", "20261101-157000", {"closing_asks": [
+        {"qid": qid, "question": "which shape?", "options": ["left"]}]})
+    ui_page.goto(f"{ui.url}/#/run/uir:20261101-157000")
+    ask = ui_page.locator(f'.closing-ask[data-qid="{qid}"]')
+    expect(ask.get_by_role("button", name="left")).to_have_count(1)
+    expect(ask.locator(".answer-input")).to_have_count(1)
+    expect(ask.get_by_role("button", name="revise", exact=True)).to_have_count(0)

@@ -1208,6 +1208,16 @@ and the capabilities digest's catalog listing):
   Answering one of three closing asks and then wanting to extend it is the ordinary case, and
   until then this surface had the answer box and nothing after it, so an answer typed on the
   banner was final the moment it posted while the same answer on the Decisions page was not.
+  **And the receipt survives a RELOAD**, which it did not at first: the payload is written once,
+  at finish, and selects the run's own OPEN asks, so an ask answered afterwards is still on the
+  banner as an ask — the receipt was reachable only through the answer form's success path, i.e.
+  in the session that answered, and a reload offered a fresh answer box for a question already
+  answered. The component now reconciles against the shared questions store at render, the way
+  the transcript's inline forms already do, and renders the receipt for a row the server reports
+  `answered` (still open until a run consumes it, carrying its `answer` —
+  `web/decisions_read._mark_answered`). It acts on that POSITIVE fact only: absence from the
+  open list is not read as settled, because acting on a negative would take the answer box away
+  from an ask that is merely outside a scoped read.
   An ask may carry
   `request: "<entity-id>"` — a typed ACCESS REQUEST (entities.py; docs/rules-permissions.md's
   grant model): the record then settles ONLY on one of the typed allow/deny × now/forever

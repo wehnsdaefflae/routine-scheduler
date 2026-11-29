@@ -19,6 +19,7 @@
 import { api } from "/static/api.js";
 import { el } from "/static/util.js";
 import { answerForm } from "/static/components/answerform.js";
+import { loadQuestions } from "/static/questions-store.js";
 
 /** The receipt for an answered closing ask: what you said, and a way to change it.
  *
@@ -67,6 +68,47 @@ function settled(qid, text) {
 }
 
 
+/** Settle the slots of asks the SERVER says are already answered — the reload half.
+ *
+ * The finish payload is written ONCE, at finish, and `engine/closingasks.for_run` selects the
+ * run's own OPEN asks, so an ask answered after that finish is still on the banner as an ask.
+ * `settled()` was reachable only through `answerForm`'s `onSuccess`, i.e. in the very session
+ * that answered: after a reload the banner offered a FRESH ANSWER BOX for a question already
+ * answered, with no receipt and no revise button — the operator's brief says those answers
+ * "stay revisable" in the run's final summary, and they stayed revisable only until F5.
+ *
+ * Read from the shared store, the console's one reader of /api/questions, and reconciled the
+ * way `transcript.reconcileQuestions` already does it for inline forms — but on a POSITIVE
+ * fact only: a row the server reports `answered`. An answered-and-not-yet-consumed ask is
+ * still OPEN and carries `answer` (the single derivation, `web/decisions_read._mark_answered`),
+ * so the full receipt renders, revise button included. That is the reload case.
+ *
+ * ABSENCE from the open list is deliberately NOT read as "dealt with", though a consumed ask
+ * does leave it (it becomes `settled`, and the run view asks for no settled rows). Acting on a
+ * negative would take an answer box away whenever the read is scoped, partial or simply has no
+ * durable record behind it — and a surface that removes the one control a reader came for had
+ * better be certain. So a consumed ask still shows its form here: unchanged from before, and
+ * the inferior half of this fix rather than a regression in it.
+ *
+ * A failed read changes nothing either: this surface may only ADD what is known. No `created`
+ * grace period is needed, unlike the inline forms', because an ask on a FINISHED run's payload
+ * cannot be newer than the read.
+ */
+function settleAnswered(slots) {
+  if (!slots.size) return;
+  loadQuestions().then(({ items }) => {
+    const byQid = new Map((items || []).map((q) => [q.qid, q]));
+    for (const [qid, slot] of slots) {
+      const row = byQid.get(qid);
+      if (!row || !row.answered) continue;
+      slot.replaceChildren(row.answer ? settled(qid, row.answer)
+        : el("div", { class: "flow-note", "data-settled-ask": qid },
+            el("span", {}, "already answered — what was said is on the Decisions page")));
+    }
+  }).catch(() => { /* cosmetic: an unreachable store leaves every form as it was */ });
+}
+
+
 /** The block of closing asks for one finish banner, or null when there are none.
  *
  * `asks` is the finish payload's `closing_asks`: `{qid, question, options?, default?}` each, in
@@ -77,6 +119,7 @@ export function closingAsks(asks) {
   const rows = (asks || []).filter((a) => a && a.qid && a.question);
   if (!rows.length) return null;
   const box = el("div", { class: "closing-asks", "data-closing-asks": String(rows.length) });
+  const slots = new Map();              // qid -> its slot, for the answered-already pass below
   // Said once, above the forms: a reader has to know these did NOT hold the run up, or a block
   // of questions under a finished run reads as something that went wrong.
   box.append(el("div", { class: "muted small prose" },
@@ -106,8 +149,10 @@ export function closingAsks(asks) {
       onSuccess: (text) => slot.replaceChildren(settled(ask.qid, text)),
     });
     slot.append(node);
+    slots.set(ask.qid, slot);
     box.append(el("div", { class: "closing-ask", "data-qid": ask.qid },
       el("div", { class: "prose" }, ask.question), slot));
   }
+  settleAnswered(slots);
   return box;
 }
