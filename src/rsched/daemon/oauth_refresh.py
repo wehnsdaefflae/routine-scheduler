@@ -34,7 +34,7 @@ from ..config import ServerConfig
 from ..oauth import exchange, providers, store
 from ..oauth.providers import Provider
 from ..oauth.store import Connection
-from .tickguard import ItemGuard
+from .tickguard import ItemGuard, PassGuard
 
 log = logging.getLogger("rsched.oauth.refresh")
 
@@ -60,13 +60,17 @@ class OAuthRefreshManager:
     def __init__(self, server: ServerConfig):
         self.server = server
         self.guard = ItemGuard(server.routines_home, "oauth refresh manager")
+        self.pass_guard = PassGuard(server.routines_home, "oauth refresh manager")
 
     async def tick(self) -> None:
-        """One refresh pass, off the event loop. Never raises into the scheduler."""
-        try:
+        """One refresh pass, off the event loop. Never raises into the scheduler.
+
+        A failure before any connection is reached — an unreadable connection store, a
+        provider lookup that throws — is filed by the pass guard rather than logged where
+        nobody reads it.
+        """
+        with self.pass_guard.tick():
             await asyncio.to_thread(self._refresh_due, time.time())
-        except Exception:
-            log.exception("oauth refresh tick failed")
 
     def _refresh_due(self, now: float) -> None:
         for conn in store.load_connections().values():

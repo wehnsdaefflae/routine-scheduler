@@ -86,7 +86,11 @@ OAuth has two halves that live in different places, because a routine run is hea
   the other connections in the pass still get their turn, and `scheduler_tick_error` is filed
   ONCE — naming the `<provider>:<account>` key — until that connection next refreshes
   successfully. Before that the loop swallowed such a failure into a log line and put nothing on
-  any surface, so a connection failing every five-second tick was invisible.
+  any surface, so a connection failing every five-second tick was invisible. A failure EARLIER
+  than any connection — the store will not load, `get_provider` throws — has no key to be filed
+  under, so `daemon/tickguard.PassGuard` covers the whole pass instead: one
+  `scheduler_tick_error` with `routine: (daemon)` naming the manager, filed once and cleared by
+  the next pass that COMPLETES. The trigger and one-shot managers carry the same guard.
 - **Engine injection** — `executor.do_util` resolves the routine's bound connections to
   `{<PROVIDER>_ACCESS_TOKEN: token}` and passes them to `utils_run.run_util` as `extra_secrets`.
   `_child_env` injects each **only if the util declares the var** in its `secrets:` line — the same

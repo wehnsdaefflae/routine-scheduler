@@ -37,7 +37,7 @@ from ..health_events import log_health_event
 from ..hooks import scheduleproj
 from ..ids import now_iso
 from .runner import Runner
-from .tickguard import ItemGuard
+from .tickguard import ItemGuard, PassGuard
 
 log = logging.getLogger("rsched.schedule_once")
 
@@ -60,6 +60,7 @@ class OneShotManager:
         self.runner = runner
         self.home = server.routines_home
         self.guard = ItemGuard(self.home, "one-shot manager")
+        self.pass_guard = PassGuard(self.home, "one-shot manager")
         # A request due BEFORE this process started was due while the daemon was down.
         self.booted = datetime.now(UTC)
 
@@ -70,7 +71,7 @@ class OneShotManager:
         namespaces them so a same-named routine can never be mis-fired) resolve to
         conversations_home and wake the conversation by RESUME, like a detached delivery.
         """
-        try:
+        with self.pass_guard.tick():            # a pass that dies before any request is filed
             for slug in schedule_once.slugs_with_requests(self.home):
                 with self.guard.item(slug):     # one bad request never starves the rest
                     self._skip_missed(slug, paused=paused)
@@ -80,8 +81,6 @@ class OneShotManager:
                         await self._service_conversation(slug)
                     else:
                         await self._service(slug, catalog.get(slug))
-        except Exception:
-            log.exception("schedule-once tick failed")
 
     def _skip_missed(self, slug: str, *, paused: bool) -> None:
         """Consume, unfired, every request nobody was there to fire (D237): due before this

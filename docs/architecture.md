@@ -648,7 +648,11 @@ rejection — which badges it in Settings → Connections, the only notification
 deleted every implicit outbound send) — a no-op for non-expiring providers (Notion). A refresh
 that RAISES is contained per connection by `daemon/tickguard.ItemGuard` (as in the trigger,
 one-shot and lane-run managers): the rest of the pass runs and `scheduler_tick_error` names the
-connection key ONCE until it next refreshes.
+connection key ONCE until it next refreshes. A failure EARLIER than any connection (an unreadable
+store, a provider lookup that throws) has no item key, so `daemon/tickguard.PassGuard` covers it
+in this manager and in the trigger and one-shot managers: one `scheduler_tick_error` with
+`routine: (daemon)` naming the manager, filed once and cleared by the next pass that COMPLETES —
+before it, each of those three wrapped its whole tick in a bare `except Exception` log line.
 The MODEL credentials are deliberately NOT watched here (0.606.0; Mark, 2026-11-24: "we don't
 need any mention of subscriptions in routine-scheduler"). An endpoint in this product is a
 TRANSPORT and nothing more: which subscription login serves a model behind the gateway, whether

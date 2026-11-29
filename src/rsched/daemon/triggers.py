@@ -34,7 +34,7 @@ from ..engine import inbox as inbox_mod
 from ..ids import now_iso
 from ..paths import read_json
 from .runner import Runner
-from .tickguard import ItemGuard
+from .tickguard import ItemGuard, PassGuard
 
 log = logging.getLogger("rsched.triggers")
 
@@ -49,17 +49,18 @@ class TriggerManager:
         self.runner = runner
         self.home = server.routines_home
         self.guard = ItemGuard(self.home, "trigger manager")
+        self.pass_guard = PassGuard(self.home, "trigger manager")
 
     async def tick(self, catalog: dict[str, registry.RoutineInfo]) -> None:
         """One pass over the spool. Never raises into the scheduler loop, and one routine
-        that raises never starves the rest (tickguard).
+        that raises never starves the rest (tickguard). A failure before any routine is
+        reached — an unreadable spool directory — is filed by the pass guard instead of
+        being logged where nobody reads it.
         """
-        try:
+        with self.pass_guard.tick():
             for slug in triggers.slugs_with_events(self.home):
                 with self.guard.item(slug):
                     await self._service(slug, catalog.get(slug))
-        except Exception:
-            log.exception("trigger tick failed")
 
     async def _service(self, slug: str, info: registry.RoutineInfo | None) -> None:
         events = triggers.pending_events(self.home, slug)

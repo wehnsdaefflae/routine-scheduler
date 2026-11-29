@@ -88,9 +88,9 @@ less context rather than not at all (D223, engine/promptfloor.py). `elided_messa
 whose first completion will still be refused for length.
 
 scheduler_tick_error: a scheduling pass raised, so whatever it owed is late. routine = `(daemon)`
-when a whole pass or the boot rescan raised (daemon/scheduler.py); otherwise the ITEM one
-manager's pass could not service — a routine, a lane, a one-shot spool — filed once until it next
-succeeds, while the rest of that pass carries on (daemon/tickguard.py).
+for a WHOLE pass — the scheduler loop, the boot rescan, or a manager's pass that died before any
+item and so names the manager, not a key (PassGuard); otherwise the ITEM one manager's pass could
+not service (ItemGuard). One row per episode, cleared by the next success (daemon/tickguard.py).
 
 cache_read_degraded: a finished run's prompt-cache READ SHARE fell below half — it re-wrote its
 prefix every turn (1.25x) instead of re-reading it (0.1x), a 12.5x multiplier on the same work.
