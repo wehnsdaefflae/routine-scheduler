@@ -78,7 +78,8 @@ def test_original_recovery_survives_other_runs_and_replay(ctx, monkeypatch):
     assert messages[0]["content"] == format_observation(obs)
 
 
-@pytest.mark.parametrize("result", [DATA, "x" * 9_000])
+@pytest.mark.parametrize("result", [DATA, "x" * 9_000],
+                         ids=["unchanged-result", "larger-result"])
 def test_unusable_or_larger_result_falls_back(ctx, monkeypatch, result):
     monkeypatch.setattr(compression, "_compress", lambda *_: ("json", result))
     obs = compression.command_output(ctx, "sample", DATA, "", 0)
@@ -140,7 +141,8 @@ def test_minified_json_keeps_the_verification_gate(ctx, monkeypatch):
     assert obs["compression"]["status"] == "fallback"
 
 
-@pytest.mark.parametrize(("text", "code"), [(DATA, 1), ("short", 0)])
+@pytest.mark.parametrize(("text", "code"), [(DATA, 1), ("short", 0)],
+                         ids=["nonzero-exit", "under-the-size-floor"])
 def test_ineligible_output_is_never_compressed(ctx, monkeypatch, text, code):
     monkeypatch.setattr(compression, "_compress", lambda *_: pytest.fail("must bypass"))
     compression.command_output(ctx, "sample", text, "exact", code)
@@ -210,7 +212,7 @@ def test_grep_hits_are_grouped_under_their_file_and_decode_exactly(ctx):
     "a.py:1:x\n" * 3,
     "\n".join(f"dir/sub/{i}.txt" for i in range(30)),
     "\n".join(f"/abs/path/{i % 3}/file {i}" for i in range(30)),
-])
+], ids=["grep-hits-with-separator", "repeated-grep-line", "relative-paths", "absolute-paths"])
 def test_every_encoding_round_trips(text):
     from rsched.engine import lossless
     for encode, decode in ((lossless.encode_grep, lossless.decode_grep),

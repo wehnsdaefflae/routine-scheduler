@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.637.0] — 2026-11-29
+
+**F971 — four parametrized tests interpolated their whole payload into the node id, so the gate
+log was 89% test names at the moment someone reads it to find out why a stage was killed.**
+Measured over a real release fast log (1,655,362 bytes): node names were **1,468,742 of it**, the
+longest single id **15,131 characters**, and six ids of one node carried **97,368 bytes**. The id
+is re-printed per rerun, so a flaky stage multiplies it.
+
+`ids=` on each, naming what the case tests rather than echoing its payload — the file's own house
+style on its first parametrize. The longest id is now **134 characters** and that node's six
+total **763 bytes**. Two offenders the original report never named are included
+(`test_unusable_or_larger_result_falls_back` at 9,077 chars, `test_ineligible_output_is_never_
+compressed` at 7,917), because the defect is the class and not the one case: a payload-shaped
+parametrize value becomes the id unless the test says otherwise.
+
 ## [0.636.0] — 2026-11-29
 
 **F977 — the Items page served a finding's evidence as one row per character.**

@@ -19,8 +19,10 @@ def test_under_limit_output_is_unchanged(size):
 
 
 @pytest.mark.parametrize("text", ["x" * 1001, json.dumps(["word"] * 1000),
-                                  '\\"\n😀' * 1000])
-@pytest.mark.parametrize("diagnostic", ["", "process group killed after timeout"])
+                                  '\\"\n😀' * 1000],
+                         ids=["plain-overflow", "json-array", "escapes-and-emoji"])
+@pytest.mark.parametrize("diagnostic", ["", "process group killed after timeout"],
+                         ids=["no-diagnostic", "killed-after-timeout"])
 def test_overflow_envelope_is_parseable_and_serialized_size_bounded(text, diagnostic):
     result = read_capped(io.StringIO(text), 1000, diagnostic=diagnostic)
     value = json.loads(result)
