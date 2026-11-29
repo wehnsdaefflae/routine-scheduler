@@ -334,6 +334,19 @@ with tokens per ok run no worse.
 **First increment.** The `evaluable` flag, the recipe change in routine-improver's lens stages, and
 a measurement after two weeks.
 
+**The `evaluable` flag is SHIPPED** — `change_effects.evaluable`, served on
+`GET /api/changes/{slug}` as `{recipe_commit, runs_on_recipe, min_runs, evaluable,
+newest_change}`, with the reading documented in docs/run-analytics.md. One correction to the
+shape above, made because the code had to be right rather than faithful: it counts runs on the
+recipe COMMIT the routine's git history currently names, not "the newest change's `runs_after`"
+as this entry suggested — a change is a boundary in the whole behaviour key, so a model switch or
+a rule revision opens a new window while the recipe stands unedited, and `runs_after` would
+report a freshly measured recipe as unmeasured. Both figures are served, so a caller sees the
+confounder. What REMAINS of this increment: the recipe change in routine-improver's own lens
+stages (its recipe, which only that routine may edit — it reads the flag when it next fires), and
+the measurement after two weeks (the share of evaluable recipe changes, 14% → >60% target, with
+tokens per ok run no worse).
+
 ---
 
 ## Library rule revisions tested on past decision points before approval (decided 2026-10-08, in conversation)

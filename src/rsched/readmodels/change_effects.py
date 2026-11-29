@@ -50,6 +50,7 @@ from .change_keys import diff, engines, reconstructed, segments
 from .change_signals import baseline, judge, overall, run_signals
 from .change_timeline import weekly
 from .incarnations import ARCHIVE, Incarnation, archived_dirs, incarnation_of, incarnations
+from .overhead_reading import current_recipe as recipe_of
 from .usage_stream import stream_path, usage_runs
 
 
@@ -133,6 +134,41 @@ def changes(routines_home: Path) -> dict:
 
     return memo.memoized_shared(f"change-effects:{path}",
                                 [path, routines_home, routines_home / ARCHIVE], compute)
+
+
+def evaluable(routines_home: Path, slug: str) -> dict:
+    """May this routine's recipe be edited AGAIN yet, or has its current version not been
+    measured? — `{routine, recipe_commit, runs_on_recipe, min_runs, evaluable, newest_change}`.
+
+    The defect it answers: the median recipe version gets two runs, and only 14% of recipe
+    changes had `MIN_RUNS` on both sides, so most changes can never be judged at all — the read
+    model calls them `too few runs`. An editor that re-edits before the previous edit has runs
+    destroys its own evidence, and no reader could tell it so.
+
+    `runs_on_recipe` counts this routine's measured depth-0 runs whose `recipe_commit` is the
+    one the routine's git history CURRENTLY names — not the newest change's `runs_after`, which
+    is the right figure for judging that change and the wrong one here: a change is a boundary
+    in the whole BEHAVIOUR KEY (readmodels/change_keys.py), so a model switch or a rule revision
+    opens a new window while the recipe stands unedited, and reading `runs_after` would report a
+    freshly measured recipe as unmeasured. Both figures are returned — `newest_change` carries
+    the change reading — because a caller weighing whether to edit wants to see the confounder
+    rather than have one number chosen for it.
+
+    `evaluable` is false when the current recipe cannot be identified (a routine dir with no git
+    history yields no commit): an editor that cannot tell which version it is looking at has no
+    evidence either way, and the conservative answer is the one that does not authorize an edit.
+    Flag-first, like everything else here: nothing refuses an edit, and this proposes nothing.
+    """
+    commit = recipe_of(routines_home / slug)
+    runs = routine_runs(routines_home).get(slug, [])
+    on_recipe = sum(1 for r in runs if (r.get("recipe_commit") or None) == commit) if commit else 0
+    chs = changes(routines_home)["routines"].get(slug, [])
+    newest = chs[0] if chs else None
+    return {"routine": slug, "recipe_commit": commit, "runs_on_recipe": on_recipe,
+            "min_runs": MIN_RUNS, "evaluable": bool(commit) and on_recipe >= MIN_RUNS,
+            "newest_change": ({"at": newest["at"], "verdict": newest["verdict"],
+                               "runs_after": newest["runs_after"],
+                               "what": newest["what"]} if newest else None)}
 
 
 def routine_timeline(routines_home: Path, slug: str) -> list[dict]:

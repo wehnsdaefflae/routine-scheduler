@@ -391,6 +391,20 @@ the `POOLED` signals (no absolute floors: they mean nothing on a ratio).
   routine's own median, rates as they are; the week's releases, its models by `model_id`, and how
   many of its runs were rebuilt or carry no quality. A routine's own weeks
   (`change_effects.routine_timeline`) ride `GET /api/changes/{slug}`.
+- **May this recipe be edited again yet?** (`evaluable`, on `GET /api/changes/{slug}`) — the
+  question a proposer has to answer before it edits, and until now nothing answered it. The
+  median recipe version gets two runs, and only 14% of recipe changes had `MIN_RUNS` on both
+  sides, so most changes can never be judged at all: an editor that re-edits before the previous
+  edit has runs destroys its own evidence. The reading is `{recipe_commit, runs_on_recipe,
+  min_runs, evaluable, newest_change}`. It counts runs whose `recipe_commit` is the one the
+  routine's git history CURRENTLY names — deliberately not the newest change's `runs_after`,
+  which is the right figure for judging that change and the wrong one here: a change is a
+  boundary in the whole behaviour key, so a model switch or a rule revision opens a new window
+  while the recipe stands unedited, and reading `runs_after` would report a freshly measured
+  recipe as unmeasured. Both figures are served, so the confounder is visible rather than chosen
+  for the caller. A routine whose current recipe commit cannot be identified (no git history)
+  reads `evaluable: false` — an editor that cannot tell which version it is looking at has no
+  evidence either way. Flag-first like everything else here: nothing refuses an edit.
 
 `readmodels/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
 deliberation) on the same signals — the table the config-optimizer reads to judge whether a model

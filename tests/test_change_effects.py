@@ -277,3 +277,67 @@ def test_a_catalog_model_switch_is_one_change_not_three(tmp_path):
     fleet = change_effects.changes(_home(tmp_path, runs, "digest", "triage", "scan"))["fleet"]
     assert {r["kind"] for r in fleet} == {"model", "model_id", "effort"}
     assert all(r["alone"] == 3 and r["together"] is None for r in fleet)
+
+
+# ---- D263: may this recipe be edited again yet? -----------------------------------------------
+
+
+def test_a_recipe_version_with_too_few_runs_is_not_evaluable_yet(api_client, make_routine):
+    """The defect the flag answers: the median recipe version gets two runs, so most recipe
+    changes can never be judged, and an editor that re-edits before the previous edit has runs
+    destroys its own evidence. Two runs on the current version is under MIN_RUNS, so the answer
+    is no — and the count says how far off it is rather than merely refusing."""
+    c, tmp = api_client
+    d = make_routine(slug="digest")
+    git_in(d, "init", "-q")
+    v1 = _commit(d, "scaffold")
+    (d / "main.md").write_text("# v2\n", encoding="utf-8")
+    v2 = _commit(d, "recipe: sharpen the scan")
+    write_usage_stream(tmp / "routines", [_run(i, recipe=v1) for i in range(1, 6)]
+                       + [_run(i, recipe=v2) for i in range(6, 8)])
+    memo.reset()
+
+    reading = c.get("/api/changes/digest").json()["evaluable"]
+    assert reading["recipe_commit"] == v2
+    assert (reading["runs_on_recipe"], reading["min_runs"]) == (2, 3)
+    assert reading["evaluable"] is False
+
+
+def test_a_recipe_version_with_its_runs_in_is_evaluable(api_client, make_routine):
+    """The other side of the same bar: once the current version has MIN_RUNS of its own, the
+    change it made can be judged and the next edit has evidence behind it."""
+    c, tmp = api_client
+    d = make_routine(slug="digest")
+    git_in(d, "init", "-q")
+    v1 = _commit(d, "scaffold")
+    (d / "main.md").write_text("# v2\n", encoding="utf-8")
+    v2 = _commit(d, "recipe: sharpen the scan")
+    write_usage_stream(tmp / "routines", [_run(i, recipe=v1) for i in range(1, 6)]
+                       + [_run(i, recipe=v2) for i in range(6, 11)])
+    memo.reset()
+
+    reading = c.get("/api/changes/digest").json()["evaluable"]
+    assert (reading["runs_on_recipe"], reading["evaluable"]) == (5, True)
+    assert reading["newest_change"]["what"] == [
+        {"kind": "recipe", "name": "", "from": v1, "to": v2}]
+
+
+def test_a_model_switch_does_not_make_a_measured_recipe_read_as_unmeasured(api_client,
+                                                                          make_routine):
+    """Why this counts runs on the RECIPE COMMIT and not the newest change's `runs_after`. A
+    change is a boundary in the whole behaviour key, so a model switch opens a new window while
+    the recipe stands unedited: `runs_after` drops to one while the recipe has had six runs.
+    Reading `runs_after` here would tell an editor to wait for evidence it already has — and the
+    change's own reading rides along so the confounder is visible rather than hidden."""
+    c, tmp = api_client
+    d = make_routine(slug="digest")
+    git_in(d, "init", "-q")
+    v1 = _commit(d, "scaffold")
+    write_usage_stream(tmp / "routines", [_run(i, recipe=v1) for i in range(1, 6)]
+                       + [_run(6, recipe=v1, model="other-model")])
+    memo.reset()
+
+    reading = c.get("/api/changes/digest").json()["evaluable"]
+    assert (reading["runs_on_recipe"], reading["evaluable"]) == (6, True)
+    assert reading["newest_change"]["runs_after"] == 1          # the model window, not the recipe's
+    assert reading["newest_change"]["what"][0]["kind"] == "model"

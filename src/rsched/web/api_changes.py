@@ -53,12 +53,20 @@ def fleet_changes(request: Request) -> dict:
 @router.get("/changes/{slug}")
 def routine_changes(request: Request, slug: str) -> dict:
     """One routine: its changes, newest first, each with its windows, signals and verdict, its
-    own weeks (the fleet timeline's reading with the routine as its fleet), and its runs grouped
-    by the model, effort and deliberation that served them.
+    own weeks (the fleet timeline's reading with the routine as its fleet), its runs grouped
+    by the model, effort and deliberation that served them, and whether its CURRENT recipe
+    version has been measured yet (`evaluable`).
+
+    `evaluable` is for a proposer deciding whether to edit this routine's recipe again: the
+    median recipe version gets two runs, so most recipe changes can never be judged, and an
+    editor that re-edits before the previous edit has runs destroys its own evidence. It counts
+    runs on the recipe commit the routine's git history names, and carries the newest change's
+    own reading beside it, since a model or rule change opens a window the recipe did not.
     """
     home = _routine_home(request, slug)
     return {"routine": slug, "changes": change_effects.changes(home)["routines"].get(slug, []),
             "timeline": change_effects.routine_timeline(home, slug),
+            "evaluable": change_effects.evaluable(home, slug),
             "model_fit": model_fit(home, slug)}
 
 
