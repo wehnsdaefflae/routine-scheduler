@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.639.0] — 2026-11-29
+
+**F970 — a daemon pass that dies before any item now reaches a surface.** `oauth_refresh`,
+`triggers` and `schedule_once` each wrapped the WHOLE tick in `except Exception:
+log.exception(...)` and filed nothing, so a pass dying before any per-item work was a log line
+nobody reads, repeating every tick forever. `ItemGuard` cannot cover it: it is keyed per ITEM and
+a whole-pass failure has no item key. `tickguard.PassGuard` applies the same once-per-episode
+rule keyed on the MANAGER, in all three at once. No new event vocabulary was needed, and that
+was checked: `scheduler_tick_error` already documents the whole-pass spelling.
+
+**F973 — a stray key inside `schedule.friendly` is refused, naming it.** `SchedulePatch` is
+`extra="forbid", strict=True` and every field was typed except `friendly: dict`, so the outer
+keys were guarded and the inner ones were not: `{"frequency": "daily", "weekdays": [1]}` asked
+for Mondays and was answered `updated: ["schedule"]` while the routine fired every day. The
+vocabulary is now declared once as `schedule.SPEC_KEYS` — consulted by `friendly_to_cron` itself,
+so no copy can drift — and `web/schedule_spec.FriendlySpec` refuses an unknown key and a real key
+belonging to a DIFFERENT cadence, 422, naming it; value faults keep their 400. The host was AT
+its ceiling, so this was paid for by extracting a responsibility: 387 → 357.
+
+**D319 / F974 — the overhead measure stops reporting a correct short run as defective.**
+`MIN_ACTIONS` 8 → 12, derived: three of a correct run's actions are process whatever else it does
+(the outcome script, the finish, one read of its own plan), so the floor is 3/total and the 0.27
+bar is unreachable from below only at 12. `library-sync`'s nine-action run measured 0.444 with
+none. The floor moved rather than the ratio, because `THRESHOLD` is a hand calibration the module
+declares binding; of 1,276 depth-0 runs, 19 (1.5%) are newly set aside, none losing its quorum.
+
+**R3851 — an answered closing ask keeps its receipt across a page reload.** The finish payload is
+written once and selects the run's OPEN asks, and the receipt was reachable only in the session
+that answered — so a reload offered a fresh answer box for a question already answered. The
+banner now reconciles against the shared questions store, as the transcript's inline forms do,
+on that positive fact only: absence from the open list is not read as settled.
+
+**D170 step 4 — the micro-VM selected set, measured instead of designed.** `signal` and
+`whatsapp` declare no `secrets:` name and keep a signed-in account in a private
+`fs: rw $…_SESSION_DIR`, so both were SELECTED — a credential held as a file; the criterion now
+excludes a declared private path too (`fs: roots` is not one, and 10 of 12 declare it). And over
+145 transcripts and 5,065 util calls, 413 of 605 selected calls (68%) name a filesystem path, so
+phase 1's granted-roots gap is the load-bearing one rather than mostly void.
+
 ## [0.638.0] — 2026-11-29
 
 **F979 — a capability granted twice was stored twice, and the permissions panel offered the same
