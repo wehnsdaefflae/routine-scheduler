@@ -8,6 +8,7 @@ import yaml
 from playwright.sync_api import expect
 
 from rsched import lanes
+from rsched.engine import overhead
 from rsched.paths import append_jsonl, atomic_write_json
 from rsched.readmodels.overhead_reading import current_recipe
 from rsched.usage_log import WORKFLOW_USAGE_FILE
@@ -77,13 +78,25 @@ def configure(ui, slug: str = "uir", **over) -> None:
 def seed_overhead(ui, slug: str = "uir", share: float = 0.5, runs: int = 3) -> None:
     """Land `runs` depth-0 usage rows whose measured `process_share` is `share` — the record the
     process-overhead invariant reads (readmodels/overhead_reading.py). Here, not in the one test
-    file that seeds it, because that file is held at its size ceiling."""
+    file that seeds it, because that file is held at its size ceiling.
+
+    The counts are derived from `overhead.MIN_ACTIONS` rather than written out, because the
+    reading sets a run aside as too SHORT to be evidence when its three counts sum below that
+    floor (`_landed`) — and a set-aside run yields no reading at all, so the surface row this
+    seeds simply does not render. Hard-coded counts made the fixture pin whatever the floor
+    happened to be: at 5/5/0 they summed to 10, which cleared the floor of 8 and stopped
+    clearing it when the floor became 12, redding a browser test that is about surface rows and
+    not about overhead at all. Keeping `process_share` the caller's number is what matters here;
+    the totals only have to be long enough to be judged.
+    """
     recipe = current_recipe(ui.routines / slug)       # only runs of the CURRENT recipe count
+    process = max(1, round(overhead.MIN_ACTIONS * share))
+    task = max(overhead.MIN_ACTIONS - process, 1)
     for n in range(runs):
         append_jsonl(ui.routines / ".control" / WORKFLOW_USAGE_FILE, {
             "routine": slug, "run_id": f"{slug}:20260901-07000{n}", "depth": 0, "status": "ok",
             "recipe_commit": recipe,
-            "quality": {"overhead": {"task": 5, "process": 5, "friction": 0,
+            "quality": {"overhead": {"task": task, "process": process, "friction": 0,
                                      "process_share": share}}})
 
 
