@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.638.0] — 2026-11-29
+
+**F979 — a capability granted twice was stored twice, and the permissions panel offered the same
+drop button once per copy.** `science-freebie-hunter` carried `browser-session` **three times**
+under `capabilities.utils` and `freelance-hunter` carried `mail:send` twice. Both came from the
+access-request path: the operator answered *"allowed permanently"* to the same request on
+separate runs, and `grants_apply` appends the granted entry to whatever is already there.
+
+Enforcement never saw it — `grants`, `policyload` and `capabilities_for` all read the mapping
+through a set, so each routine's authority was exactly right. What it reached was every surface
+that iterates the list raw: `readmodels/surface_caps` emitted **three identical "uncovered
+capability" notes** for the one util, each with its own drop button.
+
+Deduped at the two gates every mapping passes, with `dict.fromkeys` so first-seen order is kept:
+`normalize_capabilities` on the way in, which is what reaches the two files already carrying
+duplicates, and `floor_capabilities` on the way out, which stops new ones. Both halves are
+needed — the floor alone left the live configs rendering three notes, which is how the
+regression test caught the first attempt. `grants.py` is an over-the-bar file at its ceiling with
+zero slack, so the change is line-neutral and its reasoning lives here.
+
 ## [0.637.0] — 2026-11-29
 
 **F971 — four parametrized tests interpolated their whole payload into the node id, so the gate

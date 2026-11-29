@@ -246,7 +246,7 @@ def normalize_capabilities(raw: object, *, label: str = "capabilities",
                      + (" — every routine may use it" if key == "actions" and v in KINDS
                         and v != "detach" else "")
                      for v in vals if not valid(v)]
-        out[key] = [v for v in vals if valid(v)]
+        out[key] = list(dict.fromkeys(v for v in vals if valid(v)))  # a switch, named once
     if requires:
         return out, problems
     for dial, ladder in APPROVAL_DIALS.items():
@@ -362,13 +362,13 @@ def floor_capabilities(active: list[str], lib: dict[str, dict], caps: dict) -> d
     # doc requires: has not been updated to name it. capabilities_for's RAISE is unchanged,
     # so merely holding the permission does NOT auto-add the kind; only an explicit opt-in
     # survives the floor.
-    actions = [a for a in caps.get("actions") or []
-               if a in req_actions or _DEFAULT_KIND_SOURCE.get(a) in active_set]
+    actions = list(dict.fromkeys(a for a in caps.get("actions") or []
+               if a in req_actions or _DEFAULT_KIND_SOURCE.get(a) in active_set))
     # A verb-scoped entry is NARROWER than the doc that reserves the util, so `signal:send`
     # survives under a doc requiring `signal` (and under one requiring `signal:send`). The
     # reverse never holds: a doc that only reserves `signal:send` cannot float a bare
     # `signal` past the floor.
     req_util_names = {split_util_verb(u)[0] for u in req_utils if not split_util_verb(u)[1]}
-    utils = [u for u in caps.get("utils") or []
-             if u in req_utils or split_util_verb(u)[0] in req_util_names]
+    utils = list(dict.fromkeys(u for u in caps.get("utils") or []
+             if u in req_utils or split_util_verb(u)[0] in req_util_names))
     return {**_settings(caps), "actions": actions, "utils": utils}
