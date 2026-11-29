@@ -194,18 +194,31 @@ model-authored-code profile. The measured cost is affordable for a few calls per
 not for all of them."* `sandboxprofile.py` is that selection and nothing more — it starts no
 guest, launches nothing, and changes how an unselected call is composed not at all.
 
-The criterion is **net AND no declared credential**, and the reason it is not simply "the call
-touches the network" is arithmetic. A micro-VM boot was measured at **453.9 ms against the
+The criterion is **net AND no credential of any kind**, and the reason it is not simply "the
+call touches the network" is arithmetic. A micro-VM boot was measured at **453.9 ms against the
 jail's 61.8 ms** (+392 ms) holding **179 MB** per concurrent call. `net: outbound` alone is
 declared by 42 of 56 utils and carries ~60% of all calls — about +7.8 s on a median run, which
-is what the ruling excludes. Net-and-uncredentialed is 8 utils and ~1.7 calls per run: ~0.7 s,
+is what the ruling excludes. Net-and-uncredentialed is 10 utils and ~1.7 calls per run: ~0.7 s,
 one call's memory at a time. The Stats tab marks the selected utils beside their real call
 counts and states that rate, so the budget is checkable rather than asserted.
 
-It is also the bucket a VM can SERVE: a call declaring no secret needs no secret injected into
-the guest, and an anonymous fetch-and-parse acts on bytes it just downloaded rather than on the
-run's granted roots. A credentialed net call is excluded on both counts — it speaks to the
-operator's own account over TLS, which is a chosen counterparty, not untrusted input.
+**A credential is not always an environment variable.** `signal` and `whatsapp` declare no
+`secrets:` name and keep a signed-in account in a private `fs: rw $…_SESSION_DIR`, so the
+chosen counterparty is identified by a file. Both were selected by the first reading of the
+criterion, which is the opposite of what the ruling asks, so the criterion excludes a declared
+private PATH on the same terms as a declared secret. `fs: roots` is not such a path: it is the
+run's own files, which the jail already bounds, and nearly every selected util declares it.
+
+**What the selected set does NOT buy, measured rather than argued.** Over 145 live transcripts
+and 5,065 util calls, **413 of 605 selected calls (68%) name a filesystem path in their own
+arguments** — `git` 200/260, `doc` 72/72, `pytest-run` 101/104, `token-count` 5/5,
+`video-extract` 10/10. An earlier reading claimed an anonymous fetch-and-parse "acts on bytes it
+just downloaded rather than on the run's granted roots", which made phase 1's gap 1 (mounting
+the caller's roots into the guest — there is no `virtiofsd` on this box) mostly void. It is not:
+gap 1 is the **load-bearing** gap for exactly this set, whose calls are mostly local work with
+a network door rather than remote fetches, so root sharing is what an isolation path has to
+solve first. Gap 2 alone is void by construction — a selected call declares no credential, so
+there is nothing to inject.
 
 Nothing new is declared and nothing can be forgotten: the profile is read from the same
 `UtilNeeds` the dispatch already resolves transitively over `calls:`, so a util that declares

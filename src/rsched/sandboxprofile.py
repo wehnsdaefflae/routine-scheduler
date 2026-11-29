@@ -19,16 +19,25 @@ library and 4,107 `util` calls in the 120 most recently written transcripts:
 - `net: outbound` alone is declared by 42 of 56 utils and carries ~60% of all calls — at
   +392 ms that is ~+7.8 s on a median run, which is the "not for all of them" the ruling
   excludes;
-- **net AND no declared credential** is 8 utils and 204 calls — **1.7 calls per run**, ~0.7 s
-  of added latency per run, 179 MB held one call at a time. That is "a few calls per run"
-  literally.
+- **net AND no credential of any kind** is 10 utils and 204 calls — **1.7 calls per run**,
+  ~0.7 s of added latency per run, 179 MB held one call at a time. That is "a few calls per
+  run" literally.
 
-The narrow bucket is also the bucket a VM can actually SERVE: a call declaring no secret needs
-no secret injected into the guest (phase 1's gap 2 is void by construction), and an anonymous
-fetch-and-parse acts on bytes it just downloaded rather than on the run's granted roots. The
-expensive-to-serve calls and the trusted-counterparty calls are the same calls — a credentialed
-util speaks to the operator's own account over TLS, which is a named counterparty, not
-untrusted input.
+WHAT THE SELECTED SET DOES NOT BUY, measured over 145 live transcripts and 5,065 util calls
+rather than argued: **413 of 605 selected calls (68%) name a filesystem path in their own
+arguments**, five of them on nearly every call (`git` 200/260, `doc` 72/72, `pytest-run`
+101/104, `token-count` 5/5, `video-extract` 10/10). An earlier reading of this module claimed
+an anonymous fetch-and-parse "acts on bytes it just downloaded rather than on the run's granted
+roots", making phase 1's gap 1 — mounting the caller's roots inside a guest, with no
+`virtiofsd` on this box — most of the way void. It is not: gap 1 is the LOAD-BEARING gap for
+this very set, whose calls are mostly local work with a network door rather than remote
+fetches, so an isolation path has to solve root sharing before anything else. Only gap 2 is
+void by construction, because a selected call declares no credential.
+
+The expensive-to-serve calls and the trusted-counterparty calls do still overlap, which is why
+the criterion excludes BOTH kinds of credential — a `secrets:` name and a private session
+directory (see `profile_for_needs`): a credentialed util speaks to the operator's own account
+over TLS, which is a named counterparty, not untrusted input.
 
 A PROPERTY OF THE CALL, NEVER A FLAG. Nothing here is declared twice and nothing can be
 forgotten: `utils_run.util_needs` already resolves `net` and `secrets` TRANSITIVELY across the
@@ -47,7 +56,10 @@ nowhere here.
 
 NOT SELECTED, each with its reason, because an unstated exclusion is one nobody can argue
 with: a credentialed net call (named counterparty, and the call the VM cannot serve without
-solving secret injection); a local call with no network (31% of the stream — the bytes are the
+solving secret injection); a net call holding a private SESSION DIRECTORY — `signal` and
+`whatsapp` keep a signed-in account in `fs: rw $…_SESSION_DIR`, which is a credential stored as
+a file rather than as a `secrets:` name, so the same exclusion applies for the same reasons;
+a local call with no network (31% of the stream — the bytes are the
 operator's own files and the jail already bounds which are visible); a `script` action (a
 routine's own committed helper is not model-authored *in the call*); `shell` (handed no store
 secret, runs the operator's own box — wrapping it would select the escape hatch and nothing
@@ -72,7 +84,17 @@ def profile_for_needs(needs) -> str | None:
     `needs` is a `utils_run.UtilNeeds` — already resolved transitively over `calls:`. None
     means "the Landlock jail, exactly as today": that is the answer for 95% of the live call
     stream and the only answer this module gives about an unselected call.
+
+    A CREDENTIAL IS NOT ALWAYS AN ENVIRONMENT VARIABLE. A util that declares a private
+    read-write path of its own (`fs: rw $WHATSAPP_SESSION_DIR`) keeps an AUTHENTICATED SESSION
+    in that directory: the signed-in account is the credential, and it is a file rather than a
+    `secrets:` name. Such a call is the same trusted-counterparty call a declared secret
+    identifies — it speaks to the operator's own account — so it is excluded for the same two
+    reasons: there is a named counterparty on the other end, and a guest could not serve it
+    without mounting the session store, which is secret injection by another route.
     """
-    if getattr(needs, "net", False) and not getattr(needs, "secrets", None):
-        return UNTRUSTED_INPUT
-    return None
+    if not getattr(needs, "net", False):
+        return None
+    if getattr(needs, "secrets", None) or getattr(needs, "fs_paths", None):
+        return None
+    return UNTRUSTED_INPUT

@@ -43,6 +43,37 @@ def test_a_credentialed_net_call_is_not_selected(tmp_path):
     assert _profile(server, "mailbox") is None
 
 
+def test_a_private_session_directory_counts_as_a_credential(tmp_path):
+    """A credential is not always an environment variable. `signal` and `whatsapp` declare
+    `fs: rw $…_SESSION_DIR` and keep a SIGNED-IN ACCOUNT in it, so the operator's chosen
+    counterparty is identified by a file rather than by a `secrets:` name. Both were selected
+    by the first criterion, which read `secrets` alone — the very trusted-counterparty call the
+    ruling excludes, and one a guest could not serve without mounting the session store, which
+    is secret injection by another route.
+    """
+    server = stats_server(tmp_path)
+    _util(server, "chatter", "net: outbound\nfs: roots, rw $CHATTER_SESSION_DIR\n")
+    needs = utils_run.util_needs(server.libraries_home, "chatter")
+    assert not needs.secrets, "the point of this case is a util declaring NO secrets: name"
+    assert needs.fs_paths, "the private path is what carries the session"
+    assert _profile(server, "chatter") is None
+
+
+def test_granted_roots_alone_do_not_exclude_a_call(tmp_path):
+    """The boundary of the exclusion above, and the reason it is `fs_paths` and not `fs`.
+    `fs: roots` is what nearly every selected util declares — measured over the live library,
+    10 of 12 — because it opens paths its CALLER hands it. Excluding on that would empty the
+    selected set, and `roots` names no store of the util's own: it is the run's own files,
+    which the jail already bounds. Only a PRIVATE path the util keeps across calls carries a
+    session.
+    """
+    server = stats_server(tmp_path)
+    _util(server, "rooted-fetcher", "net: outbound\nfs: roots\n")
+    needs = utils_run.util_needs(server.libraries_home, "rooted-fetcher")
+    assert needs.fs_roots and not needs.fs_paths
+    assert _profile(server, "rooted-fetcher") == sandboxprofile.UNTRUSTED_INPUT
+
+
 def test_a_local_call_is_not_selected(tmp_path):
     """No network, no untrusted input: the bytes are the operator's own files and the
     Landlock jail already bounds which of them are visible.
