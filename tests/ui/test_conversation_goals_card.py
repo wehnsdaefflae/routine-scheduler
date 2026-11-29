@@ -157,13 +157,16 @@ def test_the_head_says_whether_the_newest_reply_was_final(ui, ui_page):
 
 
 def test_a_conversation_with_no_goals_grows_no_section(ui, ui_page):
-    """The section is hidden when there is nothing in it — the rule the background and branches
-    sections already follow. The rail's other sections are still there, so this hides one thing
-    and not the rail."""
+    """A thread with no goals grows no section AT ALL — not a hidden one. `to_be_hidden` passes
+    for an element that exists and is hidden, and an add-then-hide left a hidden caption in the
+    rail's FIRST slot, which is where three older tests reach for the rail's own first caption
+    (`.rail-cap").first`): one of them redded a release gate on it. So this asserts absence, and
+    that whatever leads the rail is visible."""
     ui_page.set_viewport_size(WIDE)
     _with_goals(ui, ui_page, "Just have a look at the logs.", [])
-    expect(ui_page.locator('.conv-view .rail-cap[data-rail="goals"]')).to_be_hidden()
-    expect(ui_page.locator(CARD)).to_be_hidden()
+    expect(ui_page.locator('.conv-view .rail-cap[data-rail="goals"]')).to_have_count(0)
+    expect(ui_page.locator(CARD)).to_have_count(0)
+    expect(ui_page.locator(".conv-view .rail-cap").first).to_be_visible()
     expect(ui_page.locator(".conv-view .rail-cap", has_text="phases").first).to_be_visible()
 
 

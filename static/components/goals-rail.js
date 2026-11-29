@@ -73,14 +73,17 @@ export function goalsCard(detail) {
   return { node, count: goals.length };
 }
 
-/** Put the card on the rail, shown only when this conversation has goals.
+/** Put the card on the rail — only when this conversation HAS goals.
  *
- * Hidden-when-empty is the rule the background and branches sections already follow: an empty
- * section on every thread that never transcribed a goal is rail the reader has to scroll past.
+ * Empty-means-absent, rather than the background section's add-then-hide: this card leads the
+ * rail, and a hidden caption still occupies the rail's FIRST slot, so `.rail-cap").first` — how
+ * three older tests reach for the rail's own first caption — resolved to a hidden `goals` cap on
+ * every thread that never transcribed a goal. The rail is built once per view and nothing
+ * repaints this card, so there is no later moment that would need the section to already exist;
+ * `background` adds-then-hides precisely because a task can arrive while the view is open.
  */
 export function mountGoalsSection(rail, detail) {
   const card = goalsCard(detail);
-  rail.add("goals", card.node);
-  rail.toggle("goals", card.count > 0);
+  if (card.count) rail.add("goals", card.node);
   return card;
 }
