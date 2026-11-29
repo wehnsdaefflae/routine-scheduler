@@ -57,8 +57,12 @@ def test_one_save_carries_the_schedule_and_the_gate_without_clobbering_either(cl
     must land — a partial apply here is how a reader ends up trusting a switch that did
     nothing."""
     c, _cfg = client
+    # F973: this read `{"frequency": "daily", "hour": 6, "minute": 30}` — two keys no cadence
+    # has (`hour`) or that belongs to another (`minute` is hourly's). Both were dropped and
+    # the save answered success with the stored 07:00; the vocabulary now refuses them, and
+    # the daily spelling is `time`.
     r = c.patch("/api/routines/gated", headers=AUTH,
-                json={"schedule": {"friendly": {"frequency": "daily", "hour": 6, "minute": 30}},
+                json={"schedule": {"friendly": {"frequency": "daily", "time": "06:30"}},
                       "run_gate": {"enabled": True, "timeout_s": 20, "checks": QUIET}})
     assert r.status_code == 200, r.text
     updated = r.json()["updated"]
@@ -67,7 +71,7 @@ def test_one_save_carries_the_schedule_and_the_gate_without_clobbering_either(cl
     d = c.get("/api/routines/gated", headers=AUTH).json()
     assert d["run_gate"] == {"enabled": True, "timeout_s": 20, "checks": QUIET,
                            "run_written": True}
-    assert d["schedule_friendly"]["frequency"] == "daily"
+    assert d["schedule_friendly"] == {"frequency": "daily", "time": "06:30"}
 
 
 def test_a_gate_timeout_outside_the_allowed_range_is_refused(client):

@@ -86,15 +86,64 @@ def zone_key(name: str) -> str:
     return name
 
 
+#: The keys each cadence READS, beside `frequency` itself — the friendly vocabulary, declared
+#: once here because `friendly_to_cron` below consults it before it reads a single key. A
+#: cadence reads only its own: `daily` never looks at `weekdays`, `hourly` never at `time`. That
+#: is what makes a stray key dangerous rather than merely untidy, and why this table is the one
+#: copy. A reader composing a schedule patch wants the WEEKLY row: `weekdays` is a LIST of
+#: 0-6 with 0=Sunday (`weekday`, `hour` and `day-of-week` are not in the vocabulary at all).
+SPEC_KEYS: dict[str, frozenset[str]] = {
+    "manual": frozenset(),
+    "disabled": frozenset(),
+    "custom": frozenset({"cron"}),
+    "hourly": frozenset({"minute"}),
+    "daily": frozenset({"time"}),
+    "weekly": frozenset({"time", "weekdays"}),
+    "monthly": frozenset({"time", "day"}),
+}
+
+
+def spec_problem(spec: dict) -> str:
+    """Why this friendly spec's KEYS are not the vocabulary its cadence reads, or "" when they
+    are — `SPEC_KEYS` read as a refusal, naming the stray key and the keys allowed instead.
+
+    The per-cadence half is the point. Every cadence but `weekly` reads its keys with
+    `spec.get`, so a key belonging to a DIFFERENT cadence used to be accepted and IGNORED:
+    `{"frequency": "daily", "weekdays": [1]}` asked for Mondays, was answered as a success and
+    fired every day. A misspelled `frequency` is the same failure one level up — it falls
+    through to the `manual` default, whose legal set is empty, so the misspelling itself is
+    the stray key and the spec is refused rather than read as "never runs".
+
+    An unrecognized cadence returns "": that refusal belongs to `friendly_to_cron`, which names
+    the frequency it cannot translate, and two refusals for one spec would say it twice.
+    """
+    legal = SPEC_KEYS.get(str(spec.get("frequency", "manual")))
+    if legal is None:
+        return ""
+    if stray := sorted(set(spec) - {"frequency"} - legal):
+        freq = spec.get("frequency", "manual")
+        takes = ", ".join(sorted(legal)) or "no other key"
+        return (f"{', '.join(repr(k) for k in stray)} is not a {freq!r} schedule key "
+                f"({freq!r} takes {takes}) — the weekly day list is 'weekdays', a list of "
+                f"0-6 with 0=Sunday")
+    return ""
+
+
 def friendly_to_cron(spec: dict | None) -> str:
     """Friendly spec → cron string ('' for manual). Raises ValueError on bad input — on
     EVERY bad input: the routine PATCH answers 400 for a ValueError and catches nothing else.
+
+    A key outside the cadence's own vocabulary (`SPEC_KEYS`) is bad input too, refused here
+    rather than dropped: this is the one door every writer of a stored cron goes through.
     """
     if spec is None:
         spec = {}
     if not isinstance(spec, dict):
         # ValueError, not TypeError: the contract is one error for any bad spec, shape or value
         raise ValueError(f"a schedule spec is a mapping, got {spec!r}")  # noqa: TRY004
+    # BEFORE any key is read: a stray key is refused, never silently dropped by a cadence
+    # that does not look at it.
+    _check(not (stray := spec_problem(spec)), stray)
     freq = spec.get("frequency", "manual")
     if freq in ("manual", "disabled"):
         return ""

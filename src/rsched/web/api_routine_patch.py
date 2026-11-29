@@ -5,19 +5,21 @@ this is the single path config changes take, and it carries the whole burden of 
 validation, `extra="forbid"` so a misspelled key is a 422 rather than a silent drop, an
 `updated` list the Decisions page verifies its patch against, and (F337) the signal that tells a
 LIVE run what changed and which half of it reaches it now.
+
+The schedule half is its own subject and its own file: `web/schedule_spec.py` holds the typed
+`schedule` patch and the friendly cadence vocabulary a caller composing one needs spelled out.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from croniter import croniter
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 from .. import rules as rules_mod
 from .. import schedule
-from ..config.base import TUNING_KEYS, _known_tz
+from ..config.base import TUNING_KEYS
 from ..config.outcome import OutcomeConfig
 from ..config.routine import RunGatePatch
 from ..paths import read_yaml
@@ -36,41 +38,9 @@ from .routines_common import (
     signal_config_change,
     write_routine_config,
 )
+from .schedule_spec import SchedulePatch
 
 router = APIRouter(tags=["routine-patch"])
-
-class SchedulePatch(BaseModel):
-    """The `schedule` a PATCH may carry, typed for the same reason `BudgetsPatch` is (R102).
-
-    It was a free mapping merged verbatim into routine.yaml's `schedule:`, so a raw `cron`
-    croniter rejects — or a zone zoneinfo does not know — was written as given and answered
-    `updated: ["schedule"]`, and the next load DROPPED it with a problem (`_validate_lenient`):
-    a scheduled routine silently became a manual one. A misspelled key landed beside the real
-    ones, read by nothing; a non-mapping `friendly` was a 500. All of those are 422s here —
-    strict, like `RunGatePatch`, so `"cron": 1` is refused rather than coerced. Switching a
-    routine off is not a schedule key: it is the top-level `enabled`, which the friendly
-    "disabled" cadence writes.
-    """
-
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    friendly: dict | None = None    # {"frequency": …} — translated to cron + the server's tz
-    cron: str | None = None
-    tz: str | None = None
-
-    # an explicit null reaches an after-validator too; it means "not sent" (exclude_none)
-    @field_validator("tz")
-    @classmethod
-    def _tz_known(cls, v: str | None) -> str | None:
-        return v if v is None else _known_tz(v)
-
-    @field_validator("cron")
-    @classmethod
-    def _cron_parses(cls, v: str | None) -> str | None:
-        if v and v.strip() and not croniter.is_valid(v):
-            raise ValueError(f"not a cron expression: {v!r}")
-        return v
-
 
 class RoutinePatch(BaseModel):
     # forbid unknown keys: a misspelled field silently dropped reads as "saved" to a caller

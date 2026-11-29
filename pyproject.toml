@@ -274,6 +274,12 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # make the ladder's settings controls save nothing while the page reported success.
 # `do_GET`/`log_message` are `http.server.BaseHTTPRequestHandler` hooks, called by name
 # (`do_<METHOD>`) by the stdlib — tests/test_postdeploy_status.py serves real sockets with them.
+# `frequency` is the third REQUEST-CONTRACT case, on web/schedule_spec.FriendlySpec: the model is
+# `extra="forbid"`, so declaring the field is precisely what lets a caller send the key that
+# SELECTS the cadence — deleting it would make every friendly schedule patch a 422. It is read
+# from the mapping (`spec.get("frequency")`, by `schedule.friendly_to_cron` and the per-cadence
+# guard that asks `schedule.SPEC_KEYS`) rather than through the attribute, which vulture cannot
+# see. The sibling fields are not listed because the same names are attributes elsewhere.
 ignore_names = ["model_config", "pytestmark", "should_exit", "pytest_*", "capture_output",
                 "stage", "child_main", "ladder_turn_interval", "oversight_turns", "do_GET",
-                "log_message"]
+                "log_message", "frequency"]

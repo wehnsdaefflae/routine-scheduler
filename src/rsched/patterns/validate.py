@@ -92,8 +92,11 @@ NO_SEMANTIC_CHECK: dict[str, str] = {
     "rules": "GAP — `rules.apply_changes` 400s an unknown rule slug; nothing checks the library",
     "run_gate": "GAP — `_apply_run_gate` 422s the gate doc MERGED with the stored one, so the "
                 "proposal alone cannot be judged without merging it the same way first",
-    "schedule": "GAP — `schedule.friendly_to_cron` 400s a friendly spec it cannot translate; "
-                "`SchedulePatch` types the mapping without checking the frequency vocabulary",
+    "schedule": "GAP — `schedule.friendly_to_cron` 400s a friendly spec it cannot translate "
+                "(a time of '25:00', a weekday 9, a cadence it does not know) and this module "
+                "never calls it. The KEY half is checked: `SchedulePatch`'s typed `friendly` "
+                "refuses a key outside the cadence's own vocabulary, so `_shape_problem` "
+                "catches it here too",
 }
 
 

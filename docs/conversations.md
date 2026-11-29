@@ -153,6 +153,29 @@ and the operator was sent to another page to take a change he was being asked ab
 waits for the button, so take the change first if you want it — the card tells you so, and the
 waiting run is told the same.
 
+A patch that reschedules carries a **friendly spec** — `{"schedule": {"friendly": {…}}}` — and
+each cadence reads only its own keys:
+
+| `frequency` | the keys it reads, beside `frequency`                                   |
+|-------------|-------------------------------------------------------------------------|
+| `manual`    | none — the routine fires only when someone clicks Run now               |
+| `disabled`  | none — switches the routine off                                         |
+| `hourly`    | `minute`, 0-59                                                          |
+| `daily`     | `time`, `"HH:MM"` in the server's timezone                              |
+| `weekly`    | `time`, and `weekdays`: a **list** of 0-6, **0 = Sunday** … 6 = Saturday |
+| `monthly`   | `time`, and `day`, 1-31                                                 |
+| `custom`    | `cron`, a five-field cron expression, stored as written                  |
+
+`weekdays` is the one readers guess wrong, because it is the only plural key and the only list:
+every Monday is `{"frequency": "weekly", "time": "18:00", "weekdays": [1]}` — not `weekday: 1`,
+and not `hour: 18`, neither of which is in the vocabulary at all. A key no cadence has, or one
+belonging to a **different** cadence, is a **422 naming it** and nothing is written: `daily`
+reads only `time`, so `{"frequency": "daily", "weekdays": [1]}` once saved as a success and
+then fired every day, with nothing saying the day list had been dropped. A misspelled
+`frequency` is refused the same way rather than read as `manual`. The vocabulary itself lives
+in `src/rsched/schedule.py` (`SPEC_KEYS`), read by the translator and by the patch model
+(`src/rsched/web/schedule_spec.py`) alike, so the refusal and the save can never disagree.
+
 ## The working plan
 
 A scheduled routine gets its structure from a workflow compiled when you create it. A conversation

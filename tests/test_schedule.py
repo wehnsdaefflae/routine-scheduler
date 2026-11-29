@@ -3,6 +3,7 @@
 import pytest
 
 from helpers import routine_yaml
+from rsched import schedule
 from rsched.schedule import cron_to_friendly, describe, friendly_to_cron, server_tz
 
 
@@ -60,6 +61,91 @@ def test_the_routine_patch_saves_a_custom_cron(api_client, make_routine):
     r = c.patch("/api/routines/cust", json=bad)
     assert r.status_code == 400 and "cron" in r.json()["detail"]
     assert routine_yaml(root)["schedule"]["cron"] == "0 6,14 * * *"
+
+
+@pytest.mark.parametrize(("spec", "stray"), [
+    # THE case: `daily` reads only `time`, so this asked for Mondays and got every day
+    ({"frequency": "daily", "weekdays": [1]}, "'weekdays'"),
+    ({"frequency": "hourly", "time": "06:30"}, "'time'"),
+    ({"frequency": "daily", "minute": 30}, "'minute'"),
+    ({"frequency": "monthly", "time": "06:30", "weekdays": [1]}, "'weekdays'"),
+    ({"frequency": "weekly", "time": "06:30", "weekdays": [1], "day": 3}, "'day'"),
+    ({"frequency": "custom", "cron": "0 6 * * *", "time": "06:00"}, "'time'"),
+    ({"frequency": "manual", "time": "06:30"}, "'time'"),
+    # a misspelled frequency falls through to the `manual` default, which reads NOTHING:
+    # the misspelling is the stray key, so the spec is refused instead of becoming manual
+    ({"freqency": "daily", "time": "06:30"}, "'freqency'"),
+    ({"frequency": "weekly", "time": "08:00", "weekday": 1}, "'weekday'"),
+    ({"frequency": "daily", "hour": 18}, "'hour'"),
+])
+def test_a_key_of_another_cadence_is_refused_not_ignored(spec, stray):
+    """F973. Every cadence but `weekly` reads its keys with `spec.get`, so a key belonging to
+    a DIFFERENT cadence was accepted and IGNORED: the save answered `updated: ["schedule"]`
+    for a schedule nobody asked for — "asked weekly, got daily", firing 7x as often with
+    nothing saying the day list was dropped. The refusal names the stray key and the keys the
+    cadence does take, because that is where the spelling is learned.
+    """
+    problem = schedule.spec_problem(spec)
+    assert stray in problem and "weekdays" in problem, problem
+    with pytest.raises(ValueError, match="not a"):
+        friendly_to_cron(spec)
+
+
+def test_the_vocabulary_is_derived_from_the_translator_not_copied():
+    """`SPEC_KEYS` must stay the keys `friendly_to_cron` really reads — a second list would
+    drift, and the drift is invisible: the translator silently ignores what it does not read.
+    So probe the translator itself. Every legal key must be CONSUMED (dropping it changes the
+    cron, or is refused outright), and no key of another cadence may be.
+    """
+    valid = {"hourly": {"frequency": "hourly", "minute": 15},
+             "daily": {"frequency": "daily", "time": "07:30"},
+             "weekly": {"frequency": "weekly", "time": "08:00", "weekdays": [1]},
+             "monthly": {"frequency": "monthly", "time": "06:05", "day": 3},
+             "custom": {"frequency": "custom", "cron": "0 6,14 * * *"}}
+    assert set(valid) | {"manual", "disabled"} == set(schedule.SPEC_KEYS)
+    for freq, spec in valid.items():
+        assert set(spec) - {"frequency"} == schedule.SPEC_KEYS[freq]
+        for key in schedule.SPEC_KEYS[freq]:
+            lesser = {k: v for k, v in spec.items() if k != key}
+            # a key the translator reads either changes the cron when dropped, or is required
+            try:
+                assert friendly_to_cron(lesser) != friendly_to_cron(spec), (freq, key)
+            except ValueError:
+                pass
+    for freq in ("manual", "disabled"):
+        assert friendly_to_cron({"frequency": freq}) == ""
+
+
+def test_the_patch_route_refuses_a_stray_inner_key_as_a_422(api_client, make_routine):
+    """F973: `extra="forbid"` guarded the OUTER schedule keys and nothing guarded the inner
+    ones. A stray key inside `friendly` is now a 422 naming it, exactly as a stray key beside
+    it is — and the stored schedule is untouched.
+    """
+    c, _ = api_client
+    root = make_routine(slug="vocab")
+    before = routine_yaml(root)["schedule"]["cron"]
+    for body in ({"frequency": "daily", "weekdays": [1]},
+                 {"freqency": "daily", "time": "06:30"},
+                 {"frequency": "daily", "hour": 18},
+                 {"frequency": "weekly", "time": "08:00", "weekday": 1}):
+        r = c.patch("/api/routines/vocab", json={"schedule": {"friendly": body}})
+        assert r.status_code == 422, (body, r.status_code, r.text)
+        assert "weekdays" in r.text, r.text
+        assert routine_yaml(root)["schedule"]["cron"] == before
+    # a VALUE the vocabulary allows but the translator refuses keeps its one 400 voice
+    bad = c.patch("/api/routines/vocab",
+                  json={"schedule": {"friendly": {"frequency": "weekly", "time": "08:00",
+                                                  "weekdays": [9]}}})
+    assert bad.status_code == 400 and "invalid schedule" in bad.json()["detail"]
+    # the regression half: a valid spec of each cadence still saves
+    for spec, cron in (({"frequency": "hourly", "minute": 15}, "15 * * * *"),
+                       ({"frequency": "daily", "time": "07:30"}, "30 7 * * *"),
+                       ({"frequency": "weekly", "time": "08:00", "weekdays": [1]}, "0 8 * * 1"),
+                       ({"frequency": "monthly", "time": "06:05", "day": 3}, "5 6 3 * *"),
+                       ({"frequency": "manual"}, "")):
+        ok = c.patch("/api/routines/vocab", json={"schedule": {"friendly": spec}})
+        assert ok.status_code == 200, (spec, ok.text)
+        assert routine_yaml(root)["schedule"]["cron"] == cron, spec
 
 
 def test_dow_range_reads_as_weekly_set():
