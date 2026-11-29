@@ -53,6 +53,11 @@ class RunInfo:
     # leg rewrites status.json from its own context, so what stands here is always the NEWEST
     # reply's declaration, never an older one's.
     final: bool | None = None
+    # What a PERSON asked of this run, as status.json carries it (engine/goals.py): one record
+    # per goal — `id`, `text`, the `quote` it came from, `status`, and a met goal's `evidence`
+    # with any `disputed` objection. Read here beside `final` because the two answer one
+    # question together: what was asked, and whether the newest reply delivered it.
+    goals: list = field(default_factory=list)
     # status.json's `budgets` block as written (engine/turnwindow.status_budgets): what makes
     # `turn` legible — the resume base turn and the window's ceiling it is counted against.
     budgets: dict = field(default_factory=dict)
@@ -154,7 +159,7 @@ def read_run(run_dir: Path, slug: str) -> RunInfo:
 
 def _copy_run(info: RunInfo) -> RunInfo:
     return replace(info, usage=dict(info.usage), question=copy.deepcopy(info.question),
-                   budgets=dict(info.budgets))
+                   goals=copy.deepcopy(info.goals), budgets=dict(info.budgets))
 
 
 def _read_run_fresh(run_dir: Path, slug: str) -> RunInfo:
@@ -171,6 +176,8 @@ def _read_run_fresh(run_dir: Path, slug: str) -> RunInfo:
         info.updated = st.get("updated", "")
         f = st.get("final")
         info.final = f if isinstance(f, bool) else None
+        g = st.get("goals")
+        info.goals = [r for r in g if isinstance(r, dict)] if isinstance(g, list) else []
         b = st.get("budgets")
         info.budgets = b if isinstance(b, dict) else {}
         if st.get("elapsed_s") is not None:

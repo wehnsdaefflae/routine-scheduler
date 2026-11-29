@@ -9,6 +9,8 @@
 // all of that.
 //
 // WHAT RIDES HERE, in rail order:
+//   goals       what the person ASKED FOR and whether the newest reply delivered it (D258,
+//               components/goals-rail.js) — render only; a person changes a goal by saying so
 //   phases      the conversation's phase graph, lit live from the run state
 //   children    the sub-run tree (only when there is a run)
 //   files       that run's file activity
@@ -27,6 +29,7 @@ import { createArtifacts } from "/static/components/artifacts.js";
 import { createBackgroundTasks } from "/static/components/bg-tasks.js";
 import { mountBranchSection } from "/static/components/branch-rail.js";
 import { createFileActivity } from "/static/components/fileactivity.js";
+import { mountGoalsSection } from "/static/components/goals-rail.js";
 import { createPhaseGraph } from "/static/components/phasegraph.js";
 import { createRail } from "/static/components/rail.js";
 import { mountRunScripts } from "/static/components/runscripts.js";
@@ -51,6 +54,9 @@ export function buildConversationRail(host, {
   // R341: the SHARED rail component (components/rail.js) — the run view renders the same one, so
   // per-section collapse (F296, R262 pt1) is one implementation, not two.
   const rail = createRail(host);
+  // D258: the goals card leads the rail — "is what I asked for done?" is the question a reader
+  // brings to a thread, and it is answered from the detail read already in hand.
+  const goals = mountGoalsSection(rail, detail);
   const graphBody = rail.add("phases", el("div", {}));
   const treeBody = detail.run_id ? rail.add("children", el("div", {})) : el("div", {});
   const filesBody = detail.run_id ? rail.add("files", el("div", {})) : el("div", {});
@@ -76,7 +82,7 @@ export function buildConversationRail(host, {
   bgTasks.paint(detail.background || []);
 
   return {
-    rail, phaseGraph, subRunTree, fileActivity, artifacts, scripts, bgTasks,
+    rail, goals, phaseGraph, subRunTree, fileActivity, artifacts, scripts, bgTasks,
     //: Everything the sections hold open — one call, so a view replacing itself cannot stop
     //: three of four and leak the fourth.
     stop: () => {

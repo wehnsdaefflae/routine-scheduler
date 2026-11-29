@@ -214,7 +214,9 @@ Two things follow from this that are worth knowing:
   otherwise the conversation would go back while its deliverables kept whatever the discarded
   replies wrote. What was live is copied aside first (a rewind is itself an act you may regret),
   and the snapshots live in a dotted directory the artifact list never serves.
-- **Right — artifacts + phases.** The deliverables the agent produces, a live phase-graph card, and
+- **Right — artifacts + phases.** A **goals** card at the top — what you asked for and whether the
+  newest reply delivered it (*Goals and final replies* below) — then the deliverables the agent
+  produces, a live phase-graph card, and
   a **files** card — which files the run read / wrote / edited, per-path counts straight from the
   transcript (subtasks and your slash commands included), and a **scripts** card once the
   conversation keeps any (below). Also folds to a rail so the chat gets the width.
@@ -299,6 +301,18 @@ Every reply says whether it is **final**:
 
 The goals outlive every reply — the conversation is one continuous run — and the agent sees them at
 the top of each reply. A ⟲ rewind or a ⑂ branch keeps exactly the goals its history had.
+
+**Where you read them: the goals card.** The right-hand panel's **goals** card is the view of the
+list — one line per goal: its mark (○ open, ✓ met, ✗ dropped), its id, and what it asks for. Hover
+a line for the rest: the **evidence** a met goal rests on, **your own words** the goal was
+transcribed from, and what a dropped goal was dropped on. Where the claim check objected to a met
+claim and the agent's word stood, the objection is noted under the line as `disputed: …` — a
+recorded disagreement, not a verdict. At the card's head sits the newest reply's own declaration:
+*final reply*, or *handed back — N open*. A conversation that has transcribed no goal yet grows no
+card at all.
+
+The card is **read-only**: you change a goal by *saying* so in the conversation, which is what
+keeps the agent the scribe of the list and never its author.
 
 Routines use the same mechanism: a run you start with a **brief** gets it as goal `b1`, and
 anything you ask for while it runs joins the list; its finish accounts for every open goal. A

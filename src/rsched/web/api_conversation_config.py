@@ -124,6 +124,11 @@ def detail(request: Request, slug: str) -> dict:
         "oversight_turns_derived": oversight_turns_for(
             int(info.cfg.tuning.get("ladder_turn_interval") or DEFAULT_TURN_INTERVAL)),
         "max_child_depth": info.cfg.budgets.get("max_child_depth"),
+        # D258: what the person ASKED FOR (engine/goals.py) and whether the NEWEST reply declared
+        # itself final — the rail's goals card. Both come off that run's status, so the card
+        # needs no read of its own; `final` is null for a conversation no reply has declared on.
+        "goals": list(info.last_run.goals) if info.last_run else [],
+        "final": info.last_run.final if info.last_run else None,
         "runs": [{"run_id": r.run_id, "ts": r.ts, "state": r.state} for r in info.runs],
         "background": list_background_rows(request, slug),
         "problems": info.problems,

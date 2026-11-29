@@ -1,0 +1,86 @@
+/* The conversation rail's GOALS card (static/components/goals-rail.js).
+ *
+ * Its own file for rail.css's reason, stated in index.html: base.css and views.css are both over
+ * the repo's 350-line house bar and frozen at their ratchet ceilings, so an addition ships as a
+ * new stylesheet. Loaded after views.css, so a card rule wins a specificity tie.
+ *
+ * COLOUR IS STATE here as everywhere: a met goal wears --ok, a dropped one --err, and an OPEN
+ * goal wears SUMMONS, because an open goal is the thread's unfinished business and that is the
+ * one thing in this console that waits on nobody but the work. The head line is the reply's own
+ * declaration, in the quiet ink: it reports, it does not shout.
+ */
+
+.goals-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  padding: 0 var(--s2) var(--s2);
+}
+
+.goals-final {
+  color: var(--ink-2);
+  font-size: var(--t-s);
+  letter-spacing: 0.02em;
+  padding-bottom: var(--s1);
+  border-bottom: 1px solid var(--rule);
+}
+
+.goals-final[data-goals-final="true"] { color: var(--ok); }
+.goals-final[data-goals-final="false"] { color: var(--summons); }
+
+.goal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-left: 2px solid var(--rule-2);
+  padding-left: var(--s2);
+}
+
+.goal-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1);
+  font-size: var(--t-s);
+  min-width: 0;
+}
+
+.goal-mark { flex: none; width: 1em; text-align: center; }
+
+.goal-id {
+  flex: none;
+  font-family: var(--f-mono);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.goal-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.goal-verdict {
+  flex: none;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  text-transform: lowercase;
+}
+
+.goal-row.g-open { border-left-color: var(--summons); }
+.goal-row.g-open .goal-mark { color: var(--summons); }
+.goal-row.g-met { border-left-color: var(--ok); }
+.goal-row.g-met .goal-mark { color: var(--ok); }
+.goal-row.g-dropped { border-left-color: var(--rule-2); }
+.goal-row.g-dropped .goal-mark { color: var(--err); }
+.goal-row.g-dropped .goal-text { text-decoration: line-through; color: var(--ink-3); }
+
+.goal-dispute { padding-left: calc(1em + var(--s1)); overflow-wrap: anywhere; }
+
+/* The narrow layout: the rail becomes a full-width block under the chat, so a goal line has the
+ * whole screen and must not be clipped to a column that no longer exists. */
+@media (max-width: 860px) {
+  .goals-card { padding: 0 var(--s2) var(--s3); }
+  .goal-line { flex-wrap: wrap; font-size: var(--t-m); }
+  .goal-text { flex-basis: 100%; }
+}
