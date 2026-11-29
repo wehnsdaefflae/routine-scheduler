@@ -122,8 +122,8 @@ def reading(routines_home: Path, slug: str, routine_dir: Path | None = None) -> 
     commit = current_recipe(routine_dir or home / slug)
     of_recipe = [r for r in measured.get(slug, []) if r["recipe_commit"] == commit]
     # A run too SHORT to be evidence is set aside, not counted as healthy and not recomputed:
-    # two of its actions are process by rule, so the bar is unreachable from below (see
-    # `overhead.MIN_ACTIONS`). An unknown total predates the counts and stays in the window.
+    # three of its actions are process whatever it does, so the bar is unreachable from below
+    # (see `overhead.MIN_ACTIONS`). An unknown total predates the counts and stays in the window.
     def short(r: dict) -> bool:
         return r.get("landed") is not None and int(r["landed"]) < overhead.MIN_ACTIONS
 

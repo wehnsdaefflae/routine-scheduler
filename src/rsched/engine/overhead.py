@@ -74,12 +74,15 @@ THRESHOLD = 0.27
 #: needs before it judges at all — one long orientation run is not a routine's habit.
 WINDOW = 5
 MIN_RUNS = 3
-#: How many LANDED ACTIONS a run needs before its share is evidence of anything. Two actions of
-#: a correct run are process BY RULE (the outcome script and the finish), so the floor under
-#: `process_share` is 2/total, and the bar is unreachable from below only once total ≥ 8
-#: (2/8 = 0.25 < 0.27 ≤ 2/7). Derived, not chosen: smaller flags a correct short run, larger
-#: stops judging real runs.
-MIN_ACTIONS = 8
+#: How many LANDED ACTIONS a run needs before its share is evidence of anything. THREE of a
+#: correct run's actions are process whatever else it does: the outcome script and the finish by
+#: rule, and one read of its own `state/plan.md` or `phase.json` to orient (`_PROCESS_STATE`
+#: names them process). So the floor under `process_share` is 3/total, and the bar is
+#: unreachable from below only once total ≥ 12 (3/12 = 0.25 < 0.27 ≤ 3/11 = 0.273). Derived,
+#: not chosen: smaller flags a short run that did everything right — a nine-action mechanical
+#: run reads 0.333 with no discretionary bookkeeping at all — and larger stops judging real
+#: runs.
+MIN_ACTIONS = 12
 
 #: Kinds that ARE the run working on its own process, whatever they name: its notebook, the
 #: general rules that bind it, the goals it keeps, the jobs it opens and checkpoints.

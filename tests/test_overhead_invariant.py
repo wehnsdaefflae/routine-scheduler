@@ -209,11 +209,73 @@ def test_short_runs_leave_the_window_and_the_long_ones_still_judge(tmp_path):
     assert (r["judged"], r["over"]) == (True, False)
 
 
-def test_the_floor_is_derived_from_the_bar_and_the_two_unavoidable_actions():
-    """Not a chosen number: the outcome script and the finish are process in every routine, so
-    the floor under any correct run's share is 2/total. MIN_ACTIONS is the smallest total at
-    which that floor alone cannot clear the bar — one lower would flag a run that did everything
-    right, one higher would stop judging real runs."""
-    unavoidable = 2
+#: A correct run's unavoidable process actions: the outcome script and the finish by rule, and one
+#: read of its own plan to orient (`overhead._PROCESS_STATE` makes that read process).
+_MANDATORY = [{"say": "x", "kind": "read_file", "path": "state/plan.md"},
+              {"say": "x", "kind": "script", "name": "outcome", "args": ["--json"]},
+              {"say": "x", "kind": "finish", "status": "ok"}]
+#: Bookkeeping a run CHOOSES to do — what the invariant exists to catch.
+_DISCRETIONARY = [{"say": "x", "kind": "memory_read", "name": "sources"},
+                  {"say": "x", "kind": "memory_write", "name": "sources"},
+                  {"say": "x", "kind": "read_rule", "name": "web-research"},
+                  {"say": "x", "kind": "edit_file", "path": "state/LEDGER.md"}]
+_ROUTINE_DIR = "/home/mark/routines/r"
+
+
+def _measure(process: list[dict], total: int) -> dict:
+    """What the classifier reads off a run of `total` landed actions whose process actions are
+    exactly `process` — the rest plain task utils. A real transcript, not a hand-made share."""
+    task = {"say": "x", "kind": "util", "name": "web-request", "args": ["get", "https://x/a"]}
+    events: list[dict] = [{"type": "header", "run_id": "r:20261129-140000"}]
+    for act in [*[task] * (total - len(process)), *process]:
+        events.append({"type": "assistant_action", "payload": act})
+        if act["kind"] != "finish":                       # the finish leaves no observation
+            events.append({"type": "observation", "payload": {"kind": act["kind"], "exit": 0}})
+    return overhead.from_events(events, _ROUTINE_DIR)
+
+
+def test_a_run_whose_only_process_is_unavoidable_is_never_over(tmp_path):
+    """The defect the floor exists to stop: a short mechanical run does nothing wrong and the
+    measure calls it bookkeeping-dominated. At MIN_ACTIONS the mandatory three read 0.25, under
+    the bar; one action shorter they read 0.273, OVER it — so such a run is set aside as no
+    evidence, never flagged."""
+    at_floor = _measure(_MANDATORY, overhead.MIN_ACTIONS)
+    assert (at_floor["process"], at_floor["friction"]) == (3, 0)
+    assert at_floor["process_share"] == 0.25 < overhead.THRESHOLD
+    home = tmp_path / "judged"
+    write_usage_stream(home, [_row(i + 1, at_floor["process_share"],
+                                   landed=overhead.MIN_ACTIONS) for i in range(5)])
+    r = overhead_reading.reading(home, "r")
+    assert (r["too_short"], r["judged"], r["over"]) == (0, True, False)
+
+    shorter = _measure(_MANDATORY, overhead.MIN_ACTIONS - 1)
+    assert shorter["process_share"] >= overhead.THRESHOLD       # what the old floor flagged
+    home = tmp_path / "set-aside"
+    write_usage_stream(home, [_row(i + 1, shorter["process_share"],
+                                   landed=overhead.MIN_ACTIONS - 1) for i in range(5)])
+    assert overhead_reading.reading(home, "r") is None
+    assert overhead_alarm.file_if_high(home, "r", "r:1") is False
+    assert health_events(home, event="process_overhead_high") == []
+
+
+def test_a_bookkeeping_heavy_run_of_the_same_length_is_still_over(tmp_path):
+    """The floor must not buy its quiet by excusing the real thing: the same MIN_ACTIONS actions
+    with discretionary bookkeeping among them read well over the bar and are flagged."""
+    heavy = _measure([*_DISCRETIONARY, *_MANDATORY], overhead.MIN_ACTIONS)
+    assert heavy["process"] == 7 and heavy["process_share"] >= overhead.THRESHOLD
+    home = tmp_path / "routines"
+    write_usage_stream(home, [_row(i + 1, heavy["process_share"],
+                                   landed=overhead.MIN_ACTIONS) for i in range(5)])
+    r = overhead_reading.reading(home, "r")
+    assert (r["too_short"], r["judged"], r["over"]) == (0, True, True)
+    assert overhead_alarm.file_if_high(home, "r", "r:1") is True
+
+
+def test_the_floor_is_derived_from_the_bar_and_the_unavoidable_process_actions():
+    """Not a chosen number: the outcome script, the finish and one read of the run's own plan or
+    phase are process in every routine, so the floor under any correct run's share is 3/total.
+    MIN_ACTIONS is the smallest total at which that floor alone cannot clear the bar — one lower
+    would flag a run that did everything right, one higher would stop judging real runs."""
+    unavoidable = 3
     assert unavoidable / overhead.MIN_ACTIONS < overhead.THRESHOLD
     assert unavoidable / (overhead.MIN_ACTIONS - 1) >= overhead.THRESHOLD
