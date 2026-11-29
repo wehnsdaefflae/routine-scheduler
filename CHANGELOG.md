@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.635.0] — 2026-11-29
+
+**F976 — a settings pattern left on retired budget keys kept minting routines whose deliberate
+ceiling silently became the default.** D241's increment 2 renamed `max_subruns` /
+`max_subrun_depth` to `max_child_runs` / `max_child_depth` seven weeks ago.
+`migrate_child_budgets` carried that into every `routine.yaml` and was deleted as converged
+(`4fef5921`) — but it never touched `<libraries_home>/patterns/*.yaml`, and
+`bootstrap.sync_seed_library_docs` is add-only at the FILE level, so content drift in a document
+the live library already holds never converges. **All 12 installed patterns still spelled the
+retired names**, while `library-seed/patterns/` had carried the new ones all along.
+
+Why that is load-bearing rather than tidy, which is the same reason the first migration existed:
+`patterns/apply.routine_yaml` copies a pattern's `budgets` block into the new routine's config
+verbatim, and `config/routine_scrub` then DROPS a key it does not know — with a problem line, not
+a crash. So the budget becomes the DEFAULT: `instance-auditor` and `instance-builder` lose a
+deliberate 12 child runs down to 8, and `mirror-sync`, which sets 0 to say "this routine spawns
+nothing", gets 8. The only evidence is a loader advisory nobody reads.
+
+It had already happened: `science-freebie-hunter`, created 2026-11-27 from `watcher`, carries both
+retired keys in its own `routine.yaml` and both advisories in its loader.
+
+`migrate_pattern_budgets` is the one-shot the house rule asks for (CLAUDE.md: seed content drift
+is converted by a migration, not patched), reusing the deleted migration's own rename map and its
+whole-word `key:` rewrite, so a comment or a summary that MENTIONS the old spelling is untouched —
+`mirror-sync`'s own `when:` prose does. It covers the installed patterns and `routine.yaml` under
+all three homes, commits the pattern edits to the live library's history as `seed_assists` does,
+and reports an unwritable file in its record rather than taking a boot down. The seed itself is
+pinned by a test that reads `library-seed/patterns/` and fails on a retired spelling: a fresh
+instance copies the seed, and there is no migration left to repair the next drift.
+
 ## [0.634.0] — 2026-11-28
 
 **F879 item F-12 — the two Messages pages stop disagreeing about a malformed inbox file.** The
