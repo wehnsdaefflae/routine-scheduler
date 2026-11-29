@@ -33,6 +33,30 @@ def status_from_report(entry: dict) -> str:
     return raw if raw in STATUSES else "unknown"
 
 
+def evidence_list(value: object) -> list[str]:
+    """A finding's `evidence` as the LIST of citations the item shape declares (docs/items.md).
+
+    A string is one citation, not one per character. `[str(e) for e in value]` iterates a string
+    into its characters, so a row whose evidence was written as prose was served as dozens of
+    single-letter entries and the Items page rendered one `ref-tag` per letter — F973's 102-char
+    sentence became 102 tags. 44 of 498 findings in the ledger hold a string, so the repair
+    belongs where every reader of the shape passes rather than in the one writer: the ledger on
+    disk is not corrupt, and a projection that cannot survive prose would break again on the next
+    row anyone writes by hand.
+
+    The guard belongs to the SHAPE rather than to whoever reads it next — the same placement
+    `engine/inbox.optional_freight` was given for the `msg-*` keys, after three readers spelled
+    one shape three ways and a malformed value rendered on one page and raised on the other.
+    """
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, dict):
+        return [f"{k}: {v}" for k, v in value.items()]
+    if isinstance(value, list | tuple):
+        return [str(e) for e in value if str(e).strip()]
+    return [] if value is None else [str(value)]
+
+
 def report_item(kind: str, entry: dict, report: dict,
                  addressed: list[dict], answered: dict,
                  answer_words: dict | None = None) -> dict:
@@ -60,7 +84,7 @@ def report_item(kind: str, entry: dict, report: dict,
     }
     if kind == "finding":
         item["severity"] = str(entry.get("severity") or "")
-        item["evidence"] = [str(e) for e in (entry.get("evidence") or [])]
+        item["evidence"] = evidence_list(entry.get("evidence"))
     else:
         item["options"] = [str(o) for o in (entry.get("options") or [])]
         item["resolution"] = str(entry.get("resolution") or "")

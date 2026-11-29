@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.636.0] — 2026-11-29
+
+**F977 — the Items page served a finding's evidence as one row per character.**
+`readmodels/item_rows` built a finding's `evidence` with `[str(e) for e in value]`, which
+iterates a STRING into its characters. `docs/items.md` declares the key a list of citations, and
+44 of 498 findings in the ledger hold a string instead — so each of those was served as dozens of
+single-letter entries, and `components/itemcard.js` renders one `ref-tag` per element: F973's
+102-character sentence arrived as 102 tags. Measured through the live endpoint, with the ledger on
+disk verified clean (0 of 686 rows charified), so this was a projection defect and not data rot.
+
+`evidence_list` is the shape's own guard, in the module that owns the item shape — the placement
+`engine/inbox.optional_freight` was given for the `msg-*` keys after three readers spelled one
+shape three ways. A string is one citation, a mapping keeps both halves of each entry (it used to
+serve the keys alone, dropping the values), a non-string element is still coerced, and blank
+entries drop out. Repairing the reader rather than the writer fixes all 44 historical rows at
+once and survives the next row written by hand.
+
 ## [0.635.0] — 2026-11-29
 
 **F976 — a settings pattern left on retired budget keys kept minting routines whose deliberate
