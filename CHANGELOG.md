@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.644.0] — 2026-11-30
+
+**D259 item 1 — what a run PRODUCED is collected by the engine, never declared by the model.**
+A run used to name its output in prose or not at all, so "the report is written" left a reader
+looking for it. At the close-out the engine collects once and two surfaces read that collection:
+`deliverables: [{path, size, kind}]` in `status.json` — absent entirely when nothing was
+produced, so the key's presence always means something was — and a `## Deliverables` footer
+appended BELOW the model's own summary in `result.md`, with the run page's rail rendering the
+rows as links from a lazily mounted card. Three passes, in rank order: the run's own deliverable
+dirs by MTIME, so a file a UTIL or a SCRIPT wrote there counts exactly like one a `write_file`
+wrote — which is the whole reason for collecting rather than asking, and a child's hand-back
+lands there and is marked as one; the run dir's own new files minus the engine's records; and
+every path the run's file ACTIONS wrote, the pass that reaches outside the routine's own folder
+and marks such a row `outside` rather than hiding it. What it cannot see is stated in its own
+docstring rather than implied: a util writing outside both scanned trees leaves no observation
+and no tree to walk, a deletion is invisible because this lists what exists at the close-out,
+and mtime is the filesystem's clock. One defect found by verifying rather than by reading, and
+worth the shape it left behind: the set of engine-written run-dir records must IMPORT each name
+from the module that owns it, because the prompt capture is written through its own module and so
+never appears in a search for `run_dir / "<name>"` — missing it made a 26 KB engine record read
+as a deliverable of every run that produced nothing at all. The dashboard row and the Messages
+item named in the same decision are NOT built: `static/views/dashboard-rows.js` is at 348 of a
+350-line bar, so that surface is paid for by a split, and the entry stays for them.
+
 ## [0.643.0] — 2026-11-30
 
 **R3850 — the four shared scripted-run builders get the behavioural guard they never had.**
