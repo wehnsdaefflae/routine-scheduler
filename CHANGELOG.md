@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.642.0] — 2026-11-30
+
+**R3862 — "answered, patch not applied" is a STATE on the Decisions page, with two exits.**
+Choosing an option is not submitting a `config_patch`: four of the operator's real config
+decisions were lost that way for one to ten days each, because answering records words and only
+the card's `approve & apply` button writes config. The page now has an **Unapplied** band beside
+Undelivered — answered, carries a patch, `config_patch_applied === false` strictly — with the
+caption "you answered, and the config change is still not applied". Strictly, because the field
+is ABSENT on 52 of this instance's 159 patch-carrying answered records and every one of those
+was consumed before the field existed: absence means nobody ruled, and a band that re-opened
+pre-R2778 history would be noise on day one. The second exit is new and needed: 37 rows qualify
+today and several are deliberate refusals of the patch, so `POST
+/api/questions/{qid}/patch-dismissed` records that he decided AGAINST it — no config written, no
+answer text touched, nothing re-opened, both copies corrected, and the asking run reads DISMISSED
+rather than a line that names the apply button as still available. Never inferred from the answer
+text: that string is a UI label, not a contract.
+
+**D251 — a growing transcript is indexed append-only.** The search index was already incremental
+per FILE; measured against the live homes, that stat walk is not the waste (66 ms for 7,090 files).
+The waste was WITHIN a file: a live run's transcript grows all day, and every maintainer pass
+deleted and re-inserted all of its docs — ~56 ms a minute for a 2.1 MB / 597-doc transcript, into
+an FTS5 index holding 164,178 docs. The byte offset already indexed is now kept per file and only
+the events past it are extracted and inserted: **68.0 ms → 0.6 ms** on that shape, both paths
+ending at identical rows. Everything else keeps the whole-file path — a shrunk file, a new inode,
+a rotated `.gz` (whose stat size is compressed bytes), any other kind, any file with no offset.
+Correctness rests on `read_events`: a partial final line is held back and the offset stops before
+it, so a half-written event contributes no doc and is indexed exactly once when it completes. The
+schema's new column takes `SCHEMA_VERSION` to 2 and needs no migration path — the index is a pure
+cache, so the rebuild IS the migration, which costs one full re-index of the live 178 MB index on
+first open.
+
+**D303 — the merge queue now binds.** `deploy/post-commit` warns when a commit advanced `main`
+without the merge step's `Merge-gate-stamp:` trailer. A path every writer MAY take orders nobody,
+and three kinds of writer ship to this main. The discrimination is the design: a release lands as
+a fast-forward, which makes no commit and so runs no hook; the merge step's own renumbering commit
+carries the trailer; every item commit is made on its own branch. It warns and never refuses — the
+commit already exists when a post-commit hook runs.
+
 ## [0.641.0] — 2026-11-30
 
 **D258 — a conversation's goals card: what the person asked for, where they read the replies.**
