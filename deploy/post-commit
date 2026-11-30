@@ -1,6 +1,35 @@
 #!/usr/bin/env bash
 # rsched auto-backup — push every commit to origin (best-effort, never blocks the commit).
+#
+# It also WARNS when `main` advances outside the merge queue. One merge path is what the queue
+# IS: the merge step renumbers from main's own newest CHANGELOG header, takes a lease so two
+# writers cannot land at once, classifies what main gained that the candidate never wrote, and
+# records all three in the commit it makes. Without a warning the queue binds only the writers
+# who choose to use it, which is a convention rather than a queue.
+#
+# WHY A COMMIT ON `main` IS THE RIGHT TEST. A release lands as a fast-forward of main onto the
+# candidate branch, and a fast-forward MAKES NO COMMIT, so this hook never runs for it. The
+# merge step's own renumbering commit is made on the candidate branch, carries the trailer, and
+# becomes main's new tip. So the only way this hook sees a commit while HEAD is `main` is a
+# writer committing there directly — the bypass the queue exists to stop. The item commits
+# beneath a release tip legitimately carry no trailer: they were made on their own branches.
+#
+# It WARNS and never blocks: a post-commit hook runs when the commit already exists, the
+# operator's own sessions commit to main deliberately, and a hook that failed a commit after
+# the fact would teach writers to disable the hook rather than to use the queue.
 branch="$(git symbolic-ref --short HEAD 2>/dev/null)" || exit 0
+
+if [ "$branch" = "main" ] && ! git log -1 --format=%B HEAD | grep -q '^Merge-gate-stamp:'; then
+  {
+    printf '[rsched queue] this commit advanced `main` OUTSIDE the merge queue: it carries no\n'
+    printf '  Merge-gate-stamp trailer, so nothing records which gate verdict covers these bytes,\n'
+    printf '  no lease ordered it against another writer, and the version was not assigned from\n'
+    printf '  main. The one merge path:\n'
+    printf '    deploy/merge-to-main.py plan --branch <branch> --tree <tree>\n'
+    printf '    deploy/merge-to-main.py merge --branch <branch> --tree <tree> --gate-stamp <stamp>\n'
+  } >&2
+fi
+
 git remote get-url origin >/dev/null 2>&1 || exit 0
 out="$(timeout 20 git push --quiet origin "$branch" 2>&1)"; rc=$?
 if [ "$rc" -ne 0 ]; then

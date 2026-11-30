@@ -135,6 +135,14 @@ CLAUDE.md's Commands section is the short form.
   answerable later. A stamp is accepted only when its own result says it was green (or `flaky`,
   which only the gate may declare) over THIS tree: a sibling campaign's verdict says nothing
   about these bytes. `plan` answers all of it without writing anything.
+  What makes the queue BIND rather than merely exist is `deploy/post-commit`: it warns when a
+  commit advanced `main` without that trailer, because a path every writer MAY take orders
+  nobody. The discrimination is the point — a release lands as a fast-forward, which makes no
+  commit and so runs no hook; the merge step's own renumbering commit carries the trailer; and
+  every item commit is made on its own branch. Only a commit made while HEAD is `main` without
+  the trailer is the bypass, and the hook WARNS rather than refuses: it runs when the commit
+  already exists, and a hook that failed one afterwards would teach writers to disable it
+  (`tests/test_post_commit_hook.py`).
 - `uv run ruff check` + `uv run mypy` — the strict quality gates (ruff runs `select = ALL`;
   every ignore in pyproject.toml carries its house-style reason). Both MUST be green in every
   commit; `uv run pre-commit install` wires them into git.
