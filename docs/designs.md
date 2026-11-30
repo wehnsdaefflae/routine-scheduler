@@ -68,6 +68,25 @@ retention prunes.
 **First increment.** Index one finished run's transcript incrementally, leaving the whole-rebuild
 path as the fallback.
 
+**The first increment is SHIPPED (0.642.0), and the premise above is HALF WRONG — corrected here
+rather than left to misdirect the next reader.** "The index is rebuilt whole" was never true per
+FILE: `SearchIndex.refresh()` has always stat'd every source and reindexed only what its
+fingerprint said moved, and measured against the live homes that walk is 66 ms for 7,090 indexed
+files — not the waste. The waste was WITHIN a file: a live run's transcript grows all day, and
+the whole-file path deleted and re-inserted ALL of its docs on every maintainer pass (~56 ms a
+minute for a 2.1 MB / 597-doc transcript, into an FTS5 index holding 164,178 docs). A grown
+transcript is now appended to from the byte offset already indexed — 68.0 ms to 0.6 ms on that
+shape, both paths ending at identical rows — with the whole-file path kept as the fallback the
+increment asks for (a shrunk file, a new inode, a rotated `.gz` whose stat size is compressed
+bytes, any other kind, any row with no offset). `src/rsched/search/incremental.py`;
+`SCHEMA_VERSION` 2, whose migration is the pure-cache rebuild.
+
+**What REMAINS of this entry:** the event-driven trigger its own sentence names — "index a run's
+transcript when it finishes" — which the shipped increment arguably makes unnecessary, because a
+finished transcript is now one cheap append rather than a full re-extract. Re-read that trade
+before cutting the next increment rather than building the trigger on the strength of this
+sentence.
+
 **(a), the util-stats snapshot, SHIPPED in 0.448.1** — `daemon/util_stats_watch.py` computes it
 once on `run_*` events (5 s debounce, 60 s cap) instead of in every engine at run end. Measured
 honestly while building: the snapshot is 0.225 s cold against the live homes and the fleet runs
