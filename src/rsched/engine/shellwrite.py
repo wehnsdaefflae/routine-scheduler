@@ -13,6 +13,10 @@ detail is already in that run's transcript.
 
 The marker is conservative in one direction only: a hit claims "this may have written", never
 "this did not".
+
+The health row names the SPAN that matched (`writing_span`), not just the command's opening: a
+fleet command is routinely long enough that the write shape sits past the recorded prefix, and a
+row an auditor cannot judge in one look sends them to the transcript to re-derive the match.
 """
 
 from __future__ import annotations
@@ -28,7 +32,10 @@ if TYPE_CHECKING:                                  # pragma: no cover - typing o
 #: and no file-action gate saw it". Flagging reads would make the marker noise, so the list
 #: stays at the shapes that write in their ordinary use.
 _WRITE_SHAPES = (
-    r">",                                   # redirect + append (also catches >>)
+    # Redirect + append. The target is part of the MATCH so the record's span names what was
+    # written; the trailing run is optional, so which commands match is unchanged — a bare `>`
+    # still flags, and `>>` is one shape rather than two.
+    r">>?\s*[^\s&|;<>]*",
     r"\b(?:tee|dd|truncate|install)\b",
     # A write COMMAND, only in command position — a bare `\bln\b` matched Python's `for ln in`
     # and narration's "touch", and the one-per-run latch then named a read. Command position =
@@ -65,6 +72,17 @@ _QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 _COMPARISON = re.compile(r"->|=>|>=")
 
 
+def _matched(command: str) -> re.Match[str] | None:
+    """The write shape this command matches, searched on the neutralised text.
+
+    One search, two readers: the boolean the marker needs and the span the health row names.
+    """
+    stripped = re.sub(r"\d?>&\d|\d?>\s*/dev/null", " ", command)
+    stripped = _COMPARISON.sub(" ", stripped)
+    stripped = _QUOTED.sub(lambda m: m.group(0).replace(">", " "), stripped)
+    return _WRITE_RE.search(stripped)
+
+
 def marks_a_write(command: str) -> bool:
     """Whether this shell command's SHAPE suggests it wrote something (D158).
 
@@ -79,10 +97,21 @@ def marks_a_write(command: str) -> bool:
     NOT neutralised, deliberately: a bare `>` as "greater than" outside quotes still flags —
     stripping it would need a shell parser, and the marker errs toward flagging.
     """
-    stripped = re.sub(r"\d?>&\d|\d?>\s*/dev/null", " ", command)
-    stripped = _COMPARISON.sub(" ", stripped)
-    stripped = _QUOTED.sub(lambda m: m.group(0).replace(">", " "), stripped)
-    return bool(_WRITE_RE.search(stripped))
+    return _matched(command) is not None
+
+
+def writing_span(command: str) -> str:
+    """The text that MADE this command write-shaped, condensed to one line.
+
+    A record that names only the command's first characters is unreadable when the shape sits
+    further in: the span is what an auditor needs to see to judge the row in one look, and it
+    cannot leak what the command does not contain, so it is screened by whatever screened the
+    command. Empty for a command no shape matched.
+    """
+    match = _matched(command)
+    if match is None:
+        return ""
+    return " ".join(match.group(0).split())[:120]
 
 
 def already_filed(routines_home: Path, run_id: str) -> bool:
@@ -119,5 +148,6 @@ def record_ungated_write(ctx: RunContext, command: str) -> None:
         home, "ungated_write",
         routine=getattr(ctx.routine, "slug", "") or "", run_id=run_id,
         detail=f"turn {getattr(ctx, 'turn', 0)}: shell command whose shape may have written, "
-               f"seen by no file-action gate — {command[:200]}",
+               f"seen by no file-action gate — wrote-shaped on `{writing_span(command)}` "
+               f"— {command[:200]}",
         turn=getattr(ctx, "turn", 0) or None)

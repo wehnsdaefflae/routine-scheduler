@@ -36,6 +36,8 @@ def test_an_ungated_write_reaches_the_health_stream(shell_ctx):
     assert rows[0]["routine"] == "sheller"
     assert rows[0]["run_id"] == shell_ctx.run_id   # the row's job is to name the run to open
     assert "state/audited.txt" in rows[0]["detail"]
+    assert "> state/audited.txt" in rows[0]["detail"], (
+        "the row names the span that fired, so a long command's shape is readable in the row")
 
 
 def test_a_runs_many_writes_file_one_row(shell_ctx):

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.641.0] — 2026-11-30
+
+**F981 — an `ungated_write` health row now names the shape that fired.** The row carries the
+command's first 200 characters, and a fleet command is routinely longer than that: three rows in
+one window each read as a pure `json.load(open(...))` because the write shape sat past the cut,
+and judging them meant opening three transcripts to re-derive the match. `writing_span()` returns
+the matched text, condensed to one line and bounded, and the detail names it beside the command.
+One search now answers both readers (`_matched`), so the record can never name a shape the marker
+did not use — pinned over the whole existing READS/WRITES corpus.
+
+The redirect shape matched a bare `>`, which as a span named nothing, so it now matches its
+target too (`>>?\s*[^\s&|;<>]*`): the trailing run is optional, so WHICH commands flag is
+unchanged — verified over 6,465 real fleet shell commands with zero verdict differences, the same
+corpus method that caught the command-position narrowing's regression. What the row stores stays
+screened: the span is computed from the already-screened copy the record keeps.
+
 ## [0.639.0] — 2026-11-29
 
 **F970 — a daemon pass that dies before any item now reaches a surface.** `oauth_refresh`,

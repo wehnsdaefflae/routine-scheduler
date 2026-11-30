@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.shellwrite import marks_a_write
+from rsched.engine.shellwrite import marks_a_write, writing_span
 
 # Commands that must NOT be marked: reads, probes and state-filtering one-liners. Each is either
 # a real fleet command of 2026-10-19 or the minimal shape of one.
@@ -136,3 +136,41 @@ def test_a_filtering_sed_beside_a_grep_flag_is_not_a_write() -> None:
 def test_the_marker_stays_conservative_where_it_cannot_parse() -> None:
     """A bare `>` outside quotes still flags, even when it means "greater than"."""
     assert marks_a_write('python3 -c "\nif a > b:\n    pass"') is True
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("echo hi > state/x.txt", "> state/x.txt"),
+    ("python3 -c \"Path('p').write_text('x')\"", "python3 -c \"Path('p').write_text"),
+    ("ls -la f && sed -i s/a/b/ f.txt", "sed -i"),
+    ("git worktree list && git add -- src/x.py", "git add"),
+])
+def test_the_span_that_fired_is_what_the_record_names(command: str, expected: str) -> None:
+    """A health row carries the command's first 200 characters, so a shape matching further in
+    leaves a record that reads like a pure read: three such rows in one window each sent an
+    auditor to the transcript to re-derive the match, which is the work the row exists to save.
+    """
+    assert expected in writing_span(command)
+
+
+def test_a_command_that_wrote_nothing_has_no_span() -> None:
+    """The span is the marker's own reason, so it must be empty exactly when the marker is False
+    — a span on an unmarked command would be a second, disagreeing classifier."""
+    assert writing_span("git status --short") == ""
+    assert marks_a_write("git status --short") is False
+
+
+@pytest.mark.parametrize("command", READS + WRITES)
+def test_the_span_agrees_with_the_marker_on_every_pinned_case(command: str) -> None:
+    """One search answers both readers, pinned over the whole corpus above: a span without a
+    mark, or a mark without a span, would mean the record names a shape the marker did not use.
+    """
+    assert bool(writing_span(command)) is marks_a_write(command)
+
+
+def test_the_span_stays_one_line_and_bounded() -> None:
+    """It goes into a health detail line beside the command, so a multi-line heredoc match must
+    not turn one row into forty, and a long match must not crowd out the command itself."""
+    command = "python3 - <<'PY'\nimport json\n" + "# padding\n" * 90 + "json.dump(d, open(p,'w'))\nPY"
+    span = writing_span(command)
+    assert marks_a_write(command) is True
+    assert "\n" not in span and len(span) <= 120
