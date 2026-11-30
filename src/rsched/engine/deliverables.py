@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..paths import within
+from . import brief, promptcapture
 
 if TYPE_CHECKING:
     from .run_context import RunContext
@@ -59,11 +60,16 @@ SKIP_SEGMENTS = frozenset({"build", "__pycache__", "node_modules"})
 #: both are the harness talking to itself. `sub` is left out because a child's deliverables
 #: reach the parent by being COPIED into its `artifacts/`, where pass 1 already finds them.
 #: Enumerated from every writer of a path under a run dir, so a record the engine or the daemon
-#: keeps there cannot read as something the run produced.
+#: keeps there cannot read as something the run produced. The two whose NAME is owned by a
+#: constant are IMPORTED rather than spelled again: a copied string drifts silently, and both
+#: of these were missing from the first version of this set — the prompt capture is written
+#: through its own module, so it does not appear in a search for `run_dir / "<name>"`, and it
+#: then read as a 26 KB deliverable of every run that produced nothing at all.
 RUN_DIR_RECORDS = frozenset({
     "transcript.jsonl", "transcript.jsonl.gz", "status.json", "result.md",
     "control.json", "control-applied.json", "gate.json", "gate-stderr.txt",
     "sigkill-retry.json", "notes.md",
+    promptcapture.FILE, brief.FILE,
 })
 RUN_DIR_SKIP_DIRS = frozenset({"outputs", "history", "sub", "consumed", ".util_outputs"})
 
@@ -233,11 +239,12 @@ def human_size(size: int) -> str:
     """A byte count as a reader reads it — the footer's and the rail's shared wording."""
     if size < 1024:
         return f"{size} B"
+    scaled = float(size)
     for unit in ("KB", "MB", "GB"):
-        size /= 1024.0
-        if size < 1024 or unit == "GB":
-            return f"{size:.1f} {unit}"
-    return f"{size:.1f} GB"
+        scaled /= 1024.0
+        if scaled < 1024 or unit == "GB":
+            return f"{scaled:.1f} {unit}"
+    return f"{scaled:.1f} GB"
 
 
 def footer(rows: list[dict]) -> str:

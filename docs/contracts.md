@@ -668,6 +668,30 @@ by a test, by the engine, or by a past incident.
   measure all exist (readmodels/surface_outcome.py); it is the routine's own row, so it is never
   library drift and never in a boot note. Not the FINISH LINE: that says when a routine is done
   for good; this is what a routine that never finishes keeps producing.
+- **What a run PRODUCED is collected by the engine, never declared by the model** (D259 item 1).
+  A run used to name its output in prose or not at all, so "the report is written" left a reader
+  looking for it. At the close-out (`engine/loopend.finish_run`) `engine/deliverables.py`
+  collects once and two surfaces read that one collection: `deliverables: [{path, size, kind}]`
+  in status.json — absent entirely when nothing was produced, so the key's presence always means
+  something was — and a `## Deliverables` footer appended BELOW the model's own summary in
+  result.md, with the run page's rail rendering the rows as links
+  (`static/components/rundeliverables.js`, mounted lazily so a run that produced nothing grows no
+  card). The split is the indexed archive's: the engine decides the list, so a run can neither
+  over-claim it nor forget it. THREE passes, in rank order — the run's own deliverable dirs
+  (`artifacts/`, `reports/`, `output/`) by MTIME, so a file a UTIL or a SCRIPT wrote there counts
+  exactly like one a `write_file` wrote, which is the whole reason for collecting rather than
+  asking (a child's hand-back lands here and is marked `handback`); the run dir's own new files
+  minus the engine's records; and every path the run's FILE ACTIONS wrote, from
+  `readmodels/fileactivity.py`, which is the pass that reaches OUTSIDE the routine's own folder
+  and marks such a row `outside` rather than hiding it. What it CANNOT see is stated in its
+  docstring rather than implied: a util or script writing outside both scanned trees leaves no
+  observation and no tree to walk; a deletion is invisible, since this lists what exists at the
+  close-out; and mtime is the filesystem's clock, so a file copied in with its timestamp
+  preserved reads as untouched. One trap the first version fell into, worth keeping: the set of
+  engine-written run-dir records must IMPORT each name from the module that owns it
+  (`promptcapture.FILE`, `brief.FILE`) rather than spell it again — the prompt capture is written
+  through its own module, so it does not appear in a search for `run_dir / "<name>"`, and it then
+  read as a 26 KB deliverable of every run that produced nothing at all.
 - **A run's turns belong to its task, and that is MEASURED, not hoped** (P4, 2026-11-06: a hand
   count found 12 of 24 routines spending most of their runs on their own bookkeeping, and nothing
   had said so). Every depth-0 run classifies its landed actions as task, process or friction

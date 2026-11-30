@@ -176,13 +176,13 @@ def test_the_footer_names_every_row_with_a_size_a_reader_reads(make_routine):
     """The footer is the `result.md` half of the record: one line per file, its path backticked
     and its size in the units a person thinks in."""
     rows = [{"path": "artifacts/report.md", "size": 2048, "kind": "artifact"},
-            {"path": "/tmp/leaked.md", "size": 12, "kind": "outside"}]
+            {"path": "/srv/elsewhere/leaked.md", "size": 12, "kind": "outside"}]
 
     text = deliverables.footer(rows)
 
     assert text.startswith("\n## Deliverables\n")
     assert "- `artifacts/report.md` — 2.0 KB\n" in text
-    assert "- `/tmp/leaked.md` — 12 B · written outside its own folder\n" in text
+    assert "- `/srv/elsewhere/leaked.md` — 12 B · written outside its own folder\n" in text
 
 
 def test_a_live_runs_status_carries_no_deliverables_key_at_all(make_routine):
@@ -215,7 +215,8 @@ def test_a_real_runs_close_out_records_what_it_wrote_in_both_surfaces(make_routi
     `result.md`'s footer AND in `status.json`, from the one collection the close-out took. The
     model's own summary is untouched above the footer — the engine appends to what the run
     said rather than replacing it."""
-    from conftest import finish, write_file as write_action
+    from conftest import finish
+    from conftest import write_file as write_action
     from rsched.engine.runtime import run_routine
 
     d = make_routine(slug="dlvrun")
@@ -237,7 +238,8 @@ def test_a_real_run_that_produced_nothing_gets_no_footer_and_no_key(make_routine
     """The other half of the absent-key convention, through the same path: a run that produced
     no file leaves `result.md` exactly as the model wrote it and `status.json` without the
     key — so the record's presence always means something was produced."""
-    from conftest import finish, util as util_action
+    from conftest import finish
+    from conftest import util as util_action
     from rsched.engine.runtime import run_routine
 
     d = make_routine(slug="dlvnone")
