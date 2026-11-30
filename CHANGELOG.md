@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.643.0] — 2026-11-30
+
+**R3850 — the four shared scripted-run builders get the behavioural guard they never had.**
+`tests/scripted_run.py`'s `TS`, `_server`, `probe` and `_run` are imported by seventeen test
+modules and nothing asserted anything about them: a builder that silently stops doing its job
+turns every importer's assertion into a statement about a run that was never configured, and the
+suite stays green, because each importer asserts its own subject and takes the setup on trust.
+The gap was MEASURED rather than assumed, with the red-first harness over six importer suites,
+and the measurement refines the report: neutering `set_capabilities` reds exactly one test and
+making `probe` inert reds three — incidental coverage, in modules whose subject is something else
+entirely — while neutering the `requires:` block `_library_permission` writes, and the endpoint
+wiring `_run` hands back, reds nothing at all. Nine tests now assert the contract directly: the
+stamp's shape, the util actions `_server` grants and the approval setting that keeps a write_util
+test unblocked, the documented switch-it-off mode, the library hermeticity both halves rest on,
+the `requires:` block as the permission's actual content, the probe as an action that really
+writes and carries its caller's narration, and `_run`'s five-element return shape with the slug
+and stamp its callers override. Each of the five guards proved red-first by neutering the
+builder it guards, with every file restored byte-for-byte.
+
 ## [0.642.0] — 2026-11-30
 
 **R3862 — "answered, patch not applied" is a STATE on the Decisions page, with two exits.**
