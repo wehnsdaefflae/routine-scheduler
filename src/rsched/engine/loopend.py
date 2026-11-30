@@ -21,6 +21,7 @@ from . import (
     assist,
     background,
     closingasks,
+    deliverables,
     inbox,
     jobops,
     ledgerentry,
@@ -203,9 +204,13 @@ def finish_run(loop, status: str, summary: str, *, authored: bool = False,
     loop.final_summary = loop.final_summary or summary
     if ctx.depth == 0:
         from ..paths import atomic_write
+        # WHAT THE RUN PRODUCED, collected by the engine rather than claimed by the model
+        # (engine/deliverables.py). Here because the footer needs it and `write_status` below
+        # reports the same reading: one scan, two surfaces that cannot disagree.
+        produced = deliverables.collect(ctx)
         atomic_write(ctx.run_dir / "result.md",
-                     reviseleg.result_text(ctx.run_dir, summary, status) if leg
-                     else summary + "\n")
+                     (reviseleg.result_text(ctx.run_dir, summary, status) if leg
+                      else summary + "\n") + deliverables.footer(produced))
         # A conversation is not versioned, so snapshot its artifacts per reply for ⟲ rewind
         # (engine/artsnap.py; a routine has git). Best-effort: never fails a reply.
         if runkind.is_conversation(ctx):

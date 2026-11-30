@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from ..ids import now_iso
 from ..paths import atomic_write_json
-from . import turnwindow
+from . import deliverables, turnwindow
 from .budgets_config import _vm_hwm_kb
 
 if TYPE_CHECKING:
@@ -54,6 +54,9 @@ def write(ctx: RunContext) -> None:
         **({"final": ctx.final} if ctx.final is not None else {}),
         **({"outcome_measures": ctx.outcome_measures} if ctx.outcome_measures else {}),
         **({"overhead": ctx.overhead} if ctx.overhead else {}),
+        # WHAT THE RUN PRODUCED, collected at the close-out by the engine and never declared by
+        # the model (engine/deliverables.py). A live run has no answer yet, so no key at all.
+        **({"deliverables": produced} if (produced := deliverables.recorded(ctx)) else {}),
         # the job being worked on right now (engine/jobops.py): the live tail's "where is it"
         **({"job": ctx.job_id} if ctx.job_id else {}),
         # peak resident memory of the engine process (kB), read at close-out for an OOM

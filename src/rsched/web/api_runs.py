@@ -118,6 +118,10 @@ def run_detail(request: Request, run_id: str) -> dict:
     # prompt order — the run rail's stacked bar (components/promptsegbar.js). Empty for a run
     # recorded before the measurement, so the bar's absence is the component's decision.
     segments = st.get("prompt_segments") if isinstance(st, dict) else None
+    # what the run PRODUCED, as the engine collected it at the close-out
+    # (engine/deliverables.py) — the rail's links. Absent for a live run and for one recorded
+    # before the collection, so the card's absence is the component's own decision.
+    produced = st.get("deliverables") if isinstance(st, dict) else None
     brief = st.get("brief") if isinstance(st, dict) else ""
     goals = st.get("goals") if isinstance(st, dict) else None
     server = request.app.state.server
@@ -143,6 +147,7 @@ def run_detail(request: Request, run_id: str) -> dict:
             "home": home, "accounting": accounting if isinstance(accounting, list) else [],
             "brief": brief or "", "goals": goals if isinstance(goals, list) else [],
             "prompt_segments": segments if isinstance(segments, dict) else {},
+            "deliverables": produced if isinstance(produced, list) else [],
             "ladder": ladder, "attention": attention}
 
 

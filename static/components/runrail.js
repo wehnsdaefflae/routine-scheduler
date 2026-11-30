@@ -23,6 +23,7 @@ import { createFileActivity } from "/static/components/fileactivity.js";
 import { createRail } from "/static/components/rail.js";
 import { createRoutineRail } from "/static/components/routine-rail.js";
 import { mountPromptSegments } from "/static/components/promptsegbar.js";
+import { mountDeliverables } from "/static/components/rundeliverables.js";
 import { mountRunScripts } from "/static/components/runscripts.js";
 import { createSubRunTree } from "/static/components/subruntree.js";
 import { wireTurnLinks } from "/static/components/turnlink.js";
@@ -75,6 +76,10 @@ export function createRunRail(view, { runId, isLive }) {
   // component itself, only for a run that HAS a breakdown: a run from before the measurement
   // gains no caption, which is what tests/ui/test_finish_line.py pins the caption list for.
   const promptSegments = mountPromptSegments(rail, { runId, isLive, host: railHost });
+  // D259: WHAT THE RUN PRODUCED, as links — the list the ENGINE collects at the close-out
+  // (components/rundeliverables.js). Added LAZILY by the component itself, like the bar above:
+  // a live run has no answer yet and gains no caption.
+  const deliverables = mountDeliverables(rail, { runId, isLive, host: railHost });
   return { rail, artBody, filesBody, graphBody, goalBody, subRunTree, fileActivity, turnHref,
-           routineRail, showScripts, promptSegments };
+           routineRail, showScripts, promptSegments, deliverables };
 }

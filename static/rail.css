@@ -218,3 +218,38 @@
 .rr-state { flex: 0 1 auto; min-width: 0; margin-left: auto; color: var(--ink-3);
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rr-none { padding: 2px 4px; color: var(--ink-3); font-size: var(--t-xs); }
+
+/* ---------- the deliverables card (components/rundeliverables.js): what the run PRODUCED -----
+ *
+ * The list the ENGINE collected at the close-out, one row per file. A row is path · size ·
+ * where-it-came-from plus a way to open it; the path takes the width, because that is what a
+ * reader is scanning for, and the meta gives way.
+ *
+ * `outside` is the one row that is COLOURED, in the warning tone and never in SUMMONS: a file
+ * written outside the routine's own folder is something a reader must notice, but it is history
+ * the run already made — nothing is waiting on a person (base.css's head states that rule).
+ */
+.deliverables { display: flex; flex-direction: column; }
+
+.dlv-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 4px; border-radius: 5px; font-size: var(--t-xs);
+}
+.dlv-row:hover { background: var(--plate-2); }
+
+/* The path renders rtl (the component's LRM sentinels keep its slashes in place), so a long one
+ * truncates on the LEFT and keeps the filename end a reader identifies it by. */
+.dlv-path {
+  flex: 1; min-width: 0; direction: rtl; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--f-mono); color: var(--ink-2);
+}
+.dlv-meta { flex: 0 1 auto; min-width: 0; color: var(--ink-3);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlv-outside .dlv-meta { color: var(--warn); }
+
+.dlv-open {
+  flex: none; background: none; border: 0; padding: 0 2px; cursor: pointer;
+  color: var(--ink-3); font-size: var(--t-s);
+}
+.dlv-open:hover { color: var(--signal); }
