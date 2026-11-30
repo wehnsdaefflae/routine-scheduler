@@ -185,6 +185,16 @@ The operator approved all four (2026-11-05), each building on its own:
 
 **First increment.** `psutil` in the abort fallback, with a pid-reuse test.
 
+**`psutil` is PROVISIONED, and deliberately without an importer.** `pyproject.toml` declares
+`psutil>=6` and `uv.lock` carries 7.2.2; nothing imports it yet. The operator chose this ordering
+when the builder measured the alternative: a rebuild syncs from `uv.lock`, so an importer landing
+ahead of an image refresh reds the release gate in the venv as it stands and would break the
+daemon's imports on a hot path (the abort fallback is reached by `web/api_run_control.py` and the
+runner) if it ever reached main first. A `try: import psutil` fallback was refused on its merits —
+the abort path is the one place where "I cannot tell if that pid is the process I think it is"
+must be trustworthy rather than hedged. **What REMAINS**: rebuild the three images from this lock,
+then the importer with its pid-reuse test. `filelock`, `regex` and trixie are untouched.
+
 ---
 
 # Decided 2026-10-08, in conversation (the research review)
@@ -194,25 +204,6 @@ The operator reviewed twelve research questions on 2026-10-08 and marked each fo
 change measurement, the production/development split and model trials; the document reader).
 Everything below is a "later": decided, queued here, no finding behind it. Overlapping asks are
 merged into one entry and say which asks they carry.
-
----
-
-## A goals card in the conversation side panel (decided 2026-10-08, in conversation)
-
-**Problem.** Since 0.395.0 a conversation keeps what the person asked for as goals (`b1`, `b2`, …,
-engine/goals.py) and every reply declares itself final or not, but the person sees the goals only
-as `goal` observations inside the work folds and in `status.json`. The side panel (artifacts,
-state graph, files) has no view of them.
-
-**Shape.** A `goals` card in the conversation's right panel (components/rail.js section), fed by the
-conversation detail read (its newest run's `status.json` `goals` + `final`): one line per goal —
-mark (○ open / ✓ met / ✗ dropped), id, text; the met evidence and the person's quoted words on
-hover; the verifier's `disputed` objection as a faint note. The newest reply's `final` shown once
-at the card's head ("final reply" / "handed back — N open"). No editing in v1: a person changes
-goals by saying so.
-
-**First increment.** The card, the detail field it reads, a browser test (open/met/dropped, both
-themes, the narrow layout), docs/conversations.md "Goals and final replies".
 
 ---
 

@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.641.0] — 2026-11-30
+
+**D258 — a conversation's goals card: what the person asked for, where they read the replies.**
+Since 0.395.0 a conversation keeps its goals and every reply declares itself final or not, but
+the person saw them only as `goal` observations inside the work folds. The rail now leads with a
+card: one line per goal with its mark (open / met / dropped), id and text; the met evidence and
+the person's own quoted words on hover; the verifier's `disputed` objection as a faint note; and
+the newest reply's `final` once at the head. Read-only, as the decision says — a person changes
+goals by saying so, and a test pins that there is nothing to click. What was missing was the
+READ, not the goals: nothing on the conversation path took `goals` off `status.json`, so
+`RunInfo` now carries it beside `final` and the detail serves both. The card's rules are a new
+stylesheet, the house answer when both main sheets sit at their ratchet ceilings. A thread with
+no goals grows no section at all rather than a hidden one — the hidden `.rail-cap` sat in the
+rail's first slot, where three older tests reach for `.rail-cap").first`.
+
+**D263 — a proposer can ask whether a routine's recipe may be edited again yet.** The median
+recipe version gets two runs and only 14% of recipe changes had `MIN_RUNS` on both sides, so most
+changes can never be judged: an editor that re-edits before its previous edit has runs destroys
+its own evidence, and no reading said so. `change_effects.evaluable` answers it on
+`GET /api/changes/{slug}`. One correction to the design's own shape, recorded in its entry: it
+counts runs on the recipe COMMIT the routine's git history names, not the newest change's
+`runs_after` — a change is a boundary in the whole behaviour key, so a model switch opens a new
+window while the recipe stands unedited, and `runs_after` would report a freshly measured recipe
+as unmeasured. Both figures are served, so the confounder stays visible. Flag-first: nothing
+refuses an edit.
+
+**D257 — `psutil` is declared and locked, deliberately with no importer yet.** The abort
+fallback needs pid liveness with the process create-time, so a reused pid cannot read as the
+process we meant to abort. A rebuild syncs from `uv.lock`, so the importer cannot go first: in
+the venv as it stands it reds the gate, and ahead of an image refresh it would break the daemon's
+imports on a hot path. So this release carries the manifest and the lock only (7.2.2, resolved
+against the existing 90 packages and changing none of them), and the entry records what remains:
+rebuild the three images from this lock, then the importer with its pid-reuse test. A
+`try: import psutil` hedge was refused on its merits — the abort path is where an uncertain
+liveness answer must not be papered over.
+
 ## [0.640.0] — 2026-11-30
 
 **F981 — an `ungated_write` health row now names the shape that fired.** The row carries the
