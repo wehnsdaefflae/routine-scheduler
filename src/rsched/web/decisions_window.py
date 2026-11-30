@@ -55,6 +55,12 @@ SETTLED_FIELDS = frozenset({
     # settled and nothing about what became of it.
     withdraw.WITHDRAWN, withdraw.RETRACTED, withdraw.SUPERSEDED_BY,
     patchreceipt.APPLIED, patchreceipt.TARGET, patchreceipt.NOTE,
+    # The patch's THIRD disposition, added here deliberately because a new SETTLED surface
+    # reads it: the Decisions page's unapplied band holds answered rows whose patch nobody has
+    # ruled on, and a dismissal is what takes a row out of it. Projected away, a settled
+    # dismissed row would come back over the wire looking unruled — so the band the operator
+    # just cleared would reappear on the next read of the page, which reads as "didn't work".
+    patchreceipt.DISMISSED,
 })
 
 _NEVER = datetime.min.replace(tzinfo=UTC)

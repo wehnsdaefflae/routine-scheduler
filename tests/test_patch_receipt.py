@@ -277,3 +277,4 @@ def test_a_body_that_still_carries_routine_wins():
         {"qid": QID, "routine": "asker", "config_target": "resolved",
          "config_patch": {"routine": "in-body", "budgets": {}}}, applied=False)
     assert fields[patchreceipt.TARGET] == "in-body"
+

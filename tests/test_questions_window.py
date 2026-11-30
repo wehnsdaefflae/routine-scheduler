@@ -85,6 +85,24 @@ def test_a_settled_row_carries_only_what_its_receipt_reads(client):
     assert row["settled"] is True and row["answered"] is True
 
 
+def test_a_settled_row_keeps_what_became_of_its_config_patch(client):
+    """R3862. The Decisions page's Unapplied band holds answered rows whose patch nobody has
+    ruled on, and a DISMISSAL is what takes a row out of it. Projected away here, a settled
+    dismissed row would come back over the wire looking unruled — so the band the operator had
+    just cleared would reappear on the next read, which reads as "didn't work"."""
+    c, tmp = client
+    atomic_write_json(tmp / "routines" / "alpha" / "questions" / "answered" / "q-d.json",
+                      {"qid": "q-d", "question": "Raise it?", "options": ["a", "b"],
+                       "asked": "20261001", "mode": "deferred", "answered": True,
+                       "answer": "leave it", "consumed": "2026-10-01T08:00:00+02:00",
+                       "config_patch": {"budgets": {"max_turns": 600}},
+                       "config_patch_applied": False, "config_patch_dismissed": True})
+    row = next(q for q in _get(c, settled=5)["items"] if q["qid"] == "q-d")
+    assert row["config_patch_dismissed"] is True, (
+        f"the patch's verdict is part of a settled receipt: {row}")
+    assert row["config_patch_applied"] is False and row["config_patch"], row
+
+
 def test_routine_narrows_every_row_to_its_own(client):
     """An API caller reading its OWN history (self-audit at orient) gets it whole, not the
     fleet's newest few."""

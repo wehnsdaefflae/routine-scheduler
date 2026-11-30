@@ -1143,6 +1143,25 @@ by a test, by the engine, or by a past incident.
   2026-10-05: only the button), so the verdict is the APPLY CONTROL's to declare:
   `config_patch_applied` on the answer POST the button sends, or
   `POST /api/questions/{qid}/patch-applied` when it applies a patch on an already-answered card.
+  **A patch has THREE dispositions, and the third one is a state on the page.** Applied,
+  DISMISSED (`config_patch_dismissed`, `POST /api/questions/{qid}/patch-dismissed` — the
+  operator decided against the change), and nothing-yet, which is the bare `false`. The third
+  was invisible: answered-and-unapplied and never-looked-at read identically, so four answered
+  config decisions of his sat unapplied for one to ten days with nothing saying a second click
+  was owed, and he ruled (R3862) that it be a STATE rather than silence — the Decisions page's
+  **Unapplied** band (`static/views/questions-taxonomy.js` `unapplied`), beside Undelivered,
+  waiting on him because nobody else can dispose of it. The predicate is `=== false` STRICTLY:
+  an ABSENT field means nobody recorded a verdict (every such record on this instance predates
+  the field), exactly as the unproven band refuses to re-open the pre-proof history. A band
+  needs an exit or it is noise, and several qualifying rows are deliberate refusals he wrote in
+  prose — so the dismissal is a RECORDED ACT with its own control
+  (`static/components/decision-lifecycle.js`), never an inference from the answer text, for the
+  same reason the applied signal is the control's to declare. It writes no config, touches no
+  answer text, re-opens nothing, corrects both copies as the apply route does, and is projected
+  with the settled receipt (`decisions_window.SETTLED_FIELDS`) — cut there, a cleared band
+  returns on the next read of the page. `DISMISSED` outranks the unapplied digest line rather
+  than riding beside it: that line ends by naming the apply button as still available, which is
+  the one promise a refused patch may not make to a run.
   **The apply control belongs on EVERY surface that renders the question** — one factory
   (`static/components/configproposal.js`), mounted by the Decisions page's two card shapes AND
   by the pinned blocking-question panel (`components/answerform.js` `questionPanel`: the

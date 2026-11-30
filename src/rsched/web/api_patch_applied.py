@@ -1,4 +1,9 @@
-"""One route: the apply button applied the patch of a question that was ALREADY answered.
+"""What became of the `config_patch` of a question that was ALREADY answered — both verdicts.
+
+Two routes, one act each, neither of them an answer: `patch-applied` (the apply button applied
+it) and `patch-dismissed` (the operator decided against it). The second is what gives the
+unapplied state an exit; without it the only recorded outcomes were "applied" and a `false`
+that cannot be told apart from nobody having looked.
 
 R2189's ruling keeps a patch-carrying card — and its `approve & apply` button — alive after a
 prose answer, so *answer, read the warning, then click apply* is the DESIGNED order. On that
@@ -33,9 +38,14 @@ from .decisions_read import find_question
 router = APIRouter(tags=["questions"])
 
 
-@router.post("/questions/{qid}/patch-applied")
-def record_patch_applied(request: Request, qid: str) -> dict:
-    """Record that `qid`'s `config_patch` was applied, on an answer that is already filed."""
+def _correct(request: Request, qid: str, verdict) -> dict:
+    """Write one patch VERDICT onto an answer already filed, on both copies.
+
+    `verdict` turns the question record into the fields to write (`patchreceipt.receipt` for an
+    apply, `patchreceipt.dismissal` for a refusal). One body because the two dispositions differ
+    only in the words they record: each finds the same record, refuses the same way when there
+    is no patch to report on, moves the same two copies, and announces the same way.
+    """
     server = request.app.state.server
     routine, routine_dir = _answered_record_dir(server, qid)
     archive = routine_dir / "questions" / "answered" / f"{qid}.json"
@@ -43,7 +53,7 @@ def record_patch_applied(request: Request, qid: str) -> dict:
     match = found if isinstance(found, dict) else read_json(archive)
     if not isinstance(match, dict) or not match.get("config_patch"):
         raise HTTPException(400, f"question {qid!r} carries no config_patch to report on")
-    fields = patchreceipt.receipt(match, applied=True)
+    fields = verdict(match)
     touched: list[str] = []
     # The queued answer goes through its one writer, which rewrites a file that is still
     # there and creates nothing: correcting an answer a run already drained would otherwise
@@ -58,3 +68,27 @@ def record_patch_applied(request: Request, qid: str) -> dict:
         raise HTTPException(404, f"no answer on record for {qid!r}")
     _announce_answer(request, qid, routine)
     return {"ok": True, "routine": routine, "recorded": touched, **fields}
+
+
+@router.post("/questions/{qid}/patch-applied")
+def record_patch_applied(request: Request, qid: str) -> dict:
+    """Record that `qid`'s `config_patch` was applied, on an answer that is already filed."""
+    return _correct(request, qid, lambda match: patchreceipt.receipt(match, applied=True))
+
+
+@router.post("/questions/{qid}/patch-dismissed")
+def record_patch_dismissed(request: Request, qid: str) -> dict:
+    """Record that `qid`'s `config_patch` was DECIDED AGAINST — the patch's other exit.
+
+    The apply route above exists because an answered card's patch verdict has to be correctable
+    without re-answering. This one exists because the verdict has a second value, and without it
+    "answered, patch not applied" is a state nothing can leave: the operator who refuses a patch
+    in prose leaves a record that reads exactly like the oversight this whole field was added to
+    catch, and a surface that lists those rows would list his deliberate refusals for ever.
+
+    It writes no config and applies nothing — the opposite of applying is not an act on the
+    config at all. It touches no answer text and re-opens nothing settled, exactly as the apply
+    route does not: the operator has spoken; what is recorded here is only what became of the
+    patch his answer carried.
+    """
+    return _correct(request, qid, patchreceipt.dismissal)

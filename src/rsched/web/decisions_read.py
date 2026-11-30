@@ -54,6 +54,11 @@ def _mark_answered(routine_dir, item: dict) -> dict:
         # the target's config file.
         if patchreceipt.APPLIED in ans:
             item[patchreceipt.APPLIED] = bool(ans[patchreceipt.APPLIED])
+        # And whether the patch was DISMISSED — decided against rather than merely unapplied.
+        # Only when it was recorded: absent is the third state (nobody has ruled), and the one
+        # the page's unapplied band exists to show, so defaulting it in would empty that band.
+        if ans.get(patchreceipt.DISMISSED):
+            item[patchreceipt.DISMISSED] = True
         # R2197: and whether the operator DECLINED it. The row says so as a VALUE (`decision`
         # — the same key an access-request decision uses, whose values are all allow_*/deny_*,
         # so there is no collision), because a refusal rendered off its answer TEXT is exactly

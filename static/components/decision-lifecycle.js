@@ -9,6 +9,12 @@
 //                       DECLINED, and the asking routine reads `decision: "declined"` as a
 //                       value (POST /questions/{qid}/decline)
 //
+// And on an ALREADY-ANSWERED card, the two dispositions that are not about the answer but
+// about what it carried: deliver/settle an answer no run will read, and DISMISS a
+// `config_patch` the answer never applied (POST /questions/{qid}/patch-dismissed) — the exit
+// that lets the Unapplied band be cleared. Both ride `answeredChips`, so the view that mounts
+// them needs no line of its own.
+//
 // Extracted from views/questions.js (R2197), which was at its size ceiling
 // (tests/size_ratchet.json): the new verb had no room there, and these three belong
 // together — each ends the card's life on the page a different way, and none of them is the
@@ -20,7 +26,7 @@
 
 import { api } from "/static/api.js";
 import { act, chip, el, toast, toastError } from "/static/util.js";
-import { proofState, undelivered } from "/static/views/questions-taxonomy.js";
+import { proofState, unapplied, undelivered } from "/static/views/questions-taxonomy.js";
 
 const SNOOZES = [["60", "1 hour"], ["240", "4 hours"], ["1440", "1 day"], ["10080", "1 week"]];
 //: The one decision VALUE a refusal carries, on the API row and in the answer file alike
@@ -221,7 +227,42 @@ export function answeredChips(q) {
   const fate = q.settled_by === "operator" ? "settled unread" : q.settled ? "acted on"
     : q.ran_now ? "run started" : "queued";
   return [declinedChip(q) || chip(`answered${via} · ${fate}`, "ok"), proofChip(q),
-          pickupChip(q), ...deliverControls(q)];
+          pickupChip(q), ...deliverControls(q), ...patchControls(q)];
+}
+
+/** The UNAPPLIED band's second exit: say NO to the patch the card carried.
+ *
+ *  The first exit is the settled card's own `approve & apply` button, which already corrects
+ *  the record. This is the other one, and without it the band cannot be cleared at all: of the
+ *  rows that qualify today, several are deliberate refusals the operator wrote in the answer
+ *  ("keep it high — re-measure later", "leave it, I want it able to author utils after all"),
+ *  and reading his intent out of the answer TEXT is refused by design — the apply button's own
+ *  canned sentence is already a weak proxy another routine parses, and prose must not become a
+ *  contract inside the engine. So the refusal is a recorded act with its own control.
+ *
+ *  It writes no config and touches no answer text; the route re-opens nothing
+ *  (`POST /questions/{qid}/patch-dismissed`). The row is marked IN PLACE after the POST, the
+ *  rule this module keeps for every verb here: a deferred question's answer file is only
+ *  consumed when its routine next runs, so a card still listed after a successful click reads
+ *  as "didn't work".
+ */
+function patchControls(q) {
+  if (!unapplied(q)) return [];
+  const row = el("span", { class: "row", style: "gap:6px" });
+  const btn = el("button", { class: "btn small ghost", "data-dismiss-patch": "",
+    title: "say NO to the proposed config change: the live value stays as it is, the row "
+      + "leaves the Unapplied band, and the routine that asked reads the refusal — "
+      + "answer text is not touched" }, "dismiss the patch");
+  btn.onclick = () => act(btn, async () => {
+    const r = await api(`/api/questions/${encodeURIComponent(q.qid)}/patch-dismissed`,
+      { method: "POST", body: {} });
+    q.config_patch_dismissed = true;
+    row.replaceChildren(chip("patch dismissed — the config change will not be applied",
+                             "partial"));
+    return r;
+  }, "dismissed — the proposed config change will not be applied");
+  row.append(btn);
+  return [row];
 }
 
 /** WHO reads the answer and when (`web/decision_pickup`) — or that nobody will, loudly. */

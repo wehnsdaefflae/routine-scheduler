@@ -82,7 +82,14 @@ tinted band, in the palette's violet — is how the system is changing and wheth
   answer up), util approvals, self-audit decisions — and, below everything that waits,
   **Proposals**: standing ideas a routine filed whose run has since ended, so nothing is
   waiting on them. Those carry no urgency marking at all (no age, no countdown): decide when
-  you like. A blocking question waits up to the routine's
+  you like. Two bands hold decisions you have already ANSWERED and that are yours again:
+  **Undelivered** (no run will ever read the answer — deliver it, or settle it without a run)
+  and **Unapplied** (the decision carried a proposed config change and it is still not live,
+  because answering a card never applies its patch — only its *approve & apply* button does).
+  An Unapplied row has exactly two exits, both on the card: apply it, or **dismiss the patch**,
+  which records that you decided against the change — it writes no config, leaves your answer
+  untouched, and tells the routine that asked not to wait for the click.
+  A blocking question waits up to the routine's
   configured timeout, then the run **continues on the default the model stated** — the
   question stays open for a future run. The console is the only decision surface — no
   channel mirrors a question anywhere else. **Browser notifications** are opt-in under

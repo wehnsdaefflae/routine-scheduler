@@ -29,6 +29,14 @@ to confirm it: a patch spans three surfaces (a routine, a conversation, the inst
 nested bodies and live-vs-next-run fields, so a comparison would be a second, divergent
 notion of "applied". What the record states is what the control that applied it reported.
 
+**A patch has THREE dispositions, not two.** Applied, dismissed, and nothing-yet — and the
+third is the one that was invisible. Answered-and-unapplied was recorded as a bare `false`,
+which is also what a proposal nobody has looked at reads, so a refusal the operator made in
+prose was indistinguishable from an oversight: his own answered config decisions sat unapplied
+for days with nothing anywhere saying a second click was still owed. `dismissal()` records the
+refusal as its own act, so the two states part: `DISMISSED` says a verdict exists, `APPLIED`
+stays false because the live value really is the old one.
+
 Lives at the top level, not under `web/`: the web layer WRITES these fields and the engine
 READS them (`engine/inbox_questions`, `engine/composer`, `engine/control`), and `engine/`
 imports nothing from `web/`. `web/api_questions.py` is also at its size ceiling, where an
@@ -41,6 +49,12 @@ from __future__ import annotations
 APPLIED = "config_patch_applied"
 TARGET = "config_patch_target"
 NOTE = "config_patch_note"
+#: The THIRD disposition of a patch: the operator decided AGAINST it. `APPLIED` stays FALSE
+#: beside it — a dismissed patch is not an applied one, and every reader asking "is the live
+#: value the patched one?" must still read no. This field answers the other question, the one
+#: silence left open: whether anybody has RULED on the patch at all. ABSENT means nobody has,
+#: which is why it is written only by the control that dismisses and never defaulted in.
+DISMISSED = "config_patch_dismissed"
 
 #: What the person who just answered reads (the HTTP response renders it on the card).
 NOT_APPLIED_NOTE = ("the answer was recorded; the proposed config change was NOT applied. "
@@ -48,6 +62,9 @@ NOT_APPLIED_NOTE = ("the answer was recorded; the proposed config change was NOT
                     "button, which is still available.")
 APPLIED_NOTE = ("the proposed config change was applied before this answer was filed — the "
                 "live value is the patched one.")
+DISMISSED_NOTE = ("the proposed config change was DISMISSED: it was decided against, so it is "
+                  "not going to be applied. The live value is the old one — plan on that, and "
+                  'do not wait for the "approve & apply" button to be pressed.')
 
 
 def receipt(match: dict, *, applied: bool = False) -> dict:
@@ -75,6 +92,32 @@ def receipt(match: dict, *, applied: bool = False) -> dict:
             NOTE: APPLIED_NOTE if applied else NOT_APPLIED_NOTE}
 
 
+def dismissal(match: dict) -> dict:
+    """The patch fields a DISMISSAL writes onto an answer already filed, or `{}` with no patch.
+
+    The exits a patch verdict has were "applied" and silence, and silence is indistinguishable
+    from nobody having looked: the operator refuses a patch in the answer's own words ("leave
+    it — I want it able to author utils after all") and the record still reads
+    `config_patch_applied: false`, which is also what an untouched proposal reads. So a surface
+    listing unapplied patches cannot drop the ones he has ruled on, and the band it renders
+    cannot be cleared.
+
+    Reading his refusal out of the ANSWER TEXT is refused for the reason the applied signal is
+    (`receipt`): the apply button's canned string is already a weak proxy another routine
+    parses, and making prose load-bearing inside the engine would freeze a sentence into a
+    contract. A dismissal is therefore its own recorded act, by its own control.
+
+    `APPLIED` is restated as False rather than left alone, so no reader has to combine two
+    fields to learn that the live value is the old one; `DISMISSED` says the verdict exists.
+    """
+    patch = match.get("config_patch")
+    if not isinstance(patch, dict) or not patch:
+        return {}
+    target = str(patch.get("routine") or match.get("config_target")
+                 or match.get("routine") or "")
+    return {APPLIED: False, DISMISSED: True, TARGET: target, NOTE: DISMISSED_NOTE}
+
+
 def carry(pair: dict, answer: dict) -> dict:
     """Copy the patch verdict from an answer FILE onto the answer pair a run consumes.
 
@@ -87,6 +130,11 @@ def carry(pair: dict, answer: dict) -> dict:
         pair[APPLIED] = bool(answer[APPLIED])
         if answer.get(TARGET):
             pair[TARGET] = str(answer[TARGET])
+    # A DISMISSAL rides along the same way, and only when it was recorded: a run reading an
+    # ordinary unapplied patch must not be told the operator ruled against it, which is a
+    # different fact and a different next move (stop proposing it, rather than wait for a click).
+    if answer.get(DISMISSED):
+        pair[DISMISSED] = True
     return pair
 
 
@@ -104,6 +152,14 @@ def digest_line(pair: dict) -> str:
     if pair[APPLIED]:
         return ("config_patch APPLIED — the proposed change is live"
                 + (f" on {where}" if where else "") + "; plan on the new value.")
+    # DISMISSED outranks the plain unapplied line, and must not borrow a word of it: that line
+    # ends by naming the button as still available, which is the one promise a refused patch
+    # may not make. A run told to keep waiting for a click that will not come re-proposes the
+    # same change for ever.
+    if pair.get(DISMISSED):
+        return ("config_patch DISMISSED — the operator decided against the proposed change; it "
+                "will not be applied" + (f" ({where} keeps its old value)" if where else "")
+                + ". Plan on the live value and do not re-propose it unchanged.")
     return ("config_patch NOT APPLIED — read the live value before planning on it"
             + (f" ({where} is unchanged)" if where else "")
             + "; the operator's \"approve & apply\" button is still available.")

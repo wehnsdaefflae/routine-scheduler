@@ -110,9 +110,34 @@ export const unproven = (q) => Boolean(q.answered)
 export const undelivered = (q) => Boolean(q.answered) && !q.settled
   && q.pickup?.state === "never";
 
+/** Answered, carrying a `config_patch` NOBODY HAS RULED ON — so the config change he just
+ *  agreed to is still not live, and nothing said so.
+ *
+ *  Choosing an option on a card never applies its patch (the operator's own ruling: only the
+ *  `approve & apply` button applies). That is deliberate, but the answered record said nothing
+ *  about the second click still being owed — so four of his answered config decisions never
+ *  reached a file at all, each sitting unapplied between one and ten days. He chose to see it
+ *  as a STATE on this page rather than as silence.
+ *
+ *  `config_patch_applied === false` STRICTLY: a row where the field is ABSENT must not qualify.
+ *  That exclusion is measured, not guessed. Across this instance's 159 patch-carrying answered
+ *  records, 70 read `true`, 37 read `false` and 52 have no such field — and every absent one
+ *  was consumed before the field existed (the newest of them months before the first `false`),
+ *  while every `false` one is from after it. So absent means "nobody recorded a verdict",
+ *  exactly as `unproven` refuses to re-open every decision filed before proofs existed.
+ *
+ *  A DISMISSED patch is not here either: that is the band's other exit, the operator deciding
+ *  against the change (`rsched/patchreceipt.DISMISSED`). Without it a row he had deliberately
+ *  refused would be indistinguishable from one he had overlooked, and a band nobody can clear
+ *  is ignored within a week. A `meta` row is an audit decision and carries no config at all.
+ */
+export const unapplied = (q) => Boolean(q.answered) && !q.withdrawn && !q.meta
+  && Boolean(q.config_patch) && q.config_patch_applied === false
+  && !q.config_patch_dismissed;
+
 export const FILTERS = [["all", "All"], ["blocking", "Blocking"], ["closing", "Closing"],
                         ["meta", "Meta"], ["proposal", "Proposals"], ["undelivered", "Undelivered"],
-                        ["unproven", "Unproven"],
+                        ["unapplied", "Unapplied"], ["unproven", "Unproven"],
                         ["snoozed", "Snoozed"]];
 export const SORTS = [["priority", "priority"], ["newest", "newest"], ["oldest", "oldest"],
                       ["routine", "routine"]];
@@ -135,13 +160,16 @@ export const disposed = (q) => Boolean(q.answered || q.withdrawn);
  *  instead of swelling Closing's count with items nothing is waiting for. The two question
  *  buckets are the CLASS (D212 (c)); `proposal` stays what R2425 made it, a CLOSING ask no
  *  consumer is waiting on at all. */
-export const kindOf = (q) => (undelivered(q) ? "undelivered" : unproven(q) ? "unproven"
+export const kindOf = (q) => (undelivered(q) ? "undelivered"
+  : unapplied(q) ? "unapplied" : unproven(q) ? "unproven"
   : q.meta ? "meta"
   : !isBlocking(q) && !waitsOnYou(q) ? "proposal"
   : classOf(q));
 
 const PROPOSAL = 3;
-export const rank = (q) => (undelivered(q) ? 1 : unproven(q) ? 4
+// An unapplied patch ranks with Undelivered, the other band that means "you answered, and it
+// is yours again": both wait on the operator and neither is a question any more.
+export const rank = (q) => (undelivered(q) ? 1 : unapplied(q) ? 1 : unproven(q) ? 4
   : disposed(q) ? 5
   : isBlocking(q) ? 0
   : q.meta ? 2
@@ -162,6 +190,12 @@ export const GROUPS = [
   // ANSWERED, but nothing will read the answer: it is the operator's again, so it WAITS.
   ["Undelivered", "you answered, but no run will ever read it — deliver it or settle it",
    undelivered, true],
+  // ANSWERED, and the config change the card proposed is STILL NOT LIVE — because answering
+  // never applies a patch and nothing used to say the second click was owed. It WAITS on him:
+  // nobody else can apply it or rule against it. Two exits, both on the card: `approve & apply`
+  // (unchanged), or dismiss the patch.
+  ["Unapplied", "you answered, and the config change is still not applied — apply it or "
+   + "dismiss it", (q) => unapplied(q) && !undelivered(q), true],
   // Below everything that waits, above what is already answered: nobody is waiting, so it is
   // not urgent — but it is still OPEN, so it is not settled either. `waits: false` keeps the
   // console's one colour for a person being waited on off this count.
@@ -173,9 +207,9 @@ export const GROUPS = [
   // one. `waits: false` keeps the console's "a person is waited on" colour off a count of
   // decisions he has already made.
   ["Unproven", "answered, and nothing yet shows the work landed",
-   (q) => unproven(q) && !undelivered(q), false],
+   (q) => unproven(q) && !undelivered(q) && !unapplied(q), false],
   ["Settled", "what you answered, and what became of it",
-   (q) => disposed(q) && !unproven(q) && !undelivered(q), false],
+   (q) => disposed(q) && !unproven(q) && !undelivered(q) && !unapplied(q), false],
 ];
 
 export const EXPIRING_MS = 30 * 60 * 1000;   // a blocking ask this close to its timeout is LOUD
