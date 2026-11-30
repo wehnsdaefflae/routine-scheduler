@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.641.0] — 2026-11-30
+## [0.640.0] — 2026-11-30
 
 **F981 — an `ungated_write` health row now names the shape that fired.** The row carries the
 command's first 200 characters, and a fleet command is routinely longer than that: three rows in
