@@ -48,7 +48,21 @@ ONLY writer — engine subprocesses never touch it.
 Freshness is per-file stat fingerprints (inode + mtime + size, the registry's model):
 each refresh re-stats the sources, reindexes what changed (newest runs first), and
 prunes rows for files gone from disk — run retention and routine deletion clean the
-index automatically. Two triggers keep it warm:
+index automatically.
+
+Inside a file it is incremental as well. A run's transcript GROWS all day, and re-extracting
+the whole file on every pass meant deleting and re-inserting every one of its docs each
+minute (~68 ms for a 2.1 MB transcript of 597 docs, against ~0.6 ms to append). So a plain
+transcript that only grew — same inode, larger — is indexed **append-only** from the byte
+offset already indexed: only the events after it are read and inserted. A partial final line
+is held back by the reader and its offset stops before it, so a half-written event is indexed
+exactly once, on the pass after it is complete. Everything else falls back to the whole-file
+path unchanged: a shrunk or truncated file, a new inode (an atomic rewrite), a rotated
+`.gz` (whose stat size is compressed bytes), any other source kind, and any file with no
+offset recorded yet. Because the index is a pure cache, a schema change needs no migration
+either: the version mismatch throws the file away and the next pass rebuilds it from disk.
+
+Two triggers keep it warm:
 
 - a **maintainer task** in the daemon runs a bounded refresh pass in a worker thread
   (back-to-back while a backlog remains, then once a minute; a long pass commits every 50

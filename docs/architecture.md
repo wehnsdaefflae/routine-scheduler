@@ -2557,7 +2557,13 @@ install gets the revision from the seed sync itself.)
   (bulk, and where a leaked secret would live). The db (`<routines_home>/.control/search.sqlite3`) is a PURE
   CACHE of the filesystem — delete it and it rebuilds; per-file stat fingerprints drive
   incremental refresh (newest runs first, budget-bounded with a per-pass progress
-  guarantee) and prune rows for files retention removed. ONE writer: the daemon/web
+  guarantee) and prune rows for files retention removed. Within a file it is incremental
+  too (`rsched/search/incremental.py`): a plain transcript that only GREW is indexed
+  APPEND-ONLY from the byte offset already indexed, since a live run's transcript grows all
+  day and re-extracting it whole on every maintainer pass cost ~68 ms for a 2.1 MB / 597-doc
+  file against ~0.6 ms appended. Everything else — a shrunk file, a new inode (an atomic
+  rewrite), a rotated `.gz`, any other kind — takes the whole-file path unchanged, and a
+  schema change needs no migration because the version mismatch rebuilds the cache. ONE writer: the daemon/web
   process (a lifespan maintainer task + a ~2s query-time top-up) — engine subprocesses
   never import it. Raw FTS5 syntax passes through when it parses; anything else falls
   back to escaped-phrase terms, and an empty/unsearchable query is a 400, never a 500.

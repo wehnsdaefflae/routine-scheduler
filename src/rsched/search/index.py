@@ -7,7 +7,9 @@ workflow-usage.jsonl, outside every routine dir and outside the repo. ONE writer
 daemon/web process (engine subprocesses and the CLI never import this). Freshness is
 per-FILE stat fingerprints, registry.py's model: every refresh() re-stats the sources,
 reindexes what changed, and prunes rows for files gone from disk (run retention, deleted
-routines, gzip rotation) — there is no invalidation protocol to get wrong. refresh()
+routines, gzip rotation) — there is no invalidation protocol to get wrong. WITHIN a
+changed file, incremental.py owns the write: a transcript that only grew is appended to
+from the byte offset already indexed, anything else re-extracted whole. refresh()
 takes a time budget so no caller (scheduler-adjacent maintainer thread or a query-time
 top-up) ever stalls on a cold index; what it can't finish, the next call continues.
 """
@@ -23,12 +25,12 @@ import time
 from pathlib import Path
 
 from ..config import ServerConfig
-from . import sources
+from . import incremental, sources
 
 log = logging.getLogger("rsched.search")
 
 DB_NAME = "search.sqlite3"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 # Result snippets highlight matches between these private-use sentinels; the UI splits on
 # them to build <mark> nodes via textContent — no HTML ever rides the payload.
 MARK_START, MARK_END = "\ue000", "\ue001"
@@ -39,7 +41,12 @@ COMMIT_EVERY = 50
 
 # External-content FTS5: metadata lives in `docs` (queryable, per-file prunable via the
 # docs_file index), the FTS table holds only the text and stays in sync through the
-# insert/delete triggers. `files` carries the stat fingerprint driving incremental refresh.
+# insert/delete triggers. `files` carries the stat fingerprint driving incremental refresh,
+# plus the byte offset of the file already indexed (`incremental.py` appends a grown
+# transcript from there instead of re-inserting all of its docs; 0 = read whole).
+# A schema change needs NO migration path: the index is a PURE CACHE of the filesystem, so
+# `_open` sees the user_version differ and rebuilds every row from disk — that IS the
+# migration, and the only one that cannot leave a half-migrated cache behind.
 # Porter stemming folds English inflections ("playbook" finds "playbooks"); tokens it
 # doesn't recognize pass through effectively unchanged, so mixed-language prose keeps
 # matching exact forms. Snippets always show the original text.
@@ -47,7 +54,8 @@ _SCHEMA = """
 CREATE TABLE files (
   id INTEGER PRIMARY KEY,
   path TEXT NOT NULL UNIQUE,
-  fingerprint TEXT NOT NULL
+  fingerprint TEXT NOT NULL,
+  offset INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE docs (
   id INTEGER PRIMARY KEY,
@@ -72,18 +80,6 @@ CREATE TRIGGER docs_ad AFTER DELETE ON docs BEGIN
   INSERT INTO docs_fts(docs_fts, rowid, text) VALUES('delete', old.id, old.text);
 END;
 """
-
-
-def _fingerprint(path: Path) -> str:
-    """(inode, mtime_ns, size) as one comparable string — atomic_write renames a fresh
-    tmp file into place (new inode), so every cross-process rewrite is caught even
-    inside one mtime tick. "" = the file vanished between listing and stat.
-    """
-    try:
-        st = path.stat()
-    except OSError:
-        return ""
-    return f"{st.st_ino}:{st.st_mtime_ns}:{st.st_size}"
 
 
 class SearchIndex:
@@ -220,7 +216,7 @@ class SearchIndex:
         candidates = sorted(found.items(), key=lambda item: item[1].run_ts, reverse=True)
         indexed = scanned = 0
         for path, src in candidates:
-            if _fingerprint(src.path) != known.get(path):
+            if incremental.fingerprint(src.path) != known.get(path):
                 self._index_file(db, src)
                 indexed += 1
                 if indexed % COMMIT_EVERY == 0:
@@ -239,24 +235,10 @@ class SearchIndex:
         db.execute("DELETE FROM files WHERE id=?", (row[0],))
 
     def _index_file(self, db: sqlite3.Connection, src: sources.SourceFile) -> None:
-        # stat BEFORE read: a file changing during/after extraction keeps a pre-change
-        # fingerprint, so the very next refresh sees the mismatch and reindexes it.
-        fp = _fingerprint(src.path)
-        docs = sources.extract(src)
-        path = str(src.path)
-        row = db.execute("SELECT id FROM files WHERE path=?", (path,)).fetchone()
-        if row is not None:
-            file_id = row[0]
-            db.execute("DELETE FROM docs WHERE file_id=?", (file_id,))
-            db.execute("UPDATE files SET fingerprint=? WHERE id=?", (fp, file_id))
-        else:
-            file_id = db.execute("INSERT INTO files(path, fingerprint) VALUES(?, ?)",
-                                 (path, fp)).lastrowid
-        db.executemany(
-            "INSERT INTO docs(file_id, kind, home, slug, run_ts, sub, turn, phase, ts, text)"
-            " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [(file_id, d.kind, src.home, src.slug, src.run_ts, src.sub, d.turn, d.phase,
-              d.ts, d.text) for d in docs])
+        """One file's rows, brought up to date by `incremental.py`: a grown transcript is
+        appended to from the offset already indexed, anything else re-extracted whole.
+        """
+        incremental.index_source(db, src)
 
     # ---- querying ---------------------------------------------------------------------------
 

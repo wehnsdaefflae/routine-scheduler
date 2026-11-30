@@ -136,7 +136,7 @@ def extract(src: SourceFile) -> list[Doc]:
     fingerprint diff retries it on the next one.
     """
     if src.kind == "transcript":
-        return _extract_transcript(src.path)
+        return transcript_docs(src.path)[0]
     if src.kind == "decision":
         return _extract_decision(src.path)
     return _extract_text(src)
@@ -197,15 +197,25 @@ class _EventDocs:
             self.docs.append(Doc(kind=kind, text=text, turn=turn, phase=phase, ts=ts))
 
 
-def _extract_transcript(path: Path) -> list[Doc]:
-    """Model-authored prose + the user's side of one transcript. Deliberately NOT the
-    observations: they carry file contents and tool output wholesale — bulky, derivative,
-    and where leaked secrets would live. The prose channels are what "which run mentioned
-    X?" means.
+def transcript_docs(path: Path, offset: int = 0) -> tuple[list[Doc], int]:
+    """Model-authored prose + the user's side of one transcript, from byte `offset` on, with
+    the offset the reader reached. Deliberately NOT the observations: they carry file contents
+    and tool output wholesale — bulky, derivative, and where leaked secrets would live. The
+    prose channels are what "which run mentioned X?" means.
+
+    `offset=0` reads the whole file, which is what `extract` wants. A LIVE transcript is
+    append-only, so a later offset yields exactly the docs of the events appended since — the
+    seam `incremental.py` indexes a growing transcript through.
+
+    The offset is trustworthy mid-write because `read_events` holds a partial final line BACK
+    and returns an offset that stops before it: a half-written event contributes no doc and
+    does not advance the offset, so the next pass reads that line again, whole, and indexes it
+    exactly once. A rotated `.gz` holds the same bytes, so an offset means the same thing in it.
     """
     # `read_events` hands back whatever JSON value a line holds, its annotation aside; one that
     # is not an event object raised here, failing EVERY refresh pass while its run was retained
-    events: Sequence[object] = read_events(path)[0]
+    read, new_offset = read_events(path, offset)
+    events: Sequence[object] = read
     acc = _EventDocs()
     for ev in events:
         if not isinstance(ev, dict):
@@ -228,4 +238,4 @@ def _extract_transcript(path: Path) -> list[Doc]:
             acc.add("answer", payload.get("text"), turn, phase, ts)
         elif etype == "user_injection" and payload.get("source") != "engine":
             acc.add("user_message", payload.get("text"), turn, phase, ts)
-    return acc.docs
+    return acc.docs, new_offset
