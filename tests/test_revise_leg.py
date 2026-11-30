@@ -151,7 +151,11 @@ def test_a_full_revise_leg_and_a_plain_resume_are_unchanged(make_routine, script
     ep = scripted([finish(summary="REPLACED")])
     status, _ = run_routine(d, server, run_ts=TS, resume_from=TS)
     assert status == "ok"
-    assert (run_dir / "result.md").read_text(encoding="utf-8") == "REPLACED\n"
+    # The subject is that a FULL leg REPLACES the summary rather than appending to it, so the
+    # pin is on the summary: `result.md` also carries the engine's deliverables footer (D259).
+    result = (run_dir / "result.md").read_text(encoding="utf-8")
+    assert result.startswith("REPLACED\n")
+    assert "TASK SUMMARY" not in result
     assert _schema_kinds(ep.calls[0]) > {*reviseleg.LEG_KINDS, "util", "memory_write"}
     assert "revise_leg" not in [e for e in _leg_events(run_dir)
                                 if e["type"] == "finish"][-1]["payload"]

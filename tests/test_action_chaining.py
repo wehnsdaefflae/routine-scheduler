@@ -99,7 +99,13 @@ def test_a_finish_written_after_another_action_does_not_run(make_routine, script
               finish(summary="really done")])
     status, run_dir = run_routine(d, server_for(d), run_ts="20261023-140300")
     assert status == "ok"
-    assert (run_dir / "result.md").read_text().strip() == "really done"
+    # The SUMMARY is this test's subject — which of the two finishes won. `result.md` also
+    # carries the engine's deliverables footer (D259), so the pin is on the summary rather than
+    # on the whole file: it still fails if the wrong finish landed, and no longer fails because
+    # the run wrote a file.
+    result = (run_dir / "result.md").read_text()
+    assert result.startswith("really done")
+    assert "all done" not in result
     events, _ = read_events(run_dir / "transcript.jsonl")
     stopped = next(e["payload"] for e in events if e["type"] == "observation"
                    and e["payload"].get("chain_stopped"))
