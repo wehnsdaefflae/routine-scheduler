@@ -38,10 +38,17 @@ def test_transcript_inline_blocking_is_quick_strip_only():
 
 
 def test_answerform_quick_mode_drops_the_free_text_row():
-    """quick mode is buttons-only by construction: no input row, no ask-back — so a quick
-    strip can never grow into the duplicate full form F264 was about."""
-    text = (STATIC / "components" / "answerform.js").read_text(encoding="utf-8")
-    assert "const row = quick ? null" in text, (
-        "answerform.js quick mode must omit the free-text row entirely")
-    assert "askBack && !quick" in text, (
+    """quick mode is buttons-only by construction: no input row, no ask-back — so a quick strip
+    can never grow into the duplicate full form F264 was about. Since D321 step 1 the form is
+    rendered through A2UI, so the construction is a COMPOSITION rather than a DOM branch: the
+    answer row (which holds the field, the send and the ask-back) is only put into the surface's
+    body when the form is not quick, and the ask-back component only when it is asked for on a
+    form that is not quick either — so a quick strip has no component to grow one from."""
+    composed = (STATIC / "components" / "answer-surface.js").read_text(encoding="utf-8")
+    assert "if (!quick) {" in composed, (
+        "answer-surface.js must compose the answer row only for a form that is not quick")
+    assert 'body.push("answer-row")' in composed, (
+        "the field/send/ask-back row must be the part that `quick` omits")
+    form = (STATIC / "components" / "answerform.js").read_text(encoding="utf-8")
+    assert "askBack: askBack && !quick" in form, (
         "answerform.js quick mode must omit the ask-back button")

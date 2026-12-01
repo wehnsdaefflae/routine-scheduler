@@ -5,13 +5,47 @@
 // toast. Page chrome (meta chips, expires notes, lifecycle controls, settled states)
 // stays with the host, which gets `{ node, input, submit, setSettled }` back — `input`
 // so a host can manage focus order, `setSettled` so a bus event can close the form.
+//
+// IT RENDERS THROUGH A2UI (D321 step 1). The controls are no longer built as DOM here: they are
+// DECLARED as a surface (`answer-surface.js`), fed to a `SurfaceStore` exactly as a transport
+// would feed an agent's stream, and drawn by the protocol's renderer. This is the form every
+// other ask surface builds on, so converting it is what makes the rest inherit the A2UI answer
+// path instead of each re-deriving one.
+//
+// IT IS THE FORM'S INTERNAL RENDERER, NOT A SECOND MODE. The returned contract is unchanged and
+// no host was touched: a surface the host opts into would be the comparison-rendering-beside-the-
+// card shape the operator has explicitly moved past, and it would leave six surfaces answering
+// through two code paths — which is how the one answer shape forks.
+//
+// WHAT THE PROTOCOL CANNOT OWN, and why the field is still this module's node. The renderer
+// repaints a whole surface on every write to the data model, so an A2UI-drawn `TextField` is a
+// NEW element after each keystroke. This field's IDENTITY is the contract: the Decisions page
+// keeps `form.input` in its arrow-key order and reads `.value` for a decline reason, form
+// persistence keys the draft on its `data-persist`, and the phone layout rule sizes it by its
+// class. So the field (and whatever the host passes as extra controls) is mounted into the
+// surface through a `HostSlot` — the same node handed back on every paint, which is what lets a
+// repaint the protocol causes leave a half-typed answer, its caret and its draft alone.
+//
+// THE ANSWER STILL TRAVELS ONE ROUTE. Every gesture is an A2UI agent EVENT, and this module turns
+// each into the `submitText` its host injected — the host's own call to
+// `POST /api/questions/{qid}/answer`. The surface posts nothing: `answerfile.write` is the only
+// writer of the inbox's `answer-*` file, and a form that posted its own body would break that.
 
 import { api } from "/static/api.js";
+import { answerSurface, EVENTS } from "/static/components/answer-surface.js";
 import { configProposal } from "/static/components/configproposal.js";
+import { dropSlot, hostSlot } from "/static/a2ui/widgets-answer.js";
 import { forgetField } from "/static/formpersist.js";
 import { markAnswered } from "/static/questions-store.js";
 import { md } from "/static/md.js";
+import { mountSurface } from "/static/a2ui/render.js";
+import { SurfaceStore } from "/static/a2ui/surface.js";
 import { el, toast, toastError, when } from "/static/util.js";
+
+//: One surface id per FORM: two forms for the same decision live on one page (a card's own, and
+//: one a view mounts beside it), and a shared id is the integrity error the store is right to
+//: raise.
+let forms = 0;
 
 export function answerForm(q, {
   control = "textarea",        // "textarea" (Ctrl+Enter sends) | "input" (Enter sends)
@@ -58,32 +92,38 @@ export function answerForm(q, {
   // behavior ("input": Enter always sends; "textarea": Ctrl/Cmd+Enter sends, Enter breaks line).
   // Flex lives on the .answer-input class, not inline — inline flex would beat the
   // mobile full-width stylesheet rule (F238).
+  //
+  // It is THIS module's element and not one the renderer draws, for the reason the header gives:
+  // a repaint must not replace the field a host is holding, a draft is keyed on, or a caret sits
+  // in. It reaches the surface as a host slot.
   const input = el("textarea", { rows: "1", placeholder,
     "data-persist": `answer-${q.qid}`, class: "answer-input" });
-  const send = el("button", { class: "btn primary" }, "answer");
-  const discuss = askBack && !quick ? el("button", { class: "btn",
-    title: "send as a follow-up question / thought — the model replies and the question stays open" },
-    "ask back") : null;
-  // quick mode drops the free-text row (input still backs the option buttons' submit path)
-  const row = quick ? null : el("div", { class: "row mt" }, input, send, discuss, extraControls);
-  // one-click decision (F189): clicking an option SUBMITS it — free text stays possible via
-  // the input; digit keys still only prefill (editable before Enter).
-  const optionBtns = request.length ? [] : options.map((o, i) => el("button", {
-    class: "btn small", ...(numbered ? { title: `press ${i + 1}` } : {}),
-    onclick: () => { input.value = o; submit(false); },
-  }, numbered ? `${i + 1} · ${o}` : o));
-  const decisionBtns = request.length ? DECISIONS.map(([key, label, help]) => el("button", {
-    class: `btn small${key === "allow_forever" ? " primary" : ""}`, title: help,
-    onclick: () => decide(key),
-  }, label)) : [];
+  // What the host puts beside the send button is the HOST's vocabulary (the Decisions page's
+  // brief field, its lifecycle controls) and must not become the answer form's, so it rides the
+  // surface the same way the field does: as a node, in a slot.
+  const extras = extraControls ? el("div", { class: "row", style: "gap:8px" },
+                                    ...[extraControls].flat().filter(Boolean)) : null;
+
+  forms += 1;
+  const surfaceId = `answer:${q.qid ?? "none"}:${forms}`;
+  const fieldSlot = hostSlot(input);
+  const extrasSlot = extras ? hostSlot(extras) : null;
+  const store = new SurfaceStore();
+  const node = el("div", { "data-answer-form": String(q.qid ?? "") });
+
   // ONE answer in flight, whichever control starts it — send, ask back, an option, a typed
   // decision or a key. Only the button pressed used to be disabled, so a double-click on an
   // option (or Enter pressed twice) posted the answer twice: two toasts, two onSuccess — and on
   // the Decisions page the second spliced ANOTHER question's input out of the arrow-key order.
   // A sent answer leaves the form locked (the host settles it); a failed one unlocks it.
+  //
+  // The lock travels as DATA now: one write to `/sending`, and every control that could start a
+  // second answer is drawn disabled on the repaint that follows. Nothing iterates over buttons,
+  // so a control added to the surface later cannot be the one the loop forgot.
   let sending = false;
   const lock = (on) => {
-    for (const b of [send, discuss, ...optionBtns, ...decisionBtns]) if (b) b.disabled = on;
+    if (!store.get(surfaceId)) return;        // settled: the surface is gone, nothing to lock
+    store.apply({ updateDataModel: { surfaceId, path: "/sending", value: Boolean(on) } });
   };
   // A sent answer is recorded in the shared store, so an /api/questions read that STARTED
   // before the POST cannot repaint this question as open and put a fresh enabled button under
@@ -120,19 +160,6 @@ export function answerForm(q, {
       lock(false);
     }
   };
-  const decisionRow = request.length ? el("div", {},
-    el("div", { class: "row mt", style: "gap:6px;flex-wrap:wrap" },
-      el("span", { class: "faint small" }, "requests access to:"),
-      request.map((e) => el("code", { class: "small" }, e))),
-    el("div", { class: "row mt answer-opts", style: "gap:8px" }, decisionBtns)) : null;
-  const node = el("div", {},
-    decisionRow,
-    optionBtns.length ? el("div", { class: "row mt answer-opts", style: "gap:8px" }, optionBtns)
-      : null,
-    q.default && defaultLine ? el("div", { class: "faint small mt",
-      title: "what the routine does if this stays unanswered" },
-      `↪ without an answer: ${q.default}`) : null,
-    row);
 
   const submit = async (intermediate = false) => {
     const text = input.value.trim();
@@ -157,8 +184,42 @@ export function answerForm(q, {
       lock(false);
     }
   };
-  send.onclick = () => submit(false);
-  if (discuss) discuss.onclick = () => submit(true);
+
+  // The surface's agent events, routed. An event this host does not handle is REPORTED in place
+  // and nothing is posted: an agent naming an event with no handler is a protocol mismatch, and
+  // the surface saying so is how that gets found — swallowing it is how a decision looks
+  // answered and is not.
+  const onEvent = (event) => {
+    if (event.name === EVENTS.option) {
+      // one-click decision (F189): clicking an option SUBMITS it — free text stays possible via
+      // the input; digit keys still only prefill (editable before Enter).
+      input.value = String(event.context?.option ?? "");
+      submit(false);
+      return;
+    }
+    if (event.name === EVENTS.submit) { submit(false); return; }
+    if (event.name === EVENTS.askBack) { submit(true); return; }
+    if (event.name === EVENTS.grant) { decide(String(event.context?.decision ?? "")); return; }
+    node.append(el("div", { class: "a2-error", "data-code": "UNKNOWN_EVENT" },
+                   `this surface sent "${event.name}", which this host does not handle`));
+  };
+
+  const message = answerSurface(q, { surfaceId, fieldSlot, extrasSlot, options, request,
+                                     decisions: DECISIONS, numbered, defaultLine,
+                                     askBack: askBack && !quick, quick });
+  let renderer = null;
+  try {
+    store.apply(message);
+    renderer = mountSurface(node, store, surfaceId, { onEvent });
+  } catch (error) {
+    // A PROTOCOL error is worth showing with its code: it means the envelope composed beside
+    // this module is not one the renderer accepts, which is a defect in one of the two rather
+    // than a problem with the question. The form is unusable either way — saying so beats an
+    // empty frame, which is the one state a reader cannot tell from "nothing is being asked".
+    node.append(el("div", { class: "a2-error", "data-code": error?.code || "PROTOCOL_ERROR" },
+                   error?.message || "this question could not be drawn"));
+  }
+
   input.onkeydown = (e) => {
     if (e.key === "Enter" && (control === "input" || e.ctrlKey || e.metaKey)) {
       e.preventDefault(); submit(false);
@@ -169,8 +230,18 @@ export function answerForm(q, {
     }
   };
 
-  const setSettled = (note) =>
+  // Settling is the protocol's own `deleteSurface`, not a node swap: a question that has been
+  // answered is not a question, and the renderer's subscription repaints the surface empty —
+  // which is also what detaches the field, so no settled form can be typed into. The renderer
+  // and the store are this form's alone, so dropping the node drops the only subscriber; the
+  // slots are released here because that table outlives the form.
+  const setSettled = (note) => {
+    if (store.get(surfaceId)) store.apply({ deleteSurface: { surfaceId } });
+    renderer?.destroy();
+    dropSlot(fieldSlot);
+    if (extrasSlot) dropSlot(extrasSlot);
     node.replaceChildren(el("span", { class: "faint small" }, note));
+  };
   return { node, input, submit, setSettled };
 }
 

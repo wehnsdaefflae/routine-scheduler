@@ -1276,11 +1276,26 @@ and the capabilities digest's catalog listing):
   `node_modules`, which is what keeps the browser gate driving files served straight from
   `static/`. Catalogs are MIXABLE and resolve per component via `@catalogId`, and a component
   that resolves to NO catalog is refused rather than falling back to the only one registered,
-  which the spec forbids. Registered today: the Basic Catalog alone. This instance's own
-  catalog (`static/a2ui/scheduler-catalog.json` — a run-transcript block, a diff view, a
-  gate-verdict panel, which the protocol has no equivalent for) is DECLARED and schema-checked
-  but not yet registered by any renderer, so a surface naming one of its three components is
-  refused: the extension is staged work, not a capability to build on. The point of adopting it is element types the console's cards do not
+  which the spec forbids. Registered: the Basic Catalog, and the ANSWER-HOST catalog
+  (`static/a2ui/widgets-answer.js` — `HostSlot`, `ConsoleRow`, `ActionButton`, `CodeText`,
+  `HintText`), which is what proves mixing end to end. The answer-host catalog is the HOST's
+  own and is deliberately never served to a model: `HostSlot` mounts a node the console owns, so
+  a surface an agent streamed could reach into the console's DOM by naming it. This instance's
+  AGENT-facing catalog (`static/a2ui/scheduler-catalog.json` — a run-transcript block, a diff
+  view, a gate-verdict panel, which the protocol has no equivalent for) is DECLARED and
+  schema-checked but still registered by no renderer, so a surface naming one of its three
+  components is refused: that extension remains staged work, not a capability to build on.
+  **The console's own ask surfaces render through A2UI too** (D321): `components/answerform.js`
+  — the ONE answer form every ask surface builds on — no longer builds DOM, it DECLARES its
+  controls as a surface (`components/answer-surface.js` composes the `createSurface` envelope in
+  the browser, since every host already holds the record and a page of decisions must not fetch
+  an envelope per card) and the protocol's renderer draws it. Its returned
+  `{node, input, submit, setSettled}` contract is unchanged, so its six hosts were untouched;
+  the typed field stays a node the FORM owns, mounted through `HostSlot`, because the renderer
+  repaints a whole surface on every write to the data model and that element's identity is what
+  the hosts hold (the arrow-key order, the draft key, the caret). The one-answer-in-flight lock
+  travels as data (`/sending`), so every control that could start a second answer is drawn
+  disabled by one write rather than by a loop over buttons. The point of adopting it is element types the console's cards do not
   have — a filterable chip picker instead of a row of buttons, a validated long-text field, the
   without-an-answer sentence in a modal — and the ANSWER still travels one route: the surface's
   submit is an A2UI agent event that `static/components/a2ui-decision.js` posts to

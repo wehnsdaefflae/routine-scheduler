@@ -23,9 +23,12 @@ def test_an_open_decision_offers_the_a2ui_rendering_folded_shut(ui, ui_page):
     fold = ui_page.locator(".q-a2ui")
     expect(fold).to_have_count(1)
     expect(fold.locator("summary")).to_contain_text("render through A2UI")
-    # Closed: no surface mounted, so no chip and no A2UI node anywhere on the page.
+    # Closed: the FOLD has mounted no surface, so no chip and no A2UI node inside it. Scoped to
+    # the fold rather than to the page, because the card's own answer form is itself an A2UI
+    # surface since D321 step 1 — a page-wide count would now be asserting that the form the
+    # operator answers on has not been converted.
     expect(ui_page.locator(".a2-chip")).to_have_count(0)
-    expect(ui_page.locator(".a2-surface")).to_have_count(0)
+    expect(ui_page.locator(".q-a2ui .a2-surface")).to_have_count(0)
 
 
 def test_opening_the_fold_mounts_the_surface_with_the_richer_elements(ui, ui_page):
@@ -80,12 +83,15 @@ def test_closing_the_fold_tears_the_surface_down(ui, ui_page):
     ui.seed_question("uir", "q-a2p-4", "Again?", options=["yes"])
     ui_page.goto(f"{ui.url}/#/questions")
     summary = ui_page.locator(".q-a2ui > summary")
+    # Scoped to the fold: the card's own answer form is an A2UI surface since D321 step 1, so a
+    # page-wide count no longer isolates what this test is about.
+    folded = ui_page.locator(".q-a2ui .a2-surface")
     summary.click()
-    expect(ui_page.locator(".a2-surface")).to_have_count(1)
+    expect(folded).to_have_count(1)
     summary.click()
-    expect(ui_page.locator(".a2-surface")).to_have_count(0)
+    expect(folded).to_have_count(0)
     summary.click()
-    expect(ui_page.locator(".a2-surface")).to_have_count(1)
+    expect(folded).to_have_count(1)
     expect(ui_page.locator(".a2-chip")).to_have_count(1)
 
 
