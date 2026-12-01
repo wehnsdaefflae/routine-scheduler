@@ -226,6 +226,21 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-install-project \
     && chown -R mark:mark /opt/rsched-venv /home/mark
 
+# The image stamps WHICH IMAGE IT IS, so the daemon can publish it on /api/status and no run has
+# to probe PATH for a binary to find out whether its environment is the current one. This image
+# carries no app code, so a container outlives the Dockerfile it was built from with nothing
+# anywhere saying so — and two decided items shipped inert that way, one declaring a dependency
+# the running container did not have, one building against a binary this image installs.
+#
+# The Dockerfile DIGESTS ITSELF: it is copied in and hashed here, so the baked value comes from
+# the bytes that actually built the image rather than a constant somebody must remember to bump.
+# The copy stays in the image because the digest is only meaningful beside what it is over.
+# `web/imagestamp.py` reads this file and compares it with the checkout's Dockerfile.
+COPY Dockerfile /opt/rsched-image/Dockerfile
+RUN printf 'sha256:%.12s\n' "$(sha256sum /opt/rsched-image/Dockerfile | cut -d' ' -f1)" \
+        > /opt/rsched-image/dockerfile.sha256 \
+    && cat /opt/rsched-image/dockerfile.sha256
+
 # Entrypoint runs as ROOT to make bind mounts writable (Docker creates missing ones root-owned),
 # then drops to `mark` and starts the daemon (which generates config+token on a fresh deploy).
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

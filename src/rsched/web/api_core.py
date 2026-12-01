@@ -25,7 +25,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request, WebSocket
 from fastapi.responses import FileResponse
 
-from . import actionlimits, assetskew
+from . import actionlimits, assetskew, imagestamp
 
 STATIC_DIR = Path(__file__).resolve().parents[3] / "static"
 
@@ -65,6 +65,11 @@ def status(request: Request) -> dict:
             # from NOW, and `build_skew` says they disagree — the console then tells the
             # operator to reload instead of posting new fields at an old process.
             **assetskew.status_fields(server.source_repo, state.build),
+            # b9: which IMAGE this container runs, so no run has to probe PATH for a binary
+            # the Dockerfile installs to find out whether its environment is the current one.
+            # `image_skew` is true only when both digests are known and differ — see
+            # web/imagestamp.py for why the comparison can only happen on the server.
+            **imagestamp.status_fields(server.source_repo),
             "needs_setup": needs_setup, "llm_ready": llm_ready,
             # Where the shared browser can be WATCHED (empty = this deployment never
             # published a screen). The console shows the Browser section only when it
