@@ -4,8 +4,6 @@
       "BASIC_FUNCTIONS"
     ],
     "static/a2ui/render.js": [
-      "A2uiRenderError",
-      "SCHEDULER_CATALOG_ID",
       "SurfaceRenderer",
       "supportedCatalogIds"
     ],

@@ -3,6 +3,9 @@
 !pyproject.toml
 !uv.lock
 !deploy/docker-entrypoint.sh
+# The engine Dockerfile itself: it COPYs itself in so the build can digest the bytes that
+# actually built the image, which /api/status then publishes (web/imagestamp.py, goal b9).
+!Dockerfile
 # The tor service's config (deploy/Dockerfile.tor COPYs it) — same shared build context.
 !deploy/torrc
 # The chrome service's entrypoint (deploy/Dockerfile.chrome COPYs it) — same shared context.
