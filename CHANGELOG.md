@@ -2,33 +2,40 @@
 
 ## [0.649.0] — 2026-12-01
 
+Three decided items: an A2UI conversion, a cruft sweep with two real divergences, and the status
+line the operator asked for when he ordered the engine-image rebuild.
+
 ### Changed
-- D321 step 1 of 5 (goal b14): `static/components/answerform.js` renders through A2UI. A2UI is
-  now the form's INTERNAL renderer and the returned contract `{node, input, submit, setSettled}`
-  is unchanged, so all six hosts that build on `answerForm` inherit the A2UI answer path without
-  opting in and no host file was edited — `views/questions.js`, `views/run.js`,
-  `views/conversations.js`, `components/chat.js`, `components/transcript.js`,
-  `components/closing-asks.js`. The alternative (a mode a host opts into) was rejected: it is the
-  comparison-surface-beside-the-card shape the operator moved past, and it would leave six
-  surfaces answering through two code paths.
-- The mechanism that made it possible, and it was measured rather than argued: `a2ui/render.js`'s
-  `api.write` calls `paint()`, which does `element.textContent = ""`, so an A2UI-drawn field is a
-  NEW element after every keystroke — and this field's identity is load-bearing
-  (`views/questions.js` keeps `form.input` in its arrow-key order and reads `form.input.value` as
-  a decline reason, `formpersist.js` keys the draft on `data-persist`, the phone rule sizes it by
-  `.answer-input`). New host catalog `static/a2ui/widgets-answer.js` (HostSlot, ConsoleRow,
-  ActionButton, CodeText, HintText) whose `HostSlot` lends the host's own node back on every
-  paint, so value, listeners, attributes and caret survive a protocol repaint.
-- The envelope is composed in the BROWSER (new `static/components/answer-surface.js`), not by a
-  new server route: `web/a2ui_decision.py` and `web/api_a2ui.py` are unchanged, so there is no
-  second composer. Every host already holds the record and appends the form synchronously, often
-  with no qid to fetch by. The host catalog deliberately does not claim `SCHEDULER_CATALOG_ID` —
-  `HostSlot` mounts a node the console owns and must never be vocabulary an agent can reach.
-- `docs/architecture.md` corrected: it claimed "Registered today: the Basic Catalog alone".
-- Three new browser guards, each proven red-first; two `test_a2ui_on_decisions_page` assertions
-  re-scoped from a page-wide `.a2-surface` count to `.q-a2ui .a2-surface` (the card's own form is
-  a surface now, so the page-wide count had become an assertion that it was NOT converted), and
-  one source-text pin in `test_chat_question_dedup` moved to where the property now lives.
+- D321 step 1 of 5 (goal b14): `static/components/answerform.js` renders through A2UI, as its
+  INTERNAL renderer. The returned `{node, input, submit, setSettled}` is unchanged, so all six
+  hosts inherit the A2UI answer path with no host file edited. The mechanism, measured not
+  argued: `a2ui/render.js`'s `api.write` repaints by emptying the element, so an A2UI-drawn field
+  is a NEW element per keystroke — and this field's identity is load-bearing (`form.input` holds
+  an arrow-key order and a decline reason, `formpersist.js` keys the draft on it, the phone rule
+  sizes it). New host catalog `static/a2ui/widgets-answer.js` lends the host's own node back on
+  every paint; the envelope is composed in the browser (`static/components/answer-surface.js`),
+  so `web/a2ui_decision.py` and `web/api_a2ui.py` stay unchanged and there is no second composer.
+  The catalog deliberately does not claim `SCHEDULER_CATALOG_ID`: `HostSlot` mounts a node the
+  console owns and must never be vocabulary an agent can reach. `docs/architecture.md` corrected.
+- F987: the five reference-proven items of the 2026-12-01 sweep, two of them real divergences.
+  `conformance._chain_names` hand-copied the registry's transitive fallback walk and had ALREADY
+  diverged — the registry also drops a model whose endpoint is broken — so the two disagreed
+  about the chain conformance exists to audit; one `chain_names(server, name)` in
+  `config/server.py` (no registry, cannot raise) now serves both. `engine/runrecord.py`'s
+  `getattr(..., "rules_home", None)` guarded an impossible state SILENTLY: `Path("")` made every
+  held rule hash `""`, which is the signal the Changes page reads to decide a rule revision
+  changed a run's behaviour, so the one state it handled wrote a plausible wrong record — it now
+  raises. Also: the unreachable `dict(vars(cfg))` hash arm deleted, `readmodels/attention.py`
+  adopts the canonical `paths.read_json`, and `docs/schedule-once.md` stops calling a feature
+  shipped in 0.71.0 a design.
+- Goal b9: `/api/status` names the image the live container runs — `image_stamp`,
+  `image_dockerfile_digest`, `image_skew`. The image carries no app code, so a container outlives
+  the Dockerfile it was built from with nothing saying so, and two decided items shipped inert
+  that way (a dependency the running container lacked, a binary this image installs). The
+  Dockerfile digests ITSELF at build time, so the baked value is over the bytes that built the
+  image rather than a constant to remember to bump; `web/imagestamp.py` compares it with the
+  checkout's. An unknown digest on either side is never a skew, as in `web/assetskew.py`, whose
+  shape this mirrors — the server is the one party holding both facts.
 
 ## [0.648.0] — 2026-12-01
 

@@ -63,13 +63,14 @@ def test_an_unreadable_checkout_is_unknown_rather_than_a_skew():
     assert imagestamp.stamps_skewed(OTHER, OTHER) is False
 
 
-def test_the_stamp_path_is_fixed_and_only_a_test_may_move_it(monkeypatch):
+def test_the_stamp_path_is_fixed_and_only_a_test_may_move_it(tmp_path, monkeypatch):
     """A stale container could claim to be a fresh one if the path were settable where it runs."""
     monkeypatch.delenv(imagestamp.STAMP_PATH_ENV, raising=False)
     assert imagestamp.stamp_path() == imagestamp.STAMP_PATH
     assert imagestamp.STAMP_PATH.is_absolute()
-    monkeypatch.setenv(imagestamp.STAMP_PATH_ENV, "/tmp/elsewhere")
-    assert imagestamp.stamp_path() == Path("/tmp/elsewhere")
+    elsewhere = tmp_path / "elsewhere"
+    monkeypatch.setenv(imagestamp.STAMP_PATH_ENV, str(elsewhere))
+    assert imagestamp.stamp_path() == elsewhere
 
 
 def test_the_image_stamps_a_digest_of_the_dockerfile_that_built_it():

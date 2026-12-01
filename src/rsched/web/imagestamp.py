@@ -28,9 +28,9 @@ WHAT A DIGEST OF THE DOCKERFILE BUYS, and what it does not. It answers the quest
 actually asked — would a rebuild produce a different environment than the one running? — without
 a Docker daemon, a registry read or a label lookup, none of which a daemon in a container can do.
 It does NOT name an image id: two builds of one Dockerfile differ if an unpinned upstream moved,
-which is precisely why every image this build reads is pinned by digest (`tests/test_deploy_image.py`
-holds that). A changed Dockerfile is the condition worth a banner; an identical one that was
-rebuilt anyway is not.
+which is why every image this build reads is pinned by digest (`tests/test_deploy_image.py` holds
+that). A changed Dockerfile is the condition worth a banner; an identical one that was rebuilt
+anyway is not.
 
 An unknown stamp is never evidence of skew. A deployment that is not containerized at all has no
 baked stamp, and a daemon that cannot read the checkout has no disk digest — in both cases the
