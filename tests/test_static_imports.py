@@ -2,6 +2,10 @@
 import re
 from pathlib import Path
 
+import pytest
+
+import static_exports
+
 STATIC = Path(__file__).resolve().parents[1] / "static"
 MD_MODULE = "/static/md.js"
 #: `components/prose.js` is console prose: the same `md`/`mdInline` with every item id in them
@@ -218,3 +222,114 @@ def test_a_helper_named_only_in_prose_is_not_a_call():
     assert not _calls(stripped, "mdInline")          # prose is not a call
     assert _calls(stripped, "md")                    # the real call survives
     assert "https://example.test/a//b" in stripped   # a `//` inside a string is not a comment
+
+
+# ---- F985: an export no other static/ module imports, held shrink-only -------------------
+# The symbol is NOT dead — it is used inside its own module — so the fix is dropping the
+# `export` keyword, and the ones already there are held in a baseline rather than fixed in
+# bulk. `static_exports` owns the scan and the `--update` that records a shrink; what each
+# import form means for the claim is pinned module by module below.
+
+
+def _tree(tmp_path, files: dict[str, str]) -> Path:
+    """A throwaway repo root with a `static/` tree — never a real module my siblings may edit."""
+    for rel, text in files.items():
+        path = tmp_path / "static" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def test_the_static_tree_is_within_the_unimported_export_ratchet():
+    """The gate itself: the tree may lose unimported exports, never gain one."""
+    assert static_exports.BASELINE_PATH.exists(), (
+        f"{static_exports.BASELINE_PATH.name} is missing — restore it from git; it cannot be "
+        f"regenerated from the tree, because that would baseline whatever is lonely today.")
+    baseline = static_exports.load_baseline()
+    found = static_exports.violations(static_exports.measure(), baseline)
+    assert not found, (
+        f"unimported static/ exports moved against the baseline "
+        f"({sum(len(v) for v in baseline.values())} held), {len(found)} breach(es):\n  "
+        + "\n  ".join(found))
+
+
+def test_every_baseline_entry_names_a_module_in_the_governed_tree():
+    """A path outside `static/` would be an entry no scan can ever clear."""
+    stale = [rel for rel in static_exports.load_baseline()
+             if not (STATIC.parent / rel).is_file() or not rel.startswith("static/")]
+    assert stale == [], f"baseline entries outside the scanned tree: {stale}"
+
+
+def test_a_new_unimported_export_reds_the_gate(tmp_path):
+    """The rule's own power: an export nothing imports is NAMED, not merely counted."""
+    root = _tree(tmp_path, {"a.js": "export const lonely = () => 2;\n"})
+    measured = static_exports.measure(root)
+    assert measured == {"static/a.js": ["lonely"]}
+    found = static_exports.violations(measured, {})
+    assert len(found) == 1
+    assert "static/a.js → lonely is a NEW unimported export" in found[0]
+    assert "Drop the `export` keyword" in found[0]
+    assert static_exports.violations(measured, {"static/a.js": ["lonely"]}) == []
+
+
+def test_an_imported_export_is_not_lonely(tmp_path):
+    """A static `import { x } from` is the plain case — it must never red."""
+    root = _tree(tmp_path, {
+        "a.js": "export const used = () => 1;\n",
+        "b.js": 'import { used } from "/static/a.js";\nconst go = () => used();\n',
+    })
+    assert static_exports.measure(root) == {}
+
+
+def test_a_re_export_imports_the_symbol_it_forwards(tmp_path):
+    """A barrel (`export { x } from`) is how a no-build app shares a symbol: following only
+    `import` would call a legitimately shared export lonely while a live page renders it."""
+    root = _tree(tmp_path, {
+        "a.js": "export const shared = () => 1;\n",
+        "barrel.js": 'export { shared } from "/static/a.js";\n',
+    })
+    assert static_exports.measure(root) == {}
+
+
+def test_a_relative_specifier_resolves_the_same_as_a_served_path(tmp_path):
+    root = _tree(tmp_path, {
+        "deep/a.js": "export const used = () => 1;\n",
+        "deep/b.js": 'import { used } from "./a.js";\nconst go = () => used();\n',
+    })
+    assert static_exports.measure(root) == {}
+
+
+def test_a_namespace_or_dynamic_import_makes_its_target_opaque(tmp_path):
+    """`import * as ns` reaches any export through the namespace and `import()` names none, so
+    nothing about those modules' exports is provable — and nothing is claimed."""
+    for importer in ('import * as ns from "/static/a.js";\nconst go = () => ns.lonely();\n',
+                     'const go = () => import("/static/a.js");\n',
+                     'import "/static/a.js";\n'):
+        root = _tree(tmp_path, {"a.js": "export const lonely = () => 2;\n", "b.js": importer})
+        assert static_exports.measure(root) == {}, importer
+
+
+def test_a_symbol_mentioned_elsewhere_in_the_served_tree_is_discounted(tmp_path):
+    """The claim is "no importer", not "unreachable code": a name in markup or in another
+    module's prose may be reached by a route this scan cannot see."""
+    root = _tree(tmp_path, {"a.js": "export const lonely = () => 2;\n",
+                            "index.html": "<!-- the lonely chip -->\n"})
+    assert static_exports.measure(root) == {}
+
+
+def test_an_export_list_and_a_renaming_export_both_count_as_exports():
+    names = static_exports.exported("const a = 1;\nexport { a as alias };\n"
+                                    "export async function go() {}\nexport class K {}\n")
+    assert names == {"alias", "go", "K"}
+
+
+def test_a_shrink_must_be_recorded_and_the_updater_refuses_a_new_offender():
+    baseline = {"static/a.js": ["gone", "held"]}
+    found = static_exports.violations({"static/a.js": ["held"]}, baseline)
+    assert len(found) == 1
+    assert "no longer lonely" in found[0] and static_exports.UPDATE_COMMAND in found[0]
+    assert static_exports.tightened({"static/a.js": ["held"]}, baseline) == {
+        "static/a.js": ["held"]}
+    assert static_exports.tightened({}, baseline) == {}
+    with pytest.raises(static_exports.RatchetRefusedError, match="not to baseline"):
+        static_exports.tightened({"static/a.js": ["held", "new"]}, baseline)

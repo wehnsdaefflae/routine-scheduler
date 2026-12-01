@@ -251,7 +251,9 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 - `static/` is no-build vanilla-JS ES modules. A NEW button's action goes through `util.js`'s
   `act()` (the old hand-rolled sites stay — operator ruling 2026-10-28). Colour is STATE, tokens
   only (`base.css`, both themes; `tests/test_stylesheet_tokens.py`, `tests/test_static_class_contract.py`).
-  Production pages and the Develop group stay apart
+  Production pages and the Develop group stay apart. An export no other `static/` module imports
+  is held shrink-only (`tests/static_export_ratchet.json`, `tests/static_exports.py --update`):
+  the fix is dropping the `export` keyword, never deleting the symbol
 - **Writing standard** (long form `docs/contracts.md` § Standards): a docstring or comment says
   WHAT, the invariant, and a one-line WHY. Dates, run ids, measurements, quotes and "used to …"
   history go in the commit message and CHANGELOG, never the source (`tests/test_prose_history.py`

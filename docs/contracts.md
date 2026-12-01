@@ -1277,6 +1277,18 @@ by a test, by the engine, or by a past incident.
   baseline a newly-over-bar file, so growth cannot be laundered into the record. A shrink nobody
   records is itself a failure — an untightened ceiling is permission to re-grow. An allowlist was
   rejected: it would have exempted exactly the files that needed splitting.
+- An EXPORT NO OTHER `static/` MODULE IMPORTS is held the same way, shrink-only:
+  `tests/test_static_imports.py` over the set `tests/static_exports.py` derives, baselined
+  per symbol in `tests/static_export_ratchet.json`. The severity is LOW and the fix is dropping
+  the `export` keyword, NEVER deleting the symbol — it is still used inside its own module — so
+  the ones that accumulated are named in the baseline rather than fixed in bulk, a NEW one reds
+  the gate by name, and `python tests/static_exports.py --update` records a shrink but REFUSES to
+  baseline a new offender. What counts as imported, each case pinned by a test: a named import
+  and a re-export (`export { x } from`, how a no-build app shares a symbol) both import it; a
+  namespace import, a bare `export * from`, a side-effect import and a dynamic `import()` make
+  the target OPAQUE, because the importer can reach any export through it; and a symbol merely
+  mentioned elsewhere in the served tree is discounted, since the claim is "no importer", not
+  "unreachable code". Precision over recall: a symbol the scan cannot prove lonely is left alone.
 - Prefer a fitting, well-maintained package over hand-rolled plumbing (pydantic validates config,
   tenacity retries, python-frontmatter parses frontmatter, websockets relays the browser screen). The bar is net
   reduction AND net clarity — `paths.atomic_write` and `schema_guard` stay bespoke on purpose.

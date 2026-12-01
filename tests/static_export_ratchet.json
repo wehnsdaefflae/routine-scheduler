@@ -1,0 +1,97 @@
+{
+  "unimported_exports": {
+    "static/a2ui/functions.js": [
+      "BASIC_FUNCTIONS"
+    ],
+    "static/a2ui/render.js": [
+      "A2uiRenderError",
+      "SCHEDULER_CATALOG_ID",
+      "SurfaceRenderer",
+      "supportedCatalogIds"
+    ],
+    "static/a2ui/surface.js": [
+      "A2uiProtocolError",
+      "ENVELOPE_KEYS",
+      "writePointer"
+    ],
+    "static/api.js": [
+      "detailMessage"
+    ],
+    "static/components/a2ui-decision.js": [
+      "a2uiDecision",
+      "answerBody",
+      "decisionEvents"
+    ],
+    "static/components/bg-start.js": [
+      "labelFor"
+    ],
+    "static/components/change-marks.js": [
+      "VERDICTS"
+    ],
+    "static/components/conceptlinks.js": [
+      "permissionLink"
+    ],
+    "static/components/decision-lifecycle.js": [
+      "declinedChip",
+      "pickupChip",
+      "proofChip",
+      "withdrawnChip"
+    ],
+    "static/components/goals-rail.js": [
+      "goalsCard"
+    ],
+    "static/components/held-accept.js": [
+      "heldLine"
+    ],
+    "static/components/item-age.js": [
+      "ageDays",
+      "ageLabel"
+    ],
+    "static/components/ladder-settings.js": [
+      "derivedTurns"
+    ],
+    "static/components/pattern-bar.js": [
+      "forgetPatterns",
+      "loadPatterns"
+    ],
+    "static/components/question-body.js": [
+      "CLAMP_LINES",
+      "clampQuestionBody"
+    ],
+    "static/components/root-check.js": [
+      "ROOT_CHECK_LABELS"
+    ],
+    "static/components/row-tools.js": [
+      "rowAddress",
+      "rowText"
+    ],
+    "static/components/run-accounting.js": [
+      "parseAccounting"
+    ],
+    "static/components/rundeliverables.js": [
+      "sizeLabel"
+    ],
+    "static/components/settings-digest.js": [
+      "JUDGE_WORDS",
+      "budgetLine",
+      "finishLineLine",
+      "gateLine",
+      "scheduleLine",
+      "triggerLine"
+    ],
+    "static/components/settings-field.js": [
+      "keysOf"
+    ],
+    "static/components/settings-form.js": [
+      "canonical",
+      "sortKeys"
+    ],
+    "static/ref-titles.js": [
+      "__seed"
+    ],
+    "static/views/questions-taxonomy.js": [
+      "EXPIRING_MS",
+      "classOf"
+    ]
+  }
+}
