@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.648.0] — 2026-12-01
+
+### Changed
+- D256: the loop's fake endpoints get their own test module, and the entry's own count was
+  wrong. `_FakeEndpoint`, `_FakeRegistry`, `_loop`, `_refusal_events`, `_as_completion` and the
+  three refusal `Completion`s move out of `tests/test_loop_referral.py` into a new
+  `tests/loop_endpoints.py`. The designs entry said four importers; measured, there are SIX —
+  `test_turn_model`, `test_completion_paths`, `test_oversize_prompt`, `test_token_calibration`,
+  `test_window_guard` and `test_retry_contract` — each importing private fakes out of a TEST
+  module, which is the cross-module import the entry exists to end. `test_loop_referral` is now
+  a consumer like its six siblings (216 → 142 lines) and its now-unused `json` and `Completion`
+  imports are gone. The new module is not `tests/helpers.py` (307 of the 350 bar) and not
+  `tests/scripted_run.py`: these fakes answer `complete()` call by call and carry no reply
+  script, so they are a different kind of double. The entry is corrected rather than ticked —
+  the count, the two modules it wrongly listed as separate single importers, and a next
+  increment naming `test_run_gate`'s three with the seam judgement spelled out.
+
 ## [0.647.0] — 2026-12-01
 
 Four items the operator decided, all on the Decisions surface he reads.
