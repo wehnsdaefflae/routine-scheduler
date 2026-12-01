@@ -16,6 +16,7 @@ from ..config import (
     EndpointConfig,
     ModelRef,
     ServerConfig,
+    chain_names,
     role_default_model,
 )
 from . import failover, limits
@@ -155,22 +156,19 @@ class EndpointRegistry:
         the use, not to the model, so a failover never changes how hard the work is thought about.
         """
         chain = [self.resolve(name, effort)]
-        seen = {name}
-        mc = self.server.models.get(name)
-        queue = list(mc.fallbacks if mc else [])
-        while queue:
-            fb = queue.pop(0)
-            if fb in seen:
-                continue
-            seen.add(fb)
+        # Reachability comes from the ONE name-level walk (`config.server.chain_names`), which
+        # `conformance.chain_problems` reads too: it was copied there and the copy diverged over
+        # the chain that check audits. Resolution stays here, because it is the half that is
+        # genuinely this caller's: a rung the registry cannot build is dropped from the ladder,
+        # while what it declared is still followed — `chain_names` already followed it, so a
+        # broken rung truncates nothing below it.
+        for fb in chain_names(self.server, name)[1:]:
             try:
                 chain.append(self.resolve(fb, effort))
             except EndpointError:
-                # Unresolvable (missing endpoint, bad model) — skip it, but still follow what
-                # it declared: a broken rung must not truncate the ladder below it.
+                # Unresolvable (missing endpoint, bad model) — skipped, never fatal: the config
+                # loader flags it as a problem and the primary's resolution must survive it.
                 pass
-            fb_mc = self.server.models.get(fb)
-            queue.extend(f for f in (fb_mc.fallbacks if fb_mc else []) if f not in seen)
         return chain
 
     def for_model_chain(self, kind: str, models: dict[str, str],

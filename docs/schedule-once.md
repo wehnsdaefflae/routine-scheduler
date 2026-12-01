@@ -1,4 +1,4 @@
-# Schedule-once — one-shot time trigger (DESIGN)
+# Schedule-once — one-shot time trigger
 
 > **Status: IMPLEMENTED in 0.71.0** (audit decision **D27 → A**, scope (a): any
 > `scheduling`-holder may target any routine, itself included). This document is

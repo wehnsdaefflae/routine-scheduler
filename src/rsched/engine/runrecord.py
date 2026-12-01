@@ -35,6 +35,7 @@ import json
 from pathlib import Path
 
 from .. import __version__
+from ..config import RoutineConfig
 from . import accounting, frictions
 
 #: Every RoutineConfig field is in exactly one of these two sets (tests/test_runrecord.py fails
@@ -61,23 +62,34 @@ def short_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:10]
 
 
-def config_hash(cfg) -> str:
+def config_hash(cfg: RoutineConfig) -> str:
     """A short hash of the routine's BEHAVIOUR fields (models, grants, budgets, permissions,
     capabilities, roots, …) — what an accepted pending change moves.
+
+    `RoutineConfig` and nothing else: the two-shapes arm this carried (`dict(vars(cfg))` for an
+    object without `model_dump`) was unreachable — both call sites pass the pydantic model — and
+    would have hashed DIFFERENTLY if it ever ran, since `vars()` hands `json.dumps(default=str)`
+    raw `Path`s and enums where `model_dump(mode="json")` has already flattened them. A false
+    "behaviour changed" boundary on the Changes page is worse than a TypeError here.
     """
-    dump = cfg.model_dump(mode="json") if hasattr(cfg, "model_dump") else dict(vars(cfg))
-    kept = {k: v for k, v in dump.items() if k in BEHAVIOUR}
+    kept = {k: v for k, v in cfg.model_dump(mode="json").items() if k in BEHAVIOUR}
     return short_hash(json.dumps(kept, sort_keys=True, default=str))
 
 
-def rule_hashes(rules_home: Path | None, slugs: list[str]) -> dict[str, str]:
-    """`{slug: short hash of its text}` for every held rule; "" for one that is missing — a
+def rule_hashes(rules_home: Path, slugs: list[str]) -> dict[str, str]:
+    """`{slug: short hash of its text}` for every held rule; "" for one that is MISSING — a
     rule revision reaches every holder without moving any recipe, so this is what dates it.
+
+    `rules_home` is required and is a real `Path`: a missing home is not a missing rule. It used
+    to be optional and defaulted (`Path(rules_home or "")`), which read `./<slug>.md`, failed,
+    and returned "" for EVERY held rule — the exact value `readmodels/change_keys.py` reads as
+    "this rule was revised", so the one state the default handled wrote a believable wrong record
+    instead of raising. Now it raises where the home went missing.
     """
     out = {}
     for slug in slugs:
         try:
-            text = (Path(rules_home or "") / f"{slug}.md").read_text(encoding="utf-8")
+            text = (rules_home / f"{slug}.md").read_text(encoding="utf-8")
             out[slug] = short_hash(text)
         except OSError:
             out[slug] = ""
@@ -90,9 +102,13 @@ def fingerprint(ctx, orch_ref) -> dict:
         "model": orch_ref.name or f"{orch_ref.endpoint}/{orch_ref.model}",
         "model_id": f"{orch_ref.endpoint}/{orch_ref.model}",
         "effort": orch_ref.effort or "",
-        "deliberation": str(getattr(ctx, "deliberation", "") or ""),
+        # Read straight off the context: `RunContext` DECLARES `deliberation: str` and
+        # `server: ServerConfig` (whose `rules_home` is a property), so a `getattr` default here
+        # could only ever hide a wiring bug — and the `rules_home` one hid it by writing a record
+        # whose every rule hash was "", which the Changes page reads as "every rule was revised".
+        "deliberation": str(ctx.deliberation or ""),
         "config": config_hash(ctx.routine),
-        "rules": rule_hashes(getattr(ctx.server, "rules_home", None), list(ctx.routine.rules)),
+        "rules": rule_hashes(ctx.server.rules_home, list(ctx.routine.rules)),
     }
 
 

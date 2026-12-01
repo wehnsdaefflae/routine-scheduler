@@ -48,6 +48,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .config import chain_names
+
 if TYPE_CHECKING:
     from .config import ServerConfig
 
@@ -71,30 +73,6 @@ def _domain(server: ServerConfig, model_name: str) -> tuple[str, str] | None:
     return (ep.base_url or f"(endpoint {ep.name})", ep.key_var or f"(kind {ep.kind})")
 
 
-def _chain_names(server: ServerConfig, name: str) -> list[str]:
-    """The model plus its fallbacks TRANSITIVELY, breadth-first in declaration order — the same
-    walk `EndpointRegistry.resolve_chain` does, over NAMES alone.
-
-    Re-walked here rather than calling `resolve_chain` because that returns resolved endpoints
-    and raises for a name the catalog lacks: this check must survive a broken config and report
-    on it, and it must not need a registry (so `rsched validate` can call it with no endpoints
-    constructed). Unresolvable and duplicate entries are skipped exactly as there.
-    """
-    if name not in server.models:
-        return []
-    chain = [name]
-    seen = {name}
-    queue = list(server.models[name].fallbacks)
-    while queue:
-        fb = queue.pop(0)
-        if fb in seen or fb not in server.models:
-            continue
-        seen.add(fb)
-        chain.append(fb)
-        queue.extend(f for f in server.models[fb].fallbacks if f not in seen)
-    return chain
-
-
 def chain_problems(server: ServerConfig, models: dict[str, str] | None) -> list[str]:
     """Every failure-domain problem in a routine's standing model roles.
 
@@ -106,7 +84,11 @@ def chain_problems(server: ServerConfig, models: dict[str, str] | None) -> list[
     for role, name in sorted((models or {}).items()):
         if not isinstance(name, str) or name not in server.models:
             continue
-        chain = _chain_names(server, name)
+        # The ONE name-level walk (`config.server.chain_names`) — shared with
+        # `EndpointRegistry.resolve_chain` rather than copied here, which is what let the two
+        # drift apart over the chain this check exists to audit. It needs no registry and
+        # raises nothing, which is why this check can run on a broken config.
+        chain = chain_names(server, name)
         if len(chain) < _MIN_CHAIN:
             out.append(
                 f"models.{role} {name!r} has no reachable fallback — a hard provider failure or "

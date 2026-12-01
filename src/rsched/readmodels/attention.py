@@ -54,6 +54,8 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
+from ..paths import read_json
+
 #: his seven, in his order. `source` names where a row comes from, so a label can be checked.
 CLASSES: tuple[dict, ...] = (
     {"id": "a", "label": "context for something to decide",
@@ -84,13 +86,6 @@ _ORDER = {c["id"]: i for i, c in enumerate(CLASSES)}
 _QID = re.compile(r"^q-(\d{8}-\d{6})-\d+$")
 
 _DETAIL_CAP = 400
-
-
-def _read_json(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return {}
 
 
 def _loads(line: str) -> dict:
@@ -145,7 +140,9 @@ def _asks(run_dir: Path) -> list[dict]:
         return []
     out = []
     for path in sorted(pending.glob("*.json")):
-        rec = _read_json(path)
+        rec = read_json(path, {})
+        if not isinstance(rec, dict):
+            continue
         qid = str(rec.get("qid") or "")
         m = _QID.match(qid)
         if not m or m.group(1) != ts or not rec.get("question"):
@@ -254,8 +251,8 @@ def classify_run(run_dir: str | Path, *, home: str | Path | None = None) -> list
     occasionally says less.
     """
     d = Path(run_dir)
-    status = _read_json(d / "status.json")
-    if not status:
+    status = read_json(d / "status.json", {})
+    if not isinstance(status, dict) or not status:
         return []
     rows = (_goals(status) + _partial(status, d) + _asks(d) + _marked(status)
             + _events(status, Path(home) if home else None))
@@ -264,8 +261,8 @@ def classify_run(run_dir: str | Path, *, home: str | Path | None = None) -> list
 
 def _classify(run_dir: Path, events: list[dict]) -> list[dict]:
     """`classify_run` with this run's health rows already in hand."""
-    status = _read_json(run_dir / "status.json")
-    if not status:
+    status = read_json(run_dir / "status.json", {})
+    if not isinstance(status, dict) or not status:
         return []
     rows = (_goals(status) + _partial(status, run_dir) + _asks(run_dir) + _marked(status)
             + _events(status, None, events))
@@ -296,7 +293,7 @@ def _fold(home: str | Path, dirs: list[Path]) -> dict[str, list[dict]]:
     grouped = _by_run(_stream_rows(Path(home)))
     out: dict[str, list[dict]] = {}
     for d in dirs:
-        status = _read_json(d / "status.json")
-        run_id = str(status.get("run_id") or "") if status else ""
+        status = read_json(d / "status.json", {})
+        run_id = str(status.get("run_id") or "") if isinstance(status, dict) else ""
         out[str(d)] = _classify(d, grouped.get(run_id, []))
     return out

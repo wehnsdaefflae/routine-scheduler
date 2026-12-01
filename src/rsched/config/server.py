@@ -166,6 +166,44 @@ class ServerConfig(_Config):
         return bool(self.desktop_broker_url.strip() and self.desktop_view_url.strip())
 
 
+def chain_names(server: ServerConfig, name: str) -> list[str]:
+    """A catalog model plus its fallbacks TRANSITIVELY, breadth-first in declaration order —
+    over NAMES alone. The ONE walk; `[]` for a name the catalog does not carry.
+
+    Here, in the module that LOADS the catalog and already validates every `fallbacks` entry
+    against it, because the walk's two readers cannot share either of their own homes: the
+    engine's `EndpointRegistry.resolve_chain` resolves each rung to a constructed endpoint and
+    raises for one it cannot, while `conformance.chain_problems` must survive a broken config and
+    run with no endpoints constructed at all (`rsched validate` calls it that way). So the shared
+    part is exactly this: declaration-order reachability over `server.models`, needing no
+    registry and raising nothing.
+
+    It was copied rather than shared, and the copy had already diverged — conformance's comment
+    claimed it skipped "exactly as there" while the registry ALSO dropped a model whose endpoint
+    was broken, so the two disagreed about the very chain conformance exists to audit. What
+    remains different is deliberate and lives at each caller: this walk follows what the config
+    DECLARES, and the registry additionally drops a rung it cannot resolve — while still
+    following what that rung declared, so a broken rung never truncates the ladder below it.
+
+    Breadth-first because a model's own alternatives are tried before its fallbacks' ones, and
+    self-references, duplicates and names absent from the catalog are skipped (the loader flags
+    each as a problem): a bad entry must never break the primary's resolution.
+    """
+    if name not in server.models:
+        return []
+    chain = [name]
+    seen = {name}
+    queue = list(server.models[name].fallbacks)
+    while queue:
+        fb = queue.pop(0)
+        if fb in seen or fb not in server.models:
+            continue
+        seen.add(fb)
+        chain.append(fb)
+        queue.extend(f for f in server.models[fb].fallbacks if f not in seen)
+    return chain
+
+
 def load_server_config(path: Path | None = None) -> tuple[ServerConfig, list[str]]:
     path = path or config_file()
     problems: list[str] = []
