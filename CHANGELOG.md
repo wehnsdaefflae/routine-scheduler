@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.649.0] — 2026-12-01
+
+### Changed
+- D321 step 1 of 5 (goal b14): `static/components/answerform.js` renders through A2UI. A2UI is
+  now the form's INTERNAL renderer and the returned contract `{node, input, submit, setSettled}`
+  is unchanged, so all six hosts that build on `answerForm` inherit the A2UI answer path without
+  opting in and no host file was edited — `views/questions.js`, `views/run.js`,
+  `views/conversations.js`, `components/chat.js`, `components/transcript.js`,
+  `components/closing-asks.js`. The alternative (a mode a host opts into) was rejected: it is the
+  comparison-surface-beside-the-card shape the operator moved past, and it would leave six
+  surfaces answering through two code paths.
+- The mechanism that made it possible, and it was measured rather than argued: `a2ui/render.js`'s
+  `api.write` calls `paint()`, which does `element.textContent = ""`, so an A2UI-drawn field is a
+  NEW element after every keystroke — and this field's identity is load-bearing
+  (`views/questions.js` keeps `form.input` in its arrow-key order and reads `form.input.value` as
+  a decline reason, `formpersist.js` keys the draft on `data-persist`, the phone rule sizes it by
+  `.answer-input`). New host catalog `static/a2ui/widgets-answer.js` (HostSlot, ConsoleRow,
+  ActionButton, CodeText, HintText) whose `HostSlot` lends the host's own node back on every
+  paint, so value, listeners, attributes and caret survive a protocol repaint.
+- The envelope is composed in the BROWSER (new `static/components/answer-surface.js`), not by a
+  new server route: `web/a2ui_decision.py` and `web/api_a2ui.py` are unchanged, so there is no
+  second composer. Every host already holds the record and appends the form synchronously, often
+  with no qid to fetch by. The host catalog deliberately does not claim `SCHEDULER_CATALOG_ID` —
+  `HostSlot` mounts a node the console owns and must never be vocabulary an agent can reach.
+- `docs/architecture.md` corrected: it claimed "Registered today: the Basic Catalog alone".
+- Three new browser guards, each proven red-first; two `test_a2ui_on_decisions_page` assertions
+  re-scoped from a page-wide `.a2-surface` count to `.q-a2ui .a2-surface` (the card's own form is
+  a surface now, so the page-wide count had become an assertion that it was NOT converted), and
+  one source-text pin in `test_chat_question_dedup` moved to where the property now lives.
+
 ## [0.648.0] — 2026-12-01
 
 ### Changed
