@@ -4,10 +4,10 @@ what a turn leaves in the prompt.
 
 from types import SimpleNamespace
 
+from loop_endpoints import _FakeEndpoint, _loop
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.completion import _adopt_model, _is_prose_reply, next_action
-from loop_endpoints import _FakeEndpoint, _loop
 from test_oversize_prompt import VALID, _ChainRegistry
 
 

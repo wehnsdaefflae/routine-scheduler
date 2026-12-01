@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion
 from rsched.engine.compaction import estimate_input_tokens
 from rsched.engine.completion import next_action
 from rsched.engine.window import compact_if_needed, note_prompt_size
-from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
 
 REF = ModelRef("calib-ep", "calib-model", context_tokens=200_000, max_tokens=1_000)
 

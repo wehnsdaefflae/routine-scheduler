@@ -13,8 +13,15 @@ fake endpoints.
 from __future__ import annotations
 
 from conftest import finish
-from loop_endpoints import (CLASSIFIER_REFUSAL, REFUSAL, VERDICT_YES, _FakeEndpoint,
-                            _FakeRegistry, _loop, _refusal_events)
+from loop_endpoints import (
+    CLASSIFIER_REFUSAL,
+    REFUSAL,
+    VERDICT_YES,
+    _FakeEndpoint,
+    _FakeRegistry,
+    _loop,
+    _refusal_events,
+)
 from rsched.endpoints.base import EndpointError
 from rsched.engine.completion import next_action
 

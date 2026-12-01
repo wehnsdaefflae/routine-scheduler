@@ -6,13 +6,13 @@ import dataclasses
 
 import pytest
 
+from loop_endpoints import _FakeEndpoint, _loop
 from rsched.config import ModelRef
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.compaction import estimate_input_tokens
 from rsched.engine.completion import next_action
 from rsched.engine.overflow import parse_overflow_limit
-from loop_endpoints import _FakeEndpoint, _loop
 
 VALID = Completion(text="", parsed={"kind": "read_file", "path": "state/probe.txt",
                                     "say": "reading"}, usage={"in": 1, "out": 1})
