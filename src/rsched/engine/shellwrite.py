@@ -68,8 +68,13 @@ _WRITE_RE = re.compile("|".join(_WRITE_SHAPES), re.DOTALL)
 _QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 
 #: `>=`, `->` and `=>` are COMPARISONS and arrows, never redirects — blanked before the shape
-#: test (F730).
-_COMPARISON = re.compile(r"->|=>|>=")
+#: test (F730). So is a `>` whose whole right-hand side is a NUMBER — `if len(v)>4300:`, a
+#: slice `[…>1]`, an f-string's `{x:>8}` — because a redirect writes a PATH and a bare number is
+#: not one. A multi-line inline program is not a quoted span (`_QUOTED` stops at the newline), so
+#: those comparisons reached the shape test as redirects: 15 of 3,268 fleet commands flagged on
+#: one, every one a pure read (F983). The digits must not run on into a name, so `>9.json` and
+#: `>2.log` still flag.
+_COMPARISON = re.compile(r"->|=>|>=|>(?=\d+(?![\w.-]))")
 
 
 def _matched(command: str) -> re.Match[str] | None:
@@ -91,11 +96,14 @@ def marks_a_write(command: str) -> bool:
 
     * `>/dev/null`, `2>/dev/null` and `2>&1` — stripped whole (the fd is optional).
     * `>=`, `->` and `=>` — blanked (comparisons in inline Python).
+    * `>` followed by a bare NUMBER (`if len(v)>4300:`, `[…>1]`, `{x:>8}`) — blanked: a redirect
+      writes a path, and a number that does not run on into a name is not one. `>9.json` and
+      `>2.log` keep flagging.
     * a `>` INSIDE a quoted string (`grep -n "a > b"`) — blanked in place. Only the `>`, never
       the span's words: `python3 -c "open('x','w')"` still flags on the write-mode open.
 
-    NOT neutralised, deliberately: a bare `>` as "greater than" outside quotes still flags —
-    stripping it would need a shell parser, and the marker errs toward flagging.
+    NOT neutralised, deliberately: a bare `>` against a NAME outside quotes still flags —
+    telling that from a redirect would need a shell parser, and the marker errs toward flagging.
     """
     return _matched(command) is not None
 

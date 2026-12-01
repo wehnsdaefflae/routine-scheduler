@@ -23,6 +23,15 @@ READS = [
                  id="heredoc-read"),
     pytest.param('grep -n "a > b" file', id="quoted-gt-in-pattern"),
     pytest.param("echo 'x > y'", id="quoted-gt-in-echo"),
+    # A `>` against a bare NUMBER is a comparison, a slice bound or a format spec — never a
+    # redirect, because a redirect writes a path. `_QUOTED` stops at the newline, so a
+    # MULTI-LINE inline program is no quoted span and these reached the shape test as
+    # redirects: 15 of 3,268 fleet commands flagged on one, every one a pure read (F983).
+    pytest.param("python3 -c \"\nd = json.load(open('f.json'))\nfor v in d:\n"
+                 '    if len(v)>4300:\n        print(v)\n"', id="inline-python-gt-number"),
+    pytest.param("python3 -c \"\nrows = [r for r in d if r['n']>1]\nprint(rows)\n\"",
+                 id="inline-python-gt-slice-bound"),
+    pytest.param('python3 -c "print(f\\"{x:>8} {y:>9,}\\")"', id="inline-python-format-spec"),
     pytest.param("git status --short", id="git-read-verb"),
     pytest.param("wc -l main.md", id="wc"),
     # `ln` is Python's commonest loop variable, and `\\bln\\b` read it as the symlink command:
@@ -51,6 +60,11 @@ WRITES = [
     pytest.param("echo hi > state/x.txt", id="plain-redirect"),
     pytest.param('echo hi > "state/x"', id="redirect-to-quoted-target"),
     pytest.param("ls /tmp 1>out.txt", id="fd-1-to-file"),
+    # The numeric blanking must not reach a target that merely STARTS with digits: the number
+    # has to end the token, so a dated or numbered filename is still a redirect (F983).
+    pytest.param("echo hi >2026-11-30.log", id="redirect-to-a-dated-name"),
+    pytest.param("echo hi >9.json", id="redirect-to-a-digit-leading-name"),
+    pytest.param("echo hi > 2026-11-30.log", id="spaced-redirect-to-a-dated-name"),
     pytest.param("cat >> LEDGER.md", id="append-redirect"),
     pytest.param("echo x | tee /tmp/a", id="tee"),
     pytest.param("sed -i s/a/b/ f.txt", id="sed-in-place"),

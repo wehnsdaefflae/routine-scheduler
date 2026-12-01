@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.645.0] — 2026-12-01
+
+**`ungated_write` read a numeric comparison in a multi-line inline program as a redirect.**
+`shellwrite._QUOTED` stops at a newline, so the body of a MULTI-LINE `python3 -c "…"` is not a
+quoted span at all and every `>` in it reached the shape test as a redirect: `if len(v)>4300:`
+filed an `ungated_write` health row naming `>4300:` against a command that only read a JSON
+file, while the identical one-line form correctly did not flag. Measured over the fleet's own
+3,268 distinct shell commands, 15 flagged on one of these and every one was a pure read —
+comparisons (`>0`, `>4300:`), slice bounds (`[…>1]`) and f-string format specs (`{x:>8}`).
+`_COMPARISON` now blanks a `>` whose right-hand side is a bare NUMBER, beside the `>=`, `->` and
+`=>` it already blanked for the same reason. The digits must END the token, so a redirect to a
+dated or numbered name (`>2026-11-30.log`, `>9.json`) still flags, and the same 3,268 commands
+produce no new flag anywhere. Five pins, both directions: three reads that must not flag, three
+redirect targets that must. The marker's conservative direction is unchanged — a `>` against a
+NAME still flags, because telling that from a redirect needs a shell parser.
+
 ## [0.644.0] — 2026-11-30
 
 **D259 item 1 — what a run PRODUCED is collected by the engine, never declared by the model.**
