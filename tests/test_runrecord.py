@@ -105,6 +105,47 @@ def test_a_rule_revision_moves_only_that_rules_hash(tmp_path):
     assert before["a"] == after["a"] and before["b"] != after["b"] and after["gone"] == ""
 
 
+def test_a_missing_rules_home_raises_instead_of_hashing_every_rule_empty(tmp_path):
+    """S4. `rule_hashes` used to take `Path | None` and fall back to `Path(rules_home or "")`,
+    which read `./<slug>.md`, failed, and returned "" for EVERY held rule — and "" is exactly
+    what `readmodels/change_keys.py` reads as "this rule was revised", so the one state the
+    default handled wrote a believable WRONG record on the Changes page instead of failing. The
+    home is now a required `Path`: absent it, the call raises where the wiring broke, and ""
+    keeps its one real meaning, a rule file that is missing."""
+    import pytest
+
+    (tmp_path / "there.md").write_text("# rule: there — text\n", encoding="utf-8")
+    hashes = runrecord.rule_hashes(tmp_path, ["there", "absent"])
+    assert hashes["there"] and hashes["absent"] == ""      # "" means THIS rule is missing
+
+    with pytest.raises(TypeError):
+        runrecord.rule_hashes(None, ["there"])             # a missing HOME is not a missing rule
+
+
+def test_the_fingerprint_reads_the_context_it_is_typed_to_have(tmp_path):
+    """S4's other half: `deliberation` and `server.rules_home` are DECLARED fields on
+    `RunContext`, so the `getattr` defaults that guarded them could only hide a wiring bug. A
+    context missing either now raises at the fingerprint instead of recording a plausible
+    wrong one."""
+    import pytest
+
+    from rsched.config.routine import RoutineConfig
+
+    (tmp_path / "held.md").write_text("# rule: held — text\n", encoding="utf-8")
+    # the REAL config, never a double: `config_hash` is typed to RoutineConfig and calls
+    # `model_dump`, and tests/test_double_conformance.py forbids a stand-in that fakes it.
+    routine = RoutineConfig(slug="recorded", dir=tmp_path, rules=["held"])
+    orch_ref = SimpleNamespace(name="m", endpoint="e", model="id", effort="high")
+    ctx = SimpleNamespace(deliberation="high",
+                          server=SimpleNamespace(rules_home=tmp_path), routine=routine)
+    fp = runrecord.fingerprint(ctx, orch_ref)
+    assert fp["deliberation"] == "high" and len(fp["rules"]["held"]) == 10
+
+    broken = SimpleNamespace(deliberation="high", server=SimpleNamespace(), routine=routine)
+    with pytest.raises(AttributeError):
+        runrecord.fingerprint(broken, orch_ref)
+
+
 def test_the_quality_counters_survive_a_resume():
     """Run-cumulative like `asks_deferred`: a resumed leg reseeds them from the prior leg's
     status.json, or the newest leg's record — the one the stream's fold keeps — would undercount

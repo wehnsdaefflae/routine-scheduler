@@ -144,6 +144,39 @@ def test_every_role_is_checked_not_just_main():
     assert any("models.uncensored" in p for p in problems)
 
 
+# ---- one walk, two readers (S1)
+
+
+def test_the_audited_chain_and_the_registrys_are_the_same_one_walk(tmp_path):
+    """The walk was hand-copied here and the copy had DIVERGED: `resolve_chain` dropped a model
+    whose endpoint is broken (it catches `EndpointError`) while the copy dropped only a name
+    absent from `server.models`, so the two disagreed about the very chain this check audits.
+    Both now call `config.server.chain_names`, and what stays different is deliberate: this
+    check audits what the config DECLARES, so a catalogued model on an unconfigured endpoint is
+    IN its chain and counts toward the failure domain, while the registry cannot build that rung
+    and leaves it out of the resolved ladder — still following what it declared, so a broken
+    rung truncates nothing below it."""
+    from rsched.config import chain_names
+    from rsched.endpoints import EndpointRegistry
+
+    server = _server(
+        models={"A": ("ep_a", ["Broken"]), "Broken": ("nope", ["C"]), "C": ("ep_c", [])},
+        endpoints={"ep_a": ("http://a/v1", "SHARED_KEY"),
+                   "ep_c": ("http://c/v1", "SHARED_KEY")},
+        routines_home=tmp_path / "routines")
+
+    # the ONE walk: declared reachability, including the rung whose endpoint is missing
+    assert chain_names(server, "A") == ["A", "Broken", "C"]
+    # the registry walks those names and drops only what it cannot RESOLVE
+    assert [ref.name for _, ref in EndpointRegistry(server).resolve_chain("A")] == ["A", "C"]
+
+    problems = chain_problems(server, {"main": "A"})
+
+    assert len(problems) == 1, problems
+    assert "all 3 chain members (A, Broken, C)" in problems[0]
+    assert "SHARED_KEY" in problems[0]
+
+
 # ---- the instance's own model, which belongs to no routine
 
 
