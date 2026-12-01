@@ -1,15 +1,13 @@
-"""A band that WAITS on the operator is filterable from the toolbar (F984).
-
-The three answered-but-still-yours bands each had a filter chip permanently reading `· 0` and
-disabled for every row it contained: `syncToolbar` counted `!disposed(q)` alone, and every row
-in Undelivered and Unapplied is `answered` by construction. So the taxonomy said the operator
-was waited on and the toolbar said there was nothing there — the band rendered in the priority
-sort and could not be filtered to.
-
-The count now reads `GROUPS`' own `waits` flag (`questions-taxonomy.counted`), which is the one
-place that already decides whether a band waits on a person. Unproven and Settled carry
-`waits: false`, so an answered row that merely lacks a proof stays OUT of the counts — the
-operator chose that boundary for the header badge too, declining Unproven there.
+"""A band that WAITS on the operator is filterable from the toolbar (F984). The three
+answered-but-still-yours bands each had a filter chip permanently reading `· 0` and disabled for
+every row it contained: `syncToolbar` counted `!disposed(q)` alone, and every row in Undelivered
+and Unapplied is `answered` by construction, so the taxonomy said the operator was waited on
+while the toolbar said there was nothing there — the band rendered in the priority sort and could
+not be filtered to. The count now reads `GROUPS`' own `waits` flag
+(`questions-taxonomy.counted`), the one place that already decides whether a band waits on a
+person; Unproven and Settled carry `waits: false`, so an answered row that merely lacks a proof
+stays OUT of the counts, which is the boundary the operator chose for the header badge too when
+he declined Unproven there.
 """
 
 import json
@@ -99,12 +97,11 @@ def test_an_unproven_row_is_not_counted_among_what_waits(ui, ui_page):
 
 def test_an_unapplied_row_is_not_told_that_nothing_waits(ui, ui_page):
     """The page's own "does anything need me?" note read the same `!disposed` predicate, so it
-    announced "Nothing waits on you" above a band whose caption says the opposite.
-
-    The absence is asserted only AFTER a positive fact about the loaded page — the band's own
-    head. `to_have_count(0)` is satisfied by a page that has not rendered yet, so without the
-    wait this test passed with the defect in place: measured, by neutering the predicate and
-    watching it stay green."""
+    announced "Nothing waits on you" above a band whose caption says the opposite. The absence is
+    asserted only AFTER a positive fact about the loaded page — the band's own head — because
+    `to_have_count(0)` is satisfied by a page that has not rendered yet: without that wait this
+    test passed with the defect in place, measured by neutering the predicate and watching it
+    stay green."""
     _unapplied(ui, "q-chip-note", "Raise the turn budget to 600?")
 
     ui_page.goto(f"{ui.url}/#/questions")

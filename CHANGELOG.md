@@ -1,7 +1,34 @@
 # Changelog
 
-## [0.646.0] — 2026-12-01
+## [0.647.0] — 2026-12-01
 
+Four items the operator decided, all on the Decisions surface he reads.
+
+- **F984 — a band that WAITS on you is filterable from the toolbar.** The three
+  answered-but-still-yours bands each had a filter chip permanently reading `· 0` and disabled
+  for every row it held: the toolbar counted `!disposed(q)` alone, and every row in Undelivered
+  and Unapplied is answered by construction. 37 rows qualify on this instance today. The count
+  now reads `GROUPS`' own `waits` flag (`questions-taxonomy.counted`), already the one place
+  that decides whether a band waits on a person, so a new `waits: true` band counts with nothing
+  else to change. The page's "Nothing waits on you" note read the same old predicate and
+  announced it above a band whose caption says the opposite; one predicate, both readers.
+  `views/questions.js` was at its 396-line ceiling and shrank to 395.
+- **D322 — an answered decision whose config change never landed reaches the header badge.** His
+  ruling, having been shown the consequence: the badge says so "even if it jumps by 37". The
+  badge imports the band's existing predicate rather than restating it, so badge and page cannot
+  disagree about a row. He declined Unproven, and that exclusion is tested.
+- **F986 — a card whose row has left the store stops offering the click the route can only
+  refuse.** He hit it twice in one minute: "apply it" on a recipe-revision card whose pending
+  creation was gone, answered 404, clicked again. A 404 now means "this row is gone" — the band
+  re-fetches and the card un-renders; 400, 409, 500 and network errors keep the toast and the
+  re-enabled button, since the row still exists and a retry is legitimate.
+- **F985 — a `static/` export no module imports is a ratcheted rule.** 45 such exports in 24
+  modules had accumulated with no rule covering that direction. A per-symbol baseline lands
+  green and only tightens (the repo's `prose_history` pattern), naming a new offender rather
+  than inferring it from a count. No symbol was deleted: the fix for an unimported export is
+  dropping the `export` keyword.
+
+## [0.646.0] — 2026-12-01
 **The engine image ships `virtiofsd`, so D170's root sharing has a folder server where the
 hypervisor runs.** The operator's answer to R3877 was "install virtiofsd", and the card offered it
 as a HOST act on a premise that was wrong twice. No host kernel module is involved: virtio-fs and

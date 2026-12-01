@@ -1,13 +1,11 @@
 """The rail's decisions badge counts an UNAPPLIED patch — a decision you answered whose change
-never landed is waiting on you, and the badge says so (D322).
-
-The Decisions page has held the Unapplied band since it shipped, but the rail's count did not:
-the badge read "you answered, so it is off your plate" about rows that were squarely back on it.
-The operator ruled that the band belongs in the count and accepted the jump that follows — his
-live badge rises by the answered patch-carrying rows reading `config_patch_applied: false`.
-
-The boundary he drew in the same ruling is tested here too: **Unproven stays OUT**. An answered
-decision whose work has not been shown to have landed is on the page, not in the rail's count.
+never landed is waiting on you, and the badge says so (D322). The Decisions page has held the
+Unapplied band since it shipped, but the rail's count did not: the badge read "you answered, so
+it is off your plate" about rows that were squarely back on it. The operator ruled that the band
+belongs in the count and accepted the jump that follows — his live badge rises by the answered
+patch-carrying rows reading `config_patch_applied: false`. The boundary he drew in the same
+ruling is tested here too: Unproven stays OUT, because an answered decision whose work has not
+been shown to have landed is on the page, not in the rail's count.
 """
 
 import json
