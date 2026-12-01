@@ -26,8 +26,8 @@ import { answeredChips, lifecycleControls, proofNote }
 import { summaryLine } from "/static/md.js";
 import { act, chip, el, emptyState, fmtAbs, groupHead, skeleton, when } from "/static/util.js";
 import { TERMINAL } from "/static/states.js";
-import { FILTERS, GROUPS, QTYPE_CHIPS, SORTS, disposed, expiringSoon, isBlocking, kindOf,
-  sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
+import { FILTERS, GROUPS, QTYPE_CHIPS, SORTS, counted, disposed, expiringSoon, isBlocking,
+  kindOf, sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
 
 // F621: a decision born as a REPORT — a routine routed work to another routine and the call
 // is the operator's. The chip names the report and who acts once he answers, because that is
@@ -111,11 +111,10 @@ export async function render(view, query = {}) {
   }
 
   function syncToolbar() {
-    // The counts are of what WAITS, so an answered decision is not one of them. They counted
-    // every unsnoozed row, answered included, so a fleet with twelve settled proposals and
-    // nothing open read "All · 12 · Deferred · 12" — the page's own question ("does anything
-    // need me?") answered wrongly, and the emptyState below could never fire.
-    const open = state.items.filter((q) => !q.snoozed && !disposed(q));
+    // The counts are of what WAITS — `counted` (taxonomy), which reads GROUPS' own `waits`
+    // flag: not every unsnoozed row (a fleet of settled proposals read "All · 12"), and not
+    // every un-answered one either (Undelivered and Unapplied wait on HIM, answered already).
+    const open = state.items.filter((q) => !q.snoozed && counted(q));
     const counts = { all: open.length,
                      snoozed: state.items.filter((q) => q.snoozed).length };
     for (const q of open) counts[kindOf(q)] = (counts[kindOf(q)] || 0) + 1;
@@ -145,7 +144,7 @@ export async function render(view, query = {}) {
     }
     // Nothing open, but settled rows to show: say so at the top rather than leaving the reader
     // to scroll a page of answered proposals looking for one that is not.
-    if (state.filter !== "snoozed" && !qs.some((q) => !disposed(q)))
+    if (state.filter !== "snoozed" && !qs.some(counted))
       list.append(emptyState("✓", "Nothing waits on you",
         "Every decision here is answered. Blocking decisions hold a run's work up until you answer; closing and meta ones shape the next run; proposals wait for you, with no clock on them."));
     if (state.sort === "priority") {

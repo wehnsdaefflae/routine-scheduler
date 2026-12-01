@@ -212,6 +212,26 @@ export const GROUPS = [
    (q) => disposed(q) && !unproven(q) && !undelivered(q) && !unapplied(q), false],
 ];
 
+/** Does the TOOLBAR count this row among what waits on the operator — the one reading the
+ *  filter chips, the `All` count and the page's "does anything need me?" note all share?
+ *
+ *  DERIVED FROM `GROUPS`, which already declares `waits` per band, rather than from `disposed`
+ *  alone. Counting only `!disposed(q)` was right when every band that waited held an open
+ *  question, and wrong the moment a band held ANSWERED rows that are the operator's again:
+ *  Undelivered ("no run will ever read it") and Unapplied ("the config change is still not
+ *  applied") are `waits: true` by their own taxonomy, so every row in them is waited on by a
+ *  person — and every one of them is `answered` by construction. Their chips therefore read
+ *  `· 0` and were DISABLED for the rows they contain: the band was visible in the priority
+ *  sort and could not be filtered to.
+ *
+ *  Reading the flag instead of naming the two bands keeps the one place that decides whether a
+ *  band waits — add a band with `waits: true` and its chip counts, with nothing else to change.
+ *  Unproven and Settled carry `waits: false`, so an answered row that only lacks a proof stays
+ *  out, which is the same boundary the console's "a person is waited on" colour already draws.
+ */
+const WAITING = GROUPS.filter(([, , , waits]) => waits).map(([, , match]) => match);
+export const counted = (q) => !disposed(q) || WAITING.some((match) => match(q));
+
 export const EXPIRING_MS = 30 * 60 * 1000;   // a blocking ask this close to its timeout is LOUD
 export const expiringSoon = (q) => q.mode === "blocking" && q.expires
   && new Date(q.expires).getTime() - Date.now() < EXPIRING_MS;
