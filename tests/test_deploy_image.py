@@ -326,3 +326,21 @@ def test_the_desktop_image_still_does_not_run_what_it_downloaded():
     assert "cloud-hypervisor --version" not in text, (
         "the desktop image now runs the hypervisor it downloads — delete this test and drop the "
         "`if dockerfile != ENGINE` escape from the one above, so both images are held to it")
+
+
+def test_the_engine_image_builds_virtiofsd_from_a_verified_crate_and_runs_it():
+    """D170 shares a run's roots into its micro-VM through virtiofsd, which runs where the
+    hypervisor runs — in this image, never on the host. Debian ships it only from trixie on, whose
+    binary needs a newer glibc than this base, so it is built from the crates.io release: the
+    crate checksum-verified against a pinned sha256, its own lockfile honoured, and the result run
+    at build time, so a missing library reds the build rather than the first shared root."""
+    stages = _stages(ENGINE)
+    build = next(stage for stage in stages if stage["name"] == "virtiofsd-build")
+    assert any(re.fullmatch(r"VIRTIOFSD_SHA256=[0-9a-f]{64}", args)
+               for keyword, args in build["body"] if keyword == "ARG"), "no pinned checksum"
+    step = " ".join(args for keyword, args in build["body"] if keyword == "RUN")
+    assert "sha256sum -c" in step, "the crate is never checksum-verified"
+    assert "--locked" in step, "the build may resolve dependencies the release did not ship"
+    final = stages[-1]["body"]
+    assert ("COPY", "--from=virtiofsd-build /virtiofsd /usr/local/bin/virtiofsd") in final
+    assert ("RUN", "virtiofsd --version") in final, "nothing runs virtiofsd during the build"

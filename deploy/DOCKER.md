@@ -796,8 +796,11 @@ root (the desktop entrypoint's own fix), and the daemon and every run it spawns 
 command can open it. The change needs the container RECREATED (`docker compose build rsched`,
 then `docker compose up -d rsched`), which kills live runs — `rsched drain` first. Check it from
 a process with the daemon's groups: `docker exec rsched gosu mark sh -c 'id; test -r /dev/kvm -a
--w /dev/kvm && echo kvm ok'`. A hypervisor binary is not part of this: the image ships none, and
-choosing one is the measurement's own first step.
+-w /dev/kvm && echo kvm ok'`. The image itself carries the rest of the guest path —
+`cloud-hypervisor` and `ch-remote` (pinned static releases) and `virtiofsd`, which serves a run's
+roots into a guest and is built from its pinned crates.io release (the `Dockerfile` says why). A
+guest kernel and root filesystem are NOT in it. The host needs KVM and nothing else: virtio-fs is
+a guest driver, and `virtiofsd` belongs beside the hypervisor, in the container.
 
 ## When the console goes slow
 

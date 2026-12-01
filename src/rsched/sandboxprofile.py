@@ -28,11 +28,12 @@ rather than argued: **413 of 605 selected calls (68%) name a filesystem path in 
 arguments**, five of them on nearly every call (`git` 200/260, `doc` 72/72, `pytest-run`
 101/104, `token-count` 5/5, `video-extract` 10/10). An earlier reading of this module claimed
 an anonymous fetch-and-parse "acts on bytes it just downloaded rather than on the run's granted
-roots", making phase 1's gap 1 — mounting the caller's roots inside a guest, with no
-`virtiofsd` on this box — most of the way void. It is not: gap 1 is the LOAD-BEARING gap for
-this very set, whose calls are mostly local work with a network door rather than remote
-fetches, so an isolation path has to solve root sharing before anything else. Only gap 2 is
-void by construction, because a selected call declares no credential.
+roots", making phase 1's gap 1 — mounting the caller's roots inside a guest — most of the
+way void. It is not: gap 1 is the LOAD-BEARING gap for this very set, whose calls are mostly
+local work with a network door rather than remote fetches, so an isolation path has to solve
+root sharing before anything else; the engine image's own `virtiofsd` is what serves those
+roots (docs/sandboxing.md). Only gap 2 is void by construction, because a selected call
+declares no credential.
 
 The expensive-to-serve calls and the trusted-counterparty calls do still overlap, which is why
 the criterion excludes BOTH kinds of credential — a `secrets:` name and a private session

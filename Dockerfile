@@ -10,7 +10,7 @@
 # one layer further down. Each digest names the image INDEX (every platform), so a build still
 # resolves this host's own architecture. Docker reads only the digest when both are given; the
 # tag records what it was resolved FROM, and a bump re-resolves that same tag (deploy/DOCKER.md,
-# "The image"). The two images this build only copies from are stages of their own, so their pins
+# "The image"). The images this build only copies from are stages of their own, so their pins
 # are FROM lines like the base's and no COPY can name an unpinned image —
 # tests/test_deploy_image.py holds every FROM, and every `COPY --from`, to that shape.
 #
@@ -26,6 +26,28 @@ FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35
 # — 0.12.13 in the container against 0.11.28 on the host. Bump it deliberately, like any
 # other dependency, and rebuild.
 FROM ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c3778cf7b1b5fd3d3096ce9e1226c97e1e6 AS uv-dist
+# virtiofsd — serves a run's granted roots into its micro-VM guest (D170's root sharing). It runs
+# where the hypervisor runs, in this container, never on the host: it is a userspace vhost-user
+# backend that hands cloud-hypervisor a unix socket, and virtio-fs is a GUEST kernel driver, so
+# the host needs KVM and nothing else. BUILT here because Debian packages it only from trixie on,
+# and trixie's binary needs a newer glibc than this bookworm base (GLIBC_2.39 against 2.36). The
+# crates.io release is verified against its pinned sha256 (the checksum the crates.io index
+# records) and built against its own Cargo.lock (`--locked`), so the build takes no dependency
+# the release did not ship. Bump the version and the checksum together. `-j 4` because this host
+# is memory-tight beside a live daemon, and one rustc per core is gigabytes it does not have.
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS virtiofsd-build
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+ARG VIRTIOFSD_VERSION=1.15.0
+ARG VIRTIOFSD_SHA256=aeac41b813d490bb11941595b0ba09e49b8884dbe0d47f5df2fd891c8e0ecace
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl ca-certificates pkg-config libseccomp-dev libcap-ng-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL -o /tmp/virtiofsd.crate \
+        "https://static.crates.io/crates/virtiofsd/virtiofsd-${VIRTIOFSD_VERSION}.crate" \
+    && echo "${VIRTIOFSD_SHA256}  /tmp/virtiofsd.crate" | sha256sum -c - \
+    && mkdir /src && tar -xzf /tmp/virtiofsd.crate -C /src --strip-components=1 \
+    && cargo build --release --locked -j 4 --manifest-path /src/Cargo.toml \
+    && install -m 0755 /src/target/release/virtiofsd /virtiofsd
 
 FROM python:3.12-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
 
@@ -74,8 +96,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #     platform) needs a compiler right there, and without one the util fails at its FIRST run
 #     with a build error no routine can act on. The full chain, not just gcc: a compiled dep
 #     that needs g++ or a Makefile is exactly the case a partial toolchain still fails.
+#   libseccomp2/libcap-ng0 — virtiofsd's two shared libraries (its build stage says why it is
+#     here); the base carries both today, named so that stays true
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git curl ca-certificates gnupg sshfs rsync build-essential php-cli \
+        libseccomp2 libcap-ng0 \
     # GitHub CLI apt repo
     && mkdir -p -m 755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -121,6 +146,12 @@ RUN base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download
         | sha256sum -c - \
     && chmod +x /usr/local/bin/cloud-hypervisor /usr/local/bin/ch-remote \
     && cloud-hypervisor --version
+
+# virtiofsd, from its build stage (the `virtiofsd-build` FROM above says why it is built), on PATH
+# beside the hypervisor it serves. Running it is what proves this image's libraries satisfy it:
+# otherwise a missing one surfaces at the first shared root, inside a run.
+COPY --from=virtiofsd-build /virtiofsd /usr/local/bin/virtiofsd
+RUN virtiofsd --version
 
 # Node 24 LTS (the `node-dist` stage) for what still runs on Node in this container:
 #   the claude CLI — `@anthropic-ai/claude-code` is a NATIVE binary now, placed by its npm

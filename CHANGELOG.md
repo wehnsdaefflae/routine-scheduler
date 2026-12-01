@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.646.0] — 2026-12-01
+
+**The engine image ships `virtiofsd`, so D170's root sharing has a folder server where the
+hypervisor runs.** The operator's answer to R3877 was "install virtiofsd", and the card offered it
+as a HOST act on a premise that was wrong twice. No host kernel module is involved: virtio-fs and
+9p are GUEST drivers, so an empty host `/proc/modules` for them says nothing, and KVM is all the
+host needs. And a host binary cannot serve this: `cloud-hypervisor` runs in the engine container,
+so `virtiofsd` must run there too, serving paths as the container sees them — exactly how the
+desktop sidecar's shares already work on this box. A host install was also invisible to the
+builder's own probe (`command -v virtiofsd` inside the jail), which would have reported it absent
+forever. Debian packages it only from trixie on, and trixie's binary needs GLIBC_2.39 against this
+bookworm base's 2.36 (measured), with nothing in bookworm-backports — so a pinned
+`rust:1.100.1-slim-bookworm` stage builds the crates.io 1.15.0 release, verified against its
+sha256 and built `--locked`, and the final stage puts it at `/usr/local/bin/virtiofsd` and runs
+`--version`. A new pin holds the stage to that shape. `docs/sandboxing.md`, the
+`sandboxprofile` docstring and `deploy/DOCKER.md` stop saying there is no `virtiofsd` (and, in
+DOCKER.md, no hypervisor) in the image. The host package is removed.
+
 ## [0.645.0] — 2026-12-01
 
 **`ungated_write` read a numeric comparison in a multi-line inline program as a redirect.**

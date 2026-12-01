@@ -214,11 +214,18 @@ and 5,065 util calls, **413 of 605 selected calls (68%) name a filesystem path i
 arguments** — `git` 200/260, `doc` 72/72, `pytest-run` 101/104, `token-count` 5/5,
 `video-extract` 10/10. An earlier reading claimed an anonymous fetch-and-parse "acts on bytes it
 just downloaded rather than on the run's granted roots", which made phase 1's gap 1 (mounting
-the caller's roots into the guest — there is no `virtiofsd` on this box) mostly void. It is not:
+the caller's roots into the guest) mostly void. It is not:
 gap 1 is the **load-bearing** gap for exactly this set, whose calls are mostly local work with
 a network door rather than remote fetches, so root sharing is what an isolation path has to
 solve first. Gap 2 alone is void by construction — a selected call declares no credential, so
 there is nothing to inject.
+
+**Root sharing is the engine image's own `virtiofsd`, never a host act.** It runs where the
+hypervisor runs: a userspace vhost-user backend that hands `cloud-hypervisor` a unix socket and
+serves paths as the container sees them, exactly as the desktop sidecar's shares do. virtio-fs
+and 9p are GUEST kernel drivers, so the host needs KVM and nothing else — its module list says
+nothing about either. The image builds it from the pinned crates.io release (the `Dockerfile`
+stage says why it is built rather than installed) and puts it on `PATH`.
 
 Nothing new is declared and nothing can be forgotten: the profile is read from the same
 `UtilNeeds` the dispatch already resolves transitively over `calls:`, so a util that declares
