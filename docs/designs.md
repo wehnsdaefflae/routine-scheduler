@@ -108,10 +108,20 @@ changing a test, and proposed three things it was not scoped to do.
   conftest, when they need its fixtures). `test_loop`'s four are DONE — `TS`, `_server`, `probe`,
   `_run` and the `_library_permission` they need now live in `tests/scripted_run.py`, their own
   module because `helpers.py` sits at 307 of the 350 bar, and sixteen importers were re-pointed.
-  What remains: `test_loop_referral`'s (four importers), `test_run_gate`'s (three), and the single
-  importers of `test_assists`, `test_requests`, `test_util_outputs`, `test_reports`,
-  `test_deploy_state`, `test_api`, `test_token_calibration`, `test_oversize_prompt` and
-  `tests/ui/test_mobile_nav`. A private helper of one test file should not have a second owner.
+  `test_loop_referral`'s are DONE too — `_FakeEndpoint`, `_FakeRegistry`, `_loop`,
+  `_refusal_events`, `_as_completion` and the three `Completion` constants now live in
+  `tests/loop_endpoints.py`, their own module for the same reason `scripted_run.py` is one
+  (`helpers.py` sits at 307 of the 350 bar), and the entry's count was wrong: SIX modules
+  imported them, not four — `test_turn_model`, `test_completion_paths`, `test_oversize_prompt`,
+  `test_token_calibration`, `test_window_guard` and `test_retry_contract`, all re-pointed, with
+  the former owner now a consumer like its siblings (216 → 142 lines). They are NOT scripted-run
+  builders: these fakes answer `complete()` call by call and carry no reply script, which is the
+  seam that kept them out of `scripted_run.py`.
+  What remains: `test_run_gate`'s (three), and the single importers of `test_assists`,
+  `test_requests`, `test_util_outputs`, `test_reports`, `test_deploy_state` and `test_api` — the
+  entry also named `test_token_calibration`, `test_oversize_prompt` and `tests/ui/test_mobile_nav`
+  as single importers, and the first two were importers of `test_loop_referral`, so they are
+  settled by the move above. A private helper of one test file should not have a second owner.
 - `tests/conftest.py` is 684 lines (574 before the consolidation). Its plain builders — the ones
   that need no fixture — move to `tests/helpers.py`, about 70 import lines; fixtures stay. Since
   F611 that 684 is a frozen CEILING in `tests/size_ratchet.json`, so conftest cannot grow further
@@ -125,8 +135,9 @@ changing a test, and proposed three things it was not scoped to do.
 The gate is the consolidation's: no assertion changes meaning, and both suites collect the same
 node ids before and after. (Met for the increment below: 7,669 node ids, identical sets.)
 
-**Next increment.** `test_loop_referral`'s four importers, the same way — into
-`tests/scripted_run.py` if they are scripted-run builders, `tests/helpers.py` otherwise.
+**Next increment.** `test_run_gate`'s three importers, the same way — judging the seam first:
+into `tests/scripted_run.py` if they are scripted-run builders, `tests/loop_endpoints.py` if they
+drive the loop with fake endpoints, `tests/helpers.py` only if they need neither and it has room.
 
 ---
 

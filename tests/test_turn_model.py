@@ -7,7 +7,7 @@ from helpers import server_for
 from rsched.engine.completion import next_action
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
-from test_loop_referral import CLASSIFIER_REFUSAL, _FakeEndpoint, _FakeRegistry, _loop
+from loop_endpoints import CLASSIFIER_REFUSAL, _FakeEndpoint, _FakeRegistry, _loop
 
 TS = "20261022-090000"
 

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.completion import _adopt_model, _is_prose_reply, next_action
-from test_loop_referral import _FakeEndpoint, _loop
+from loop_endpoints import _FakeEndpoint, _loop
 from test_oversize_prompt import VALID, _ChainRegistry
 
 

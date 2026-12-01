@@ -11,7 +11,7 @@ from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine import schemaindex
 from rsched.engine.completion import next_action
-from test_loop_referral import _FakeEndpoint, _FakeRegistry, _loop
+from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
 from test_oversize_prompt import _ChainRegistry
 
 VALID = {"kind": "read_file", "say": "Read the recipe.", "path": "main.md"}
