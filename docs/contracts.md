@@ -1174,7 +1174,14 @@ by a test, by the engine, or by a past incident.
   config decisions of his sat unapplied for one to ten days with nothing saying a second click
   was owed, and he ruled (R3862) that it be a STATE rather than silence — the Decisions page's
   **Unapplied** band (`static/views/questions-taxonomy.js` `unapplied`), beside Undelivered,
-  waiting on him because nobody else can dispose of it. The predicate is `=== false` STRICTLY:
+  waiting on him because nobody else can dispose of it. **The rail's decisions badge counts it**
+  (D322), importing that same predicate rather than spelling it a second time — a badge and a
+  band that disagree about what waits teach the reader to trust neither, and a state only on a
+  tab he has no reason to open is the silence the band was built to end. He ruled for it knowing
+  the count rises by every answered patch-carrying row still reading `false`. **UNPROVEN is not
+  counted**: he declined it in the same ruling — the work it authorized may be moving and
+  nothing is owed from him, so it stays a state on the page (`test_unapplied_badge.py` pins both
+  the inclusion and that exclusion). The predicate is `=== false` STRICTLY:
   an ABSENT field means nobody recorded a verdict (every such record on this instance predates
   the field), exactly as the unproven band refuses to re-open the pre-proof history. A band
   needs an exit or it is noise, and several qualifying rows are deliberate refusals he wrote in

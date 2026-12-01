@@ -2089,8 +2089,10 @@ install gets the revision from the seed sync itself.)
   four memos — exactly what `scan(server, home).get(slug)` answers, without walking the home to
   answer it. A row for an ANSWERED question whose record carried a `config_patch` also states
   whether the patch was applied (`config_patch_applied` — `rsched/patchreceipt.py` owns the field
-  names and the wording). That one fact has three readers and one writer: the Decisions page's
-  settled card, `config-optimizer` (which reads the API rather than the prompt), and the asking
+  names and the wording). That one fact has four readers and one writer: the Decisions page's
+  settled card, the rail's decisions badge (`static/components/header-badges.js`, through the
+  page's own `unapplied` predicate — an answered patch that never landed is counted as waiting
+  on him, D322), `config-optimizer` (which reads the API rather than the prompt), and the asking
   RUN, which gets it on its answer pair (`engine/inbox_questions.collect_deferred_answers`) and
   reads it as a line of its state digest (`engine/composer`). It is true in both directions
   because the `approve & apply` button is what declares it — `config_patch_applied` on the answer

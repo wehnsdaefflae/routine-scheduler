@@ -25,7 +25,7 @@
 
 import { api } from "/static/api.js";
 import { subscribeQuestions } from "/static/questions-store.js";
-import { undelivered } from "/static/views/questions-taxonomy.js";
+import { unapplied, undelivered } from "/static/views/questions-taxonomy.js";
 
 // How often the blocked count is re-read. These events are filed by daily watchers and by the
 // scheduler's own tick, so a minute is far finer than the thing it measures; the fold is
@@ -45,9 +45,17 @@ function paint(id, count, title) {
 // everything waiting on a person: the open questions and the standing proposals the Decisions
 // page shows in its own band.
 function paintDecisions({ items, proposals = [] }) {
-  // an answer a run will read is settled, one NO run will read waits again; snoozes stay silent
-  const open = items.filter((q) => (!q.answered || undelivered(q)) && !q.snoozed).length
-    + proposals.length;
+  // an answer a run will read is settled, one NO run will read waits again; snoozes stay silent.
+  // An UNAPPLIED patch is the same shape of thing: he answered, the config change he agreed to
+  // is still not live, and only he can dispose of it — so it is counted here too, from the
+  // Decisions page's own predicate rather than a second spelling of it, because a badge and a
+  // band that disagree about what waits teach the reader to trust neither. The operator ruled
+  // for this knowing the count jumps by every answered patch still reading `false`: a number
+  // that rises because the state was always there is the point, not a regression.
+  // UNPROVEN is deliberately NOT here — he declined it in the same ruling. It stays a state on
+  // the page: the work it authorized may be moving, and nothing is owed from him.
+  const open = items.filter((q) => (!q.answered || undelivered(q) || unapplied(q)) && !q.snoozed)
+    .length + proposals.length;
   paint("q-badge", open, open ? `${open} waiting on you` : "");
 }
 
