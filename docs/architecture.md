@@ -2413,7 +2413,12 @@ install gets the revision from the seed sync itself.)
   itself is not consumed by the arming (`engine/revisearm.py`, shaped like
   `daemon/reap_resume.py`): the approved lines — the operator's own wording where he edited them
   — are written to a durable record in the proposing run's dir BEFORE the resume is asked for,
-  the card stays on the Decisions page, and only a finish the LEG AUTHORED drops it. A leg the
+  the card stays on the Decisions page, and only a finish the LEG AUTHORED drops it. A card
+  already RENDERED when the row leaves the store retires itself on the route's 404 (F986,
+  `components/recipe-card.js`): that status means the row is gone, so the click is not handed
+  back — the band reloads and the card goes, with a toast saying nothing was resumed. Every
+  other failure (a 500, a dropped connection) leaves the row where it is, so it keeps the toast
+  and the re-enabled buttons, which is F885's rule for the 409 read off the opposite status. A leg the
   engine ended instead (its first model call exhausting the fallback chain, a spent reserved
   turn, an abort) took no action, so the approval is still the operator's to spend, the result
   says the edit was not made, and a plain second `apply it` re-sends the RECORDED text rather

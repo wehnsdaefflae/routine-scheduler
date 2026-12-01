@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json, read_json
@@ -206,3 +208,49 @@ def test_several_revisions_are_all_listed(ui, ui_page):
     card = ui_page.locator("[data-recipe]")
     expect(card).to_contain_text("proposes 2 revisions to its own recipe")
     expect(card.locator("[data-recipe-line]")).to_have_count(2)
+
+
+def test_a_card_whose_row_has_left_the_store_leaves_instead_of_handing_the_click_back(ui,
+                                                                                     ui_page):
+    """F986. The row is GONE from the pending store — discarded in another tab, or consumed —
+    and the rendered card had no way to learn it: the operator clicked `apply it`, read the
+    route's 404, clicked again 29 s later and read the identical 404, because the catch
+    re-enabled the button every time. A click the server can only ever refuse is not a click to
+    hand back, so a 404 reloads the band and the card goes.
+    """
+    pid = _queue(ui)
+    ui.seed_run("uir", "20261025-140000", "finished")
+    ui_page.goto(f"{ui.url}/#/questions")
+    card = ui_page.locator("[data-recipe]")
+    expect(card).to_have_count(1)
+    expect(card.get_by_role("button", name="apply it")).to_be_enabled()
+    # it leaves the store behind the rendered card's back — nothing re-renders the band on its
+    # own, so the card can only go if the failed click itself reloads it
+    (ui.routines / ".control" / "pending-creations" / f"{pid}.json").unlink()
+    ui_page.get_by_role("button", name="apply it").click()
+    expect(ui_page.locator("[data-recipe]")).to_have_count(0)
+    expect(ui_page.locator(".q-group-head", has_text="recipe revisions")).to_have_count(0)
+
+
+def test_a_failure_that_is_not_a_missing_row_still_leaves_the_button_usable(ui, ui_page):
+    """The other half of F986's distinction, and the reason it is not a blanket: a 500 (or a
+    dropped connection) says nothing about whether the row is still there — it is, and the
+    retry is legitimate. So that click behaves as it always did: a toast, and the controls
+    handed back.
+    """
+    _queue(ui)
+    ui.seed_run("uir", "20261025-140000", "finished")
+
+    def refuse(route):
+        route.fulfill(status=500, content_type="application/json",
+                      body=json.dumps({"detail": "the resume could not be armed"}))
+
+    ui_page.route("**/api/pending-creations/*/revise", refuse)
+    ui_page.goto(f"{ui.url}/#/questions")
+    card = ui_page.locator("[data-recipe]")
+    expect(card).to_have_count(1)
+    ui_page.get_by_role("button", name="apply it").click()
+    expect(ui_page.locator("#toast")).to_contain_text("the resume could not be armed")
+    expect(ui_page.locator("[data-recipe]")).to_have_count(1)        # the row is still there
+    expect(card.get_by_role("button", name="apply it")).to_be_enabled()
+    expect(card.get_by_role("button", name="edit", exact=True)).to_be_enabled()

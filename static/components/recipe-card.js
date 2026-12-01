@@ -75,6 +75,23 @@ export function recipeRow(rec, { reload, onChanged } = {}) {
     btns.forEach((b) => { b.disabled = true; });
     try { await fn(); await reload?.(); onChanged?.(); }
     catch (err) {
+      // F986 — a 404 is not a refusal of the click, it is the ROW being gone: the route answers
+      // it exactly when `pending.load` finds nothing (api_recipe_revision), so the proposal was
+      // discarded elsewhere or already consumed. Handing such a click back offers the one action
+      // the server can only ever refuse, with no end: the operator clicked `apply it`, read the
+      // 404, clicked again half a minute later and read it verbatim again. Reloading the source
+      // is what retires the card — the band re-renders without the row and there is nothing left
+      // to click. Said out loud, because a card that simply vanishes reads as success.
+      //
+      // Every OTHER failure leaves the row where it is — a 500 or a dropped connection says
+      // nothing about the store — so those keep the toast and the handed-back controls, which is
+      // F885's rule for the 409 case applied to the status that means the opposite.
+      if (err.status === 404) {
+        toast("that proposal is no longer there — nothing was resumed", 5000);
+        await reload?.();
+        onChanged?.();
+        return;
+      }
       toastError(err, 5000);
       // the editor stays open holding what he typed, so the two controls it suppresses stay
       // suppressed: `edit` would rebuild the box from the run's lines and lose his wording, and
