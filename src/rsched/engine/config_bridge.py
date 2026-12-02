@@ -20,22 +20,51 @@ from . import runkind
 # The VALUE half, re-exported: callers import it from this module.
 from .config_values import capability_value, outcome_value, role_value
 
-__all__ = ["capability_value", "live_fields", "outcome_value", "patch_nested", "patch_shape",
-           "patch_target", "resolve", "role_value", "server_shape"]
+__all__ = ["capability_value", "live_fields", "outcome_value", "patch_nested", "patch_options",
+           "patch_shape", "patch_target", "resolve", "role_value", "server_shape"]
 
 
-def resolve(ctx, cpatch: dict | None) -> tuple[str, str]:
-    """`(target, error)` for the `config_patch` an ask carries: the target first — it POPS the
-    routing key — then the body, judged in the vocabulary of the surface that target means.
-    `target` is "" for the asker itself; a non-empty `error` refuses the ask before any record
-    exists.
+def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
+    """`(target, error)` for the `config_patch` an ask carries: the OPTIONS first — a card whose
+    rendered choices and executable payload can disagree is refused whatever its body says —
+    then the target, which POPS the routing key, then the body, judged in the vocabulary of the
+    surface that target means. `target` is "" for the asker itself; a non-empty `error` refuses
+    the ask before any record exists.
     """
     conversation = runkind.lands_in_conversation(ctx)
+    if error := patch_options(cpatch, options):
+        return "", error
     target, error = patch_target(ctx, cpatch, conversation=conversation)
     return target, (error or patch_shape(cpatch, target, conversation=conversation)
                     or patch_nested(cpatch) or outcome_value(cpatch)
                     or role_value(ctx.server, cpatch)
                     or capability_value(ctx, cpatch, target))
+
+
+def patch_options(patch: dict | None, options: list[str] | None) -> str:
+    """Refuse ONE patch offered beside SEVERAL options — the card whose rendered choices and
+    whose executable payload can describe different outcomes.
+
+    The apply path carries out the PAYLOAD while the stored answer records the OPTION, and
+    nothing compares them, so picking any choice applies the one body the ask attached. Measured
+    on a three-option card recommending a metered model: the operator picked a different option
+    in the words "and not metered", the answer came back reading `config_patch APPLIED`, and what
+    went live was the recommendation he had just rejected. He cannot see the discrepancy — the
+    option he clicked said one thing and the file says another — which is why this is refused at
+    ask time rather than softened at apply time (operator's ruling: at most ONE option, whose
+    text restates its own payload).
+
+    An ask carrying NO options is the ordinary apply card and is untouched; so is a
+    multi-option ask carrying no patch. Only the COMBINATION is the dishonest shape.
+    """
+    if not patch or len(options or []) <= 1:
+        return ""
+    return (f"an ask_user carrying a `config_patch` may offer at most ONE option, and this one "
+            f"offers {len(options or [])}. The apply would carry out the PATCH whichever option "
+            f"is picked, while the answer records the option — so the card can tell the user one "
+            f"thing and do another, and he cannot see the difference. Either file ONE option "
+            f"whose text restates this patch's own payload, or drop the `config_patch` and ask "
+            f"the choice as prose, then file the apply card for the answer he gives.")
 
 
 def live_fields(ctx, cpatch: dict | None, target: str = "") -> dict:

@@ -1157,7 +1157,18 @@ by a test, by the engine, or by a past incident.
   no config) and the web layer's drain applies it through the same validated writer
   (`web/autoapply_drain.py`), re-judging the dial at that boundary. The sealed set, another
   routine's config, the `server` surface and any ask that also needs an ANSWER are never
-  autonomous. Both PATCH handlers signal a live run
+  autonomous.
+  **A patch may be offered beside at most ONE option, refused at ask time**
+  (`config_bridge.patch_options`, the operator's ruling): the apply carries out the PATCH
+  whichever option is picked while the stored answer records the OPTION, and nothing compares
+  them — so a card whose rendered choices and whose executable payload disagree does one thing
+  and says another, invisibly. It happened: a three-option card recommending a metered model was
+  answered with a different option in the words "and not metered", the answer came back reading
+  `config_patch APPLIED`, and the rejected recommendation went live. The refusal is the whole
+  guard, and it names the two shapes that work — ONE option whose text restates the payload, or
+  the choice asked as prose and the apply card filed for the answer given. An ask carrying NO
+  options is the ordinary apply card, and a multi-option ask carrying no patch is an ordinary
+  choice; only the combination is refused, before any record exists. Both PATCH handlers signal a live run
   through `control.json` and the engine appends ONE ENGINE NOTE naming EVERY changed field and
   which half it is in — a change that silently does or does not reach a run is the bug.
   **And the ASKING RUN is told whether its proposal landed.** An answer to a question carrying a

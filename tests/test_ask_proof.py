@@ -17,10 +17,18 @@ from rsched.engine.transcript import Transcript
 
 TS = "20261121-070000"
 PATCH = {"budgets": {"max_turns": 90}}
-LIVE = {"yes": {"predicate": "config_patch_live", "reads": "routine.yaml budgets.max_turns",
-                "category": "operator_act"},
-        "no": {"predicate": "config_patch_live", "reads": "routine.yaml budgets.max_turns",
-               "category": "operator_act"}}
+#: A patch-carrying ask offers exactly ONE option, whose text restates its own payload (b10), so
+#: a `config_patch_live` proof is keyed by that one option. A card offering alternatives beside a
+#: single patch would apply that patch whichever alternative was picked.
+LIVE = {"raise it to 90": {"predicate": "config_patch_live",
+                           "reads": "routine.yaml budgets.max_turns",
+                           "category": "operator_act"}}
+#: The multi-option proof shape, which needs no patch: one entry per option, each with its own
+#: predicate.
+PICKED = {"keep": {"predicate": "schedule_unchanged", "reads": "routine.yaml schedule",
+                   "category": "operator_act"},
+          "drop": {"predicate": "schedule_cleared", "reads": "routine.yaml schedule",
+                   "category": "operator_act"}}
 
 
 def _ctx(routine_dir) -> RunContext:
@@ -54,25 +62,24 @@ def _ask(**fields) -> dict:
 
 
 def test_the_schema_carries_proof_on_a_single_ask_and_on_a_batch_entry():
-    jsonschema.validate(_ask(question="Raise it?", options=["yes", "no"],
+    jsonschema.validate(_ask(question="Raise it?", options=["raise it to 90"],
                              config_patch=PATCH, proof=LIVE), ACTION_SCHEMA)
-    jsonschema.validate(_ask(questions=[{"question": "Raise it?", "options": ["yes", "no"],
+    jsonschema.validate(_ask(questions=[{"question": "Raise it?", "options": ["raise it to 90"],
                                          "config_patch": PATCH, "proof": LIVE}]), ACTION_SCHEMA)
 
 
 def test_a_proof_reaches_the_record_every_option_open(make_routine):
     d = make_routine(slug="proofask")
     ctx = _ctx(d)
-    action = _ask(question="Raise the turn budget to 90?", options=["yes", "no"],
+    action = _ask(question="Raise the turn budget to 90?", options=["raise it to 90"],
                   config_patch=PATCH, proof=LIVE)
     assert validate_action(action) == []
 
     obs = handle_ask(_loop(ctx), action, poll_s=0.01)
 
     [record] = _records(d)
-    assert {o: e["state"] for o, e in record["proof"].items()} == {"yes": proofs.OPEN,
-                                                                   "no": proofs.OPEN}
-    assert record["proof"]["yes"]["predicate"] == "config_patch_live"
+    assert {o: e["state"] for o, e in record["proof"].items()} == {"raise it to 90": proofs.OPEN}
+    assert record["proof"]["raise it to 90"]["predicate"] == "config_patch_live"
     text = format_observation(obs)
     assert "PROOF: filed per option" in text and "daily sweep checks" in text
 
@@ -105,9 +112,11 @@ def test_a_malformed_proof_is_refused_at_validation_naming_what_is_wrong():
     no_options = validate_action(_ask(question="Raise it?", config_patch=PATCH, proof=LIVE))
     assert any("keyed by OPTION" in p for p in no_options)
 
-    missing = validate_action(_ask(question="Raise it?", options=["yes", "no"],
-                                   config_patch=PATCH, proof={"yes": LIVE["yes"]}))
-    assert any("option 'no' has no proof" in p for p in missing)
+    # a multi-option proof, so no patch rides it (b10): the claim here is about the PROOF being
+    # complete, which has nothing to do with a patch
+    missing = validate_action(_ask(question="Keep Tuesday?", options=["keep", "drop"],
+                                   proof={"keep": PICKED["keep"]}))
+    assert any("option 'drop' has no proof" in p for p in missing)
 
     thin = validate_action(_ask(question="Q?", options=["a"],
                                 proof={"a": {"predicate": "x", "category": "someone"}}))
@@ -117,7 +126,8 @@ def test_a_malformed_proof_is_refused_at_validation_naming_what_is_wrong():
 
 def test_config_patch_live_without_a_patch_is_refused():
     """It would read negative forever — an unexpected event on his page that nothing caused."""
-    problems = validate_action(_ask(question="Raise it?", options=["yes", "no"], proof=LIVE))
+    problems = validate_action(_ask(question="Raise it?", options=["raise it to 90"],
+                                    proof=LIVE))
     assert any("this question carries none" in p for p in problems)
 
 
@@ -125,7 +135,7 @@ def test_a_batch_carries_each_entrys_proof_and_says_so_once(make_routine):
     d = make_routine(slug="proofbatch")
     ctx = _ctx(d)
     action = _ask(questions=[
-        {"question": "Raise it?", "options": ["yes", "no"], "config_patch": PATCH,
+        {"question": "Raise it?", "options": ["raise it to 90"], "config_patch": PATCH,
          "proof": LIVE},
         {"question": "Keep Tuesday?", "options": ["keep", "drop"]}])
     assert validate_action(action) == []
@@ -133,12 +143,12 @@ def test_a_batch_carries_each_entrys_proof_and_says_so_once(make_routine):
     obs = askbatch.handle(_loop(ctx), action, poll_s=0.01)
 
     by_q = {r["question"]: r for r in _records(d)}
-    assert set(by_q["Raise it?"]["proof"]) == {"yes", "no"}
+    assert set(by_q["Raise it?"]["proof"]) == {"raise it to 90"}
     assert "proof" not in by_q["Keep Tuesday?"]
     assert format_observation(obs).count("PROOF:") == 1
 
 
 def test_a_batch_refuses_a_proof_riding_the_action_instead_of_its_entry():
     problems = validate_action(_ask(proof=LIVE, questions=[
-        {"question": "Raise it?", "options": ["yes", "no"], "config_patch": PATCH}]))
+        {"question": "Raise it?", "options": ["raise it to 90"], "config_patch": PATCH}]))
     assert any("belong to EACH question" in p for p in problems)

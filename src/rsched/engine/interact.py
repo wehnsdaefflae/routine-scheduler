@@ -175,9 +175,10 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
     # config bridge: a proposed routine.yaml change the run can't make itself — rides the
     # decision record for the Decisions page's one-click apply (see engine/revise.py).
     cpatch = action.get("config_patch") if isinstance(action.get("config_patch"), dict) else None
-    # target and keys are checked at the seam that writes the record, so a patch the apply
-    # would refuse never reaches the Decisions page with an apply button (config_bridge)
-    ctarget, cterr = config_bridge.resolve(ctx, cpatch)
+    # target, keys and the OPTIONS it is offered beside are checked at the seam that writes the
+    # record, so a patch the apply would refuse — or one whose rendered choices and executable
+    # payload could disagree — never reaches the Decisions page at all (config_bridge)
+    ctarget, cterr = config_bridge.resolve(ctx, cpatch, options)
     if cterr:
         return {"kind": "ask_user", "error": cterr}
     # A typed access request rides the same record and is settled by the answer's `decision`.

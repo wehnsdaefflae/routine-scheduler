@@ -86,11 +86,13 @@ def test_the_default_dial_changes_nothing(make_routine, scripted):
 
 
 def test_an_ask_that_also_needs_an_answer_keeps_its_card(make_routine, scripted):
-    """A patch riding a question with OPTIONS is not the whole of what the run asked: applying
-    it would settle a record whose other half nobody answered."""
+    """A patch riding a question with an OPTION is not the whole of what the run asked: applying
+    it would settle a record whose other half nobody answered. One option, because a patch may
+    not be offered beside alternatives at all (b10) — what keeps the card is that the question
+    wants an answer, not how many answers it offers."""
     d, _status, _ = _run_with(make_routine, scripted, OWN,
                               [_ask({"budgets": {"max_turns": 600}},
-                                    options=["raise it", "leave it"])])
+                                    options=["raise it to 600"])])
     assert len(list((d / "questions" / "pending").glob("*.json"))) == 1
     assert not _queued(d.parent, "tuner")
 
