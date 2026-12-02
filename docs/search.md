@@ -72,6 +72,15 @@ Two triggers keep it warm:
   mid-pass, in which case the query does not queue behind it (a pass may hold the writer for
   15 s): it reads the index as it stands and answers `index.refreshing: true`.
 
+**And there is deliberately no THIRD trigger at run end.** The design asked for one — *"index a
+run's transcript when it finishes"* — and that was measured and decided against rather than left
+open. The maintainer already reaches a finished transcript within a minute, a query tops the index
+up before reading it, and the append-only path cut the work the trigger would have hastened from
+~68 ms to ~0.6 ms. Against that, an engine-side trigger would make a SECOND writer of a cache
+whose one-writer rule is the paragraph above: the gain is a fraction of a second inside a
+one-minute window, and the cost is the invariant. If a future change makes a finished transcript
+expensive to index again, this is the trade to re-measure first.
+
 `GET /api/search?q=…&limit=…` (bearer-authed like every route) returns ranked hits
 with snippets and enough metadata (home, slug, run ts, subrun path, event kind, turn,
 phase) to group and deep-link. Malformed queries come back as a 400, never a 500; an index
