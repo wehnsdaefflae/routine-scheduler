@@ -18,7 +18,6 @@ import { SETTLED_PAGE, settledMore } from "/static/components/settled-more.js";
 import { pendingBand } from "/static/components/pending.js";
 import { answerForm } from "/static/components/answerform.js";
 import { settledCard } from "/static/components/settled-card.js";
-import { a2uiFold } from "/static/components/a2ui-decision.js";
 import { questionText } from "/static/components/question-body.js";
 import { configProposal } from "/static/components/configproposal.js";
 import { answeredChips, lifecycleControls, proofNote }
@@ -346,22 +345,14 @@ export async function render(view, query = {}) {
         title: "what the routine does if this stays unanswered" },
         `↪ without an answer: ${q.default}`) : null,
       configSlot,
-      controls,
-      // D310 step 5: the same decision RENDERED THROUGH A2UI, one click away under the card it
-      // stands beside. Not a replacement, deliberately — the operator answers real work on this
-      // page, and swapping the control he relies on for a protocol rendering he has not seen
-      // would be the wrong order. It is a `<details>` so the surface is MOUNTED on first open
-      // rather than on every repaint: a page of decisions must not fetch an envelope per card.
-      // Answered through the protocol is answered: the card leaves the open list exactly as it
-      // does when the form posts. MEASURED red-first: the shared questions store's own bus
-      // snapshot already re-renders it as the settled receipt, so this callback is NOT what
-      // makes that true — it only removes the wait for that round trip, which is why neutering
-      // it leaves the browser test green. Kept for the latency, not the outcome.
-      a2uiFold(q.qid, { onAnswered: () => {
-        state.items = state.items.filter((x) => x.qid !== q.qid);
-        syncToolbar();
-        renderList({ focus: false });
-      } }));
+      controls);
+    // ONE RENDERING PER DECISION (D325). A fold used to offer the same decision rendered through
+    // A2UI beside the card, as a COMPARISON — which was worth having while the cards themselves
+    // were hand-built. They are not any more: since the D321 campaign the card's own answer form,
+    // settled receipt and config proposal all render through A2UI, so the fold showed the
+    // operator each decision twice. The agent-facing path is untouched and still needed —
+    // `components/a2ui-decision.js` and `GET /api/questions/{qid}/a2ui` are how a routine streams
+    // its own ask as a surface, which is a different transport for the same shape.
     return panel;
   }
 

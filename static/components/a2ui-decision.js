@@ -6,12 +6,15 @@
 // A2UI `createSurface` envelope (`GET /api/questions/{qid}/a2ui`), feeds it to the store exactly
 // as a transport would feed an agent's stream, and mounts the renderer.
 //
-// WHY IT IS A SEPARATE SURFACE RATHER THAN A REPLACEMENT, today. The operator's order is that
-// decision and ask elements use A2UI; his correction is that this must bring NEW interaction
-// elements, not re-plumb the existing cards. Both are served by rendering the same decision
-// through the protocol BESIDE the card, where the richer vocabulary is visible and comparable —
-// chips with a filter instead of a row of buttons, a validated long-text field, the
-// without-an-answer sentence in a modal. Replacing the card is the step AFTER this one is seen.
+// WHO READS IT NOW: THE AGENT-FACING PATH. It began as a COMPARISON offered beside each card on
+// the Decisions page, which was worth having while the cards were hand-built. They are not any
+// more — the cards' own answer form, settled receipt and config proposal all render through A2UI
+// — so the comparison showed the operator each decision twice and the fold that mounted it is
+// gone (D325). What remains is the other reader, and the one this module exists for: a ROUTINE
+// streaming its own ask as a surface. The route stays, the envelope the server composes stays
+// (`web/a2ui_decision.py`, `web/api_a2ui.py`), and this is the console side that renders one —
+// a different transport for the same shape, which is why removing the operator-facing fold does
+// not remove the module.
 //
 // THE ANSWER TRAVELS THE PROTOCOL'S CHANNEL AND LANDS IN THE ONE ANSWER ROUTE. The surface's
 // submit is an A2UI agent EVENT (`answer_decision`) whose context carries the picked option and
@@ -130,34 +133,4 @@ export function a2uiDecision(qid, { onAnswered = null } = {}) {
   return host;
 }
 
-/** The decision's A2UI rendering as a FOLD, mounted the first time it is opened.
- *
- * This is how the Decisions page offers it: closed by default, because the card above it is what
- * the operator answers real work on and swapping that for a rendering he has not seen would be
- * the wrong order. Not a replacement — an addition, one click away.
- *
- * It lives HERE rather than in the view for the reason the fold exists at all: the lifecycle is
- * this module's business. The renderer subscribes to its surface store, so a fold opened on every
- * card of a long page leaks one subscription each unless the node is torn down — and the mount
- * must be LAZY, because a page of decisions must not fetch an envelope per card.
- *
- * `onAnswered` is the host's, passed straight through.
- */
-export function a2uiFold(qid, { onAnswered = null } = {}) {
-  const fold = el("details", { class: "q-a2ui" },
-    el("summary", { class: "faint small" }, "render through A2UI"));
-  let node = null;
-  fold.addEventListener("toggle", () => {
-    if (fold.open && !node) {
-      node = a2uiDecision(qid, { onAnswered });
-      fold.append(node);
-      return;
-    }
-    if (!fold.open && node) {
-      node.teardown?.();
-      node.remove();
-      node = null;
-    }
-  });
-  return fold;
-}
+

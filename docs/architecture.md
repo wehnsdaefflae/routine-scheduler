@@ -1333,7 +1333,12 @@ and the capabilities digest's catalog listing):
   without-an-answer sentence in a modal — and the ANSWER still travels one route: the surface's
   submit is an A2UI agent event that `static/components/a2ui-decision.js` posts to
   `POST /api/questions/{qid}/answer`, so `answerfile.write` remains the only writer of the
-  inbox's answer shape.
+  inbox's answer shape. **One rendering per decision** (D325): that module began as a COMPARISON
+  folded under each card, which was worth having while the cards were hand-built; now that they
+  render through A2UI themselves it would show the operator the same decision twice, so the fold
+  is gone and the module's reader is the AGENT-facing one it was always also for — a routine
+  streaming its own ask through `GET /api/questions/{qid}/a2ui`, whose envelope
+  `web/a2ui_decision.py` composes unchanged.
   `~/routines/.control/reports.jsonl` is the append-only REPORT ledger every routine writes
   through the ungated `report` action (`R<n>` id, routine, title, detail, an optional `target`
   when the reporter can name the owner, plus event rows folded onto it: `delivered`, stamped
