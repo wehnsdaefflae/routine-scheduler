@@ -106,7 +106,7 @@ def test_the_save_repaint_leaves_the_cards_own_revision_box_alone(ui, ui_page):
     # assertion is on the statement rather than on whichever of the two moments it catches
     # (`test_answer_survives_and_revises.py` reads it the same way, for the same reason).
     expect(settled.locator(".a2-surface")).to_contain_text(re.compile(r"→ inbox.*next run"))
-    until(lambda: (ui.routines / "uir" / "inbox" / f"answer-{QID}.json").exists(),
+    until((ui.routines / "uir" / "inbox" / f"answer-{QID}.json").exists,
           what="the revision queued for the next run")
 
 
