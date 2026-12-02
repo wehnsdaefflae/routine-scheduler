@@ -6,7 +6,8 @@
 // obligation on his word — the routine is told in its inbox — so no run has to.
 
 import { api } from "/static/api.js";
-import { el, toast, toastError, when } from "/static/util.js";
+import { handleBandFailure } from "/static/components/vanished-row.js";
+import { el, toast, when } from "/static/util.js";
 
 export const OWED = "owed-obligation";
 
@@ -23,7 +24,12 @@ export function owedRow(rec, { reload, onChanged } = {}) {
       await api(`/api/pending-creations/${rec.id}/materialize`,
         { method: "POST", body: { choice, note: note.value.trim() } });
       toast(said, 5000); await reload?.(); onChanged?.();
-    } catch (err) { toastError(err, 5000); for (const b of buttons) b.disabled = false; }
+    } catch (err) {
+      // D324's one guard: a 404 means the row left the store, so the band reloads and this card
+      // goes instead of handing back a click the route can only refuse.
+      if (await handleBandFailure(err, { what: "that obligation", reload, onChanged })) return;
+      for (const b of buttons) b.disabled = false;
+    }
   };
   const said = { met: "marked done", drop: "dropped", keep: "kept — the card returns in a week" };
   for (const b of buttons) b.onclick = () => act(b.dataset.choice, `${f.id} ${said[b.dataset.choice]}`);

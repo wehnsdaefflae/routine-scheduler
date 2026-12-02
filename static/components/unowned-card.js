@@ -6,7 +6,8 @@
 // usual owners are offered first, any other slug may be typed — or close it.
 
 import { api } from "/static/api.js";
-import { el, toast, toastError, when } from "/static/util.js";
+import { handleBandFailure } from "/static/components/vanished-row.js";
+import { el, toast, when } from "/static/util.js";
 
 export const UNOWNED = "unowned-report";
 
@@ -25,7 +26,13 @@ export function unownedRow(rec, { reload, onChanged } = {}) {
     try {
       await api(`/api/pending-creations/${rec.id}/materialize`, { method: "POST", body });
       toast(said, 5000); await reload?.(); onChanged?.();
-    } catch (err) { toastError(err, 5000); route.disabled = close.disabled = false; }
+    } catch (err) {
+      // D324's one guard: a 404 is the row being gone (decided elsewhere, or the report got an
+      // owner another way), so the band reloads and this card goes rather than handing back a
+      // click the route can only refuse. Anything else leaves the row, so the controls return.
+      if (await handleBandFailure(err, { what: "that report", reload, onChanged })) return;
+      route.disabled = close.disabled = false;
+    }
   };
   route.onclick = () => {
     const to = pick.value || other.value.trim();
