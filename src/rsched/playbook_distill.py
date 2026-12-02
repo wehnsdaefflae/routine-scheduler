@@ -185,9 +185,11 @@ def _infer(server, prompt: str, *, purpose: str, kind: str) -> dict:
       `resolve_chain` resolved them, and the schema and the 180 s timeout are unchanged. Nothing
       is truncated to fit a smaller rung: a member that cannot hold the prompt is a failure to
       report, not a digest to silently cut;
-    - a MALFORMED or EMPTY reply is NOT a transport failure and stays outside this loop — it
-      raises from `_normalize` exactly as before, so a model that answered badly is not retried
-      as though it had not answered;
+    - a MALFORMED or EMPTY reply is NOT a transport failure and stays outside this loop, so a
+      model that answered badly is not retried as though it had not answered. A malformed one
+      raises from `_normalize`; an EMPTY one raises `endpoints/subcall.EmptyReplyError`, which is
+      declared non-retryable and therefore re-raised by the handler below rather than walking
+      the chain — silence names itself instead of arriving as a `json.loads("")` ValueError;
     - the chain is resolved LAZILY, on the first retryable failure only. The happy path keeps
       the single resolution it always had, and a registry that cannot produce a chain (a test
       double, a server with no catalog) propagates the original error rather than raising a
@@ -195,6 +197,7 @@ def _infer(server, prompt: str, *, purpose: str, kind: str) -> dict:
     """
     from .endpoints import EndpointRegistry, failover
     from .endpoints.base import EndpointError
+    from .endpoints.subcall import subcall
 
     registry = EndpointRegistry(server)
     endpoint, ref = registry.for_system()
@@ -203,10 +206,8 @@ def _infer(server, prompt: str, *, purpose: str, kind: str) -> dict:
     while True:
         attempted.append(ref.name or ref.model)
         try:
-            comp = endpoint.complete([{"role": "user", "content": prompt}], model=ref.model,
-                                     schema=PLAYBOOK_SCHEMA, effort=ref.effort,
-                                     temperature=ref.temperature, max_tokens=ref.max_tokens,
-                                     timeout=180, purpose=purpose, kind=kind)
+            comp = subcall(endpoint, ref, [{"role": "user", "content": prompt}],
+                           schema=PLAYBOOK_SCHEMA, timeout=180, purpose=purpose, kind=kind)
             break
         except EndpointError as exc:
             if not exc.retryable:

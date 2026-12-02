@@ -534,6 +534,19 @@ Two kinds:
   marker, which had every archival call's whole input — 2.94M tokens across four — billed as cache
   writes.
 
+**The engine's OWN subcalls go through one route** (`endpoints/subcall.py`): a completion the
+engine buys for itself rather than for a run's turn — a decompose, a refusal classification, a
+playbook distillation, a conversation's auto-label. Each of those sites used to hand-assemble the
+same keywords off the resolved `ModelRef` and decide for itself what an EMPTY reply meant, which
+is how the readers drifted apart: some raised, some reported a parse error about a reply that did
+not exist, and the rest read nothing as an answer (F921 as a class). The route forwards the ref's
+own `effort`, `temperature` and cap — so none can be dropped by a caller that forgets a keyword —
+and raises `EmptyReplyError`, an `EndpointError` of the engine's `empty` class, unless the caller
+declares `allow_empty`. It deliberately holds no retry, failover or schema repair: those are
+policies the callers differ on, and folding them in would make one site's recovery another site's
+surprise. A run's TURN completion is not a subcall — it keeps `engine/completionrequest.py`,
+which carries the contract delivery the retry loop needs.
+
 Whether that caching is actually WORKING is a measured reading, not an assumption:
 `endpoints.base.cache_read_share` divides reads by all cache traffic, the Stats tab carries it on
 every slice, and a run finishing below half raises a `cache_read_degraded` health event. Reads on

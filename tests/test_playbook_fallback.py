@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import functools
 import json
 
 import pytest
 
 from rsched import playbook_distill
-from rsched.endpoints.base import EndpointError
+from rsched.endpoints.base import Completion, EndpointError
 
 #: A reply in the shape `_normalize` consumes — the body key is `main`, not `main_body`
 #: (`main_body` is what `_normalize` RETURNS, and using it here made the fixture look fine
@@ -26,9 +27,11 @@ class _Ref:
         self.endpoint = "stub"
 
 
-class _Comp:
-    def __init__(self, parsed=None, text=""):
-        self.parsed, self.text = parsed, text
+#: A rung's reply is the REAL dataclass: a hand-rolled stand-in lacks whatever production reads
+#: next, and here that is `is_empty()` — `endpoints/subcall` consults it on every engine subcall,
+#: so silence is named rather than parsed as JSON (F766, F921). `text` is defaulted because
+#: these rungs answer with a parsed object; a rung that answers TEXT passes its own.
+_Comp = functools.partial(Completion, text="")
 
 
 class _Endpoint:

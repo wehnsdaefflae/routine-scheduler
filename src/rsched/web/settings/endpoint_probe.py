@@ -134,6 +134,10 @@ async def test_endpoint(request: Request, name: str, body: TestBody) -> dict:
 
     def call() -> dict:
         start = time.monotonic()
+        # NOT on `endpoints/subcall`: this probe names a raw provider model id and holds no
+        # resolved ModelRef, so routing it through a ref-forwarding call would start sending a
+        # token cap and a temperature the operator's endpoint test never asked for. Silence is
+        # reported rather than raised here anyway — it is a finding about the transport.
         completion = ep.complete(
             [{"role": "user",
               "content": "What is 2+3? Reply as one JSON object matching the schema."}],

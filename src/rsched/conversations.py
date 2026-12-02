@@ -313,16 +313,19 @@ def autolabel(server: ServerConfig, conv_dir: Path, text: str) -> None:
     """
     try:
         from .endpoints import EndpointRegistry
+        from .endpoints.subcall import subcall
 
         saved = read_yaml(conv_dir / "routine.yaml", {})
         endpoint, ref = EndpointRegistry(server).for_model(
             "main", saved.get("models") or {}, saved.get("efforts") or {})
-        comp = endpoint.complete(
+        # Silence raises `EmptyReplyError` into the handler below, so the log says the model
+        # answered with nothing rather than reporting a JSON parse error on an empty string.
+        comp = subcall(
+            endpoint, ref,
             [{"role": "user", "content":
               "Title this new conversation with an agent, and tag it. First message:\n---\n"
               + text[:2000] + "\n---\nReturn ONLY the JSON object {title, tags}."}],
-            model=ref.model, schema=_LABEL_SCHEMA, effort=ref.effort,
-            temperature=ref.temperature, max_tokens=ref.max_tokens, timeout=60,
+            schema=_LABEL_SCHEMA, timeout=60,
             purpose="Conversation title & tags", kind="autolabel")
         import json
 

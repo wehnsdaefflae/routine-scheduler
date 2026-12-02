@@ -17,6 +17,7 @@ import json
 import logging
 import re
 
+from ..endpoints.subcall import subcall
 from ..ids import is_slug
 from . import taskcontract
 from .pipeline_prompts import CONTEXT, MAIN_RULES, OUTLINE_TAIL, SELF_CONTAINED, STAGE_RULES
@@ -134,11 +135,12 @@ def _pipeline(resolve, raw: str, instruction: str, *, pins: list[str],
         last: Exception | None = None
         for attempt in range(1, DECOMPOSE_ATTEMPTS + 1):
             try:
-                comp = endpoint.complete(
-                    [{"role": "user", "content": prompt}], model=ref.model, schema=schema,
-                    effort=ref.effort, temperature=ref.temperature,
-                    max_tokens=_budget(ref, max_tokens),
-                    timeout=DECOMPOSE_TIMEOUT_S,
+                # An EMPTY reply raises `EmptyReplyError` into the retry below, where it was
+                # already being retried — as a `json.loads("")` ValueError, so the log named
+                # a parse problem for a model that had not answered at all.
+                comp = subcall(
+                    endpoint, ref, [{"role": "user", "content": prompt}], schema=schema,
+                    max_tokens=_budget(ref, max_tokens), timeout=DECOMPOSE_TIMEOUT_S,
                     purpose=f"Decompose {what} → {slug}", kind="decompose")
                 data = comp.parsed if comp.parsed is not None else json.loads(comp.text)
                 return check(data) if check else data

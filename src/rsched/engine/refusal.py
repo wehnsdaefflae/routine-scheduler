@@ -35,6 +35,7 @@ from __future__ import annotations
 import re
 
 from ..endpoints import EndpointError
+from ..endpoints.subcall import subcall
 from . import decision_shadow
 
 #: Decline openers that CONFIRM a refusal at zero cost (precision-only fast path), and only
@@ -206,12 +207,13 @@ def is_refusal(ctx, text: str) -> bool:
               f"REPLY (head):\n{text.strip()[:_REPLY_CAP]}")
     try:
         endpoint, ref = ctx.registry.for_model("tool_call", ctx.routine.models, ctx.routine.efforts)
-        completion = endpoint.complete(
-            [{"role": "user", "content": prompt}], model=ref.model,
-            schema=CLASSIFY_SCHEMA, effort=ref.effort, temperature=ref.temperature,
-            max_tokens=ref.max_tokens, purpose="refusal · classify reply",
-            kind="llm_action")
+        completion = subcall(endpoint, ref, [{"role": "user", "content": prompt}],
+                             schema=CLASSIFY_SCHEMA, purpose="refusal · classify reply",
+                             kind="llm_action")
     except EndpointError:
+        # An EMPTY reply arrives here too (`endpoints/subcall.EmptyReplyError`): a classifier that
+        # said nothing has not found a refusal, and reading its silence as `False` is the same
+        # fail-open answer this path already gives a dead endpoint.
         return False
     ctx.add_usage(completion.usage)
     parsed = completion.parsed
