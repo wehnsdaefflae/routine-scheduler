@@ -24,7 +24,7 @@ import { toast, toastError } from "/static/util.js";
  * `api()` puts the HTTP status on the error it throws (`static/api.js`), which is the only
  * reading that survives a reworded server detail.
  */
-export function rowIsGone(err) {
+function rowIsGone(err) {
   return err?.status === 404;
 }
 

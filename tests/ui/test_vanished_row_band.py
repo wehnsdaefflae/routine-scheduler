@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from helpers import PRODUCES
-from rsched import obligations
+from rsched.engine import obligations
 from rsched.paths import atomic_write_json
 
 #: One record per card kind on the band: (the kind, the fields it needs to render, the locator
@@ -31,7 +31,10 @@ CARDS = {
         "outcomes": [{"id": "g1", "text": "the mirror is complete", "judge": "run",
                       "met": True, "met_run": "uir:20260905-080000", "disputed": ""}],
         "until": "", "why": "every outcome of its finish line is reached"},
-        "[data-goal]", "retire it"),
+        # "not yet" rather than "retire it": retiring opens a confirm dialog first, so that
+        # click never reaches the route at all. Both gestures go through the same `act`, so
+        # the one that posts directly is the one that exercises the guard.
+        "[data-goal]", "not yet"),
     "owed": ("owed-obligation", {
         "routine": "uir", "id": "b17", "from_run": "uir:1", "text": "video 1 is approved",
         "quote": "approve it", "remains": "the new cut needs your listen",
