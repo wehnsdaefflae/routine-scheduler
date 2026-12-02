@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.650.0] — 2026-12-02
+
+The Decisions page stops collapsing what you opened: a bus repaint carrying the same list no
+longer fires.
+
+### Fixed
+- F988: going through the open decisions, an element expanded by hand collapsed again by itself
+  every few seconds. `questions-store.js` refetched `/api/questions` on every bus event that is
+  not an LLM tick (3 s window) and broadcast unconditionally, and the page repaints by replacing
+  every card — so each unrelated run transition destroyed the expanded A2UI fold, the un-clamped
+  body and the scroll position. The page's one deferral guard covers a FOCUSED input only, and
+  `read all` is a button: clicking it moved focus out of the answer field and flushed the
+  deferred repaint onto the card just opened. Measured: three reads of the live endpoint 6 s
+  apart were byte-identical (74.7 KB, 22 open rows, no volatile field), so the tear-down
+  redrew the same bytes; the operator's own session shows `read all` as the most-clicked control
+  on that page, 33 clicks in a day against 13 for answer, 14 of them within 30 s of the click
+  before. The store now compares what the subscribers DRAW (items, proposals, settled total) and
+  suppresses an identical repaint — for the BUS path only, because the header badge, the
+  notifier and the activity tile paint their first state from the broadcast rather than from the
+  snapshot their own load returns, so gating those would leave a surface that mounted while
+  nothing moved reading zero. The `at` stamp the form reconciliation depends on still advances on
+  every read, and a failed read forgets what was shown so the next success always lands.
+
 ## [0.649.0] — 2026-12-01
 
 Three decided items: an A2UI conversion, a cruft sweep with two real divergences, and the status

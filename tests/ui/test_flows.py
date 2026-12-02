@@ -147,8 +147,8 @@ def test_decisions_arrow_keys_survive_a_repaint_during_an_answer(ui, ui_page):
     ui_page.locator(".question-item", has_text="First?").get_by_role(
         "button", name="1 · yes").click()
     until(lambda: held, what="the answer to be sent", page=ui_page)
-    ui_page.evaluate("document.querySelectorAll('.answer-input')"
-                     ".forEach((n) => { n.dataset.old = '1'; })")
+    ui_page.evaluate("document.querySelectorAll('.answer-input').forEach(n => n.dataset.old = 1)")
+    ui.seed_question("uir", "q-c", "Third?", options=["yes", "no"], asked="20260714-070200")
     ui_page.evaluate(
         "window.dispatchEvent(new CustomEvent('rsched-bus', {detail: {event: 'run_state'}}))")
     expect(ui_page.locator(".answer-input[data-old]")).to_have_count(0)   # repainted

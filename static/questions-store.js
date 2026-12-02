@@ -38,6 +38,7 @@ const SKIP = new Set(["llm_task", "llm_process"]);
 // started must not be closed by an answer list that predates it.
 let snapshot = null;
 let inflight = null;                   // { promise, settled } — the read most recently begun
+let drawnShown = null;                 // the list the subscribers last PAINTED (see drawn())
 let cooldown = null, trailing = false;
 let wanted = 0;                        // settled rows a mounted reader asked for (wantSettled)
 const subscribers = new Set();
@@ -78,12 +79,34 @@ function healed(items, at) {
   });
 }
 
-function fetchNow() {
+// A bus event announces that SOMETHING moved in the daemon, never that THIS list did. Every
+// subscriber repaints by REPLACING its nodes, so a broadcast carrying the same list still
+// destroys what the reader had opened under the cursor: a fold expanded, a body un-clamped
+// with "read all", the place they had scrolled to. The operator reported it from the other
+// end — every few seconds the element he had expanded collapsed again by itself — and his own
+// session agrees: "read all" is the most-clicked control on the Decisions page, 33 clicks in
+// a day against 13 for "answer", 14 of them within 30 s of the click before.
+//
+// Identity is measured on what the readers DRAW, never on `at`, which moves on every read by
+// design. Only the BUS's repaint is gated: a reader that ASKED for a read is always painted,
+// because three of them paint their first state from the broadcast and not from the snapshot
+// they are handed — the header badge only subscribes, and the notifier and the activity tile
+// discard what their own load returns. Gating those would leave a surface that mounted while
+// nothing was moving reading zero.
+function drawn(snap) {
+  return snap && JSON.stringify([snap.items, snap.proposals, snap.settledTotal]);
+}
+
+function fetchNow(fromBus = false) {
   // join a read already in flight only when it asked for at least the window wanted NOW: the
   // Decisions page's first load must not be answered by the badge's settled-free read
-  if (inflight && inflight.settled >= wanted) return inflight.promise;
+  if (inflight && inflight.settled >= wanted) {
+    if (!fromBus) inflight.explicit = true;   // a reader that asked joined: it must be painted
+    return inflight.promise;
+  }
   const at = Date.now();
   const settled = wanted;
+  const record = { settled, explicit: !fromBus };
   const promise = Promise.all([
     api(settled ? `/api/questions?settled=${settled}` : "/api/questions"),
     api("/api/pending-creations").catch(() => snapshot?.proposals ?? []),
@@ -93,13 +116,27 @@ function fetchNow() {
       if (snapshot && snapshot.at > at) return snapshot;
       snapshot = { items: healed(page.items, at), settledTotal: page.settled_total,
                    settled, proposals, at };
-      for (const fn of [...subscribers]) {
-        try { fn(snapshot); } catch { /* one bad reader must not starve the others */ }
+      // The snapshot itself is always replaced — `at` above is load-bearing for the form
+      // reconciliation, and a reader asking explicitly gets this object back from its own
+      // call. Only the REPAINT is gated, and only on the drawn list being the same one.
+      const shown = drawn(snapshot);
+      if (record.explicit || shown !== drawnShown) {
+        drawnShown = shown;
+        for (const fn of [...subscribers]) {
+          try { fn(snapshot); } catch { /* one bad reader must not starve the others */ }
+        }
       }
       return snapshot;
+    }, (err) => {
+      // A read that failed may have been some reader's own first one, which paints nothing and
+      // waits for the next broadcast. Forget what was shown so the next success reaches it
+      // even if the list comes back identical.
+      drawnShown = null;
+      throw err;
     })
     .finally(() => { if (inflight?.promise === promise) inflight = null; });
-  inflight = { promise, settled };
+  record.promise = promise;
+  inflight = record;
   return promise;
 }
 
@@ -127,7 +164,7 @@ function schedule() {
   // the event announced. Join it, and owe the one trailing read the window ends with — without
   // it the change waited for the next event or the 30 s floor.
   if (inflight) trailing = true;
-  fetchNow().catch(() => { /* the daemon lamp reports the link; the last list stands */ });
+  fetchNow(true).catch(() => { /* the daemon lamp reports the link; the last list stands */ });
   cooldown = setTimeout(() => {
     cooldown = null;
     if (trailing) { trailing = false; schedule(); }
