@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.651.0] — 2026-12-02
+
+The engine's own model subcalls go through one route, so a reply that came back EMPTY cannot be
+accepted by omission.
+
+### Changed
+- Goal b6's last clause. Its first two shipped in 0.613.0 (D288): `llm` and `decide` are retired
+  action kinds and one util carries both capabilities. What remained was the engine's OWN
+  internal subcalls — a decompose, a refusal classification, a playbook distillation, a
+  conversation's auto-label. Measured at `059e5a83`: all ten resolved an endpoint and a
+  `ModelRef` and then hand-assembled the same four ref-derived keywords, and only four of them
+  checked whether anything came back. The other five read silence as an answer, each failing in
+  the vocabulary its own parse happened to hit — F921 as a class rather than as one site.
+  `endpoints/subcall.py` forwards the ref's own `effort`, `temperature` and cap, so none can be
+  dropped by a caller that forgot a keyword, and raises `EmptyReplyError` — an `EndpointError` of
+  the engine's own `empty` class, which is what `engine/degrade.py` already calls a silent turn —
+  unless the caller declares `allow_empty`. It carries no retry, failover or schema repair: those
+  are policies the callers differ on, and folding them in would make one site's recovery another
+  site's surprise. Converted: the refusal classifier (silence now fails open through the handler
+  it already had, instead of reading as "no refusal"); the playbook distiller (silence is named
+  instead of reaching a JSON decode of an empty string, and is non-retryable, so the fallback
+  chain is not walked); auto-label (it logs silence as silence and keeps its fallback title); the
+  decompose (it was already retrying an empty reply as an invalid payload — now its warning names
+  the cause). `web/settings/endpoint_probe.py` is deliberately NOT on the route, with the reason
+  in the source: it names a raw provider model id and holds no resolved ref, so routing it would
+  start sending a cap and a temperature the operator's endpoint test never asked for. A run's
+  TURN completion is not a subcall and keeps `engine/completionrequest.py`, which carries the
+  contract delivery its retry loop needs. `tests/test_playbook_fallback.py`'s hand-rolled reply
+  stand-in becomes the real `Completion` dataclass: it lacked `is_empty()`, which is exactly the
+  F766 shape the repo's double-conformance gate exists to catch.
+
 ## [0.650.0] — 2026-12-02
 
 The Decisions page stops collapsing what you opened: a bus repaint carrying the same list no
