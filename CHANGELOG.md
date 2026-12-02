@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.654.0] — 2026-12-02
+## [0.655.0] — 2026-12-02
 
 The hook stream can be folded by WHOM a report concerns — the reading the "one stream, one page"
 campaign is built on.
