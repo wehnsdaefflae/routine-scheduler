@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.654.0] — 2026-12-02
+
+The hook stream can be folded by WHOM a report concerns — the reading the "one stream, one page"
+campaign is built on.
+
+### Added
+- F945 step 1. The operator's answer was to go all the way: fold findings and decisions into the
+  hook stream too and let Messages become the hook reader. Every such reading groups rows by whom
+  they are about, and over the raw stream that fold is wrong by construction — the census found
+  6,064 report rows of 8,043, and every lifecycle row (`delivered`, `retracted`, `superseded`)
+  carries `addressee: triage` whatever the report's recipient is. That is not a defect to fix in
+  place: the ledger projection must stay INVERTIBLE (`rows_for(hook_of_row(row)) == row`, pinned
+  per row shape) and the ledger's event rows carry no target field, so inventing one in the
+  addressee would make the round trip emit a key the ledger never had. The recipient of a
+  lifecycle fact lives in the payload's `to` when the event names it, and otherwise only on the
+  FILING row for the same id. `hooks/reportwho.py` is the one reader that knows this: `concerns()`
+  answers for a row, `recipients()` builds the filing map in one pass over the stream the caller
+  already holds, and `by_recipient()` is the fold. It is a READER — nothing is written and no row
+  shape changes — which is what keeps the round trip intact while the campaign proceeds above it.
+  A non-report row carrying an `event` (a one-shot's `fired` row, the same shape as a report's
+  lifecycle fact) is still read off its own addressee rather than attributed through the report
+  filings.
+
 ## [0.653.0] — 2026-12-02
 
 One rendering per decision: the A2UI comparison fold goes, now that the cards render through
