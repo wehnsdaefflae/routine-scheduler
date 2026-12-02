@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.652.0] — 2026-12-02
+
+Every ask surface renders through A2UI; the pending band has one guard for a vanished row.
+
+### Changed
+- D321 steps 2-3 (b14): the settled receipt and the config proposal now render through A2UI, so
+  every ask surface does. `settled-card.js` 112 → 205 with a new `settled-surface.js`,
+  `configproposal.js` 122 → 188 with a new `proposal-surface.js`, and `widgets-answer.js` gains
+  ConsoleStack, ConsoleText and CodeBlock — each there because the Basic Catalog cannot express it
+  without moving the console's own layout. No host file was edited and `answerSurface()` was not
+  extended: each surface composes its own envelope and reuses the catalog as vocabulary.
+  Identity-bearing nodes are lent back through HostSlot, so the revision box keeps its
+  `answer-input` class and its `data-persist` draft across the repaint a save causes; the proposal
+  keeps the PATCH, the R102 honesty gate byte-for-byte and the answer-route call, so a config
+  change still has exactly one writer. Two of the five surfaces already rendered through A2UI by
+  importing the answer form, which left these two.
+
+### Fixed
+- D324: F986 taught one card that a 404 from the pending-creations route means the ROW IS GONE
+  rather than that the click was refused — the operator had clicked `apply it`, read the 404 and
+  clicked again 29 s later, because the catch re-enabled the button every time. Five siblings
+  still treated every non-2xx identically, five places the meaning could drift, so the operator
+  ruled for one shared helper. `static/components/vanished-row.js` owns both halves: a 404 says so
+  out loud, reloads the band and hands nothing back; anything else is toasted and the caller
+  re-enables its own controls, which only the caller can do (an open editor holding typed words
+  must keep its controls suppressed). All SIX cards call it — the row's file list named a module
+  that does not exist, and the sixth was found by grepping the band's own route. A cancelled
+  confirm throws without a status, so that path is unchanged. The conversions took `pending.js`
+  over the size bar, paid by moving the library-drift card to its own module like every other card
+  on this band: the host SHRANK 342 → 298.
+- b10: a decision card's rendered options and its executable payload could disagree, and the
+  payload won silently. Measured by `config-optimizer`: it filed three options with one attached
+  `config_patch`, the operator picked a different option in the words "and not metered", the
+  answer came back reading `config_patch APPLIED`, and the metered model he had just rejected went
+  live — the apply carries out the PATCH whichever option is picked while the answer records the
+  OPTION, and nothing compares them. His ruling is to refuse the combination at ask time, so
+  `config_bridge.patch_options` does, at the seam that already refuses a patch whose keys the
+  apply would reject, before any record exists; the batch path files through it too. Only the
+  COMBINATION is refused: no options is the ordinary apply card, options without a patch an
+  ordinary choice. The refusal is the whole guard and names the two shapes that work, so the
+  always-on contract gained nothing. Three existing tests pinned the latitude this removes; each
+  claim survives with one option.
+
 ## [0.651.0] — 2026-12-02
 
 The engine's own model subcalls go through one route, so a reply that came back EMPTY cannot be
