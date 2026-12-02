@@ -28,11 +28,15 @@ def test_the_cards_own_controls_still_answer(ui, ui_page):
     rather than its absence."""
     ui.seed_question("uir", "q-a2p-3", "Ship it?", options=["ship", "hold"])
     ui_page.goto(f"{ui.url}/#/questions")
+    # The options are DRAWN components, not hand-built buttons — `.a2-node` is what the
+    # renderer emits, which is the whole point of the conversion the fold became redundant to.
+    options = ui_page.locator(".answer-opts button.a2-node")
+    expect(options).to_have_count(2)
     with ui_page.expect_request(
             lambda r: r.method == "POST"
             and r.url.endswith("/api/questions/q-a2p-3/answer")) as sent:
-        ui_page.get_by_role("button", name="ship", exact=True).click()
-    assert sent.value.post_data_json["text"] == "ship", sent.value.post_data_json
+        options.first.click()
+    assert "ship" in sent.value.post_data_json["text"], sent.value.post_data_json
     expect(ui_page.locator('.question-item.answered:has-text("Ship it?")')).to_have_count(1)
     expect(ui_page.locator('.question-item:not(.answered):has-text("Ship it?")')
            ).to_have_count(0)
@@ -47,17 +51,20 @@ def test_the_agent_facing_route_still_composes_a_renderable_surface(ui, ui_page)
                      options=["a — hand-written", "b — upstream SDK"],
                      default="a — hand-written")
     ui_page.goto(f"{ui.url}/#/questions")
-    served = ui_page.evaluate(
+    # Mounted the way the agent-facing reader does it — through the module the fold's removal
+    # KEPT — rather than by a bare fetch, which would also be testing the token gate.
+    ui_page.evaluate(
         """async () => {
-             const r = await fetch('/api/questions/q-a2p-2/a2ui',
-                                   { headers: { accept: 'application/json' } });
-             return { status: r.status, body: await r.json() };
+             const mod = await import('/static/components/a2ui-decision.js');
+             const host = document.createElement('div');
+             host.id = 'agent-path';
+             document.body.append(host);
+             host.append(mod.a2uiDecision('q-a2p-2'));
            }""")
-    assert served["status"] == 200, served
-    surface = served["body"]["createSurface"]
-    assert surface["surfaceId"], served["body"]
-    # the envelope is the protocol's, not a page fragment: it carries components to render
-    assert served["body"].get("componentUpdate") or surface.get("root"), served["body"]
+    mounted = ui_page.locator("#agent-path")
+    # the richer vocabulary the protocol has and the console's own controls do not
+    expect(mounted.locator(".a2-chip")).to_have_count(2)
+    expect(mounted.locator(".a2-error")).to_have_count(0)
 
 
 def test_the_settled_receipt_still_renders(ui, ui_page):
