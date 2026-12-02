@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.653.0] — 2026-12-02
+
+One rendering per decision: the A2UI comparison fold goes, now that the cards render through
+A2UI themselves.
+
+### Changed
+- D325, and the D321 campaign's last step. A fold under each open decision offered the same
+  decision rendered through A2UI beside its card — a COMPARISON, built when the premise was that
+  A2UI should bring new interaction elements rather than re-plumb the existing cards. The
+  operator overrode that premise, the campaign converted the cards, and as of 0.652.0 the answer
+  form, the settled receipt and the config proposal all render through A2UI themselves. So the
+  fold showed him each decision twice. His ruling: *"Remove the fold once the campaign lands —
+  one rendering per decision; a2ui-decision.js/api_a2ui.py stay as the agent-facing path."*
+  Removed: `a2uiFold()`, its import and call site in `static/views/questions.js` (395 → 386
+  lines, so the size ratchet fired in the good direction and the ceiling is tightened), and the
+  two now-orphaned `.q-a2ui` rules — a styled class nothing mounts is itself a gate failure.
+  KEPT, because this is a removal of operator-facing UI and not of a capability:
+  `a2uiDecision()`, `decisionEvents()`, `answerBody()`, `GET /api/questions/{qid}/a2ui` and
+  `web/api_a2ui.py` are the AGENT-facing path — a routine streaming its own ask as a surface,
+  which is a different transport for the same shape. The module's own header said it was a
+  comparison offered beside the card, which is no longer true, so it now states what it is for.
+  Its browser suite is re-aimed at both halves of the acceptance: the page renders each decision
+  exactly once (no fold, and exactly one `a2-surface` — the card's own), the card's drawn
+  controls still post to the one answer route, the a2ui route still composes a renderable
+  envelope, and the settled receipt stays pinned because its extraction paid for the fold's room.
+
 ## [0.652.0] — 2026-12-02
 
 Every ask surface renders through A2UI; the pending band has one guard for a vanished row.
