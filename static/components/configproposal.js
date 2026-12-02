@@ -22,14 +22,38 @@
 // reusing one instance carried the live apply button into whatever had just been wiped. Each
 // panel therefore mounts its OWN proposal with its own handler; `host` is the element that
 // panel wants the applied-receipt written into, and `clearWarn` drops its blocking tint.
+//
+// IT RENDERS THROUGH A2UI (D321 step 2). The band is no longer built as DOM here: it is DECLARED
+// as a surface (`proposal-surface.js`), fed to a `SurfaceStore` exactly as a transport would feed
+// an agent's stream, and drawn by the protocol's renderer. The returned contract is unchanged —
+// a node, or null when there is nothing to propose — so neither card shape was touched.
+//
+// WHAT THE PROTOCOL DOES NOT GET, and this is the whole reason the conversion is safe. The apply
+// is an A2UI agent EVENT; the PATCH, the HONESTY GATE that verifies every key actually landed,
+// and the answer-route call that records the application are all still THIS module's. One writer
+// of a config change, one place that checks the endpoint's own `updated` list against what was
+// sent. A surface that patched anything itself would put that gate on the wrong side of the
+// boundary — and a proposal that reports success for a key the endpoint silently dropped is
+// precisely the defect R102 named.
+//
+// The APPLIED RECEIPT is likewise the host's: applying REPLACES the band in the host element the
+// calling panel chose (R2778), so the surface is deleted — the protocol's own way to say a
+// proposal is no longer a proposal — and what is left in its place is the panel's receipt.
 
 import { api } from "/static/api.js";
-import { markAnswered } from "/static/questions-store.js";
 import { chip, el, toast, toastError } from "/static/util.js";
+import { markAnswered } from "/static/questions-store.js";
+import { mountSurface } from "/static/a2ui/render.js";
+import { PROPOSAL_EVENTS, proposalSurface } from "/static/components/proposal-surface.js";
+import { SurfaceStore } from "/static/a2ui/surface.js";
 
 // The server patch's routing key, and the one place this client knows it (engine:
 // configflow.SERVER_KEY).
 const SERVER_KEY = "server";
+
+//: One surface id per BAND: both card shapes mount their own proposal for the same decision, so
+//: two are live at once and a shared id is the integrity error the store is right to raise.
+let bands = 0;
 
 // What a patch is FOR → where it lands. Resolved from the PATCH BODY first (a `server` key
 // names the instance whoever asked), then from the asker's home.
@@ -72,9 +96,27 @@ export function configProposal(q, { host, clearWarn, onApplied }) {
   if (!q.config_patch || q.meta || q.config_patch_applied) return null;
   const s = surfaceOf(q);
   const where = s.elsewhere ? s.target : `the ${s.noun}`;
-  const btn = s.url ? el("button", { class: "btn small primary" }, "approve & apply") : null;
-  if (btn) btn.onclick = async () => {
-    btn.disabled = true;
+
+  bands += 1;
+  const surfaceId = `proposal:${q.qid ?? "none"}:${bands}`;
+  const store = new SurfaceStore();
+  const node = el("div", { "data-config-proposal": String(q.qid ?? "") });
+
+  // ONE apply in flight. The lock travels as DATA (`/applying`): a drawn button is a new element
+  // on every paint, so a lock held on the element would be dropped by the first repaint the
+  // protocol causes — and the control that could start a second PATCH is drawn disabled by that
+  // one write rather than by anything touching the button.
+  let applying = false;
+  const lock = (on) => {
+    applying = Boolean(on);
+    if (store.get(surfaceId)) {
+      store.apply({ updateDataModel: { surfaceId, path: "/applying", value: Boolean(on) } });
+    }
+  };
+
+  const apply = async () => {
+    if (applying) return;
+    lock(true);
     try {
       const res = await api(s.url, { method: "PATCH", body: s.body });
       // Honesty gate (R102): a field the endpoint doesn't support is silently dropped
@@ -108,15 +150,39 @@ export function configProposal(q, { host, clearWarn, onApplied }) {
       q.config_patch_applied = true;
       toast(`config change applied to ${where}`);
       clearWarn();
+      // The proposal is no longer a proposal, which the protocol spells `deleteSurface`; the
+      // receipt that replaces it is the calling panel's, written into the host it chose.
+      if (store.get(surfaceId)) store.apply({ deleteSurface: { surfaceId } });
+      renderer?.destroy();
       host.replaceChildren(el("div", { class: "flow-note" },
         chip("applied", "ok"),
         el("span", {}, `the config change was applied to ${where}`)));
       onApplied();
-    } catch (err) { toastError(err, 5000); btn.disabled = false; }
+    } catch (err) { toastError(err, 5000); lock(false); }
   };
-  return el("div", { class: "flow-note mt" },
-    el("div", { class: "small", style: "margin-bottom:4px" }, s.label),
-    el("pre", { class: "doc", style: "margin:0 0 6px;white-space:pre-wrap" },
-      JSON.stringify(q.config_patch, null, 2)),
-    btn);
+
+  // The surface's agent events, routed. An event this host does not handle is REPORTED in place
+  // and nothing is patched: an agent naming an event with no handler is a protocol mismatch, and
+  // the band saying so is how that gets found — swallowing it is how a config change looks
+  // applied and is not.
+  const onEvent = (event) => {
+    if (event.name === PROPOSAL_EVENTS.apply) { apply(); return; }
+    node.append(el("div", { class: "a2-error", "data-code": "UNKNOWN_EVENT" },
+                   `this surface sent "${event.name}", which this host does not handle`));
+  };
+
+  let renderer = null;
+  try {
+    store.apply(proposalSurface({ surfaceId, label: s.label, patch: q.config_patch,
+                                  applyLabel: s.url ? "approve & apply" : null, qid: q.qid }));
+    renderer = mountSurface(node, store, surfaceId, { onEvent });
+  } catch (error) {
+    // A PROTOCOL error is worth showing with its code: it means the envelope composed beside
+    // this module is not one the renderer accepts, which is a defect in one of the two rather
+    // than a problem with the proposal. Saying so beats an empty band, which a reader cannot
+    // tell from a decision that proposes nothing.
+    node.append(el("div", { class: "a2-error", "data-code": error?.code || "PROTOCOL_ERROR" },
+                   error?.message || "this proposal could not be drawn"));
+  }
+  return node;
 }

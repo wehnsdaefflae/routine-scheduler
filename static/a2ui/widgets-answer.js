@@ -7,7 +7,7 @@
 // end to end, so the console's own vocabulary lives beside the protocol's rather than as special
 // cases inside a renderer that must stay catalog-agnostic.
 //
-// WHY THESE FOUR, each for a thing the Basic Catalog cannot express:
+// WHY EACH OF THESE, every one for a thing the Basic Catalog cannot express:
 //
 // - HOST SLOT. A2UI's own inputs are DRAWN BY THE RENDERER, and the renderer repaints a whole
 //   surface on every write — so a two-way-bound `TextField` is a NEW element after each
@@ -28,6 +28,17 @@
 //   grant does.
 // - HINT TEXT. A line of prose with a tooltip — the without-an-answer line, whose title says
 //   what it is. The Basic `Text` has no room for the second half.
+// - CONSOLE STACK. The Basic `Column` is a flex column WITH A GAP, and this console's panels are
+//   block flow whose spacing is a margin class (`mt`) on the part itself. Drawing a converted
+//   surface's parts in a `Column` moves every one of them by a gap — which is visible, and which
+//   is exactly what a replumbing of a card that already works must not do.
+// - CONSOLE TEXT. One line of the console's own prose, inline or as a small line of its own. The
+//   Basic `Text` is a block carrying the catalog's type scale; inside a band that already sets
+//   the size and colour of its prose (`.flow-note`), a block with its own scale breaks the
+//   baseline row the band is built on.
+// - CODE BLOCK. A machine's own words as a block — a config patch, read as a whole. `pre.doc` is
+//   the console's class for it, and the band's own rule (`.flow-note > pre.doc`) sizes it by
+//   being its direct child, which no Basic component can be.
 //
 // WHAT THESE DO NOT DO: they draw. None fetches, none posts, none knows what a question is. The
 // answer path stays where it already is — one writer, one route — and a widget that posted
@@ -91,13 +102,47 @@ const ROW_CLASSES = {
   options: "row mt answer-opts",
   access: "row mt",
   bare: "row",
+  //: The dashed band the console states a FLOW in — what became of an answer, where a patch
+  //: would land. It is already a wrapping flex row in the stylesheet, and `.flow-note > pre.doc`
+  //: sizes a patch block by being its DIRECT child, which is why the band has to be the row
+  //: itself and not a class on something inside it.
+  note: "flow-note",
+  //: The same band where it is the FIRST thing under something else and has to stand off it —
+  //: the config proposal under a question's prose, under an answer's receipt. `mt` is the
+  //: console's own margin class, so the gap is the one every other part of a card uses.
+  noteSpaced: "flow-note mt",
+};
+
+//: `variant` → the console's own BLOCK containers. A2UI's `Column` is a flex column with a gap,
+//: and the console's own panels are block flow where the margin classes (`mt`) do the spacing —
+//: so a part drawn inside a `Column` sits one gap away from where the hand-built DOM put it.
+//: This is the container that lets a converted surface keep the layout it had.
+const STACK_CLASSES = { plain: "", spaced: "mt", note: "small faint" };
+
+//: `variant` → the tag and class ONE line of the console's prose is drawn as. The Basic `Text`
+//: is a block with its own type scale (`.a2-text`), which is right for an agent's surface and
+//: wrong inside a band that already sets the size and colour of the prose it holds: drawn as a
+//: block it breaks the band's baseline row, and drawn with the scale it ignores the band.
+//: `[tag, class, marginBottom]`. The margin is here because the console's own copy carries it:
+//: a band's LABEL is the sentence the block under it belongs to, and the two read as one thing
+//: only with that gap. It is a widget-set style rather than a new stylesheet rule, so this
+//: catalog keeps adding no colour and no type of its own (tests/test_stylesheet_tokens.py).
+const TEXT_TAGS = {
+  inline: ["span", "", ""],
+  note: ["div", "small faint", ""],
+  label: ["div", "small", "4px"],
 };
 
 //: `variant` → the console's own button classes, so an A2UI-drawn control is indistinguishable
 //: from the button it replaces. The look is deliberately unchanged: this step replumbs the one
 //: answer form through the protocol, and a redesign of six surfaces at the same time would make
 //: it impossible to tell a rendering defect from an intended difference.
-const BUTTON_CLASSES = { primary: "btn primary", small: "btn small", default: "btn" };
+const BUTTON_CLASSES = { primary: "btn primary", small: "btn small", default: "btn",
+                         //: A small button that is still the ONE act of its band — the receipt's
+                         //: `save revision`, the proposal's `approve & apply`. Both sit among
+                         //: small secondary controls, so the primary colour is what says which
+                         //: of them does the thing.
+                         smallPrimary: "btn small primary" };
 
 export const ANSWER_WIDGETS = {
   //: The host's own node, lent to this paint. Returned AS ITSELF: the core puts `data-a2id` on
@@ -137,6 +182,38 @@ export const ANSWER_WIDGETS = {
   //: token the operator matches against a config line, not a sentence.
   CodeText: (component, api) => {
     const node = api.el("code", "small");
+    node.textContent = api.text("text");
+    return node;
+  },
+
+  //: A BLOCK container of this console's own layout. Unlike `Column` it sets no flex and no gap:
+  //: the parts it holds carry their own margins, which is how every panel in this console is
+  //: spaced and therefore the only way a converted surface draws where the DOM it replaced did.
+  ConsoleStack: (component, api) => {
+    const node = api.el("div", STACK_CLASSES[component.variant] ?? STACK_CLASSES.plain);
+    node.append(...api.children());
+    return node;
+  },
+
+  //: ONE line of the console's prose, inline or as its own small line. `text` is `Dynamic`, so a
+  //: surface can state what became of an answer from its data model and a repaint re-reads it —
+  //: which is what lets a receipt restate itself without being recomposed.
+  ConsoleText: (component, api) => {
+    const [tag, className, below] = TEXT_TAGS[component.variant] ?? TEXT_TAGS.inline;
+    const node = api.el(tag, className);
+    if (below) node.style.marginBottom = below;
+    node.textContent = api.text("text");
+    return node;
+  },
+
+  //: A block of literal text, as the console spells a machine's own words: a config patch, a
+  //: payload, a diff. `pre.doc` is the console's class for it; the wrap is the rule that keeps a
+  //: patch readable in a phone-width column (views.css `.flow-note > pre.doc`), and it is set
+  //: here rather than in a stylesheet because this element is the one the band's rule selects.
+  CodeBlock: (component, api) => {
+    const node = api.el("pre", "doc");
+    node.style.margin = "0 0 6px";
+    node.style.whiteSpace = "pre-wrap";
     node.textContent = api.text("text");
     return node;
   },

@@ -1291,7 +1291,8 @@ and the capabilities digest's catalog listing):
   that resolves to NO catalog is refused rather than falling back to the only one registered,
   which the spec forbids. Registered: the Basic Catalog, and the ANSWER-HOST catalog
   (`static/a2ui/widgets-answer.js` — `HostSlot`, `ConsoleRow`, `ActionButton`, `CodeText`,
-  `HintText`), which is what proves mixing end to end. The answer-host catalog is the HOST's
+  `HintText`, `ConsoleStack`, `ConsoleText`, `CodeBlock`), which is what proves mixing end to
+  end. The answer-host catalog is the HOST's
   own and is deliberately never served to a model: `HostSlot` mounts a node the console owns, so
   a surface an agent streamed could reach into the console's DOM by naming it. This instance's
   AGENT-facing catalog (`static/a2ui/scheduler-catalog.json` — a run-transcript block, a diff
@@ -1308,7 +1309,26 @@ and the capabilities digest's catalog listing):
   repaints a whole surface on every write to the data model and that element's identity is what
   the hosts hold (the arrow-key order, the draft key, the caret). The one-answer-in-flight lock
   travels as data (`/sending`), so every control that could start a second answer is drawn
-  disabled by one write rather than by a loop over buttons. The point of adopting it is element types the console's cards do not
+  disabled by one write rather than by a loop over buttons.
+  The SETTLED RECEIPT and the CONFIG PROPOSAL render through it too (D321 step 2):
+  `components/settled-card.js` declares its body through `components/settled-surface.js`, and
+  `components/configproposal.js` its band through `components/proposal-surface.js`. Each surface
+  composes its OWN envelope and reuses the host catalog as vocabulary — `answerSurface()` is not
+  extended, because a composer serving four surfaces becomes a switch over which one is asking.
+  Both keep their external contract, so no host file was edited; both lend the nodes whose
+  IDENTITY is a contract back through `HostSlot` (the receipt's revision box carries
+  `class="answer-input"` and `data-persist="revise-<qid>"`, which a drawn `TextField` could not,
+  since the renderer repaints a whole surface on every write); and both leave what makes them
+  trustworthy in the host — the revision POST, and the proposal's PATCH together with the
+  honesty gate that verifies every key against the endpoint's own `updated` list (R102). The
+  gestures are agent events the host routes, so there is still one writer of an answer, of a
+  revision and of a config change. A part that must be swapped after mount (the receipt becoming
+  its revision editor) is a `deleteSurface` plus a fresh `createSurface`, because the host
+  catalog has no conditional visibility on purpose: a `ChildList` expresses repetition, not
+  "show this part".
+  Of D321's five named surfaces, three needed no work of their own:
+  `components/closing-asks.js` and `static/views/conversations.js` render through A2UI
+  TRANSITIVELY, by importing `answerForm` and `questionPanel` from the converted form. The point of adopting it is element types the console's cards do not
   have — a filterable chip picker instead of a row of buttons, a validated long-text field, the
   without-an-answer sentence in a modal — and the ANSWER still travels one route: the surface's
   submit is an A2UI agent event that `static/components/a2ui-decision.js` posts to
