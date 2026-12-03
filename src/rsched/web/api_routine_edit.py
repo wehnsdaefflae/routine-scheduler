@@ -158,33 +158,30 @@ async def run_now(request: Request, slug: str, body: RunNow | None = None) -> di
     return {"run_id": run_id}
 
 
-# Places a routine publishes to that OUTLIVE it, keyed by a marker in its own config.
-# `root` is the kit/library path a publisher is granted; `owner` is who can actually remove
-# the residue, because residue nobody owns is residue nobody removes — and `owner` therefore
-# names whoever CAN act, never whoever sounds responsible. It said "steward-hub-maintainer"
-# and nobody could act on that: the kit's api.php has no delete-project op (say · revise ·
-# retract · advance · put-state · put-model · put-items · seen · put-progress · lease ·
-# invite-*), and no routine has a way onto that host to install one (FTP confinement, D128).
-# An owner who cannot perform the removal is the same silence this inventory exists to end.
+# Places a routine publishes to that OUTLIVE it, keyed by a marker in one of its own granted
+# roots; the locator is that root itself, so it names the real folder. `owner` is who can
+# actually remove the residue, because residue nobody owns is residue nobody removes — so it
+# names whoever CAN act, never whoever sounds responsible: an archived routine holds no write
+# path any more, which leaves the operator.
 EXTERNAL_SURFACES = (
-    {"marker": "libraries/web/steward",
-     "surface": "steward hub",
+    {"marker": "/srv/routine-web/sites/",
+     "surface": "routine-web site",
      "owner": "the operator",
-     "locator": "_store/{slug}/ on the steward host",
-     "note": "the hub derives a card from the published store directory, so the card stands "
-             "until that directory goes — and removing it is a manual host operation: no "
-             "routine and no kit api.php operation can delete a project store"},
+     "locator": "{root}",
+     "note": "routine-web serves every folder present under its sites root, so the page "
+             "stays reachable until that folder is removed"},
 )
 
 
 def external_residue(cfg) -> list[dict]:
     """What this routine published OUTSIDE the scheduler, which archiving cannot reach.
 
-    Derived from config the routine ALREADY carries — a publisher is granted the kit's root to
-    read it — so nothing has to be declared for a routine to be covered, and a routine cannot
-    forget to declare it. Deliberately a REPORT and never an action: this daemon holds no
-    credentials for those hosts, and making an archive request publish outward would turn the
-    scheduler into a deploy dependency of every host a routine ever wrote to.
+    Derived from config the routine ALREADY carries — a publisher is granted the folder it
+    publishes into as one of its roots — so nothing has to be declared for a routine to be
+    covered, and a routine cannot forget to declare it. Deliberately a REPORT and never an
+    action: taking a page down is the operator's call, and an archive that deleted outside
+    its own directory would make the scheduler a deploy step of every surface a routine
+    ever wrote to.
 
     Empty list, never a missing key: a caller must be able to tell "nothing was left behind"
     from "nobody looked".
@@ -193,10 +190,11 @@ def external_residue(cfg) -> list[dict]:
     roots += [str(r) for r in (getattr(cfg, "fs_write_roots", None) or [])]
     return [{"surface": s["surface"],
              "owner": s["owner"],
-             "locator": s["locator"].format(slug=cfg.slug),
+             "locator": s["locator"].format(root=root),
              "note": s["note"]}
             for s in EXTERNAL_SURFACES
-            if any(s["marker"] in r for r in roots)]
+            for root in dict.fromkeys(roots)
+            if s["marker"] in root]
 
 
 def _leave_lanes(home: Path, slug: str) -> list[str]:

@@ -79,9 +79,9 @@ It exists because the necessary edge was the only one the system could see. Publ
 Steward host presumed READ access to the shared kit — the contract lives there; `read_file`
 is confined to granted roots — which no capability can express. So the `steward-publishing`
 permission said `expects: {fs-read: ["~/…/web/steward"]}` and the setup surface showed the gap
-before the run. That permission is gone (2026-10-28: its two remaining holders carry the conduct
-in their own recipes and the root in their own config), so no library doc declares `expects:`
-today; the mechanism stays for the next presumption that meets the bar below.
+before the run. That permission is gone (2026-10-28), and the kit went with the host
+(2026-12-03), so no library doc declares `expects:` today; the mechanism stays for the next
+presumption that meets the bar below.
 A filesystem name is read in its canonical spelling, `~` expanded (`grants.normalize_expects`),
 because it is compared with the routine's own roots, which are stored that way — and a doc
 shipped to every instance can name a home no other way.

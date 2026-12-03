@@ -416,12 +416,12 @@ def test_compression_measurement_in_transcript(ui, ui_page):
 
 def test_archiving_a_publisher_names_what_it_leaves_behind(ui, ui_page, make_routine):
     """Archiving tidies the routine dir and its secrets and CANNOT touch what the routine
-    published on another host. That was silent, and a steward card outlived its routine
-    three times in two weeks — each one found by the operator's own eyes (R1658, bina).
+    published outside it. That was silent, and a published page outlived its routine three
+    times in two weeks — each one found by the operator's own eyes (R1658, bina).
     """
     pub = make_routine(slug="hubpub")
     cfg = yaml.safe_load((pub / "routine.yaml").read_text(encoding="utf-8"))
-    cfg["fs_read_roots"] = ["/home/mark/.local/share/routine-scheduler-libraries/web/steward"]
+    cfg["fs_write_roots"] = ["/srv/routine-web/sites/hubpub"]
     (pub / "routine.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
     ui_page.goto(f"{ui.url}#/routine/hubpub")
@@ -432,13 +432,13 @@ def test_archiving_a_publisher_names_what_it_leaves_behind(ui, ui_page, make_rou
 
     toast = visible_toast(ui_page)
     expect(toast).to_be_visible()
-    expect(toast).to_contain_text("steward hub")
+    expect(toast).to_contain_text("routine-web site")
     # WHERE it is, not merely that something is left: a residue nobody can find is a residue
     # nobody removes
-    expect(toast).to_contain_text("_store/hubpub/")
-    # and WHO can actually remove it. The kit's api.php has no delete-project op and no routine
-    # has a way onto that host, so the line names the OPERATOR: a routine slug here reads as
-    # "someone else will handle it", and nothing ever does.
+    expect(toast).to_contain_text("/srv/routine-web/sites/hubpub")
+    # and WHO can actually remove it. An archived routine holds no write path, so the line
+    # names the OPERATOR: a routine slug here reads as "someone else will handle it", and
+    # nothing ever does.
     expect(toast).to_contain_text("ask the operator to retire it")
 
 
@@ -446,7 +446,7 @@ def test_archiving_names_every_surface_it_leaves_behind(ui, ui_page):
     """`external_residue` is a LIST — one row per outside surface the routine published to, and
     the server's surface table is built to grow. The page toasted each row in turn into the one
     #toast element, so every row but the last was overwritten before anybody could read it."""
-    residue = [{"surface": "steward hub", "locator": "_store/uir/ on the steward host",
+    residue = [{"surface": "routine-web site", "locator": "/srv/routine-web/sites/uir",
                 "owner": "the operator", "note": ""},
                {"surface": "status page", "locator": "pages/uir/", "owner": "the operator",
                 "note": ""}]
@@ -457,7 +457,7 @@ def test_archiving_names_every_surface_it_leaves_behind(ui, ui_page):
     ui_page.locator(".modal-overlay").get_by_role("button", name="archive", exact=True).click()
     toast = visible_toast(ui_page)
     expect(toast).to_contain_text("status page")
-    expect(toast).to_contain_text("steward hub")
+    expect(toast).to_contain_text("routine-web site")
 
 
 def test_a_run_summary_is_rendered_prose_not_raw_markdown(ui, ui_page):

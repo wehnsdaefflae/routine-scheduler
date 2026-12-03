@@ -298,8 +298,7 @@ user-facing here.
   the Help tab (`docs_build.py`, at boot, from the checkout named by Settings → Source)
 - `library-seed/` + `util-seed/` — seeded to `~/.local/share/routine-scheduler-libraries`,
   ONE git repo holding `workflows/`, `rules/`, `permissions/`, `playbooks/`, `patterns/`,
-  `reminders/`, `web/` (the Steward kit the two remaining own-body pages are built on) and `utils/` (with
-  the `gu` dispatcher at the root — tracked as `util-seed/gu`, since it is what every `util` call
+  `reminders/` and `utils/` (with the `gu` dispatcher at the root — tracked as `util-seed/gu`, since it is what every `util` call
   runs through and what reads the `net:`/`secrets:` header deciding a util's sandbox; a one-shot
   `migrate_dispatcher_seed` carries it onto a library still holding the minimal stub). Routines are
   never seeded from the repo — they are authored

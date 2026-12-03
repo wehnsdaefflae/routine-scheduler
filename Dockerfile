@@ -83,13 +83,6 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #     DOWN and every ASCII digraph reads as a transliteration, which is 159 false positives a
 #     run and a check its reader learns to ignore (R1009). ~10 MB, and the check states which
 #     lists it had in its own summary line, so the evidence it ran on is never implicit.
-#   php-cli   — the steward hub kit (library web/steward/: p.php, api.php, store.php, gate.php)
-#     is PHP, and its maintainer routine's local gate is `php -l` plus the built-in server
-#     (`php -S`) for a behaviour probe. Without an interpreter every one of its fixes stayed
-#     "locally unverifiable" and eight cluster items sat blocked for a week (R1404; operator
-#     decision 2026-09-11: provision a local PHP test environment, no production access).
-#     The CLI only — no Apache: the kit's .htaccess rewrites are the ONE thing this cannot
-#     probe, and the routine says so in its verification record.
 #   build-essential — a C toolchain for util dependency installs (F341, operator choice
 #     2026-08-26). A util declares its deps as PEP 723 inline metadata and uv builds them at
 #     call time; a package published only as an sdist (or one whose wheel misses this
@@ -99,7 +92,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #   libseccomp2/libcap-ng0 — virtiofsd's two shared libraries (its build stage says why it is
 #     here); the base carries both today, named so that stays true
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git curl ca-certificates gnupg sshfs rsync build-essential php-cli \
+        git curl ca-certificates gnupg sshfs rsync build-essential \
         libseccomp2 libcap-ng0 \
     # GitHub CLI apt repo
     && mkdir -p -m 755 /etc/apt/keyrings \

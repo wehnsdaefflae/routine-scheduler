@@ -52,7 +52,7 @@ about to touch, not all of them.
   and owners differ, which IS the design — read it before touching any of the three
 - `docs/conversations.md`, `docs/playbooks.md` — interactive sessions and reusable briefs. A
   conversation's spine is EMERGENT (`state/plan.md`); don't give it a compiled workflow
-- `docs/status-pages.md` — the RETIRED Steward hub and the two own-body pages that remain
+- `docs/status-pages.md` — the RETIRED Steward hub and host; a routine's own page lives on routine-web
 - `docs/items.md`, `docs/messages.md` — the maintenance-item index and a routine's four message folders
 - `docs/sandboxing.md`, `docs/endpoints.md`, `docs/decision-models.md`, `docs/oauth-connections.md`,
   `docs/remote-machines.md`, `docs/browser-sessions.md`, `docs/desktop-sessions.md`,

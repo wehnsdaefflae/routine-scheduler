@@ -26,7 +26,6 @@ SOURCE_GLOBS = ("src/**/*.py", "static/**/*.js", "static/**/*.css", "tests/**/*.
 #: count pass and in the line-citation pass; they leave the symbol and path-existence passes.
 UNCHECKED_SUBJECT = {
     "designs.md": "the decided-work queue: its entries name code that does not exist yet",
-    "status-pages.md": "the Steward hub, a PHP/JS codebase deployed from another repository",
 }
 
 #: Tokens a guide quotes that belong to a foreign system — an allowlist with a stated reason,

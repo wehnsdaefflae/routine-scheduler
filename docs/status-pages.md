@@ -1,8 +1,8 @@
-# Status pages — retired, and the two pages that remain
+# Status pages — retired, and where a routine's own page lives
 
-**The Steward hub is retired (operator, 2026-10-28).** Routines no longer publish a status page
-to `steward.markwernsdorfer.com`, and nothing reads feedback or controls back from one. What a page
-used to carry now has two homes inside the scheduler:
+**The Steward hub is retired (operator, 2026-10-28), and so is its host (2026-12-03).** Routines
+no longer publish a status page, and nothing reads feedback or controls back from one. What a
+page used to carry now has two homes inside the scheduler:
 
 - **What happened** is the run's own finish summary, in two labelled parts: `**Process:**` — how
   the run went, the mechanics behind it (what it read and checked, what failed, what was out of
@@ -17,20 +17,22 @@ used to carry now has two homes inside the scheduler:
   before the finish, its answer shaping the next run. A page's sign-off, hold control or go/no-go
   is one of those two now; its free-text feedback is an answer or an inbox message.
 
-The engine pieces that existed only for the hub went with it: the `hub_tab` identity field (and
-its `HUB TAB:` contract line) and the `hub_feedback` run-gate check. The `steward-a-project`
-workflow and the steward, radar and watcher settings patterns stopped granting
-`steward-publishing`, and the permission itself was then removed; the routine
-`steward-hub-maintainer` that kept the kit was archived.
+The engine pieces that existed only for the hub went with it: the hub-tab identity field (and
+its contract line), the hub-feedback run-gate check and the `steward-publishing` permission; the routine `steward-hub-maintainer` that kept the kit was archived. The two pages
+that outlived the hub left the host with it, and the PHP kit they were built on left the library.
+The kit, its contract and the hub's history are in git.
 
-**Two pages remain, and they are not status pages.** `deficit-coach`'s page IS its app, and
-`birthday-admin` owns a hand-written page. Each carries its publishing conduct in its OWN recipe
-(where the contract lives, the kit check before a publish, the three proofs) and the kit's read
-root in its own `fs_read_roots`, and the kit below still serves them. Nothing maintains the kit on a schedule any more: it changes when the operator
-changes it ("Nobody deploys for anybody" below). The old hub's index and the retired projects'
-stores on the host are the operator's to remove by hand; no routine and no kit operation can
-delete a project store (`web/api_routine_edit.EXTERNAL_SURFACES`).
+**A page that IS a routine's interface** — an app the operator uses, not a report about a run —
+lives on **routine-web**: a separate container on this box that serves one folder per routine,
+`/srv/routine-web/sites/<slug>/`, at `https://apps.markwernsdorfer.com/<slug>/` to the home
+network only. It runs no routine code; what a page can do beyond static files (a feedback drop,
+an append-only log it reads back, image uploads, an allow-listed model call) is that server's
+own generic interface, documented in its own repository. A routine publishes by writing into its
+folder, which it holds as a write root in its own `routine.yaml`. A page that must be PUBLIC
+gets its own host instead (`birthday-admin`'s guest and admin pages are on their own site,
+published from the routine's git remote).
 
-The kit's own reference — host layout, interface, gate, store and the publishing contract —
-lives with the kit in the library (`web/steward/CONTRACT.md`), which is what the two recipes
-read. This page's former copy of it, and the hub's history, are in git.
+**Archiving does not remove a site.** routine-web serves every folder present, so an archived
+routine's page stays reachable until its folder goes. Archiving names that folder — it is the
+routine's own granted root — in the toast and in `external_residue`
+(`web/api_routine_edit.EXTERNAL_SURFACES`), as the operator's to remove.

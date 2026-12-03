@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.659.0] — 2026-12-03
+
+### Changed
+- **The steward host is gone, and the scheduler stops knowing it** (operator, 2026-12-03). The
+  hub retired on 2026-10-28; its host lingered for the two pages that outlived it, and both have
+  now left — `deficit-coach` to routine-web, `birthday-admin` to its own site, which was always
+  the page its operator used. The PHP kit left the library in the same sweep.
+- **Archiving names a routine-web site as what it leaves behind.** `EXTERNAL_SURFACES` held one
+  row, the steward hub, matched on the kit's library path; nothing grants that path any more.
+  Its replacement is the one place a routine's page now outlives it: a folder under
+  `/srv/routine-web/sites/`, which routine-web serves for as long as it exists. The locator is
+  the matching granted root itself, so the toast names the real folder rather than a template
+  built from the slug, and a root granted for both reading and writing is named once.
+- `docs/status-pages.md` now says where a routine's own page lives, and is checked like any
+  other guide (its foreign-subject exemption in `tests/test_doc_claims.py` went with its
+  foreign subject); CLAUDE.md, README and `docs/rules-permissions.md` follow.
+
+### Removed
+- `php-cli` from the image: it was there for the kit's maintainer routine (archived) to lint and
+  probe the kit locally. Nothing else calls `php`; the next image build drops it.
+
 ## [0.658.0] — 2026-12-03
 
 ### Added
