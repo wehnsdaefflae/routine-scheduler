@@ -3,31 +3,14 @@ import asyncio
 import contextlib
 import os
 import signal
-import sys
 from pathlib import Path
 
 import pytest
 
+from gate_admission import fake_engine, finish, script, skip_body
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.daemon import gate_prepare, run_gate, runner_state
 from rsched.paths import read_json
-
-
-def script(cfg, body):
-    (cfg.dir / "scripts/admit.py").write_text(body)
-
-
-async def finish(runner, cfg, reason="schedule"):
-    rid = await runner.fire(cfg, reason=reason)
-    run = runner.active["routines", cfg.slug]   # D247: the map is keyed (home, slug)
-    await asyncio.gather(*runner._supervisors)
-    assert not runner.is_active("routines", cfg.slug)
-    assert runner.semaphore._value == runner.server.max_concurrent_runs
-    return rid, run, read_json(run.run_dir / "status.json")
-
-
-def skip_body():
-    return 'print(\'{"version":1,"decision":"skip","reason":"no new work"}\')'
 
 
 async def test_a_fire_in_the_same_second_as_a_skip_gets_its_own_run_dir(setup_gate,
@@ -97,13 +80,6 @@ def test_the_console_names_the_script_the_daemon_actually_runs():
     assert "scripts/admit.py" in label, (
         "the console must name the predicate file the daemon runs; it currently names "
         "something else, so anyone following the UI writes a file nothing reads")
-
-
-def fake_engine(monkeypatch, cfg):
-    marker = cfg.dir / "engine-started"
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k:
-        [sys.executable, "-c", f"from pathlib import Path; Path({str(marker)!r}).touch()"])
-    return marker
 
 
 @pytest.mark.parametrize("reason", ["manual", "resume", "trigger", "schedule_once"])

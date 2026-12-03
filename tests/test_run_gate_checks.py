@@ -1,10 +1,10 @@
 """Declarative checks through the real admission path: jail, baseline, fingerprints."""
 import pytest
 
+from gate_admission import fake_engine, finish, script, skip_body
 from rsched.config.routine import RunGateConfig
 from rsched.daemon import runner_state
 from rsched.paths import atomic_write_json, read_json
-from test_run_gate import fake_engine, finish, script, skip_body
 
 
 def use(cfg, *checks, timeout=60):

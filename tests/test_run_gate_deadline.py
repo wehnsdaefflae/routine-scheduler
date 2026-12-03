@@ -5,9 +5,9 @@ import time
 
 import pytest
 
+from gate_admission import finish, script, skip_body
 from rsched.daemon import gate_prepare, reap_resume, run_gate, runner_reap, runner_state
 from rsched.paths import atomic_write_json, read_json
-from test_run_gate import finish, script, skip_body
 
 
 def bootstrap_patch(monkeypatch, code):

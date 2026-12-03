@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from gate_admission import finish, script, skip_body
 from rsched.daemon import gate_prepare, run_gate, runner_reap, runner_state
 from rsched.grants import CONFIG_FILE
 from rsched.paths import read_json
-from test_run_gate import finish, script, skip_body
 
 
 @pytest.mark.parametrize("cancel", ["abort", "task", "task_twice"])
