@@ -18,8 +18,8 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
-from . import fileformat, recipeprose
-from .fileops import READ_MAX_BYTES, _note_recorded_phase, _sniff, _write_gate
+from . import fileformat, fileops, recipeprose
+from .fileops import _note_recorded_phase, _sniff, _write_gate
 from .run_context import RunContext, resolve_action_path
 
 
@@ -45,13 +45,18 @@ def _edit_source(path: Path) -> tuple[str, str]:
     """(the file's text, "") — or ("", why edit_file will not take it).
 
     An edit holds the whole text and its replaced copy, so it refuses the two files read_file
-    refuses — a binary one and one over READ_MAX_BYTES — from the same stat and sniff, before
-    any decode. A file that is not UTF-8 is refused too, never decoded lossily: writing back
-    an `errors="replace"` decode would corrupt every byte it could not read.
+    refuses — a binary one and one over `fileops.READ_MAX_BYTES` — from the same stat and
+    sniff, before any decode. A file that is not UTF-8 is refused too, never decoded lossily:
+    writing back an `errors="replace"` decode would corrupt every byte it could not read.
     """
+    # Read through the module, never bound at import: the cap is ONE live value both halves
+    # must honour, and a `from … import READ_MAX_BYTES` here froze it at import time — which
+    # is invisible in production and shows up as the read and edit halves disagreeing the
+    # moment anything changes it.
+    cap = fileops.READ_MAX_BYTES
     size, binary = _sniff(path)
-    if binary or size > READ_MAX_BYTES:
-        what = "a binary file" if binary else f"{size:,} bytes, over the {READ_MAX_BYTES:,} cap"
+    if binary or size > cap:
+        what = "a binary file" if binary else f"{size:,} bytes, over the {cap:,} cap"
         return "", (f"{what} — edit_file rewrites UTF-8 text in place; change this one with "
                     "shell or a util instead")
     try:
