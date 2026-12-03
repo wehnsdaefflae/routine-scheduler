@@ -8,11 +8,11 @@ last step, and the order attached to it staged the switch behind *a week of the 
 running in report-only mode*. That week ran, and the switch is made.
 
 **What the week actually established, said honestly, because it bears on how much the switch
-rests on measurement.** The check shipped 2026-11-26 and filed no divergence in the seven days
-that followed — but no one-shot was armed in that window either (the stream holds one arming
-row in its entire history), so the clean week is clean VACUOUSLY: the comparison had almost
-nothing to compare. Waiting a second week would produce the same nothing. What makes the switch
-safe is therefore not the measurement but the shape the order itself prescribes, below.
+rests on measurement.** The check filed no divergence in the seven days it ran — but no one-shot
+was armed in that window either (the stream held one arming row in its entire history at the
+time of the switch), so the clean week is clean VACUOUSLY: the comparison had almost nothing to
+compare, and a second week would produce the same nothing. What makes the switch safe is
+therefore not the measurement but the shape the order itself prescribes, below.
 
 **The stream decides, and the spool is a floor under it.** A request the spool holds and the
 fold cannot see is SERVED FROM THE SPOOL and filed as a divergence — so no reading of this

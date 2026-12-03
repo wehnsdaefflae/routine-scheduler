@@ -166,15 +166,27 @@ def test_the_streams_instant_is_the_one_served_when_both_stores_hold_the_row(ser
     two stores can hold the same request at different instants (the spool keeps whatever offset
     the arming side wrote); after the switch the strip draws the stream's.
     """
-    req_id = _arm_both(server, "alpha", hours=2.0)
+    rec = schedule_once.arm(server.routines_home, "alpha",
+                            fire_at=datetime.now(UTC) + timedelta(hours=2),
+                            reason="the spool's instant", requested_by="test")
+    req_id = str(rec["id"])
+    # the SAME request on the stream, at a different instant — the two stores can disagree
+    # about the moment while agreeing about the request, and only then does "which reading is
+    # served" have an observable answer at all
+    scheduleproj.record_armed(server.routines_home,
+                              {"id": req_id,
+                               "fire_at": (datetime.now(UTC) + timedelta(hours=5)).isoformat(),
+                               "reason": "the stream's instant", "requested_by": "test",
+                               "created": datetime.now(UTC).isoformat()}, "alpha")
+    memo.reset()
     start, end = _window()
     stream_instant = scheduleparity.stream_fires(server, start, end)["alpha"][req_id]
     spool_instant = scheduleparity.spool_fires(server.routines_home, "alpha", start, end)[req_id]
 
     served = _served(server, ["alpha"])
 
-    assert served["alpha"] == [stream_instant]
-    assert stream_instant == spool_instant, "the writers agree here; the point is which is read"
+    assert stream_instant != spool_instant, "the premise: the two stores disagree here"
+    assert served["alpha"] == [stream_instant], "the stream's instant is what reaches the client"
 
 
 def test_a_fold_that_cannot_be_read_degrades_to_the_spool_and_not_to_an_empty_strip(
