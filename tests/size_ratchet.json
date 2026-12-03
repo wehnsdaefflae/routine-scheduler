@@ -65,7 +65,7 @@
     "tests/test_search.py": 416,
     "tests/test_surface.py": 710,
     "tests/test_utils.py": 828,
-    "tests/test_view_image.py": 595,
+    "tests/test_view_image.py": 594,
     "tests/ui/conftest.py": 419,
     "tests/ui/test_changes.py": 409,
     "tests/ui/test_flows.py": 2119,

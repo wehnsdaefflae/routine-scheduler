@@ -14,7 +14,7 @@ from helpers import run_context, server_config
 from rsched import utils_run
 from rsched.endpoints import anthropic_messages, media_types, openai_media
 from rsched.endpoints.base import EndpointError
-from rsched.engine import executor, fileops, mediaops, obs_files
+from rsched.engine import editfile, executor, fileops, mediaops, obs_files
 from rsched.engine.actions import KIND_EXAMPLES, validate_action
 from rsched.engine.actionschema import KINDS
 
@@ -71,7 +71,7 @@ def test_edit_file_near_miss_hint_shows_true_line(tmp_path):
     non-ASCII em-dash — vs a hyphen -), the 'anchor not found' error names the closest ACTUAL line
     via repr(), so the caller sees the true bytes to copy instead of guessing across turns."""
     (tmp_path / "note.md").write_text("take B — see run.py\nnext line\n", encoding="utf-8")
-    obs = fileops.do_edit_file(
+    obs = editfile.do_edit_file(
         {"kind": "edit_file", "path": "note.md",
          "anchor": "take B - see run.py", "replacement": "x"},   # hyphen, not em-dash
         _ctx(tmp_path, None))
@@ -79,7 +79,7 @@ def test_edit_file_near_miss_hint_shows_true_line(tmp_path):
     assert "Closest line" in obs["error"]
     assert "\\u2014" in obs["error"] or "—" in obs["error"]   # repr() reveals the em-dash
     # a genuinely absent anchor gets no misleading hint
-    obs2 = fileops.do_edit_file(
+    obs2 = editfile.do_edit_file(
         {"kind": "edit_file", "path": "note.md",
          "anchor": "completely unrelated content xyzzy", "replacement": "x"},
         _ctx(tmp_path, None))
@@ -387,7 +387,6 @@ def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
     continues in order. Operator AUDIT note / F204."""
     from types import SimpleNamespace
 
-    from rsched.engine import fileops
     from rsched.engine.observations import OBS_CAP_CHARS
 
     big = tmp_path / "big.txt"

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import fileops, readwindow
+from rsched.engine import editfile, fileops, readwindow
 from rsched.engine.history import seen_paths
 from rsched.engine.obs_files import format_files
 
@@ -171,7 +171,7 @@ def test_an_empty_directory_lists_nothing(tmp_path):
 
 
 def _edit(ctx, path):
-    return fileops.do_edit_file({"kind": "edit_file", "path": path, "anchor": "abc",
+    return editfile.do_edit_file({"kind": "edit_file", "path": path, "anchor": "abc",
                                  "replacement": "xyz"}, ctx)
 
 

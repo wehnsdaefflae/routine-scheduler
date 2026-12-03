@@ -2,8 +2,9 @@
 
 from types import SimpleNamespace
 
+from rsched.engine.editfile import do_edit_file
 from rsched.engine.fileformat import check_after
-from rsched.engine.fileops import do_edit_file, do_write_file
+from rsched.engine.fileops import do_write_file
 
 
 def _ctx(tmp_path):

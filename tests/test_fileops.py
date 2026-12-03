@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from helpers import action_ctx
-from rsched.engine.fileops import do_edit_file, do_read_file, do_write_file
+from rsched.engine.editfile import do_edit_file
+from rsched.engine.fileops import do_read_file, do_write_file
 from rsched.engine.fsops import do_delete, do_mkdir, do_move
 from rsched.engine.run_context import RunContext
 

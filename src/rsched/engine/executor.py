@@ -21,8 +21,9 @@ from .. import sandbox, utils_lib, utils_run
 from ..ids import is_slug
 from ..utils_lib import USAGE_ERROR_EXIT
 from .control import cancelled_for_turn
+from .editfile import do_edit_file
 from .exec_env import _extra_secrets, _unbound_connection_request
-from .fileops import UTIL_DEFAULT_TIMEOUT_S, do_edit_file, do_read_file, do_write_file
+from .fileops import UTIL_DEFAULT_TIMEOUT_S, do_read_file, do_write_file
 from .fsops import do_delete, do_mkdir, do_move
 from .jailnotes import jail_notes as _jail_notes
 from .llmaction import do_list_models

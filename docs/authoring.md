@@ -251,6 +251,16 @@ forms, not a dynamic catalog of tool words: implementation calls FAIL library li
 recipes receive a NOTE. Its remedy is to rewrite the step around the capability, retaining
 service/protocol names, and let the run discover the tool from its live catalog.
 
+**And a recipe WRITE is refused on it** (`engine/recipeprose.py`), which is what makes the
+order enforced rather than merely written: a `write_file` or `edit_file` landing on `main.md`
+or a `stages/*.md` runs the same check and returns the refusal as the write's own error,
+naming the tool it saw and the wording to use instead — on the turn that made it, where it is
+free to fix. Only a NEW call form is refused: an edit to a recipe that already breaches the
+order goes through untouched, because refusing the repair would be worse than the breach, and
+a defect in the checker itself can never block a write. The reason that gate exists is
+measurable — the order had been in the rule library and in this guide for weeks while live
+recipes kept breaching it, since nothing in any write path read the finished document back.
+
 Three things a recipe may legitimately name, whoever is writing it:
 
 - The SERVICE or PROTOCOL the work touches — "the newsletters in the Gmail inbox", "published

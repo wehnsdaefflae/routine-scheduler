@@ -16,7 +16,8 @@ from rsched.config import (
     write_tuning,
 )
 from rsched.engine import deliberation
-from rsched.engine.fileops import do_edit_file, do_write_file
+from rsched.engine.editfile import do_edit_file
+from rsched.engine.fileops import do_write_file
 from rsched.engine.harness import harness_contract
 from rsched.engine.run_context import RunContext
 from rsched.engine.switches import apply_deliberation_switch

@@ -12,7 +12,8 @@ from conftest import make_test_server
 from helpers import run_context
 from rsched import sharedstores
 from rsched.config import load_routine
-from rsched.engine.fileops import do_edit_file, do_write_file
+from rsched.engine.editfile import do_edit_file
+from rsched.engine.fileops import do_write_file
 from rsched.engine.fsops import do_delete, do_mkdir, do_move
 from rsched.engine.run_context import RunContext
 from rsched.grantpolicy import GrantPolicy

@@ -1,7 +1,8 @@
-"""File-shaped effect handlers: read_file / write_file / edit_file — plus the path gates every
+"""File-shaped effect handlers: read_file / write_file — plus the path gates every
 file-shaped action shares (the runs/ read depth, the write-grounding rule, the seals on what
-the engine and the operator own). delete / move / mkdir live in fsops.py, `view_image` in
-mediaops.py, document conversion in docread.py, the name-addressed stores in memops.py.
+the engine and the operator own), which is why those gates live here and the handlers that
+need them import them. `edit_file` is editfile.py, delete / move / mkdir fsops.py,
+`view_image` mediaops.py, document conversion docread.py, the name-addressed stores memops.py.
 
 Every gate compares RESOLVED paths, anchored on every routine dir the run can REACH
 (`reach.routine_dirs`), not only its own: a child's workspace roots extend the parent's tree.
@@ -9,7 +10,6 @@ Every gate compares RESOLVED paths, anchored on every routine dir the run can RE
 
 from __future__ import annotations
 
-import difflib
 import json
 import os
 from pathlib import Path
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from .. import rundepth, sealtable
 from ..paths import atomic_write, read_json
 from ..readmodels.statemap import STAGES_DIR
-from . import docread, fileformat, grounding, readwindow, storeseal
+from . import docread, fileformat, grounding, readwindow, recipeprose, storeseal
 from .run_context import RunContext, resolve_action_path
 
 if TYPE_CHECKING:
@@ -250,6 +250,12 @@ def do_write_file(action: dict, ctx: RunContext) -> dict:
                     and (err := fileformat.check_after(
                         path, path.read_text(encoding="utf-8", errors="replace"), data))):
                 return {"kind": "write_file", "path": action["path"], "error": err}
+            # A RECIPE may not name a tool — the standing order, refused where it is written.
+            if isinstance(action["content"], str) and recipeprose.is_recipe(path):
+                old = path.read_text(encoding="utf-8", errors="replace") if path.is_file() \
+                    else ""
+                if err := recipeprose.refusal(path, old, data):
+                    return {"kind": "write_file", "path": action["path"], "error": err}
             # Atomic (tmp+rename): a concurrent reader or git autocommit never sees a torn write.
             keep = path.stat().st_mode & 0o7777 if path.exists() else None
             atomic_write(path, data, mode=keep)
@@ -264,84 +270,3 @@ def do_write_file(action: dict, ctx: RunContext) -> dict:
             "append": bool(action.get("append")), "size": size,
             **({"terminated": True} if terminated else {}),  # separator supplied
             **fileformat.unparsed(path, data)}
-
-
-def _nearest_anchor_hint(text: str, anchor: str) -> str:
-    """When an anchor doesn't match, show the closest ACTUAL line via repr(), so a near-miss on
-    an invisible or ambiguous character is diagnosable at a glance. Empty when nothing is close.
-    """
-    first = anchor.splitlines()[0].strip() if anchor.strip() else ""
-    if not first:
-        return ""
-    lines = text.splitlines()
-    match = difflib.get_close_matches(first, [ln.strip() for ln in lines], n=1, cutoff=0.7)
-    if not match:
-        return ""
-    # the raw line whose stripped form matched — show it verbatim via repr()
-    actual = next((ln for ln in lines if ln.strip() == match[0]), match[0])
-    return (f". Closest line in the file is {actual!r} — note any character that differs from "
-            "your anchor (a non-ASCII dash, NBSP, tab vs spaces, or trailing whitespace); "
-            "repr() shows the true bytes to copy.")
-
-
-def _edit_source(path: Path) -> tuple[str, str]:
-    """(the file's text, "") — or ("", why edit_file will not take it).
-
-    An edit holds the whole text and its replaced copy, so it refuses the two files read_file
-    refuses — a binary one and one over READ_MAX_BYTES — from the same stat and sniff, before
-    any decode. A file that is not UTF-8 is refused too, never decoded lossily: writing back
-    an `errors="replace"` decode would corrupt every byte it could not read.
-    """
-    size, binary = _sniff(path)
-    if binary or size > READ_MAX_BYTES:
-        what = "a binary file" if binary else f"{size:,} bytes, over the {READ_MAX_BYTES:,} cap"
-        return "", (f"{what} — edit_file rewrites UTF-8 text in place; change this one with "
-                    "shell or a util instead")
-    try:
-        return path.read_text(encoding="utf-8"), ""
-    except UnicodeDecodeError as exc:
-        return "", (f"not UTF-8 text ({exc.reason} at byte {exc.start}) — edit_file rewrites "
-                    "UTF-8 text in place and will not re-encode this file; change it with "
-                    "shell or a util instead")
-
-
-def do_edit_file(action: dict, ctx: RunContext) -> dict:
-    """Anchor-replace in place — revisions cost the diff, not the whole document (the
-    write_file counterpart for touching a few lines of a large file).
-    """
-    try:
-        path = resolve_action_path(ctx, action["path"], write=True)
-        if err := _write_gate(ctx, path):
-            return {"kind": "edit_file", "path": action["path"], "error": err}
-        if not path.is_file():
-            return {"kind": "edit_file", "path": action["path"],
-                    "error": "file does not exist — create it with write_file"}
-        text, refused = _edit_source(path)
-        if refused:
-            return {"kind": "edit_file", "path": action["path"], "error": refused}
-        anchor = str(action["anchor"])
-        replacement = str(action.get("replacement") or "")
-        count = text.count(anchor)
-        if count == 0:
-            return {"kind": "edit_file", "path": action["path"],
-                    "error": "anchor not found in the file — copy it VERBATIM from a "
-                             "read_file observation (whitespace and line breaks included)"
-                             + _nearest_anchor_hint(text, anchor)}
-        if count > 1 and not action.get("all"):
-            return {"kind": "edit_file", "path": action["path"],
-                    "error": f"anchor appears {count} times — extend it until it is unique, "
-                             "or set all: true to replace every occurrence"}
-        new_text = text.replace(anchor, replacement) if action.get("all") \
-            else text.replace(anchor, replacement, 1)
-        # A structured file may not stop parsing because of an edit — refuse before the write.
-        if err := fileformat.check_after(path, text, new_text):
-            return {"kind": "edit_file", "path": action["path"], "error": err}
-        # Atomic + mode-preserving, as in do_write_file.
-        atomic_write(path, new_text, mode=path.stat().st_mode & 0o7777)
-        ctx.seen_paths.add(str(path))   # an anchored edit is grounded by its verbatim anchor
-        _note_recorded_phase(ctx, path)   # a cursor patched in place counts too
-    except (OSError, PermissionError) as exc:
-        return {"kind": "edit_file", "path": action["path"], "error": str(exc)}
-    return {"kind": "edit_file", "path": action["path"],
-            "replacements": count if action.get("all") else 1,
-            "bytes": len(new_text.encode("utf-8"))}
