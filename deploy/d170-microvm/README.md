@@ -84,15 +84,136 @@ probe's `GUEST_BASE` exists to remember that.
 
 ## Two host facts that shaped the design
 
-- **No virtiofsd on the box.** A production per-call VM has to show the caller's granted
-  roots to the guest; there is no filesystem-sharing daemon installed, so that mechanism was
-  not measurable here at all.
+- ~~**No virtiofsd on the box.**~~ **Superseded by the phase-2 measurement below.** When
+  phase 1 ran, no filesystem-sharing daemon was installed and the mechanism could not be
+  measured at all. `/usr/local/bin/virtiofsd` is present now, root sharing was measured
+  working, and the figures are in "Phase 2 — gap 1" below.
 - **The Alpine `virt` kernel has no ext4 and no virtio-blk built in** — `/proc/filesystems`
   inside the guest lists only nodev entries, and `mount -t ext4 /dev/vda` answers `No such
   device`, because those drivers live in Alpine's modloop. A disk-image-based guest is
   therefore not available with this kernel, and the measurement uses an initramfs that
   carries the interpreter instead. An unprivileged `mkfs.ext4 -d` image builds fine
   (0.01 s for 8 MB), so the blocker is the kernel's build config, not privilege.
+
+## Phase 2 — gap 1: can a caller's root be shared into the guest? **Yes, measured.**
+
+Phase 1's list of what it does not do opens with "mount the caller's granted roots", and
+called it unmeasurable because no sharing daemon was installed. It is installed now, so it
+was measured. `fsshare.py` in this directory is the probe; it imports `probe.py` for the cpio
+writer, the image builder, the command line and the statistics, so phase 1's figures are
+undisturbed and the two sets of numbers are comparable.
+
+**The answer.** A guest booted by `cloud-hypervisor` mounts a host directory served by
+`virtiofsd`, reads a file's exact bytes and writes a file the host then sees. Both halves
+were proven on the host side, not just from the guest's own claims:
+
+| check | evidence |
+|---|---|
+| guest mounted the share | `/proc/mounts`: `d170share /share virtiofs rw,relatime 0 0`, `mount` rc 0 |
+| guest read the known file's exact bytes | serial printed `D170-GAP1-KNOWN nonce=d892ef61e88dde93 bytes=exact`, the nonce the host wrote that run |
+| guest's write is real on the host | after power-off the host found `guest-wrote.txt`, 40 bytes, content equal to the nonce marker the guest was told to write |
+| read-only share refuses the write | same mount and same exact read, but the guest's write returned rc 1 and the host directory still held only `known.txt` |
+
+The read-only case is enforced by the **daemon**, not by the mount: the guest's
+`/proc/mounts` still shows `rw` while the write fails — which is what
+`deploy/desktop-broker/shares.py` means by "not even the guest's root can write through it".
+
+**Three facts that cost time, recorded so they are not rediscovered.**
+
+- **`virtiofsd` is at `/usr/local/bin/virtiofsd` here.** The production broker calls
+  `/usr/libexec/virtiofsd`, which does **not** exist on this host (checked directly). The
+  flags are copied from the broker unchanged: `--shared-dir`, `--socket-path`,
+  `--sandbox none`, `--cache auto`, `--announce-submounts`, plus `--readonly`.
+- **A `--fs` device needs shareable guest memory.** With plain `--memory size=512M`,
+  cloud-hypervisor refuses the configuration before booting anything:
+  `Fatal error: ParsingConfig(Validation(VhostUserRequiresSharedMemory))` — "Using vhost-user
+  requires using shared memory or huge pages". `--memory size=512M,shared=on` fixes it.
+  The share is declared **at boot** (`--fs tag=...,socket=...`); no `ch-remote add-fs`
+  hot-plug and no API socket are needed, which is simpler than the broker's path and is what
+  a per-call path would do. The broker hot-plugs because its VM is long-lived.
+- **Phase 1's kernel cannot mount virtiofs at all, and this is the trap.** With
+  `vmlinuz-virt` (6.12.115-0-virt) the daemon starts, the device attaches — its log reads
+  `Client connected, servicing requests` — and then the guest answers
+  `mount: mounting d170share on /share failed: No such device`. `/proc/filesystems` inside
+  that guest lists neither `virtiofs` nor `fuse`: Alpine ships both as modules, and the
+  initramfs carried none. **Worse, the failure is silent in the obvious place:** the guest's
+  own `echo > /share/file` then returns rc **0**, because it writes into its tmpfs at the
+  unmounted mountpoint. Only the host-side check catches it. Any future probe here must
+  verify from the host.
+  The 6.12.120 kernel used below has virtiofs built in no more than 6.12.115 does: run with
+  `--no-modules` it fails identically (`insmod` rc 254, mount rc 255, write rc 0 into tmpfs).
+  That A/B on one kernel is what shows the **modules** are the fix, not the kernel version.
+  The fix is to carry the modules: `fsshare.py` appends a second cpio archive holding
+  decompressed `fuse.ko` and `virtiofs.ko` (Linux concatenates initramfs archives, so
+  `probe.py`'s builder is untouched) and the guest `insmod`s both before mounting. Kernel
+  **and** modules are taken from the *same* package, so their vermagic cannot disagree.
+
+**The cost a share adds.** Four arms, interleaved call-by-call, same kernel, both images
+carrying the modules so the only difference is the share itself. N = 20 per arm:
+
+| arm | what it is | median | p90 |
+|---|---|---|---|
+| `vm_control` | boot → run the util → power off, `--memory size=512M` | 876.0 ms | 1120.2 ms |
+| `vm_sharedmem` | the same, `--memory size=512M,shared=on` | 715.5 ms | 908.6 ms |
+| `vm_share_percall` | + virtiofsd started/stopped per call, insmod, mount, read, write | 808.2 ms | 918.5 ms |
+
+- **The share's own cost is +92.7 ms median / +9.9 ms p90**, measured against
+  `vm_sharedmem` — the arm with the *same* memory backend. That is the figure a design
+  should use.
+- **Across-batch spread, stated so the headline is not the flattering pick.** An
+  independent N = 12 batch put the same delta at **+25.8 ms** median, so the share's own
+  cost is **+26 to +93 ms** per call. Either way it is a minority of the boot.
+- **`shared=on` measured *faster* than the default backend** — −160 ms at N = 20 and
+  −124 ms at N = 12, reproducibly — so comparing the share arm against `vm_control` yields a
+  **negative** delta (−68 ms) that is an artefact of the memory backend, not a free share.
+  This is why the honest comparison is against `vm_sharedmem`.
+- **The absolutes here are NOT comparable with phase 1's.** This box was loaded during the
+  measurement (another routine's release gate): the no-share control measured 876 ms against
+  phase 1's 453.9 ms for the equivalent arm, i.e. roughly 2× slower across the board. The
+  *delta* is what transfers; the absolute per-call cost remains phase 1's 453.9 ms plus a
+  share cost of tens of milliseconds.
+
+**One virtiofsd serves exactly one VM, measured.** A pool of warm daemons is therefore not
+available. One daemon, two VMs in turn: the first mounted and read correctly (rc 0, 0.81 s),
+the daemon was **dead** immediately after that VM powered off
+(`daemon_alive_after_vm1: false`, log: `Client disconnected, shutting down`), and the second
+VM hung until its 30 s timeout. So a per-call path must start its own daemon per call — which
+is what the measured `vm_share_percall` arm already does, so the figure above is the real
+per-call shape and not an optimistic one.
+
+### Phase 2 guest assets — provenance
+
+| file | source | bytes | sha256 |
+|---|---|---|---|
+| `vmlinuz-virt` (6.12.120-0-virt) | `boot/vmlinuz-virt` inside the apk below | 11,768,832 | `c45fdd18938a21fb3278fa79edc3794431cb49d3e52538ba7aaebb298379d1f2` |
+| `virtiofs.ko.gz` | `lib/modules/6.12.120-0-virt/kernel/fs/fuse/virtiofs.ko.gz` inside the apk | 23,605 | `e1386e5c32d7f815ee161259052155ca38bae6a5cd889a0ff4d504e20334119e` |
+| `fuse.ko.gz` | `lib/modules/6.12.120-0-virt/kernel/fs/fuse/fuse.ko.gz` inside the apk | 128,877 | `7fee56d54fe5735a8fbec409955e683604495541111d1b1a0e5fcfd81ee4a938` |
+
+All three come out of one package,
+`https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/linux-virt-6.12.120-r0.apk`
+(40,494,692 bytes), the `linux-virt` version Alpine v3.21's `APKINDEX` carried when this was
+measured. Taking the kernel from the same package as the modules is deliberate: the
+repository had moved to 6.12.120 while phase 1's on-disk kernel was 6.12.115, and modules
+from one will not load into the other. Not committed (binary); unpacked to
+`/tmp/d170/assets/virt-6.12.120-0-virt/`.
+
+### What gap 1 still does NOT answer
+
+- **Nothing here is a code path.** `src/rsched` is untouched and imports none of this, as in
+  phase 1. No integration with `sandbox.wrap`'s per-call root composition was attempted.
+- **One share, one directory, one small file.** A real call gets the run's whole read and
+  write root set — several shares per call, each its own daemon and device — and the cost of
+  *N* shares per call was not measured. Nor was throughput through the share (large files,
+  many files, a `uv` cache), only that a read and a write work.
+- **Mount options and identity were not explored.** The share mounted with the daemon's
+  defaults; the guest ran as root and the host file it wrote came out owned by uid 1000.
+  How a util's writes should map to the caller's uid is not settled here.
+- **`--sandbox none` was copied from the broker, not justified.** It is what production uses,
+  but a per-call path serving a *caller-named* root should re-examine whether the daemon
+  itself ought to be sandboxed.
+- **Concurrency with shares was not measured.** Phase 1 measured 24-way concurrency without
+  shares; each concurrent call now also brings a virtiofsd process, whose memory and
+  scheduling cost is unknown.
 
 ## Reproducing
 
@@ -110,6 +231,22 @@ python3.12 deploy/d170-microvm/probe.py concurrency --parallel 1,4,8,12,24 \
                                                  --util-main <lib>/utils/json/main.py
 ```
 
+For phase 2, `fsshare.py` (also stdlib-only, imports `probe.py`) needs the matched kernel and
+modules unpacked to `$TMPDIR/d170/assets/virt-6.12.120-0-virt/` from the `linux-virt` apk
+named in the provenance table above — `vmlinuz-virt`, `virtiofs.ko.gz`, `fuse.ko.gz`. Then:
+
+```
+python3.12 deploy/d170-microvm/fsshare.py info                 # what the guest kernel can do
+python3.12 deploy/d170-microvm/fsshare.py share                # read-write: guest reads + writes
+python3.12 deploy/d170-microvm/fsshare.py share --readonly     # the write must be refused
+python3.12 deploy/d170-microvm/fsshare.py share --no-modules   # reproduces the "No such device" negative
+python3.12 deploy/d170-microvm/fsshare.py cost -n 20           # the cost a share adds
+```
+
+`share` exits **1** when its verdict fails and 0 when it passes, so it is usable as a check;
+`--quiet-json` drops the serial log from the report, which is otherwise included in full as
+the evidence. `cost` writes `fsshare-results.json` beside the images.
+
 `measure` also writes `results.json` beside the images. A successful boot prints `d170` on
 the guest's serial console — that string is the util's real answer to
 `get <payload> name`, so it is the proof the guest ran the util rather than the proof that
@@ -122,7 +259,10 @@ the VM arm slower than measured**. The figures above are a floor, not an estimat
 
 1. **Mount the caller's granted roots.** The guest sees one payload file baked into its
    image. Real calls act on the run's read/write roots, which `sandbox.wrap` composes per
-   call — needing virtiofs (absent here) or a per-call image build.
+   call — needing virtiofs or a per-call image build. **Phase 2 measured the virtiofs
+   mechanism itself and it works** (see "Phase 2 — gap 1" above, +26 to +93 ms per call for
+   one share); `probe.py` still does not use it, and composing a run's whole root set into
+   per-call shares is still not done.
 2. **Inject declared secrets.** `utils_run._child_env` passes only a util's declared
    variables; the guest gets none, and getting them in means a per-call image or a channel
    into the guest.

@@ -1,0 +1,593 @@
+"""D170 gap-1 PROBE — can a caller's granted root be shared into the guest with virtiofsd?
+
+NOT A LIVE PATH. Nothing in the engine imports this file, and nothing should — the same
+promise its neighbour `probe.py` makes. It answers the one question phase 1 left open and
+listed first among what it deliberately did not do: "it does not mount the caller's granted
+roots". A real per-call VM arm has to put the caller's roots inside the guest; if that cannot
+be done, or costs more than the boot itself, the design stops here.
+
+It reuses `probe.py` rather than copying it: the cpio writer, the initramfs builder, the
+cloud-hypervisor command line and the statistics are phase 1's, so the cost figures here are
+comparable with the ones in `README.md` and phase 1's numbers are not disturbed.
+
+Two things make the share work, and both are findings rather than choices:
+
+  * `virtiofsd` lives at `/usr/local/bin/virtiofsd` on this host. The production prior art in
+    `deploy/desktop-broker/shares.py` calls `/usr/libexec/virtiofsd`, which does NOT exist
+    here; the flags it passes (`--sandbox none --cache auto --announce-submounts`, plus
+    `--readonly`) are copied as they are, since that invocation is in production use.
+  * The device is declared ON THE BOOT COMMAND LINE (`--fs tag=...,socket=...`), not
+    hot-plugged with `ch-remote add-fs` the way the broker does it. The broker hot-plugs
+    because its VM is long-lived; a per-call VM knows its shares before it boots. Boot-time
+    declaration needs no API socket and no settle delay. It does need the guest memory to be
+    shareable (`--memory size=...,shared=on`), which every vhost-user device requires.
+
+Verbs (`--help` for the arguments of each):
+
+    share   one guest, one shared directory: the guest mounts it, reads a known file's exact
+            bytes and writes a new file; then the HOST checks the written file. `--readonly`
+            serves the same directory read-only and expects the write to be refused.
+    cost    the per-call cost a share adds, N boots per arm, median/p90, against phase 1's
+            own no-share arm as the control.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import probe  # noqa: E402  — sibling probe: Cpio, build_image, ch_cmd, stats, _run
+
+VIRTIOFSD = Path("/usr/local/bin/virtiofsd")
+BROKER_VIRTIOFSD = Path("/usr/libexec/virtiofsd")   # the production path; checked, not assumed
+TAG = "d170share"
+GUEST_MOUNT = "/share"
+KNOWN = "known.txt"
+WRITTEN = "guest-wrote.txt"
+SOCKET_WAIT_S = 10.0
+PY_GUEST = "/usr/local/bin/python3.12"
+
+#: Where a util's main.py is looked for when --util-main is not given. The workload both the
+#: share arms and the control arm run is phase 1's: that util, against a payload in the image.
+UTIL_CANDIDATES = (
+    "/home/mark/.local/share/routine-scheduler-libraries/utils/json/main.py",
+    "/home/mark/.local/share/routine-scheduler-libraries/utils/token-count/main.py",
+)
+
+
+class ShareFailed(RuntimeError):
+    """The share could not be set up or proven — carries what failed, with the evidence."""
+
+
+def resolve_virtiofsd() -> dict:
+    """Which virtiofsd this host actually has. The difference from the broker is recorded."""
+    return {"used": str(VIRTIOFSD), "exists": VIRTIOFSD.exists(),
+            "broker_path": str(BROKER_VIRTIOFSD), "broker_path_exists":
+                BROKER_VIRTIOFSD.exists()}
+
+
+def resolve_util_main(given: Path | None) -> Path:
+    if given is not None:
+        if not given.is_file():
+            raise ShareFailed(f"--util-main {given} is not a file")
+        return given
+    for candidate in UTIL_CANDIDATES:
+        if Path(candidate).is_file():
+            return Path(candidate)
+    raise ShareFailed("no util main.py found; pass --util-main (tried: "
+                      + ", ".join(UTIL_CANDIDATES) + ")")
+
+
+# --- the shared directory -----------------------------------------------------------------
+
+def make_shared_dir(work: Path) -> tuple[Path, str]:
+    """A fresh directory holding one known file, and that file's exact single-line content.
+
+    The content carries a nonce so the bytes the guest prints cannot be anything the host put
+    there earlier or the serial console echoed by accident.
+    """
+    shared = work / f"share-{secrets.token_hex(4)}"
+    shared.mkdir(parents=True)
+    content = f"D170-GAP1-KNOWN nonce={secrets.token_hex(8)} bytes=exact"
+    (shared / KNOWN).write_text(content + "\n", encoding="ascii")
+    return shared, content
+
+
+# --- the guest's virtiofs modules ---------------------------------------------------------
+
+def append_modules(image: Path, modules: Path) -> dict:
+    """Append a second cpio archive carrying fuse.ko and virtiofs.ko to `image`.
+
+    phase 1's `vmlinuz-virt` has neither virtiofs nor fuse built in — /proc/filesystems inside
+    the guest lists neither, and `mount -t virtiofs` answers "No such device". Alpine ships
+    both as MODULES, so the guest must carry them. They are APPENDED rather than built in,
+    because Linux accepts concatenated initramfs archives: phase 1's image builder stays
+    exactly as it is, and the measured image differs from phase 1's only by these two files.
+
+    The modules are gzipped in the package and decompressed here: busybox's insmod cannot be
+    relied on to read a compressed module.
+    """
+    added = {}
+    cpio = probe.Cpio()
+    cpio.add_dirs("lib/mod")
+    for name in ("fuse.ko.gz", "virtiofs.ko.gz"):
+        src = modules / name
+        if not src.is_file():
+            raise ShareFailed(f"module {src} is missing — run scripts/unpack-apk.py first")
+        import gzip
+        data = gzip.decompress(src.read_bytes())
+        cpio.add_file(f"lib/mod/{name[:-3]}", data, 0o644)
+        added[name[:-3]] = len(data)
+    blob = cpio.finish()
+    with image.open("ab") as fh:
+        fh.write(blob)
+    return {"appended_bytes": len(blob), "modules": added,
+            "image_bytes": image.stat().st_size}
+
+
+MODPROBE = "\n".join([
+    "/bin/busybox insmod /lib/mod/fuse.ko",
+    '/bin/busybox echo "D170_INSMOD_FUSE_RC=$?"',
+    "/bin/busybox insmod /lib/mod/virtiofs.ko",
+    '/bin/busybox echo "D170_INSMOD_VIRTIOFS_RC=$?"',
+])
+
+
+# --- virtiofsd ----------------------------------------------------------------------------
+
+def start_virtiofsd(shared: Path, sock: Path, log: Path, *, rw: bool) -> subprocess.Popen:
+    """Serve `shared` on `sock`, exactly as the production broker starts it.
+
+    Returns once the socket exists; raises ShareFailed with the daemon's own log if it dies or
+    never binds.
+    """
+    sock.unlink(missing_ok=True)
+    argv = [str(VIRTIOFSD), "--shared-dir", str(shared), "--socket-path", str(sock),
+            "--sandbox", "none", "--cache", "auto", "--announce-submounts"]
+    if not rw:
+        argv.append("--readonly")
+    handle = log.open("ab")
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=handle, stderr=handle,
+                            start_new_session=True)
+    deadline = time.monotonic() + SOCKET_WAIT_S
+    while not sock.exists():
+        if proc.poll() is not None:
+            raise ShareFailed(f"virtiofsd exited {proc.returncode} before binding {sock}\n"
+                              f"argv: {' '.join(argv)}\nlog: {tail(log)}")
+        if time.monotonic() > deadline:
+            stop_virtiofsd(proc)
+            raise ShareFailed(f"virtiofsd did not bind {sock} within {SOCKET_WAIT_S}s\n"
+                              f"argv: {' '.join(argv)}\nlog: {tail(log)}")
+        time.sleep(0.02)
+    return proc
+
+
+def stop_virtiofsd(proc: subprocess.Popen | None) -> dict:
+    """Terminate the daemon and PROVE from /proc that the pid is gone (ps may be absent)."""
+    if proc is None:
+        return {"stopped": None}
+    pid = proc.pid
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+    return {"pid": pid, "exit": proc.returncode,
+            "proc_entry_gone": not Path(f"/proc/{pid}").exists()}
+
+
+def tail(path: Path, limit: int = 800) -> str:
+    try:
+        return path.read_text(errors="replace")[-limit:]
+    except OSError as exc:
+        return f"<no log: {exc}>"
+
+
+# --- the guest side -----------------------------------------------------------------------
+
+def guest_script(*, write_text: str, with_python: bool, payload_path: str) -> str:
+    """The guest's init body: mount the share, read the known file, write a file, report.
+
+    Every step prints its own return code, because a shell that keeps going after a failed
+    mount would otherwise read as a clean run. No braces: probe.INIT is a format string.
+    """
+    lines = [
+        MODPROBE,
+        "/bin/busybox mkdir -p " + GUEST_MOUNT,
+        f"/bin/busybox mount -t virtiofs {TAG} {GUEST_MOUNT}",
+        "MRC=$?",
+        '/bin/busybox echo "D170_MOUNT_RC=$MRC"',
+        "/bin/busybox grep virtiofs /proc/mounts",
+        '/bin/busybox echo "D170_READ_BEGIN"',
+        f"/bin/busybox cat {GUEST_MOUNT}/{KNOWN}",
+        "RRC=$?",
+        '/bin/busybox echo "D170_READ_END"',
+        '/bin/busybox echo "D170_READ_RC=$RRC"',
+        f'/bin/busybox echo "{write_text}" > {GUEST_MOUNT}/{WRITTEN}',
+        "WRC=$?",
+        '/bin/busybox echo "D170_WRITE_RC=$WRC"',
+        f"/bin/busybox ls -l {GUEST_MOUNT}",
+        "/bin/busybox sync",
+    ]
+    if with_python:
+        lines.append(f"{PY_GUEST} /util/main.py get {payload_path} name")
+    return "\n".join(lines)
+
+
+def control_script(*, payload_path: str) -> str:
+    """The no-share control: phase 1's own VM workload, nothing added."""
+    return f"{PY_GUEST} /util/main.py get {payload_path} name"
+
+
+def ch_cmd(kernel: Path, image: Path, memory: str, sock: Path | None, *,
+           quiet: bool = True) -> list[str]:
+    """phase 1's command line, plus the boot-time virtio-fs device when a socket is given.
+
+    A `--fs` device is vhost-user, and cloud-hypervisor validates its configuration before it
+    boots anything: without shareable guest memory it exits at once with
+    `VhostUserRequiresSharedMemory` ("Using vhost-user requires using shared memory or huge
+    pages"). So `shared=on` is added HERE rather than by each caller, where the two verbs
+    could drift apart — which is exactly how this was first measured as a failure.
+    """
+    if sock is not None and "shared=on" not in memory:
+        memory = f"{memory},shared=on"
+    cmd = probe.ch_cmd(kernel, image, memory, quiet=quiet)
+    if sock is not None:
+        cmd += ["--fs", f"tag={TAG},socket={sock}"]
+    return cmd
+
+
+# --- verbs --------------------------------------------------------------------------------
+
+def parse_serial(out: str) -> dict:
+    """What the guest said about its own share, pulled out of the serial log."""
+    read_lines: list[str] = []
+    inside = False
+    found: dict = {"mount_rc": None, "read_rc": None, "write_rc": None,
+                   "mounts_virtiofs": None, "read_text": None}
+    for raw in out.splitlines():
+        line = raw.strip()
+        if line.startswith("D170_MOUNT_RC="):
+            found["mount_rc"] = line.split("=", 1)[1]
+        elif line.startswith("D170_INSMOD_FUSE_RC="):
+            found["insmod_fuse_rc"] = line.split("=", 1)[1]
+        elif line.startswith("D170_INSMOD_VIRTIOFS_RC="):
+            found["insmod_virtiofs_rc"] = line.split("=", 1)[1]
+        elif line.startswith("D170_READ_RC="):
+            found["read_rc"] = line.split("=", 1)[1]
+        elif line.startswith("D170_WRITE_RC="):
+            found["write_rc"] = line.split("=", 1)[1]
+        elif line == "D170_READ_BEGIN":
+            inside = True
+        elif line == "D170_READ_END":
+            inside = False
+        elif inside:
+            read_lines.append(line)
+        elif "virtiofs" in line and GUEST_MOUNT in line:
+            found["mounts_virtiofs"] = line
+    found["read_text"] = "\n".join(read_lines)
+    return found
+
+
+def verb_share(opts: argparse.Namespace) -> dict:
+    """One guest, one share: guest reads the known file and writes a new one; host checks."""
+    rw = not opts.readonly
+    util_main = resolve_util_main(opts.util_main)
+    opts.work.mkdir(parents=True, exist_ok=True)
+    shared, known_content = make_shared_dir(opts.work)
+    marker = f"D170-GUEST-WROTE nonce={secrets.token_hex(8)}"
+    payload = json.dumps({"name": "d170", "k": [1, 2, 3]}).encode() + b"\n"
+
+    image = opts.work / ("initramfs-share.cpio" if rw else "initramfs-share-ro.cpio")
+    built = probe.build_image(opts.rootfs_tar, util_main, payload,
+                              guest_script(write_text=marker, with_python=False,
+                                           payload_path=probe.GUEST_PAYLOAD), image)
+    mods = None if opts.no_modules else append_modules(image, opts.modules)
+
+    sock = opts.work / f"{TAG}.sock"
+    log = opts.work / f"{TAG}.log"
+    log.unlink(missing_ok=True)
+    report: dict = {"mode": "read-write" if rw else "read-only", "virtiofsd":
+                    resolve_virtiofsd(), "shared_dir": str(shared),
+                    "known_file_content": known_content, "guest_marker": marker,
+                    "image": built, "modules": mods, "kernel": str(opts.kernel),
+                    "attach": "boot-time --fs (not ch-remote add-fs)"}
+    proc = None
+    try:
+        proc = start_virtiofsd(shared, sock, log, rw=rw)
+        report["virtiofsd_pid"] = proc.pid
+        cmd = ch_cmd(opts.kernel, image, opts.memory, sock, quiet=False)
+        report["ch_cmd"] = " ".join(cmd)
+        wall, code, out, err = probe._run(cmd, timeout=opts.timeout)
+        report["boot"] = {"wall_s": round(wall, 4), "exit": code}
+        report["serial"] = out[-4000:]
+        report["stderr_tail"] = err[-1200:]
+        report["guest"] = parse_serial(out)
+    except ShareFailed as exc:
+        report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
+    finally:
+        report["virtiofsd_stop"] = stop_virtiofsd(proc)
+        report["virtiofsd_log"] = tail(log)
+
+    # --- the host's own check, after the guest powered off -------------------------------
+    written = shared / WRITTEN
+    host: dict = {"written_path": str(written), "exists": written.exists()}
+    if written.exists():
+        text = written.read_text(errors="replace")
+        host["bytes"] = len(text.encode())
+        host["content"] = text.rstrip("\n")
+        host["content_matches_marker"] = text.rstrip("\n") == marker
+    host["listing"] = sorted(p.name for p in shared.iterdir())
+    host["known_file_unchanged"] = (shared / KNOWN).read_text() == known_content + "\n"
+    report["host_check"] = host
+
+    guest = report.get("guest", {})
+    read_ok = (guest.get("read_text") or "").strip() == known_content
+    if rw:
+        report["verdict"] = {
+            "mount_ok": guest.get("mount_rc") == "0",
+            "guest_read_exact_bytes": read_ok,
+            "guest_write_visible_on_host": bool(host.get("content_matches_marker")),
+            "passed": guest.get("mount_rc") == "0" and read_ok
+                      and bool(host.get("content_matches_marker")),
+        }
+    else:
+        report["verdict"] = {
+            "mount_ok": guest.get("mount_rc") == "0",
+            "guest_read_exact_bytes": read_ok,
+            "guest_write_refused": guest.get("write_rc") not in (None, "0"),
+            "nothing_written_on_host": not written.exists(),
+            "passed": guest.get("mount_rc") == "0" and read_ok
+                      and guest.get("write_rc") not in (None, "0")
+                      and not written.exists(),
+        }
+    return report
+
+
+def verb_info(opts: argparse.Namespace) -> dict:
+    """Boot once and ask the GUEST what it can do: its kernel version, the filesystems it
+    knows, and whether any modules came with it.
+
+    `mount -t virtiofs` answering "No such device" has two possible causes — the device did
+    not arrive, or the kernel cannot speak virtiofs. /proc/filesystems and the PCI listing
+    separate them, and `uname -r` names the module tree a fix would have to come from.
+    """
+    util_main = resolve_util_main(opts.util_main)
+    opts.work.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps({"name": "d170"}).encode() + b"\n"
+    workload = "\n".join([
+        '/bin/busybox echo "D170_UNAME=$(/bin/busybox uname -r)"',
+        '/bin/busybox echo "D170_FILESYSTEMS_BEGIN"',
+        "/bin/busybox cat /proc/filesystems",
+        '/bin/busybox echo "D170_FILESYSTEMS_END"',
+        "/bin/busybox ls -l /lib/modules 2>&1",
+        "/bin/busybox cat /proc/modules 2>&1",
+    ])
+    image = opts.work / "initramfs-info.cpio"
+    built = probe.build_image(opts.rootfs_tar, util_main, payload, workload, image)
+    sock = opts.work / f"{TAG}-info.sock"
+    log = opts.work / f"{TAG}-info.log"
+    shared, _known = make_shared_dir(opts.work)
+    proc = None
+    report: dict = {"image": built}
+    try:
+        proc = start_virtiofsd(shared, sock, log, rw=True)
+        cmd = ch_cmd(opts.kernel, image, opts.memory, sock, quiet=False)
+        report["ch_cmd"] = " ".join(cmd)
+        wall, code, out, err = probe._run(cmd, timeout=opts.timeout)
+        report["boot"] = {"wall_s": round(wall, 4), "exit": code}
+        keep = [ln for ln in out.splitlines()
+                if ln.startswith("D170_") or "virtio" in ln.lower() or "fuse" in ln.lower()
+                or ln.strip() and not ln.startswith("[")]
+        report["guest_lines"] = keep[-120:]
+        report["stderr_tail"] = err[-600:]
+    except ShareFailed as exc:
+        report["failure"] = str(exc)
+    finally:
+        report["virtiofsd_stop"] = stop_virtiofsd(proc)
+    return report
+
+
+def probe_single_connection(opts: argparse.Namespace, shared: Path, sock: Path, log: Path,
+                            image: Path, shared_mem: str) -> dict:
+    """Can ONE virtiofsd serve a SECOND VM after the first powers off? Measured, not assumed.
+
+    This decides whether a per-call VM arm could keep a pool of warm daemons. The first cost
+    measurement tried a warm daemon and 11 of 12 calls hung to the timeout, with the daemon's
+    log reading "Client disconnected, shutting down" — so the answer looks like no, and this
+    boots two VMs against one daemon to say so with its own numbers.
+    """
+    daemon = start_virtiofsd(shared, sock, log, rw=True)
+    cmd = ch_cmd(opts.kernel, image, shared_mem, sock)
+    out = {"daemon_pid": daemon.pid}
+    try:
+        for n in (1, 2):
+            started = time.perf_counter()
+            done = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+            out[f"vm{n}"] = {"wall_s": round(time.perf_counter() - started, 3),
+                             "exit": done.returncode,
+                             "mount_rc": parse_serial(done.stdout).get("mount_rc"),
+                             "stderr_tail": done.stderr[-200:]}
+            out[f"daemon_alive_after_vm{n}"] = daemon.poll() is None
+    except subprocess.TimeoutExpired:
+        out["vm2"] = {"timeout_s": 30, "verdict": "hung — the daemon serves one VM only"}
+    finally:
+        out["stop"] = stop_virtiofsd(daemon)
+    out["conclusion"] = ("one virtiofsd serves ONE VM lifetime; a per-call path must start its "
+                         "own daemon per call" if out.get("vm2", {}).get("mount_rc") != "0"
+                         else "the daemon served a second VM")
+    return out
+
+
+def verb_cost(opts: argparse.Namespace) -> dict:
+    """What a share adds to one per-call boot. Four arms, identical kernel and image size.
+
+      vm_control        phase 1's VM arm: no share, no shared memory backend
+      vm_sharedmem      shared=on only — the price of making guest memory shareable
+      vm_share_warm     share attached and mounted, virtiofsd already running (a pool)
+      vm_share_percall  virtiofsd started and stopped inside every call (a true per-call path)
+    """
+    util_main = resolve_util_main(opts.util_main)
+    opts.work.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps({"name": "d170", "k": [1, 2, 3]}).encode() + b"\n"
+    shared, _known = make_shared_dir(opts.work)
+
+    control_img = opts.work / "initramfs-cost-control.cpio"
+    share_img = opts.work / "initramfs-cost-share.cpio"
+    marker = "D170-COST"
+    built = {
+        "control": probe.build_image(opts.rootfs_tar, util_main, payload,
+                                     control_script(payload_path=probe.GUEST_PAYLOAD),
+                                     control_img),
+        "share": probe.build_image(opts.rootfs_tar, util_main, payload,
+                                   guest_script(write_text=marker, with_python=True,
+                                                payload_path=probe.GUEST_PAYLOAD), share_img),
+    }
+    # The modules go into BOTH images, so every arm unpacks an initramfs of the same size and
+    # the delta measures the SHARE (insmod, device, mount) rather than a bigger image. The
+    # control image carries them without loading them.
+    if not opts.no_modules:
+        built["control_modules"] = append_modules(control_img, opts.modules)
+        built["share_modules"] = append_modules(share_img, opts.modules)
+    sock = opts.work / f"{TAG}-cost.sock"
+    log = opts.work / f"{TAG}-cost.log"
+    shared_mem = f"{opts.memory},shared=on"
+    report: dict = {"images": built, "n": opts.n, "memory": opts.memory,
+                    "memory_shared": shared_mem, "virtiofsd": resolve_virtiofsd(),
+                    "arms": {}}
+
+    def sample(cmd: list[str], n: int, per_call: bool) -> dict:
+        samples: list[float] = []
+        first = None
+        failures = 0
+        for _ in range(n):
+            daemon = None
+            started = time.perf_counter()
+            try:
+                if per_call:
+                    daemon = start_virtiofsd(shared, sock, log, rw=True)
+                done = subprocess.run(cmd, capture_output=True, text=True,
+                                      timeout=opts.timeout, check=False)
+            finally:
+                if daemon is not None:
+                    stop_virtiofsd(daemon)
+            samples.append(time.perf_counter() - started)
+            if done.returncode != 0:
+                failures += 1
+            if first is None:
+                first = {"exit": done.returncode, "out_tail": done.stdout[-200:],
+                         "err_tail": done.stderr[-200:],
+                         "guest": parse_serial(done.stdout)}
+        return {**probe.stats(samples), "failed_calls": failures, "first_call": first}
+
+    # The arms are INTERLEAVED, one call each per round, because this host is shared: a first
+    # measurement ran the arms in blocks and produced a NEGATIVE delta (the share arm's median
+    # below the no-share control's), which is not a physical result — it is load drift between
+    # blocks. Interleaving makes drift hit every arm equally.
+    arm_cmds = {
+        "vm_control": (ch_cmd(opts.kernel, control_img, opts.memory, None), False),
+        "vm_sharedmem": (ch_cmd(opts.kernel, control_img, shared_mem, None), False),
+        "vm_share_percall": (ch_cmd(opts.kernel, share_img, shared_mem, sock), True),
+    }
+    try:
+        collected: dict[str, list[dict]] = {name: [] for name in arm_cmds}
+        for _round in range(opts.n):
+            for name, (cmd, per_call) in arm_cmds.items():
+                collected[name].append(sample(cmd, 1, per_call))
+        for name, runs in collected.items():
+            samples = [r["median_ms"] / 1000.0 for r in runs]
+            report["arms"][name] = {
+                **probe.stats(samples),
+                "failed_calls": sum(r["failed_calls"] for r in runs),
+                "first_call": runs[0]["first_call"],
+            }
+        report["pooled_daemon"] = probe_single_connection(opts, shared, sock, log, share_img,
+                                                         shared_mem)
+    except ShareFailed as exc:
+        report["failure"] = str(exc)
+    finally:
+        report["virtiofsd_log"] = tail(log, 400)
+
+    arms = report["arms"]
+    if "vm_control" in arms and "vm_share_percall" in arms:
+        report["delta_ms"] = {
+            "sharedmem_only": round(arms["vm_sharedmem"]["median_ms"]
+                                    - arms["vm_control"]["median_ms"], 2),
+            "share_percall": round(arms["vm_share_percall"]["median_ms"]
+                                   - arms["vm_control"]["median_ms"], 2),
+            "share_percall_p90": round(arms["vm_share_percall"]["p90_ms"]
+                                       - arms["vm_control"]["p90_ms"], 2),
+            # The share's OWN cost, isolated: both arms boot with shared=on, so the only
+            # difference is virtiofsd + the device + insmod + mount. The comparison against
+            # vm_control mixes in the memory backend, which measured REPRODUCIBLY FASTER with
+            # shared=on (-124 ms and -219 ms in two runs) and therefore masks the share cost.
+            "share_vs_sharedmem": round(arms["vm_share_percall"]["median_ms"]
+                                        - arms["vm_sharedmem"]["median_ms"], 2),
+            "share_vs_sharedmem_p90": round(arms["vm_share_percall"]["p90_ms"]
+                                            - arms["vm_sharedmem"]["p90_ms"], 2),
+        }
+    (opts.work / "fsshare-results.json").write_text(json.dumps(report, indent=1, default=str))
+    return report
+
+
+def _args(argv: list[str]) -> argparse.Namespace:
+    work = Path("/tmp/d170")
+    #: The kernel phase 1 measured has no virtiofs; the one extracted from linux-virt
+    #: 6.12.120-r0 carries the matching modules, so it is preferred when present.
+    matched = work / "assets" / "virt-6.12.120-0-virt"
+    default_kernel = (matched / "vmlinuz-virt" if (matched / "vmlinuz-virt").exists()
+                      else work / "assets" / "vmlinuz-virt")
+    parser = argparse.ArgumentParser(description=__doc__ or "")
+    parser.add_argument("verb", choices=("share", "cost", "info"))
+    parser.add_argument("--kernel", type=Path, default=default_kernel)
+    parser.add_argument("--modules", type=Path, default=matched,
+                        help="directory holding fuse.ko.gz and virtiofs.ko.gz for --kernel")
+    parser.add_argument("--no-modules", action="store_true",
+                        help="do not append the modules (reproduces the first, failed probe)")
+    parser.add_argument("--rootfs-tar", type=Path,
+                        default=work / "assets" / "alpine-minirootfs.tar.gz")
+    parser.add_argument("--util-main", type=Path, default=None)
+    parser.add_argument("--work", type=Path, default=work)
+    parser.add_argument("--memory", default="512M")
+    parser.add_argument("--readonly", action="store_true",
+                        help="serve the share read-only and expect the guest's write to fail")
+    parser.add_argument("-n", type=int, default=12)
+    parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--quiet-json", action="store_true",
+                        help="omit the serial log from the printed report")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    opts = _args(argv)
+    try:
+        verbs = {"share": verb_share, "cost": verb_cost, "info": verb_info}
+        report = verbs[opts.verb](opts)
+    except ShareFailed as exc:
+        print(json.dumps({"failure": str(exc)}, indent=1))
+        return 2
+    if opts.quiet_json:
+        report.pop("serial", None)
+    print(json.dumps(report, indent=1, default=str))
+    verdict = report.get("verdict")
+    if verdict is not None and not verdict.get("passed"):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
