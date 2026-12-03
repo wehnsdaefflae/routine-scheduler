@@ -9,7 +9,8 @@ open outcome of the routine's finish line (`finishline.py`):
     d2 unmet: <what remains and what it waits on>
     d3 not due: <how that was established>
     b1 met: <evidence>                   (any open goal; `unmet` too, except on a FINAL reply)
-    b2 waits on operator: <his act>      (an unmet goal whose next move is someone else's)
+    b2 waits on operator: do: <his act>; why: <context>   (an unmet goal whose next move is
+                                         someone else's — `external` or a routine slug too)
     g1 distance: <what remains>          (any open outcome)
     g2 met: <evidence>                   (only an outcome the run proves)
 
@@ -51,6 +52,11 @@ _EDGE = ".,;:!?()[]{}<>\"'`*…-–—_|/\\"
 _WAITS_RE = re.compile(r"^\s*(b\d+)\s+waits\s+on\s+([a-z0-9][a-z0-9_.-]*)\s*:\s*(.*)$",
                        re.IGNORECASE | re.DOTALL)
 OPERATOR, EXTERNAL = "operator", "external"
+
+#: An account waiting on the OPERATOR opens with `do:` and his act — it becomes his Decisions
+#: card, so it is an instruction he can follow without reading anything else. FORM only: a
+#: run's narration of its own evidence in that slot left him asking what it wanted.
+_DO_RE = re.compile(r"^\s*do\s*:\s*\S", re.IGNORECASE)
 
 
 def parse(entries: object) -> dict[str, tuple[str, str]]:
@@ -103,13 +109,16 @@ def owed(done: list[dict], outcomes: list[dict]) -> list[str]:
 
 def problems(verdicts: dict[str, tuple[str, str]], done: list[dict],
              outcomes: list[dict], *, final: bool = False,
-             arrived: bool = True) -> dict[str, list[str]]:
+             arrived: bool = True, waits: dict[str, str] | None = None
+             ) -> dict[str, list[str]]:
     """What is wrong with an accounting: `absent` ids no field was received for at all
     (`arrived=False`; exclusive with `missing`), `missing` ids, `bare` entries whose verdict
     needs a note and has none, `placeholder` entries whose note answers for nothing (named as
     whole ENTRIES, so the refusal shows the model what it wrote), and `refused` entries that
     claim what their line cannot be (a `met` on an outcome only the operator judges, a distance
-    on a Done-when line, an unmet goal on a reply declared `final`). Empty lists when sound.
+    on a Done-when line, an unmet goal on a reply declared `final`, a goal waiting on the
+    operator whose account does not open with `do:` — `waits` is `waits(entries)`). Empty
+    lists when sound.
 
     `bare` and `placeholder` are exclusive, so the deferral says one thing per entry. A
     placeholder entry is rendered from `parse` (id and verdict lowercased, clause verbatim).
@@ -123,7 +132,7 @@ def problems(verdicts: dict[str, tuple[str, str]], done: list[dict],
     placeholder = [f"{i} {v}: {note}" for i, (v, note) in verdicts.items()
                    if i in ids and note and is_placeholder(note)]
     refused = []
-    for i, (verdict, _note) in verdicts.items():
+    for i, (verdict, note) in verdicts.items():
         if i.startswith("g") and i in judges:
             if verdict in ("unmet", "not due"):
                 refused.append(f"{i}: an outcome of the finish line takes `distance` or, when "
@@ -137,6 +146,12 @@ def problems(verdicts: dict[str, tuple[str, str]], done: list[dict],
             refused.append(f"{i}: a FINAL reply meets every open goal — do the work, drop the "
                            "goal on the person's word (goal verb=drop), or reply with "
                            "final: false")
+        elif (i in ids and (waits or {}).get(i) == OPERATOR and note
+              and not _DO_RE.match(note)):
+            refused.append(f"{i}: it waits on the operator, so it becomes his Decisions card — "
+                           "open it with `do:` and his act as an instruction he can follow "
+                           "without reading anything else (the command, click or link), then "
+                           "`why:` for the context; your evidence belongs in the summary")
     return {"absent": absent, "missing": missing, "bare": bare, "placeholder": placeholder,
             "refused": refused}
 

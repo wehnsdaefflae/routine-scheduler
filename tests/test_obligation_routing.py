@@ -40,13 +40,13 @@ LOOK = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}
 def test_a_run_records_who_an_obligation_waits_on(make_routine, scripted):
     d = make_routine(slug="maker")
     _owe(d, ("b1", ""))
-    scripted([LOOK, {**finish(), "accounting": ["b1 waits on operator: he approves the cut"]}])
+    scripted([LOOK, {**finish(), "accounting": ["b1 waits on operator: do: approve the cut"]}])
     assert run_routine(d, server_for(d), run_ts="20261119-100000")[0] == "ok"
     [row] = obligations.load(d)
-    assert row["waits"] == "operator" and row["remains"] == "he approves the cut"
+    assert row["waits"] == "operator" and row["remains"] == "do: approve the cut"
     first = row["waits_since"]
     # a second run saying the same keeps the day it FIRST waited
-    scripted([LOOK, {**finish(), "accounting": ["b1 waits on operator: he approves the cut"]}])
+    scripted([LOOK, {**finish(), "accounting": ["b1 waits on operator: do: approve the cut"]}])
     assert run_routine(d, server_for(d), run_ts="20261119-110000")[0] == "ok"
     assert obligations.load(d)[0]["waits_since"] == first
     # and a plain `unmet` takes it back as the routine's own
@@ -101,7 +101,7 @@ def test_a_run_in_flight_cannot_resurrect_what_he_settled(make_routine, scripted
     d = make_routine(slug="owes")
     _owe(d, ("b1", "operator"))
     # the run carries b1 at boot; the operator settles it before the run finishes
-    scripted([LOOK, {**finish(), "accounting": ["b1 waits on operator: still his"]}])
+    scripted([LOOK, {**finish(), "accounting": ["b1 waits on operator: do: approve the cut"]}])
     original = obligations.save
 
     def settle_first(ctx):

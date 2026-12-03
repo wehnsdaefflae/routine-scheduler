@@ -102,8 +102,8 @@ def _undeclared(loop, ctx, action: dict) -> tuple[str, dict] | None:
 
 
 def _unanswered(loop, ctx, owed: tuple[list[dict], list[dict]] | None,
-                verdicts: dict, *, final: bool,
-                arrived: bool = True) -> tuple[str, dict] | None:
+                verdicts: dict, *, final: bool, arrived: bool = True,
+                waits: dict[str, str] | None = None) -> tuple[str, dict] | None:
     """`(message, keys)` for a finish that still owes work, or None.
 
     GATED PROCESSING first (engine/jobops.py): a routine that keeps jobs may not end while a
@@ -128,7 +128,8 @@ def _unanswered(loop, ctx, owed: tuple[list[dict], list[dict]] | None,
             and (jobs_owed := jobops.finish_owed(loop)) is not None):
         return jobs_owed, {"jobs_owed": True}
     if owed is not None and finish_rungs.eligible(loop, ctx, "accounting"):
-        found = accounting.problems(verdicts, *owed, final=final, arrived=arrived)
+        found = accounting.problems(verdicts, *owed, final=final, arrived=arrived,
+                                    waits=waits)
         if any(found.values()):
             return accounting.deferral(found), {"accounting": found}
     return None
@@ -177,7 +178,8 @@ def check_finish(loop, action: dict, ctx) -> str | None:
     verdicts = accounting.parse(action.get("accounting"))
     if (unanswered := (_undeclared(loop, ctx, action) if conversation else None)
             or _unanswered(loop, ctx, owed, verdicts, final=conversation,
-                           arrived=accounting.arrived(action.get("accounting")))) is not None:
+                           arrived=accounting.arrived(action.get("accounting")),
+                           waits=accounting.waits(action.get("accounting")))) is not None:
         message, why = unanswered
         _defer(loop, ctx, message, **why)
         return None   # deferred — the loop goes round again

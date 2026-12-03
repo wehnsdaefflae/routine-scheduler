@@ -723,7 +723,9 @@ by a test, by the engine, or by a past incident.
   meets one or the person drops it in later words — an approval is a goal, and an answer given
   between runs is recorded at boot as an `answer` event so a run can quote it. An unmet one
   may say WHO its next move is on — `b<n> waits on operator|external|<routine>: <act>` (it parses
-  as `unmet`): one waiting on the OPERATOR becomes his `owed-obligation` Decisions card (done /
+  as `unmet`): one waiting on the OPERATOR is written `do: <his act>; why: <context>` — the
+  accounting refuses any other opening, because it is read as an instruction on his card, not
+  as the run's evidence — and becomes his `owed-obligation` Decisions card (done /
   drop / still wanted, `web/api_owed_obligation.py`, settled rows kept so an in-flight run cannot
   resurrect them), one waiting on a routine that runs or on the world (30 days) is not this
   routine's overdue work. One of the routine's OWN open over

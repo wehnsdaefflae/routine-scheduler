@@ -1,5 +1,5 @@
 // The Decisions page's OWED-TO-YOU card — an obligation a routine carries whose next move is the
-// operator's: its last run left it unmet with `b<n> waits on operator: <his act>`
+// operator's: its last run left it unmet with `b<n> waits on operator: do: <his act>; why: …`
 // (engine/accounting.py), and the daily owed-work sweep filed this card (daemon/owed_watch.py).
 // Three decisions, executed by web/api_owed_obligation.py: it is DONE, DROP it (no longer
 // wanted), or STILL WANTED (he will act; the next card waits a week). The first two close the
@@ -10,6 +10,15 @@ import { handleBandFailure } from "/static/components/vanished-row.js";
 import { el, toast, when } from "/static/util.js";
 
 export const OWED = "owed-obligation";
+
+// The run's account of what waits on him is `do: <his act>; why: <context>`
+// (engine/accounting.py), so the card leads with the instruction and gives the why its own line.
+function actLines(remains) {
+  if (!remains) return [];
+  const [act, why] = remains.replace(/^\s*do\s*:\s*/i, "").split(/;\s*why\s*:\s*/i, 2);
+  return [el("div", { class: "small mt" }, el("strong", {}, "what to do: "), act),
+    why ? el("div", { class: "small faint" }, `why: ${why}`) : null];
+}
 
 export function owedRow(rec, { reload, onChanged } = {}) {
   const f = rec.fields || {};
@@ -39,8 +48,7 @@ export function owedRow(rec, { reload, onChanged } = {}) {
         el("strong", {}, f.id || "?"), ` · asked ${f.since || "?"}, ${f.days} days`),
       el("span", { style: "margin-left:auto" }), ...buttons),
     el("div", { class: "small mt" }, f.text || ""),
-    f.remains ? el("div", { class: "small mt" }, el("strong", {}, "waits on you: "), f.remains)
-      : null,
+    ...actLines(f.remains),
     el("div", { class: "row mt", style: "gap:8px;align-items:center" }, note,
       el("span", { class: "faint small" }, `waiting on you since ${f.waits_since || "?"} · `,
         when(rec.created_at))));

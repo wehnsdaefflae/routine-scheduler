@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.660.0] — 2026-12-03
+
+### Changed
+- **A card that waits on the operator tells him what to do** (operator, 2026-12-03: *"i want
+  rsched to tell me what to do"*). A goal a run leaves waiting on him becomes his OWED-TO-YOU
+  Decisions card, and its "waits on you" line was the run's account in its own words. The finish
+  prompt asked for `<the act it waits on>`, and every one of the 9 such accounts the fleet ever
+  wrote opened with the run's evidence instead: scheduler-builder's b9 card narrated what it had
+  measured, and the act it needed (rebuild the engine image) sat inside a quote of his own
+  earlier answer, with no command anywhere.
+- The form is now `b<n> waits on operator: do: <his act, with its command, click or link>;
+  why: <context>`, asked for in the finish prompt and held by the accounting
+  (`accounting.problems`): an operator account that does not open with `do:` sets the finish
+  aside once, naming the form. FORM only, like the rest of the accounting's floor — whether the
+  instruction is a good one stays the run's. `external` and routine addressees are unchanged.
+- The card leads with **what to do:** and gives the `why:` its own line.
+- Open cards written before this keep their old wording until the routine's next finish
+  restates them.
+
 ## [0.659.0] — 2026-12-03
 
 ### Changed

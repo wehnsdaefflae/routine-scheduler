@@ -1005,7 +1005,8 @@ whose `state/obligations.json` — what a person asked of it or approved, carrie
 until one meets it (engine/obligations.py) — has held an item open longer than a week, with the
 item and what the last run left unmet. Since 2026-11-19 only an item whose next move is the
 ROUTINE'S OWN counts: a run that leaves a goal unmet may say who it waits on
-(`b<n> waits on operator|external|<routine>: <the act>`, engine/accounting.py). One waiting on
+(`b<n> waits on operator|external|<routine>: <the act>`, engine/accounting.py; one waiting on
+the operator is written `do: <his act>; why: <context>`). One waiting on
 the OPERATOR becomes his `owed-obligation` card on the Decisions page the next morning — it is
 done, drop it, or still wanted (`web/api_owed_obligation.py`; the first two settle it on his
 word, recorded under `settled` in the file so a run already carrying it cannot write it back,

@@ -74,9 +74,10 @@ def digest_section(routine_dir: Path, *, goals: list[dict] | None = None,
         if open_goals:
             what.append("one per open goal — `b<n> met: <evidence>` or `b<n> unmet: <what "
                         "remains>`, or, when its next move is not yours, `b<n> waits on <who>: "
-                        "<the act it waits on>` — `operator` (it becomes his Decisions card), "
-                        "`external` (a release, a reply, a date), or the slug of the routine "
-                        "that owes it (tell that routine with an addressed `report`)")
+                        "<the act it waits on>` — `operator` (it becomes his Decisions card, so "
+                        "write `do: <what he does, with its command, click or link>; why: "
+                        "<context>`), `external` (a release, a reply, a date), or the slug of "
+                        "the routine that owes it (tell that routine with an addressed `report`)")
         if done:
             what.append("one entry per line of your recipe's `## Done when` — `d<n> met: "
                         "<evidence>`, `d<n> unmet: <what remains>`, `d<n> not due: <how that "
