@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.662.0] — 2026-12-04
+
+### Changed
+- **Two more shared-test-builder owners dissolved** (D256). `test_run_gate_checks`'s `use`,
+  `earlier` and `ok_run` move into `tests/gate_admission.py` beside the four that arrived there
+  earlier — and the import that found them (`test_run_gate_written` -> `test_run_gate_checks`) is
+  one the design entry's own remainder list never mentions, found by measuring the tree instead
+  of reading the list.
+- `test_deploy_state`'s inventory cluster (`DEPLOY`, `LISTS`, `_lists`, `_home`, `EXCLUDED`,
+  `_env`, `_bundle`, `_tar_files`) moves to a new `tests/deploy_state_builders.py`, the former
+  owner becoming a consumer like its six siblings (228 -> 158 lines). It was the largest
+  remaining owner in the tree. The cluster moves WHOLE because `_home` and `EXCLUDED` are one
+  fact in two shapes — the home writes a file per exclude rule, the set names what must not
+  survive — and `_lists` keeps the fixture following `deploy/state-paths.sh` rather than
+  drifting from it.
+- The order's gate, measured: 7,845 collected node ids before and after, identical sorted-id
+  sha256, empty difference both ways, each collection attributed to its tree by the gate's own
+  `Verified source` line.
+- **D256's design entry now states its real remainder**: 50 cross-module import statements over
+  32 owners, by owner with counts (`test_reminders` 5 · `test_backup_snapshots` 4 ·
+  `tests/ui/test_mobile_nav` 3 · eleven at 2 · twenty at 1), replacing a remainder list that
+  named three imports and six "single importers". Every earlier list undercounted for one
+  reason, now written into the entry: asking which modules import a NAMED owner cannot see that
+  the owner is itself an importer, so each dissolved owner reveals imports no list had. The item
+  is a campaign, and the next increment named is the largest owner rather than the next name.
+
 ## [0.661.0] — 2026-12-04
 
 ### Fixed

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gate_admission import fake_engine, finish, script, skip_body
+from gate_admission import earlier, fake_engine, finish, ok_run, script, skip_body, use
 from rsched import gatecompose
 from rsched.config import RoutineConfig
 from rsched.config.routine import RunGateConfig
@@ -14,7 +14,6 @@ from rsched.engine import gate_digest
 from rsched.paths import atomic_write_json, read_json
 from rsched.readmodels import gate_yield
 from rsched.readmodels.surface_gate import _gate_nodes
-from test_run_gate_checks import earlier, ok_run, use
 
 FLOOR = {"kind": "max_quiet", "days": 14, "id": "heartbeat"}
 

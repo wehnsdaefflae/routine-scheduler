@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from deploy_state_builders import DEPLOY, EXCLUDED, _bundle, _env, _home, _tar_files
 from helpers import write_executable
-from test_deploy_state import DEPLOY, EXCLUDED, _bundle, _env, _home, _tar_files
 
 SHM = Path("/dev/shm")  # noqa: S108 — a second FILESYSTEM is the point; mkdtemp makes the dir
 REAL_DATE, REAL_RSYNC = shutil.which("date"), shutil.which("rsync")

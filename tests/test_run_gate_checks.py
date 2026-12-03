@@ -1,31 +1,9 @@
 """Declarative checks through the real admission path: jail, baseline, fingerprints."""
 import pytest
 
-from gate_admission import fake_engine, finish, script, skip_body
-from rsched.config.routine import RunGateConfig
+from gate_admission import earlier, fake_engine, finish, ok_run, script, skip_body, use
 from rsched.daemon import runner_state
 from rsched.paths import atomic_write_json, read_json
-
-
-def use(cfg, *checks, timeout=60):
-    cfg.run_gate = RunGateConfig(enabled=True, timeout_s=timeout, checks=list(checks))
-
-
-def earlier() -> str:
-    """A run id one minute ago — never the same second as the fire under test."""
-    from datetime import UTC, datetime, timedelta
-
-    from rsched.ids import run_ts
-    return run_ts(datetime.now(UTC) - timedelta(minutes=1))
-
-
-def ok_run(cfg, ts, fingerprints=None):
-    rd = cfg.dir / "runs" / ts
-    rd.mkdir(parents=True)
-    atomic_write_json(rd / "status.json", {"run_id": f"{cfg.slug}:{ts}", "state": "finished",
-                                           "outcome": "ok"})
-    if fingerprints is not None:
-        atomic_write_json(rd / "gate.json", {"fingerprints": fingerprints})
 
 
 async def test_a_quiet_backstop_skips_after_a_fresh_ok_run(setup_gate, monkeypatch):

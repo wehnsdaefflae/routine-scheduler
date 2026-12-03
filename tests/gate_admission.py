@@ -8,6 +8,12 @@ the 350-line bar and carries no daemon import, and rather than `tests/scripted_r
 `tests/loop_endpoints.py`, which build SCRIPTED engine runs and FAKE-ENDPOINT loops: a different
 seam, because nothing here boots or fakes a model, and `finish` here drives the daemon's runner
 rather than building the finish ACTION that conftest's same-named helper builds.
+
+`use`, `earlier` and `ok_run` came here for the same reason, from `test_run_gate_checks`: that
+module was the second owner in this family, and the import that found it
+(`test_run_gate_written` → `test_run_gate_checks`) is one the design entry never listed. They
+belong beside the rest — a check list, a prior run id and a finished run record are the
+admission path's own vocabulary, and a caller needs them together or not at all.
 """
 
 from __future__ import annotations
@@ -15,8 +21,30 @@ from __future__ import annotations
 import asyncio
 import sys
 
+from rsched.config.routine import RunGateConfig
 from rsched.daemon import runner_state
-from rsched.paths import read_json
+from rsched.paths import atomic_write_json, read_json
+
+
+def use(cfg, *checks, timeout=60):
+    cfg.run_gate = RunGateConfig(enabled=True, timeout_s=timeout, checks=list(checks))
+
+
+def earlier() -> str:
+    """A run id one minute ago — never the same second as the fire under test."""
+    from datetime import UTC, datetime, timedelta
+
+    from rsched.ids import run_ts
+    return run_ts(datetime.now(UTC) - timedelta(minutes=1))
+
+
+def ok_run(cfg, ts, fingerprints=None):
+    rd = cfg.dir / "runs" / ts
+    rd.mkdir(parents=True)
+    atomic_write_json(rd / "status.json", {"run_id": f"{cfg.slug}:{ts}", "state": "finished",
+                                           "outcome": "ok"})
+    if fingerprints is not None:
+        atomic_write_json(rd / "gate.json", {"fingerprints": fingerprints})
 
 
 def script(cfg, body):

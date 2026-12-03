@@ -6,7 +6,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from test_deploy_state import DEPLOY, _env, _home
+from deploy_state_builders import DEPLOY, _env, _home
 
 BUSY = 75  # EX_TEMPFAIL: the script's exit when the lock never came free
 

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from deploy_state_builders import DEPLOY, _env, _home
 from test_backup_snapshots import SHM, _backup, _ok
-from test_deploy_state import DEPLOY, _env, _home
 
 
 @pytest.fixture

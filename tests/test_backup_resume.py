@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from deploy_state_builders import _home
 from helpers import write_executable
 from test_backup_snapshots import (
     REAL_RSYNC,
@@ -19,7 +20,6 @@ from test_backup_snapshots import (
     _snapshots,
     share_root,
 )
-from test_deploy_state import _home
 
 REAL_RM = shutil.which("rm")
 
