@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.658.0] — 2026-12-03
+
+### Added
+- **A recipe write is REFUSED when it names a tool** (goal b12, his decision of 2026-12-02).
+  The standing order — *an instruction names the capability, not the instrument* — has been in
+  the rule library, in `docs/authoring.md` and in `workflows/recipelint` for weeks, and live
+  recipes kept breaching it: `rsched validate` only reports to whoever runs the command, while
+  a recipe is written by a revise leg, by routine-improver and by the routine itself, and no
+  write path ever read the finished document back. `engine/recipeprose.py` closes that —
+  `write_file` and `edit_file` landing on `main.md` or a `stages/*.md` run
+  `recipelint.tool_names` (the order's own definition in code, matching the CALL FORM and never
+  a bare word, so a document whose SUBJECT is a component is not judged) and return the refusal
+  as the write's own error, naming the tool and the wording to use instead.
+- Only a NEW call form is refused: an edit to an already-breaching recipe goes through, because
+  refusing the repair would be worse than the breach. Measured over the live fleet — 7 breaching
+  files in 5 routines, 202 clean; 0 of the 7 had an ordinary edit blocked, and a new tool name
+  was refused in 30 of 30 clean `main.md` files. A defect in the checker can never block a
+  write: a routine that cannot be revised is a worse failure than an unenforced order.
+
+### Changed
+- **The dashboard week strip reads "what fires next" from the hook stream** (D305, the D152
+  campaign's last step — the *replace* half of *wrap first, replace last*).
+  `/api/schedule/week`'s `one_shots` came from a per-routine scan of the request spool and now
+  come from `readmodels/hook_activity.next_fires`, with the spool kept as a FLOOR under it: a
+  request the spool holds and the fold cannot see is served anyway and filed as
+  `hook_stream_diverged`, so no reading can lose an armed one-shot. An unreadable stream
+  degrades to the spool rather than to an empty strip. FIRING is untouched. The one visible
+  change: a pending stream row whose terminal write never landed now draws a fire that cannot
+  happen, with its id filed, which the order chose over suppressing it. The switch was staged
+  behind a week of the parity check reading clean — the week ran with no divergence, but with
+  no one-shot armed in it either (one arming row exists in the stream's whole history), so it
+  is clean vacuously and what the switch rests on is the floor, not the measurement.
+- `engine/fileops.py` reached its size bar, so the `edit_file` handler moved to
+  `engine/editfile.py` with the two helpers only it uses (356 → 272). Re-pointed by symbol in
+  the executor and six test modules; the cap it shares with the read half is read through the
+  module rather than bound at import, so both halves honour one live value.
+- **`test_run_gate.py`'s four shared builders move to `tests/gate_admission.py`** (D256's next
+  increment): `script`, `skip_body`, `fake_engine`, `finish`, the former owner becoming the
+  fifth consumer (315 → 291) and its four importers re-pointed. Not `helpers.py`, because
+  `conftest.py` already defines a different `finish`. Collection identical before and after:
+  7,870 node ids, same digest.
+
 ## [0.657.0] — 2026-12-03
 
 ### Changed
