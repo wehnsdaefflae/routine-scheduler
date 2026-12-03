@@ -1349,8 +1349,8 @@ and the capabilities digest's catalog listing):
   started. The Messages page reads it, so a hand-off that carried is distinguishable from one that
   silently never arrived (docs/items.md).
   `~/routines/.control/hooks.jsonl` is the one HOOK store (`rsched/hooks`, D152): a report, a
-  consequence reminder and a mid-run injection are three configurations of one five-field
-  record — trigger (`send` · `match` · `moment` · `schedule`), addressee (`routine:<slug>` ·
+  consequence reminder, a mid-run injection and a finding or decision are configurations of one
+  five-field record — trigger (`send` · `match` · `moment` · `schedule`), addressee (`routine:<slug>` ·
   `run:<id>` · `child:<label>` · `parent` · `operator` · `triage` · `self`), payload, delivery
   (`next_prompt` · `turn_boundary` · `hold_before_action` · `decisions_page`) and disposition.
   Two rules fall out and bound what a hook can do: the run tree is the only addressing scheme,
@@ -1367,7 +1367,16 @@ and the capabilities digest's catalog listing):
   folded the ledger and served it when it named a report the stream lacked; the two had held
   exactly the same report rows for weeks, so that cost ~21 MB of parsing per miss to find them
   equal.) `reports.jsonl` stays WRITTEN for its readers outside the engine (the operator's own
-  eye, routine scripts that fold it); its bytes are unchanged. The reminder layer and the
+  eye, routine scripts that fold it); its bytes are unchanged.
+  An ITEM — a finding or a decision — is a source on both sides the same way (F945,
+  `rsched/hooks/itemproj`): the daemon's watch over self-audit's `report.json` writes the hook
+  first and `.control/item-records.json` is folded from the stream, with `hooks/iteminv` the
+  exact inverse that carried the pre-stream history over and keeps the round trip a checked
+  claim. Two row shapes keep the stream readable whole: an `entry` row only for a row that is
+  NEW or CHANGED, plus one compact `observed` row per read naming the ids the report held —
+  which is also where a departure comes from, since a row leaving is a fact about the report
+  that omitted it rather than about the row. An item is addressed to its OWNER, so findings,
+  decisions and reports fold by recipient through one reading. The reminder layer and the
   injection path still own their stores and MIRROR their writes here (`engine/remind_write`,
   `engine/control.inject_user_message` through `engine/hookmirror`), best-effort — including
   the target's disposition of a foreign hook, which is a later row about the same id. A

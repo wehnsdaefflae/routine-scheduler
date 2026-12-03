@@ -19,6 +19,14 @@ left) ends it. Losing an item now takes an act, never an omission.
 ONE writer: the daemon's `item_record_watch`, which observes the file whenever it changes. It is
 derived state under `.control/`, never config, and holds no judgement of its own — what it keeps
 is exactly what self-audit wrote, verbatim.
+
+**And since F945 it is a PROJECTION, not a store.** Every mechanism this instance has — a
+report, a reminder, an injection, a run-tree hand-back — is a row on one hook stream, and the
+findings and decisions were the last facts kept in a store of their own. So the hook is written
+first (`hooks/itemproj`) and the file below is folded from the stream, which is what makes "what
+does this instance know about F945" a question with one place to ask it. The file's own shape is
+unchanged and every reader of it is untouched: the operator reads it, the item index builds from
+it, and the round trip between the two halves is pinned per record shape.
 """
 
 from __future__ import annotations
@@ -26,6 +34,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .hooks import itemproj
+from .hooks.iteminv import seed_hooks
 from .ids import now_iso
 from .paths import atomic_write_json, file_lock, read_json
 
@@ -38,7 +48,8 @@ ITEM_ID_RE = re.compile(r"^[FDR]\d+$")
 #: The two report.json arrays and the item type each holds.
 KINDS = (("finding", "findings"), ("decision", "decisions"))
 
-LIVE = ("open", "in_progress")
+#: WHICH STATUSES MEAN WORK IS OWED lives with the projection now (`hooks/itemproj.LIVE`): a
+#: departure is judged where the hook's disposition is derived, so one definition decides both.
 
 
 def records_path(routines_home: Path) -> Path:
@@ -68,6 +79,11 @@ def observe(routines_home: Path, report: dict, *, at: str = "") -> list[str]:
 
     A report with no rows at all is not observed: an empty or half-written file is not a
     rewrite that dropped everything, and recording it as one would stamp 464 departures.
+
+    The hooks go first and the file is written from what the stream then implies, which is what
+    makes the stream the source rather than a mirror beside it (`hooks/itemproj`). The LOCK
+    covers both halves: the fold is a read-modify-write of the stream's own tail, and two
+    observations interleaving inside it would write a file neither of them computed.
     """
     rows = _rows(report)
     if not rows:
@@ -78,16 +94,9 @@ def observe(routines_home: Path, report: dict, *, at: str = "") -> list[str]:
             "since": report.get("since") if isinstance(report.get("since"), dict) else {}}
     path = records_path(routines_home)
     path.parent.mkdir(parents=True, exist_ok=True)
-    dropped: list[str] = []
     with file_lock(path.with_suffix(".lock")):
-        records = read_records(routines_home)
-        for rid, (kind, entry) in rows.items():
-            records[rid] = {"kind": kind, "entry": entry, "report": meta, "seen": at, "left": ""}
-        for rid, rec in records.items():
-            if rid in rows or rec.get("left"):
-                continue
-            rec["left"] = at
-            if str((rec.get("entry") or {}).get("status") or "").strip().lower() in LIVE:
-                dropped.append(rid)
+        seed = tuple(seed_hooks(read_records(routines_home)))
+        records, dropped = itemproj.observe(routines_home, rows=rows, report=meta, at=at,
+                                            seed=seed)
         atomic_write_json(path, records)
     return sorted(dropped, key=lambda i: (i[0], int(i[1:]) if i[1:].isdigit() else 0))

@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.657.0] — 2026-12-03
+
+### Changed
+- **A finding or a decision is now a HOOK, and the item record store is its projection** (F945
+  step 2, the operator's *"one stream, one page"*). The engine kept every `F<n>`/`D<n>` row
+  self-audit's `report.json` ever carried in a store of its own — the last facts in this
+  instance outside the one hook stream, so "what does this system know about F945" had two
+  places to ask. The daemon's watch now writes the hook FIRST (`rsched/hooks/itemproj`) and
+  `.control/item-records.json` is folded from the stream, in the same bytes and for the same
+  readers it has always had: the operator reads it by eye, the item index builds from it, and
+  no reader changed.
+- Two row shapes keep the stream readable whole rather than growing by the whole ledger every
+  night: an `entry` row only for a row that is NEW or CHANGED (a report holds ~700 rows and is
+  rewritten several times a day while almost none of them changed), plus one compact `observed`
+  row per read naming the ids the report held — which is also where a DEPARTURE comes from,
+  since a row leaving is a fact about the report that omitted it rather than about the row.
+- `rsched/hooks/iteminv` is the exact inverse, which is what makes "the store is a projection"
+  a checked claim rather than a sentence: the round trip `record_of(hook_of_record(id, rec))`
+  holds for all 1,308 records on the live instance, through the on-disk JSON shape, and is
+  pinned per record shape the FILE holds (an `evidence` that is a list in one row and a bare
+  string in the next, a `proof` dict, a `handed: None`, an id with a lowercase suffix). It also
+  carries the pre-stream history over, once.
+- An item is addressed to its OWNER (`operator` to the operator, a slug to that routine,
+  nothing to triage), so findings, decisions and reports fold by recipient through the one
+  reading step 1 shipped. A live row's hook is `open` and a closed one `settled`, so the stream
+  carries what is OUTSTANDING without having to know self-audit's status vocabulary — which
+  stays self-audit's to define.
+- The observation is refused outright if its hook cannot be written: the projection must never
+  move ahead of the stream it is derived from. `item_records.LIVE` went with it, to the one
+  place that now derives both the disposition and a departure.
+
 ## [0.656.0] — 2026-12-03
 
 The ladder read-model no longer floods the bounded read cache, which the decisions page pays for.
