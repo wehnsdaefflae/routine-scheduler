@@ -283,15 +283,15 @@ pattern degrades every spawn that names it — fleet-wide and silently, for as l
 library stays broken — the drop is recorded where the fleet's incidents are read.
 
 hook_stream_diverged: the two readings of "what one-shot fires next" disagree — the request
-spool, which is what the week strip serves and what the daemon fires, against the hook stream's
-fold of the same question (`hooks/scheduleparity`). `only_in_spool` counts armed requests the
-fold cannot see (the stream's best-effort arming write failed, so after the D152 read switch
-that fire would vanish from the strip); `only_in_stream` counts pending rows the spool no longer
-holds (a `fired`/`cancelled`/`skipped` row never landed, so the strip would draw a fire that
-cannot happen). The detail names the ids as `<slug>/<request id>`, which is the one identity
-both stores share. routine and run_id are empty: an instance fact. Nothing is wrong on the
-dashboard while this fires — the spool is served either way — and that is the point of the
-check: the switch is staged behind a week of it reading clean.
+spool, which is what the daemon FIRES, against the hook stream's fold, which is what the week
+strip now SERVES after the D152 read switch (`hooks/scheduleparity`). `only_in_spool` counts
+armed requests the fold cannot see (its arming write is best-effort, so it failed); that fire is
+served anyway, from the spool — the floor that keeps the switch from losing one. `only_in_stream`
+counts pending rows the spool no longer holds (a `fired`/`cancelled`/`skipped` row never landed),
+and that one IS visible: the strip draws a fire that cannot happen, because the stream decides
+and the order chose a phantom with its id filed over a silent suppression. The detail names the
+ids as `<slug>/<request id>`, the one identity both stores share; routine and run_id are empty:
+an instance fact. What FIRES is unaffected — the daemon consumes the request file.
 
 answer_undelivered: an operator's ANSWER that no run will ever read has waited longer than
 `daemon/owed_watch.UNDELIVERED_DAYS` — its conversation finished during the turn it was filed

@@ -1,17 +1,27 @@
-"""The one-shot spool and the hook stream, COMPARED — report-only, the spool still served.
+"""The one-shot spool and the hook stream, COMPARED — and the STREAM is now what is served.
 
 `scheduleproj` put every armed one-shot on the stream as a `schedule` hook, and
 `readmodels/hook_activity.next_fires` folds those rows into "what fires next" for the whole
-instance. The week strip (`web/api_schedule.schedule_week`) still answers the same question from
-the SPOOL, per routine, and the D152 campaign's remaining step is to switch that read to the
-fold. The order attached to that step is what this module is: the switch is staged behind *a
-week of the parity check running in report-only mode*, and the check did not exist.
+instance. The week strip (`web/api_schedule.schedule_week`) answered the same question from the
+SPOOL, per routine, for its whole life; switching that read to the fold is the D152 campaign's
+last step, and the order attached to it staged the switch behind *a week of the parity check
+running in report-only mode*. That week ran, and the switch is made.
 
-**Report-only means exactly one thing: what is SERVED does not change.** `week_one_shots`
-returns the spool's own instants, scanned the way the route scanned them itself, and the stream
-is read only to be compared. Nothing here can make the strip show a fire the spool does not
-hold, or hide one it does — which is the property that makes a week of measurement worth
-anything: if the fold is wrong, the operator's dashboard is still right while we find out.
+**What the week actually established, said honestly, because it bears on how much the switch
+rests on measurement.** The check shipped 2026-11-26 and filed no divergence in the seven days
+that followed — but no one-shot was armed in that window either (the stream holds one arming
+row in its entire history), so the clean week is clean VACUOUSLY: the comparison had almost
+nothing to compare. Waiting a second week would produce the same nothing. What makes the switch
+safe is therefore not the measurement but the shape the order itself prescribes, below.
+
+**The stream decides, and the spool is a floor under it.** A request the spool holds and the
+fold cannot see is SERVED FROM THE SPOOL and filed as a divergence — so no reading of this
+route can lose a one-shot, which is the failure that would matter (`record_armed` is
+best-effort by design, so a failed write leaves the spool ahead). The other direction is served
+as the stream says, per the order: a pending row the spool no longer holds draws a fire that
+cannot happen, visibly and with its id filed, rather than being quietly suppressed. FIRING is
+untouched either way — the daemon consumes the request file, and that consumption is the
+non-repeating guarantee.
 
 **The comparison is on the hook ID, never on the instants.** The id is the spool request's own
 id (`scheduleproj.hook_of_request` carries it through, and `request_of_hook` inverts it), so two
@@ -154,23 +164,49 @@ def _file_divergence(routines_home: Path, only_spool: list[str],
 
 def week_one_shots(server, slugs: list[str], start: datetime,
                    end: datetime) -> dict[str, list[str]]:
-    """`{slug: [ISO instant…]}` from the SPOOL for every slug in `slugs` — what the strip serves
-    — with the stream's fold compared against it and a disagreement filed.
+    """`{slug: [ISO instant…]}` for every slug in `slugs` — what the strip serves, now read
+    from the STREAM with the spool filling anything the fold cannot see.
+
+    The switch the D152 campaign ends on. The stream decides, and the comparison that used to
+    be report-only is now what makes the switch safe rather than what postpones it: a request
+    the spool holds and the fold does not is SERVED FROM THE SPOOL and filed as a divergence,
+    so no reading of this route can lose a one-shot. That is `reportread`'s rule, which the
+    report ledger's own read half was built on.
+
+    Both readings are still taken on every read, and that is deliberate: the fold alone would
+    silently drop a fire whose `record_armed` write failed — best-effort by design — and the
+    whole point of the cutover order was that the stream becomes the answer without becoming
+    the only thing that can answer.
 
     One call per week-strip read: the spool is scanned per slug exactly as before, and the
-    stream is folded once for the whole instance (memoized on the file's fingerprint), so the
-    comparison costs one parse per append rather than one per routine.
+    stream is folded once for the whole instance (memoized on the file's fingerprint), so both
+    readings together cost one parse per append rather than one per routine.
 
-    The comparison can never change the answer. A failure inside it changes the answer even
-    less: it is swallowed, because a diagnostic that takes the dashboard down with it is worse
-    than no diagnostic.
+    A failure inside the stream's reading cannot take the route down: it falls back to the
+    spool's own answer, which is what this route served for its whole life before the switch,
+    and says so in the log. FIRING is untouched and stays untouched — the daemon consumes the
+    request file, and that consumption is the non-repeating guarantee.
     """
     home = server.routines_home
     spool = {slug: spool_fires(home, slug, start, end) for slug in slugs}
     try:
-        only_spool, only_stream = compare(spool, stream_fires(server, start, end))
-        if only_spool or only_stream:
-            _file_divergence(home, only_spool, only_stream)
+        stream = stream_fires(server, start, end)
     except Exception:
-        log.warning("schedule-parity: the comparison could not be made", exc_info=True)
-    return {slug: sorted(ids.values()) for slug, ids in spool.items()}
+        log.warning("schedule-parity: the stream could not be read — serving the spool",
+                    exc_info=True)
+        return {slug: sorted(ids.values()) for slug, ids in spool.items()}
+    only_spool, only_stream = compare(spool, stream)
+    if only_spool or only_stream:
+        _file_divergence(home, only_spool, only_stream)
+    return {slug: sorted(_served(spool.get(slug, {}), stream.get(slug, {})).values())
+            for slug in slugs}
+
+
+def _served(spool: dict[str, str], stream: dict[str, str]) -> dict[str, str]:
+    """`{id: instant}` for ONE routine: the stream's rows, plus every spool row it lacks.
+
+    The stream's instant wins where both hold an id — it is the served reading now — and the
+    spool is a floor under it rather than a second opinion: the ids it adds are exactly the
+    ones just filed as `only_in_spool`.
+    """
+    return {**spool, **stream}

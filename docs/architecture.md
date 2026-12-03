@@ -1404,16 +1404,22 @@ and the capabilities digest's catalog listing):
   every fired one-shot as overdue, since an ending is a later row and not a change to the arming
   one — and a pending row whose instant has passed is shown as such, never dropped, because it is
   a one-shot the daemon has not consumed yet.
-  The campaign's remaining step is the REPLACE for this source: the dashboard week strip
-  (`/api/schedule/week`) answers "what fires next" per routine from the spool, and that read is
-  to come from `next_fires` instead. It is staged behind a parity check, which is what
-  `rsched/hooks/scheduleparity.py` is: on every strip read the spool's instants are served
-  unchanged and the stream's fold is compared against them by REQUEST ID — the identity both
-  stores share — with either-direction disagreement filed as `hook_stream_diverged`. The spool
-  ahead means an arming row never landed (the switch would lose a real fire); the stream ahead
-  means a terminal row never landed (the switch would draw a fire that cannot happen). The
-  comparison is swallowed on any failure and can never change what is served: a diagnostic that
-  takes the dashboard down with it is worse than no diagnostic.
+  The REPLACE for this source is DONE, which ends the campaign's *wrap first, replace last* for
+  the schedule hooks: the dashboard week strip (`/api/schedule/week`) answered "what fires next"
+  per routine from the spool, and now reads `next_fires` instead. `rsched/hooks/scheduleparity.py`
+  holds both readings and the switch: the stream decides, and the spool is a FLOOR under it —
+  a request the spool holds and the fold cannot see is served anyway and filed, so no reading of
+  that route can lose an armed fire. The comparison is by REQUEST ID, the identity both stores
+  share, and either direction files `hook_stream_diverged`: the spool ahead means an arming row
+  never landed (best-effort by design, which is why the floor exists); the stream ahead means a
+  terminal row never landed, and that fire IS now drawn — visibly, with its id filed, which the
+  design order chose over suppressing it. An unreadable stream degrades to the spool's own
+  answer rather than to an empty strip, and FIRING is untouched: the daemon consumes the request
+  file, and that consumption is the non-repeating guarantee a fold cannot give.
+  The switch was staged behind *a week of the parity check reading clean*, and that week ran
+  with no divergence filed — but with almost nothing armed in it either (the stream holds one
+  arming row in its whole history), so what the switch rests on is the floor above, not the
+  measurement.
   The FOURTH source is the one the store was built for: a RUN-TREE hook (`engine/runtree.py`,
   F695), which is the `report` action with `target: "parent"` or `"child:<label>"` and has no
   store of its own — delivered on the `hook` channel at the addressee's next turn boundary, with

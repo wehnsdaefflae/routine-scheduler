@@ -39,10 +39,11 @@ def schedule_week(request: Request, days: int = 7) -> dict:
     of its own (its cron is daemon-suppressed, D71); the lane's fires are listed under
     `lanes` — paused lanes omitted, exactly as they are skipped by the fire loop.
 
-    `one_shots` come from the SPOOL, which is what fires; the hook stream's fold of the same
-    question is compared against it on every read and a disagreement is filed rather than
-    served (`hooks/scheduleparity.py`). Switching this read to the fold is the D152 campaign's
-    remaining step, staged behind a week of that check.
+    `one_shots` come from the HOOK STREAM's fold (D152's last step, the "replace" half of
+    *wrap first, replace last*), with the spool filling anything the fold cannot see and the
+    disagreement filed: no reading here can lose an armed one-shot
+    (`hooks/scheduleparity.py`). What FIRES is still the spool — the daemon consumes the
+    request file, and that consumption is what makes a one-shot non-repeating.
     """
     days = max(1, min(days, 14))
     now = datetime.now(UTC)
@@ -51,9 +52,9 @@ def schedule_week(request: Request, days: int = 7) -> dict:
     home = server.routines_home
     suppressed = lanes.scheduled_member_slugs(home)
     enabled = [info.cfg for info in registry.scan(server).values() if info.cfg.enabled]
-    # The spool's own reading, with the hook stream's fold compared against it and any
-    # disagreement filed — report-only: what is served below is the spool, unchanged
-    # (hooks/scheduleparity.py). The D152 read switch is staged behind a week of this.
+    # The hook stream's fold is the reading served here (D152's read switch), with the spool
+    # as a floor under it: a request the fold cannot see is served anyway and the divergence
+    # filed, so this route cannot lose a one-shot (hooks/scheduleparity.py).
     one_shot_rows = scheduleparity.week_one_shots(server, [cfg.slug for cfg in enabled],
                                                   start, end)
     routines = []

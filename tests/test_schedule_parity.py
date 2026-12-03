@@ -1,8 +1,9 @@
-"""The one-shot spool against the hook stream, report-only: the spool is what is SERVED, a
-disagreement is filed, and nothing in the check can change the answer. Both stores are written
-through their real writers — `schedule_once.arm` for the spool, `hooks/scheduleproj.record_armed`
-/ `record_event` for the stream — so the comparison is tested against the rows the system
-appends rather than against a shape this file invented.
+"""The one-shot spool against the hook stream, after D152's read switch: the STREAM is what is
+served, the spool is a floor under it so no reading can lose an armed fire, every disagreement
+is still filed, and a fold that cannot be read degrades to the spool rather than to nothing.
+Both stores are written through their real writers — `schedule_once.arm` for the spool,
+`hooks/scheduleproj.record_armed` / `record_event` for the stream — so the comparison is tested
+against the rows the system appends rather than against a shape this file invented.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -102,9 +103,11 @@ def test_the_same_request_at_a_different_instant_is_not_a_divergence():
     assert (only_spool, only_stream) == ([], [])
 
 
-# ---- what is served is the spool, whatever the stream says --------------------------------
+# ---- the STREAM is served, with the spool as a floor under it -----------------------------
 
-def test_an_armed_one_shot_is_served_from_the_spool(server):
+def test_an_armed_one_shot_is_served_once_when_both_stores_hold_it(server):
+    """The ordinary case after the switch: the fold answers, the spool agrees, and the row the
+    two stores share is served exactly once rather than twice."""
     _arm_both(server, "alpha")
 
     served = _served(server, ["alpha"])
@@ -114,8 +117,9 @@ def test_an_armed_one_shot_is_served_from_the_spool(server):
 
 
 def test_a_request_the_stream_never_recorded_is_still_served_and_is_filed(server):
-    """`record_armed` is best-effort, so the spool can be ahead. Serving the spool means the
-    dashboard is right while the check says the fold is not yet trustworthy."""
+    """`record_armed` is best-effort, so the spool can be ahead — and this is the failure the
+    switch must not introduce: the fold alone would silently drop this fire, so the spool is
+    read as a floor under the stream and its extra id is served and filed."""
     req_id = _arm_spool_only(server, "alpha")
 
     served = _served(server, ["alpha"])
@@ -128,13 +132,15 @@ def test_a_request_the_stream_never_recorded_is_still_served_and_is_filed(server
     assert rows[0]["routine"] == "" and rows[0]["run_id"] == ""
 
 
-def test_a_pending_stream_row_the_spool_lost_is_not_served_and_is_filed(server):
-    """The other direction: after the switch the strip would draw a fire that cannot happen."""
+def test_a_pending_stream_row_the_spool_lost_is_served_and_is_filed(server):
+    """The other direction, and the one place the switch CHANGES what the operator sees: the
+    stream decides, so a pending row whose terminal write never landed draws a fire that cannot
+    happen — visibly, with its id filed, which is the order's own choice over suppressing it."""
     _arm_stream_only(server, "alpha", hook_id="so-stale")
 
     served = _served(server, ["alpha"])
 
-    assert served["alpha"] == [], "nothing may be served that the spool does not hold"
+    assert len(served["alpha"]) == 1, "the stream is the served reading now"
     rows = _rows(server)
     assert len(rows) == 1, rows
     assert rows[0]["only_in_stream"] == 1 and rows[0]["only_in_spool"] == 0
@@ -153,6 +159,50 @@ def test_a_fired_one_shot_is_no_divergence_at_all(server):
 
     assert served["alpha"] == []
     assert _rows(server) == []
+
+
+def test_the_streams_instant_is_the_one_served_when_both_stores_hold_the_row(server):
+    """Which READING answers, stated as a measurable difference rather than as a comment. The
+    two stores can hold the same request at different instants (the spool keeps whatever offset
+    the arming side wrote); after the switch the strip draws the stream's.
+    """
+    req_id = _arm_both(server, "alpha", hours=2.0)
+    start, end = _window()
+    stream_instant = scheduleparity.stream_fires(server, start, end)["alpha"][req_id]
+    spool_instant = scheduleparity.spool_fires(server.routines_home, "alpha", start, end)[req_id]
+
+    served = _served(server, ["alpha"])
+
+    assert served["alpha"] == [stream_instant]
+    assert stream_instant == spool_instant, "the writers agree here; the point is which is read"
+
+
+def test_a_fold_that_cannot_be_read_degrades_to_the_spool_and_not_to_an_empty_strip(
+        server, monkeypatch):
+    """The switch may not make the dashboard fragile: an unreadable stream is the one case
+    where the route goes back to exactly what it served for its whole life, and the spool's
+    fires still reach the client.
+    """
+    _arm_both(server, "alpha")
+    _arm_spool_only(server, "beta")
+
+    def boom(*_a, **_k):
+        raise RuntimeError("the stream is unreadable")
+
+    monkeypatch.setattr(scheduleparity, "stream_fires", boom)
+    served = _served(server, ["alpha", "beta"])
+
+    assert len(served["alpha"]) == 1 and len(served["beta"]) == 1
+    assert _rows(server) == [], "a failure to read is not a divergence between two readings"
+
+
+def test_a_routine_with_no_one_shot_at_all_still_has_a_key(server):
+    """Every slug asked for is answered, because the route indexes the result by slug and a
+    missing key would read as a routine the strip forgot.
+    """
+    served = _served(server, ["alpha", "beta"])
+
+    assert served == {"alpha": [], "beta": []}
 
 
 # ---- the check is a diagnostic: it may neither flood nor break the page --------------------
