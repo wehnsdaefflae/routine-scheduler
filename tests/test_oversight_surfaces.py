@@ -201,6 +201,39 @@ def test_a_finished_run_counts_down_to_nothing(tmp_path):
     assert st["rung"] == 2 and st["last"] == "silent"
 
 
+def test_polling_a_live_run_does_not_mint_a_cache_entry_per_turn(tmp_path):
+    """The rail polls this read-model for every turn of a live run, and the turn only ever
+    feeds the countdown. Keying the memo on the turn made each poll a MISS that stored a new
+    entry nothing would ever read again, so one long run's rail flooded the bounded cache and
+    evicted the entries that are genuinely reusable — including the whole-home scan behind the
+    decisions page, which costs over a second to recompute.
+    """
+    from rsched.readmodels import ladder as ladder_rm
+    from rsched.readmodels import memo
+
+    memo.reset()
+    _write(tmp_path / "transcript.jsonl", [
+        {"type": "oversight_dispatch",
+         "payload": {"rung": 1, "reason": "interval", "turn": 20, "since_turn": 1,
+                     "oversight_turns": 11}},
+        {"type": "oversight_directive",
+         "payload": {"rung": 1, "verdict": "on_track", "disposition": "continue",
+                     "next_rung_in": 6, "next_look": ""}},
+    ])
+    bystander = "a-reusable-entry"
+    memo.memoized(bystander, [tmp_path / "transcript.jsonl"], lambda: "expensive")
+    before = len(memo._cache)
+    for turn in range(20, 60):
+        ladder_rm.ladder_state(tmp_path, turn=turn)
+    assert len(memo._cache) == before + 1, (
+        f"polling 40 turns stored {len(memo._cache) - before} entries — the turn belongs in the "
+        "countdown, not in the cache key")
+    # …and the countdown is still exact per turn, which is why the turn is an argument at all
+    assert ladder_rm.ladder_state(tmp_path, turn=23)["turns_to_next"] == 3
+    assert ladder_rm.ladder_state(tmp_path, turn=26)["turns_to_next"] == 0
+    assert ladder_rm.ladder_state(tmp_path, turn=99)["turns_to_next"] == 0
+
+
 def test_a_rendered_directive_is_the_text_the_injection_carries():
     """The prose half of the surface: what `render_directive` produces is what the console
     labels as the rung's, so the rung number has to be IN the text as well as on the record —

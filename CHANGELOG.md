@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.656.0] — 2026-12-03
+
+The ladder read-model no longer floods the bounded read cache, which the decisions page pays for.
+
+### Fixed
+- F994. `readmodels/ladder.ladder_state` keyed its memo on `ladder:{run_dir}:{turn}`, and the run
+  rail polls it for every turn of a live run. The turn feeds exactly one field — the
+  `turns_to_next` countdown — so every poll was a guaranteed MISS that stored an entry nothing
+  would ever read again: turn 100's entry is already dead at turn 101. The cache is a bounded LRU
+  (512 entries), so one long run's rail evicted the entries that genuinely are reusable. Measured
+  on this instance: a 529-turn run (a length the fleet reaches) fills the cache with dead ladder
+  keys and evicts a seeded whole-home decisions entry, which costs 1.15 s cold against 48 ms warm
+  to recompute — and the two newest UI traces carry 125 such run polls. The fold is now memoized
+  per RUN on the same transcript fingerprint and the countdown is applied to the cached result
+  afterwards, so the payload is unchanged while a poll of any turn is a hit. A guard pins it:
+  polling 40 turns stores one entry, and the countdown is still exact per turn.
+
 ## [0.655.0] — 2026-12-02
 
 The hook stream can be folded by WHOM a report concerns — the reading the "one stream, one page"

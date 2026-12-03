@@ -50,15 +50,31 @@ def ladder_state(run_dir: Path, *, turn: int = 0) -> dict | None:
     `turns_to_next` None, which is honest for a finished run — there is no next escalation.
 
     Memoized on the run's own transcript fingerprint, like the sub-run tree: the rail polls this.
+    The TURN is deliberately NOT part of the key — it feeds the countdown alone, which is
+    applied to the cached fold afterwards. Keying on it made every poll of a live run a miss
+    that stored an entry nothing would ever read again, so one long run's rail flooded the
+    bounded cache and evicted the entries that are reusable.
     """
     from . import memo
 
     path = run_dir / "transcript.jsonl"
-    return memo.memoized(f"ladder:{run_dir}:{turn}", memo.transcript_paths(run_dir),
-                         lambda: _ladder_state(path, turn))
+    folded = memo.memoized(f"ladder:{run_dir}", memo.transcript_paths(run_dir),
+                           lambda: _ladder_state(path))
+    if folded is None:
+        return None
+    state, last_dispatch_turn, next_rung_in = folded
+    # The countdown is only meaningful while the run is live AND a rung has set an interval.
+    # A directive's `next_rung_in` is counted from the dispatch that produced it, which is how
+    # the engine counts it (`ctx.last_rung_turn`), so the strip and the trigger cannot disagree.
+    if turn and next_rung_in and last_dispatch_turn:
+        state["turns_to_next"] = max(0, last_dispatch_turn + next_rung_in - turn)
+    return state
 
 
-def _ladder_state(path: Path, turn: int) -> dict | None:
+def _ladder_state(path: Path) -> tuple[dict, int, int] | None:
+    """The transcript's own fold, with the two inputs the countdown needs — everything here is
+    a pure function of the transcript, which is what makes one entry per RUN correct.
+    """
     events, _ = read_events(path, 0)
     rungs = [ev for ev in events
              if ev.get("type") in (DISPATCH, DIRECTIVE, SKIPPED, NO_DIRECTIVE, FAILED)]
@@ -98,12 +114,7 @@ def _ladder_state(path: Path, turn: int) -> dict | None:
         else:                                    # NO_DIRECTIVE
             state["last"] = "silent"
             state["last_reason"] = str(p.get("status") or "")
-    # The countdown is only meaningful while the run is live AND a rung has set an interval.
-    # A directive's `next_rung_in` is counted from the dispatch that produced it, which is how
-    # the engine counts it (`ctx.last_rung_turn`), so the strip and the trigger cannot disagree.
-    if turn and next_rung_in and last_dispatch_turn:
-        state["turns_to_next"] = max(0, last_dispatch_turn + next_rung_in - turn)
-    return state
+    return state, last_dispatch_turn, next_rung_in
 
 
 __all__ = ["DIRECTIVE", "DISPATCH", "FAILED", "NO_DIRECTIVE", "SKIPPED", "ladder_state"]
