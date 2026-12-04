@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.667.0] — 2026-12-04
+
+### Added
+- **The attention classes reach the routines list** (D289/D304's next surface). `GET /api/routines`
+  carries `last_run.attention`, folded by `attention_for_runs` in ONE pass over the health stream
+  for every card — beside the spend and lane reads that endpoint already makes once for all of
+  them. `static/components/attention-compact.js` draws the compact register: his short label, the
+  row's own text, and the `detail` he would otherwise go and find on the hover, since a row has
+  space for a line rather than a block. Order is the server's, never re-sorted; a run with
+  nothing for him draws nothing at all.
+- **In BOTH registers, which the browser suite is what caught.** The page OPENS on the table
+  (`viewMode` starts as "list"; the card is behind "▦ card view"), so a strip only the card
+  carried would have been invisible until he opted in — the opposite of rendering where he reads.
+  It is in the table's last-run cell and on the card, above the summary in each. Five guards
+  proven red-first, all through the browser.
+
+### Changed
+- **`api_routines.py` split along the seam it already had**: the dashboard GRID — the list
+  endpoint and its four helpers — is now `api_routine_cards.py`, leaving `api_routines` to answer
+  "what is this ONE routine" (detail, setup surface, recipe health, phase graph). The file crossed
+  the house size bar at 362 lines when the fold landed, and the three reads the list endpoint
+  makes once for all its cards are why those pieces belong together. The detail payload imports
+  `_card` from the new module, so the two surfaces cannot disagree about what a card says.
+
 ## [0.666.0] — 2026-12-04
 
 ### Added

@@ -34,3 +34,42 @@
 .att-text { font-family: var(--f-prose); overflow-wrap: anywhere; }
 
 .att-detail { grid-column: 2; margin-top: 2px; white-space: pre-wrap; }
+
+/* The COMPACT register, on a routine card (D304). The same classes in the space a card has:
+ * one wrapping line of marks instead of a block, with the `detail` on the hover. It sits
+ * above the last run's summary, so it is the first thing read in that corner of the card. */
+
+.att-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 6px 0 4px;
+}
+
+.att-mark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: var(--r1);
+  border: 1px solid color-mix(in srgb, var(--signal) 28%, transparent);
+  background: var(--signal-dim);
+}
+
+.att-mark-label {
+  font-family: var(--f-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.att-mark-text {
+  font-family: var(--f-prose);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

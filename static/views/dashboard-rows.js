@@ -12,6 +12,7 @@
 // reference would render the state before the refresh.
 
 import { api } from "/static/api.js";
+import { attentionCompact } from "/static/components/attention-compact.js";
 import { slugColor } from "/static/components/charts.js";
 import { heartbeat } from "/static/components/heartbeat.js";
 import { laneControls, laneProgress, openLaneEditor } from "/static/components/lanemanage.js";
@@ -172,8 +173,8 @@ export function routineRows(ctx) {
       c.recent_runs?.length ? el("div", { class: "hb-row" }, heartbeat(c.recent_runs)) : null,
       last ? el("div", { class: "lastrun" },
           el("div", { class: "lr-line" }, when(last.ts), chip(last.state, last.state),
-            stats ? el("span", { class: "muted small", title: "last run: turns · duration · tokens · cost" },
-              stats) : null),
+            stats ? el("span", { class: "muted small", title: "last run: turns · duration · tokens · cost" }, stats) : null),
+          attentionCompact(last.attention),
           el("div", { class: "lr-sum", title: last.summary || "" },
             outcomeLine(last.summary, "(no summary)")))
         : el("div", { class: "lastrun" }, el("div", { class: "lr-sum faint" }, "never ran")),
@@ -240,7 +241,8 @@ export function routineRows(ctx) {
         el("td", {}, last
           ? [el("a", { href: `#/run/${last.run_id}` }, when(last.ts)),
              stats ? el("div", { class: "faint small",
-               title: "last run: turns · duration · tokens · cost" }, stats) : null]
+               title: "last run: turns · duration · tokens · cost" }, stats) : null,
+             attentionCompact(last.attention)]   // the DEFAULT register, too (D304)
           : el("span", { class: "faint" }, "never")),
         el("td", { class: "row-actions" },
           c.active_run

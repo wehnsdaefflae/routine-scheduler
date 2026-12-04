@@ -423,12 +423,18 @@ pending ask shows the block above the summary; a run with none shows no block at
 sixth stylesheet and moved `waitingLabel` into its own module, because `views.css` and `run.js`
 were both at their ceilings.
 
-**What remains, in this order.** The routine cards (`last_run.attention` on `/api/routines`, the
-compact label+text form on each card), the Decisions rows (the asking run's rows in each
-record's context), and the `finish.attention` field — whose schema text costs always-on prompt
-budget and must be paid for by cutting the same number of characters elsewhere, or by re-locking
-`tests/prompt_budget.json` by hand with the reason in the commit. This entry stays until those
-three have shipped.
+**Second increment — SHIPPED in 0.667.0.** The routines list: `last_run.attention` on
+`/api/routines`, folded once for every card, and `components/attention-compact.js` in BOTH
+registers. That "both" is the increment's own finding — the page opens on the TABLE (`viewMode`
+starts as `"list"`; the card is behind a button), so the entry's "on each card" would have left
+the strip invisible until he opted in. It cost a split: `api_routines.py` crossed the size bar, so
+the dashboard grid is `api_routine_cards.py` now.
+
+**What remains, in this order.** The Decisions rows (the asking run's rows in each record's
+context), and the `finish.attention` field — whose schema text costs always-on prompt budget and
+must be paid for by cutting the same number of characters elsewhere, or by re-locking
+`tests/prompt_budget.json` by hand with the reason in the commit. This entry stays until both
+have shipped.
 
 ---
 

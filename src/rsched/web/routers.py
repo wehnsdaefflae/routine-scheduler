@@ -52,6 +52,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
         api_questions,
         api_recipe_revision,
         api_refusal_flag,
+        api_routine_cards,
         api_routine_edit,
         api_routine_files,
         api_routine_patch,
@@ -70,7 +71,12 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
         settings,
     )
 
-    for module in (api_push, api_routines, api_jobs, api_routine_edit, api_routine_patch,
+    for module in (api_push,
+                   api_routine_cards,   # the dashboard GRID: mounted before api_routines so
+                   # the exact /routines path is matched ahead of /routines/{slug}. Its own
+                   # module since D304 put the attention classes on the card and api_routines
+                   # crossed the house size bar — the same split api_token_pace took
+                   api_routines, api_jobs, api_routine_edit, api_routine_patch,
                    api_routine_files, api_scoped_secrets, api_settings, api_gate,
                    api_conversation_create,   # before api_conversations: its
                    # /conversations/defaults must be matched before /{slug}

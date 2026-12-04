@@ -8,25 +8,23 @@ are `api_routine_files`.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from .. import lanes, machine_privilege, registry, rolecatalog, schedule
+from .. import lanes, machine_privilege, rolecatalog, schedule
 from .. import triggers as triggers_mod
 from ..config import ROUTINE_MODEL_ROLES
 from ..config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL
-from ..endpoints.prices import USAGE_KEYS
 from ..engine.ladder import oversight_turns_for
 from ..readmodels.gate_history import gate_run_row
 from ..readmodels.stats import monthly_spend
-from ..readmodels.token_pace import pace
 from .api_jobs import layer_on
+
+# The detail payload is the CARD plus this routine's own depth, so the two surfaces cannot
+# disagree about what a card says — one definition, in the module that owns the grid.
+from .api_routine_cards import _card
 from .config_fields import decision_picker, effort_picker
-from .decisions_read import _snooze_active
 from .routines_common import (
-    _catalog,
     _info,
     _state,
     permission_layers_detail,
@@ -34,123 +32,6 @@ from .routines_common import (
 )
 
 router = APIRouter(tags=["routines"])
-
-# Above this many unanswered deferred asks, a routine's card flags a decision backlog —
-# the operator question is "which routine is silently starving on my input".
-DEFERRED_BACKLOG_N = 5
-
-# The dashboard heartbeat strip shows this many recent runs per routine — enough to see a
-# flaky week at a glance without growing the card payload (the registry already parses
-# every run's status.json, so this is a slice of data in hand, not a new scan).
-HEARTBEAT_RUNS_N = 15
-
-
-
-def _spend_line(monthly: dict, slug: str) -> dict | None:
-    """This month + last month from the durable spend series — the card's compact answer
-    to "what does this cost me and is it growing".
-    """
-    months = monthly.get("months") or []
-    cells = (monthly.get("by_routine") or {}).get(slug) or {}
-    if not months or not cells:
-        return None
-    current = months[-1]
-    prev = months[-2] if len(months) > 1 else None
-    return {"month": current, "current": cells.get(current),
-            "prev_month": prev, "prev": cells.get(prev) if prev else None}
-
-
-def _awaiting_questions(info: registry.RoutineInfo) -> list[dict]:
-    """Questions genuinely waiting on the user: unanswered AND not snoozed into the
-    future. This is the exact visibility the Decisions badge and page apply (they hide
-    snoozed items by design — a snoozed decision is deliberately quiet), so a card's
-    open-question count can never disagree with the badge.
-    """
-    now = datetime.now(UTC)
-    return [q for q in info.open_questions
-            if not q.get("answered") and not _snooze_active(q.get("snoozed_until"), now)]
-
-
-def _schedule_fields(info: registry.RoutineInfo, lane: dict | None, *,
-                     own_fires: dict[str, datetime], lane_fires: dict[str, datetime]) -> dict:
-    """The card's `schedule_desc` + `next_fire`: when the scheduler actually STARTS this routine.
-
-    A member of a scheduled lane is fired by the lane (D71), so its own cron, empty or
-    suppressed, names no time it runs at. Read from that cron, every lane member's page said
-    "Manual — runs only when you click Run now" beside a lane tile saying the lane fires it;
-    a member that kept an old cron showed a daily time the scheduler never uses. `next_fire` is
-    the lane's: the moment its chain starts, which a later member follows. A paused lane has
-    none; neither has a member that is switched off or retired, which the chain skips.
-    """
-    if lane is None:
-        own = own_fires.get(info.slug)
-        return {"schedule_desc": schedule.describe(info.cfg.cron),
-                "next_fire": own.isoformat() if own else None}
-    when = "lane paused" if lane.get("paused") else schedule.describe(lane["cron"])
-    nxt = lane_fires.get(lane["id"]) if info.fireable else None
-    return {"schedule_desc": f"Lane “{lane['name']}” — {when}",
-            "next_fire": nxt.isoformat() if nxt else None}
-
-
-def _card(request: Request, info: registry.RoutineInfo, *, monthly: dict,
-          lane_of: dict[str, dict]) -> dict:
-    """One routine's dashboard card. `monthly` (the spend series) and `lane_of`
-    (`lanes.scheduled_lane_by_member`) are read ONCE by the caller for every card it builds.
-    """
-    sched = _state(request).scheduler
-    last = info.last_run
-    return {
-        "slug": info.slug,
-        "name": info.cfg.name,
-        "description": info.cfg.description,
-        "enabled": info.cfg.enabled,
-        # FINISHED, not switched off. It reached its finish line, so the scheduler stops
-        # firing this routine (registry.RoutineInfo.retired) — derived from its own finish
-        # line, nothing written. The two must read differently everywhere: one
-        # routine is DONE, the other was turned off, and a single "disabled" chip said neither.
-        "retired": info.retired,
-        "tags": info.cfg.tags,
-        "cron": info.cfg.cron,
-        "tz": info.cfg.tz,
-        **_schedule_fields(info, lane_of.get(info.slug), own_fires=sched.next_fires,
-                           lane_fires=sched.lane_next_fires),
-        "active_run": info.active_run.run_id if info.active_run else None,
-        "active_state": info.active_run.state if info.active_run else None,
-        "last_run": ({"run_id": last.run_id, "ts": last.ts, "state": last.state,
-                      "summary": last.summary[:280], "turns": last.turn,
-                      "usage": last.usage, "elapsed_s": last.elapsed_s} if last else None),
-        # the heartbeat strip, newest first: state + finish outcome (partial) + flat hover stats
-        "recent_runs": [{"run_id": r.run_id, "ts": r.ts, "state": r.state,
-                         "outcome": r.outcome, "turns": r.turn, "elapsed_s": r.elapsed_s,
-                         "volume": sum(int(r.usage.get(k) or 0) for k in USAGE_KEYS),
-                         "notional": r.usage.get("notional"), "cost": r.usage.get("cost") or 0}
-                        for r in info.runs[:HEARTBEAT_RUNS_N]],
-        "open_questions": len(_awaiting_questions(info)),
-        # >N unanswered deferred asks = the routine is starving on decisions; the
-        # dashboard flags it loud instead of letting the count quietly grow. Snoozed
-        # asks are excluded (the user parked them — not silently starving), so the card
-        # count matches the Decisions badge.
-        "decision_backlog": sum(1 for q in _awaiting_questions(info)
-                                if q.get("mode", "deferred") != "blocking")
-                            > DEFERRED_BACKLOG_N,
-        "problems": info.problems,
-        "improve": info.cfg.improve, "chain_actions": info.cfg.chain_actions,
-        "spend": _spend_line(monthly, info.slug),
-        # The token COUNT and where this month's rate lands by month end — the spend line
-        # above says what was spent, which never answers "when do I run out" (readmodels/
-        # token_pace.py; no ceiling is claimed, because per-routine token budgets are unset).
-        "token_pace": pace(monthly, info.slug),
-    }
-
-
-@router.get("/routines")
-def list_routines(request: Request) -> list[dict]:
-    monthly = monthly_spend(_state(request).server)   # one read serves every card
-    lane_of = lanes.scheduled_lane_by_member(_state(request).server.routines_home)
-    return [_card(request, info, monthly=monthly, lane_of=lane_of)
-            for info in _catalog(request).values()]
-
-
 
 @router.get("/routines/{slug}/surface")
 def routine_setup_surface(request: Request, slug: str) -> dict:
