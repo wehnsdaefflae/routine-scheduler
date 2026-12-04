@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.661.0] — 2026-12-04
+
+### Fixed
+- **No more `HostSlot: no host node for slot "null"` under the answer button.** The operator
+  photographed it beneath a run view's blocking question. The answer form reaches its host's own
+  nodes through host slots, and the host's EXTRA controls are one of them — but of the five
+  surfaces that build this form, only the Decisions page lends any. The other four (the run
+  view's question panel, a conversation's closing ask, a transcript's inline strip, the chat)
+  lend none, so no slot is registered for them, while `answerRowComponents` declared the slot
+  unconditionally. A surface naming a slot that was never registered is a composition defect,
+  and the renderer is right to report it in place rather than draw an empty row — so the error
+  box was correct behaviour on an incorrect envelope. `null` stringified to the slot key
+  `"null"`, which is the tell in the message. The row now declares the extras slot only when the
+  host lent one; the teardown already guarded the same null, so the case was anticipated at
+  release and missed at composition.
+- A browser guard on the surface the operator saw: the run view's panel must draw its field, its
+  send button and no `.a2-error`, and the Decisions card must still mount the controls it does
+  lend. Red first — one error node on the run view — then green.
+
 ## [0.660.0] — 2026-12-03
 
 ### Changed

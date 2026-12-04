@@ -111,7 +111,14 @@ function requestComponents(request, decisions) {
 function answerRowComponents({ fieldSlot, extrasSlot, askBack }) {
   const children = ["field", "send"];
   if (askBack) children.push("ask-back");
-  children.push("extras");
+  // ONLY when the host actually lent a node. Four of this form's five hosts (the run view's
+  // blocking-question panel, a closing ask, a transcript strip, the chat) pass no extra
+  // controls, so no slot is registered for them — and a surface naming a slot that was never
+  // registered is a composition defect the renderer is right to report in place. Declaring the
+  // slot unconditionally is what put `HostSlot: no host node for slot "null"` under the answer
+  // button on every one of those surfaces (seen by the operator on a run view, 2026-12-03);
+  // `null` is the slot key stringified, which is the tell.
+  if (extrasSlot) children.push("extras");
   return [
     { id: "answer-row", component: "ConsoleRow", variant: "answer", children, ...OURS },
     { id: "field", component: "HostSlot", slot: fieldSlot, ...OURS },
@@ -125,7 +132,7 @@ function answerRowComponents({ fieldSlot, extrasSlot, askBack }) {
       disabled: { "@path": "/sending" },
       action: { event: { name: EVENTS.askBack, context: { intermediate: true } } }, ...OURS,
     }] : []),
-    { id: "extras", component: "HostSlot", slot: extrasSlot, ...OURS },
+    ...(extrasSlot ? [{ id: "extras", component: "HostSlot", slot: extrasSlot, ...OURS }] : []),
   ];
 }
 
