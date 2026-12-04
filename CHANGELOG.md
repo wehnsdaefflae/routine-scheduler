@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.664.0] — 2026-12-04
+
+### Fixed
+- **`GET /api/credential-screen` advertises a bound a caller can actually batch against**
+  (F999). It declared `MAX_PATHS = 500` and refused more with its own clear 400 — but the path
+  list rides the QUERY STRING, and the server refuses any request line over 64 KiB with an
+  opaque `400 Invalid HTTP request received` emitted before authentication, so the route never
+  saw the call at all. Real mirror paths average ~158 URL-encoded characters, which makes 500 of
+  them about 79,000 bytes: a caller batching to the stated contract by COUNT produced a failure
+  that reads like a malformed request. The route now enforces `MAX_QUERY_BYTES` (52 KiB) beside
+  the count, measured on the raw query string as the caller sent it rather than on a
+  re-encoding — the bound the server itself measures — and its 400 names the bytes and says to
+  batch on them. The count bound keeps its own refusal and stays the cheap first check. The
+  budget sits above every published caller bound (the one live caller splits at 48 KiB, and a
+  budget equal to that would have left a ONE-BYTE margin against a correct client) and 12 KiB
+  below the server's limit, so the two rules cannot collide from either side. Three guards
+  proven red-first, including one that a budget at or above the server limit would fail — a
+  contract dishonest in the other direction.
+
 ## [0.663.0] — 2026-12-04
 
 ### Changed
