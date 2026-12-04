@@ -59,7 +59,8 @@ function optionComponents(options, { numbered }) {
     ...options.map((option, i) => ({
       id: ids[i],
       component: "ActionButton",
-      variant: "small",
+      role: "choice",
+      density: "compact",
       label: numbered ? `${i + 1} · ${option}` : String(option),
       ...(numbered ? { help: `press ${i + 1}` } : {}),
       disabled: { "@path": "/sending" },
@@ -92,7 +93,11 @@ function requestComponents(request, decisions) {
     ...decisions.map(([key, label, help], i) => ({
       id: decisionIds[i],
       component: "ActionButton",
-      variant: key === "allow_forever" ? "primary" : "small",
+      //: The permanent grant is the band's COMMIT — the one act the request is for and the only
+      //: one that cannot be taken back by the next run. The narrower decisions are choices
+      //: beside it, and drawn compact because they sit in a card's own row.
+      role: key === "allow_forever" ? "commit" : "choice",
+      ...(key === "allow_forever" ? {} : { density: "compact" }),
       label,
       help,
       disabled: { "@path": "/sending" },
@@ -122,11 +127,11 @@ function answerRowComponents({ fieldSlot, extrasSlot, askBack }) {
   return [
     { id: "answer-row", component: "ConsoleRow", variant: "answer", children, ...OURS },
     { id: "field", component: "HostSlot", slot: fieldSlot, ...OURS },
-    { id: "send", component: "ActionButton", variant: "primary", label: "answer",
+    { id: "send", component: "ActionButton", role: "commit", label: "answer",
       disabled: { "@path": "/sending" },
       action: { event: { name: EVENTS.submit, context: { intermediate: false } } }, ...OURS },
     ...(askBack ? [{
-      id: "ask-back", component: "ActionButton", label: "ask back",
+      id: "ask-back", component: "ActionButton", role: "alternate", label: "ask back",
       help: "send as a follow-up question / thought — the model replies and the question "
         + "stays open",
       disabled: { "@path": "/sending" },

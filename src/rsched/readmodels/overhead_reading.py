@@ -23,7 +23,21 @@ routine revised more often than every third run is never judged.
 
 ONE SOURCE per value. The usage stream is the only thing read: a run whose row carries no
 `overhead` (its transcript was never measured) is UNMEASURED and left out of the window, never
-recomputed here from a transcript and never read as zero. Five readers ask it — the setup
+recomputed here from a transcript and never read as zero.
+
+A GATE-SKIPPED FIRE IS NOT A RUN HERE, and the reading says so rather than leaving it to be
+derived. A fire a routine's gate refuses costs no turn, builds no engine command and writes no
+usage row at all — so it can enter neither the window nor the share, both of which are taken over
+rows this stream carries. That the property holds was not obvious from the outside: a reader of
+the event's own sentence counted a routine's last five run DIRECTORIES, three of which were
+skips, against a share only its measured runs could produce, and concluded the invariant
+penalises the one gate on the fleet that has ever refused a fire — the opposite of what a window
+of measured runs can do. The remedy is the word `MEASURED` in `describe` and this paragraph, with
+`test_a_gate_skipped_fire_is_not_a_run_in_the_window` holding it: the arithmetic was already
+right and the WORDING was what invited the inference (the operator's ruling, after that reading:
+the overhead share excludes gate-skipped fires from its denominator).
+
+Five readers ask it — the setup
 surface's `recipe:overhead` row, `rsched validate` through that row, the run-end alarm
 (`engine/overhead_alarm.py`), the boot digest's FINISH block and the blocked-work badge's
 "does it still hold?" (`web/operator_conditions`, once per `process_overhead_high` row) — and
@@ -164,6 +178,6 @@ def describe(r: dict) -> str:
                 f"{round(100 * r['threshold'])}% of its actions on its own process and harness "
                 f"friction (median {round(100 * r['median'])}%), across recipe changes that did "
                 "not bring it under the bar")
-    return (f"the median of its last {len(r['runs'])} runs under its current recipe spent "
-            f"{round(100 * r['median'])}% of their actions on its own process and harness "
+    return (f"the median of its last {len(r['runs'])} MEASURED runs under its current recipe "
+            f"spent {round(100 * r['median'])}% of their actions on its own process and harness "
             f"friction (the fleet bar is {round(100 * r['threshold'])}%)")

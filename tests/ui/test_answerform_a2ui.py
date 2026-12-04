@@ -127,3 +127,26 @@ def test_a_host_slot_with_no_host_node_says_so_where_the_field_belongs(ui, ui_pa
     assert out["lent"] is True, "a registered slot did not hand back the host's own node"
     assert out["drawn"] == "the rest of the surface drew"
     assert out["code"] == "MISSING_SLOT", f"the missing slot was not reported in place: {out}"
+
+
+def test_the_answer_form_draws_its_send_as_the_bands_one_commit(ui, ui_page):
+    """The role vocabulary at the call site it matters most (b13): the form says what each of its
+    controls MEANS and the host catalog decides the paint, so the send is the band's ONE commit
+    and therefore the only coloured control, while the options beside it are compact choices.
+    Asserted as the class the console's stylesheet actually reads, because that is the whole
+    claim — a surface naming `primary` or `smallPrimary` could pick its own look, and after the
+    conversion the nearest a surface can come is saying which control does the thing."""
+    ui.seed_question("uir", "q-af5", "Which control is the one act of this band?",
+                     options=["the send", "an option"])
+    ui_page.goto(f"{ui.url}/#/questions")
+    form = ui_page.locator('[data-answer-form="q-af5"]')
+    expect(form.locator(".a2-surface")).to_have_count(1)
+    send = form.get_by_role("button", name="answer", exact=True)
+    expect(send).to_have_class("btn primary a2-node")
+    options = form.locator(".answer-opts button.a2-node")
+    expect(options).to_have_count(2)
+    expect(options.first).to_have_class("btn small a2-node")
+    # The one class string no control may carry any more: `primary` says which control commits,
+    # so a second coloured button in one band is the state the vocabulary exists to prevent.
+    assert form.locator("button.primary").count() == 1, "a band with two commits"
+    expect(form.locator(".a2-error")).to_have_count(0)

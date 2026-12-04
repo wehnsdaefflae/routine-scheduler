@@ -1292,7 +1292,13 @@ and the capabilities digest's catalog listing):
   which the spec forbids. Registered: the Basic Catalog, and the ANSWER-HOST catalog
   (`static/a2ui/widgets-answer.js` — `HostSlot`, `ConsoleRow`, `ActionButton`, `CodeText`,
   `HintText`, `ConsoleStack`, `ConsoleText`, `CodeBlock`), which is what proves mixing end to
-  end. The answer-host catalog is the HOST's
+  end. Its `ActionButton` carries a ROLE vocabulary rather than class-shaped variants (b13): a
+  surface says what a control MEANS — `commit` the one act of its band, `choice` one of several
+  equivalent picks, `alternate` an act beside the commit, `dismiss` backing out — with a
+  `density` of `regular` or `compact`, and the catalog decides the class. A role and a density
+  COMPOSE, so no name is ever added for a combination of looks, which is what the four names it
+  replaced had already started doing; an unknown role, or a control whose role no surface stated,
+  is refused in place rather than painted as a default. The answer-host catalog is the HOST's
   own and is deliberately never served to a model: `HostSlot` mounts a node the console owns, so
   a surface an agent streamed could reach into the console's DOM by naming it. This instance's
   AGENT-facing catalog (`static/a2ui/scheduler-catalog.json` — a run-transcript block, a diff

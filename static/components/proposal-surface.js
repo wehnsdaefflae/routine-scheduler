@@ -62,7 +62,8 @@ export function proposalSurface({ surfaceId, label, patch, applyLabel = null, qi
   if (applyLabel) {
     children.push("apply");
     components.push({
-      id: "apply", component: "ActionButton", variant: "smallPrimary", label: String(applyLabel),
+      id: "apply", component: "ActionButton", role: "commit", density: "compact",
+      label: String(applyLabel),
       disabled: { "@path": "/applying" },
       action: { event: { name: PROPOSAL_EVENTS.apply } }, ...OURS,
     });

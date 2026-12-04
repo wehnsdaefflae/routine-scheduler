@@ -133,16 +133,56 @@ const TEXT_TAGS = {
   label: ["div", "small", "4px"],
 };
 
-//: `variant` → the console's own button classes, so an A2UI-drawn control is indistinguishable
-//: from the button it replaces. The look is deliberately unchanged: this step replumbs the one
-//: answer form through the protocol, and a redesign of six surfaces at the same time would make
-//: it impossible to tell a rendering defect from an intended difference.
-const BUTTON_CLASSES = { primary: "btn primary", small: "btn small", default: "btn",
-                         //: A small button that is still the ONE act of its band — the receipt's
-                         //: `save revision`, the proposal's `approve & apply`. Both sit among
-                         //: small secondary controls, so the primary colour is what says which
-                         //: of them does the thing.
-                         smallPrimary: "btn small primary" };
+//: A button says what it MEANS, and this catalog decides how it paints. `role` is the meaning —
+//: one of these four, nothing else — and `density` is how much room the band gives it. The
+//: class-shaped vocabulary this replaces (`primary`, `small`, `smallPrimary`, `default`) made a
+//: widget name a LOOK, which has one failure mode and it had already started: every new
+//: combination of look needs a new name, so `smallPrimary` arrived as the cross-product of two
+//: independent facts and the next band would have earned a fifth name. A role and a density
+//: compose instead, so no name is ever added for a combination.
+//:
+//: - COMMIT — the one act of its band: the send, `save revision`, `approve & apply`,
+//:   `allow forever`. At most one per band, and the colour is what says which control does the
+//:   thing it is all for.
+//: - CHOICE — one of several equivalent picks, where the band's act is choosing: a decision's
+//:   numbered options, an access request's narrower grants.
+//: - ALTERNATE — an act BESIDE the commit, neither the point of the band nor a way out of it:
+//:   `ask back`, `revise`.
+//: - DISMISS — backing out of what the band opened, changing nothing: `cancel`.
+//:
+//: What each role PAINTS is this console's business and deliberately coarser than the vocabulary:
+//: only `commit` is coloured today, so three roles draw alike. That is the point of the seam
+//: rather than a gap in it — distinguishing `dismiss` from `alternate` later is a change to this
+//: map alone, with no surface edited, and that is exactly what naming the look could not do.
+const BUTTON_ROLES = { commit: "primary", choice: "", alternate: "", dismiss: "" };
+
+//: How much room the band gives a control. `compact` is the console's `small` class — the size
+//: used inside a card's own row, where a full-height button would break the baseline the row is
+//: built on. It is the only one of the two that DEFAULTS: a density is a property of the band a
+//: control sits in, so most controls simply take the regular one, while a role is the one thing
+//: only the surface knows and therefore must always be said.
+const BUTTON_DENSITY = { regular: "", compact: "small" };
+const DEFAULT_DENSITY = "regular";
+
+//: The class string for one role at one density, in the order this console's stylesheet reads
+//: them (`btn small primary`). A role or density the vocabulary does not carry is REFUSED rather
+//: than drawn as a default: this catalog is the host's own and every caller is in this repo, so
+//: an unknown name is a defect in a surface, and silently painting it as a plain button is how a
+//: look-shaped vocabulary grows a fifth member without anyone deciding to. A MISSING role is
+//: refused by the same rule — a control whose meaning no surface stated is the defect the
+//: vocabulary exists to catch, and it is the shape every converted call site had before it.
+function buttonClass(role, density) {
+  const given = { role, density: density ?? DEFAULT_DENSITY };
+  for (const [name, table] of [["role", BUTTON_ROLES], ["density", BUTTON_DENSITY]]) {
+    if (!Object.hasOwn(table, given[name])) {
+      throw new A2uiRenderError(
+        `ActionButton ${name} ${JSON.stringify(given[name] ?? null)} is not one of `
+        + Object.keys(table).join(", "), "UNKNOWN_BUTTON_ROLE");
+    }
+  }
+  return ["btn", BUTTON_DENSITY[given.density], BUTTON_ROLES[given.role]]
+    .filter(Boolean).join(" ");
+}
 
 export const ANSWER_WIDGETS = {
   //: The host's own node, lent to this paint. Returned AS ITSELF: the core puts `data-a2id` on
@@ -165,9 +205,11 @@ export const ANSWER_WIDGETS = {
 
   //: A console button that can be disabled and can carry help. `disabled` is `Dynamic`, so the
   //: lock travels as DATA — the host writes one path and every control that could start a second
-  //: answer goes dead on the repaint, with no widget knowing why.
+  //: answer goes dead on the repaint, with no widget knowing why. `role` says what the button
+  //: MEANS and `density` how much room its band gives it; this catalog turns the pair into a
+  //: class, so a surface never names a look.
   ActionButton: (component, api) => {
-    const node = api.el("button", BUTTON_CLASSES[component.variant] ?? BUTTON_CLASSES.default);
+    const node = api.el("button", buttonClass(component.role, component.density));
     node.type = "button";
     node.textContent = api.text("label");
     const help = api.text("help");

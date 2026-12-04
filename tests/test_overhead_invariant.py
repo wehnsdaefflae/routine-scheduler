@@ -5,6 +5,7 @@ validate` through that row, and the boot digest's FINISH block — plus the one-
 
 from __future__ import annotations
 
+import json
 import subprocess
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -279,3 +280,42 @@ def test_the_floor_is_derived_from_the_bar_and_the_unavoidable_process_actions()
     unavoidable = 3
     assert unavoidable / overhead.MIN_ACTIONS < overhead.THRESHOLD
     assert unavoidable / (overhead.MIN_ACTIONS - 1) >= overhead.THRESHOLD
+
+
+def test_a_gate_skipped_fire_is_not_a_run_in_the_window(tmp_path):
+    """A fire a routine's gate REFUSES costs no turn and writes no usage row, so it can enter
+    neither the window nor the share — the invariant must read a routine identically whether the
+    fires between its measured runs were skipped or never scheduled. Pinned because the opposite
+    was inferred from the outside: a reader counted a routine's last five run DIRECTORIES, three
+    of them skips, against a share only its measured runs could produce, and concluded the
+    invariant penalises the one gate on the fleet that has ever refused a fire. The arithmetic
+    was already right; the sentence that said `runs` is what invited it, so this holds both."""
+    home = tmp_path / "routines"
+    d = home / "r"
+    d.mkdir(parents=True)
+    rows = [_row(i + 1, 0.4) for i in range(overhead.MIN_RUNS)]
+    write_usage_stream(home, rows)
+    before = overhead_reading.reading(home, "r")
+    # Three gate-skipped fires, exactly as the daemon leaves them: a gate.json and a status.json
+    # with `outcome: skipped` and turn 0, no transcript — and therefore no usage row, which is
+    # the whole reason they cannot be counted.
+    for n in range(3):
+        skip = d / "runs" / f"2026101{n}-040000"
+        skip.mkdir(parents=True)
+        (skip / "gate.json").write_text(
+            json.dumps({"version": 1, "decision": "skip", "reason": "Nothing to do"}),
+            encoding="utf-8")
+        (skip / "status.json").write_text(
+            json.dumps({"run_id": f"r:2026101{n}-040000", "state": "finished", "turn": 0,
+                        "outcome": "skipped", "usage": {"in": 0, "out": 0}}), encoding="utf-8")
+    # RECOMPUTED, not the cached value: the fold is memoized on the stream's fingerprint, and
+    # the skips do not touch the stream — so without this reset the equality would hold for the
+    # memo's reason rather than the invariant's, and prove nothing.
+    memo.reset()
+    after = overhead_reading.reading(home, "r")
+    assert after == before, "a gate-skipped fire moved a reading it writes no row for"
+    assert len(after["runs"]) == overhead.MIN_RUNS
+    # And the sentence every reader of this invariant sees says which runs those are, because
+    # that is what the inference above turned on.
+    assert f"last {overhead.MIN_RUNS} MEASURED runs" in overhead_reading.describe(after)
+    assert "MEASURED" in finish_digest.digest_section(d)

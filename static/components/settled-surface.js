@@ -74,7 +74,8 @@ function receiptComponents({ proof, line }) {
   body.push("actions");
   components.push(
     { id: "actions", component: "ConsoleRow", variant: "answer", children: ["revise"], ...OURS },
-    { id: "revise", component: "ActionButton", variant: "small", label: "revise",
+    { id: "revise", component: "ActionButton", role: "alternate", density: "compact",
+      label: "revise",
       help: "change what you answered — a decision a run already read is re-queued so the next "
             + "one sees the amendment",
       action: { event: { name: SETTLED_EVENTS.revise } }, ...OURS });
@@ -95,10 +96,12 @@ function editorComponents({ fieldSlot }) {
       { id: "field", component: "HostSlot", slot: fieldSlot, ...OURS },
       { id: "actions", component: "ConsoleRow", variant: "answer",
         children: ["save", "cancel"], ...OURS },
-      { id: "save", component: "ActionButton", variant: "smallPrimary", label: "save revision",
+      { id: "save", component: "ActionButton", role: "commit", density: "compact",
+        label: "save revision",
         disabled: { "@path": "/saving" },
         action: { event: { name: SETTLED_EVENTS.save } }, ...OURS },
-      { id: "cancel", component: "ActionButton", variant: "small", label: "cancel",
+      { id: "cancel", component: "ActionButton", role: "dismiss", density: "compact",
+        label: "cancel",
         disabled: { "@path": "/saving" },
         action: { event: { name: SETTLED_EVENTS.cancel } }, ...OURS },
     ],

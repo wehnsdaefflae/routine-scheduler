@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.663.0] — 2026-12-04
+
+### Changed
+- **A button in the console's own catalog says what it MEANS, and the host decides how it
+  paints** (b13). `ActionButton` takes a `role` — `commit` the one act of its band, `choice` one
+  of several equivalent picks, `alternate` an act beside the commit, `dismiss` backing out — and
+  a `density` of `regular` or `compact`; the catalog turns the pair into this console's class.
+  The four class-shaped variant names (`primary`, `small`, `smallPrimary`, `default`) are gone
+  from every surface that draws a button. A name that spells a LOOK needs a new name for every
+  combination of looks, which is how `smallPrimary` arrived as the cross-product of two
+  independent facts; a role and a density compose, so no name is added for a combination again.
+  The paint is deliberately unchanged — the three class strings the four names spelled are
+  reproduced exactly — so a rendering difference would be a defect, not a redesign. An unknown
+  role or density, and a control whose role no surface stated, are refused in place with
+  `UNKNOWN_BUTTON_ROLE`: the silent fallback to a plain button is what let the old vocabulary
+  accrete a member without anyone deciding to. Seven guards proven red-first.
+
+### Fixed
+- **The process-overhead invariant says which runs it counted.** Its sentence read "the median
+  of its last N runs", and a reader of it counted a routine's last five run DIRECTORIES — three
+  of them gate SKIPS — against a share only its measured runs can produce, concluding the
+  invariant penalises the one gate on the fleet that has ever refused a fire. The arithmetic was
+  already right: a skipped fire costs no turn and writes no usage row, so it can enter neither
+  the window nor the share. The WORDING invited the inference, so the sentence now says
+  `MEASURED runs`, the reading states the property instead of leaving it to be derived, and
+  `test_a_gate_skipped_fire_is_not_a_run_in_the_window` holds it — a routine reads identically
+  whether the fires between its measured runs were skipped or never scheduled (R3950, the
+  operator's ruling that the overhead share excludes gate-skipped fires from its denominator).
+
 ## [0.662.0] — 2026-12-04
 
 ### Changed
