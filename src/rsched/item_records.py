@@ -25,8 +25,13 @@ report, a reminder, an injection, a run-tree hand-back — is a row on one hook 
 findings and decisions were the last facts kept in a store of their own. So the hook is written
 first (`hooks/itemproj`) and the file below is folded from the stream, which is what makes "what
 does this instance know about F945" a question with one place to ask it. The file's own shape is
-unchanged and every reader of it is untouched: the operator reads it, the item index builds from
-it, and the round trip between the two halves is pinned per record shape.
+unchanged, and the round trip between the two halves is pinned per record shape.
+
+**Step 3 finished the cutover: the READ comes from the stream too** (`hooks/itemread`, which
+`read_records` below is). The file is still written, because the operator reads it by eye and a
+routine's script folds it — but no reading of this engine's opens it, with ONE deliberate
+exception: the backfill that carries the pre-stream history needs what the stream does not yet
+know, so `read_file_records` keeps that read under a name that says which it is.
 """
 
 from __future__ import annotations
@@ -35,6 +40,7 @@ import re
 from pathlib import Path
 
 from .hooks import itemproj
+from .hooks import itemread as _itemread
 from .hooks.iteminv import seed_hooks
 from .ids import now_iso
 from .paths import atomic_write_json, file_lock, read_json
@@ -56,9 +62,12 @@ def records_path(routines_home: Path) -> Path:
     return Path(routines_home) / ".control" / "item-records.json"
 
 
-def read_records(routines_home: Path) -> dict[str, dict]:
-    """`{id: record}` — `kind`, `entry` (the row verbatim), `report` (run_id, generated, since),
-    `seen` (when last observed in a report) and `left` (when a report first omitted it, or "").
+def read_file_records(routines_home: Path) -> dict[str, dict]:
+    """`{id: record}` read from the FILE — for the backfill, and for nothing else.
+
+    The seed below needs what the stream does not yet know, which is the one question this
+    file can answer and the stream cannot (`hooks/itemread`'s docstring has the trap). Every
+    other read goes through `read_records`.
     """
     data = read_json(records_path(routines_home))
     return data if isinstance(data, dict) else {}
@@ -95,8 +104,16 @@ def observe(routines_home: Path, report: dict, *, at: str = "") -> list[str]:
     path = records_path(routines_home)
     path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(path.with_suffix(".lock")):
-        seed = tuple(seed_hooks(read_records(routines_home)))
+        seed = tuple(seed_hooks(read_file_records(routines_home)))
         records, dropped = itemproj.observe(routines_home, rows=rows, report=meta, at=at,
                                             seed=seed)
         atomic_write_json(path, records)
     return sorted(dropped, key=lambda i: (i[0], int(i[1:]) if i[1:].isdigit() else 0))
+
+
+#: THE READ, which since F945 step 3 belongs to the module that owns the stream
+#: (`hooks/itemread.read_records` — the stream is its only source, and its docstring says why
+#: this file is still written, and which single read may not come from there). Re-exported
+#: because `item_records.read_records` is the name its callers hold, and moving the
+#: responsibility rather than the name is what keeps the cutover to one module.
+read_records = _itemread.read_records

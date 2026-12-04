@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.665.0] — 2026-12-04
+
+### Changed
+- **What this instance knows about a finding or a decision is now READ from the one stream.**
+  F945 step 2 made the hook the source — the row is written to `.control/hooks.jsonl` first and
+  `item-records.json` is folded from it — but the READ still opened the file, so the stream was
+  the source of a store nobody consulted. `hooks/itemread.read_records` folds the stream and is
+  re-exported under the name its callers hold, so the item index, the Items page and every count
+  answer from it without one call site changing. The same move `hooks/reportread` made for the
+  report ledger at D152 step 9, and one module for the same reason: the seam was already in the
+  right place.
+- **One read stays on the file, deliberately.** The backfill that carries the pre-stream history
+  decides to seed by finding no item row on the stream; a seed reading through the cutover would
+  fold the stream, find it empty and seed from nothing, losing all 1,313 rows the store collected
+  before the stream carried any. That read keeps its own name, `read_file_records`, and a guard
+  neuters the seed to prove it.
+
+### Fixed
+- **The item index's memo vouched for files it no longer reads.** It fingerprinted
+  `reports.jsonl` and `item-records.json` — both projections written AFTER the stream — while
+  `read_reports` has answered from the stream since D152 step 9. The stream joins the
+  fingerprint; both projections stay in it, since both are still written and a change to either
+  is a change to what the index reports.
+
 ## [0.664.0] — 2026-12-04
 
 ### Fixed

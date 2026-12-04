@@ -70,7 +70,7 @@ def test_an_empty_or_rowless_report_records_no_departures(tmp_path):
     home, rd = _home(tmp_path)
     item_records.observe(home, _report(rd, [{"id": "F1", "status": "open"}]))
     assert item_records.observe(home, _report(rd, [])) == []
-    assert item_records.read_records(home)["F1"]["left"] == ""
+    assert item_records.read_file_records(home)["F1"]["left"] == ""
 
 
 def test_a_row_that_returns_clears_its_departure(tmp_path):
@@ -79,7 +79,7 @@ def test_a_row_that_returns_clears_its_departure(tmp_path):
     item_records.observe(home, _report(rd, [{"id": "D8", "status": "open"}]))
     item_records.observe(home, _report(rd, [], [{"id": "D7", "status": "settled",
                                                  "options": ["a", "b"]}]))
-    rec = item_records.read_records(home)["D7"]
+    rec = item_records.read_file_records(home)["D7"]
     assert rec["left"] == "" and rec["kind"] == "decision"
     assert rec["entry"]["status"] == "settled"
 

@@ -119,6 +119,9 @@ def test_the_record_store_is_the_stream_folded(tmp_path):
     """The whole step, measurable: observe a report, and the file the writer wrote must equal
     the fold of the hook stream alone. While that holds, the store is a derived view and the
     engine has one place that knows what an item is, even though the file's bytes are unchanged.
+    The left side reads the FILE deliberately: since step 3 `read_records` IS the fold
+    (`hooks/itemread`), writing it here would compare the fold with itself and pass however
+    wrong the projection had gone — the one assertion this whole step rests on, turned vacuous.
     """
     home, _rd = _home(tmp_path)
     item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
@@ -128,7 +131,7 @@ def test_the_record_store_is_the_stream_folded(tmp_path):
     item_records.observe(home, _report([{"id": "F1", "status": "in_progress", "title": "a",
                                          "detail": "d", "owner": "scheduler-builder"}]))
 
-    assert item_records.read_records(home) == rebuild(home)
+    assert item_records.read_file_records(home) == rebuild(home)
     assert [h.id for h in _item_hooks(home) if h.id] == ["F1", "D1", "F1"]
 
 
@@ -168,7 +171,7 @@ def test_a_row_dropped_while_live_is_a_loss_the_stream_reports(tmp_path):
                                                    "detail": "d"}]))
 
     assert dropped == ["F1"], "only the LIVE departure is a loss"
-    records = item_records.read_records(home)
+    records = item_records.read_file_records(home)
     assert records["F1"]["left"] and records["F2"]["left"]
     assert records == rebuild(home)
 
@@ -189,7 +192,7 @@ def test_the_pre_stream_history_is_carried_over_once(tmp_path):
 
     assert set(seeded) >= set(RECORDS), "every pre-stream record reached the stream"
     assert [h.id for h in _item_hooks(home) if h.id] == seeded, "no second seeding"
-    records = item_records.read_records(home)
+    records = item_records.read_file_records(home)
     assert records["F557B"] == RECORDS["F557B"], "a departed row keeps its departure stamp"
     assert records == rebuild(home)
 
@@ -208,7 +211,7 @@ def test_a_hook_write_failure_leaves_no_record_behind_it(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
                                              "detail": "d"}]))
-    assert item_records.read_records(home) == {}
+    assert item_records.read_file_records(home) == {}
 
 
 def test_seeding_orders_the_history_by_when_it_was_seen(tmp_path):

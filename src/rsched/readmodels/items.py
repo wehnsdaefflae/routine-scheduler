@@ -10,14 +10,19 @@ Five files merge into one shape (docs/items.md is the spec):
   pretty-printed and compact JSON, so it is parsed with a streaming `raw_decode` loop; a
   line-oriented parser silently drops every multi-line row.
 - `<self-audit>/audit/decisions-answered.json` — durable "the user answered it" markers.
-- `<routines>/.control/reports.jsonl` — the ungated `report` stream: every problem a run
-  raised, addressed to an owning routine or left for triage, plus the `delivered` event rows
-  that say whether an addressed one was picked up. It is the status authority for an `R<n>`,
-  the way `report.json` is for an `F<n>`.
+- the ungated `report` stream: every problem a run raised, addressed to an owning routine or
+  left for triage, plus the `delivered` event rows that say whether an addressed one was picked
+  up. It is the status authority for an `R<n>`, the way `report.json` is for an `F<n>`.
 
-- `<routines>/.control/item-records.json` — the LAST RECORDED row of every finding and
-  decision report.json ever carried (`rsched/item_records.py`). A row the current report no
-  longer holds is built from it with its last status, so a row dropped while live stays live.
+- the LAST RECORDED row of every finding and decision report.json ever carried. A row the
+  current report no longer holds is built from it with its last status, so a row dropped while
+  live stays live.
+
+Those last two are read FROM THE HOOK STREAM (`.control/hooks.jsonl`), not from the files they
+are projected into: `read_reports` since D152 step 9, `read_records` since F945 step 3. The
+projections `reports.jsonl` and `item-records.json` are still written and still fingerprinted
+here, because a change to either is a change to what this index reports — but the bytes this
+merge reads are the stream's.
 
 The row shapes themselves live in `item_rows.py`. An id no record ever held — one dropped
 before the records existed — lives on solely through the changelog and the answered markers:
@@ -41,6 +46,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from ..hooks.store import hooks_path
 from ..item_records import read_records, records_path
 from ..paths import read_json
 from ..reports import read_reports, reports_path
@@ -67,9 +73,18 @@ def source_paths(routine_dir: Path, routines_home: Path) -> list[Path]:
     # invalidate this memo, and the index would keep serving the decision as unresolved until
     # some other source changed. `decisions_read._audit_decisions` fingerprints the same dir
     # for the same reason.
+    # THE HOOK STREAM is what two of these reads actually open now, and it is the one this
+    # memo would otherwise miss: `read_reports` has answered from the stream since D152 step 9
+    # and `read_records` since F945 step 3, while the two files below are projections written
+    # AFTER it. A fingerprint over the projections alone is not wrong by much — the daemon
+    # writes both within the same tick — but it vouches for a reading taken from a file nobody
+    # read, so an append whose projection write failed would keep serving the pre-append index.
+    # The two paths stay: both are still written, both are still read by eye, and a change to
+    # either is a change to what the index reports.
     return [audit / "report.json", audit / "changelog.jsonl",
             audit / "decisions-answered.json", routine_dir / "inbox",
-            reports_path(routines_home), records_path(routines_home)]
+            reports_path(routines_home), records_path(routines_home),
+            hooks_path(routines_home)]
 
 
 # ---- source readers ---------------------------------------------------------------------
