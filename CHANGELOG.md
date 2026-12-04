@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.668.0] — 2026-12-04
+
+### Fixed
+- **An attention mark no longer cuts its own content off where there is no hover to recover it.**
+  0.667.0 shipped the strip with `text-overflow: ellipsis`, and looking at the render is what
+  found it: on a 390px viewport the `blocked` mark held 346px of text in a 319px box in BOTH
+  registers, so the class most likely to need him was the one being truncated — into a `title`
+  a phone cannot show. That is precisely what his requirement forbids ("worst case scenario is
+  content i need to know about being referenced only by an identifier"). The text wraps now; a
+  mark is one line when it fits and two when it does not, with its label staying on the first.
+  Guarded by measuring the text node's own scroll width at phone width rather than by looking,
+  since a screenshot from the test container cannot answer whether glyphs painted (F990), and
+  proven red-first by restoring 0.667.0's own CSS.
+
 ## [0.667.0] — 2026-12-04
 
 ### Added

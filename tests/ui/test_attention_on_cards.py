@@ -89,6 +89,21 @@ def test_the_strip_sits_above_the_summary_on_the_card(ui, ui_page):
     assert i < j, f"the strip is below the summary: {order}"
 
 
+def test_no_mark_is_cut_off_at_phone_width(ui, ui_page):
+    """On a phone there is no hover, so a truncated mark puts its content out of reach entirely —
+    which is exactly what his "never an identifier pointing at content" forbids; the text wraps
+    instead, and this measures the text node rather than trusting the screenshot (F990).
+    """
+    _run_with_attention(ui, "uir", "20261101-160000")
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("[data-attention-compact]")
+    ui_page.set_viewport_size({"width": 390, "height": 900})
+
+    cut = ui_page.locator(".att-mark .att-mark-text").evaluate_all(
+        "ts => ts.filter(t => t.scrollWidth > t.clientWidth + 1).map(t => t.textContent)")
+    assert not cut, f"a mark's own content is cut off where there is no hover to recover it: {cut}"
+
+
 def test_a_routine_with_nothing_for_him_draws_no_strip(ui, ui_page):
     """Present first, absent second: the rows must be on the page before their absence of a
     strip means anything (docs/testing.md).

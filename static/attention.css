@@ -66,10 +66,21 @@
   white-space: nowrap;
 }
 
+/* The text WRAPS rather than truncating, and the reason is his own requirement: a row must
+ * never be "content i need to know about being referenced only by an identifier". An ellipsis
+ * moves the rest into the hover — and on a phone there IS no hover, so the content becomes
+ * unreachable. Measured at 0.667.0 on a 390px viewport: the (e) mark held 346px of text in a
+ * 319px box in both registers, i.e. the blocked class — the one most likely to need him — was
+ * the one being cut. A mark is a line when it fits and two when it does not. */
+
 .att-mark-text {
   font-family: var(--f-prose);
   font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
+
+/* …which means the mark itself must be able to grow downward and keep its label on the first
+ * line rather than centring it against a two-line text. */
+.att-mark { align-items: flex-start; }
+.att-mark-label { padding-top: 1px; }
