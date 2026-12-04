@@ -254,6 +254,52 @@ def test_test_docstrings_are_one_paragraph():
     assert not found, f"multi-paragraph test docstrings: {found}"
 
 
+def _absence_first_sites() -> tuple[list[str], int]:
+    """Every browser test asserting an ABSENCE before anything present, and how many were read.
+
+    The window is the statements between a `goto` and the first assertion of PRESENCE: an
+    `expect(...)`, a bare `assert`, a `wait_for`, or any CLICK or fill, each of which can only
+    succeed against a rendered page. An absence inside that window is the vacuous one.
+    """
+    found, scanned = [], 0
+    for path in sorted((REPO / "tests" / "ui").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for fn in (n for n in ast.walk(tree)
+                   if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)):
+            body = [ast.unparse(s) for s in fn.body]
+            for i, src in enumerate(body):
+                if ".goto(" not in src:
+                    continue
+                scanned += 1
+                for later in body[i + 1:]:
+                    if "to_have_count(0)" in later or "not_to_be_visible" in later:
+                        found.append(f"{path.relative_to(REPO)}::{fn.name}")
+                        break
+                    if any(k in later for k in ("expect(", "assert ", "wait_for", ".click(",
+                                                ".fill(", ".select_option(", ".press(")):
+                        break
+                break
+    return found, scanned
+
+
+def test_a_browser_test_asserts_presence_before_absence():
+    """An absence asserted straight after `goto` passes against a page that has not rendered, so
+    it passes with the defect in place (F984's fourth test, caught only by the red-first harness);
+    the rule is in docs/testing.md and this is it enforced.
+    """
+    found, _scanned = _absence_first_sites()
+    assert not found, ("a browser test asserts an absence before anything present — assert the "
+                       "control, row or heading it is relative to FIRST:\n  " + "\n  ".join(found))
+
+
+def test_the_absence_scan_is_not_vacuous():
+    """Pinned so a broken window cannot quietly empty the rule above: zero hits is the healthy
+    state, so the floor is on how much the scan READ, never on what it found.
+    """
+    _found, scanned = _absence_first_sites()
+    assert scanned > 150, f"only {scanned} browser navigations found — did the `goto` window break?"
+
+
 def test_changelog_entries_stay_short():
     """Every release entry from 0.574.0 on is at most 40 lines under its header."""
     changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")

@@ -73,6 +73,19 @@ CLAUDE.md's Commands section is the short form.
   is LOUD. So every fast run ends by naming the suite it skipped, and says so pointedly when
   `static/` carries uncommitted changes (`tests/conftest.py::pytest_terminal_summary`). A suite
   that silently does not run reads exactly like a suite that passes.
+  **An ABSENCE asserted before anything is present is vacuous.** `expect(locator).to_have_count(0)`
+  placed right after `page.goto` passes against a page that has not rendered yet — so it passes
+  with the defect fully in place, and the red-first harness is what catches it (F984's fourth
+  test). Assert something that MUST be present first (the control, the row, the heading the
+  absence is relative to), and only then the absence. The same applies to a `not_to_be_visible`
+  on a selector that was never going to exist.
+  **A SCREENSHOT from this container answers layout, never whether glyphs painted.** Sans-serif
+  labels do not paint there — buttons and chips come out as blank boxes while monospace headings
+  render normally, and it is neither a missing font nor the page (F990 measured every label's own
+  text node as having real rendered width). So a blank control in a shot is not evidence of a
+  defect, and a label-rendering claim is made by measuring the text node's client rect
+  (`Range.selectNodeContents` → `getBoundingClientRect().width`) inside the test, never by
+  looking. The image half of that is an engine-image change no run can apply.
   `tests/production_guard.py` is the suite's SANDBOX FLOOR (session-scoped autouse): no test
   may write inside the live instance's data homes, and none may spawn this package's CLI —
   that child is a fresh interpreter that would load the production config. Never weaken it to

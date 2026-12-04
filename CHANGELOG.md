@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.666.0] — 2026-12-04
+
+### Added
+- **A browser test may not assert an ABSENCE before anything is present** — enforced, not just
+  advised. `expect(locator).to_have_count(0)` placed straight after `page.goto` passes against a
+  page that has not rendered yet, so it passes with the defect fully in place; F984's fourth test
+  did exactly that and only the red-first harness caught it. `tests/test_policy.py` now reads
+  every browser test statically: between a `goto` and the first assertion of PRESENCE (an
+  `expect`, a bare `assert`, a `wait_for`, or any click, fill, select or keypress — each of which
+  can only succeed against a rendered page), an absence assertion is the vacuous one. Measured
+  over this tree: 730 navigations read, ZERO absence-first sites. So it is a floor against the
+  regression rather than a repair — one site had the order backwards and is reordered, and its
+  own next line shows it was not actually green-when-broken. Zero hits is the healthy state, so
+  the not-vacuous floor is on how much the scan READ, never on what it found.
+
+### Changed
+- **`docs/testing.md` says what a screenshot from the `uitest` container can and cannot answer.**
+  Sans-serif labels do not paint there — buttons and chips come out as blank boxes while
+  monospace headings render normally — and it is neither a missing font nor the page: every
+  label's own text node measures with real rendered width. A run nearly reported its own release
+  as having shipped invisible labels. A shot from there answers layout and position; a
+  label-rendering claim is made by measuring the text node's client rect inside the test. The
+  image half needs a rebuild no run can perform (pending under D257/D323).
+
 ## [0.665.0] — 2026-12-04
 
 ### Changed

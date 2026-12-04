@@ -85,7 +85,10 @@ def test_an_applied_patch_is_not_in_the_band(ui, ui_page):
     _answered(ui, "q-applied", "Raise the turn budget to 600?", config_patch_applied=True)
 
     ui_page.goto(f"{ui.url}/#/questions")
-    expect(ui_page.locator(HEADS, has_text="Unapplied")).to_have_count(0)
+    # The PRESENT heading first: an absence asserted against a page that has not rendered yet
+    # passes with the defect in place (docs/testing.md). Here the next line would still have
+    # caught it, so this is the convention practised rather than a defect repaired.
     expect(ui_page.locator(HEADS, has_text="Settled")).to_have_count(1)
+    expect(ui_page.locator(HEADS, has_text="Unapplied")).to_have_count(0)
     card = ui_page.locator(".question-item", has_text="Raise the turn budget to 600")
     expect(card.locator("[data-dismiss-patch]")).to_have_count(0)

@@ -43,6 +43,8 @@ NOT_IN_THIS_REPO = {
     "lossless_only": "a flag of headroom-ai's `SmartCrusher`, named in order to call it inert",
     "NNTP_SERVER": "a secret NAME in the central store, read by the `usenet` util",
     "NNTP_FROM": "a secret NAME in the central store, read by the `usenet` util",
+    "Range.selectNodeContents": "a DOM API, named in testing.md because measuring a label's own "
+                                "text node is how a glyph-rendering claim is made",
 }
 
 _TICKED = re.compile(r"`([^`\n]{2,60})`")
