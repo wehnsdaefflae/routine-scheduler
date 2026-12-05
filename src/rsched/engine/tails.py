@@ -43,6 +43,10 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     # author never told. Fires only when a note was clipped, so an ordinary turn pays nothing.
     text += notes.clip_notice(action)
     text += recall.at_observation(loop, action, obs)   # an overlapping archived topic
+    # …and an overlapping NOTE the routine already wrote (D260): the same scorer over
+    # `.memory/INDEX.md`, its own cooldown, and a pointer rather than a fetch. Fires only above
+    # the floor and at most once per note per run, so an ordinary turn pays nothing.
+    text += recall.at_memory(loop, action, obs)
     # The PLAYGROUND's experimental helper layer — and only for a conversation that carries
     # `playground: true`. It returns "" for every production run, so this line cannot change
     # what a routine is shown, and it never raises (its own guard).

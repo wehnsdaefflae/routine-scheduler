@@ -199,12 +199,17 @@ with ≥5 notes read no note at all.
 ≥ N lines since the last `memory_write`, or the memory INDEX holds > 25 entries: "promote durable
 notes, merge duplicates, date the facts, delete stale ones" — done by the routine's own run through
 `memory_write`, so the INDEX stays engine-owned and the work is in the transcript. No daemon-side
-rewriter, no second loop. (b) engine/recall.py gains `.memory/INDEX.md` as a second store, with the
-same deterministic overlap scorer, single pointer, score floor and cooldown, delivered as an
-observation tail; measure how often a `memory_read` follows a pointer before widening it.
+rewriter, no second loop. ~~(b) engine/recall.py gains `.memory/INDEX.md` as a second store~~ —
+**(b) SHIPPED**: `recall.at_memory` points at one note above the same floor with its own cooldown
+and named set, skipping any note past its `stale_after`, and `notereads.pointer_follows` counts
+pointers against follows per note in `.memory/.reads.json`.
 
-**First increment.** (b) with its measurement; then (a) and the rule's one-shot migration
-(docs/rule-assists.md).
+**What remains: (a), and the measurement decides whether (b) is widened.** Half (a) still needs
+the assist predicate and the rule's own one-shot migration (docs/rule-assists.md). The `notes.md`
+half of the problem is untouched by what shipped: a pointer brings a NOTE back, not a note file's
+1,581 unconsolidated lines. Read `pointer_follows` before widening the pointer layer — the ratio
+is the evidence the design asked for, and an unfollowed pointer is not by itself proof of a bad
+pointer (the run may already have carried what the note says).
 
 ---
 

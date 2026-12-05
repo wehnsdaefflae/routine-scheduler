@@ -44,6 +44,22 @@ def noted(ctx, mem_dir: Path, name: str) -> None:
         ctx.notes_read.add(name)
 
 
+def pointed(ctx, name: str) -> None:
+    """The recall layer POINTED this run at `name` (`engine/recall.at_memory`).
+
+    Kept per run beside the reads so the close-out can count both, because the question D260
+    says to answer before widening that layer is not "how often does it fire" but "how often is
+    its pointer FOLLOWED" — a layer whose pointers nobody reads is spending the run's attention,
+    which is the scarce thing the tail shares with every other free layer. Stored on the context
+    as an attribute rather than a declared field: `run_context` is at its size ceiling, and this
+    is one measurement's bookkeeping rather than part of a run's identity.
+    """
+    try:
+        ctx.notes_pointed.add(name)
+    except AttributeError:
+        ctx.notes_pointed = {name}
+
+
 def _load(mem_dir: Path) -> dict:
     data = read_json(mem_dir / SIDECAR, {})
     if not isinstance(data, dict) or not isinstance(data.get("notes"), dict):
@@ -63,6 +79,7 @@ def record(ctx) -> None:
     try:
         data = _load(mem_dir)
         run = data["runs"] + 1
+        pointed_at = set(getattr(ctx, "notes_pointed", ()) or ())
         notes: dict = {}
         for name in _topics(mem_dir):
             row = data["notes"].get(name)
@@ -70,10 +87,33 @@ def record(ctx) -> None:
             if name in ctx.notes_read:
                 row["last_read_run"] = run
                 row["reads"] = int(row.get("reads") or 0) + 1
+            # D260's measurement: a pointer the run FOLLOWED is the only evidence that the
+            # recall tail earns the attention it spends, so both halves are counted per note.
+            if name in pointed_at:
+                row["pointed"] = int(row.get("pointed") or 0) + 1
+                if name in ctx.notes_read:
+                    row["pointed_read"] = int(row.get("pointed_read") or 0) + 1
             notes[name] = row
         atomic_write_json(mem_dir / SIDECAR, {"runs": run, "notes": notes})
     except (OSError, ValueError, TypeError) as exc:   # a count must never cost the close-out
         log.warning("notereads: could not record %s: %s", mem_dir, exc)
+
+
+def pointer_follows(mem_dir: Path) -> dict:
+    """How often the recall layer's memory pointer was FOLLOWED: `{pointed, read, notes}`.
+
+    The figure D260 asks for before the layer is widened — `pointed` is how many run-note
+    pointers were shown, `read` how many of those runs then read that note, `notes` how many
+    distinct notes were ever pointed at. A ratio and nothing more: an unfollowed pointer is not
+    proof of a bad pointer (the run may already have carried what the note says), which is why
+    this decides nothing on its own, exactly as `unread` does not.
+    """
+    data = _load(Path(mem_dir))
+    rows = [row for row in data["notes"].values()
+            if isinstance(row, dict) and int(row.get("pointed") or 0)]
+    return {"pointed": sum(int(r.get("pointed") or 0) for r in rows),
+            "read": sum(int(r.get("pointed_read") or 0) for r in rows),
+            "notes": len(rows)}
 
 
 def unread(mem_dir: Path, *, runs: int = UNREAD_RUNS) -> list[str]:
