@@ -1031,7 +1031,14 @@ routines and models beside it.
 
 The event itself (`engine/wrongturn.py`, R2652): `wrong_turn_detected` is a turn that
 came back WELL-FORMED AND WRONG, filed with `reason`, `turn`, `model` and `effort` as structured
-fields. The seam it closes is a documented one — `engine/degrade.py` is headed *"when a turn comes
+fields, plus `action_line` — the rejected action's own canonical one-line rendering
+(`engine/actionschema.canon`, screened for stored credentials and capped at 200 characters by
+`engine/commandscreen.screened_canon`; absent, never null, when the reply parsed to no action
+object at all). The ROW is durable and the specimen it describes is not: the rejected action
+itself lives only on the run's transcript, which retention removes with the run directory past
+`keep_runs`, so a study of this corpus could recover the action for a fifth of the rows it
+counted and designed its fix from that fraction. The field is what a later study reads instead
+of the run directory. The seam it closes is a documented one — `engine/degrade.py` is headed *"when a turn comes
 back WRONG"* and carries four ordered nets (two window shrinks, a media fallback, a chain advance),
 and **all four fire on a turn that failed to ARRIVE**. A reply that arrives whole and is wrong is,
 to that ladder, a success: the engine rejects it, corrects the model, re-drives the same turn, and

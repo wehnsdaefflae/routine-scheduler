@@ -94,6 +94,22 @@ def screened_brief(action: dict, cap: int = 200) -> str:
     return screened(brief_value(action))[:cap]
 
 
+def screened_canon(action: dict, cap: int = 200) -> str:
+    """The action's CANONICAL one-line rendering, screened and capped — the bounded specimen a
+    DURABLE record keeps of an action whose own copy does not outlive the run directory (the
+    `wrong_turn_detected` row, `engine/wrongturn.py`).
+
+    `actionschema.canon` is untruncated on purpose: it is the MATCH TARGET a reminder regex and
+    a rule trigger are tuned against, and truncating it would change what a regex can see. A
+    record is not a match target and pays for every byte it keeps, so the cap lives here. The
+    screen runs BEFORE the cap, exactly as in `screened_brief`, so a marker is never cut in
+    half.
+    """
+    from .actionschema import canon
+
+    return screened(canon(action))[:cap]
+
+
 def screened_action(action: dict) -> dict:
     """A COPY of `action` whose command text is screened — what a record stores.
 

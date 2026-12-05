@@ -20,6 +20,15 @@ applied inside `log_health_event` so no call site can forget it. `health_cooldow
 holds the measurements, the window's justification and the payload-dedupe dead end. Every
 other event here is an incident and is filed every time: two of them are two facts.
 
+A row is DURABLE and what it describes is usually not. `wrong_turn_detected` carries, beside
+`reason` · `turn` · `streak` · `model` · `effort`, an `action_line`: the rejected action's own
+canonical one-line rendering, screened and capped (`engine/wrongturn.specimen`). Without it the
+row pointed at a specimen living only on the run's transcript, which retention deletes with the
+run directory — one study counted nineteen rows of one reason and could recover five of the
+actions, so the fix it designed rested on a quarter of its own evidence. A turn whose reply was
+not an action object at all carries no `action_line`: None is dropped below rather than written
+as a null the readers must handle.
+
 budget_exhausted vs run_partial: BOTH are a `partial` finish, and they used to be one event.
 budget_exhausted is the finish a BUDGET VIOLATION forced (the reserved finish turn was spent, or
 the engine ended the run itself); run_partial is a partial the model chose with budget to spare.

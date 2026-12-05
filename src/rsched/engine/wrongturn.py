@@ -65,14 +65,37 @@ def _already_filed(routines_home: Path, run_id: str, reason: str, turn: int) -> 
         return False
 
 
+def specimen(action: object) -> str | None:
+    """The bounded `action_line` for a row — the rejected action's canonical one-line rendering,
+    or None when the turn produced no action object at all.
+
+    None is what `health_events.log_health_event` DROPS, so a turn that came back as prose
+    carries no field rather than a null every reader has to handle. The rendering itself is
+    `engine/commandscreen.screened_canon`, which screens stored credentials and then caps —
+    this row outlives the specimen it describes, so it may not carry an unbounded one.
+    """
+    if not isinstance(action, dict):
+        return None
+    from .commandscreen import screened_canon
+
+    return screened_canon(action) or None
+
+
 def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
-           streak: int | None = None) -> None:
+           streak: int | None = None, action: object = None) -> None:
     """File one `wrong_turn_detected` row for this (reason, turn) — a MEASUREMENT, never a
     behaviour change.
 
     `turn` is the turn the wrongness belongs to: the turn being composed for a schema failure,
     the landed turn for a repeated action. Best-effort: a measurement must never cost the turn
     it measures.
+
+    `action` is the WRONG action itself, filed as the bounded `action_line` specimen (see
+    `specimen`). The row is durable and the action is not: the rejected action lives only on
+    the run's transcript, which retention deletes with the run directory, so a study of this
+    corpus could recover a specimen for a fifth of the rows it counted. The rendering is
+    bounded HERE rather than at each call site, the way `health_events` applies the repeat
+    cooldown, so no caller can forget either half.
     """
     try:
         home = Path(ctx.server.routines_home)
@@ -86,7 +109,7 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
             home, EVENT,
             routine=getattr(ctx.routine, "slug", "") or "", run_id=run_id,
             detail=f"turn {turn}: {detail}" if detail else f"turn {turn}: {reason}",
-            reason=reason, turn=turn, streak=streak,
+            reason=reason, turn=turn, streak=streak, action_line=specimen(action),
             model=getattr(ctx, "main_model", "") or None,
             effort=efforts.get("main") or None)
     except Exception:

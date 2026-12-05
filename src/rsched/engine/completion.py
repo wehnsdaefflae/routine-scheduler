@@ -109,13 +109,18 @@ def _turn_schema(loop) -> dict | None:
 
 
 def _record_rejection(loop, exc, completion, *, attempt: int, repeated: bool,
-                      raw: str) -> str:
+                      raw: str, action: dict | None = None) -> str:
     """File this rejection everywhere it is recorded, and return what the run already knew.
 
     Three records: the transcript `error` event, the per-run counter, and the
     `wrong_turn_detected` health event. Returns `schemamemo.recall`'s sentence naming the turn
     this rejection was FIRST earned at ("" the first time) — consulted before the records are
     written, so the transcript can say so.
+
+    `action` is the rejected action as it parsed, or None when the reply was not an object. Of
+    the three records only the health row is DURABLE — the transcript goes with the run
+    directory at retention — so the row carries the action's own bounded rendering
+    (`wrongturn.specimen`) and not just the validator's message.
     """
     ctx = loop.ctx
     recalled = schemamemo.recall(loop, exc.problems, turn=ctx.turn + 1)
@@ -126,8 +131,31 @@ def _record_rejection(loop, exc, completion, *, attempt: int, repeated: bool,
                                       if completion.provider else {})})
     ctx.note_schema_retry()
     wrongturn.record(ctx, "repeat_invalid" if (repeated or recalled) else "schema_rejected",
-                     turn=ctx.turn + 1, detail=str(exc)[:200])
+                     turn=ctx.turn + 1, detail=str(exc)[:200], action=action)
     return recalled
+
+
+def _correct(loop, exc, completion, *, raw: str, repeated: bool, recalled: str,
+             kind_hint: str | None, attempt: int, schema: dict | None) -> dict | None:
+    """Queue the correction this rejected attempt earns, and return the schema the NEXT attempt
+    posts — the same one, or None to drop the provider grammar.
+
+    D146-C: when the object itself is field-shifted, say so instead of letting the correction
+    describe whichever field happened to carry a constraint. The grammar is dropped in two
+    cases: a rejection the run has ALREADY earned (F736 — a constrained decoder is the likeliest
+    author of a verbatim repeat), and the last attempt, where persistent violations under a
+    provider-enforced grammar are usually the grammar's own (empty-string debris fields are its
+    signature). The contract still demands one object either way.
+    """
+    turndebris.append(
+        loop, {"role": "assistant", "content": raw[:4000]},
+        {"role": "user", "content": retry_message(
+            exc.problems, example=KIND_EXAMPLES.get(kind_hint or ""),
+            repeated=repeated,
+            diagnosis=diagnose(completion.parsed or {}, loop),
+            help_text=schemamemo.field_help(exc.problems),
+            recalled=recalled)})
+    return None if (recalled or attempt == MAX_SCHEMA_ATTEMPTS - 1) else schema
 
 
 def next_action(loop) -> tuple[dict | None, dict]:
@@ -187,10 +215,14 @@ def next_action(loop) -> tuple[dict | None, dict]:
             continue
         refstate["empty"] = 0
         kind_hint: str | None = None
+        # The parsed action, kept for the REJECTION RECORD: `action_candidate` raises on a reply
+        # that is not an object at all, so this stays None and the row carries no specimen.
+        rejected: dict | None = None
         try:
             candidate, problems = action_candidate(loop, completion)
-            if isinstance(candidate, dict) and candidate.get("kind") in KIND_EXAMPLES:
-                kind_hint = candidate["kind"]
+            rejected = candidate if isinstance(candidate, dict) else None
+            if rejected is not None and rejected.get("kind") in KIND_EXAMPLES:
+                kind_hint = rejected["kind"]
             if problems:
                 raise SchemaViolation(problems)
             # A refusal can also arrive SCHEMA-VALID — a finish(status=failed) whose summary
@@ -217,7 +249,7 @@ def next_action(loop) -> tuple[dict | None, dict]:
             repeated = prev_raw is not None and raw.strip() == prev_raw.strip()
             prev_raw = raw
             recalled = _record_rejection(loop, exc, completion, attempt=attempt,
-                                         repeated=repeated, raw=raw)
+                                         repeated=repeated, raw=raw, action=rejected)
             # A free-text reply judged a content REFUSAL hands the whole turn to the routine's
             # uncensored model (engine/refusal.py); its output IS this turn's action.
             if not refstate["takeover_tried"]:
@@ -228,25 +260,9 @@ def next_action(loop) -> tuple[dict | None, dict]:
                     on_takeover = True   # takeover-served, never resets episode
                     attempt -= 1
                     continue
-            # D146-C: when the object itself is field-shifted, say so instead of letting the
-            # correction describe whichever field happened to carry a constraint.
-            turndebris.append(
-                loop, {"role": "assistant", "content": raw[:4000]},
-                {"role": "user", "content": retry_message(
-                    exc.problems, example=KIND_EXAMPLES.get(kind_hint or ""),
-                    repeated=repeated,
-                    diagnosis=diagnose(completion.parsed or {}, loop),
-                    help_text=schemamemo.field_help(exc.problems),
-                    recalled=recalled)})
-            if recalled:
-                # A recalled rejection drops the grammar now (F736): a constrained decoder is
-                # the likeliest author of the repeat (`engine/schemamemo.py`).
-                schema = None
-            if attempt == MAX_SCHEMA_ATTEMPTS - 1:
-                # Persistent violations under a provider-enforced grammar are often the
-                # grammar's fault (empty-string debris fields are its signature) — give
-                # the final attempt free-form JSON; the contract still demands one object.
-                schema = None
+            schema = _correct(loop, exc, completion, raw=raw, repeated=repeated,
+                              recalled=recalled, kind_hint=kind_hint, attempt=attempt,
+                              schema=schema)
     ctx.note_schema_forcefail()
     # Every attempt spent, no action accepted: filed for the rate only; the run ends on
     # `loopend.no_action_verdict`.
