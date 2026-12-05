@@ -134,21 +134,56 @@ def reach_problem(reach: object) -> str | None:
             "it — a caution for one kind of work)")
 
 
-def description_problem(text: object) -> str | None:
+def description_problem(text: object, *, cap: bool = True) -> str | None:
+    """Why this caution may not be stored — or None when it is usable.
+
+    `cap=False` leaves the LENGTH out of the judgement, for the one caller that can repair an
+    over-long caution instead of refusing it: a reminder rides an action as a no-turn side
+    field, so refusing the action over the rider charges exactly the turn the field exists to
+    avoid. The engine clips (`clip_description`, applied at `engine/remindfields.clipped`) and
+    tells the author what it cut. A RECORD already on disk is still refused by the full
+    judgement — the library linter has no turn to save and no author to tell, and a caution
+    stored past the cap would reach every routine that holds it.
+    """
     if not isinstance(text, str) or not text.strip():
         return ("remind.description must say what the consequence IS — the caution is what "
                 "the hold shows you")
-    if len(text) > MAX_DESCRIPTION_CHARS:
-        # The refusal SHOWS the overflow — the characters past the cap, verbatim — because the
-        # whole action is rejected and the author must re-compose from its own memory of what it
-        # wrote. Measured 2026-10-03 (F612): 14 routines hit this cap across their last four
-        # runs, self-audit in three consecutive runs, each losing a turn to a refusal that was
-        # accurate and unactionable. Naming the count alone says "too long"; naming the TAIL says
-        # which sentence to drop. The cap itself is unchanged — a silent truncation would keep
-        # the turn and lose the author's last sentence without telling anyone.
+    if cap and len(text) > MAX_DESCRIPTION_CHARS:
+        # The refusal SHOWS the overflow — the characters past the cap, verbatim — so a reader
+        # of it knows which sentence to drop rather than merely that the text is "too long"
+        # (F612). It is reached by the records-on-disk caller alone; the engine clips instead.
         over = len(text) - MAX_DESCRIPTION_CHARS
         return (f"remind.description is {len(text)} characters — at most "
                 f"{MAX_DESCRIPTION_CHARS}; one or two sentences. Cut {over} "
                 f"character{'' if over == 1 else 's'}: everything from "
                 f"…{text[MAX_DESCRIPTION_CHARS:].strip()!r} is past the cap")
     return None
+
+
+def clip_description(text: object) -> str:
+    """The caution as it will be STORED: itself, or its first `MAX_DESCRIPTION_CHARS`.
+
+    The cap stands — a hold shows its caution in a scarce moment and an essay there is worse
+    than a sentence — but the author keeps the turn the rider was riding on. `clip_notice` is
+    the other half: a clip the author is not told about would leave a caution it believes it
+    wrote and a different one in the store.
+    """
+    return str(text or "")[:MAX_DESCRIPTION_CHARS]
+
+
+def clip_notice(text: object) -> str:
+    """What `clip_description` CUT, told to the author — "" when nothing was cut.
+
+    The tail is quoted, as the refusal quoted it: the author learns which sentence did not
+    reach the store, and may revise the reminder in the same run if that sentence mattered.
+    """
+    whole = str(text or "")
+    if len(whole) <= MAX_DESCRIPTION_CHARS:
+        return ""
+    over = len(whole) - MAX_DESCRIPTION_CHARS
+    return (f"your description was {len(whole)} characters and the store kept the first "
+            f"{MAX_DESCRIPTION_CHARS} — the caution a fire shows ENDS at "
+            f"…{whole[:MAX_DESCRIPTION_CHARS][-60:].strip()!r}, and the other {over} "
+            f"character{'' if over == 1 else 's'} ("
+            f"…{whole[MAX_DESCRIPTION_CHARS:].strip()!r}) are on the transcript only. The "
+            "action itself was not refused; revise the reminder if that tail was the point")

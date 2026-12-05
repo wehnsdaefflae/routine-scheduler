@@ -29,6 +29,26 @@ def field_problems(action: dict, grants) -> list[str]:
     return problems
 
 
+def apply_clipped(loop, op: object, poll_s: float, apply) -> list[str]:
+    """Apply ONE `remind` op with its caution CUT to the cap, and the notice that says so.
+
+    The cap is a bound on what a FIRE may show, not a reason to lose the turn the rider rode
+    on: `remind` is advertised as costing no turn, so refusing the whole action over an
+    over-long description charged exactly the turn the field exists to avoid — the commonest
+    schema refusal in the fleet, and in several runs their first error. The op is applied with
+    the clipped caution and the author is told what did not reach the store, on the same
+    observation, which is how the sibling `note` field settles it (`engine/notes.clip_notice`).
+
+    `apply` is the applier (`remind._apply_op`), passed in: the clip belongs beside the checks
+    that own the cap, and this module is imported BY the runtime rather than the other way.
+    """
+    written = op.get("description") if isinstance(op, dict) else None
+    if not (notice := checks.clip_notice(written) if isinstance(written, str) else ""):
+        return [apply(loop, op, poll_s)]
+    clipped = {**op, "description": checks.clip_description(written)}   # type: ignore[dict-item]
+    return [apply(loop, clipped, poll_s), notice]
+
+
 def _remind_problems(op: object, grants) -> list[str]:
     if not isinstance(op, dict):
         return ['`remind` must be an object: {"op": "add|revise|delete", ...}']
@@ -70,12 +90,15 @@ def _remind_problems(op: object, grants) -> list[str]:
             problems.append("`remind.op=dead` needs the `target` whose store holds the row — "
                             "it retires a row in ANOTHER routine's store (your own reminder is "
                             "revised or deleted without a target)")
-        if checks.description_problem(op.get("description")):
+        if checks.description_problem(op.get("description"), cap=False):
             problems.append("`remind.op=dead` needs a `description`: the REASON the row is "
                             "retired, stored with the annotation so a later pass can read why")
     if verb == "add":
+        # `cap=False` throughout this module: an over-long caution is CLIPPED and the author
+        # told (`apply_clipped`), never refused — the field rides the action at no turn cost.
         problems += [p for p in (checks.regex_problem(op.get("regex"), kind),
-                                 checks.description_problem(op.get("description"))) if p]
+                                 checks.description_problem(op.get("description"),
+                                                            cap=False)) if p]
         if scope == "global" and (p := checks.reach_problem(op.get("reach"))):
             problems.append(p)
     else:
@@ -84,7 +107,7 @@ def _remind_problems(op: object, grants) -> list[str]:
         if op.get("regex") is not None and (p := checks.regex_problem(op["regex"], kind)):
             problems.append(p)
         if op.get("description") is not None and (
-                p := checks.description_problem(op["description"])):
+                p := checks.description_problem(op["description"], cap=False)):
             problems.append(p)
         if op.get("reach") is not None and (p := checks.reach_problem(op["reach"])):
             problems.append(p)

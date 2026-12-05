@@ -111,7 +111,6 @@
     "src/rsched/readmodels/usage_stream.py": 1,
     "src/rsched/readmodels/wrong_turns.py": 3,
     "src/rsched/remind_dead.py": 3,
-    "src/rsched/reminder_checks.py": 1,
     "src/rsched/report_detail.py": 1,
     "src/rsched/report_disposal.py": 1,
     "src/rsched/report_threads.py": 4,

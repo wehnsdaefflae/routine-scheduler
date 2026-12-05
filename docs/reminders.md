@@ -488,19 +488,33 @@ silently afterwards:
 - the pattern must compile, be at most `MAX_REGEX_CHARS` (200) long, and must NOT match the empty
   string — `.*` and `(a?)*` would hold every action the run ever takes;
 - a literal lead must be one the rendering produces (the match target above);
-- the caution must say what the consequence IS, at most `MAX_DESCRIPTION_CHARS` (400);
+- the caution must say what the consequence IS — and it is stored at most
+  `MAX_DESCRIPTION_CHARS` (400) long, **clipped rather than refused**: see below;
 - a curated `add` names its reach; a local op carries none.
+
+**The description cap does not cost the turn it rode on.** `remind` is advertised as riding any
+action for free, so refusing the whole action over an over-long caution charged exactly the turn
+the field exists to avoid — and it was the commonest schema refusal in the fleet, several times a
+run's first error. The engine now stores the first `MAX_DESCRIPTION_CHARS` and TELLS the author,
+in that action's own `[REMINDERS: …]` note: how long the caution was, where the stored one ends,
+and the tail that is on the transcript only, so the reminder can be revised in the same run if
+that tail was the point. The cap itself stands — a hold shows its caution in a scarce moment, and
+an essay there is worse than a sentence. The sibling `note` field settles the same tension the
+same way (`engine/notes.clip_notice`). A RECORD already on disk is still refused by the full
+check: the linter has no turn to save and no author to tell, and a caution stored past the cap
+would reach every routine that holds it.
 
 **Both caps are stated in the schema the run is sent** (F680): `engine/schema_remind.py` builds
 the `remind` / `remind_feedback` field definitions and interpolates `MAX_REGEX_CHARS` and
 `MAX_DESCRIPTION_CHARS` into their own descriptions, so the number a run reads is the number that
-refuses it. Until 0.433.0 neither appeared there and the only way to learn a limit was to be
+bounds it. Until 0.433.0 neither appeared there and the only way to learn a limit was to be
 refused by it: three routines hit the description cap in one window, each curating correctly and
 each losing a turn, and the run that shipped this paid it a fourth time on its own first
-reminder. The refusal still shows the overflowing tail — that part was never the gap.
+reminder. Both the clip notice and the stored-record refusal show the overflowing tail — that
+part was never the gap.
 
-`reminder_checks.py` holds these; the library linter applies the same ones to what is
-already in the curated store — an approval is not a syntax check. The Library tab lists every
+`reminder_checks.py` holds these; the library linter applies the same ones, cap included, to what
+is already in the curated store — an approval is not a syntax check. The Library tab lists every
 record there, a record the engine skips included, so a bad one can always be taken out.
 
 And at **apply time**, reported back as the engine note on that action's observation, because each

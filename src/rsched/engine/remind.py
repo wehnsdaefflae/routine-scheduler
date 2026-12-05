@@ -228,7 +228,7 @@ def apply_ops(loop, action: dict, poll_s: float, *, replayable: bool = False) ->
     notes = [assist_label.apply(loop, e, _apply_feedback)          # one entry or a LIST (F925)
              for e in remindfields.feedback_entries(labels) if e]
     if "remind" in fields:
-        notes.append(_apply_op(loop, action["remind"], poll_s))
+        notes += remindfields.apply_clipped(loop, action["remind"], poll_s, _apply_op)
     notes.append(_label_nudge(loop, action))
     lines = [n for n in notes if n]
     return ("\n" + "\n".join(f"[REMINDERS: {n}]" for n in lines)) if lines else ""
