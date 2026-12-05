@@ -18,7 +18,7 @@ from typing import Any
 
 from ..assists import Assist
 from ..playground import runtime as playground_runtime
-from . import assist, loopshape, recall, remind, requests, turnwindow
+from . import assist, loopshape, notes, recall, remind, requests, turnwindow
 
 #: Identical consecutive actions before the warning tail appears, and before the run fails.
 #: Mirrored from `loop` to keep this module importable on its own.
@@ -38,6 +38,10 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     # Reminders on non-action triggers (`result`, `prose`, `turn:*`) cannot hold; they ride.
     text += remind.at_observation(loop, action, obs)
     text += assist.tail(fired)   # observation-moment assists, asked in `_observe`
+    # What this turn's `note` LOST to the cap (engine/notes.py): the truncation used to be
+    # silent, so a runaway note reached the next run's digest as a fraction of itself with the
+    # author never told. Fires only when a note was clipped, so an ordinary turn pays nothing.
+    text += notes.clip_notice(action)
     text += recall.at_observation(loop, action, obs)   # an overlapping archived topic
     # The PLAYGROUND's experimental helper layer — and only for a conversation that carries
     # `playground: true`. It returns "" for every production run, so this line cannot change

@@ -48,6 +48,27 @@ def capture(ctx: RunContext, action: dict) -> None:
     append_line(ctx, note, source=_brief(action))
 
 
+def clip_notice(action: dict) -> str:
+    """What `capture` DROPPED, told to the author on the same turn — "" when nothing was.
+
+    The cap stands and the action is never refused for exceeding it: `note` rides a turn for
+    free, so a refusal would charge exactly the turn the field exists to avoid (which is what
+    an over-long `remind.description` does). What was missing is the TELLING — a runaway note
+    was truncated in silence, and `state/notes.md` is the file the next run's digest reads, so
+    a run could hand its successor an eighth of what it meant to and never learn it. The notice
+    fires only when a note was really clipped, which is this layer's licence to ride the
+    observation at all (engine/tails.py).
+    """
+    note = " ".join(str(action.get("note") or "").split())
+    if len(note) <= NOTE_MAX_CHARS:
+        return ""
+    return (f"\n[NOTE CLIPPED: your note was {len(note)} characters and state/notes.md kept the "
+            f"first {NOTE_MAX_CHARS} — the other {len(note) - NOTE_MAX_CHARS} are on the "
+            "transcript only, so the next run's digest will not carry them. A note is 1-3 "
+            "self-contained lines; anything longer belongs in a file or a memory note, which "
+            "you can still write this run.]")
+
+
 def append_line(ctx, text: str, *, source: str) -> None:
     """Append ONE stamped line to `state/notes.md` — the channel the next run's digest reads.
 

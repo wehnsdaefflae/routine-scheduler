@@ -45,6 +45,29 @@ def test_capture_skips_empty_and_truncates_runaways(make_routine):
     assert len(text) < 700                            # 500 chars + stamp + header line
 
 
+def test_a_clipped_note_tells_its_author_what_was_dropped():
+    """The silent half of the cap, measured on a real run (self-audit:20261204-233731): a
+    4,111-character note was filed as 500 characters and the run was told nothing. The author
+    had already moved on, so the 3,611 dropped characters existed only in the transcript — and
+    `state/notes.md` is the channel the NEXT run's digest reads, which is the whole point of
+    writing one. Refusing the action is not the answer (the field rides a turn for free and a
+    refusal would cost it), so the notice rides the observation instead.
+    """
+    kept = {"kind": "wait", "note": "x" * notes.NOTE_MAX_CHARS}
+    assert notes.clip_notice(kept) == "", "a note inside the cap says nothing"
+    assert notes.clip_notice({"kind": "wait"}) == "", "no note, no notice"
+
+    clipped = notes.clip_notice({"kind": "wait", "note": "y" * 900})
+    assert "900" in clipped and "400" in clipped, "it names the length AND what was dropped"
+    assert str(notes.NOTE_MAX_CHARS) in clipped, "and the cap it was measured against"
+    # the author must know WHERE the loss landed: notes.md is what the next run reads
+    assert "notes.md" in clipped
+
+    # whitespace is collapsed before the measurement, exactly as `capture` collapses it, so a
+    # note that only LOOKS long is not reported as clipped
+    assert notes.clip_notice({"kind": "wait", "note": "z" * 400 + "\n" * 400}) == ""
+
+
 def test_digest_carries_the_notes_tail(make_routine):
     ctx = _ctx(make_routine, slug="noter3")
     for n in range(12):

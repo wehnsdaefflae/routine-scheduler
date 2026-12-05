@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.670.0] — 2026-12-05
+
+### Changed
+- **A note that was too long no longer vanishes in silence: the author is told what the cap
+  dropped.** `note` rides any action at no turn cost and is engine-filed to `state/notes.md`,
+  which is the channel the NEXT run's state digest reads — so it is the one cheap way a run
+  hands a finding to its successor. Over the cap (`notes.NOTE_MAX_CHARS`, 500) `capture` kept
+  the first 500 characters, appended `…[truncated]` and said nothing to anyone. Measured on
+  self-audit:20261204-233731: a 4,111-character evidence note was filed as 500, so 3,611
+  characters — 88% of what that run meant to carry forward — existed only in the transcript,
+  and the run discovered it a hundred turns later while reading its own notes back. The cap and
+  the truncation are unchanged, deliberately: refusing the action would charge exactly the turn
+  the field exists to avoid (an over-long `remind.description` does refuse, and that cost two
+  fleet routines a turn on the same night this was measured). What is new is the telling —
+  `notes.clip_notice` composes `[NOTE CLIPPED: your note was N characters and state/notes.md
+  kept the first 500 — the other M are on the transcript only, so the next run's digest will
+  not carry them. …]`, and `tails.compose` appends it to that action's own observation, after
+  the rule assist and before the history pointer. It fires only when a note was actually
+  clipped, which is `engine/tails.py`'s own stated condition for a new free layer, so an
+  ordinary turn pays nothing for it. Whitespace is collapsed before measuring, exactly as
+  `capture` collapses it, so a note that only looks long is not reported. `docs/prompt-anatomy.md`
+  §3b documents it in reading order as tail 2b.
+
 ## [0.669.0] — 2026-12-05
 
 ### Changed
