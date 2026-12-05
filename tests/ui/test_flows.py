@@ -11,6 +11,7 @@ import re
 import yaml
 from playwright.sync_api import expect
 
+from . import helpers
 from .conftest import until
 from .helpers import confirm_modal, picker_ready, start_conversation, unfold, visible_toast
 
@@ -1345,8 +1346,6 @@ def test_item_refs_link_and_flash(ui, ui_page):
     carry the same links."""
     import re
 
-    rdir = ui.routines / "self-audit"
-    (rdir / "audit").mkdir(parents=True)
     report = {
         "generated": "2026-07-16T20:00:00+00:00",
         "summary": "F1 is carried this run; D1 awaits you.",
@@ -1356,7 +1355,7 @@ def test_item_refs_link_and_flash(ui, ui_page):
                        "detail": "See F1 for the evidence.",
                        "options": ["do it", "leave as-is"]}],
     }
-    (rdir / "audit" / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    helpers.seed_report(ui.routines, report)   # file AND stream, as a live instance has it
 
     ui_page.goto(f"{ui.url}/#/messages?type=all")
     # the last pass's summary is a labelled disclosure (open by default) and `data-report-summary`

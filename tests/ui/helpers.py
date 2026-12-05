@@ -14,6 +14,23 @@ from rsched.readmodels.overhead_reading import current_recipe
 from rsched.usage_log import WORKFLOW_USAGE_FILE
 
 
+def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> None:
+    """Seed a self-audit report the way a LIVE INSTANCE has one: the file written AND the rows
+    observed onto the item stream.
+
+    Since F945 step 4 the served rows AND the report header come from the hook stream, with
+    `audit/report.json` its projection — so a fixture that only writes the file seeds a report
+    the page cannot see. Three suites learned that as a red (two in tests/test_api.py, one
+    browser test here); seeding through one helper is what keeps the fourth from doing it.
+    """
+    from rsched import item_records
+
+    audit = Path(routines) / slug / "audit"
+    audit.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(audit / "report.json", report)
+    item_records.observe(Path(routines), report)
+
+
 def unfold(page) -> None:
     """Open every routine-page settings group and each group's "more" menu."""
     page.wait_for_selector(".rgroup-head")
