@@ -166,7 +166,9 @@ def test_the_task_rungs_are_declared_off_on_a_revise_leg():
     question: everything about the run's TASK. The message-delivery rungs and the fabrication
     and unbacked-claim guards still stand."""
     ctx = SimpleNamespace(depth=0)
-    skipped = {"jobs_owed", "accounting", "assist", "claims_unsupported"}
+    # `checks_failed` (D265) joins them for the same reason as the judge's rung: a revise leg
+    # owes no accounting, so it makes no `met` claim a stage's outputs could answer for.
+    skipped = {"jobs_owed", "accounting", "assist", "claims_unsupported", "checks_failed"}
     for key in finish_rungs.RUNG_KEYS:
         normal = finish_rungs.eligible(SimpleNamespace(_finish_reserved=False), ctx, key)
         leg = finish_rungs.eligible(

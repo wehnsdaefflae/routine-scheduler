@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.676.0] — 2026-12-05
+
+### A stage checks its own outputs before the judge is asked (D265)
+
+Until now a `met` claim had one judge: a model reading a tail of the run's conversation,
+fail-open by design, plus the "producing stage never entered" hint. Where the outcome is a FILE
+that is a model call to answer a question the filesystem already answers, and recipes wrote the
+check as prose instead — "state/signal.json dated TODAY is the proof it ran".
+
+A stage module may now DECLARE its outputs in frontmatter, and `engine/exitchecks.py` reads them
+with no model call: `written_this_run` against the run's own file record (children included, a
+failed write never counting), `state` for a JSON key and optionally its value (`equals: today`
+reusing the finish line's own definition of today, so the two can never disagree about which day
+it is), and `script` for `scripts/<name>.py` exiting 0 inside the run's ordinary jail. It is its
+own ladder rung (`checks_failed`, declared in `engine/finish_rungs.py`), asked immediately before
+`verifier.refuted` and sharing each line's single challenge — so a missing output spends that
+challenge for free and the judge is never asked about it.
+
+The run gate's one rule holds here too: a check may refute a claim only when it KNOWS the output
+is missing. An unreadable declaration, an unknown kind, a script that cannot be run — each goes
+to the judge untouched, because a wrong objection costs a run a turn and teaches it to dismiss
+the gate. `binding: true` is the one power a sensor has and the judge does not: the judge keeps
+the last word (a re-asserted `met` stands as `disputed`) because it reads a tail and can be wrong
+about work it cannot see, while a binding check read the filesystem, so a re-asserted `met` over
+one that still fails is recorded `unmet (check failed)`.
+
+HONEST BOUND: nothing in the fleet declared `outputs:` before this release, so the layer would
+have shipped live and inert. `scheduler-builder`'s own close-out stage now declares one
+(non-binding), which is the only recipe this routine may write; every other recipe adds its block
+when it next revises that stage, and the entry's measurement — false `met`s caught, judge calls
+saved — is only answerable once they do.
+
 ## [0.675.0] — 2026-12-05
 
 ### The item page's report header comes from the stream too (F945 step 4)
