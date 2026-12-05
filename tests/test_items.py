@@ -1,6 +1,7 @@
-"""The Items read model (`readmodels/items.py`) and its API: the merge of report.json,
-changelog.jsonl, decisions-answered.json and reports.jsonl into one indexed shape
-(docs/items.md), and the GET /api/items filters.
+"""The Items read model (`readmodels/items.py`) and its API: the merge of the item records,
+changelog.jsonl, decisions-answered.json and the report ledger into one indexed shape
+(docs/items.md), and the GET /api/items filters. The rows and (since F945 step 4) the report
+HEADER both come from the hook stream, so a fixture that writes `report.json` observes it too.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import json
 import pytest
 
 from helpers import seed_reports
+from rsched import item_records
 from rsched.readmodels import item_counts, memo
 from rsched.readmodels import items as items_model
 
@@ -280,6 +282,10 @@ def test_api_items_merges_filters_and_carries_the_header(api_client):
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     (routines / ".control").mkdir(parents=True, exist_ok=True)
     seed_reports(routines, BUGS)
+    # The header comes from the hook stream since F945 step 4, so the fixture has to OBSERVE
+    # the report the way the daemon's watcher does — writing the file alone is what a routine
+    # does, and the engine learns of it through the observation.
+    item_records.observe(routines, REPORT)
     memo.reset()
 
     data = c.get("/api/items").json()

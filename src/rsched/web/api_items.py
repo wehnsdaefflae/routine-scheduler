@@ -20,9 +20,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
-from .. import firstseen, registry
+from .. import firstseen, item_records, registry
 from ..item_records import SELF_AUDIT_SLUG
-from ..paths import read_json
 from ..readmodels import item_counts, memo, summaries
 from ..readmodels import items as items_model
 from .api_audit import _routine_dir, answered_decisions, queued_messages
@@ -30,15 +29,16 @@ from .api_audit import _routine_dir, answered_decisions, queued_messages
 router = APIRouter(tags=["items"])
 
 
-def _report_header(routine_dir: Path) -> dict | None:
-    """The report's own meta, without the findings/decisions arrays — those are items now."""
-    report = read_json(routine_dir / "audit" / "report.json")
-    if not isinstance(report, dict):
-        return None
-    return {"run_id": str(report.get("run_id") or ""),
-            "generated": str(report.get("generated") or ""),
-            "since": report.get("since") if isinstance(report.get("since"), dict) else {},
-            "summary": str(report.get("summary") or "")}
+def _report_header(routines_home: Path) -> dict | None:
+    """The report's own meta, without the findings/decisions arrays — those are items now.
+
+    FROM THE HOOK STREAM since F945 step 4 (`item_records.read_header`): this header sits beside
+    rows the stream already answers for, and reading it off `audit/report.json` made one surface
+    draw its two halves from two sources — a file a routine rewrites whole, possibly mid-run,
+    against a stream that is append-only. Every observation stamps the provenance it saw, so the
+    newest one IS the header, and no reading of this engine opens that file any more.
+    """
+    return item_records.read_header(routines_home)
 
 
 @router.get("/items/orphans")
@@ -145,7 +145,7 @@ def items(request: Request,
     shown = items_model.filter_items(all_items, type_=type_, status=status,
                                      routine=routine, target=target, owner=owner,
                                      search=search, folded=folded)
-    report = _report_header(routine_dir)
+    report = _report_header(server.routines_home)
     runs = registry.run_index(routine_dir, SELF_AUDIT_SLUG)
     last_run = None
     if runs:

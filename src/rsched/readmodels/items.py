@@ -24,6 +24,12 @@ projections `reports.jsonl` and `item-records.json` are still written and still 
 here, because a change to either is a change to what this index reports — but the bytes this
 merge reads are the stream's.
 
+The REPORT HEADER the Messages page shows beside these rows comes from the stream too, since
+F945 step 4 (`item_records.read_header`): it is the provenance of the newest observation, so the
+header and the rows can no longer come from two different versions of a file that is rewritten
+whole. `report.json` stays the status AUTHORITY in the sense that matters here — what self-audit
+wrote is what the stream carries, verbatim — and the engine no longer opens it to find out.
+
 The row shapes themselves live in `item_rows.py`. An id no record ever held — one dropped
 before the records existed — lives on solely through the changelog and the answered markers:
 those are `archive_only` and carry no prose of their own. The self-audit

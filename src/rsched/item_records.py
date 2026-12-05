@@ -32,6 +32,14 @@ unchanged, and the round trip between the two halves is pinned per record shape.
 routine's script folds it — but no reading of this engine's opens it, with ONE deliberate
 exception: the backfill that carries the pre-stream history needs what the stream does not yet
 know, so `read_file_records` keeps that read under a name that says which it is.
+
+**Step 4 took the last one: the report's own HEADER.** The Messages page shows it beside those
+rows — which run wrote the report, when, since what, and its summary — and it was being read
+straight off `audit/report.json` while the rows came from the stream. One surface, two sources,
+and the file is rewritten WHOLE by a routine that may be mid-run, so the header could describe a
+report the rows beside it did not come from. Every observation now stamps that provenance (which
+gained `summary` for exactly this) and `read_header` folds the newest one. No reading of this
+engine opens that file any more; the backfill's single read of `item-records.json` stands alone.
 """
 
 from __future__ import annotations
@@ -98,9 +106,15 @@ def observe(routines_home: Path, report: dict, *, at: str = "") -> list[str]:
     if not rows:
         return []
     at = at or now_iso()
+    # The report's own PROVENANCE, carried on every observation. `summary` joined the three
+    # others when the served header was cut over to the stream (F945 step 4): the header the
+    # Messages page shows is exactly these four fields, so a provenance missing one would make
+    # the stream unable to answer what the file answered, which is the only thing that could
+    # make a cutover a loss rather than a unification.
     meta: dict[str, object] = {"run_id": str(report.get("run_id") or ""),
             "generated": str(report.get("generated") or ""),
-            "since": report.get("since") if isinstance(report.get("since"), dict) else {}}
+            "since": report.get("since") if isinstance(report.get("since"), dict) else {},
+            "summary": str(report.get("summary") or "")}
     path = records_path(routines_home)
     path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(path.with_suffix(".lock")):
@@ -117,3 +131,8 @@ def observe(routines_home: Path, report: dict, *, at: str = "") -> list[str]:
 #: because `item_records.read_records` is the name its callers hold, and moving the
 #: responsibility rather than the name is what keeps the cutover to one module.
 read_records = _itemread.read_records
+#: And the report's own PROVENANCE, cut over the same way in step 4 — the header the Messages
+#: page shows beside those rows. It was the last read of `audit/report.json` left in this
+#: engine, so one surface no longer draws its rows from the stream and its header from a file
+#: a routine may be rewriting.
+read_header = _itemread.read_header

@@ -49,3 +49,32 @@ def read_records(routines_home: Path) -> dict[str, dict]:
 
     return memo.memoized_shared(f"item-records:{routines_home}", [hooks_path(routines_home)],
                                 lambda: rebuild(routines_home))
+
+
+def read_header(routines_home: Path) -> dict | None:
+    """The report's own PROVENANCE from the stream — `run_id`, `generated`, `since`, `summary`
+    — or None when the stream knows of no observation yet.
+
+    THE LAST DIRECT READ of `audit/report.json` in this engine (F945 step 4). The Messages page
+    shows this header beside the items, and it was being read straight off the file while the
+    rows beside it came from the stream: one surface, two sources, which is exactly the
+    divergence this unification exists to end — and the file is rewritten whole by a routine
+    that may be mid-run, so the header could describe a report the rows did not come from.
+
+    Every observation stamps its provenance onto every row it sees (`item_records.observe`), so
+    the NEWEST `seen` is the newest observation and its provenance is the current header. No
+    extra pass over the stream: it reads the fold every other item surface already memoizes.
+    """
+    records = read_records(routines_home)
+    newest: dict | None = None
+    newest_seen = ""
+    for record in records.values():
+        seen = str(record.get("seen") or "")
+        if seen >= newest_seen and isinstance(record.get("report"), dict):
+            newest, newest_seen = dict(record["report"]), seen
+    if newest is None:
+        return None
+    return {"run_id": str(newest.get("run_id") or ""),
+            "generated": str(newest.get("generated") or ""),
+            "since": newest.get("since") if isinstance(newest.get("since"), dict) else {},
+            "summary": str(newest.get("summary") or "")}
