@@ -157,6 +157,23 @@ shrank its local view to the provider's figure, re-clamped and retried (engine/c
 F278). detail names the entry to correct; the run survives, but every such event is a standing
 config defect an audit should surface.
 
+model_role_cleared: a routine PATCH's `models` map DROPPED a role the stored config had, so the
+role now names NOTHING — the opposite of `rolecatalog.roles_problem`, where it names a model the
+catalog lacks (`web/patch_bindings.py`). routine = the slug, run_id empty: a console edit happens
+in the daemon, not a run. Carries `role` and `model`, the role dropped and the catalog name it
+held, as structured fields because the question it answers ("which roles has this fleet silently
+lost, and when") has to be filterable; one row per dropped role. The clear still SUCCEEDS — a
+wholesale REPLACE is what makes "clear a role" expressible at all; what this closes is the
+DETECTION hole. An `uncensored` role lost this way is a FAILED run, not a degradation: with no
+uncensored target a classifier refusal advances a chain whose members carry `fallbacks: []` and
+`engine/degrade.py` raises. Until this event the only detector was the residue-shaped
+`_orphan_uncensored_effort` check in `config/routine_scrub.py` (its docstring holds the two
+measured losses), which needs a vestigial `efforts.uncensored` key to have survived the same
+edit; this fires whether one did or not. Two limits: the row is written where the drop is SEEN,
+before the appliers that can still refuse the patch over a later field, so a refused mixed patch
+can leave one for a clear that never landed; and it watches the ROUTINE patch writer, so a
+conversation's own models door (`web/api_conversation_config.py`) files nothing.
+
 run_canceled: a user-requested abort killed the engine before it could write its own finish (same
 payload shape as orphaned_run, which is reserved for genuine crashes).
 
@@ -216,29 +233,12 @@ A deliberate global PAUSE is NOT this event: the scheduler skips those fires ear
 intentional operator action is never logged as a refusal. Nor is `enabled: false`, the
 operator's own off switch.
 
-lane_chain_done / lane_chain_stopped: a sequential lane chain ended (daemon/lane_runs, F316).
-routine = the lane id, run_id = the chain record id (lr-...), detail = how many arm-time members
-RAN, were skipped, were not-ok, went unreached (F826, lane_runs.chain_detail). A lane id is OPAQUE:
-a lane keeps the id it was created with, so resolve it against the lane store (rsched.lanes)
-rather than reading a prefix. The in-flight file is consumed then: this is the chain's durable
-record - and a scheduled lane's periodic done event is a HEARTBEAT: its absence across a schedule
-period means the lane starved (F316's defect class: a week of missed fires with zero signal).
-
-lane_chain_member_skipped: a chain named a member that is not a routine in any home - routine =
-the member slug, detail names the lane and whether the chain stopped or continued past it. A
-member the user switched off, or one that retired on its own final goal, is a deliberate skip
-and logs nothing.
-
-lane_fire_refused: a DUE scheduled lane fire armed nothing because the previous chain
-is still in flight (the lane analog of fire_refused; routine = the lane id, run_id
-empty). One-off overlap is benign; a run of these is a wedged chain starving the lane.
-
-fire_paused / lane_fire_paused: a DUE fire — a routine's own, or a scheduled lane's — was
-skipped because global scheduling is paused. routine = the slug or the lane id, run_id
-empty, both carrying `cron` and `next_fire`, because the COST of a dropped fire is the cron
-interval and not the pause. Both are written by `daemon/pause_skip.py`. Nothing makes such a
-fire up — nor one missed while the daemon was down (D237, operator 2026-11-05: a missed fire is
-skipped, whatever the cause), so `fire_catchup`, `lane_fire_catchup`, `lane_catchup_declined`
+fire_paused: a routine's own DUE fire was skipped because global scheduling is paused. routine =
+the slug, run_id empty, carrying `cron` and `next_fire`, because the COST of a dropped fire is
+the cron interval and not the pause. `daemon/pause_skip.py` writes it, and a scheduled lane's
+`lane_fire_paused` the same way (that family: `src/rsched/health_vocab_lanes.py`). Nothing makes
+such a fire up — nor one missed while the daemon was down (D237, operator 2026-11-05: a missed
+fire is skipped whatever the cause), so `fire_catchup`, `lane_fire_catchup`, `lane_catchup_declined`
 and `routine_catchup_declined` are retired: older rows still in the stream are history that no
 reader keys on. oneshot_skipped is the same rule for a one-shot (`daemon/schedule_once`): due
 while paused or while the daemon was down, it is consumed unfired; `reason` says which.
@@ -302,6 +302,9 @@ page lists the same rows as UNDELIVERED with deliver / settle.
 
 from __future__ import annotations
 
+from . import health_vocab_lanes
+
+#: Every name `log_health_event` may write — this file's own JOINED with each moved family's.
 EVENTS: tuple[str, ...] = (
     "run_failed",
     "budget_exhausted",
@@ -321,11 +324,6 @@ EVENTS: tuple[str, ...] = (
     "cost_trend_degraded",
     "model_failover",
     "model_chain_exhausted",
-    "lane_chain_done",
-    "lane_chain_stopped",
-    "lane_chain_member_skipped",
-    "lane_fire_refused",
-    "lane_fire_paused",
     "fire_paused",
     "scheduler_tick_error",
     "migration_due_soon",
@@ -347,4 +345,6 @@ EVENTS: tuple[str, ...] = (
     "postdeploy_failed",
     "answer_undelivered",
     "hook_stream_diverged",
+    "model_role_cleared",
+    *health_vocab_lanes.EVENTS,
 )

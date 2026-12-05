@@ -46,8 +46,13 @@ def _orphan_uncensored_effort(cfg: RoutineConfig) -> list[str]:
     """`efforts.uncensored` with no `models.uncensored` — the shape a LOST role leaves behind.
 
     A `models:` PATCH replaces the mapping wholesale, which is what makes "clear a role"
-    expressible at all (`web/patch_bindings.py`), so an edit that re-sends the map without one
-    key CLEARS that role — and nothing anywhere says so. Twice in the seven days to 2026-11-06 a
+    expressible at all, so an edit that re-sends the map without one key CLEARS that role. The
+    patch writer now SAYS so as it happens — `web/patch_bindings.py` compares the stored map
+    against the incoming one and files a `model_role_cleared` health event per dropped role —
+    which is the detection this check could never be: it needs the residue below to have
+    survived the same edit. It stays because it also reads a role lost any OTHER way, and
+    because the residue is evidence the role was once configured. Twice in the seven days to
+    2026-11-06 a
     console `models` edit dropped `models.uncensored` while leaving `efforts.uncensored` behind:
     `self-audit` ran that way for THREE DAYS, `routine-improver` for 27 minutes, and in both
     cases the only reason anyone found out is that a config audit happened to resolve the role by

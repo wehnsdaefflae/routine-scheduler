@@ -305,7 +305,7 @@ def apply_updates(request: Request, info, updates: dict, *, message: str = "") -
             return {"ok": True, "updated": list(tuning),
                     **({"told_live_run": True} if live else {}),
                     **({"repaired": fixed} if fixed else {})}
-    apply_bindings(_state(request).server, raw, updates)
+    apply_bindings(_state(request).server, raw, updates, slug=info.slug)
     # Validate the grant-decision rows (entities.py ids → bool); REPLACE wholesale —
     # removing a row returns that entity to undecided (asked on first use / requestable).
     if "grants" in updates:
