@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.672.0] — 2026-12-05
+
+### A `wrong_turn_detected` row carries the rejected action itself (R3971)
+
+The row was durable and the specimen it pointed at was not: the rejected action lives only on
+the run's transcript, which retention deletes with the run directory. Of 19 `closes`-refusal
+events across 11 routines, only FIVE rejected actions were still recoverable — a fix designed
+from 26% of its evidence. The row now carries `action_line`, the action's canonical rendering
+(`engine/actionschema.canon`, reused rather than re-implemented), screened for stored
+credentials and bounded at 200 characters by `engine/commandscreen.screened_canon`; the bound
+lives there and not at the call sites, so none can forget it. A reply that parsed to no action
+object carries no field rather than a null. No reader surfaces it yet — a first increment, and
+it must not become another written-and-read-by-nobody field.
+
+### A console edit that clears a model role says so (R3972)
+
+A `models:` PATCH replaces the mapping wholesale — which is what makes "clear a role"
+expressible — so an edit re-sending the map without one key CLEARS that role silently, and the
+only detector was a forensic accident that needed a vestigial `efforts.<role>` key to survive
+the same edit (zero fires across all 30 routines). `web/patch_bindings` holds both maps, so it
+names the loss: one `model_role_cleared` row per dropped role, filed after validation, with the
+clear still succeeding. `apply_bindings` now requires `slug` — a row with no routine on it is
+unreadable everywhere it would be read. Limits are in the event's own paragraph: a refused MIXED
+patch can leave a row, the conversation models door files nothing, a swapped role files none.
+
+The new event name was paid for by a SPLIT, not by shaving prose: `health_vocab.py` sat at its
+ceiling (which had already cost this project one feature), so the LANE family moved to
+`health_vocab_lanes.py` exactly as that file's own docstring prescribes, joined back so
+`health_vocab.EVENTS` stays the one list every reader filters on — 45 names, no duplicates.
+
 ## [0.671.0] — 2026-12-05
 
 ### An over-long `remind.description` is clipped and told, not refused (D329)
