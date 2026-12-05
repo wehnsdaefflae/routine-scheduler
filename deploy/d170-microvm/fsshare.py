@@ -228,6 +228,46 @@ def guest_script(*, write_text: str, with_python: bool, payload_path: str) -> st
     return "\n".join(lines)
 
 
+#: gap 2's own files, both inside the share: the util's INPUT and where its stdout lands.
+CALL_IN = "call-input.json"
+CALL_OUT = "call-stdout.txt"
+CALL_ERR = "call-stderr.txt"
+
+
+def call_script(*, with_modules: bool = True) -> str:
+    """gap 2's guest init: mount the share, run the util against a file IN THE SHARE, and
+    leave its stdout there for the host.
+
+    The difference from `guest_script` is the whole point of gap 2. Phase 1 ran a util in the
+    guest against a payload BAKED INTO THE IMAGE, which proves the interpreter works and
+    nothing about a caller's data; gap 1 proved a caller's directory can be read and written
+    through virtiofs, with no util involved. Here both halves meet: the input the util parses
+    and the output the caller gets back BOTH travel through the share, so the image carries no
+    call-specific bytes at all — which is what a per-call path needs, since an image rebuilt
+    per call would pay phase 1's whole build cost again.
+    """
+    lines = [MODPROBE] if with_modules else []
+    lines += [
+        "/bin/busybox mkdir -p " + GUEST_MOUNT,
+        f"/bin/busybox mount -t virtiofs {TAG} {GUEST_MOUNT}",
+        "MRC=$?",
+        '/bin/busybox echo "D170_MOUNT_RC=$MRC"',
+        # the util reads its argument from the share and writes its answer back into it
+        f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/{CALL_IN} name"
+        f" > {GUEST_MOUNT}/{CALL_OUT} 2> {GUEST_MOUNT}/{CALL_ERR}",
+        "URC=$?",
+        '/bin/busybox echo "D170_UTIL_RC=$URC"',
+        # echoed as well, so a share that silently dropped the write is distinguishable from a
+        # util that printed nothing
+        '/bin/busybox echo "D170_UTIL_STDOUT_BEGIN"',
+        f"/bin/busybox cat {GUEST_MOUNT}/{CALL_OUT}",
+        '/bin/busybox echo "D170_UTIL_STDOUT_END"',
+        f"/bin/busybox ls -l {GUEST_MOUNT}",
+        "/bin/busybox sync",
+    ]
+    return "\n".join(lines)
+
+
 def control_script(*, payload_path: str) -> str:
     """The no-share control: phase 1's own VM workload, nothing added."""
     return f"{PY_GUEST} /util/main.py get {payload_path} name"
@@ -271,6 +311,12 @@ def parse_serial(out: str) -> dict:
             found["read_rc"] = line.split("=", 1)[1]
         elif line.startswith("D170_WRITE_RC="):
             found["write_rc"] = line.split("=", 1)[1]
+        elif line.startswith("D170_UTIL_RC="):
+            found["util_rc"] = line.split("=", 1)[1]
+        elif line == "D170_UTIL_STDOUT_BEGIN":
+            inside = True
+        elif line == "D170_UTIL_STDOUT_END":
+            inside = False
         elif line == "D170_READ_BEGIN":
             inside = True
         elif line == "D170_READ_END":
@@ -355,6 +401,85 @@ def verb_share(opts: argparse.Namespace) -> dict:
                       and guest.get("write_rc") not in (None, "0")
                       and not written.exists(),
         }
+    return report
+
+
+def verb_call(opts: argparse.Namespace) -> dict:
+    """GAP 2: a real util call whose INPUT and OUTPUT both travel through the share.
+
+    The host writes `call-input.json` carrying a nonce into the shared directory, boots one
+    guest, and the guest's init runs the util against THAT file, redirecting stdout into the
+    share. After power-off the host reads the answer back and compares it with what the same
+    util prints under the host interpreter for the same bytes — so a guest that silently
+    printed nothing, or echoed something the host put there earlier, cannot pass.
+    """
+    util_main = resolve_util_main(opts.util_main)
+    opts.work.mkdir(parents=True, exist_ok=True)
+    shared, known_content = make_shared_dir(opts.work)
+
+    nonce = secrets.token_hex(8)
+    payload = json.dumps({"name": f"d170-gap2-{nonce}", "k": [1, 2, 3]}).encode() + b"\n"
+    (shared / CALL_IN).write_bytes(payload)
+
+    # what the SAME util prints for the SAME bytes on the host — the answer the guest must match
+    host_cmd = [PY_GUEST, str(util_main), "get", str(shared / CALL_IN), "name"]
+    _hw, host_code, host_out, host_err = probe._run(host_cmd, timeout=60)
+
+    # the image carries NO call-specific bytes: phase 1's baked payload is deliberately empty
+    image = opts.work / "initramfs-call.cpio"
+    built = probe.build_image(opts.rootfs_tar, util_main, b"",
+                              call_script(with_modules=not opts.no_modules), image)
+    mods = None if opts.no_modules else append_modules(image, opts.modules)
+
+    sock = opts.work / f"{TAG}.sock"
+    log = opts.work / f"{TAG}.log"
+    log.unlink(missing_ok=True)
+    report: dict = {"mode": "gap2-call", "virtiofsd": resolve_virtiofsd(),
+                    "shared_dir": str(shared), "known_file_content": known_content,
+                    "input_nonce": nonce, "input_bytes": len(payload),
+                    "util_main": str(util_main), "image": built, "modules": mods,
+                    "kernel": str(opts.kernel),
+                    "host_control": {"exit": host_code, "stdout": host_out.strip(),
+                                     "stderr_tail": host_err.strip()[-400:]}}
+    proc = None
+    try:
+        proc = start_virtiofsd(shared, sock, log, rw=True)
+        report["virtiofsd_pid"] = proc.pid
+        cmd = ch_cmd(opts.kernel, image, opts.memory, sock, quiet=False)
+        report["ch_cmd"] = " ".join(cmd)
+        wall, code, out, err = probe._run(cmd, timeout=opts.timeout)
+        report["boot"] = {"wall_s": round(wall, 4), "exit": code}
+        report["serial"] = out[-4000:]
+        report["stderr_tail"] = err[-1200:]
+        report["guest"] = parse_serial(out)
+    except ShareFailed as exc:
+        report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
+    finally:
+        report["virtiofsd_stop"] = stop_virtiofsd(proc)
+        report["virtiofsd_log"] = tail(log)
+
+    # --- the host reads the util's answer back out of the share --------------------------
+    out_path, err_path = shared / CALL_OUT, shared / CALL_ERR
+    host: dict = {"stdout_path": str(out_path), "stdout_exists": out_path.exists(),
+                  "listing": sorted(p.name for p in shared.iterdir())}
+    if out_path.exists():
+        host["stdout"] = out_path.read_text(errors="replace").strip()
+    if err_path.exists():
+        host["stderr_tail"] = err_path.read_text(errors="replace").strip()[-400:]
+    report["host_check"] = host
+
+    guest = report.get("guest", {})
+    expected = host_out.strip()
+    report["verdict"] = {
+        "mount_ok": guest.get("mount_rc") == "0",
+        "util_exited_zero_in_guest": guest.get("util_rc") == "0",
+        "stdout_came_back_through_the_share": bool(host.get("stdout")),
+        # the input was unique to this call, so this cannot be a stale or echoed answer
+        "answer_matches_the_host_control": bool(expected) and host.get("stdout") == expected,
+        "host_control_exit": host_code,
+        "passed": (guest.get("mount_rc") == "0" and guest.get("util_rc") == "0"
+                   and bool(expected) and host.get("stdout") == expected),
+    }
     return report
 
 
@@ -552,7 +677,7 @@ def _args(argv: list[str]) -> argparse.Namespace:
     default_kernel = (matched / "vmlinuz-virt" if (matched / "vmlinuz-virt").exists()
                       else work / "assets" / "vmlinuz-virt")
     parser = argparse.ArgumentParser(description=__doc__ or "")
-    parser.add_argument("verb", choices=("share", "cost", "info"))
+    parser.add_argument("verb", choices=("share", "call", "cost", "info"))
     parser.add_argument("--kernel", type=Path, default=default_kernel)
     parser.add_argument("--modules", type=Path, default=matched,
                         help="directory holding fuse.ko.gz and virtiofs.ko.gz for --kernel")
@@ -575,7 +700,8 @@ def _args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     opts = _args(argv)
     try:
-        verbs = {"share": verb_share, "cost": verb_cost, "info": verb_info}
+        verbs = {"share": verb_share, "call": verb_call, "cost": verb_cost,
+                 "info": verb_info}
         report = verbs[opts.verb](opts)
     except ShareFailed as exc:
         print(json.dumps({"failure": str(exc)}, indent=1))

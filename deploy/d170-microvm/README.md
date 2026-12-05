@@ -197,6 +197,41 @@ repository had moved to 6.12.120 while phase 1's on-disk kernel was 6.12.115, an
 from one will not load into the other. Not committed (binary); unpacked to
 `/tmp/d170/assets/virt-6.12.120-0-virt/`.
 
+## Phase 2 — gap 2: can a UTIL CALL run in the guest on the caller's data? **Yes, measured.**
+
+Gap 1 proved a caller's directory can be read and written through virtiofs, with no util
+involved; phase 1 proved a util runs in the guest against a payload BAKED INTO THE IMAGE, which
+says nothing about a caller's data. `fsshare.py call` is both halves at once, and that
+composition is what a per-call path needs — an image rebuilt per call would pay phase 1's whole
+build cost again, so the image must carry no call-specific bytes at all.
+
+Measured 2026-12-05, one run, `python3.12 deploy/d170-microvm/fsshare.py call`:
+
+| claim | evidence |
+|---|---|
+| the share mounted in the guest | `D170_MOUNT_RC=0`, both modules `insmod` rc 0 |
+| the util RAN in the guest, exit 0 | `D170_UTIL_RC=0` |
+| its INPUT came through the share | the image's baked payload is EMPTY (`b""`); the util's argument is `/share/call-input.json`, written by the host |
+| its OUTPUT came back through the share | the host read `call-stdout.txt` after power-off: `d170-gap2-1a9ff39e326ac248` |
+| the answer is not stale or echoed | the input carried a per-call nonce, and the guest's answer equals what the SAME util prints for the SAME bytes under the host interpreter (`host_control.exit = 0`) |
+| cost | boot wall 1.17 s for the whole call, on a loaded box |
+
+So the end-to-end shape of a selected call is demonstrated: host writes the call's input into a
+shared directory, one guest boots with that directory served by its own virtiofsd, the util runs
+inside against the real path, and its stdout returns as a file. No `src/rsched` code path is
+involved yet — that is still the integration gap below.
+
+### What gap 2 still does NOT answer
+
+- **One util, one argument, one small file.** `json get` is a pure parse; a util that opens a
+  network socket, needs a secret in its environment, or writes several files was not tried.
+- **stdout only.** The exit code travels on the serial console, not through the share, and
+  stderr was empty in the measured run — a real call needs both back as data, and nothing here
+  proves a large stdout (an observation-sized payload) survives the share.
+- **No integration with `sandbox.policy_for_ctx`'s per-call root composition** — the share is
+  one directory the probe made, not the caller's read/write root SET.
+- The gap-1 caveats below all still apply, unchanged, to this arm.
+
 ### What gap 1 still does NOT answer
 
 - **Nothing here is a code path.** `src/rsched` is untouched and imports none of this, as in
@@ -241,6 +276,7 @@ python3.12 deploy/d170-microvm/fsshare.py share                # read-write: gue
 python3.12 deploy/d170-microvm/fsshare.py share --readonly     # the write must be refused
 python3.12 deploy/d170-microvm/fsshare.py share --no-modules   # reproduces the "No such device" negative
 python3.12 deploy/d170-microvm/fsshare.py cost -n 20           # the cost a share adds
+python3.12 deploy/d170-microvm/fsshare.py call                 # GAP 2: a util call over the share
 ```
 
 `share` exits **1** when its verdict fails and 0 when it passes, so it is usable as a check;
