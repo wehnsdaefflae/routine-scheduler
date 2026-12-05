@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.674.0] — 2026-12-05
+
+### The routine's own notes as a second recall store (D260, half b)
+
+A `.memory/` note sits in every run's digest as an INDEX line whether anyone consults it or not,
+and 26% of runs in routines with five or more notes read NO note at all. `engine/recall.py` now
+reads the notebook as a SECOND store over the same deterministic scorer: when what the run just
+did overlaps a note's stated subject, the observation carries
+`[MEMORY: you have a note on this — …]`. One note, above the same floor, once per cooldown, a
+pointer rather than a fetch.
+
+Three differences from the archive store, each deliberate. It needs no compaction — the notebook
+is there from turn one, which is the point. Its index shape is its own (`- name.md: about`), read
+through `notemeta.about_of`, so the freshness markers rendered onto the line never become scoring
+tokens. And a note past its `stale_after` is never pointed at: the digest already files it under a
+heading saying not to rely on it, and a pointer there would spend the layer's credibility on the
+worst possible hit. Each store keeps its own cooldown and named set, so one cannot silence the
+other.
+
+The design says to measure before widening this, so it is measured:
+`notereads.pointer_follows()` answers how often a pointer was FOLLOWED — pointers shown against
+the runs that then read that note, counted per note in `.memory/.reads.json`. A ratio and nothing
+more: an unfollowed pointer is not proof of a bad pointer, since the run may already have carried
+what the note says.
+
+Half (a) of that design — the consolidation assist and its one-shot migration — is unbuilt and
+still authorized; the `notes.md` growth half of the problem is untouched by this.
+
 ## [0.673.0] — 2026-12-05
 
 ### Which live library declarations the seed sync could not carry, measured at boot (R3970)
