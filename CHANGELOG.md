@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.677.0] — 2026-12-05
+
+### The detach copy names the moment, and a conversation's contract is metered (D308 part 1)
+
+The operator's order of 2026-11-21: the `detach` bullet described the KIND and never the moment
+to use it. It now leads with the rule — work that will OUTLAST this reply is detached — and names
+the two endings it replaces, which are the two he is the one who sees: a reply that SITS THROUGH
+the work (polling, waiting) while the person waits on it, and one that PROMISES the work with
+nothing actually running. Paid for inside the bullet by dropping what the schema already carries
+(the kind's own examples, `state/background.json`, the sequential-child alternative): 687 → 639
+characters, so the always-on contract SHRANK.
+
+A second ceiling joins the ratchet: `conversation` (56,850), the whole composed contract of a root
+conversation, held shrink-only exactly as the routine's is. A conversation is offered `detach`,
+`create_routine` and `manage_lane` — kinds no scheduled routine sees — and its body was metered
+nowhere.
+
+MEASURED CORRECTION to the design's own premise, recorded because it changes what the second
+ceiling is for: the ROUTINE figure moved by exactly the 48 characters cut here, so the detach
+bullet was already inside `harness` — the measurement grants every kind to a synthetic routine.
+What was genuinely unmetered is the conversation's own composed body (its task framing, its own
+digest, the kinds it alone holds), and that is what the new ceiling holds.
+
 ## [0.676.0] — 2026-12-05
 
 ### A stage checks its own outputs before the judge is asked (D265)

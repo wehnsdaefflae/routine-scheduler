@@ -120,15 +120,14 @@ delete: a rule that should go is a report or a deferred ask_user naming it."""),
 working for you. It sees NOTHING of your conversation beyond the "prompt" you give it, and \
 relative paths resolve in ITS directory, so name absolute paths for anything it must read. \
 Brief it as you would a competent stranger: everything it needs, nothing it must infer."""),
-    (("detach",), """- detach: start a LONG background task that OUTLIVES this reply — for a \
-big, self-contained job (a \
-large scrape, a bulk conversion, a slow build) you want to kick off and keep chatting around. \
-Unlike a `child` (which dies when this reply's process ends), a detached task runs as \
-its OWN process; when it finishes the engine delivers its result back into this conversation and \
-you relay it to the user. It CANNOT ask you blocking questions; \
-then `finish` the reply ("started it — I'll report back") and \
-do NOT wait. Its status is in state/background.json. Only from a conversation, only for jobs too \
-long to finish in this reply — otherwise do the work directly or use a sequential child."""),
+    (("detach",), """- detach: work that will OUTLAST this reply is DETACHED — a long build or \
+test run, a sweep over many items, a wait on something external. It replaces the two endings \
+that waste the person's time: sitting through the work (polling, waiting) while they wait on \
+you, and promising it ("I've started it, check back later") with nothing actually running. A \
+detached task is its OWN process, so unlike a `child` it survives this reply ending; when it \
+finishes the engine delivers its result here and you relay it. It cannot ask you anything, so \
+brief it whole. Start it, say what you started, `finish`. Work that FITS in this reply: do it \
+here."""),
     (("schedule_run",), """- schedule_run: arm a ONE-SHOT future run of a routine. \
 The daemon fires the one-shot ONCE at fire_at, then \
 CONSUMES it (it never \
