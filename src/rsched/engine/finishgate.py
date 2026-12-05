@@ -7,6 +7,7 @@ from . import (
     accounting,
     assist,
     donewhen,
+    exitchecks,
     finish_rungs,
     finishline,
     goalreached,
@@ -135,6 +136,45 @@ def _unanswered(loop, ctx, owed: tuple[list[dict], list[dict]] | None,
     return None
 
 
+def _unsupported(loop, ctx, action: dict, owed: tuple[list[dict], list[dict]],
+                 verdicts: dict, *, sensors: bool,
+                 judge: bool) -> tuple[tuple[str, dict] | None, dict[str, str]]:
+    """`(deferral, disputes)` for the `met` lines the run's own record does not support.
+
+    TWO halves of ONE question, asked in ladder order and sharing each line's SINGLE challenge.
+    D265's sensors (`engine/exitchecks.py`) go first because they are free: a stage's own
+    declared outputs, read off the filesystem and the run's file record, so a missing output
+    spends that challenge with no model call at all. Only if they object to nothing is the
+    prose judge asked (`engine/verifier.py`).
+
+    A BINDING check that still fails after the run RE-ASSERTED `met` writes that line `unmet`
+    into `verdicts` — the one thing no judge objection does, because the check read the
+    filesystem rather than a conversation tail. `verdicts` is therefore mutated here on
+    purpose; the caller records what it holds afterwards.
+    """
+    claims = _claims(verdicts, *owed)
+    if sensors and (checked := exitchecks.failures(ctx, claims)):
+        if fresh := [c for c in checked if c["id"] not in loop._challenged]:
+            return (exitchecks.challenge_message(fresh),
+                    {"claims_unsupported": [c["id"] for c in fresh], "checks_failed": True}), {}
+        for c in checked:
+            if c.get("binding"):
+                verdicts[c["id"]] = ("unmet", f"check failed: {c['evidence']}")
+        claims = _claims(verdicts, *owed)
+    if not judge:
+        return None, {}
+    cov = ctx.stage_coverage()
+    if cov["declared"]:
+        claims = verifier.hinted(claims, set(cov["entered"]))
+    objections = verifier.refuted(loop, claims, str(action.get("summary") or ""))
+    if fresh := [o for o in objections if o["id"] not in loop._challenged]:
+        return (verifier.challenge_message(fresh),
+                {"claims_unsupported": [o["id"] for o in fresh]}), {}
+    disputes = {o["id"]: o["evidence"] for o in objections}
+    ctx.claims_disputed += len(disputes)
+    return None, disputes
+
+
 def check_finish(loop, action: dict, ctx) -> str | None:
     # LADDER of guards: each rung is its own teaching deferral, never merged.
     """May this run END? Returns the run status when the finish stands, None when it is
@@ -220,26 +260,28 @@ def check_finish(loop, action: dict, ctx) -> str | None:
                    "actually take the action now, or remove that claim from your summary, "
                    "then finish again.", unbacked_claims=unbacked)
             return None   # deferred — the loop goes round again
-    # Each `met` claim is checked once against the run's own record (engine/verifier.py). ONE
-    # judge reads the evidence; a stage never entered is only a HINT it weighs, since stage
-    # entry is an unreliable signal. Fail-open, at most ONE objection per line per guard scope
-    # (kept across a resume by `rebuild`): the model keeps the last word, the dispute is recorded.
+    # Each `met` claim is checked once against the run's own record — the stage's own DECLARED
+    # OUTPUTS first and free (engine/exitchecks.py), then ONE prose judge (engine/verifier.py),
+    # which weighs a stage never entered as a HINT since stage entry is an unreliable signal.
+    # Fail-open, at most ONE objection per line per guard scope (kept across a resume by
+    # `rebuild`): the model keeps the last word, the dispute is recorded. `_unsupported` holds
+    # both halves and may write a BINDING check's `unmet` into `verdicts`.
     disputes: dict[str, str] = {}
-    if owed is not None and finish_rungs.eligible(loop, ctx, "claims_unsupported"):
-        claims = _claims(verdicts, *owed)
-        cov = ctx.stage_coverage()
-        if cov["declared"]:
-            claims = verifier.hinted(claims, set(cov["entered"]))
-        objections = verifier.refuted(loop, claims, str(action.get("summary") or ""))
-        fresh = [o for o in objections if o["id"] not in loop._challenged]
-        if fresh:
-            loop._challenged.update(o["id"] for o in fresh)
-            ctx.claims_challenged += len(fresh)
-            _defer(loop, ctx, verifier.challenge_message(fresh),
-                   claims_unsupported=[o["id"] for o in fresh])
+    if owed is not None:
+        # both rungs asked HERE, in ladder order: `tests/test_finish_rungs.py` reads this
+        # function's own body for them, and the console names a deferral's rung from the first
+        # key it carries — so the asking cannot move into the helper that answers.
+        objected, disputes = _unsupported(
+            loop, ctx, action, owed, verdicts,
+            sensors=finish_rungs.eligible(loop, ctx, "checks_failed"),
+            judge=finish_rungs.eligible(loop, ctx, "claims_unsupported"))
+        if objected is not None:
+            text, why_keys = objected
+            lines: list[str] = list(why_keys["claims_unsupported"])
+            loop._challenged.update(lines)
+            ctx.claims_challenged += len(lines)
+            _defer(loop, ctx, text, **why_keys)
             return None   # deferred — the loop goes round again
-        disputes = {o["id"]: o["evidence"] for o in objections}
-        ctx.claims_disputed += len(disputes)
     loop.final_summary = action["summary"]
     # The finish STANDS — record which declared stages this run never entered. A NOTICE, not a
     # rung: skipping a stage is often the right call.

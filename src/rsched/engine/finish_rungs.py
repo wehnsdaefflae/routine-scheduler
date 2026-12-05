@@ -80,6 +80,13 @@ RUNGS: tuple[Rung, ...] = (
     # of deferring (a rejection would lose the summary).
     Rung("unbacked_claims", "the summary claims a high-signal action the run never took",
          skip_reserved=False),
+    # D265: the DETERMINISTIC half of the same question, asked first — a stage's own declared
+    # outputs read off the filesystem (engine/exitchecks.py). Its own rung so the console and
+    # `frictions` can tell a sensor's objection from the judge's; the one-objection-per-line
+    # ledger is shared with the rung below, since both answer for the same line.
+    Rung("checks_failed",
+         "a `met` claim whose stage declares an output that is not there", once=True,
+         on_revise_leg=False),
     Rung("claims_unsupported",
          "a `met` claim the run's own transcript does not support", once=True,
          on_revise_leg=False),

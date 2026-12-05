@@ -744,7 +744,17 @@ by a test, by the engine, or by a past incident.
   (F805 — nine "incomplete" verdicts about nine entries one run could see in its own reply
   cost it ten turns). A `met` is checked once against the run's own
   transcript (`engine/verifier.py`: FAIL-OPEN everywhere, AT MOST ONE challenge per line per
-  run, a re-asserted verdict STANDS and is recorded `disputed`). Budgets stay a runaway
+  run, a re-asserted verdict STANDS and is recorded `disputed`) — and BEFORE that model call,
+  by the DETERMINISTIC SENSORS a stage declares for itself (D265, `engine/exitchecks.py`): a
+  stage module's frontmatter may carry `outputs:`, each entry a `written_this_run` (the run's
+  own file record, children included), `state` (a JSON key, `equals: today` against the run's
+  date) or `script` (`scripts/<name>.py` exits 0, in the run's jail) check, and a failure spends
+  that line's one challenge with no model call at all. The run gate's one rule holds here too
+  (`rsched/gatekit`): a check refutes a claim only when it KNOWS the output is missing — an
+  unreadable declaration, an unknown kind, a script that cannot run, all go to the judge
+  untouched. `binding: true` is the one power a sensor has and the judge does not: a re-asserted
+  `met` over a still-failing binding check is recorded `unmet (check failed)` rather than
+  disputed, because that check read the filesystem rather than a conversation tail. Budgets stay a runaway
   BACKSTOP. Reaching the finish line RETIRES the routine without writing config:
   `registry.RoutineInfo.retired` is derived from the file, the scheduler builds no fire entry,
   lane chains skip the member as `outcome: "skipped"`, and ONE Decisions card

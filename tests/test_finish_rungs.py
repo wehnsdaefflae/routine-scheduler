@@ -59,7 +59,8 @@ def test_the_table_lists_exactly_the_rungs_the_gate_asks():
         and isinstance(node.args[2], ast.Constant)
     }
     assert asked == set(finish_rungs.RUNG_KEYS)
-    assert len(finish_rungs.RUNG_KEYS) == len(finish_rungs.RUNGS) == 9
+    # 10 since D265 added `checks_failed`, the deterministic half of the claim check
+    assert len(finish_rungs.RUNG_KEYS) == len(finish_rungs.RUNGS) == 10
 
 
 def test_the_gate_keeps_no_hand_written_copy_of_the_access_policy():

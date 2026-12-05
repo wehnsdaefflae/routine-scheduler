@@ -320,16 +320,24 @@ Carries "stage exit checks" and item 2 of "adopt the list".
 (workflows/pipeline.py), and recipes write checks in prose ("state/signal.json dated TODAY is the
 proof it ran").
 
-**Shape.** A stage module's frontmatter may declare `outputs: [{path, check}]` with checks from the
-gatekit vocabulary — `written_this_run` (from the transcript's file actions), `state` (a JSON
-key/value, e.g. date == today), `script` (`scripts/check_<stage>.py` exits 0, in the jail). A new
-`engine/exitchecks.py` runs them in finishgate BEFORE `verifier.refuted`; a failing check spends
-the line's one challenge without an LLM call; `binding: true` per check turns a re-asserted `met`
-into `unmet (check failed)` instead of `disputed`. Patterns gain an optional `CHECKS` literal the
-lint validates; materialization (workflows/adapt.py) carries it into stage frontmatter.
+**SHIPPED 0.676.0 — the ENGINE half, whole.** `engine/exitchecks.py` with all three declared
+check kinds (`written_this_run` off the run's own file record, children included; `state` with
+`equals: today` against the run's date; `script` through the run's ordinary jailed script path),
+read from a stage module's `outputs:` frontmatter with the library's lenient parser, and wired
+into `finishgate.check_finish` as its OWN ladder rung (`checks_failed`, declared in
+`engine/finish_rungs.py`) immediately before `verifier.refuted`, sharing the one-challenge-per-line
+ledger. `binding: true` turns a re-asserted `met` into `unmet (check failed)`. The run gate's one
+rule is enforced and tested: a check refutes only when it KNOWS the output is missing. 22 guards,
+11 proven red-first. Documented in `docs/contracts.md` beside the verifier.
 
-**First increment.** exitchecks + the three check kinds + finishgate wiring, adopted by
-llmsectest-weekday first; measure false `met`s caught and verifier calls saved.
+**What REMAINS.** (1) Patterns gain an optional `CHECKS` literal the lint validates, and
+materialization (`workflows/adapt.py`) carries it into the generated stage frontmatter — so a new
+routine is born with its checks rather than having them hand-added. (2) ADOPTION by a real
+recipe: no stage module in the fleet declares `outputs:` yet, so the layer is live and inert, and
+the recipes it would serve are outside scheduler-builder's writable roots — each routine adds the
+block when it next revises that stage (llmsectest-weekday was the entry's first candidate).
+(3) The MEASUREMENT the entry asks for — false `met`s caught and verifier calls saved — is only
+answerable after (2), since nothing can fire until a stage declares something.
 
 ---
 
