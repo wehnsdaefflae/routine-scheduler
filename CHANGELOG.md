@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.675.0] — 2026-12-05
+
+### The item page's report header comes from the stream too (F945 step 4)
+
+The last direct read of self-audit's `audit/report.json` left in this engine. The Messages page
+shows the report's own provenance beside rows the hook stream already answers for — which run
+wrote it, when, since what, its summary — and that header was read straight off the file. One
+surface drawing its two halves from two sources is the divergence F945 exists to end, and the
+file is rewritten WHOLE by a routine that may be mid-run, so the header could describe a report
+the rows beside it did not come from.
+
+Every observation now stamps `summary` into the provenance it records beside run_id, generated
+and since; that field joined for exactly this, because the served header is those four and a
+provenance missing one would have left the stream unable to answer what the file answered.
+`hooks/itemread.read_header` folds the newest observation's provenance and normalizes the four
+fields, costing no extra pass over the stream — it reads the fold every other item surface
+already memoizes — and is re-exported as `item_records.read_header`, the shape step 3 used.
+
+So no reading of this engine opens that file any more. The one deliberate exception stands and is
+unchanged: the backfill that carries the pre-stream history reads `item-records.json`, because a
+backfill's whole job is to read what the stream does not yet know.
+
 ## [0.674.0] — 2026-12-05
 
 ### The routine's own notes as a second recall store (D260, half b)

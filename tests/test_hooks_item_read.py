@@ -160,12 +160,10 @@ def test_the_index_memo_vouches_for_the_stream_it_reads(tmp_path):
 
 
 def test_the_report_header_comes_from_the_stream(tmp_path):
-    """F945 step 4: the header the Messages page shows beside those rows is the stream's too.
-
-    It was read straight off `audit/report.json` while the rows beside it came from the stream
-    — one surface drawing its two halves from two sources, which is the divergence this
-    unification exists to end, and the file is rewritten whole by a routine that may be
-    mid-run.
+    """F945 step 4: the header the Messages page shows beside those rows is the stream's too —
+    it was read straight off `audit/report.json` while the rows beside it came from the stream,
+    one surface drawing its two halves from two sources, which is the divergence this
+    unification exists to end, and the file is rewritten whole by a routine that may be mid-run.
     """
     home, _rd = _home(tmp_path)
     _observe(home, {"id": "F1", "status": "open", "title": "t", "detail": "d"})
@@ -257,6 +255,8 @@ def test_the_served_items_payload_carries_the_streams_header(api_client, make_ro
     payload = client.get("/api/items").json()
     assert payload["report"]["summary"] == "from the stream"
     assert payload["report"]["run_id"] == "self-audit:20261204-000000"
+    assert payload["report"]["since"] == {"commit": "abc"}
+    assert "findings" not in payload["report"]     # the arrays ARE the items, not the header
     assert "F4" in {i["id"] for i in payload["items"]}
 
 

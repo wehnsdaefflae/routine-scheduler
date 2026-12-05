@@ -45,7 +45,7 @@
     "tests/test_gatekit.py": 548,
     "tests/test_grants.py": 625,
     "tests/test_guard_scope.py": 361,
-    "tests/test_items.py": 393,
+    "tests/test_items.py": 392,
     "tests/test_ladder_trigger.py": 464,
     "tests/test_lane_runs.py": 418,
     "tests/test_lanes.py": 531,
