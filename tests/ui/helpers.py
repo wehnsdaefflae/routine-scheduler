@@ -21,6 +21,16 @@ def unfold(page) -> None:
                   "'details.rgroup, details.rmore')) d.open = true; }")
 
 
+def open_playbooks(page) -> None:
+    """Open the new-conversation screen's playbook fold, which is CLOSED by default (b18) —
+    Playwright will not click a card inside a collapsed `<details>`. Waits for the render
+    first: the host stamps the catalog's size whether or not it mounts anything, so this
+    cannot open a fold that does not exist yet."""
+    page.wait_for_selector("[data-pb-count]")
+    page.evaluate("() => { const d = document.querySelector('details.pb-pick');"
+                  " if (d) d.open = true; }")
+
+
 def picker_ready(picker):
     """Wait for a directory picker's OPENING listing to land before typing a path into it;
     returns the picker's listing.

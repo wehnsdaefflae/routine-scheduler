@@ -19,6 +19,8 @@ from playwright.sync_api import expect
 
 from rsched import playbooks
 
+from .helpers import open_playbooks
+
 PANEL = ".pb-setup"
 CONFIRM = ".pb-setup-confirm"
 ITEM = ".pb-setup-item"
@@ -86,6 +88,7 @@ def test_picking_a_playbook_shows_its_setup_prefilled_and_unconfirmed(ui, ui_pag
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
     # before anything is picked there is no panel at all: an empty box is a thing to read and
     # dismiss, and the state stamp is what this waits for rather than racing the catalog fetch
     expect(ui_page.locator('[data-pb-setup-state="none"]')).to_have_count(1)
@@ -120,6 +123,7 @@ def test_nothing_is_applied_until_the_confirmation(ui, ui_page):
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
     ui_page.locator('[data-pb="shell-job"]').click()
     expect(ui_page.locator('[data-pb-setup="permissions:shell"]')).to_be_checked()
 
@@ -143,6 +147,7 @@ def test_deselecting_the_playbook_cancels_the_proposal(ui, ui_page):
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
     ui_page.locator('[data-pb="shell-job"]').click()
     expect(ui_page.locator(CONFIRM)).to_have_count(1)
     ui_page.locator(CONFIRM).click()                      # confirmed, then cancelled
@@ -171,6 +176,7 @@ def test_confirming_applies_the_ticked_settings_and_leaves_an_unticked_one_out(u
     workdir, readdir = ui.tmp / "proj", ui.tmp / "refs"
     _only_playbook(ui, workdir, readdir)
     ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
     ui_page.locator('[data-pb="shell-job"]').click()
     box = ui_page.locator(f'[data-pb-setup="fs_read_roots:{readdir}"]')
     expect(box).to_have_count(1)

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.669.0] — 2026-12-05
+
+### Changed
+- **The new-conversation screen's playbook list is one line until somebody wants it.** The
+  operator asked for the space back ("we need another way to select the playbook in
+  conversations. it takes up way too much space atm"), and with eleven playbooks in the library
+  the measurement agreed: each card carries a title, a ~156-character `when`, a ~230-character
+  axis and its tags, and the grid of them pushed the message box and the start button — the
+  screen's one action — off a 1440x900 desktop. The cards now sit in a fold that is closed by
+  default, remembered per browser, the same disclosure the pre-start settings below it use.
+  What D307 bought survives: the fold's own summary line names every playbook in the library,
+  so they are still read without a click, and the picked one is named there too, so folding
+  never hides which playbook the conversation starts from. Proven red-first at eleven
+  playbooks on that viewport, with the four existing card cases kept green through a shared
+  `open_playbooks` helper.
+
 ## [0.668.0] — 2026-12-04
 
 ### Fixed

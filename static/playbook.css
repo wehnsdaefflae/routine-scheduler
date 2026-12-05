@@ -11,19 +11,56 @@
    into `:is()`: the class contract reads a stylesheet's selectors to decide which mounted class
    is styled (tests/class_survey.py), and it strips a functional pseudo-class whole. */
 
-/* The block as a whole, above the message box. */
+/* The block as a whole, above the message box: a `<details>` whose one summary line is all the
+   space it takes until somebody wants the cards (b18). */
 .pb-pick { margin-bottom: var(--s3); }
+
+/* The summary is the folded state's WHOLE surface, so it is a row of three things that fits on
+   one line: the caption, the picked playbook, and the names of the rest. */
+.pb-pick > summary {
+  display: flex;
+  gap: var(--s2);
+  align-items: baseline;
+  cursor: pointer;
+}
 
 /* Its caption — the invitation the `<select>`'s bare "playbook" label never was. Not an `h2`,
    whose rule draws the page-section line. */
 .pb-pick-head {
-  margin-bottom: var(--s2);
+  flex: 0 0 auto;
   font-size: var(--t-s);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-3);
 }
+
+/* What the conversation will start from, named in the folded line: the one thing in this block
+   a person must not have to click to see. */
+.pb-pick-chosen {
+  flex: 0 0 auto;
+  font-size: var(--t-s);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* The rest of the library, on the same line — one ellipsised row rather than eleven cards, so
+   a playbook is still DISCOVERED here (D307) at the cost of a line instead of a screen. */
+.pb-pick-names {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--t-s);
+  color: var(--ink-3);
+}
+
+/* Once something IS picked, the catalogue behind it stops competing with it for the eye. */
+.pb-pick-names.pb-dim { opacity: 0.55; }
+
+/* Open: the cards need the gap the summary no longer carries. */
+.pb-pick[open] .pb-pick-list { margin-top: var(--s2); }
 
 /* The cards, in the library's order: a grid that keeps each card readable rather than a row
    that squeezes them, so the `when` line wraps instead of being clipped. */
