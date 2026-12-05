@@ -176,6 +176,13 @@ def sync_seed_library_docs(libraries_home: Path, *, routines_home: Path) -> int:
     Content DRIFT is deliberately still not synced. These files are user-editable, so an
     overwrite would silently discard an operator's edit; a seed doc whose text must change on a
     live instance is converted by a one-shot migration instead (the CLAUDE.md rule).
+
+    That is right for PROSE and insufficient for the frontmatter keys the ENGINE reads by name:
+    a declaration is a contract with the engine rather than the operator's text, and this sync
+    cannot carry one into a doc the live library already has. Two things answer that — the
+    per-entry `assists:` sync (`rsched/seed_assists.py`), which carries what it can, and the
+    read-only check that REPORTS what neither can (`rsched/seed_declarations.py`), so a stale
+    declaration the engine is obeying against the seed's intent is a row rather than a silence.
     """
     root = repo_root() / "library-seed"
     installed: list[str] = []

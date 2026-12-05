@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import health_events
-from rsched import health_vocab, health_vocab_library, seed_declarations as sd
+from rsched import health_vocab, health_vocab_library
+from rsched import seed_declarations as sd
 
 _RULE = """---
 tags: [a, b]

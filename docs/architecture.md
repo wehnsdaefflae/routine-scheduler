@@ -1781,7 +1781,16 @@ or util whose TEXT must change on a live instance is carried by a one-shot migra
 which replaces the live copy only while it is byte-identical to the seed it supersedes and names
 every copy it left. (The worked example, the `converse` pattern's goals revision, was carried
 that way on 2026-10-08 and its one-shot deleted on 2026-11-12 when its marker came due; a fresh
-install gets the revision from the seed sync itself.)
+install gets the revision from the seed sync itself.) Add-only is right for PROSE and
+insufficient for the frontmatter keys the ENGINE reads by name — a permission's `requires:`, a
+rule's `assists:`, a pattern's declarations are a contract with the engine rather than the
+operator's text, so one file with one owner and one sync policy leaves the engine unable to
+update its own half. That gap is now measured rather than assumed: `seed_declarations.py` reads
+both copies of every live doc at boot and files `seed_declarations_stale` naming each doc and key
+whose declaration diverges (`stale`) or is missing from the live copy, changing nothing. An
+`extra` live declaration is not a divergence — the per-entry sync and the operator may both add
+one legitimately — and an entry list differing only in ORDER is not either, since every entry is
+a candidate evaluated by id. On this instance the first measured answer was ZERO.
 - **Workflows** are self-contained **Python pattern files** (`.py`) that DEPICT a routine's control flow —
   never executed, parsed statically with `ast` (`workflows/pyworkflow.py`). Each has a `META = {...}` dict
   (`slug / name / description / when_to_use / version / tags / includes`, optional `tools:`

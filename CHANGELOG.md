@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.673.0] — 2026-12-05
+
+### Which live library declarations the seed sync could not carry, measured at boot (R3970)
+
+`bootstrap.sync_seed_library_docs` is add-only at the FILE level, deliberately: library docs are
+user-editable and an overwrite would discard an operator's edit. That is right for PROSE and
+insufficient for the frontmatter keys the ENGINE reads by name — a permission's `requires:`, a
+rule's `assists:` — which are a contract with the engine rather than his text, so one file with
+one owner and one sync policy leaves the engine unable to update its own half. The measured cost
+recurs: a rule declared assists in the seed for three releases while the live copy declared none,
+so three wired hook points fired against ZERO candidates, invisible to a green gate because the
+assists suite reads the seed directory and never the live library.
+
+`seed_declarations.py` now compares each live doc's engine-read declarations against its seed's
+at boot and files `seed_declarations_stale` naming every doc and key that diverges (`stale`) or
+is absent from the live copy (`missing`). Read-only: nothing is overwritten, no policy changes.
+It reuses the house's one lenient frontmatter parser, so a doc whose YAML an operator broke stays
+`library_doc_unreadable`'s subject and can never make the detector fail a boot, and the row is
+latched to one a day per instance — a stale declaration is a standing condition, and without the
+latch the row would count daemon restarts.
+
+**The measured answer on this instance is ZERO.** The one candidate the first pass flagged was a
+false positive: a rule's four `assists:` entries, identical in content, in a different ORDER.
+Every entry is a candidate a hook point evaluates BY ID and nothing reads them positionally, so
+an id-keyed entry list is compared order-free — while a changed line, a dropped entry and a
+reordered plain list are all still caught. A detector whose first real report is noise teaches
+its reader to skip the row.
+
+An `extra` live declaration is deliberately not a divergence (the per-entry sync and the operator
+may both add one), and a doc the live library lacks is skipped, since a deletion must stick. The
+new event name was paid for by moving the LIBRARY family to `health_vocab_library.py`, joined
+back so `health_vocab.EVENTS` stays the one list every reader filters on.
+
 ## [0.672.0] — 2026-12-05
 
 ### A `wrong_turn_detected` row carries the rejected action itself (R3971)
