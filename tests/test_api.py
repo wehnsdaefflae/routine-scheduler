@@ -7,7 +7,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from conftest import authed_client, make_test_server, mk_run
-from rsched import utils_run
+from rsched import item_records, utils_run
 from rsched.config import load_server_config
 from rsched.paths import atomic_write_json, read_json
 from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
@@ -1449,9 +1449,9 @@ def test_subrun_transcript_nested_path(client):
 
 
 def test_items_report_and_feedback(client):
-    """The Messages page's item endpoint (report header + items + changelog) and the
-    structured reviewer-feedback channel it writes through (POST /api/audit/feedback →
-    the routine's inbox)."""
+    """The Messages page's item endpoint (items + changelog; the header is the stream's,
+    pinned in test_hooks_item_read.py) and the structured reviewer-feedback channel it
+    writes through (POST /api/audit/feedback → the routine's inbox)."""
     c, tmp = client
     routines = tmp / "routines"
     # no self-audit routine yet → friendly empty payload
@@ -1476,7 +1476,6 @@ def test_items_report_and_feedback(client):
 
     a = c.get("/api/items").json()
     assert a["exists"] is True
-    assert a["report"]["since"]["commit"] == "abc1234f"     # header only — the arrays are items
     assert {i["id"] for i in a["items"]} == {"F1", "D1"}
     assert a["changelog"][0]["summary"] == "recent change"  # newest-first
 
@@ -2297,11 +2296,12 @@ def test_items_page_reflects_answered_decision_after_consumption(client):
     adir = rdir / "audit"
     adir.mkdir(parents=True)
     (rdir / "inbox").mkdir(exist_ok=True)
-    atomic_write_json(adir / "report.json", {
-        "generated": "2026-07-11T09:00:00+00:00",
-        "findings": [],
-        "decisions": [{"id": "D2", "title": "Pick a path", "detail": "context",
-                       "status": "open", "options": ["A", "B"]}]})
+    first = {"generated": "2026-07-11T09:00:00+00:00",
+             "findings": [],
+             "decisions": [{"id": "D2", "title": "Pick a path", "detail": "context",
+                            "status": "open", "options": ["A", "B"]}]}
+    atomic_write_json(adir / "report.json", first)
+    item_records.observe(tmp / "routines", first)   # the header is the stream's (F945 step 4)
     # not yet answered → the Messages page carries no answered marker for it
     assert c.get("/api/items").json()["answered_decisions"] == []
 
@@ -2320,11 +2320,11 @@ def test_items_page_reflects_answered_decision_after_consumption(client):
     # a NEWER report (generated after the marker) re-opens it — answered_decisions drops D2.
     # Far-future stamp: the marker is written with REAL now(), so a near-past constant would
     # turn into a time-bomb the moment the wall clock passes it.
-    atomic_write_json(adir / "report.json", {
-        "generated": "2099-01-01T00:00:00+00:00",
-        "findings": [],
-        "decisions": [{"id": "D2", "title": "Pick a path (round 2)", "detail": "new",
-                       "status": "open", "options": ["A", "B"]}]})
+    later = {"generated": "2099-01-01T00:00:00+00:00", "findings": [],
+             "decisions": [{"id": "D2", "title": "Pick a path (round 2)", "detail": "new",
+                            "status": "open", "options": ["A", "B"]}]}
+    atomic_write_json(adir / "report.json", later)
+    item_records.observe(tmp / "routines", later)
     assert c.get("/api/items").json()["answered_decisions"] == []
 
 
