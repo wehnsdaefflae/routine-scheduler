@@ -53,6 +53,11 @@ def cmd_daemon(_args) -> int:
     from .seed_assists import sync_seed_rule_assists
 
     sync_seed_rule_assists(server.libraries_home, routines_home=server.routines_home)
+    # Then SAY which live docs' engine-read declarations the add-only syncs above could not
+    # carry (rsched/seed_declarations.py) — read-only, and the one number nobody had.
+    from .seed_declarations import report as report_seed_declarations
+
+    report_seed_declarations(server.libraries_home, routines_home=server.routines_home)
     adopt_library_edits(server.libraries_home, routines_home=server.routines_home)
     # MIGRATION(expires=2026-12-31): D241's last rename — the two child-run transcript events
     # become `child_start` / `child_end`. Unlike the other D241 migrations this one DOES rewrite

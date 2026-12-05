@@ -265,22 +265,9 @@ rewritten out of it (`daemon/item_record_watch`); `items` names them. The index 
 process_overhead_high: a routine's median `process_share` over its last runs reached the bar —
 its runs go mostly to its own process (`engine/overhead_alarm`, `median`/`threshold`/`runs`).
 
-library_doc_unreadable: a document in the live library no longer parses — a workflow pattern
-whose Python is invalid, so everything materialized from it fails (`daemon/library_watch`,
-`docs` how many, the detail naming each file and its first problem). The boot seeder restores
-only a MISSING seed doc, so a corrupted one stays corrupted and silently: a kind-rename
-migration once rewrote prose words inside three patterns' import lists, and `converse.py` is
-the one every conversation is materialized from — `POST /api/conversations` answered a bare
-500 for a day and a half and no row anywhere said why. One row per library HEAD while it is
-broken (the watcher's own marker latches it), so a restart does not re-file what still stands.
-
-child_recipe_unavailable: a child run asked for a library workflow pattern that could not be
-materialized, so it got the BUILTIN fallback instead (`engine/childrun.materialize_to_disk`,
-`recipe` the pattern asked for, the detail naming it and the exception). The child still runs,
-and the degrade was only ever a one-line aside in the parent's observation: a routine that
-asked for a specialised harness gets the generic one and nothing fails. Since one unparseable
-pattern degrades every spawn that names it — fleet-wide and silently, for as long as the
-library stays broken — the drop is recorded where the fleet's incidents are read.
+The LIBRARY family — what goes wrong with the live library itself, `library_doc_unreadable`,
+`child_recipe_unavailable` and `seed_declarations_stale` — is documented in
+`src/rsched/health_vocab_library.py`, whose tuple is joined into `EVENTS` below.
 
 hook_stream_diverged: the two readings of "what one-shot fires next" disagree — the request
 spool, which is what the daemon FIRES, against the hook stream's fold, which is what the week
@@ -302,7 +289,7 @@ page lists the same rows as UNDELIVERED with deliver / settle.
 
 from __future__ import annotations
 
-from . import health_vocab_lanes
+from . import health_vocab_lanes, health_vocab_library
 
 #: Every name `log_health_event` may write — this file's own JOINED with each moved family's.
 EVENTS: tuple[str, ...] = (
@@ -328,8 +315,7 @@ EVENTS: tuple[str, ...] = (
     "scheduler_tick_error",
     "migration_due_soon",
     "migration_expired",
-    "library_doc_unreadable",
-    "child_recipe_unavailable",
+    *health_vocab_library.EVENTS,
     "commit_failed",
     "git_lock_cleared",
     "backup_stale",
