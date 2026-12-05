@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.671.0] — 2026-12-05
+
+### An over-long `remind.description` is clipped and told, not refused (D329)
+
+`remind` is advertised as riding any action at no turn cost, and the 400-character cap on its
+`description` folded into the action's own validation — so the WHOLE action was discarded and its
+author re-composed from memory. That was the #1 schema-refusal class in the fleet: 71 refusals
+across 10 routines all-time, 45 in the last 30 days, overflow median 433, three in one night, and
+in two of those three it was the run's first error.
+
+The engine now stores the first 400 characters and TELLS the author in that action's own
+`[REMINDERS: …]` note — how long the caution was, where the stored one ends, and the tail that is
+on the transcript only, so the reminder can be revised in the same run. The cap itself STANDS: a
+hold shows its caution in a scarce moment, and the option that raised it to 600-800 was declined.
+A record already on disk is still refused by the full check — the library linter has no turn to
+save and no author to tell, and a caution stored past the cap reaches every routine holding it.
+The sibling `note` field settles the same tension the same way (0.670.0).
+
+`reminder_checks.description_problem` takes `cap=False` for the caller that repairs instead of
+refusing; `clip_description` / `clip_notice` are the two halves; `engine/remindfields.apply_clipped`
+applies the op with the cut caution and returns the notice beside the op's note. The always-on
+prompt contract is unchanged. 7 guards, all proven red-first, one of them end-to-end through the
+real engine: the action completes, the store holds the cut caution, the notice rides the
+observation, no refusal is recorded.
+
 ## [0.670.0] — 2026-12-05
 
 ### Changed
