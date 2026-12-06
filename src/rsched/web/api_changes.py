@@ -17,7 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from ..ids import is_slug
-from ..readmodels import change_effects
+from ..readmodels import change_contracts, change_effects
 from ..readmodels.cost_profile import cost_profile
 from ..readmodels.model_fit import model_fit
 from ..readmodels.outcome_series import DEFAULT_WEEKS, review
@@ -52,10 +52,11 @@ def fleet_changes(request: Request) -> dict:
 
 @router.get("/changes/{slug}")
 def routine_changes(request: Request, slug: str) -> dict:
-    """One routine: its changes, newest first, each with its windows, signals and verdict, its
-    own weeks (the fleet timeline's reading with the routine as its fleet), its runs grouped
-    by the model, effort and deliberation that served them, and whether its CURRENT recipe
-    version has been measured yet (`evaluable`).
+    """One routine: its changes, newest first, each with its windows, signals and verdict, the
+    CONTRACTS it declared with each one's targeted verdict, its own weeks (the fleet timeline's
+    reading with the routine as its fleet), its runs grouped by the model, effort and
+    deliberation that served them, and whether its CURRENT recipe version has been measured yet
+    (`evaluable`).
 
     `evaluable` is for a proposer deciding whether to edit this routine's recipe again: the
     median recipe version gets two runs, so most recipe changes can never be judged, and an
@@ -67,6 +68,14 @@ def routine_changes(request: Request, slug: str) -> dict:
     return {"routine": slug, "changes": change_effects.changes(home)["routines"].get(slug, []),
             "timeline": change_effects.routine_timeline(home, slug),
             "evaluable": change_effects.evaluable(home, slug),
+            # the CONTRACTS this routine declared, each scored against the signature it named
+            # rather than against the general signals (readmodels/change_contracts.py). They
+            # ride HERE rather than on a route of their own because a contract's verdict is only
+            # readable beside the general one: a change can move everything it aimed at and
+            # still cost more per run, and the two readings disagreeing is the finding. A
+            # routine that has declared none reads as an empty list, which is the ordinary case
+            # until a proposer writes them.
+            "contracts": change_contracts.score(home, slug),
             "model_fit": model_fit(home, slug)}
 
 

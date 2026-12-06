@@ -31,4 +31,9 @@ reader of the library's parsed docs, util headers and whole-library lint), `usag
 `/api/health/blocked`).
 `web/decisions_read` (the open-decisions list behind `/api/questions`) follows the same
 discipline from the web package.
+
+The change family is the clearest case of the writer/reader split this package is about:
+`change_contracts` SCORES the `expect` contracts a change declared, and the WRITER of those
+contracts is `rsched/changecontracts.py` — outside this package, beside `health_events` and
+`usage_log`, because a read model may never be the thing that writes the record it reads.
 """

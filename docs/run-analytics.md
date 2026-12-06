@@ -406,6 +406,44 @@ the `POOLED` signals (no absolute floors: they mean nothing on a ratio).
   reads `evaluable: false` — an editor that cannot tell which version it is looking at has no
   evidence either way. Flag-first like everything else here: nothing refuses an edit.
 
+### The change contract — what the proposer PROMISED
+
+The two readings above judge a change on signals it never named. A change made to fix ONE thing —
+a Done-when line left unmet, a health event that kept firing, one cost signal — is not checked
+against that thing: its verdict reads `improved` because the run got cheaper, or `too few runs`
+because the recipe moved again. So a proposer that changes behaviour writes an `expect` CONTRACT
+beside the change, BEFORE the evidence exists (`rsched/changecontracts.py`, appended to the
+routine's own `state/changes.jsonl`): `{change, component, targets, direction, runs, rollback}` —
+which change, which part it touched, the signature it expects to move, which way, how many runs
+on the changed key it wants before anyone judges the claim, and the commit to go back to.
+
+- **A target names a signature that already exists**, so no contract can aim at something no run
+  records: `friction:<signature>` (the moment test's own vocabulary, by the one regex that reads
+  an `Addresses:` line), `health:<event>` (`health_vocab.EVENTS`) or `signal:<name>` (the fifteen
+  judged signals). `changecontracts.problem` is the ONE validator and REFUSES rather than
+  guesses — a mistyped target would otherwise score `underexposed` for ever, which is
+  indistinguishable from an honest claim still waiting for its runs.
+- **The scoring** (`readmodels/change_contracts.py`, `score(routines_home, slug)`) reads each
+  target per run — did the run carry that friction, did the health stream file that event for it,
+  what was its value for that signal — over the runs BEFORE the contract's stamp and the runs of
+  the CHANGED KEY after it (the behaviour-key segment the first run after it falls in: "N runs on
+  the changed key", not "the next N runs"). Per target: `confirmed` (moved the way the contract
+  said), `no_effect` (not past its threshold), `regressed` (moved the other way — the only
+  verdict that argues for the `rollback` commit), `underexposed` (too few runs on the key yet, or
+  a side with no reading). The contract's own verdict is its worst target, and `general` carries
+  the rate verdict of the change it sits on, so the targeted reading is never read alone.
+- **What "moved" means is not re-invented**: a signal target goes through
+  `change_signals.compare` and is folded by `change_signals.aggregate`, the same calibrated
+  thresholds and medians the general verdict runs on, so the two cannot disagree about whether a
+  number moved at all. A friction or health target is a share of its side's runs, and half of
+  them is the floor — with the two runs a side these claims are written for, one run's worth of
+  difference is the smallest reading that is not a single run's slip.
+- **A known bound.** A target whose vocabulary entry is younger than the runs before the contract
+  reads zero on that side rather than unknown, so a contract about a brand-new event reads
+  `confirmed` against a before-side of zeros; only a contract written after the signature existed
+  is evidence. Unknown is never clean, as in the moment test: a run with no recorded frictions is
+  counted on neither side. Flag-first — nothing here reverts, proposes or refuses anything.
+
 `readmodels/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
 deliberation) on the same signals — the table the config-optimizer reads to judge whether a model
 is overkill or not enough: one routine's runs on one model say nothing about another.
