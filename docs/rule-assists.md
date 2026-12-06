@@ -232,8 +232,8 @@ them firing had the rule still holding actions and deferring the finish of a run
 bound.
 
 `DEFAULT_RULES` is not empty, so this layer is live in most routines from the day it ships —
-which is why precision, not coverage, is the budget, and why only three of the eight
-assists cost a turn (the one `hold` and the two `pre-finish` reminders).
+which is why precision, not coverage, is the budget, and why only four of the nine
+assists cost a turn (the one `hold` and the three `pre-finish` reminders).
 
 ## The payload axis, and what exists
 
@@ -250,18 +250,31 @@ absent: an enum value the engine does not honour would be a lie in the library's
 
 The seed sync is ADD-ONLY: it installs a rule the live library is missing and never overwrites
 one, so a local edit always wins. Every seeded rule already exists live, which means **a
-frontmatter block added to `library-seed/rules/*.md` reaches zero instances on its own.** Each
-batch of assists needs a one-shot `MIGRATION(expires=…)` that carries the block across; the
-batches so far have run and, like every migration here, been deleted once they converged. Such
-a migration is idempotent, skips a rule an operator has edited (a local edit outranks the seed
-there too), and names everything it skips rather than passing over it quietly. One that comes
-with a prose revision — `problem-routing`'s did — replaces the whole file, and only while the
-live copy is still byte-identical to the seed it supersedes.
+frontmatter block added to `library-seed/rules/*.md` reaches zero instances on its own.**
 
-## The eight assists
+What carries it across is `rsched/seed_assists.py`, run at every daemon boot from
+`cli_daemon` right after the file-level sync: a RECURRING carry at the granularity the problem
+has, the ENTRY. It inserts the seed entries a live rule is missing and never touches one it
+has, never resurrects an id the rule's git history shows somebody removed, never creates a
+missing rule, and edits nothing but the `assists:` block — a rule with no block at all gains
+one before its `tags:` line. So a NEW declaration needs no migration of its own: adding the
+entry to the seed is the whole delivery, and `test_assist_memory.py` pins that route for the
+newest one.
+
+Each batch of assists USED to need a one-shot `MIGRATION(expires=…)`, and three of them
+shipped before the recurring carry replaced the shape; like every migration here they were
+deleted once they converged. The reason the per-release one-shot had to go is in
+`seed_assists.py`'s own docstring: `migrate_rule_assists` refused a rule whose live copy
+already declared a block, so the very first batch it carried made it unable to carry the
+next — and the hook point would have shipped dead exactly as `evidence-discipline`'s did for
+three releases. A one-shot is still the right tool for a seed doc whose PROSE must change on a
+live instance, which the entry carry deliberately never touches.
+
+## The nine assists
 
 | rule | moment | predicate | why this moment |
 |---|---|---|---|
+| `decision-record` | pre-finish | `notes-outgrew-memory` | the run's notes have piled up faster than its memory took them in — `state/notes.md` has gained ≥ 40 stamped lines since the newest `.memory/` note was written, or `.memory/INDEX.md` catalogs more than 25 notes (D260a, `engine/assist_memory.py`). The finish is the last moment the knowledge is still in context, and the run's OWN `memory_write` this run silences it, so a run that already consolidated is never nagged. The two numbers are set off the live fleet, where 30 of 32 routines carry a zero backlog and the median index holds 9 entries — a healthy notebook never reaches either |
 | `git-checkpoint` | pre-action | `uncheckpointed-repo-write` | the first edit into a git repo the ENGINE does not version — it commits its own working directory at run end, a granted project repo has no undo point unless the run makes one |
 | `fix-the-cause` | observation | `repeated-failure` | the same step has now failed twice; a third attempt at the same route would be tuning rather than diagnosing. A util or script may DECLARE a documented non-zero exit as informational (`informational-exits: 2` on its docstring header, read from source without running it) and those codes never count — a status poll of a detached gate returning its documented "not finished yet" is the tool working as designed, and a rule that fires on healthy behaviour trains a run to dismiss it (F711, `engine/exitgate.py`). Only the exact declared codes stop counting, and only when the exit is the ONLY thing wrong with the observation |
 | `fix-the-cause` | boundary | `user-corrected` | a correction has just landed; "what standing preference does this imply" is answerable now and stale later |

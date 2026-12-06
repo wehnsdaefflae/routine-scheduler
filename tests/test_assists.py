@@ -104,7 +104,7 @@ def test_the_seed_rules_that_declare_assists_are_valid():
             declared[path.stem] = got
     assert set(declared) == {"ask-policy", "fix-the-cause", "problem-routing",
                              "interface-craft", "git-checkpoint", "outcome-first",
-                             "evidence-discipline"}
+                             "evidence-discipline", "decision-record"}
     # every registered predicate is used by a shipped rule — a predicate nothing declares is
     # engine code with no reader
     used = {a.predicate for rule in declared.values() for a in rule}

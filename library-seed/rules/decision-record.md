@@ -3,6 +3,16 @@ effect:
   with: says in its finish summary what it changed, chose and rejected, and reads the record before exploring
   without: leaves only artefacts; the next run re-buys old lessons
   when: a routine that works one problem across runs — not a conversation, whose plan file is its spine
+assists:
+  - id: when-notes-outgrow-memory
+    moment: pre-finish
+    predicate: notes-outgrew-memory
+    payload: remind
+    line: >-
+      Your notes have piled up faster than your memory has taken them in. Before you end: promote
+      what a later run will need into a note of its own, merge the notes that say the same thing,
+      date what will go stale, and delete what is dead. A finding nobody consolidated is one the
+      next run buys again.
 tags: [self-management, record-keeping, review]
 ---
 # rule: decision-record — keep the reasoning the artefacts cannot carry

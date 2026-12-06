@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .assist_child import child_fell_short, spawned_a_thin_brief
+from .assist_memory import notes_outgrew_memory
 from .assist_outcome import outcome_questioned
 from .assist_restart import work_cut_by_daemon_exit
 from .assist_runend import children_killed_at_end
@@ -243,6 +244,9 @@ PREDICATES: dict[str, Predicate] = {
         describes="another routine handed you work this run and nobody has answered it"),
     "rendered-output-unseen": Predicate(moment="pre-finish", check=_rendered_output_unseen,
         describes="this run wrote pages or documents and never looked at them rendered"),
+    "notes-outgrew-memory": Predicate(moment="pre-finish", check=notes_outgrew_memory,
+        describes="your notes have piled up unconsolidated, or your memory index has grown "
+                  "past what a run reads"),
     "outcome-questioned": Predicate(moment="boundary", check=outcome_questioned,
         describes="the person's words question what this routine PRODUCES"),
     "child-fell-short": Predicate(moment="child-exit", check=child_fell_short,
