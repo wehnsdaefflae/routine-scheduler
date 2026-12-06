@@ -232,6 +232,13 @@ def guest_script(*, write_text: str, with_python: bool, payload_path: str) -> st
 CALL_IN = "call-input.json"
 CALL_OUT = "call-stdout.txt"
 CALL_ERR = "call-stderr.txt"
+#: gap 3 — the rest of a call's RESULT, as files in the share rather than serial-console lines.
+CALL_RC = "call-rc"                 # the util's exit status, as data
+CALL_BIG = "call-big-stdout.txt"    # an observation-sized payload, written in the guest
+CALL_BYTES = "call-bytes"           # what the guest believes it wrote (truncation check)
+CALL_FAIL_RC = "call-fail-rc"       # a FAILING util's exit status — the case that needs it most
+CALL_FAIL_ERR = "call-fail-stderr.txt"
+CALL_DONE = "call-done"             # written last, after sync: the three above are complete
 
 
 def call_script(*, with_modules: bool = True) -> str:
@@ -264,6 +271,71 @@ def call_script(*, with_modules: bool = True) -> str:
         '/bin/busybox echo "D170_UTIL_STDOUT_END"',
         f"/bin/busybox ls -l {GUEST_MOUNT}",
         "/bin/busybox sync",
+    ]
+    return "\n".join(lines)
+
+
+def result_script(*, bytes_wanted: int, with_modules: bool = True) -> str:
+    """gap 3's guest init: the util's WHOLE RESULT comes back through the share — the exit code
+    as a file, not a serial-console line, and a stdout far larger than that console can carry.
+
+    What gap 2 left open, in its own words: "the exit code travels on the serial console, not
+    through the share, and nothing here proves a large stdout (an observation-sized payload)
+    survives the share". Both matter for a per-call path, and for the same reason: the serial
+    console is a DEBUG channel. It is lossy under pressure, the host reads it as one capped
+    string (`report["serial"]` keeps the last 4,000 chars), and a `console=` line is shared with
+    every kernel message the guest emits — so a util whose stdout is an observation payload, or
+    whose exit code is the thing a caller must branch on, cannot be served by it. A file in the
+    share has none of those properties: it is the same object the caller already reads its
+    OUTPUT from, and its size is bounded by the filesystem rather than by a ring buffer.
+
+    So the guest writes three files beside its stdout:
+      · `call-rc` — the util's exit status, as data;
+      · `call-bytes` — how many bytes the guest believes it wrote, so a TRUNCATED write is
+        distinguishable from a util that printed less than asked (the host compares both);
+      · `call-done` — written LAST, after `sync`, so a host that finds it knows the three above
+        are complete rather than mid-write. Without it a crashed guest and a finished one look
+        the same from the share.
+
+    The payload is generated IN THE GUEST (`--result-bytes`), not copied in, because the point
+    is what survives travelling OUT: a file the host wrote and the host read back would prove
+    the share works, which gap 1 already did.
+    """
+    lines = [MODPROBE] if with_modules else []
+    lines += [
+        "/bin/busybox mkdir -p " + GUEST_MOUNT,
+        f"/bin/busybox mount -t virtiofs {TAG} {GUEST_MOUNT}",
+        "MRC=$?",
+        '/bin/busybox echo "D170_MOUNT_RC=$MRC"',
+        # A REAL util call first — the same `json get` gap 2 measured, same input file — so this
+        # arm is a superset of that one rather than a different experiment.
+        f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/{CALL_IN} name"
+        f" > {GUEST_MOUNT}/{CALL_OUT} 2> {GUEST_MOUNT}/{CALL_ERR}",
+        "URC=$?",
+        f'/bin/busybox echo "$URC" > {GUEST_MOUNT}/{CALL_RC}',
+        '/bin/busybox echo "D170_UTIL_RC=$URC"',
+        # ...then the LARGE payload, generated IN THE GUEST and written through the share.
+        # Written by the guest's own interpreter rather than a busybox pipeline: measured
+        # 2026-12-06, `dd if=/dev/zero | tr` produced ZERO bytes here, because this initramfs
+        # mounts no devtmpfs and so has no /dev/zero — and a pipeline whose head silently fails
+        # still exits 0 through the pipe, which is exactly the shape that would have reported a
+        # working share as a broken one. The interpreter is the same one that ran the util, so
+        # this adds no dependency the arm did not already have.
+        f"{PY_GUEST} -c \"import sys;"
+        f"open(sys.argv[1],'w').write('x'*{bytes_wanted})\""
+        f" {GUEST_MOUNT}/{CALL_BIG}",
+        "BRC=$?",
+        '/bin/busybox echo "D170_BIG_RC=$BRC"',
+        f"/bin/busybox wc -c < {GUEST_MOUNT}/{CALL_BIG} > {GUEST_MOUNT}/{CALL_BYTES}",
+        # a non-zero exit from a util, also as data — so "the code came back" is not proven
+        # only for the success case, which is the case that needs it least
+        f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/no-such-file.json name"
+        f" > /dev/null 2> {GUEST_MOUNT}/{CALL_FAIL_ERR}; "
+        f"/bin/busybox echo $? > {GUEST_MOUNT}/{CALL_FAIL_RC}",
+        "/bin/busybox sync",
+        f"/bin/busybox echo done > {GUEST_MOUNT}/{CALL_DONE}",
+        "/bin/busybox sync",
+        f"/bin/busybox ls -l {GUEST_MOUNT}",
     ]
     return "\n".join(lines)
 
@@ -483,6 +555,128 @@ def verb_call(opts: argparse.Namespace) -> dict:
     return report
 
 
+def verb_result(opts: argparse.Namespace) -> dict:
+    """GAP 3: the whole RESULT of a call comes back through the share — exit code included, and
+    a stdout far larger than the serial console can carry.
+
+    Gap 2 proved a util runs in the guest on the caller's data and its stdout returns as a file.
+    What it explicitly did not answer is the rest of a call's result: the exit code rode the
+    serial console, and no payload bigger than that console's capped tail had been tried. A
+    per-call path needs both as DATA — a caller branches on the code, and an observation-sized
+    stdout is the ordinary case, not the exotic one.
+
+    Four things are checked, and each is constructed so it cannot pass by accident:
+      · the SUCCESS code arrives as a file and agrees with the serial line (so the file is not
+        merely present — it says the same thing the old channel did);
+      · a FAILING util's non-zero code arrives too, which is the case the serial channel was
+        least trustworthy for and the one a caller most needs;
+      · a large stdout survives, compared BOTH by length and by content against what the guest
+        said it wrote, so a share that truncated is distinguishable from a util that printed
+        less;
+      · `call-done` exists, which means the writes above completed rather than being caught
+        mid-flight by power-off.
+    """
+    util_main = resolve_util_main(opts.util_main)
+    opts.work.mkdir(parents=True, exist_ok=True)
+    shared, known_content = make_shared_dir(opts.work)
+
+    nonce = secrets.token_hex(8)
+    payload = json.dumps({"name": f"d170-gap3-{nonce}", "k": [1, 2, 3]}).encode() + b"\n"
+    (shared / CALL_IN).write_bytes(payload)
+
+    host_cmd = [PY_GUEST, str(util_main), "get", str(shared / CALL_IN), "name"]
+    _hw, host_code, host_out, host_err = probe._run(host_cmd, timeout=60)
+
+    wanted = int(opts.result_bytes)
+    image = opts.work / "initramfs-result.cpio"
+    built = probe.build_image(opts.rootfs_tar, util_main, b"",
+                              result_script(bytes_wanted=wanted,
+                                            with_modules=not opts.no_modules), image)
+    mods = None if opts.no_modules else append_modules(image, opts.modules)
+
+    sock = opts.work / f"{TAG}.sock"
+    log = opts.work / f"{TAG}.log"
+    log.unlink(missing_ok=True)
+    report: dict = {"mode": "gap3-result", "virtiofsd": resolve_virtiofsd(),
+                    "shared_dir": str(shared), "known_file_content": known_content,
+                    "input_nonce": nonce, "input_bytes": len(payload),
+                    "result_bytes_requested": wanted,
+                    "util_main": str(util_main), "image": built, "modules": mods,
+                    "kernel": str(opts.kernel),
+                    "host_control": {"exit": host_code, "stdout": host_out.strip(),
+                                     "stderr_tail": host_err.strip()[-400:]}}
+    proc = None
+    try:
+        proc = start_virtiofsd(shared, sock, log, rw=True)
+        report["virtiofsd_pid"] = proc.pid
+        cmd = ch_cmd(opts.kernel, image, opts.memory, sock, quiet=False)
+        report["ch_cmd"] = " ".join(cmd)
+        wall, code, out, err = probe._run(cmd, timeout=opts.timeout)
+        report["boot"] = {"wall_s": round(wall, 4), "exit": code}
+        report["serial"] = out[-4000:]
+        report["serial_chars"] = len(out)
+        report["stderr_tail"] = err[-1200:]
+        report["guest"] = parse_serial(out)
+    except ShareFailed as exc:
+        report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
+    finally:
+        report["virtiofsd_stop"] = stop_virtiofsd(proc)
+        report["virtiofsd_log"] = tail(log)
+
+    def _text(name: str) -> str | None:
+        p = shared / name
+        return p.read_text(errors="replace").strip() if p.exists() else None
+
+    big = shared / CALL_BIG
+    big_size = big.stat().st_size if big.exists() else 0
+    claimed = _text(CALL_BYTES)
+    host: dict = {"listing": sorted(p.name for p in shared.iterdir()),
+                  "done_marker": (shared / CALL_DONE).exists(),
+                  "rc_file": _text(CALL_RC), "stdout": _text(CALL_OUT),
+                  "stderr_tail": (_text(CALL_ERR) or "")[-400:],
+                  "fail_rc_file": _text(CALL_FAIL_RC),
+                  "fail_stderr_tail": (_text(CALL_FAIL_ERR) or "")[-400:],
+                  "big_bytes_on_host": big_size, "big_bytes_claimed_by_guest": claimed}
+    if big.exists():
+        # content, not just length: a share that zero-filled or truncated the tail would still
+        # have the right size if only `wc -c` were trusted
+        data = big.read_bytes()
+        host["big_all_expected_byte"] = set(data) == {ord("x")} if data else False
+        host["big_head"] = data[:16].decode(errors="replace")
+    report["host_check"] = host
+
+    guest = report.get("guest", {})
+    expected = host_out.strip()
+    claimed_int = int(claimed) if (claimed or "").isdigit() else None
+    report["verdict"] = {
+        "mount_ok": guest.get("mount_rc") == "0",
+        # the gap-2 property, re-proven here so this arm is a superset
+        "answer_matches_the_host_control": bool(expected) and host["stdout"] == expected,
+        # gap 3's own four
+        "exit_code_came_back_as_data": host["rc_file"] == "0",
+        "exit_code_file_agrees_with_the_serial_line": (
+            host["rc_file"] is not None and host["rc_file"] == guest.get("util_rc")),
+        "a_failing_utils_code_came_back_too": (
+            (host["fail_rc_file"] or "").isdigit() and int(host["fail_rc_file"]) != 0),
+        "large_stdout_survived_the_share": (
+            big_size >= wanted and claimed_int == big_size
+            and bool(host.get("big_all_expected_byte"))),
+        "writes_completed_before_power_off": host["done_marker"],
+        # and the reason this needed the share at all: the payload dwarfs the console's tail
+        "payload_exceeds_the_serial_tail": big_size > 4000,
+        "passed": (guest.get("mount_rc") == "0"
+                   and bool(expected) and host["stdout"] == expected
+                   and host["rc_file"] == "0"
+                   and host["rc_file"] == guest.get("util_rc")
+                   and (host["fail_rc_file"] or "").isdigit()
+                   and int(host["fail_rc_file"] or 0) != 0
+                   and big_size >= wanted and claimed_int == big_size
+                   and bool(host.get("big_all_expected_byte"))
+                   and host["done_marker"]),
+    }
+    return report
+
+
 def verb_info(opts: argparse.Namespace) -> dict:
     """Boot once and ask the GUEST what it can do: its kernel version, the filesystems it
     knows, and whether any modules came with it.
@@ -677,7 +871,7 @@ def _args(argv: list[str]) -> argparse.Namespace:
     default_kernel = (matched / "vmlinuz-virt" if (matched / "vmlinuz-virt").exists()
                       else work / "assets" / "vmlinuz-virt")
     parser = argparse.ArgumentParser(description=__doc__ or "")
-    parser.add_argument("verb", choices=("share", "call", "cost", "info"))
+    parser.add_argument("verb", choices=("share", "call", "result", "cost", "info"))
     parser.add_argument("--kernel", type=Path, default=default_kernel)
     parser.add_argument("--modules", type=Path, default=matched,
                         help="directory holding fuse.ko.gz and virtiofs.ko.gz for --kernel")
@@ -691,6 +885,10 @@ def _args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--readonly", action="store_true",
                         help="serve the share read-only and expect the guest's write to fail")
     parser.add_argument("-n", type=int, default=12)
+    #: `result`: how large a stdout to send back THROUGH THE SHARE. The default dwarfs the
+    #: serial console's capped tail (4,000 chars), which is the point of the arm; an
+    #: observation-sized payload is the ordinary case a per-call path must carry.
+    parser.add_argument("--result-bytes", type=int, default=262144)
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--quiet-json", action="store_true",
                         help="omit the serial log from the printed report")
@@ -700,8 +898,8 @@ def _args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     opts = _args(argv)
     try:
-        verbs = {"share": verb_share, "call": verb_call, "cost": verb_cost,
-                 "info": verb_info}
+        verbs = {"share": verb_share, "call": verb_call, "result": verb_result,
+                 "cost": verb_cost, "info": verb_info}
         report = verbs[opts.verb](opts)
     except ShareFailed as exc:
         print(json.dumps({"failure": str(exc)}, indent=1))

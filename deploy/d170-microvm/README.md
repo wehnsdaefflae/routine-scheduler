@@ -225,12 +225,54 @@ involved yet — that is still the integration gap below.
 
 - **One util, one argument, one small file.** `json get` is a pure parse; a util that opens a
   network socket, needs a secret in its environment, or writes several files was not tried.
-- **stdout only.** The exit code travels on the serial console, not through the share, and
-  stderr was empty in the measured run — a real call needs both back as data, and nothing here
-  proves a large stdout (an observation-sized payload) survives the share.
+- ~~**stdout only.** The exit code travels on the serial console, not through the share~~ —
+  **closed by gap 3 below.**
 - **No integration with `sandbox.policy_for_ctx`'s per-call root composition** — the share is
   one directory the probe made, not the caller's read/write root SET.
 - The gap-1 caveats below all still apply, unchanged, to this arm.
+
+## Gap 3 — does a call's WHOLE RESULT come back through the share? **Yes, measured.**
+
+`fsshare.py result` — the gap-2 arm plus the rest of a call's result. Gap 2 left the exit code
+on the serial console and had tried no payload larger than that console's capped tail; both
+matter for a per-call path, because a caller branches on the code and an observation-sized
+stdout is the ordinary case. The serial console cannot serve either: it is a debug channel,
+lossy under pressure, read by the host as ONE capped string, and shared with every kernel
+message the guest emits. A file in the share has none of those properties — it is the same
+object the caller already reads its stdout from.
+
+The guest writes four files beside its stdout: `call-rc` (the util's exit status, as data),
+`call-big-stdout.txt` (a payload generated IN THE GUEST, so what is proven is what survives
+travelling OUT), `call-bytes` (what the guest believes it wrote, so a truncated share is
+distinguishable from a util that printed less) and `call-done` LAST, after `sync` — without it
+a crashed guest and a finished one look identical from the share. A deliberately FAILING call
+runs too, because "the code came back" proved only for success is proved for the case that
+needs it least.
+
+**Measured 2026-12-06, twice, both `passed: true`:**
+
+| payload | boot | bytes on host | guest's own count | content | util rc | failing rc | done |
+|---|---|---|---|---|---|---|---|
+| 256 KiB | 0.95 s | 262,144 | 262,144 | all expected byte | 0 | 2 | yes |
+| 4 MiB | 1.01 s | 4,194,304 | 4,194,304 | all expected byte | 0 | 2 | yes |
+
+The exit-code file also AGREES with the serial line in both runs, so the new channel is not
+merely present — it says the same thing the old one did. The 4 MiB payload is three orders of
+magnitude past the console tail the host keeps (4,000 chars), which is the point of the arm.
+
+**One host fact this cost, and it is a trap for anything written for this guest:** the
+initramfs mounts no devtmpfs, so there is **no `/dev/zero`** — a `dd if=/dev/zero | tr`
+pipeline wrote ZERO bytes and still exited 0 through the pipe, reporting a working share as a
+broken one. The payload is written by the guest's own interpreter instead (the same one that
+runs the util, so no new dependency).
+
+### What gap 3 still does NOT answer
+
+- **stderr is carried but not stressed.** A failing call's stderr comes back as a file; a large
+  or interleaved stderr was not tried.
+- **One share still.** The per-call ROOT SET — several shares per call, each its own daemon and
+  device — remains the integration gap, and it is now the only one of the three left.
+- **Nothing here is a code path.** `src/rsched` is still untouched and imports none of this.
 
 ### What gap 1 still does NOT answer
 
@@ -276,6 +318,8 @@ python3.12 deploy/d170-microvm/fsshare.py share                # read-write: gue
 python3.12 deploy/d170-microvm/fsshare.py share --readonly     # the write must be refused
 python3.12 deploy/d170-microvm/fsshare.py share --no-modules   # reproduces the "No such device" negative
 python3.12 deploy/d170-microvm/fsshare.py cost -n 20           # the cost a share adds
+python3.12 deploy/d170-microvm/fsshare.py result               # gap 3: the whole result back
+python3.12 deploy/d170-microvm/fsshare.py result --result-bytes 4194304   # ...and a 4 MiB one
 python3.12 deploy/d170-microvm/fsshare.py call                 # GAP 2: a util call over the share
 ```
 
