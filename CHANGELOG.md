@@ -2,38 +2,44 @@
 
 ## [0.681.0] — 2026-12-06
 
-### A config's filesystem roots are resolved together, not one round trip at a time (F906)
+### A config's filesystem roots are resolved together, not one at a time (F906)
 
-A folder grant is checked against its root as WRITTEN and as the kernel opens it, so every guard
-question resolves a path — microseconds locally, a network attribute fetch on a `fuse.sshfs`
-mount. Measured over a registry scan with the kernel's fuse attribute cache expired: four such
-roots cost 452 ms of the scan's 459 ms of resolution, against 0.7 ms for the busiest local path
-asked eleven times. The list is now resolved at once through a bounded pool
-(`rootresolve.spellings_many`) — these are network waits, so they overlap, and the wall time
-becomes the slowest single root instead of their sum. **Cold `registry.scan` of 32 routines:
-1,390 ms → 525 ms on the live instance, cache expired.** Nothing about the answer changes: both
-spellings of every root are still compared, symlink-to-a-store included, and the existing guard
-suite is green unchanged. Two cheaper-looking fixes are deliberately NOT taken and the reasons
-are recorded: deduplicating the calls buys 2 ms of that 459 (the expensive paths are each asked
-once), and caching a resolution would have to be invalidated by stamping the same network path —
-while the kernel's own cache expires anyway, so the cost recurs rather than being a boot price.
-This is one attributed contributor to F906, not its whole multi-second story; the row stays open.
+A grant is checked against its root as WRITTEN and as the kernel opens it, so every guard question
+resolves a path — a network fetch on `fuse.sshfs`. With the fuse cache expired, four such roots
+cost 452 ms of a scan's 459 ms of resolution, against 0.7 ms for the busiest local path asked
+eleven times; the list now resolves through a bounded pool, so those waits overlap. **Cold
+`registry.scan` of 32 routines: 1,390 ms → 525 ms, live.** Both spellings are still compared;
+deduplicating buys 2 ms. One contributor to F906, not its whole story; the row stays open.
 
-### A rule revision is replayed over the decision points it would have changed (D264, first increment)
+### A rule revision is replayed over the points it would have changed (D264, first increment)
 
-A rule revision reaches 30-136 routines at once and is judged only afterwards. `rsched
-rule-replay <slug> <candidate-file> --points FILE` rebuilds each archived point's prompt, swaps
-the candidate text in, and separates HELD-IN points (the targeted failure happened; the action
-should change) from HELD-OUT ones (ok decisions; they should not get worse). The load-bearing
-finding: rule prose is not in the composed system prompt — a rule reaches a run only through its
-own `read_rule` observation — so the candidate is swapped into the archived EVENT rows and the
-engine's own renderer places it, and a run that never read the rule is `unknown`, never a pass.
-Decidability is therefore a property of the (rule, run) pair and `--dry-run` surveys it free:
-measured here, 0 of 12 points for a rule those runs never read, and **6 of 6 for points taken
-after a real `ask-policy` read** — 174 of this instance's 717 archived runs carry a rule read.
-The entry's own measurement half (replaying the last three revisions against their measured
-effect) needs real model calls and is not done; the harness is a module plus a CLI rather than
-the library util the entry names, because a new global util is the operator's approval to give.
+`rsched rule-replay <slug> <candidate> --points FILE` rebuilds each archived point's prompt, swaps
+the candidate in, and separates HELD-IN points (the failure happened; the action should change)
+from HELD-OUT ones (they should not get worse). Rule prose is not in the composed system prompt —
+a rule reaches a run only through its own `read_rule` observation — so a run that never read it is
+`unknown`, never a pass: 0 of 12 points for an unread rule, **6 of 6 after a real `ask-policy`
+read** (174 of 717 archived runs carry one). The measurement half needs model calls and is undone;
+it is a CLI, not the util the entry names (a new global util is his to approve).
+
+### The off-box backup moves the night in ONE ssh session (D320, whole scope)
+
+It already went over ssh — the NAS is mounted `fuse.sshfs` — so every stat, rename and unlink was
+an SFTP round trip while looking local. Over the same real directory, 1,563 files: **20.85 s
+through the mount, 0.42 s in one session**; the night walks ~167k. Decisions stay here (retention
+is the same `prune_snapshots`); only file operations cross. The far end is busybox, whose `mv` has
+no `-T` and FOLLOWS a symlink-to-a-directory, so `latest` is repointed with `ln -sfn`. Smoke-tested
+on the real NAS: two nights, one inode. `MIRROR_SSH_ROOT` is its own variable because
+`backup_watch` stats `RSCHED_MIRROR` here and an unseeable path reads `unknown` forever.
+
+### A run whose notes outgrew its notebook is told before it finishes (D260, whole scope)
+
+`state/notes.md` grows without bound while only its last ten lines reach the next run, and nothing
+consolidates `.memory/` once its index outgrows what a run reads. `decision-record` gains a
+`pre-finish` assist on a new `notes-outgrew-memory` predicate: it fires when the notes file gained
+≥ 40 stamped lines since the newest `.memory/` note, or the index holds > 25 notes, and the run's
+own `memory_write` silences it. Thresholds measured over 32 routines (backlog 0 in 30; index
+median 9, max 106). The declaration reaches live rules through the boot-time entry-level carry, so
+no one-shot migration is needed — and `docs/rule-assists.md`, which demanded one, is corrected.
 
 ## [0.680.0] — 2026-12-06
 

@@ -699,6 +699,17 @@ usage like every other call the run made. Which notes a routine's runs actually 
 per note in `.memory/.reads.json` (`engine/notereads.py`), and a note no run has read in 20 runs
 is named to the review leg, which may fold it into the note that covers it.
 
+**Is a POINTER worth its prompt bytes? Measured 2026-12-06 across the fleet: 85 pointers issued,
+12 followed — a ratio of 0.14.** `recall.at_memory` points a run at one of its own notes above
+the archive layer's floor, and the same store counts `pointed` against `pointed_read` per note,
+which is what makes the question answerable rather than arguable. The spread is wide (self-audit
+41 pointed / 2 followed; `library-sync` 1/1) and an unfollowed pointer is not by itself a bad
+pointer — the run may already carry what the note says — but 0.14 is the answer D260 asked for
+before WIDENING that layer, and it is a no: a second pointer per run would cost every run bytes
+on the evidence that six in seven go unread. What the same design chose instead is the
+`pre-finish` assist on `notes-outgrew-memory` (docs/rule-assists.md), which costs a turn only
+when a routine's notes have actually outgrown its notebook.
+
 **Per routine** (`readmodels/overhead_reading.py`): the MEDIAN `process_share` of the newest
 `overhead.WINDOW` (5) measured depth-0 runs UNDER THE ROUTINE'S CURRENT RECIPE, judged once there
 are `MIN_RUNS` (3), against `overhead.THRESHOLD` (0.27). A run counts only when its row's

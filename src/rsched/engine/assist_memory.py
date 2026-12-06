@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from .assist_predicates import Situation
 
 #: Note lines piled up since the last `.memory/` write that make consolidation worth a turn.
-#: Measured 2026-12-06 over the 32 live routines in /home/mark/routines: the backlog is 0 in 30
+#: Measured over the 32 live routines of this instance: the backlog is 0 in 30
 #: of them, 5 in the next (`fau`) and 114 in the one routine with no memory notes at all
 #: (`scheduler-improvement-research`, 119 note lines). 40 is eight times the highest healthy
 #: value and a fifth of the worst, so a routine that consolidates at all never sees this line.
