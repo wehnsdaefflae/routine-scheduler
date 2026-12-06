@@ -28,8 +28,13 @@ _READ_KINDS = frozenset({"read_file", "view_image"})
 _WRITE_OPS = {"write_file": "writes", "edit_file": "edits"}
 
 
-def _touched(payload: dict) -> list[tuple[str, str, bool, int]]:
-    """(path, op-counter, failed, bytes) per file this one observation touched."""
+def touched(payload: dict) -> list[tuple[str, str, bool, int]]:
+    """(path, op-counter, failed, bytes) per file this one observation touched.
+
+    Shared with the offline gate replay (`engine/gatereplay`), which has to read an archived
+    observation exactly the way the live record does — a second parse of these payloads would
+    give the replay a different idea of what a run wrote than the check it is replaying had.
+    """
     kind = str(payload.get("kind") or "")
     if kind in _READ_KINDS:
         files = payload.get("files") or ([payload] if payload.get("path") else [])
@@ -69,8 +74,8 @@ def _file_activity(run_dir: Path) -> list[dict]:
             if ev.get("type") != "observation":
                 continue
             payload = ev.get("payload")
-            for path, op, failed, nbytes in _touched(payload if isinstance(payload, dict)
-                                                     else {}):
+            for path, op, failed, nbytes in touched(payload if isinstance(payload, dict)
+                                                    else {}):
                 if not path:
                     continue
                 row = rows.setdefault(path, {"path": path, "reads": 0, "writes": 0,

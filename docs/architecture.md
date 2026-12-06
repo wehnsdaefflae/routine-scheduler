@@ -347,7 +347,14 @@ the limits (single-writer status.json preserved).
   `rsched/remind_dead.py`): the row keeps its whole tally, which is the evidence that the pattern
   was too broad, and stops firing, annotated with who/when/why. That exists because an addressed
   report is read on the owner's next scheduled run and a routine whose config is `enabled: false`
-  has none. Full narration in [reminders](reminders.md).
+  has none. Both this layer's patterns and a stage's declared exit checks
+  (`engine/exitchecks.py`) can be REPLAYED OFFLINE over archived transcripts —
+  `engine/gatereplay.py`, pure (parsed event rows in, a report out, no model call) behind
+  `rsched gate-replay` (`cli_gatereplay.py`), the only half that reads a run directory. That is
+  the regression suite for a harness change: a candidate regex is measured against the runs that
+  already happened — how many turns it fires on, how many it would HOLD — before any run pays
+  for it, and the split exists because no test may read the live homes
+  (`tests/production_guard`). Full narration in [reminders](reminders.md).
 - **A curated rule surfaces itself at the moment it applies** (`rsched/assists.py` +
   `engine/assist.py`, `engine/assist_predicates.py`). A rule declares `assists:` in its own
   frontmatter — a deterministic predicate over the SITUATION plus the operative line to surface

@@ -93,7 +93,7 @@ def _dig(data: object, key: str) -> object:
     return cur
 
 
-def _matches(declared_path: str, recorded: str) -> bool:
+def matches_path(declared_path: str, recorded: str) -> bool:
     """Does a path the transcript recorded name the declared output?
 
     A run records what the action carried — relative to its own dir, or absolute — so the
@@ -120,7 +120,8 @@ def _written_this_run(check: dict, ctx: RunContext) -> tuple[bool, str]:
         log.warning("exit check: file activity unreadable (%s)", exc)
         return True, f"the run's file record could not be read ({exc})"
     for row in rows:
-        if (row.get("writes") or row.get("edits")) and _matches(path, str(row.get("path") or "")):
+        if (row.get("writes") or row.get("edits")) and matches_path(
+                path, str(row.get("path") or "")):
             return True, ""
     return False, f"no file action of this run wrote or edited `{path}`"
 

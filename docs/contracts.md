@@ -754,7 +754,12 @@ by a test, by the engine, or by a past incident.
   unreadable declaration, an unknown kind, a script that cannot run, all go to the judge
   untouched. `binding: true` is the one power a sensor has and the judge does not: a re-asserted
   `met` over a still-failing binding check is recorded `unmet (check failed)` rather than
-  disputed, because that check read the filesystem rather than a conversation tail. Budgets stay a runaway
+  disputed, because that check read the filesystem rather than a conversation tail. Both these
+  sensors and the reminder patterns can be REPLAYED OFFLINE over archived transcripts —
+  `rsched gate-replay <routine>` over `engine/gatereplay.py`, the regression suite for a harness
+  change (`docs/reminders.md`): a `written_this_run` check is decidable from the run's own file
+  record, while `state` and `script` come back `unknown`, since the filesystem as it is now says
+  nothing about the tree an archived run finished against. Budgets stay a runaway
   BACKSTOP. Reaching the finish line RETIRES the routine without writing config:
   `registry.RoutineInfo.retired` is derived from the file, the scheduler builds no fire entry,
   lane chains skip the member as `outcome: "skipped"`, and ONE Decisions card

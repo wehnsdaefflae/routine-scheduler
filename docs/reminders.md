@@ -342,6 +342,38 @@ a run whose turns keep needing retries. So the hold demands the label, the engin
 two turns later if it is still owed (`did`/`didnt` can only be known a turn after the action ran),
 and what stays unlabelled is visible in the tally.
 
+## Replaying a pattern over the runs that already happened
+
+The tally above is evidence a pattern earns live, one hold at a time, after it is curated. The
+other direction is free: a transcript already records the action a reminder would have matched,
+the observation that came back and the turn's own prose, so the same matching can be recomputed
+over runs that are already finished.
+
+`rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]`
+(`src/rsched/cli_gatereplay.py`) replays the routine's live set — or a CANDIDATE pattern nobody
+has curated — over its newest archived runs and reports, per reminder, how many turns it would
+have fired on, how many of those fires would have HELD, and in how many runs it fired at all; a
+pattern that fires NOWHERE gets a row too, because that is the finding a curator came for. The
+same pass verdicts each stage's declared `outputs:` checks (`docs/run-gates.md` and
+`docs/contracts.md` on `engine/exitchecks.py`), so a harness change can be regression-tested
+against the archive before any run pays for it.
+
+The matching itself is `engine/gatereplay.py`, and it is PURE: parsed event rows in, a report
+out. It replays the engines rather than restating them — the action target is
+`actionschema.canon`, the observation target `observations.format_observation`, the pattern test
+`reminders.matching` — because a second implementation would agree with yesterday's engine and
+nothing else. Only the CLI module reads a routine's run directory, which is what lets the suite
+test the replay at all: no test may read the live homes (`tests/production_guard`), so the logic
+takes transcripts as INPUT and the tests construct their own.
+
+Two things the archive cannot settle, and the replay says so rather than guessing. A `state` or
+`script` exit check reads the filesystem as it is NOW, which says nothing about the tree the
+archived run finished against, so it comes back `unknown` — the engine's own rule that a check
+refutes a claim only when it KNOWS the output is missing. And the hold BUDGET is per guard
+scope live, while the replay reports the first match as the hold and every later one as
+`already_held`: the same answer whenever the run was one scope, an over-count of scopes
+otherwise.
+
 ## The runtime
 
 `rsched/reminders.py` is the store — the record, the two homes, the union, the tally.

@@ -3,9 +3,11 @@ run now, streaming events), `validate` (server config + routine.yaml checks), `l
 (workflow library), `scaffold`
 (create a routine dir from a library workflow), `abort` (stop a run), `drain` (quiesce before a
 deploy), `postdeploy` (check the LIVE instance after one, and record the session), `reports`
-(read the report ledger — which rows a non-owner disposed of) and `census` (what the instance
-uses, and never uses, of its vocabularies) — plus the internal `engine-run` the daemon spawns
-for each run. `rsched <cmd> --help` lists per-command flags.
+(read the report ledger — which rows a non-owner disposed of), `census` (what the instance
+uses, and never uses, of its vocabularies) and `gate-replay` (replay the deterministic gates
+over a routine's archived runs: what each reminder pattern and each stage exit check would have
+done) — plus the internal `engine-run` the daemon spawns for each run. `rsched <cmd> --help`
+lists per-command flags.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from pathlib import Path
 
 from .cli_census import add_parser as add_census_parser
 from .cli_daemon import LOG_FORMAT, cmd_daemon
+from .cli_gatereplay import add_parser as add_gate_replay_parser
 from .cli_overrides import parse_effort_overrides, parse_model_overrides
 from .cli_postdeploy import add_parser as add_postdeploy_parser
 from .cli_render import _render_event
@@ -289,6 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--json", action="store_true", help="one JSON document instead of lines")
     rp.set_defaults(fn=cmd_reports)
     add_census_parser(sub)
+    add_gate_replay_parser(sub)
 
     args = p.parse_args(argv)
     return args.fn(args)
