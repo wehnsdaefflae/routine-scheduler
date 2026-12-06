@@ -66,7 +66,10 @@ answer; `engine/ladder.py` SKIPS the rung outright when the pattern is absent fr
 rather than letting an unknown slug degrade to the builtin fallback recipe.
 
 `curate-and-act` has none either: its `radar` pattern was removed, so a routine built on that
-workflow carries its settings as its own, read against no reference.
+workflow carries its settings as its own, read against no reference. So does
+`autoresearch-a-method`: what a hill-climb needs governed is the machine it submits to and the
+split it may not read, and until a second routine of the kind exists there is no settled answer
+to copy — the first one's own file is the reference.
 
 That is about the RUNG's own workflow, not about being watched. A **watched** routine's pattern may
 carry the ladder's three settings like any other governed field — `ladder` (its on/off switch and

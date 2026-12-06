@@ -6,7 +6,7 @@ the system turns it into a self-contained agent recipe, runs it on a cron schedu
 you everything it does, and asks you only for the decisions that are genuinely yours.
 
 This page is the tour: the concepts, then the step-by-step from an empty install to a
-running routine. The **Examples** guide walks four complete, realistic setups; for
+running routine. The **Examples** guide walks five complete, realistic setups; for
 interactive, do-it-now work driven by you rather than a schedule, see **Conversations**.
 
 ## What a routine is
@@ -199,7 +199,7 @@ boundary.
 
 ## Where to go next
 
-- **Examples** — four complete routine setups, from draft instruction to daily operation.
+- **Examples** — five complete routine setups, from draft instruction to daily operation.
 - **Conversations** — the interactive counterpart to routines: work with an agent turn by turn.
 - **Rules, permissions & capabilities** — how conduct and capability are split, and why.
 - **Notifications** — the one way agents reach you, and which channels you switch on.

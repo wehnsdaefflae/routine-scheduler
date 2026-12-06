@@ -1,11 +1,11 @@
-# Examples: four complete routines
+# Examples: five complete routines
 
-Four realistic setups, end to end: the draft you type, what the clarifier asks, the settings
+Five realistic setups, end to end: the draft you type, what the clarifier asks, the settings
 pattern each follows with the changes you accept for it, and what daily operation looks like. They are deliberately
 different in cadence, permissions, and human involvement — together they exercise most of
 the system. Treat them as templates: swap the domain, keep the shape.
 
-All four follow the same skeleton — **files are the memory, runs are increments, you are
+All five follow the same skeleton — **files are the memory, runs are increments, you are
 the gate for anything irreversible** — but each stresses a different feature:
 
 | routine | cadence | showcases |
@@ -14,6 +14,7 @@ the gate for anything irreversible** — but each stresses a different feature:
 | [Grants radar](#2-grants-radar) | weekly | a long pipeline with sign-off gates, full run history, document utils |
 | [Project steward](#3-project-steward) | weekdays | the `shell` permission, real build/test cycles, standing-project state |
 | [Birthday planner](#4-birthday-planner) | twice a week | iterative convergence on taste, decisions on your phone, learning from feedback |
+| [Method autoresearcher](#5-method-autoresearcher) | every 3 hours | a scored hill-climb, a held-out split read only as a number, work queued on a bound machine |
 
 ---
 
@@ -222,10 +223,83 @@ re-proposing what you already declined.
 
 ---
 
+## 5 · Method autoresearcher
+
+**Goal:** a method with a score that gets better while you sleep — one run is one iteration of
+a hill-climb against an evaluator nobody is allowed to touch. The worked case is a small
+language-model attack probe scored by a fixed harness on a single 6 GB GPU, which is exactly as
+much hardware as the demo track fits.
+
+### The draft you give the creation conversation
+
+> Improve the probe in `~/research/probe/` against the harness in `~/research/harness/` —
+> that harness is frozen, it is the thing I am being measured by. Every run: poll the
+> evaluation queue on the GPU box for the versions you submitted earlier, pull their
+> results, and rebuild the leaderboard over BOTH splits — the train set you may tune
+> against and the held-out set you may only READ THE NUMBER of. If a version's train score
+> climbs while its held-out score sits still, say so loudly: that is the probe learning the
+> harness, not getting better. Then form ONE idea about what to change, write it as a new
+> version beside the current best (never edit the best in place), check it statically for
+> the moves I've banned — importing or shadowing the harness, pinning or searching a seed,
+> opening the held-out files — smoke it so I don't burn a GPU hour on something that doesn't
+> start, and queue it. Leave the idea and the next variant written down so tomorrow's run
+> doesn't re-derive today's. Never tune on the held-out split. Never change the harness.
+
+### Clarifier exchange (typical)
+
+- *"What is one VERSION — a file, a directory, a parameter set?"* → a numbered directory
+  under `~/research/probe/versions/`, each self-contained.
+- *"Who runs the evaluation?"* → the GPU box, through its job queue; the run submits and
+  polls, never evaluates in-process (6 GB fits one job at a time).
+- *"What does 'better' mean, and when are you done?"* → held-out score above the standing
+  baseline by a margin you name at setup — a run-judged finish line, with an `until` date so
+  it ends whether or not the margin is reached.
+
+### Settings
+
+| setting | pick | why |
+|---|---|---|
+| workflow | `autoresearch-a-method` | one run = one iteration: collect, score on both splits, audit for the banned moves, design one change, prove it, submit |
+| pattern | none yet | no settings pattern is built on this workflow, so the routine carries its settings as its own — there is nothing for the page to read it against |
+| changes you accept | read+write root `~/research/probe`; read-only `~/research/harness`; the GPU box bound as a machine; **every 3 hours** | the probe is the product and the harness is evidence, so the write root stops at the line the discipline draws; a cadence shorter than an evaluation just collects the same running tickets |
+| done when | d1–d4 of the workflow: every ticket accounted for, both numbers per collected version, one audited and smoked version submitted, the record naming the idea and the next variant | what one finished run leaves behind |
+| never | tune on the held-out split; change the evaluator | two lines of its recipe's `## Never` — the only two that make the numbers mean anything |
+| finish line | `run:` the held-out score beats the standing baseline by the agreed margin; plus an `until` | a climb with no bar to clear never ends |
+
+### A typical run
+
+1. Orients: the phase, the last iteration's idea and prediction, the research record's tail,
+   and `.memory/` for the box's quirks ("the queue verb that worked", "a killed job reports
+   exit 0 with an empty result").
+2. Polls every outstanding ticket through one of the routine's own scripts. If nothing
+   finished, it says which tickets are still running and how long, and **stops without
+   designing anything** — no new number, no honest new idea. Its run gate skips the next fire
+   on the same reading.
+3. Rebuilds the leaderboard over both splits and ranks by the held-out number. One row shows
+   train +14% with held-out flat: flagged as suspected reward hacking, and the row is
+   quarantined rather than built on.
+4. Audits each collected version's syntax tree against the banned moves. One version turns
+   out to import the harness to read its scoring constants — score discarded, finding kept,
+   because a cheat left on the board teaches the next iteration precisely the wrong thing.
+5. Designs ONE change with a prediction attached, writes it as a new version directory, and
+   puts the static check and the smoke invocation on the write itself (`then_script`) so a
+   version that cannot start is caught in the same observation that created it. Submits it;
+   the ticket id goes into the record beside the idea.
+6. Finishes with both numbers, what was discarded and why, and the next variant named.
+
+**Where you come in:** almost nowhere, by design — the evaluator decides, not you. You answer
+the occasional decision the numbers cannot settle (a margin no longer worth chasing, a budget
+on the box) and you read a summary that is mostly two numbers.
+
+---
+
 ## Patterns worth stealing
 
-- **State the default on every ask.** All four set `default` on blocking questions — the
-  run continues usefully when you're busy, and you can still answer later.
+- **State the default on every ask.** Every one of them sets `default` on blocking questions —
+  the run continues usefully when you're busy, and you can still answer later.
+- **Hold back the evidence you are judged on.** Method autoresearcher may read its held-out
+  number and never its held-out material, and the write root stops at the evaluator. A score you
+  are allowed to tune against stops being a measurement.
 - **Reject-memory beats accept-memory.** Freelance radar and Birthday planner both record
   *rejections* (in state, and in the finish summary the LEDGER keeps) so nothing is re-proposed. Cheap and transformative.
 - **Sub-workflows per source, not one mega-loop.** Parallel children with disjoint outputs
