@@ -20,6 +20,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import pidident
 from ..config import ServerConfig
 from ..ids import now_iso
 from ..paths import config_file, read_json
@@ -219,7 +220,7 @@ def _pid_alive(pid: int | None) -> bool:
     tgid = re.search(r"^Tgid:\s*(\d+)", status, re.MULTILINE)
     return tgid is None or int(tgid[1]) == pid
 
-async def abort_process(pid: int | None) -> bool:
+async def abort_process(pid: int | None, started: float | None = None) -> bool:
     """SIGTERM the engine's process group; SIGKILL stragglers after the grace period.
     (F283: the run-dir/run-id params every caller dutifully passed were never used —
     close-out attribution is the CALLER's job, via _close_out/_reap.)
@@ -236,8 +237,16 @@ async def abort_process(pid: int | None) -> bool:
     a recorded pid can outlive its process. An engine leads a session of its own, so a pid in
     the CALLER's process group is never a run's: it is the caller, or a process the kernel gave
     that id since, and signalling its group SIGTERMed and then SIGKILLed the daemon itself.
+
+    `started` is the process START TIME the run recorded beside that pid (D257,
+    `rsched/pidident.py`): the one thing that does not repeat when an id does. Given it, a pid
+    the kernel has since handed to something else is refused here rather than signalled —
+    which is what the caller-group check above could only do for the daemon itself. A run
+    recorded without one (anything before D257) keeps the liveness-only behaviour exactly.
     """
     if not pid or not _pid_alive(pid):
+        return False
+    if pidident.is_same_process(pid, started) is False:
         return False
     try:
         pgid = os.getpgid(pid)

@@ -22,7 +22,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
-from .. import abortmark
+from .. import abortmark, pidident
 from ..config import DELIBERATION_LEVELS, EFFORT_LEVELS, load_routine
 from ..daemon import active_map
 from ..daemon.runner_state import abort_process
@@ -324,10 +324,10 @@ async def abort_with_fallback(runner, run_id: str, run_dir: Path,
     "the user" is the actor for all of them and what differs is what he clicked.
 
     Only a run its own status still calls ACTIVE is aborted, by either path. A finished run's
-    status.json keeps the last pid it had, and the kernel is free to hand that number to any
-    later process: the fallback SIGTERMed whatever process GROUP held it now — another run's
-    engine, or one the daemon leads (deleting a conversation with an old finished background
-    task did exactly that). The runner half aborts BY RUN ID in the home this run dir sits
+    status.json keeps the last pid it had and the kernel may hand that number to anything, so
+    the fallback used to SIGTERM whatever GROUP held it now (deleting a conversation with an old
+    background task did exactly that); the start time recorded beside the pid refuses that
+    (D257, rsched/pidident.py). The runner half aborts BY RUN ID in the home this run dir sits
     in (D247): by slug it stopped whichever other run of that routine was live at the time.
     """
     if run_state(run_dir) in TERMINAL_STATES:
@@ -339,7 +339,7 @@ async def abort_with_fallback(runner, run_id: str, run_dir: Path,
     abortmark.write(run_dir, actor="user", reason=reason, pid=pid)
     if await runner.abort(run_id, active_map.home_of(runner.server, run_dir.parent.parent)):
         return True
-    return await abort_process(pid)
+    return await abort_process(pid, pidident.recorded_start(st if isinstance(st, dict) else None))
 
 @router.post("/runs/{run_id}/abort")
 async def abort(request: Request, run_id: str) -> dict:

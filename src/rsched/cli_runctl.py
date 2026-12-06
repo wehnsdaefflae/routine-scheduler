@@ -97,7 +97,9 @@ def cmd_abort(args) -> int:
     # reads this to name the actor instead of offering "the user/daemon".
     abortmark.write(run.dir, actor="user", reason="`rsched abort` at the command line",
                     pid=run.pid)
-    ok = asyncio.run(abort_process(run.pid))
+    # With the start time the run recorded beside its pid (D257), a pid the kernel has handed
+    # to something else since is refused instead of signalled.
+    ok = asyncio.run(abort_process(run.pid, run.pid_started))
     print(f"abort {'sent' if ok else 'failed — process not found'} for {run.run_id}",
           file=sys.stderr)
     return 0 if ok else 1

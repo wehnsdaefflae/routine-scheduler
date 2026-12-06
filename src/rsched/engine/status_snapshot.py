@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from .. import pidident
 from ..ids import now_iso
 from ..paths import atomic_write_json
 from . import deliverables, turnwindow
@@ -20,6 +21,12 @@ def write(ctx: RunContext) -> None:
     atomic_write_json(ctx.run_dir / "status.json", {
         "run_id": ctx.run_id,
         "pid": os.getpid(),
+        # WHICH process that pid is (D257). A recorded pid outlives its process and the kernel
+        # reuses ids, so the number alone cannot tell a live engine from a stranger that was
+        # given its id since — and the abort path SIGKILLs the pid's whole process group.
+        # The start time does not repeat when an id does (rsched/pidident.py). Absent when this
+        # host cannot read one, which leaves every reader's liveness-only behaviour unchanged.
+        **({"pid_started": started} if (started := pidident.own_start()) is not None else {}),
         "state": ctx.state,
         "outcome": ctx.outcome,
         "started": ctx.run_ts,

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import pidident
 from .config import RoutineConfig, ServerConfig, load_routine
 from .engine.inbox import open_questions
 from .ids import is_slug
@@ -40,6 +41,7 @@ class RunInfo:
                                  # invisible in `state` (folded into finished); None while live
     summary: str = ""
     pid: int | None = None
+    pid_started: float | None = None   # which PROCESS that pid is (rsched/pidident.py)
     turn: int = 0
     usage: dict = field(default_factory=dict)
     question: dict | None = None
@@ -169,6 +171,7 @@ def _read_run_fresh(run_dir: Path, slug: str) -> RunInfo:
         info.state = st.get("state", "unknown")
         info.outcome = st.get("outcome")
         info.pid = st.get("pid")
+        info.pid_started = pidident.recorded_start(st)
         info.model = str(st.get("model") or "")
         info.turn = int(st.get("turn") or 0)
         info.usage = st.get("usage") or {}
