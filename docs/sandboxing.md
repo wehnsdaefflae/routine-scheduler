@@ -128,6 +128,20 @@ call, live run included:
   (`entities.reaches_store_only_through_a_link`) — a link planted after the approval. A root
   that names a store openly stays mounted, for the reason above.
 
+  **What resolving a root COSTS, since the guard has to do it.** The comparison is made against
+  the written form AND the resolved one, so every guard question opens a path — microseconds
+  locally, a network attribute fetch on a `fuse.sshfs` root. Measured over a whole registry scan
+  with the kernel's fuse attribute cache expired: four such roots cost 452 ms of the scan's
+  459 ms of resolution, against 0.7 ms for the busiest local path asked eleven times. So the
+  LIST is resolved at once (`rootresolve.resolve_many`, a bounded thread pool — these are
+  network waits, which overlap) rather than one entry at a time, and the wall time becomes the
+  slowest single root instead of their sum. Nothing about the answer changes. Two cheaper-looking
+  fixes are deliberately NOT taken, both because they were measured: deduplicating the calls buys
+  2 ms of that 459 (the expensive paths are each resolved once), and caching a resolution for the
+  life of the process would have to be invalidated by stamping the same network path — the cost
+  being avoided — while the kernel's own attribute cache expires anyway, so the slow resolution
+  recurs in steady state rather than being a boot-time price.
+
   **A root the kernel cannot stat at all** (a dead or flaky mount returning `EIO`) is the other
   thing assembly can meet, and it used to cost the run everything: every granted root was
   resolved while the jail was composed, in five separate places, so one broken mount aborted the

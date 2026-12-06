@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from . import rootresolve
 from .ids import is_slug
 from .paths import expand
 from .secrets import KEY_RE
@@ -297,10 +298,20 @@ GUARDED_ROOT_REASON = (
 def guarded_roots(paths: object) -> list[str]:
     """The entries of a folder-grant list that name a credential store — empty for a clean
     list. Takes the raw strings a routine.yaml or a PATCH carries, `~` and all.
+
+    The whole LIST is spelled out at once (`rootresolve.spellings_many`) rather than one entry
+    at a time, and that is this function's only reason to differ from a comprehension over
+    `never_grantable_fs`: a root on a network mount costs a round trip to resolve, and asking
+    serially makes a config's roots additive (measured — four such roots cost 452 ms of a
+    registry scan's 459 ms of resolution, with the kernel's fuse attribute cache expired).
+    Nothing about the ANSWER changes: both spellings of every root are still compared, as
+    freshly as before.
     """
     if not isinstance(paths, (list, tuple)):
         return []
-    return [str(p) for p in paths if isinstance(p, (str, Path)) and never_grantable_fs(p)]
+    entries = [p for p in paths if isinstance(p, (str, Path))]
+    return [str(entry) for entry, spellings in rootresolve.spellings_many(entries).items()
+            if any(_touches_store(spelling) for spelling in spellings)]
 
 
 def is_resource(eid: str) -> bool:
