@@ -185,6 +185,22 @@ INDEX_SHOWN_MAX = 60
 INDEX_NAMES = frozenset({"index", "index.md"})
 
 
+def read_problems(action: dict, named: bool) -> list[str]:
+    """What is wrong with a `memory_read` BEYOND the name's own slug rule.
+
+    Two sentences about two different mistakes: a read addresses EITHER a note or a past-run
+    search, and only the note has lines, so a window field with `args` is a field that would
+    be silently ignored. It lives here, beside the rest of the `.memory/` grammar, because
+    engine/actions.py is at its size ceiling (tests/size_ratchet.json).
+    """
+    problems = []
+    if named == bool(action.get("args")):
+        problems.append("memory_read: pass EITHER 'name' (a note) OR 'args' (search words)")
+    if action.get("args") and (paging := {"start_line", "start_char", "max_lines"} & action.keys()):
+        problems.append("memory_read: a past-run SEARCH has no lines to page — "
+                        f"{sorted(paging)} page a note read by 'name'")
+    return problems
+
 def is_index_name(name: str) -> bool:
     """Is this name asking for the INDEX the digest points at?"""
     return str(name).strip().casefold() in INDEX_NAMES

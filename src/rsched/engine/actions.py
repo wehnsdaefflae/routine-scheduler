@@ -67,7 +67,7 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "move": (("src", "dst"), ()),
     "mkdir": (("path",), ("parents",)),
     "edit_file": (("path", "anchor"), ("replacement", "all", "then_script")),
-    "memory_read": ((), ("name", "args")),   # a note, or a past-run search
+    "memory_read": ((), ("name", "args", "start_line", "start_char", "max_lines")),   # paged
     "memory_write": (("name",), ("content", "about", "delete", "anchor", "replacement", "all",
                                  "stale_after", "verified")),   # D268: notemeta
     "read_rule": (("name",), ()),
@@ -305,8 +305,8 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
                         f'catalog lists it, or "list" for the catalog — got {name!r}')
     if kind in ("memory_read", "memory_write"):
         name = str(obj.get("name") or "")
-        if kind == "memory_read" and bool(name) == bool(obj.get("args")):
-            problems.append("memory_read: pass EITHER 'name' (a note) OR 'args' (search words)")
+        if kind == "memory_read":
+            problems += notemeta.read_problems(obj, bool(name))
         if name and not is_slug(name) and not notemeta.index_read(kind, name):
             problems.append(f"kind={kind}: 'name' must be a kebab-case topic slug, got {name!r}")
         if kind == "memory_write" and notemeta.is_index_name(name):

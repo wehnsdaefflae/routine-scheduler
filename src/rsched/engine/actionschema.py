@@ -147,15 +147,15 @@ ACTION_SCHEMA: dict = {
                            "would be running that script (to test, render or check the file)",
         },
         "start_line": {"type": "integer",
-                       "description": "read_file: first line (default 1); -40 = the last 40"},
+                       "description": "read_file/memory_read: first line (default 1); -40 = "
+                                      "the last 40"},
         "start_char": {"type": "integer", "minimum": 0,
-                       "description": "read_file: begin this many characters into start_line "
-                                      "(default 0) — continues a line longer than one "
-                                      "observation, exactly where a truncation marker says"},
-        "max_lines": {
-            "type": "integer", "minimum": 1,
-            "description": "read_file: line cap (default 200, at most 500)",
-        },
+                       "description": "read_file/memory_read: begin this many chars into "
+                                      "start_line — continues a line longer than one "
+                                      "observation, where its truncation marker says"},
+        "max_lines": {"type": "integer", "minimum": 1,
+                      "description": "read_file/memory_read: line cap, at most 500 (a file "
+                                     "defaults to 200, a note to the whole of it)"},
         "anchor": {
             "type": "string",
             "description": "edit_file: exact text to find in the file (must be unique unless "

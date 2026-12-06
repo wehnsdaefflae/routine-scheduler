@@ -128,7 +128,9 @@ def format_files(obs: dict, kind: str) -> str | None:  # noqa: C901, PLR0911, PL
             topics = ", ".join(obs.get("topics") or []) or "(none yet)"
             return (f"OBSERVATION (memory_read): no note named {obs['name']!r}. "
                     f"Existing topics: {topics}.")
-        return (f"OBSERVATION (memory_read {obs['name']}.md, {obs['lines']} lines):\n"
+        # the SPAN, not a bare line count: a note is paged like a file (memops._note_page), so
+        # a run must be able to tell a whole note from its first page
+        return (f"OBSERVATION (memory_read {obs['name']}.md, {_span(obs)}):\n"
                 f"{obs['content']}")
     if kind == "read_rule":
         if obs["name"] == "list":

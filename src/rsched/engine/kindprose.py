@@ -97,13 +97,14 @@ no fallback and are refused, naming the 7 MiB raw cap (base64 inflates ~33%)."""
     (("memory_read", "memory_write"), """- memory_read / memory_write: your persistent topic \
 notes under .memory/ — for what was \
 EXPENSIVE to find out (environment quirks, working solutions, constraints nobody wrote \
-down), not what the instruction or a plain look at the data would tell anyone. \
-The state digest \
-shows .memory/INDEX.md at run start, clipped — `memory_read name=index` returns it whole; \
+down), not what the instruction or the data would tell anyone. \
+The digest clips \
+.memory/INDEX.md; `memory_read name=index` returns it whole; \
 consult it — or search your past runs (`args`) — before re-discovering anything; revise notes \
 that \
-turned out wrong instead of appending contradictions. read_file / write_file are rejected on \
-.memory/ paths."""),
+turned out wrong instead of appending contradictions. read_file / write_file are rejected here, \
+so a long note PAGES instead: `start_line` / `max_lines` / `start_char` as on a file read, which \
+is where an edit's `anchor` is copied from."""),
     (("read_rule",), """- read_rule: read a GENERAL RULE from the shared library. \
 The rules that bind you are \
 named in your digest beside when each applies; read one when its moment comes and apply it to \

@@ -15,9 +15,8 @@ from __future__ import annotations
 
 from ..ids import is_slug
 from ..paths import atomic_write
-from . import notemeta, notereads, runsearch
+from . import notemeta, notereads, readwindow, runsearch
 from .authoring import anchor_edit
-from .observations import truncate
 from .run_context import RunContext, work_dir
 
 #: The ADVISED size of one note — read by the observation's over-size line, never a refusal.
@@ -57,10 +56,33 @@ def _memory_index_upsert(mem_dir, name: str, about: str | None,
         lines.append(f"{prefix} {' '.join(about.split())}{notemeta.index_suffix(merged)}")
     atomic_write(index, "\n".join(lines) + ("\n" if lines else ""))
 
+def _note_page(name: str, path, action: dict, **extra) -> dict:
+    """One PAGE of a note, under `read_file`'s window semantics: the same `start_line` /
+    `start_char` / `max_lines` fields, the same line cap, and a page past the observation's
+    char cap END-truncated with the arguments that continue it IN SEQUENCE.
+
+    A note is read to be quoted or SPLIT verbatim, and the only route in is this action — so a
+    head+tail elision left the advised-size line asking for a split no run could perform
+    (R3980, moltbook-heartbeat: a 343-line note arrived as 8,000 of 28,514 chars, and
+    `memory_write`'s edit mode needs an anchor copied exactly from text it never saw). The
+    default window is the whole note up to `readwindow.MAX_LINES`, so "returns it whole" stays
+    true for every note short of that.
+    """
+    start = int(action.get("start_line") or 1) or 1
+    asked = int(action.get("max_lines") or 0) or readwindow.MAX_LINES
+    start_char = max(0, int(action.get("start_char") or 0))
+    with path.open(encoding="utf-8", errors="replace") as fh:
+        page, total, first = readwindow.window((ln.rstrip("\n") for ln in fh), start, asked)
+    if start_char and page:
+        page = [page[0][start_char:], *page[1:]]
+    out = readwindow.windowed(f"{name}.md", page, total, first, asked, start_char)
+    out.pop("path", None)
+    return {"kind": "memory_read", "name": name, "lines": len(page), **out, **extra}
+
 def do_memory_read(action: dict, ctx: RunContext) -> dict:
     """One note, the INDEX the digest points at, or — given `args` — a search of the routine's
     past runs (engine/runsearch.py). A note read from the routine's own notebook is counted
-    (engine/notereads.py).
+    (engine/notereads.py). Either is PAGED like a file read (`_note_page`).
 
     The index is served here (under the names the digest's pointer prints,
     `notemeta.is_index_name`) because `read_file` refuses every `.memory/` path. Writing it
@@ -75,17 +97,13 @@ def do_memory_read(action: dict, ctx: RunContext) -> dict:
         if not index.is_file():
             return {"kind": "memory_read", "name": name, "missing": True,
                     "topics": _memory_topics(mem_dir)}
-        content, truncated = truncate(index.read_text(encoding="utf-8", errors="replace"))
-        return {"kind": "memory_read", "name": name, "content": content,
-                "lines": len(content.splitlines()), "truncated": truncated, "index": True}
+        return _note_page(name, index, action, index=True)
     path = mem_dir / f"{name}.md"
     if not path.is_file():
         return {"kind": "memory_read", "name": name, "missing": True,
                 "topics": _memory_topics(mem_dir)}
-    content, truncated = truncate(path.read_text(encoding="utf-8", errors="replace"))
     notereads.noted(ctx, mem_dir, name)
-    return {"kind": "memory_read", "name": name, "content": content,
-            "lines": len(content.splitlines()), "truncated": truncated}
+    return _note_page(name, path, action)
 
 def do_read_rule(action: dict, ctx: RunContext) -> dict:
     """Read a general RULE from the shared library — the only way a run sees rule prose.

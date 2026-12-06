@@ -860,7 +860,7 @@ missing arguments it MUST print its own usage line to stderr and exit 2 — an e
 doesn't teach the correct call wastes every future caller's turn. The engine runs
 `--selftest` and only commits if it passes. A util may call sibling utils via `gu <name>` — declare those on a `calls: <name>, …` header line. If it needs a secret (token, password, API key), read it env-first — `os.environ["NAME"]` — never hardcode or prompt for it, AND declare the names in a header `secrets: NAME1, NAME2` line so the UI tells the user what to set (they set it once in the Secrets store; the engine injects it — ONLY declared secrets reach the util). A credential ONE VERB needs binds to it — `secrets: DEEPL_API@credentials`, a verb your `usage:` block lists — and reaches that verb's calls alone. Declare network use with a `net: outbound` (or `net: none`) header line: utils run in a filesystem/network sandbox and an undeclared network need fails. Declare filesystem use the same way, on an `fs:` header line — `fs: roots` when the util opens paths its CALLER passes it (the common case), `fs: none` when it touches no file outside its own temp space, or `fs: rw <path>` / `fs: ro <path>` for a private store the util reaches on its own (a session directory, a state file). A declared path is mounted only when the routine was already granted it, so declaring one asks for nothing — it narrows what this util sees, and keeps a store like that out of every OTHER util's jail. Creating/revising a util needs the user's approval (a blocking question is filed automatically) before it takes effect.
 - read_file / write_file / delete / move / mkdir / edit_file: read or write a file (within the working dir or an allowed root). Several files in ONE action — batch related reads instead of spending a turn per file; a directory path returns its listing (one entry per line, paged like a file); a PDF or an Office document (docx/pptx/xlsx) returns its text CONVERTED to Markdown, paged like a file — the observation names the pages and any page with no text layer (a scan, not transcribed); any other binary or oversized file only its size — page those with shell or a util. For touching a few lines of a large file, use edit_file instead of re-emitting the whole document through write_file. write_file REPLACES wholesale: overwriting an existing file outside your working dir is rejected until this run has read it, and deleting a path outside it that this run has not read is rejected the same way (a listing or a size read counts).
-- memory_read / memory_write: your persistent topic notes under .memory/ — for what was EXPENSIVE to find out (environment quirks, working solutions, constraints nobody wrote down), not what the instruction or a plain look at the data would tell anyone. The state digest shows .memory/INDEX.md at run start, clipped — `memory_read name=index` returns it whole; consult it — or search your past runs (`args`) — before re-discovering anything; revise notes that turned out wrong instead of appending contradictions. read_file / write_file are rejected on .memory/ paths.
+- memory_read / memory_write: your persistent topic notes under .memory/ — for what was EXPENSIVE to find out (environment quirks, working solutions, constraints nobody wrote down), not what the instruction or the data would tell anyone. The digest clips .memory/INDEX.md; `memory_read name=index` returns it whole; consult it — or search your past runs (`args`) — before re-discovering anything; revise notes that turned out wrong instead of appending contradictions. read_file / write_file are rejected here, so a long note PAGES instead: `start_line` / `max_lines` / `start_char` as on a file read, which is where an edit's `anchor` is copied from.
 
 (D268) A write may also carry `stale_after` — the date after which the note should not be trusted unchecked, which the field's description (and the review leg's note) tells a run to set whenever the note states what will go out of date: a price, a deadline, a version, someone's availability — and `verified: {by: run|human:<who>, at}`, who last checked it against reality. The engine renders both as ` · `-markers on that note's INDEX line (`stale after 2026-12-01`, `operator-verified 2026-10-02`, `engine/notemeta.py`), and the digest lists a note PAST its `stale_after` under its own heading (§7, above) instead of among the notes it tells the run to consult. The markers merge, so a later revision that says nothing about expiry keeps the date an earlier run recorded; a value the engine cannot render (a duration where a date belongs, a `by` that is neither `run` nor `human:<who>`) is left out rather than refused — the note still lands, and the `memory_write` observation names what was actually recorded.
 - llm: one scoped, stateless subcall. It sees ONLY your prompt/system — include everything it needs.
@@ -993,17 +993,17 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "start_line": {
    "type": "integer",
-   "description": "read_file: first line (default 1); -40 = the last 40"
+   "description": "read_file/memory_read: first line (default 1); -40 = the last 40"
   },
   "start_char": {
    "type": "integer",
    "minimum": 0,
-   "description": "read_file: begin this many characters into start_line (default 0) \u2014 continues a line longer than one observation, exactly where a truncation marker says"
+   "description": "read_file/memory_read: begin this many chars into start_line \u2014 continues a line longer than one observation, where its truncation marker says"
   },
   "max_lines": {
    "type": "integer",
    "minimum": 1,
-   "description": "read_file: line cap (default 200, at most 500)"
+   "description": "read_file/memory_read: line cap, at most 500 (a file defaults to 200, a note to the whole of it)"
   },
   "anchor": {
    "type": "string",
@@ -1289,7 +1289,6 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   }
  }
 }
-
 # EXAMPLE of a valid reply
 {
  "say": "Digest puts this run at the scan stage \u2014 reading its module before acting.",

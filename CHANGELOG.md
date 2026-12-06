@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.678.0] — 2026-12-06
+
+### A long memory note is PAGED, so the split the engine asks for can actually be performed (R3980)
+
+`memory_write` has told runs for months that a note is "N lines over the advised ~100 — when this
+topic next changes, split part of it into a new note". No route gave them the text to do it with.
+`memory_read` elided the MIDDLE of a long note, `read_file` is refused on every `.memory/` path by
+design, and `memory_write`'s edit mode needs an `anchor` copied verbatim — so the one instruction
+depended on bytes the only reader would not hand over. Reported by `moltbook-heartbeat` after two
+consecutive runs deferred the same split: its 343-line `.memory/moltbook-traps.md` arrived as
+8,000 of 28,514 characters, and the workaround it found was reconstructing markdown out of
+escaped JSON from a text search, which is paraphrase under another name.
+
+`memory_read` now takes `start_line`, `start_char` and `max_lines` and means by them exactly what
+`read_file` means (`engine/memops._note_page` over the same `engine/readwindow` primitive): a
+negative `start_line` is a tail, a page past the observation's cap is END-truncated with the
+arguments that continue it IN SEQUENCE rather than middle-elided, and the observation leads with
+the span — `lines 400-404 of 800` — so a first page can no longer be mistaken for a whole note.
+The default window is the whole note up to the 500-line cap, which is what the digest's
+"`memory_read name=index` returns it whole" already promised. A window field passed with `args` is
+refused with its reason: a search of past runs has no lines to page, and a silently ignored field
+is how a run learns the wrong contract.
+
+The grammar lives in `engine/notemeta.read_problems` beside the rest of the `.memory/` rules
+because `engine/actions.py` is at its size ceiling — the same extraction-first move D268 made.
+Four guards in `tests/test_memory_paging.py`, each proven red against unchanged `src/` (KeyError:
+the window keys did not exist), including one that walks a note longer than the observation cap by
+following only the marker's own arguments and asserts the reconstruction equals the file.
+
+The always-on contract grew 241 characters, of which **107 were paid for inside the same texts**
+and 134 raised the ceiling (`tests/prompt_budget.json`, reason recorded there): the memory bullet
+dropped "The state digest shows .memory/INDEX.md at run start, clipped" to "The digest clips
+.memory/INDEX.md", "a plain look at the data" to "the data", and the restatement of ".memory/
+paths" that is the bullet's own subject; `start_char` and `max_lines` fold both kinds into one
+clause-led sentence each. The 51 characters in the schema are not optional —
+`tests/test_kindsurface.py` requires a `memory_read:` clause in every shared field the kind
+accepts — and the rest of what the feature says (the span, the resume arguments, the refusal)
+lives in the observation, which only a run that pages pays for. §5.1 of `docs/prompt-anatomy.md`
+was re-rendered from `kindprose.kind_bullets()` and the projection, not edited by hand.
+
 ## [0.677.0] — 2026-12-05
 
 ### The detach copy names the moment, and a conversation's contract is metered (D308 part 1)
