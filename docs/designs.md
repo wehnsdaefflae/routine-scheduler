@@ -326,6 +326,30 @@ since the trace, judging actions is itself fuzzy, `runs/` keeps 30 runs per rout
 last three rule revisions to see whether it would have predicted their measured effect (the change
 read model now has that ground truth).
 
+**THE HARNESS SHIPPED 0.681.0**, as `rsched rule-replay <slug> <candidate-file> --points FILE
+[--baseline] [--dry-run] [--json]`: `engine/rulereplay.py` is the pure half (events plus the
+leg's recorded prompt in, the model call injected, the two arms judged apart) and
+`cli_rulereplay.py` the only half that reads a home or calls a model.
+
+The finding that shaped it: rule prose is NOT in the composed system prompt — a rule reaches a
+run only through its own `read_rule` observation, whose renderer interpolates the content — so
+the candidate is swapped into the archived EVENT rows and the engine's own renderer places it. A
+run that never read the rule is `unknown`, never a pass. Decidability is a property of the
+(rule, run) pair: `--dry-run` surveys it with no model call, and measured on this instance it is
+0 of 12 for a rule those runs never read against 6 of 6 for points after a real `ask-policy`
+read, over the 174 of 717 archived runs that carry a rule read at all.
+
+**What REMAINS.** (1) The MEASUREMENT this entry asks for — replaying the last three rule
+revisions to see whether the harness would have predicted their measured effect. It needs real
+model calls over real archived runs; the decidability survey above is its precondition and the
+call is spelled out in the shipping commit. (2) The LIBRARY UTIL wrapper: a new global util is
+the operator's approval to give, so the capability ships as a module plus a CLI, which is the
+same capability for the same callers. (3) Four questions for him, none blocking: whether the
+util wrapper is wanted; who chooses the held-in points; which model answers a replayed point;
+and whether the result auto-rides `rule_confirm` as the entry's Shape suggests. (4) The
+comparison is `actionschema.canon` and UNDER-reports change — a summary-only rewrite reads
+unchanged — which is pinned as a test rather than hidden.
+
 ---
 
 ## Stage exit checks: deterministic sensors before the LLM verifier (decided 2026-10-08, in conversation)

@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.681.0] — 2026-12-06
+
+### A config's filesystem roots are resolved together, not one round trip at a time (F906)
+
+A folder grant is checked against its root as WRITTEN and as the kernel opens it, so every guard
+question resolves a path — microseconds locally, a network attribute fetch on a `fuse.sshfs`
+mount. Measured over a registry scan with the kernel's fuse attribute cache expired: four such
+roots cost 452 ms of the scan's 459 ms of resolution, against 0.7 ms for the busiest local path
+asked eleven times. The list is now resolved at once through a bounded pool
+(`rootresolve.spellings_many`) — these are network waits, so they overlap, and the wall time
+becomes the slowest single root instead of their sum. **Cold `registry.scan` of 32 routines:
+1,390 ms → 525 ms on the live instance, cache expired.** Nothing about the answer changes: both
+spellings of every root are still compared, symlink-to-a-store included, and the existing guard
+suite is green unchanged. Two cheaper-looking fixes are deliberately NOT taken and the reasons
+are recorded: deduplicating the calls buys 2 ms of that 459 (the expensive paths are each asked
+once), and caching a resolution would have to be invalidated by stamping the same network path —
+while the kernel's own cache expires anyway, so the cost recurs rather than being a boot price.
+This is one attributed contributor to F906, not its whole multi-second story; the row stays open.
+
+### A rule revision is replayed over the decision points it would have changed (D264, first increment)
+
+A rule revision reaches 30-136 routines at once and is judged only afterwards. `rsched
+rule-replay <slug> <candidate-file> --points FILE` rebuilds each archived point's prompt, swaps
+the candidate text in, and separates HELD-IN points (the targeted failure happened; the action
+should change) from HELD-OUT ones (ok decisions; they should not get worse). The load-bearing
+finding: rule prose is not in the composed system prompt — a rule reaches a run only through its
+own `read_rule` observation — so the candidate is swapped into the archived EVENT rows and the
+engine's own renderer places it, and a run that never read the rule is `unknown`, never a pass.
+Decidability is therefore a property of the (rule, run) pair and `--dry-run` surveys it free:
+measured here, 0 of 12 points for a rule those runs never read, and **6 of 6 for points taken
+after a real `ask-policy` read** — 174 of this instance's 717 archived runs carry a rule read.
+The entry's own measurement half (replaying the last three revisions against their measured
+effect) needs real model calls and is not done; the harness is a module plus a CLI rather than
+the library util the entry names, because a new global util is the operator's approval to give.
+
 ## [0.680.0] — 2026-12-06
 
 ### The Messages page reads the stream entire, by recipient (F945 step 5a)
