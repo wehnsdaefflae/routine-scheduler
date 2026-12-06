@@ -197,9 +197,14 @@ def ch_cmd(kernel: Path, image: Path, memory: str, *, quiet: bool = True) -> lis
             "--serial", "tty", "--console", "off"]
 
 
-def _run(cmd: list[str], timeout: int = 120) -> tuple[float, int, str, str]:
+def _run(cmd: list[str], timeout: int = 120,
+         env: dict[str, str] | None = None) -> tuple[float, int, str, str]:
+    # `env` is optional and defaults to inheriting, so every earlier caller is unchanged. gap 4
+    # needs it: it holds a name in the HOST environment that the guest must NOT be able to see,
+    # which is only a real test if the host truly has it while the guest runs.
     started = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False,
+                          env=env)
     return time.perf_counter() - started, proc.returncode, proc.stdout, proc.stderr
 
 

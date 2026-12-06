@@ -271,8 +271,52 @@ runs the util, so no new dependency).
 - **stderr is carried but not stressed.** A failing call's stderr comes back as a file; a large
   or interleaved stderr was not tried.
 - **One share still.** The per-call ROOT SET — several shares per call, each its own daemon and
-  device — remains the integration gap, and it is now the only one of the three left.
+  device, composed by `sandbox.policy_for_ctx` rather than made by a probe — remains the
+  integration gap. With gap 4 closed it is **the last technical gap before the engine seam**:
+  the boot, the caller's data in and out, the whole result as data, and a per-call credential
+  are all measured, and what is left is the real root composition (and then the seam itself,
+  which is a `src/rsched` change and so a decision, not a probe).
 - **Nothing here is a code path.** `src/rsched` is still untouched and imports none of this.
+
+## Gap 4 — does a util that NEEDS a secret get THIS call's secret, and not the run's others? **Yes, measured.**
+
+Gaps 1-3 proved the mechanics; none of them touched the reason the operator chose per-call
+micro-VMs over the jail — *"dissolves the credential-visibility class structurally"*. A jail
+shares the host's environment, so every util a run calls can read every secret that run holds.
+
+`fsshare.py secret` boots one guest for one call. The secret is written as a file **into that
+call's share only** (`call-secret.env`, mode 600), the guest sources it with `set -a` — so the
+value never becomes a process argument — and the util (`secret_util.py`, shaped like a real one:
+`os.environ["D170_SECRET"]`) prints a **digest**, never the value.
+
+Measured 2026-12-06, **twice with different random secrets** (`passed: true` both times; boot
+1.56 s on the second), all ten checks green:
+
+| check | why it cannot pass by accident |
+|---|---|
+| `digest_matches_host` | the guest's sha256 equals the host's for the value it wrote (42 bytes) — an empty or truncated arrival gives a different digest, so presence alone fails it |
+| `length_matches_host` | the byte count agrees too |
+| `declared_present_in_guest` | the util really read it from its own environment |
+| `undeclared_absent_in_guest` | the host held a SECOND name, `D170_UNDECLARED_SECRET`, in its own environment for the whole boot and did **not** put it in the share; the guest's `scan` listed `['D170_SECRET']` and nothing else. **This is the half a jail fails** |
+| `value_absent_from_serial` | the value appears nowhere in the serial output the host records |
+| `value_absent_from_stderr` | nor in the hypervisor's stderr |
+| `value_absent_from_host_cmdline` | nor in the assembled `ch_cmd`, which anything that can read `/proc` can read |
+| `mount_ok` · `util_succeeded` · `done_marker` | the call actually ran and completed rather than being caught mid-write |
+
+`probe._run` gained an optional `env=` (default None — every earlier caller unchanged) purely so
+the host can hold the undeclared name while the guest runs; without that the selectivity check
+would be vacuous.
+
+### What gap 4 still does NOT answer
+
+- **The delivery is a file the host wrote, not the engine's secret store.** Nothing here reads
+  `secrets.json` or the engine's injection path, and the per-call share is deleted by the
+  probe's own workdir policy rather than by a managed lifecycle. Zeroing, mode on the host side,
+  and what happens when a call dies mid-flight are unaddressed.
+- **One secret, one name.** A real call can declare several; nothing was measured about many.
+- **The guest runs as root and the file is world-unreadable only by mode.** A multi-tenant guest
+  (two utils in one VM) would need more than that, and this probe never puts two there.
+- **Still not a code path.** `src/rsched` imports none of this.
 
 ### What gap 1 still does NOT answer
 
@@ -319,6 +363,7 @@ python3.12 deploy/d170-microvm/fsshare.py share --readonly     # the write must 
 python3.12 deploy/d170-microvm/fsshare.py share --no-modules   # reproduces the "No such device" negative
 python3.12 deploy/d170-microvm/fsshare.py cost -n 20           # the cost a share adds
 python3.12 deploy/d170-microvm/fsshare.py result               # gap 3: the whole result back
+python3.12 deploy/d170-microvm/fsshare.py secret               # gap 4: a secret, per call only
 python3.12 deploy/d170-microvm/fsshare.py result --result-bytes 4194304   # ...and a 4 MiB one
 python3.12 deploy/d170-microvm/fsshare.py call                 # GAP 2: a util call over the share
 ```

@@ -34,7 +34,9 @@ Verbs (`--help` for the arguments of each):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -239,6 +241,12 @@ CALL_BYTES = "call-bytes"           # what the guest believes it wrote (truncati
 CALL_FAIL_RC = "call-fail-rc"       # a FAILING util's exit status — the case that needs it most
 CALL_FAIL_ERR = "call-fail-stderr.txt"
 CALL_DONE = "call-done"             # written last, after sync: the three above are complete
+#: gap 4 — a secret the util NEEDS, delivered per call rather than baked into the image.
+CRED_IN = "call-secret.env"       # the host writes it here, in the per-call share only
+CRED_OUT = "call-secret-digest.json"   # what the util printed: a digest, never the value
+CRED_SCAN = "call-secret-scan.json"    # which D170_* names the util could see at all
+CRED_RC = "call-secret-rc"
+CRED_DONE = "call-secret-done"
 
 
 def call_script(*, with_modules: bool = True) -> str:
@@ -270,6 +278,57 @@ def call_script(*, with_modules: bool = True) -> str:
         f"/bin/busybox cat {GUEST_MOUNT}/{CALL_OUT}",
         '/bin/busybox echo "D170_UTIL_STDOUT_END"',
         f"/bin/busybox ls -l {GUEST_MOUNT}",
+        "/bin/busybox sync",
+    ]
+    return "\n".join(lines)
+
+
+def secret_script(*, with_modules: bool = True) -> str:
+    """Gap 4's guest init: a util that NEEDS a secret gets it for THIS call, and nothing else.
+
+    The credential-visibility class is the operator's own reason for choosing per-call micro-VMs
+    over the jail ("dissolves the credential-visibility class structurally"): a jail shares the
+    host's environment, so every util a run calls can read every secret that run holds. A
+    per-call guest can do better only if the secret travels per call — which means it must not
+    be baked into the image (an image is built once and reused, and phase 1 measured that
+    rebuilding per call pays the whole build cost again), must not ride the host command line
+    (`ch_cmd` is visible in `/proc` to anything that can read it), and must not reach the serial
+    console (the host keeps its last 4,000 chars in the report, and a report is written to disk).
+
+    So the secret arrives the same way the call's input already does: as a file in the per-call
+    share, which exists for this call and is removed with it. The guest reads it into the
+    environment and runs the util; the util prints a DIGEST, never the value. Two runs, because
+    there are two questions:
+      · `digest` — the declared secret is actually readable by the util, and the digest matches
+        what the host wrote (so delivery is proven by content, not by the file existing);
+      · `scan` — which `D170_*` names the util could see AT ALL. The host puts a second,
+        UNDECLARED name in its own environment and not in the share, so a guest that leaked the
+        host environment would list it. That is the selectivity half, and it is the one a jail
+        fails.
+
+    The value is never echoed to the console: `set -a` sourcing keeps it out of the process
+    arguments too, so the only place it exists in the guest is the util's own environment.
+    """
+    lines = [MODPROBE] if with_modules else []
+    lines += [
+        "/bin/busybox mkdir -p " + GUEST_MOUNT,
+        f"/bin/busybox mount -t virtiofs {TAG} {GUEST_MOUNT}",
+        "MRC=$?",
+        '/bin/busybox echo "D170_MOUNT_RC=$MRC"',
+        # sourced with `set -a` so the name is EXPORTED without ever appearing as an argument
+        f"set -a; . {GUEST_MOUNT}/{CRED_IN}; set +a",
+        '/bin/busybox echo "D170_SECRET_SOURCED_RC=$?"',
+        # the util reads it from its environment, exactly as a real util does
+        f"{PY_GUEST} /util/main.py digest > {GUEST_MOUNT}/{CRED_OUT} 2>&1",
+        "SRC=$?",
+        f'/bin/busybox echo "$SRC" > {GUEST_MOUNT}/{CRED_RC}',
+        '/bin/busybox echo "D170_SECRET_UTIL_RC=$SRC"',
+        f"{PY_GUEST} /util/main.py scan > {GUEST_MOUNT}/{CRED_SCAN} 2>&1",
+        '/bin/busybox echo "D170_SCAN_RC=$?"',
+        # deliberately NOT `cat`ting the secret or the env: the console is a recorded channel
+        f"/bin/busybox ls -l {GUEST_MOUNT}",
+        "/bin/busybox sync",
+        f"/bin/busybox touch {GUEST_MOUNT}/{CRED_DONE}",
         "/bin/busybox sync",
     ]
     return "\n".join(lines)
@@ -552,6 +611,125 @@ def verb_call(opts: argparse.Namespace) -> dict:
         "passed": (guest.get("mount_rc") == "0" and guest.get("util_rc") == "0"
                    and bool(expected) and host.get("stdout") == expected),
     }
+    return report
+
+
+def verb_secret(opts: argparse.Namespace) -> dict:
+    """GAP 4: a util that NEEDS a secret gets THIS call's secret, and not the run's others.
+
+    The three gaps before this one proved the mechanics of a per-call guest: it boots, it reads
+    and writes the caller's directory, a util runs inside it on the caller's data, and the whole
+    result comes back as data. None of them touched the reason the operator chose this over the
+    jail — that a jail shares the host's environment, so every util a run calls can read every
+    secret the run holds.
+
+    Four things are checked, each built so it cannot pass by accident:
+      · DELIVERY by content — the digest the util printed inside the guest equals the digest the
+        host computed for the value it wrote. A file that arrived empty or truncated gives a
+        different digest, so presence alone cannot pass this;
+      · SELECTIVITY — the host sets a SECOND, undeclared `D170_*` name in its OWN environment
+        and does not put it in the share. The util's `scan` lists what it can see; the undeclared
+        name must be absent. This is the half a jail fails, and the probe is only meaningful
+        because the host really does hold that name while the guest runs;
+      · NO LEAK TO THE CONSOLE — the serial output is searched for the value itself. The guest
+        sources the file with `set -a` rather than echoing it, so the value should appear nowhere
+        in the 4,000-char tail the host records;
+      · NO LEAK TO THE HOST COMMAND LINE — the assembled `ch_cmd` is searched too, since
+        anything that can read `/proc` can read that.
+
+    The secret is a fresh random value per call, so a stale file from an earlier arm cannot
+    satisfy the digest check.
+    """
+    util_main = Path(__file__).resolve().parent / "secret_util.py"
+    if not util_main.is_file():
+        raise ShareFailed(f"gap 4 needs {util_main}")
+    opts.work.mkdir(parents=True, exist_ok=True)
+    shared, known_content = make_shared_dir(opts.work)
+
+    secret = "d170-gap4-" + secrets.token_hex(16)
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    # the only place this call's secret exists outside the host process: its OWN share
+    (shared / CRED_IN).write_text(f"D170_SECRET={secret}\n")
+    (shared / CRED_IN).chmod(0o600)
+
+    # a name the util did NOT declare, held by the HOST while the guest runs and deliberately
+    # absent from the share — a guest that inherited the host environment would list it
+    undeclared_value = "d170-undeclared-" + secrets.token_hex(8)
+    host_env = dict(os.environ, D170_UNDECLARED_SECRET=undeclared_value)
+
+    image = opts.work / "initramfs-secret.cpio"
+    built = probe.build_image(opts.rootfs_tar, util_main, b"",
+                              secret_script(with_modules=not opts.no_modules), image)
+    mods = None if opts.no_modules else append_modules(image, opts.modules)
+
+    sock = opts.work / f"{TAG}.sock"
+    log = opts.work / f"{TAG}.log"
+    log.unlink(missing_ok=True)
+    report: dict = {"mode": "gap4-secret", "virtiofsd": resolve_virtiofsd(),
+                    "shared_dir": str(shared), "known_file_content": known_content,
+                    "secret_len": len(secret), "secret_sha256": digest,
+                    "declared_name": "D170_SECRET",
+                    "undeclared_name_held_by_host": "D170_UNDECLARED_SECRET",
+                    "util_main": str(util_main), "image": built, "modules": mods,
+                    "kernel": str(opts.kernel)}
+    proc = None
+    try:
+        proc = start_virtiofsd(shared, sock, log, rw=True)
+        report["virtiofsd_pid"] = proc.pid
+        cmd = ch_cmd(opts.kernel, image, opts.memory, sock, quiet=False)
+        report["ch_cmd"] = " ".join(cmd)
+        wall, code, out, err = probe._run(cmd, timeout=opts.timeout, env=host_env)
+        report["boot"] = {"wall_s": round(wall, 4), "exit": code}
+        report["serial"] = out[-4000:]
+        report["serial_chars"] = len(out)
+        report["stderr_tail"] = err[-1200:]
+        report["guest"] = parse_serial(out)
+        report["_serial_full"] = out
+        report["_stderr_full"] = err
+    except ShareFailed as exc:
+        report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
+    finally:
+        report["virtiofsd_stop"] = stop_virtiofsd(proc)
+        report["virtiofsd_log"] = tail(log)
+
+    def _json(name: str) -> dict | None:
+        p = shared / name
+        if not p.exists():
+            return None
+        try:
+            return json.loads(p.read_text(errors="replace"))
+        except ValueError:
+            return {"unparsed": p.read_text(errors="replace")[:400]}
+
+    said = _json(CRED_OUT) or {}
+    scan = _json(CRED_SCAN) or {}
+    rc_path = shared / CRED_RC
+    report["host_check"] = {
+        "listing": sorted(p.name for p in shared.iterdir()),
+        "done_marker": (shared / CRED_DONE).exists(),
+        "util_rc_file": rc_path.read_text().strip() if rc_path.exists() else None,
+        "util_said": said, "util_scan": scan}
+
+    serial_all = report.pop("_serial_full", "")
+    stderr_all = report.pop("_stderr_full", "")
+    guest = report.get("guest", {})
+    visible = scan.get("visible") or []
+    report["verdict"] = {
+        "mount_ok": guest.get("mount_rc") == "0",
+        "util_succeeded": report["host_check"]["util_rc_file"] == "0",
+        # delivery, by CONTENT rather than by the file being there
+        "digest_matches_host": said.get("sha256") == digest,
+        "length_matches_host": said.get("len") == len(secret),
+        # selectivity: the declared name reached it, the undeclared one did not
+        "declared_present_in_guest": scan.get("declared_present") is True,
+        "undeclared_absent_in_guest": "D170_UNDECLARED_SECRET" not in visible
+                                      and not scan.get("undeclared"),
+        # and no channel the host records carries the value
+        "value_absent_from_serial": secret not in serial_all,
+        "value_absent_from_stderr": secret not in stderr_all,
+        "value_absent_from_host_cmdline": secret not in report.get("ch_cmd", ""),
+        "done_marker": report["host_check"]["done_marker"]}
+    report["passed"] = all(report["verdict"].values())
     return report
 
 
@@ -871,7 +1049,7 @@ def _args(argv: list[str]) -> argparse.Namespace:
     default_kernel = (matched / "vmlinuz-virt" if (matched / "vmlinuz-virt").exists()
                       else work / "assets" / "vmlinuz-virt")
     parser = argparse.ArgumentParser(description=__doc__ or "")
-    parser.add_argument("verb", choices=("share", "call", "result", "cost", "info"))
+    parser.add_argument("verb", choices=("share", "call", "result", "secret", "cost", "info"))
     parser.add_argument("--kernel", type=Path, default=default_kernel)
     parser.add_argument("--modules", type=Path, default=matched,
                         help="directory holding fuse.ko.gz and virtiofs.ko.gz for --kernel")
@@ -899,6 +1077,7 @@ def main(argv: list[str]) -> int:
     opts = _args(argv)
     try:
         verbs = {"share": verb_share, "call": verb_call, "result": verb_result,
+                 "secret": verb_secret,
                  "cost": verb_cost, "info": verb_info}
         report = verbs[opts.verb](opts)
     except ShareFailed as exc:
