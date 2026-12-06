@@ -36,6 +36,16 @@ Type=oneshot
 # of itself. Set MIRROR_ROOT empty to run the local tier alone.
 Environment=RSCHED_BACKUP_LOCAL=/mnt/usb500/rsched-backup
 Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup
+# D320 (operator 2026-12-06): the off-box tier goes over ONE SSH SESSION instead of writing to
+# the share above. Measured over the same real directory — one routine's tree, 1,563 files —
+# from this host as the user this unit runs as: 20.85 s walking it through the share, 0.42 s in
+# one ssh session. RSCHED_MIRROR is UNCHANGED and still names this host's view of the far end's
+# directory, because `daemon/backup_watch` stats it here to judge whether this tier is stale and
+# a path it cannot see reports `unknown` forever; RSCHED_MIRROR_SSH_ROOT is the same directory
+# as the NAS itself spells it. Clear RSCHED_MIRROR_SSH in a drop-in to go back to the share.
+Environment=RSCHED_MIRROR_SSH=sshd@192.168.0.118
+Environment=RSCHED_MIRROR_SSH_ROOT=/mnt/HD/HD_a2/Important/rsched-backup
+Environment=RSCHED_MIRROR_SSH_KEY=%h/.ssh/id_nas
 ExecStart=/bin/bash %h/git-repos/routine-scheduler/deploy/backup.sh ${RSCHED_BACKUP_LOCAL}
 
 # The snapshot is written to a network share. If the NAS wedges mid-transfer, rsync blocks in

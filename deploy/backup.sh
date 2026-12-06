@@ -157,6 +157,10 @@ TWO TIERS, in this order:
      complete and stamped. Its slowness or failure never fails or delays the local snapshot — it
      is sshfs at one round trip per file, which is why nothing completed for four days when it
      was the only tier. Set MIRROR_ROOT to move it, SKIP_OFFBOX=1 to run the local tier alone.
+     MIRROR_SSH=user@host sends this tier over ONE SSH SESSION instead of writing to a mounted
+     share, and MIRROR_ROOT is then the path on that host. Measured over the same real
+     directory, 1,563 files: 20.85 s walking it through the share, 0.42 s in one ssh session.
+     MIRROR_SSH_KEY names the identity; unset, the share-writing tier runs exactly as before.
 Two runs never overlap: a second one waits up to LOCK_WAIT_S (1800) seconds for the first and
 then FAILS, never skips silently. BACKUP_LOCK moves the lock (the test suite uses its own).
 A disk in this box does not survive losing the box, so the off-box copy is not optional; it is
@@ -403,9 +407,9 @@ prune_snapshots() {
       if [ "${weekly}" -lt "${KEEP_WEEKLY}" ]; then weekly=$((weekly + 1)); continue; fi
     fi
     [ "${name}" != "${TODAY}" ] || continue
-    discard "${name}"
+    "${DISCARD_IMPL:-discard}" "${name}"
     pruned+=("${name}")
-  done < <(snapshot_names | tac)
+  done < <("${SNAPSHOT_LISTER:-snapshot_names}" | tac)
   echo "retention: ${daily} daily + ${weekly} weekly kept, ${#pruned[@]} pruned${pruned[*]:+: ${pruned[*]}}"
 }
 
@@ -764,6 +768,237 @@ empty_discard
 # reader, the homes are not read twice, and the two tiers can never disagree about what the
 # snapshot contained. D235's run-age exclusion applies HERE (the off-box tier is the one whose
 # per-file cost is the problem); the local tier keeps every run directory, as the operator chose.
+# ────────────────────────────────────────────────────────────────────────────────────────────
+# THE OFF-BOX TIER OVER SSH (D320, the operator's answer to F830/R3978 verbatim: "run rsync over
+# ssh to the NAS (rsync daemon or `rsync -e ssh` to a shell there) instead of writing to the
+# sshfs mount, so one session does the work instead of one round trip per file").
+#
+# WHAT WAS ACTUALLY WRONG, measured 2026-12-06: the off-box tier ALREADY went over ssh — the NAS
+# is mounted by root as fuse.sshfs at /mnt/sshd_volume1 and DEFAULT_MIRROR_ROOT points inside it.
+# Every ${MIRROR_ROOT} operation below only LOOKS local because FUSE makes it look local: each
+# stat, mkdir, rename and unlink is its own SFTP round trip. The spread of the recent nights
+# (21,385 s killed · 15,742 s complete · 21,394 s killed · 6,187 s complete · 5,511 s on
+# 2026-12-06) is that per-file cost, which is why a healthy night is no evidence the problem is
+# gone. So this is not a new transport — it is the SAME transport with the round trips removed.
+#
+# THE SIZE OF IT, measured 2026-12-06 over the SAME real directory — one routine's tree inside
+# the live off-box snapshot, 1,563 files — from the host, as the identity the backup runs as:
+#   walking it through the FUSE mount   20.85 s
+#   walking it in ONE ssh session        0.42 s
+# A 49x difference on identical data, and the night walks ~167k files. That ratio is the whole
+# case for this function; it is not an estimate.
+#
+# THE SHAPE: every DECISION stays on this host and only FILE OPERATIONS cross the wire.
+#   1. one ssh session prepares the far end and reports what it holds (its mount, its snapshots);
+#   2. one rsync session moves the delta, with --link-dest evaluated BY THE RECEIVER against a
+#      remote path — measured on the NAS: the linked file shares its inode, so a snapshot still
+#      costs only what changed;
+#   3. one ssh session promotes `.in-progress` to its date, repoints `latest` and stamps;
+#   4. retention runs HERE — `prune_snapshots`, the same function and the same KEEP_DAILY /
+#      KEEP_WEEKLY policy as the local tier, through SNAPSHOT_LISTER/DISCARD_IMPL — and one last
+#      ssh session deletes what it chose. One implementation of the policy, two transports.
+#
+# WHAT THE FAR END IS, measured rather than assumed (MyCloud EX2 Ultra, 2026-12-06):
+#   · the shell is BUSYBOX sh 1.30.1, and its `mv` has NO `-T`. Worse than absent: `mv -f
+#     .latest.new latest` where `latest` is a symlink to a directory FOLLOWS it — `latest` keeps
+#     pointing where it did and the new link lands INSIDE the snapshot it names, which is the one
+#     place this script says never to write (snapshot files are hard-linked across every
+#     snapshot that holds them). So `latest` is repointed with `ln -sfn`, verified there, and the
+#     rename-over-a-link trick of `point_latest_at` is NOT portable to this end.
+#   · `stat -c %m` is unsupported (it prints a literal "m"), so the mount guard asks `df -P`
+#     for the mount instead — the same question, the portable spelling.
+#   · rsync is 3.x (protocol 31), flock and python3 exist, `date -Iseconds` and globbing work.
+#   · the account is uid 0 there, so the far end can write the root 700 as this script intends.
+#
+# THE ONE PROPERTY THIS GIVES UP, stated because it is a real loss: `point_latest_at` renames a
+# fresh link over the old one so a reader never finds `latest` missing. Busybox cannot do that,
+# so the remote repoint is `ln -sfn` — unlink then symlink, with a window of microseconds in
+# which `latest` does not exist. A reader that catches it sees a missing link, never a wrong one.
+#
+# Unset MIRROR_SSH and nothing here runs: the FUSE path below is untouched, which is what the
+# tier falls back to and what every existing test still exercises.
+MIRROR_SSH="${MIRROR_SSH:-${RSCHED_MIRROR_SSH:-}}"
+#: The identity. The backup runs as `mark` and the NAS key had to be installed for it
+#: (the operator, 2026-12-06); empty uses ssh's own default identity/agent.
+MIRROR_SSH_KEY="${MIRROR_SSH_KEY:-${RSCHED_MIRROR_SSH_KEY:-}}"
+#: THE FAR END'S OWN PATH, and it is a SECOND variable deliberately — this was a defect in the
+#: first draft of this function, found before it shipped. `daemon/backup_watch.backup_roots`
+#: reads `RSCHED_MIRROR` and stats that path ON THIS HOST to judge whether the off-box tier is
+#: stale; a root it cannot see at all reports UNKNOWN for that tier, never stale. So pointing
+#: `MIRROR_ROOT` at the NAS's own `/mnt/HD/...` would have blinded the watch permanently — the
+#: nineteen-night silence F602 is about, re-created by a transport change. `MIRROR_ROOT`
+#: therefore keeps its one meaning (the path THIS host reads the tier's stamps at, through the
+#: existing share) and this names the same directory as the far end spells it. The two are two
+#: views of ONE directory — /mnt/sshd_volume1/rsched-backup is the sshfs view of the NAS's
+#: /mnt/HD/HD_a2/Important/rsched-backup — which is what keeps the watch, the stamps and the
+#: snapshots consistent while the bytes stop going through FUSE. Unset, it falls back to
+#: MIRROR_ROOT, for a far end that spells the path the same way.
+MIRROR_SSH_ROOT="${MIRROR_SSH_ROOT:-${RSCHED_MIRROR_SSH_ROOT:-}}"
+#: BatchMode so a key problem FAILS instead of waiting for a password nobody can type; the
+#: keepalives because one rsync session now carries hours of work.
+MIRROR_SSH_OPTS="${MIRROR_SSH_OPTS:--o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=10}"
+
+SSH_ARGV=()
+offbox_ssh_init() {
+  SSH_ARGV=(ssh)
+  # word-split deliberately: MIRROR_SSH_OPTS is a list of ssh flags, not one argument
+  # shellcheck disable=SC2206
+  SSH_ARGV+=(${MIRROR_SSH_OPTS})
+  if [ -n "${MIRROR_SSH_KEY}" ]; then SSH_ARGV+=(-i "${MIRROR_SSH_KEY}"); fi
+}
+
+# The remote end runs a script on STDIN (`sh -s --`), never a command line built by string
+# concatenation: the far shell is busybox sh, and a path with a space in it would otherwise be
+# two arguments. Each step below is one session.
+offbox_sh() { "${SSH_ARGV[@]}" "${MIRROR_SSH}" sh -s -- "$@"; }
+
+# Step 1. Prepare and REPORT: the mount the root lives on, then the snapshots it already holds.
+# The mount guard is the remote half of refuse_unless_mounted — a share that is not mounted
+# resolves to "/" there, and a snapshot landing on a NAS's root filesystem is the same mistake
+# the local tier refuses. It prints MOUNT first, so a refusal can say what it saw.
+offbox_remote_prepare() {
+  offbox_sh "$1" <<'REMOTE'
+root="$1"
+dir=$(dirname "${root}")
+mkdir -p "${dir}" 2>/dev/null || true
+mount=$(df -P "${dir}" 2>/dev/null | awk 'NR==2 {print $6}')
+printf 'MOUNT %s\n' "${mount:-unknown}"
+[ -n "${mount}" ] && [ "${mount}" != "/" ] || exit 3
+mkdir -p "${root}/snapshots" || exit 4
+chmod 700 "${root}" 2>/dev/null || true
+for d in "${root}"/snapshots/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]; do
+  [ -d "${d}" ] && printf 'SNAP %s\n' "${d##*/}"
+done
+date -Iseconds > "${root}/.rsched-backup-started" 2>/dev/null || true
+exit 0
+REMOTE
+}
+
+# Step 3. Promote, repoint, stamp — the sequence the local tier does with `mv -T` and
+# `point_latest_at`, in the spelling busybox actually supports (see the measurement above).
+# Every rename has its destination REMOVED first, because `mv` without `-T` would otherwise move
+# the source INTO an existing directory of that name.
+offbox_remote_promote() {
+  offbox_sh "$1" "$2" <<'REMOTE'
+root="$1"; day="$2"
+snaps="${root}/snapshots"
+[ -d "${snaps}/.in-progress" ] || { echo "nothing to promote: ${snaps}/.in-progress" >&2; exit 5; }
+if [ -e "${snaps}/${day}" ]; then
+  rm -rf "${snaps}/.discard-${day}" 2>/dev/null || true
+  mv "${snaps}/${day}" "${snaps}/.discard-${day}" || exit 6
+fi
+mv "${snaps}/.in-progress" "${snaps}/${day}" || exit 6
+rm -rf "${snaps}/.discard-${day}" 2>/dev/null || true
+ln -sfn "snapshots/${day}" "${root}/latest" || exit 7
+date -Iseconds > "${root}/.rsched-backup-completed" || exit 8
+exit 0
+REMOTE
+}
+
+# Step 4's act. The NAMES come from prune_snapshots here; this only deletes, and only names that
+# are dates — a far-end `rm -rf` is the one operation in this script that must never take a path
+# it was not handed deliberately.
+offbox_remote_delete() {
+  local root="$1"; shift
+  offbox_sh "${root}" "$@" <<'REMOTE'
+root="$1"; shift
+snaps="${root}/snapshots"
+for name in "$@"; do
+  [ -n "${name}" ] || continue
+  case "${name}" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) echo "refusing to delete a name that is not a snapshot date: ${name}" >&2; continue ;;
+  esac
+  rm -rf "${snaps}/${name}"
+done
+exit 0
+REMOTE
+}
+
+# What prune_snapshots reads and writes when it is deciding for the FAR end: the listing comes
+# from step 1 (already paid for) and a chosen deletion is queued, not executed, so the policy
+# costs no round trips and the deletes are one session at the end.
+OFFBOX_SNAPSHOT_CACHE=""
+OFFBOX_PENDING_DISCARD=()
+offbox_lister() { printf '%s\n' "${OFFBOX_SNAPSHOT_CACHE}" | sed '/^[[:space:]]*$/d' | LC_ALL=C sort; }
+offbox_discard() { OFFBOX_PENDING_DISCARD+=("$1"); }
+
+mirror_offbox_ssh() {
+  local root="$1" newest="$2" rc=0 out started_at elapsed prepared mount base rsh sent
+  offbox_ssh_init
+  started_at=$(date +%s)
+  prepared=""
+  if ! prepared="$(offbox_remote_prepare "${root}" 2>&1)"; then
+    mount="$(printf '%s\n' "${prepared}" | awk '/^MOUNT/ {print $2; exit}')"
+    echo "REFUSING (off-box tier over ssh): ${MIRROR_SSH}:${root} is not usable — its parent" >&2
+    echo "          resolves to the mount '${mount:-unknown}' there (a share that is not" >&2
+    echo "          mounted resolves to '/', and a snapshot may never land on a root disk)." >&2
+    printf '%s\n' "${prepared}" | grep -v '^MOUNT ' | head -4 | sed 's/^/      /' >&2
+    record_attempt offbox refused "${started_at}" "" \
+                   "${MIRROR_SSH}:${root} refused (remote mount ${mount:-unknown})"
+    return 1
+  fi
+  base="$(printf '%s\n' "${prepared}" | awk '/^SNAP/ {print $2}' | LC_ALL=C sort | tail -1)"
+  local link=()
+  if [ -n "${base}" ] && [ "${base}" != "${newest}" ]; then
+    # Absolute and REMOTE: --link-dest is read by the receiver, against its own filesystem.
+    link=("--link-dest=${root}/snapshots/${base}/")
+  fi
+  if [ "${base}" = "${newest}" ]; then
+    echo "  off-box already holds ${newest} — refreshing it in place"
+  fi
+  ATTEMPT_IN_FLIGHT_TIER="offbox"
+  ATTEMPT_IN_FLIGHT_AT="${started_at}"
+  local excludes=()
+  if [ -n "${RUNS_EXCLUDE_FILE}" ]; then
+    excludes+=("--exclude-from=${RUNS_EXCLUDE_FILE}")
+  fi
+  local x
+  for x in "${OFFBOX_EXCLUDES[@]}"; do excludes+=("--exclude=${x}"); done
+  rsh="ssh ${MIRROR_SSH_OPTS}"
+  if [ -n "${MIRROR_SSH_KEY}" ]; then rsh="${rsh} -i ${MIRROR_SSH_KEY}"; fi
+  out=$(rsync -a --delete --delete-excluded --omit-link-times --stats -e "${rsh}" \
+             "${link[@]}" "${excludes[@]}" "${SNAPS}/${newest}/" \
+             "${MIRROR_SSH}:${root}/snapshots/.in-progress/" 2>&1) || rc=$?
+  if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 24 ]; then
+    echo "OFF-BOX MIRROR FAILED (rsync ${rc} over ssh) — the LOCAL snapshot ${newest} is" >&2
+    echo "                     complete and unaffected; only the off-box copy is behind." >&2
+    echo "${out}" | grep -E '^rsync|^IO error|cannot |Permission denied' | head -6 | sed 's/^/      /' >&2
+    record_attempt offbox "failed" "${started_at}" "" "rsync exit ${rc} over ssh to ${MIRROR_SSH}"
+    ATTEMPT_IN_FLIGHT_TIER=""
+    ATTEMPT_IN_FLIGHT_AT=""
+    return 1
+  fi
+  if ! offbox_remote_promote "${root}" "${newest}"; then
+    echo "OFF-BOX PROMOTION FAILED — the bytes are on ${MIRROR_SSH} under snapshots/.in-progress" >&2
+    echo "                     and the next run resumes into it; no dated snapshot was moved." >&2
+    record_attempt offbox "failed" "${started_at}" "" "remote promotion of ${newest} failed"
+    ATTEMPT_IN_FLIGHT_TIER=""
+    ATTEMPT_IN_FLIGHT_AT=""
+    return 1
+  fi
+  elapsed=$(( $(date +%s) - started_at ))
+  sent=$(echo "${out}" | awk -F': *' '/Total transferred file size/ {print $2}')
+  echo "  off-box ${MIRROR_SSH}:${root}: ${newest} mirrored over ssh (${sent:-0})   elapsed: ${elapsed}s"
+  record_attempt offbox complete "${started_at}" "${sent:-}"
+  ATTEMPT_IN_FLIGHT_TIER=""
+  ATTEMPT_IN_FLIGHT_AT=""
+  # Retention: the LOCAL policy, deciding for the far end off the listing step 1 already paid
+  # for, then one session to delete. `prune_snapshots` is called with the far end's numbers
+  # rather than copied — KEEP_DAILY/KEEP_WEEKLY can never mean two different things per tier.
+  OFFBOX_SNAPSHOT_CACHE="$(printf '%s\n%s\n' \
+      "$(printf '%s\n' "${prepared}" | awk '/^SNAP/ {print $2}')" "${newest}" \
+      | sed '/^[[:space:]]*$/d' | LC_ALL=C sort -u)"
+  OFFBOX_PENDING_DISCARD=()
+  ROOT="${root}" SNAPS="${root}/snapshots" SNAPSHOT_LISTER=offbox_lister \
+    DISCARD_IMPL=offbox_discard prune_snapshots
+  if [ "${#OFFBOX_PENDING_DISCARD[@]}" -gt 0 ]; then
+    offbox_remote_delete "${root}" "${OFFBOX_PENDING_DISCARD[@]}" \
+      || echo "  off-box retention: the delete session failed; the snapshots stay until the next run" >&2
+  fi
+  return 0
+}
+
 mirror_offbox() {
   local root="$1" newest="$2" rc=0 out started_at elapsed
   # Touch-then-guard, exactly as the local tier does: a direct autofs mount only attaches on
@@ -848,6 +1083,14 @@ if [ -z "${MIRROR_ROOT}" ] || [ "${MIRROR_ROOT}" = "${ROOT}" ]; then
   echo "off-box mirror: not configured (MIRROR_ROOT empty) — local tier only"
 elif [ "${SKIP_OFFBOX:-0}" != "0" ]; then
   echo "off-box mirror: skipped (SKIP_OFFBOX=${SKIP_OFFBOX})"
+elif [ -n "${MIRROR_SSH}" ]; then
+  # D320: one ssh session instead of one FUSE round trip per file. The REMOTE path is
+  # MIRROR_SSH_ROOT (falling back to MIRROR_ROOT when the far end spells it the same way);
+  # MIRROR_ROOT keeps naming this host's view of that same directory, which is what
+  # `daemon/backup_watch` stats to judge the tier — see MIRROR_SSH_ROOT above for why those are
+  # deliberately two variables and not one.
+  echo "off-box mirror → ${MIRROR_SSH}:${MIRROR_SSH_ROOT:-${MIRROR_ROOT}} (rsync over ssh)"
+  mirror_offbox_ssh "${MIRROR_SSH_ROOT:-${MIRROR_ROOT}}" "${TODAY}" || true
 else
   echo "off-box mirror → ${MIRROR_ROOT}"
   mirror_offbox "${MIRROR_ROOT}" "${TODAY}" || true
