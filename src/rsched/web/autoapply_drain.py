@@ -28,22 +28,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from types import SimpleNamespace
 
 from .. import autoapply, configdial, registry
 from ..engine import inbox_questions
 from ..ids import now_iso
 
 log = logging.getLogger("rsched.autoapply")
-
-
-def _request_shim(app):
-    """What `apply_updates` needs of a `Request`: `.app.state`. Nothing in the call path
-    reaches further (it uses `_state(request).server`, `.scheduler` and the git commit
-    helper), so the drain hands it the app itself rather than faking an HTTP request —
-    a fake with more surface than the callee uses is a fake that drifts.
-    """
-    return SimpleNamespace(app=app)
 
 
 def _file_card(server, slug: str, rec: dict, why: str) -> None:
@@ -78,9 +68,10 @@ def drain_one(app, slug: str) -> list[dict]:
                 rows.append({"slug": slug, "ok": False, "refused": refusals[0]})
             else:
                 from .api_routine_patch import apply_updates
+                from .routines_common import request_shim
 
                 result = apply_updates(
-                    _request_shim(app), info, dict(patch),
+                    request_shim(app), info, dict(patch),
                     message=f"routine.yaml autonomous apply ({', '.join(sorted(patch))}) "
                             f"— config_confirm: {level}")
                 rows.append({"slug": slug, "ok": True,

@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.679.0] — 2026-12-06
+
+Two things the deep cruft sweep proved, both the kind of defect that only a fresh-eyes pass
+finds: a duplicated helper and a docstring naming a file that has never existed.
+
+**One `request_shim`, not two identical ones.** `web/autoapply_drain.py` and
+`web/held_accepts.py` each defined their own `_request_shim(app)` — byte-identical bodies, and
+docstrings repeating the same sentence about a fake with more surface than its callee uses. Two
+copies of a shim whose whole premise is "the callee touches only `.app.state`" are two places
+for that premise to go stale separately, and nothing would have caught the drift: each file
+cited the other's reasoning instead of importing it. The definition now lives once in
+`web/routines_common.py` — the module whose docstring already claims shared routine-endpoint
+plumbing — and both drains import it. Its return stays deliberately unannotated, with the reason
+written down: both callees are typed `Request`, which the shim is not, so annotating it
+`SimpleNamespace` turns every call site into an arg-type error.
+
+**`daemon/gate_prepare.py` named `gatekit.py`.** There is no such file: `gatekit/` is a package
+whose own docstring insists on two halves that never import each other — the vocabulary the
+daemon imports, and the jail-side scripts entered at `gatekit/run.py`. The prose therefore
+described the gate's jail as a single module and hid the split the package is built around. It
+escaped `tests/test_prose_paths.py` because that check needs a directory prefix to recognise a
+path, and a bare `foo.py` is ignored.
+
+No behaviour changes; net three lines fewer. Verified with the three suites that exercise the
+drains (`test_pending_accepts`, `test_auto_apply`) and the four prose/size ratchets a docstring
+edit can red — 63 passed — plus ruff and mypy clean on all four files. Found by the deep sweep
+as items F1007 and F1008.
+
 ## [0.678.0] — 2026-12-06
 
 ### A long memory note is PAGED, so the split the engine asks for can actually be performed (R3980)

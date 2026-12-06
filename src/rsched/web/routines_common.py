@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import HTTPException, Request
 
@@ -18,6 +19,21 @@ from ..daemon import active_map
 from ..grants import CAPABILITY_ACTIONS, EMPTY_CAPABILITIES
 from ..ids import now_iso, parse_run_id
 from ..paths import atomic_write_json, atomic_write_yaml, read_json
+
+
+def request_shim(app):
+    """What a background drain needs of a `Request`: `.app.state`. The endpoints the drains
+    reuse (`api_routine_patch.apply_updates`, `api_settings.apply_settings`) reach no further
+    than `_state(request).server`, `.scheduler` and the git-commit helper, so a drain hands
+    them the app itself rather than faking an HTTP request — a fake with more surface than the
+    callee uses is a fake that drifts. One definition, because two identical ones drift apart.
+
+    The return is deliberately UNANNOTATED: both callees are typed `Request`, which this is
+    not, so annotating it `SimpleNamespace` makes every call site an arg-type error. The shim's
+    whole premise is that the callees touch only `.app.state`.
+    """
+    return SimpleNamespace(app=app)
+
 
 #: The only inbox filenames a web write endpoint may address. `answer-*` files belong to the
 #: Decisions page and a path segment belongs to nobody: this pattern, not any caller, is what

@@ -5,8 +5,9 @@ decision does to the run. This module owns what happens between the child's star
 predicate's exec: the built-in run reasons (`daemon/gate_builtin.py`), WHICH checks this fire
 asks (the last run's own gate or the routine's — `gatecompose.py`), the BASELINE a check compares
 against (the last run that finished ok), and the two jails — one for the declarative checks
-(`gatekit.py`, built from what the listed check kinds need and nothing else) and one for a
-custom `scripts/admit.py` (built from that script's own header).
+(the `gatekit/` package's jail-side half, entered at `gatekit/run.py` and built from what the
+listed check kinds need and nothing else) and one for a custom `scripts/admit.py` (built from
+that script's own header).
 
 Everything here runs in a killable child process, never on the daemon's event loop: reading a
 routine's run history, resolving secrets and assembling a Landlock spec are filesystem work that

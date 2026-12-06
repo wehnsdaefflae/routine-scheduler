@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from types import SimpleNamespace
 
 from fastapi import HTTPException
 
@@ -42,14 +41,6 @@ from ..ids import parse_run_id
 from ..patterns import fields
 
 log = logging.getLogger("rsched.web.held_accepts")
-
-
-def _request_shim(app):
-    """What the accept path needs of a `Request`: `.app.state` (server, scheduler, runner).
-    Nothing in it reaches further, so the drain hands it the app rather than faking an HTTP
-    request — a fake with more surface than the callee uses is a fake that drifts.
-    """
-    return SimpleNamespace(app=app)
 
 
 def when_words(ends: str | None) -> str:
@@ -139,6 +130,8 @@ def drain_one(app, slug: str) -> list[dict]:
     Returns one row (empty list when nothing is held, or the routine is still running). Never
     raises: a drain that can take the background loop down is worse than a late apply.
     """
+    from .routines_common import request_shim  # the one definition both drains reuse
+
     server = app.state.server
     home = server.routines_home
     rec = pending_accepts.read(home, slug)
@@ -149,7 +142,7 @@ def drain_one(app, slug: str) -> list[dict]:
         pending_accepts.clear(home, slug)
         log.warning("held accept dropped: no routine %r", slug)
         return [{"slug": slug, "ok": False, "error": f"no routine {slug!r}"}]
-    if _active(_request_shim(app), info):
+    if _active(request_shim(app), info):
         # Still running — keep waiting, but keep the WHEN honest: a run that STARTED after the
         # accept was held makes the stored expected end another run's, and a time that lies is
         # the harm F668 recorded.
@@ -173,7 +166,7 @@ def drain_one(app, slug: str) -> list[dict]:
 
     body = ApplyBody(changes=dict(rec.get("changes") or {}), pattern=rec.get("pattern"))
     try:
-        result = apply_settings(_request_shim(app), slug, body)
+        result = apply_settings(request_shim(app), slug, body)
     except (HTTPException, OSError, ValueError) as exc:
         detail = getattr(exc, "detail", None) or str(exc)
         pending_accepts.expire(home, slug, [], error=str(detail))
