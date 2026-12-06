@@ -131,17 +131,23 @@ The operator approved all four (2026-11-05), each building on its own:
 
 (`httpx2`, offered in the same question, waits until Starlette requires it.)
 
-**First increment.** `psutil` in the abort fallback, with a pid-reuse test.
+**`psutil` is DONE — provisioned in 0.641.0, imported in 0.682.0.** The operator's ordering held:
+the lock-only half shipped first because the abort fallback is on the daemon's import path, the
+three images were rebuilt, and the importer landed once the served container could import it
+(verified rather than assumed). `rsched/pidident.py` reads a process's start time, the engine
+records `pid_started` beside the pid, and `abort_process` refuses a pid the kernel has handed to
+something else rather than SIGKILLing its group — with a missing stamp read as `unknown`, so
+every run recorded earlier stays as abortable as it was. The `try: import psutil` fallback stays
+refused on its merits: the abort path is the one place where "I cannot tell if that pid is the
+process I think it is" must be trustworthy rather than hedged.
 
-**`psutil` is PROVISIONED, and deliberately without an importer.** `pyproject.toml` declares
-`psutil>=6` and `uv.lock` carries 7.2.2; nothing imports it yet. The operator chose this ordering
-when the builder measured the alternative: a rebuild syncs from `uv.lock`, so an importer landing
-ahead of an image refresh reds the release gate in the venv as it stands and would break the
-daemon's imports on a hot path (the abort fallback is reached by `web/api_run_control.py` and the
-runner) if it ever reached main first. A `try: import psutil` fallback was refused on its merits —
-the abort path is the one place where "I cannot tell if that pid is the process I think it is"
-must be trustworthy rather than hedged. **What REMAINS**: rebuild the three images from this lock,
-then the importer with its pid-reuse test. `filelock`, `regex` and trixie are untouched.
+**What REMAINS — three independent lines, none of them started:**
+- `filelock` is an EVALUATION, not an adoption: replace `paths.file_lock` (which raises on
+  timeout) only for a net reduction in code and a gain in clarity, else record why not here and
+  delete the line.
+- `regex` for match-time limits on reminder patterns, so one catastrophic pattern cannot stall a
+  hold check. The reminder store is the caller; the bound is the design question.
+- Debian trixie for the three images, at the next image refresh (bookworm is in LTS).
 
 ---
 

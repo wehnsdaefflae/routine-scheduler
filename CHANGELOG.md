@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.682.0] — 2026-12-06
+
+### A recorded pid is only this run's process while its START TIME matches (D257, first increment)
+
+`kill(pid, 0)` can say only that SOME process holds an id, and a run's `status.json` keeps its
+pid after the engine is gone while the kernel reuses ids — so the abort fallback SIGTERMed and
+then SIGKILLed whatever process GROUP held that number now (deleting a conversation with an old
+background task did exactly that, and `api_run_control`'s own docstring described it). Identity
+needs something that does not repeat when a pid does: the process's own start time, which the
+kernel keeps and a recycled id cannot carry. The engine now records `pid_started` beside the pid,
+the registry carries it off disk so `rsched abort` has it too, and `abort_process` refuses a
+mismatch before any signal. Three deliberate choices: a tolerance rather than equality (the stamp
+is a tick count against a re-read boot instant, so one process drifts by milliseconds while a
+reused id is later by however long the first process ran); the asymmetry — a stamp that cannot be
+confirmed makes the pid NOT ours, costing a reap rather than a SIGKILL sent to a stranger; and a
+MISSING stamp is `unknown`, never a refusal, so every run recorded before this stays exactly as
+abortable as it was. This is also the increment the operator's own ordering was waiting for: he
+chose to provision `psutil` first without an importer (0.641.0) because the abort path is on the
+daemon's import path, and the served image now carries it. `filelock`, `regex` match-time limits
+and Debian trixie remain on the entry.
+
 ## [0.681.0] — 2026-12-06
 
 ### A config's filesystem roots are resolved together, not one at a time (F906)
