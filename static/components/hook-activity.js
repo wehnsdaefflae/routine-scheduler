@@ -76,6 +76,28 @@ function deliveryRow(r) {
       : null);
 }
 
+// ONE ROW PER RECIPIENT of the whole stream: how many rows are that routine's, of which
+// sources, and when the newest landed. This is the reading that makes this the stream's page
+// rather than a window onto two of its six sources — the two sections above cover 1,897 of the
+// instance's 11,256 rows, and the ledger list below covers the report and item ones, so until
+// this section existed no surface answered "what is in there, and whose is it".
+//
+// `queue` is the server's word, not a spelling of the recipient here: triage and the operator
+// are the two groups that name work for a PERSON, and a reader scanning for what to drain needs
+// them marked rather than inferred from a name they would have to know.
+function streamRow(r) {
+  const sources = Object.entries(r.sources || {})
+    .map(([source, n]) => `${source} ${n}`).join("  ·  ");
+  return el("div", { class: "hookact-row hookact-stream" },
+    el("span", { class: "hookact-when" }, when(r.newest)),
+    r.queue
+      ? el("span", { class: "chip bare hookact-queue",
+          title: "not a routine — a queue someone has to drain" }, r.recipient)
+      : el("a", { href: `#/routine/${r.recipient}` }, r.recipient),
+    el("span", { class: "hookact-count" }, `${r.rows}`),
+    el("span", { class: "faint small" }, sources));
+}
+
 /**
  * The hook-activity panel: `{ node, start, dispose }`. `start()` is idempotent — the first call
  * loads and arms the 60 s timer and the `run_finished` listener; later calls just refresh.
@@ -83,14 +105,16 @@ function deliveryRow(r) {
 export function hookActivityPanel() {
   const fires = el("div", { class: "hookact-fires" });
   const spoken = el("div", { class: "hookact-spoken" });
+  const stream = el("div", { class: "hookact-streamrows" });
   const node = el("details", { class: "panel mt hookact-panel", open: true },
-    el("summary", {}, "hook activity — what fires next, and who spoke into which run"),
+    el("summary", {}, "hook activity — the whole stream, what fires next, and who spoke"),
     // `hookact-sub`, not the page-level `sub`: on the Messages page that class already belongs
     // to the page head, and two of them made an existing test's `.sub` locator a strict-mode
     // violation — the same collision this panel's `quiet()` avoids for `.empty`.
     el("div", { class: "hookact-sub" },
-      "one read of the hook stream: the one-shots still armed, and the last day's mid-run "
-      + "injections and run-tree hand-backs"),
+      "one read of the hook stream: every row by whom it concerns, the one-shots still armed, "
+      + "and the last day's mid-run injections and run-tree hand-backs"),
+    el("h3", { class: "hookact-head" }, "The whole stream, by recipient"), stream,
     el("h3", { class: "hookact-head" }, "Fires next"), fires,
     el("h3", { class: "hookact-head" }, "Spoken into runs"), spoken);
 
@@ -99,6 +123,20 @@ export function hookActivityPanel() {
   function paint(d) {
     const armed = d.next_fires || [];
     const said = d.deliveries || [];
+    const whole = d.whole_stream || {};
+    const rows = whole.rows || [];
+    // The coverage line is rendered rather than checked away: `covered` short of `total` means
+    // the fold did not account for some row, which is exactly the silence a later step that
+    // adds a source would otherwise ship. Equal numbers are the ordinary case and say so.
+    const covered = Number(whole.covered || 0), total = Number(whole.total || 0);
+    stream.replaceChildren(rows.length
+      ? el("div", {},
+          el("div", { class: "hookact-coverage faint small" },
+            covered === total
+              ? `${total} rows, all attributed`
+              : `${covered} of ${total} rows attributed — ${total - covered} the fold did not place`),
+          ...rows.map(streamRow))
+      : quiet("the stream is empty — no hook has been written on this instance yet"));
     fires.replaceChildren(armed.length
       ? el("div", {}, ...armed.map(fireRow))
       : quiet(`nothing armed — no one-shot fires in the next ${d.horizon_h || HORIZON_H} hours`));

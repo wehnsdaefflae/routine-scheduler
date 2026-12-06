@@ -1,55 +1,110 @@
-"""WHO a report hook concerns — the one reading a fold by recipient may use.
+"""WHOM a hook row concerns — the one attribution every fold of the stream by recipient uses.
 
-Step 1 of the "one stream, one page" campaign (F945), and a prerequisite rather than a feature:
-the operator's answer is to let the hook stream subsume the Messages page, and every such fold
-groups rows by WHOM they are about. Over the raw stream that fold is wrong, by construction.
+Step 1 of the "one stream, one page" campaign (F945) asked this of REPORT rows only, because
+that was the fold the campaign's census needed. The answer generalises, and it has to: the
+operator's ruling is that the hook stream SUBSUMES the Messages page, so the page must be able
+to read the stream ENTIRE, and a reading that covers one source of six is not that page.
 
-A FILING row names its recipient in the addressee (`routine:<slug>`, else `triage`). A LIFECYCLE
-row — `delivered`, `retracted`, `superseded` — carries `addressee: triage` whatever the report's
-recipient is, because the ledger projection is required to be INVERTIBLE
-(`reportproj.rows_for(reportinv.hook_of_row(row)) == row`, pinned per row shape) and the ledger's
-event rows carry no target field: inventing one in the addressee would make the round trip emit a
-key the ledger never had. So the recipient of a lifecycle fact lives in the payload (`to`) when
-the event names it, and otherwise only in the FILING row for the same id.
+The attribution is one rule in three clauses, and the order is the whole content:
 
-Hence this module: one function, so a surface folding the stream by recipient reads the same
-answer as every other, and the ~6,000 report rows do not all attribute themselves to triage. It
-is a READER — nothing here writes, and the stream's own shape is untouched, which is what keeps
-the round trip intact while the campaign proceeds above it.
+1. **The addressee, when it names a routine.** A report filed to `routine:<slug>`, an item
+   observed about a routine's ledger, a cross-routine reminder — the row says whom it is for.
+2. **A run addressee's own routine.** An injection is addressed `run:<routine>:<stamp>`: the
+   row is for a live run, and what a reader groups by is the routine that run belongs to.
+3. **A RELATIVE addressee through the row's ORIGIN** — and only a relative one. `self`,
+   `parent` and `child:<label>` name no routine at all, by design: they are read from inside the
+   run tree that minted them, so the row's own provenance is where its subject is written down.
+   Measured over the live stream, every one of those rows carries `origin.routine`, so this
+   clause attributes them rather than discarding them: without it the whole reminder layer folds
+   into triage, which is how a reading of six sources comes to describe one.
+
+   The narrowness is the content. Reading EVERY unattributed row through its origin instead
+   would attribute a report filed to triage to the routine that filed it — which destroys the
+   one thing triage means, nobody owns this yet. Anything else is `TRIAGE`.
+
+A REPORT's lifecycle rows are the exception that shaped the module, and they keep their own
+path. `delivered`, `retracted` and `superseded` all carry `addressee: triage` whatever the
+report's recipient is, because the ledger projection is required to be INVERTIBLE
+(`reportproj.rows_for(reportinv.hook_of_row(row)) == row`, pinned per row shape) and the
+ledger's event rows carry no target field: inventing one in the addressee would make the round
+trip emit a key the ledger never had. So the recipient of a lifecycle fact lives in the payload
+(`to`) when the event names it, and otherwise only in the FILING row for the same id — which is
+why the whole-stream fold takes the stream rather than a row.
+
+`triage` and `operator` are returned as themselves. They are not routines, and a caller
+grouping by this value wants them as their own groups: "nobody owns this yet" and "this one is
+for the operator" are two of the readings the page exists to show, and collapsing either into a
+routine's row would hide the only two queues a human has to act on.
+
+Everything here is a READER. Nothing writes, and the stream's shape is untouched, which is what
+keeps the projection's round trip intact while the campaign proceeds above it.
 """
 
 from __future__ import annotations
 
 from . import Hook, split_addressee
 
-#: What `concerns` returns for a report nobody was addressed: the triage queue's own name, the
-#: same spelling the addressee uses, so a caller grouping by this value needs no special case.
+#: What `concerns` returns for a row nobody was addressed: the triage queue's own name, in the
+#: spelling the addressee uses, so a caller grouping by this value needs no special case.
 TRIAGE = "triage"
+
+#: And for a row addressed to the operator (an item carrying options, a proposal): the Decisions
+#: page's own queue. Its own group for the same reason triage is — it names work for a person.
+OPERATOR = "operator"
+
+#: The addressee kinds that name no routine of their own and are read through the row's origin
+#: instead: a reminder a run leaves ITSELF, and the run tree's two relative addresses.
+RELATIVE_KINDS = ("self", "parent", "child")
 
 
 def _addressed(hook: Hook) -> str:
-    """The routine an addressee names, or "" — never the literal `triage`."""
+    """The routine an addressee names, or "" — never a literal queue name.
+
+    `run:<routine>:<stamp>` counts: an injection is addressed to a live RUN, and the routine
+    that run belongs to is the first segment of its id. A run id is minted as `<slug>:<stamp>`
+    in one place (`ids`), so reading the slug back off it is the inverse of that minting rather
+    than a parse of someone's convention.
+    """
     kind, name = split_addressee(hook.addressee)
-    return name if kind == "routine" else ""
+    if kind == "routine":
+        return name
+    if kind == "run":
+        return name.split(":", 1)[0] if ":" in name else ""
+    return ""
+
+
+def _origin_routine(hook: Hook) -> str:
+    """The routine whose run produced the row, as the stream records it."""
+    return str((hook.origin or {}).get("routine") or "")
 
 
 def concerns(hook: Hook, filings: dict[str, str] | None = None) -> str:
-    """The routine this report row is ABOUT, or `TRIAGE` when it is addressed to nobody.
+    """The routine this row is ABOUT — else `OPERATOR`, else `TRIAGE`.
 
-    `filings` maps report id → recipient, as `recipients()` builds it from the same stream. It is
-    what answers a lifecycle row that names no `to`: the fact belongs to the report, and the
-    report's recipient is on its filing row. Without it such a row reads as triage, which is the
-    defect this module exists to avoid — so a caller folding a whole stream passes it.
+    `filings` maps report id → recipient, as `recipients()` builds it from the same stream. It
+    is what answers a report lifecycle row that names no `to`: the fact belongs to the report,
+    and the report's recipient is on its filing row. Without it such a row reads as triage,
+    which is the defect this module exists to avoid — so a caller folding a whole stream passes
+    it.
     """
-    if hook.source != "report":
-        return _addressed(hook) or TRIAGE
-    payload = hook.payload or {}
-    if payload.get("event"):
+    if hook.source == "report" and (hook.payload or {}).get("event"):
         # a lifecycle fact — `event` is read only to say THIS IS one. Its own `to` first (the
         # fold that wrote it knew the recipient), then the filing's for the same id.
-        to = str(payload.get("to") or "")
+        to = str((hook.payload or {}).get("to") or "")
         return to or (filings or {}).get(hook.id, "") or TRIAGE
-    return _addressed(hook) or TRIAGE
+    if named := _addressed(hook):
+        return named
+    kind, _name = split_addressee(hook.addressee)
+    if kind == OPERATOR:
+        return OPERATOR
+    # The origin clause is reached ONLY by a RELATIVE addressee, and the narrowness is the
+    # content: `self`, `parent` and `child:<label>` name no routine BY DESIGN, so the row's own
+    # provenance is where its subject is written down. Letting any unattributed row fall through
+    # to its origin instead reads `triage` as "the routine that filed it", which destroys the
+    # one thing triage means — nobody owns this yet — and the suite says so on four rows.
+    if kind in RELATIVE_KINDS:
+        return _origin_routine(hook) or TRIAGE
+    return TRIAGE
 
 
 def recipients(hooks: list[Hook]) -> dict[str, str]:
@@ -70,15 +125,15 @@ def recipients(hooks: list[Hook]) -> dict[str, str]:
 
 
 def by_recipient(hooks: list[Hook]) -> dict[str, list[Hook]]:
-    """The report rows of `hooks` grouped by whom they concern, filings and lifecycle alike.
+    """EVERY row of `hooks` grouped by whom it concerns — every source, not only reports.
 
-    The fold F945 measured as impossible over the raw stream: every delivery would have landed
-    under `triage`. Order inside each group is the stream's own, which is chronological.
+    The fold F945 measured as impossible over the raw stream: read off the addressee alone,
+    every report delivery lands under `triage`, and so does every reminder, injection and
+    run-tree hand-back the instance ever wrote. Order inside each group is the stream's own,
+    which is chronological.
     """
     filings = recipients(hooks)
     out: dict[str, list[Hook]] = {}
     for hook in hooks:
-        if hook.source != "report":
-            continue
         out.setdefault(concerns(hook, filings), []).append(hook)
     return out

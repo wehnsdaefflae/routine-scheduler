@@ -55,7 +55,7 @@ across mechanisms; `scheduleproj.request_of_hook` is its exact inverse, so the p
 testable rather than asserted. **That answer is now a page:** `readmodels/hook_activity.py`'s
 `next_fires` folds the pending one-shots out of the stream — an arming row with no later row
 about the same id carrying a terminal event — and `GET /api/hook-activity` serves them to the
-Routines page's hook-activity panel, soonest first, each with its target routine, instant,
+Messages page's hook-activity panel, soonest first, each with its target routine, instant,
 reason and who armed it. One past its instant is shown as `overdue` rather than dropped: it is a
 request the daemon has not consumed yet.
 

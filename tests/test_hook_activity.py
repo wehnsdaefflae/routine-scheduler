@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from conftest import authed_client, make_test_server
 from helpers import tmp_server
-from rsched.hooks import scheduleproj, store
+from rsched.hooks import reportproj, scheduleproj, store
 from rsched.readmodels import hook_activity, memo
 
 
@@ -109,6 +109,79 @@ def test_a_skipped_one_shot_ends_it_like_a_fire(tmp_path):
     assert hook_activity.next_fires(server) == []
 
 
+# ---- whole_stream: every row, by whom it concerns -----------------------------------------
+
+def test_the_whole_stream_fold_accounts_for_every_row_it_read(tmp_path):
+    """The reading's own claim is coverage, so the test is the identity: `covered` equals
+    `total`. A later source the attribution does not know would show up here as the gap, which
+    is the one failure mode a fold of a growing stream has."""
+    server = tmp_server(tmp_path)
+    _arm(server, "so-live", hours=2)
+    _inject(server, via="web-converse")
+    _runtree(server, delivered=True)
+
+    whole = hook_activity.whole_stream(server)
+
+    assert whole["total"] == 3
+    assert whole["covered"] == whole["total"]
+
+
+def test_a_reminder_and_an_injection_are_attributed_rather_than_falling_into_triage(tmp_path):
+    """The rows the two windowed readings above cannot show: an injection is addressed to a RUN
+    and a run-tree hand-back to `parent`, so neither names a routine — both belong to the
+    routine whose run produced them, and a fold that read the addressee alone would put the
+    whole mid-run channel under triage."""
+    server = tmp_server(tmp_path)
+    _inject(server, via="web")
+    _runtree(server, delivered=True)
+
+    rows = {row["recipient"]: row for row in hook_activity.whole_stream(server)["rows"]}
+
+    assert set(rows) == {"alpha"}
+    assert rows["alpha"]["rows"] == 2
+    assert rows["alpha"]["sources"] == {"injection": 1, "runtree": 1}
+    assert rows["alpha"]["queue"] is False
+
+
+def test_the_fold_is_ordered_by_weight_so_the_traffic_is_visible(tmp_path):
+    """Where the instance's traffic IS is the question this list answers, so the heaviest
+    recipient leads; the name breaks a tie, because a list that reshuffles between two reads of
+    unchanged data cannot be read down the page."""
+    server = tmp_server(tmp_path)
+    _inject(server, via="web", run_id="alpha:20261122-090000")
+    _inject(server, via="web", run_id="alpha:20261122-090000", turn=5)
+    _inject(server, via="web", run_id="beta:20261122-090000", turn=6)
+
+    rows = hook_activity.whole_stream(server)["rows"]
+
+    assert [row["recipient"] for row in rows] == ["alpha", "beta"]
+    assert [row["rows"] for row in rows] == [2, 1]
+
+
+def test_the_fold_marks_the_two_groups_that_name_work_for_a_person(tmp_path):
+    """Triage and the operator are queues rather than routines, and the panel marks them as
+    such instead of leaving a reader to recognise two slugs that are not slugs."""
+    server = tmp_server(tmp_path)
+    reportproj.filed(server.routines_home, report_id="R1", routine="alpha",
+                     run_id="alpha:20261122-090000", title="t", detail="d")
+    memo.reset()
+
+    rows = {row["recipient"]: row for row in hook_activity.whole_stream(server)["rows"]}
+
+    assert rows["triage"]["queue"] is True
+
+
+def test_the_newest_stamp_of_each_recipient_is_the_rows_own_latest(tmp_path):
+    """A recipient's row carries WHEN its newest hook landed — the column the list is read
+    down, so it is the group's own maximum and never the stream's."""
+    server = tmp_server(tmp_path)
+    _inject(server, via="web", run_id="alpha:20261122-090000")
+
+    [row] = hook_activity.whole_stream(server)["rows"]
+
+    assert row["newest"] and row["newest"][:4].isdigit()
+
+
 # ---- deliveries: who spoke into which run ------------------------------------------------
 
 def test_an_injections_via_is_carried_verbatim_and_rendered_in_words(tmp_path):
@@ -199,9 +272,12 @@ def test_a_one_shot_row_is_never_a_delivery_and_a_delivery_never_a_fire(tmp_path
 
 
 def test_an_empty_stream_is_an_empty_reading(tmp_path):
+    """Every reading, zero included: a quiet instance renders what it has rather than nothing,
+    and the whole-stream fold answers `0 of 0` instead of being absent from the payload."""
     server = tmp_server(tmp_path)
-    assert hook_activity.activity(server) == {"horizon_h": 24, "since_h": 24,
-                                              "next_fires": [], "deliveries": []}
+    assert hook_activity.activity(server) == {
+        "horizon_h": 24, "since_h": 24, "next_fires": [], "deliveries": [],
+        "whole_stream": {"total": 0, "covered": 0, "rows": []}}
 
 
 # ---- the route ---------------------------------------------------------------------------

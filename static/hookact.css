@@ -1,5 +1,5 @@
-/* The Routines page's HOOK ACTIVITY panel (components/hook-activity.js): what fires next, and
-   who spoke into which run.
+/* The Messages page's HOOK ACTIVITY panel (components/hook-activity.js): the whole stream by
+   recipient, what fires next, and who spoke into which run.
 
    Its own file for rail.css's reason, stated in index.html: base.css and views.css are both over
    the repo's 350-line house bar and held at their ratchet ceilings, so an addition belongs in a
@@ -36,6 +36,14 @@
    carry is the gap that keeps the two readings apart. */
 .hookact-fires { margin-bottom: var(--s2); }
 .hookact-spoken { margin-bottom: var(--s2); }
+.hookact-streamrows { margin-bottom: var(--s2); }
+
+/* How many of the stream's rows the fold ATTRIBUTED, against how many there are. A quiet line
+   by design: equal numbers are the ordinary case, and the reading it exists for is the unequal
+   one — a source nothing knows how to place would otherwise be invisible. */
+.hookact-coverage {
+  padding: 3px 0;
+}
 
 /* ZERO IS A READING: an instance with nothing armed and nobody speaking says so, because an
    absent panel and a quiet one are indistinguishable and only one of them reassures. A line of
@@ -67,6 +75,20 @@
    browser suite can select one list's rows, and so a rule can reach one later. */
 .hookact-fire { min-width: 0; }
 .hookact-delivery { min-width: 0; }
+.hookact-stream { min-width: 0; }
+
+/* A recipient's row COUNT. Tabular, like the stamp column, because the question the list
+   answers is where the traffic is and that is read by comparing the column down the page. */
+.hookact-count {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* A group that is NOT a routine — triage, and the operator's own queue. Both name work for a
+   person, so they are marked rather than left to be recognised by name: SUMMONS is the
+   console's token for something waiting on a human. */
+.hookact-queue { color: var(--summons); }
 
 .hookact-when {
   flex: 0 0 auto;

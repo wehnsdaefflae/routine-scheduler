@@ -1404,8 +1404,15 @@ and the capabilities digest's catalog listing):
   injection and run-tree rows, newest first, with the channel rendered in words
   (`engine/channels.user_authored` deciding person from machine) and a run-tree row's
   `disposition: open` read as "not delivered — the write failed", which is the only record of
-  that failure anywhere. `GET /api/hook-activity` serves both to the Routines page's hook-activity
-  panel (`static/components/hook-activity.js`), operator-only like the other fleet reads. The
+  that failure anywhere. A THIRD reading answers for the stream as a whole: `whole_stream` folds
+  EVERY row by whom it concerns (`hooks/hookwho`), per recipient the row count, the per-source
+  breakdown and the newest stamp, with `covered` reported beside the stream's `total` so a
+  source nothing knows how to attribute shows up as a gap rather than as silence — the two lists
+  above are windows on two of six sources, and F945's "one stream, one page" asks the page that
+  carries them to read all of it. `GET /api/hook-activity` serves all three to the MESSAGES
+  page's hook-activity panel (`static/components/hook-activity.js`), which is where the panel
+  lives since the ledger it sits above is itself the stream's majority; operator-only like the
+  other fleet reads. The
   PENDING fold comes first and `due_before` orders what is left: over raw rows it would list
   every fired one-shot as overdue, since an ending is a later row and not a change to the arming
   one — and a pending row whose instant has passed is shown as such, never dropped, because it is

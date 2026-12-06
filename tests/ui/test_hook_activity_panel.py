@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import expect
 
-from rsched.hooks import scheduleproj, store
+from rsched.hooks import reportproj, scheduleproj, store
 
 PANEL = ".hookact-panel"
 
@@ -101,3 +101,40 @@ def test_a_quiet_instance_renders_both_readings_rather_than_nothing(ui, ui_page)
     expect(panel).to_contain_text("nothing armed")
     expect(panel).to_contain_text("nobody spoke")
     expect(panel.locator(".hookact-fire")).to_have_count(0)
+    expect(panel).to_contain_text("the stream is empty")
+
+
+def test_the_panel_reads_the_whole_stream_by_recipient_not_only_the_two_windows(ui, ui_page):
+    """The campaign's own claim, on the page: every row of the stream is attributed to somebody
+    and the coverage says so. The rows seeded here are exactly the three the two sections above
+    cannot show between them — a report nobody was addressed, a reminder a run left ITSELF and a
+    run-tree hand-back — because a reading that covered only injections would still pass a test
+    that seeded an injection."""
+    _inject(ui, via="web-converse", text="stop and read the gate")
+    _runtree(ui, delivered=True, title="the fold is green")
+    store.record_reminder(ui.routines, record={"id": "rem-1", "regex": "^shell: rm ",
+                                               "description": "that deletes the tree",
+                                               "kind": "action", "scope": "local"},
+                          routine="uir", run_id="uir:20260715-100000")
+    reportproj.filed(ui.routines, report_id="R90", routine="uir",
+                     run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")
+
+    ui_page.goto(f"{ui.url}/#/messages")
+
+    panel = ui_page.locator(PANEL)
+    expect(panel).to_be_visible()
+    rows = panel.locator(".hookact-stream")
+    # two groups: the routine whose run produced three of the rows, and the triage queue the
+    # unaddressed report belongs to — the fold must not collapse the second into the first
+    expect(rows).to_have_count(2)
+    expect(panel.locator(".hookact-coverage")).to_contain_text("4 rows, all attributed")
+    expect(panel.locator(".hookact-queue")).to_contain_text("triage")
+    # the routine's own group names its sources, and the reminder row is in it — the 566 rows on
+    # this instance that no page read before this section existed
+    uir = rows.filter(has_text="uir")
+    expect(uir).to_contain_text("reminder 1")
+    expect(uir).to_contain_text("injection 1")
+    expect(uir).to_contain_text("runtree 1")
+    # and the recipient is reachable as the routine it is
+    panel.locator('a[href="#/routine/uir"]').first.click()
+    expect(ui_page).to_have_url(f"{ui.url}/#/routine/uir")

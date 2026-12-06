@@ -1,10 +1,10 @@
-"""The hook stream's two readings, served to the console: what fires next, and who spoke into
-which run (`readmodels/hook_activity`).
+"""The hook stream's readings, served to the console: what fires next, who spoke into which
+run, and what the whole stream holds and whose it is (`readmodels/hook_activity`).
 
-One route for both lists, because they are one panel and one fold of one file: asking for them
-separately would parse `.control/hooks.jsonl` twice per refresh to answer halves of the same
-question. Operator-only like the other fleet reads — the deliveries list carries the first line
-of everything the operator typed into every run on the instance, which is exactly the
+One route for all of them, because they are one panel and one fold of one file: asking for them
+separately would parse `.control/hooks.jsonl` twice or three times per refresh to answer parts
+of the same question. Operator-only like the other fleet reads — the deliveries list carries the
+first line of everything the operator typed into every run on the instance, which is exactly the
 cross-routine reading `app.ROUTINE_TOKEN_DENIED_READS` exists to keep out of a run's reach.
 
 Not on any bus-event path: the panel refreshes on its own timer and on `run_finished`, so this
@@ -44,6 +44,13 @@ def hook_activity(
     was a human at a console) and the freight's first line. A run-tree row whose write failed
     carries `undelivered` with the sentence that says so: the stream is the only record of that
     failure anywhere, because a run-tree hook gets no `R<n>`.
+
+    `whole_stream`: every row of the stream folded by WHOM it concerns (`hooks/hookwho`) —
+    per recipient the row count, the per-source breakdown and the newest stamp, ordered by
+    weight, with `queue` true for the two groups that name work for a person (triage and the
+    operator). It carries `covered` beside `total` so a reader can see that the fold really did
+    account for the whole file: unlike the two lists above it is NOT windowed, because "what is
+    in the stream" is not a question about the last day.
 
     Both windows are echoed back, so the panel renders the window it was actually served.
     """

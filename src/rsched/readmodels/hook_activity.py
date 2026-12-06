@@ -4,11 +4,15 @@
 injection (`hooks/store.record_injection`) and every run-tree hook (`hooks/store.record_runtree`),
 and no surface read any of those rows: `scheduleproj`'s own docstring said its reader was
 "exercised by tests, not yet by a page". This module is that page's read model, and it answers
-exactly two things:
+three things:
 
 * **What fires next?** `next_fires` — the schedule-once hooks still PENDING, soonest first.
 * **Who spoke into which run?** `deliveries` — injection and run-tree rows, newest first, with
   the channel rendered in words and a failed run-tree write read as undelivered.
+* **What is in the stream, and whose is it?** `whole_stream` — EVERY row folded by whom it
+  concerns (`hooks/hookwho`), with the count of rows the fold covered beside the stream's own
+  total. The two readings above are windows on two sources; this one is the whole file, which
+  is what the campaign's "one stream, one page" asks of the page that carries it.
 
 **The pending fold comes FIRST and the ordering second, never the other way round.** A one-shot
 ENDS with a later row about the same id (`fired` · `cancelled` · `skipped`), not with a change to
@@ -33,6 +37,7 @@ from pathlib import Path
 from ..config import ServerConfig
 from ..engine.channels import user_authored
 from ..hooks import Hook, split_addressee
+from ..hooks.hookwho import OPERATOR, TRIAGE, by_recipient
 from ..hooks.scheduleproj import TERMINAL_EVENTS, due_before, fires_at
 from ..hooks.store import hooks_path, read_hooks
 from . import memo
@@ -46,9 +51,13 @@ MAX_HORIZON_H = 24 * 14
 DEFAULT_SINCE_H = 24
 MAX_SINCE_H = 24 * 14
 
-#: The sources whose rows are a DELIVERY — something was spoken into a run. Reports and
-#: reminders are not here: a report has the Messages page and the ledger, a reminder has the
-#: routine page, and neither was ever delivered mid-run.
+#: The sources whose rows are a DELIVERY — something was spoken into a run. Reports, items and
+#: reminders are not here, and the reason is what this list IS rather than a view of the stream:
+#: none of them was ever delivered mid-run, so a row of theirs in "who spoke into which run"
+#: would answer a different question. What used to justify the exclusion — that each of those
+#: has a surface of its own — is only half true (a reminder's stream rows are read by no page),
+#: so the narrowness is paid for by `whole_stream` below, which covers every row including
+#: these: this reading is one window, not the stream's only reader.
 DELIVERY_SOURCES = ("injection", "runtree")
 
 #: An injection's channel IN WORDS (`engine/channels.VIAS` is the closed set it is drawn from).
@@ -224,10 +233,59 @@ def deliveries(server: ServerConfig, *, since_h: int = DEFAULT_SINCE_H) -> list[
     return [_delivery_row(hook) for _when, _position, hook in dated]
 
 
+def whole_stream(server: ServerConfig) -> dict:
+    """EVERY row of the stream, folded by whom it concerns — the reading that makes this page
+    the stream's page rather than one view of a minority of it.
+
+    The campaign's premise is a measurement: the stream carries the report ledger this page
+    lists AND the findings and decisions beside it AND everything the two readings above
+    answer, and until this fold existed each surface read one slice. So the fold answers for
+    all of it at once — per recipient, how many rows and of which sources, and when the newest
+    one landed — and it reports its own `covered` against the stream's `total`, which is what
+    turns "one stream, one page" from a claim into something a reader can check. The two
+    numbers are equal by construction here; a later step that adds a source without teaching
+    `hookwho` about it would show up as the gap rather than as silence.
+
+    `rows` is ordered by weight (most rows first, then the recipient's name so equal counts do
+    not shuffle between reads), because the question this answers is where the instance's
+    traffic actually is. `TRIAGE` and `OPERATOR` are groups of their own — they are the two
+    queues that name work for a person, so folding them into a routine's row would hide them.
+
+    Memoized on the stream's own fingerprint like every other fold here: nothing in it moves
+    while the file stands still, so it costs one parse per append and not one per request.
+    """
+    path = hooks_path(server.routines_home)
+
+    def fold() -> dict:
+        hooks = _stream(server.routines_home)
+        groups = by_recipient(hooks)
+        rows: list[dict] = []
+        counts: dict[str, int] = {}
+        for recipient, rows_of in groups.items():
+            sources: dict[str, int] = {}
+            for hook in rows_of:
+                sources[hook.source] = sources.get(hook.source, 0) + 1
+            newest = max((hook.ts for hook in rows_of if hook.ts), default="")
+            counts[recipient] = len(rows_of)
+            rows.append({"recipient": recipient, "rows": len(rows_of),
+                         "sources": dict(sorted(sources.items())), "newest": newest,
+                         # the two queues a HUMAN drains, named as such: a reader scanning this
+                         # list needs to know which rows are somebody's to act on
+                         "queue": recipient in (TRIAGE, OPERATOR)})
+        # sorted on the counts gathered alongside rather than on the row's own value: a served
+        # row is a `dict` of mixed types, so a key reading `row["rows"]` is an `object` to the
+        # type checker and the negation it needs is not defined on one
+        rows.sort(key=lambda row: (-counts[str(row["recipient"])], str(row["recipient"])))
+        return {"total": len(hooks), "covered": sum(counts.values()), "rows": rows}
+
+    return memo.memoized_shared(f"hook-whole:{path}", [path], fold)
+
+
 def activity(server: ServerConfig, *, horizon_h: int = DEFAULT_HORIZON_H,
              since_h: int = DEFAULT_SINCE_H) -> dict:
-    """Both lists, with the windows they were read for — the panel's whole payload."""
+    """Every list, with the windows they were read for — the panel's whole payload."""
     return {"horizon_h": max(1, min(int(horizon_h), MAX_HORIZON_H)),
             "since_h": max(1, min(int(since_h), MAX_SINCE_H)),
             "next_fires": next_fires(server, horizon_h=horizon_h),
-            "deliveries": deliveries(server, since_h=since_h)}
+            "deliveries": deliveries(server, since_h=since_h),
+            "whole_stream": whole_stream(server)}
