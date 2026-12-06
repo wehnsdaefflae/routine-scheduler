@@ -355,6 +355,22 @@ the limits (single-writer status.json preserved).
   already happened — how many turns it fires on, how many it would HOLD — before any run pays
   for it, and the split exists because no test may read the live homes
   (`tests/production_guard`). Full narration in [reminders](reminders.md).
+- **A candidate RULE TEXT is replayed over past decision points before it reaches its holders**
+  (`engine/rulereplay.py`, pure, behind `rsched rule-replay` — `cli_rulereplay.py`, the only
+  half that reads a run directory or calls a model). A rule revision reaches every routine
+  holding it at once, and is otherwise judged only afterwards. The archive answers instead: a
+  stored transcript replays into the exact message list the model read
+  (`engine/history.replay_messages`), the candidate text is swapped into the observations of the
+  run's own `read_rule` — the ONLY place rule prose reaches a run, since `composer` inlines none
+  of it — and one model call per point asks the decision again. Two arms, reported apart:
+  HELD-IN points are turns where the targeted failure happened and the action should change,
+  HELD-OUT points are ok decisions the revision should leave alone. The result rides
+  rules-review's `rule_confirm` request, so the operator approves with evidence. Its limits are
+  stated in the report rather than in a caveat: single-step, the world has moved on since the
+  trace (which the optional baseline arm measures by re-deciding each point with the CURRENT
+  text), the comparison is `actionschema.canon` and so under-reports change, and `runs/` keeps
+  30 runs per routine. Same pure/thin split, for the same reason — plus a second one here: the
+  model call is an injected callable, so the logic is tested without model access.
 - **A curated rule surfaces itself at the moment it applies** (`rsched/assists.py` +
   `engine/assist.py`, `engine/assist_predicates.py`). A rule declares `assists:` in its own
   frontmatter — a deterministic predicate over the SITUATION plus the operative line to surface

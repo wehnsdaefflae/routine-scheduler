@@ -102,6 +102,13 @@ about to touch, not all of them.
 - `uv run rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]` — replay the
   deterministic gates (reminder patterns, stage exit checks) over that routine's archived runs and
   read what each WOULD have done; the regression suite for a harness change, read-only
+- `uv run rsched rule-replay <rule-slug> <candidate-file> --points FILE [--baseline] [--dry-run]
+  [--json]` — re-decide past turns with a candidate LIBRARY RULE text in force, one model call
+  per point, the held-in arm (the targeted failure happened; the action should change) and the
+  held-out arm (ok decisions; they should not get worse) reported apart. `--dry-run` surveys
+  which points the archive can decide at all and spends nothing; `--baseline` decides each point
+  against the rule's current text too, so a difference is attributable to the revision rather
+  than to everything else that changed since the trace. Read-only on the repositories it reads.
 - The test floors (`production_guard`, `render_guard`, double conformance, size ratchet, prompt
   budget, durations) and why each exists: `docs/testing.md`
 

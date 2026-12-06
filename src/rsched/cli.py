@@ -4,9 +4,11 @@ run now, streaming events), `validate` (server config + routine.yaml checks), `l
 (create a routine dir from a library workflow), `abort` (stop a run), `drain` (quiesce before a
 deploy), `postdeploy` (check the LIVE instance after one, and record the session), `reports`
 (read the report ledger — which rows a non-owner disposed of), `census` (what the instance
-uses, and never uses, of its vocabularies) and `gate-replay` (replay the deterministic gates
+uses, and never uses, of its vocabularies), `gate-replay` (replay the deterministic gates
 over a routine's archived runs: what each reminder pattern and each stage exit check would have
-done) — plus the internal `engine-run` the daemon spawns for each run. `rsched <cmd> --help`
+done) and `rule-replay` (re-decide past turns with a candidate LIBRARY RULE text in force, the
+held-in and held-out arms reported apart, so a revision is measured before it reaches every
+holder) — plus the internal `engine-run` the daemon spawns for each run. `rsched <cmd> --help`
 lists per-command flags.
 """
 
@@ -25,6 +27,7 @@ from .cli_gatereplay import add_parser as add_gate_replay_parser
 from .cli_overrides import parse_effort_overrides, parse_model_overrides
 from .cli_postdeploy import add_parser as add_postdeploy_parser
 from .cli_render import _render_event
+from .cli_rulereplay import add_parser as add_rule_replay_parser
 from .cli_runctl import cmd_abort, cmd_drain
 from .cli_validate import cmd_validate
 from .config import EFFORT_LEVELS, MODEL_KINDS, ROUTINE_MODEL_ROLES, load_server_config
@@ -293,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.set_defaults(fn=cmd_reports)
     add_census_parser(sub)
     add_gate_replay_parser(sub)
+    add_rule_replay_parser(sub)
 
     args = p.parse_args(argv)
     return args.fn(args)

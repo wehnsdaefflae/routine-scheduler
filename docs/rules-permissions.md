@@ -486,6 +486,19 @@ next run. Three writers, in increasing autonomy:
 rule affects everyone holding it. Note the asymmetry that follows — a NEW rule binds nobody
 until you bind it, so authoring is the cheap operation and revising is the expensive one.
 
+A revision can be measured BEFORE that approval rather than after it: `rsched rule-replay
+<slug> <candidate-file> --points FILE` re-decides past turns with the candidate text in force
+(`engine/rulereplay.py` pure, `cli_rulereplay.py` the half that reads a run directory and calls
+a model). The candidate goes where rule prose actually reaches a run — the observation of the
+run's own `read_rule`, since the composed prompt inlines none of it — and the report keeps two
+arms apart: HELD-IN points, turns where the failure the revision targets happened and the action
+should change, and HELD-OUT points, ok decisions it should leave alone. Its own limits ride the
+report: single-step, the world has moved on since the trace (`--baseline` re-decides each point
+with the current text, so a difference can be attributed to the revision), the comparison is the
+canonical action string and therefore under-reports change, and `runs/` keeps 30 runs per
+routine. `--dry-run` says how many of the chosen points the archive can decide at all and spends
+nothing.
+
 There is deliberately **no `remove_rule`**. Deleting a rule silently un-binds every holder, and
 unlike a util there is no callers check to catch it, so a run that believes a rule should go
 says so in a `report` or a deferred `ask_user` and you delete it on the Library tab.
