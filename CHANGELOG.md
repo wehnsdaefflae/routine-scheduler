@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.680.0] — 2026-12-06
+
+### The Messages page reads the stream entire, by recipient (F945 step 5a)
+
+"One stream, one page" — and the page read two of the stream's six sources: its panel reaches
+1,897 of 11,256 rows, the ledger list the report and item ones, and the 566 reminder rows were on
+no page at all. A third reading folds EVERY row by whom it concerns — per recipient the count,
+the sources and the newest stamp — reporting `covered` against the stream's `total`, so an
+unattributed source shows as a gap rather than as silence. The attribution is the work:
+`hooks/reportwho` (report rows only) files 2,463 rows under triage, since an injection is
+addressed to a RUN, a reminder a run leaves itself to `self`, a hand-back to `parent`. Renamed
+`hooks/hookwho`, widened to the addressee, a run addressee's routine, and — for RELATIVE
+addressees alone — the row's origin: letting any unattributed row reach its origin files a triage
+report under whoever filed it, which four tests caught first. 7 guards proven red-first, a browser
+test reads the section. Step 5's remainder: the page's filters, chips and composer.
+
+### Deterministic gates, replayed over archived transcripts (D266, first increment)
+
+`rsched gate-replay <routine>` replays reminder patterns and stage exit checks over a routine's
+archived runs and says what each WOULD have done — a candidate pattern too (`--regex`), the
+regression suite for a harness change this order asked for. The logic is pure and calls the real
+engines rather than restating them; only the thin CLI reads a home, which is what makes it
+testable under `production_guard`. `state` and `script` checks come back `unknown` by design (a
+check refutes only when it KNOWS); the verifier half is the later increment.
+
+### A change is judged against the one thing it aimed at (D262, first increment)
+
+A change made to fix ONE thing was never checked against that thing — only against general
+signals. A proposer may now write an `expect` contract beside its change into the routine's
+`state/changes.jsonl`, its targets validated against the vocabularies that already exist, and
+`GET /api/changes/{slug}` serves each verdict (`confirmed`/`no_effect`/`regressed`/
+`underexposed`, worst target deciding) BESIDE the general one: a change can move everything it
+aimed at and still cost more per run. No proposer writes contracts yet — this increment's third
+part — and `recurred` remains the order's later half.
+
+### A library pattern for hill-climbing a measured method (D267, first increment)
+
+`autoresearch-a-method`: one run per iteration, TRAIN and held-out VALIDATION, a frozen
+evaluator, a static check for the forbidden moves, and a train-climbs-while-validation-flat
+reading reported as suspected reward hacking rather than built on. Its finish line, `## Never`
+lines and validation-split reminder have no pattern field: stated, not enforced, and binding
+only once a routine exists — none does yet.
+
 ## [0.679.0] — 2026-12-06
 
 Two things the deep cruft sweep proved, both the kind of defect that only a fresh-eyes pass

@@ -262,6 +262,23 @@ rejected-edit record (SkillOpt's buffer).
 back-tests on the 27 shipped rows of scheduler-builder's `state/shipped.jsonl`, and one proposer
 (routine-improver) writing contracts.
 
+**SHIPPED 0.680.0: the shape, the writer and the scorer, served.** `changecontracts.py` writes
+the record into the routine's own `state/changes.jsonl` with its targets validated against the
+vocabularies that already exist; `readmodels/change_contracts.score()` reads the targeted
+signature before against the runs of the changed key after, worst target deciding, with the
+general verdict beside it; `GET /api/changes/{slug}` carries it. Back-tested over real shipped
+release rows.
+
+**What REMAINS.** (1) The increment's third part — ONE PROPOSER writing contracts. No proposer
+writes one yet, so the layer is live and unexercised; routine-improver's recipe is outside this
+repo and only that routine may edit it, which makes this a hand-off rather than a build.
+(2) The `recurred` item-ledger status, and feeding a `no_effect`/`regressed` contract back to the
+proposer that wrote it — both this order's Shape and neither in the first increment.
+(3) `SHARE_MOVE = 0.5` is reasoned, not calibrated, and a target whose vocabulary entry is
+younger than the before-side reads 0.0 there rather than unknown — so a contract about a
+brand-new event reads `confirmed` against zeros. Calibrating that wants real contracts first,
+i.e. (1).
+
 ---
 
 ## routine-improver waits for evidence before it edits again (decided 2026-10-08, in conversation)
@@ -346,8 +363,22 @@ answerable after (2), since nothing can fire until a stage declares something.
 **Shape.** A library util (or a self-audit stage) that replays exit checks, reminder regexes, rule
 assist predicates and the verifier prompt over archived transcripts and reports what each would
 have done — the regression suite for a harness change. It cannot live in tests/ (production_guard
-forbids reading the live homes). **First increment:** reminder regexes and exit checks (pure, no
-model), then the verifier on a sampled set.
+forbids reading the live homes).
+
+**The FIRST INCREMENT SHIPPED (0.680.0): reminder regexes and exit checks, pure, no model.**
+`rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]`, with the logic in
+`engine/gatereplay.py` calling the real engines (`actionschema.canon`,
+`observations.format_observation`, `reminders.matching`, `exitchecks.KINDS`) rather than restating
+them, and only the thin CLI reading a home — which is what keeps the logic testable under
+production_guard. A candidate pattern replays before it is curated anywhere, which is the
+regression use this order named.
+
+**What REMAINS.** (1) The verifier on a sampled set — the model half, deliberately after the pure
+one. (2) Rule assist predicates, which this increment does not replay. (3) `state` and `script`
+exit checks come back `unknown` rather than replayed, because the archive cannot know what a
+state file held or what a script would have exited; making them decidable means snapshotting
+their inputs at run time, which is a change to what a run RECORDS and so a decision rather than a
+build. (4) Whether this becomes a self-audit stage as well as a CLI, which the entry left open.
 
 ---
 
@@ -373,6 +404,19 @@ submission naming the validation split; the run gate skips a fire when no ticket
 
 **First increment.** The pattern file (lint-green), one worked example in docs/examples.md, and a
 first routine on predator's GPU for the GPT-2 demo track (its 6 GB only fits that).
+
+**SHIPPED 0.680.0: the pattern file and the worked example.**
+`library-seed/workflows/autoresearch-a-method.py` carries the stages, DONE_WHEN d1-d4, the
+two-split discipline with the reward-hacking flag, the frozen evaluator and the forbidden-move
+check, plus the gate skip while every ticket runs; `docs/examples.md` §5 is the worked example.
+
+**What REMAINS.** (1) The first ROUTINE on predator's GPU — only the operator creates a routine,
+so the pattern is lint-green and has never been exercised by a real fire. (2) Three parts of the
+Shape have no field in a pattern file and are therefore STATED rather than enforced, and they
+bind only once a routine exists: the run-judged finish line and its margin X, the `## Never`
+lines, and the reminder that holds a submission naming the held-out split. (3) Open for the
+operator: that margin, whether the reminder is a library doc or routine-local, and whether this
+workflow ever gets a settings pattern.
 
 ---
 
