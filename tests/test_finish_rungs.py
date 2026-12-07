@@ -59,8 +59,9 @@ def test_the_table_lists_exactly_the_rungs_the_gate_asks():
         and isinstance(node.args[2], ast.Constant)
     }
     assert asked == set(finish_rungs.RUNG_KEYS)
-    # 10 since D265 added `checks_failed`, the deterministic half of the claim check
-    assert len(finish_rungs.RUNG_KEYS) == len(finish_rungs.RUNGS) == 10
+    # 11 since D200's `recipe_verdict` joined `checks_failed` (D265): a finish whose summary
+    # never says whether its own recipe should change is handed back once
+    assert len(finish_rungs.RUNG_KEYS) == len(finish_rungs.RUNGS) == 11
 
 
 def test_the_gate_keeps_no_hand_written_copy_of_the_access_policy():
@@ -136,7 +137,7 @@ def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them():
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
               and node.func.attr == "eligible" and len(node.args) == 3
               and isinstance(node.args[2], ast.Constant)]
-    via_helper = ["final_undeclared", "jobs_owed", "accounting"]
+    via_helper = ["final_undeclared", "jobs_owed", "accounting", "recipe_verdict"]
     assert set(direct) | set(via_helper) == set(finish_rungs.RUNG_KEYS)
     assert direct == [k for k in finish_rungs.RUNG_KEYS if k not in via_helper]
 

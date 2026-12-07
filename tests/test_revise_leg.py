@@ -168,7 +168,10 @@ def test_the_task_rungs_are_declared_off_on_a_revise_leg():
     ctx = SimpleNamespace(depth=0)
     # `checks_failed` (D265) joins them for the same reason as the judge's rung: a revise leg
     # owes no accounting, so it makes no `met` claim a stage's outputs could answer for.
-    skipped = {"jobs_owed", "accounting", "assist", "claims_unsupported", "checks_failed"}
+    skipped = {"jobs_owed", "accounting", "assist", "claims_unsupported", "checks_failed",
+               # D200's rung joins them: the leg exists BECAUSE the proposing leg already
+               # answered the ask, so asking it again would defer the edit's own finish.
+               "recipe_verdict"}
     for key in finish_rungs.RUNG_KEYS:
         normal = finish_rungs.eligible(SimpleNamespace(_finish_reserved=False), ctx, key)
         leg = finish_rungs.eligible(

@@ -61,8 +61,12 @@ def test_a_run_with_failures_gets_a_leg_and_its_note_lands(make_routine, scripte
     # the leg's note opened it and every event it wrote is marked; the finish event is last
     opening = next(i for i, e in enumerate(events) if e["type"] == "user_injection"
                    and e["payload"].get("review_leg"))
-    leg = list(events[opening + 1:-1])
+    # The leg's own events are the TURN-bearing ones. The run's close-out files its own events
+    # in the same span — the recipe verdict's `stopping_update` among them — and marking those
+    # as the leg's would be a false label: they are about the run, not about the leg.
+    leg = [e for e in events[opening + 1:-1] if "turn" in e]
     assert leg and all(e.get("review_leg") for e in leg)
+    assert all("turn" not in e for e in events[opening + 1:-1] if not e.get("review_leg"))
     assert events[-1]["type"] == "finish"
     note = events[opening]["payload"]["text"]
     assert note.startswith("REVIEW LEG. This run has FINISHED (status ok)")

@@ -165,6 +165,7 @@ def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,
     loop._last_rule_drop_ts = ""   # …and for unbinding one mid-run (symmetric)
     loop._last_config_ts = ""   # edge-trigger for a live config PATCH (F337)
     loop._challenged = set()   # verifier objections, at most once each (finishgate.rebuild)
+    loop._recipe_asked = False   # D200's rung, asked at most once (finishgate.rebuild)
     # The run's applied ledger seeds the edge-triggers, so an earlier leg's signal won't re-fire.
     from .switches import load_applied_baselines
     load_applied_baselines(loop)

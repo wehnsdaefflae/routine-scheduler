@@ -55,8 +55,12 @@ def test_a_run_that_may_write_its_recipe_is_told_to_make_the_edit(make_routine, 
     d = make_routine(slug="unlocked")
     locked = _prompt(d, tmp_path)
     unlocked = _prompt(d, tmp_path, recipe_unlocked=True)
-    assert "it IS writable to you this run" in unlocked and MARKER not in unlocked
+    # BOTH name the marker since the verdict became owed every run: the line is how the record
+    # tells a recipe nobody judged from one judged fine, and an unlocked run that only edits
+    # silently leaves the same hole. What differs is what it DOES — edit, or propose.
+    assert "it IS writable to you this run" in unlocked and MARKER in unlocked
     assert "no recipe-writing capability" in locked and MARKER in locked
+    assert "proposal on the operator's Decisions page" not in unlocked
 
 
 def test_a_conversation_is_not_asked(make_routine, tmp_path):

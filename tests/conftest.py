@@ -30,11 +30,13 @@ import yaml
 # instance or spawn of this package's CLI (F394), and no observation a test makes unrendered.
 import browsersource
 import memgate
+import scriptedfinish
 from production_guard import _no_production_writes  # noqa: F401
 from render_guard import _every_observation_renders  # noqa: F401
 from rsched.config import ModelRef, ServerConfig
 from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.base import Completion
+from scriptedfinish import finish  # noqa: F401  (re-exported: 212 modules import it here)
 
 # The shared builders are ordinary modules the tests import, and pytest rewrites the asserts
 # of test modules and conftests only: registered here, before any test imports them, a
@@ -168,7 +170,7 @@ adapted: 2026-07-08
 
 class ScriptedEndpoint:
     def __init__(self, replies: list, multimodal: bool = False):
-        self.replies = list(replies)
+        self.replies = [scriptedfinish.verdicted(r) for r in replies]   # D200's ask, answered
         self.calls: list[dict] = []
         self.lock = threading.Lock()
         self.name = "scripted"
@@ -377,10 +379,6 @@ def scripted(monkeypatch):
 
     yield _factory
     loop_mod._ABORT["flag"] = False
-
-
-def finish(status="ok", summary="done"):
-    return {"say": "Wrapping up.", "kind": "finish", "status": status, "summary": summary}
 
 
 def util(name, args=None, say="Running a util."):

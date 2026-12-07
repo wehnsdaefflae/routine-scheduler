@@ -365,7 +365,7 @@ def test_happy_path(make_routine, scripted):
     ])
     assert status == "ok"
     assert (d / "state" / "out.txt").read_text() == "artifact"
-    assert types(events) == ["header", "assistant_action", "observation", "assistant_action", "finish"]
+    assert types(events) == ["header", "assistant_action", "observation", "assistant_action", "stopping_update", "finish"]
     assert (run_dir / "result.md").read_text().startswith("Wrote state/out.txt")
     st = read_json(run_dir / "status.json")
     assert st["state"] == "finished" and st["turn"] == 2 and st["usage"]["in"] > 0

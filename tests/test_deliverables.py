@@ -250,5 +250,9 @@ def test_a_real_run_that_produced_nothing_gets_no_footer_and_no_key(make_routine
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)
 
     assert status == "ok"
-    assert (run_dir / "result.md").read_text(encoding="utf-8") == "nothing was due\n"
+    # the model's summary and NOTHING appended by the deliverables footer — the one extra line
+    # is the recipe verdict every routine finish owes, which rides the summary itself (D200)
+    from scriptedfinish import NULL_VERDICT
+    written = (run_dir / "result.md").read_text(encoding="utf-8")
+    assert written == f"nothing was due\n{NULL_VERDICT}\n"
     assert "deliverables" not in read_json(run_dir / "status.json")

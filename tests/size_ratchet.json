@@ -28,7 +28,7 @@
     "static/views/messages.js": 363,
     "static/views/questions.js": 386,
     "static/views/run.js": 578,
-    "tests/conftest.py": 616,
+    "tests/conftest.py": 614,
     "tests/test_actions.py": 360,
     "tests/test_api.py": 2889,
     "tests/test_assists.py": 765,

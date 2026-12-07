@@ -14,6 +14,7 @@ from . import (
     goals,
     inbox,
     jobops,
+    recipeverdict,
     reviseleg,
     runkind,
     verifier,
@@ -33,10 +34,12 @@ def rebuild(loop, events: list[dict]) -> None:
     (`claims_unsupported`), so a resumed leg does not re-argue a line already objected to.
     """
     loop._challenged = set()
+    loop._recipe_asked = False
     for ev in events:
         payload = ev.get("payload") or {}
         if ev.get("type") == "observation" and payload.get("kind") in ("finish", "goal"):
             loop._challenged.update(str(i) for i in payload.get("claims_unsupported") or [])
+            loop._recipe_asked = loop._recipe_asked or bool(payload.get("recipe_verdict"))
 
 
 def _defer(loop, ctx, message: str, **why) -> None:
@@ -136,6 +139,27 @@ def _unanswered(loop, ctx, owed: tuple[list[dict], list[dict]] | None,
     return None
 
 
+def _recipe_unjudged(loop, ctx, action: dict) -> tuple[str, dict] | None:
+    """`(message, keys)` for a finish whose summary never answers D200's recipe ask, else None.
+
+    The ask is in every routine run's FINISH block, and SILENCE is the one answer the record
+    cannot read: a recipe nobody judged and a recipe judged fine are byte-identical without it.
+    At most ONCE per guard scope (`loop._recipe_asked`, rebuilt from the deferral by
+    `rebuild`), so one line settles it and it can never trap a run. Read through
+    `engine/recipeverdict.py`: FILING the proposal is the close-out's, because a spent reserved
+    finish turn never reaches this gate.
+    """
+    # `getattr` with an explicit default, like `finish_rungs._policy_ok`: a loop missing the
+    # field must not cost the run its finish with an AttributeError on the finish path.
+    if (not finish_rungs.eligible(loop, ctx, "recipe_verdict")
+            or getattr(loop, "_recipe_asked", False)
+            or not recipeverdict.owed(ctx)
+            or recipeverdict.answered(str(action.get("summary") or ""))):
+        return None
+    loop._recipe_asked = True
+    return recipeverdict.deferral(), {"recipe_verdict": True}
+
+
 def _unsupported(loop, ctx, action: dict, owed: tuple[list[dict], list[dict]],
                  verdicts: dict, *, sensors: bool,
                  judge: bool) -> tuple[tuple[str, dict] | None, dict[str, str]]:
@@ -219,7 +243,8 @@ def check_finish(loop, action: dict, ctx) -> str | None:
     if (unanswered := (_undeclared(loop, ctx, action) if conversation else None)
             or _unanswered(loop, ctx, owed, verdicts, final=conversation,
                            arrived=accounting.arrived(action.get("accounting")),
-                           waits=accounting.waits(action.get("accounting")))) is not None:
+                           waits=accounting.waits(action.get("accounting")))
+            or _recipe_unjudged(loop, ctx, action)) is not None:
         message, why = unanswered
         _defer(loop, ctx, message, **why)
         return None   # deferred — the loop goes round again

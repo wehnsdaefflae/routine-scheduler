@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from helpers import run_context, server_config
 from rsched.engine import exitchecks
 from rsched.engine.transcript import read_events
+from scriptedfinish import NULL_VERDICT
 
 
 def _stage(routine_dir, name: str, outputs: str) -> None:
@@ -270,7 +271,10 @@ def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routi
     monkeypatch.setattr(verifier, "refuted", lambda *a, **k: called.append(1) or [])
     ctx = _ctx(d, tmp_path)
     loop = _loop(ctx)
-    action = {"kind": "finish", "status": "ok", "summary": "Published it.",
+    # the verdict a real routine finish carries: the gate's own `recipe_verdict` rung would
+    # otherwise defer first, and this test is about the sensors underneath it
+    action = {"kind": "finish", "status": "ok",
+              "summary": f"Published it.\n{NULL_VERDICT}",
               "accounting": ["d1 met: the page is live"]}
     assert finishgate.check_finish(loop, action, ctx) is None   # deferred
     assert called == []                                         # the judge was never asked
@@ -306,7 +310,10 @@ def test_a_binding_check_turns_a_reasserted_met_into_unmet(make_routine, tmp_pat
     monkeypatch.setattr(goals, "stamp", lambda *a, **k: False)
     ctx = _ctx(d, tmp_path)
     loop = _loop(ctx, _challenged={"d1"})
-    action = {"kind": "finish", "status": "ok", "summary": "Published it.",
+    # the verdict a real routine finish carries: the gate's own `recipe_verdict` rung would
+    # otherwise defer first, and this test is about the sensors underneath it
+    action = {"kind": "finish", "status": "ok",
+              "summary": f"Published it.\n{NULL_VERDICT}",
               "accounting": ["d1 met: the page is live"]}
     # already challenged once, so the finish STANDS — and the line is recorded unmet
     assert finishgate.check_finish(loop, action, ctx) == "finished"

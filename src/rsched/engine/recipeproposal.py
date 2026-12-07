@@ -106,18 +106,42 @@ def digest_ask(*, unlocked: bool) -> str:
     Two wordings, by what the run may actually DO: told to propose a change it may make, it
     routes around its capability; told to edit a recipe the engine refuses, it obeys a falsehood.
     """
+    owed = (f"The verdict is owed EVERY run, even when nothing changes: write `{MARKER} none "
+            "— <why it held>` for a recipe that served this run as written, which proposes "
+            "nothing. Silence is the one answer the record cannot read: it leaves a recipe "
+            "nobody judged indistinguishable from one judged fine, run after run.")
     if unlocked:
         return ("RECIPE REVISIONS: before you finish, say whether your own recipe should "
                 "change — it IS writable to you this run, so make the edit and say in the "
-                "summary what you changed and what this run showed. A recipe that served this "
-                "run as written needs no change.")
+                f"summary what you changed and what this run showed, one line per change "
+                f"beginning `{MARKER}`. {owed}")
     return ("RECIPE REVISIONS: before you finish, say whether your own recipe should change — "
             f"one line in the summary per revision, beginning `{MARKER}` and naming the file, "
             "the change, and what THIS run showed — the change a general rule with its reason, "
             "not this run's incident and no dates. You hold no recipe-writing capability, so "
             "those lines are filed as one proposal on the operator's Decisions page; approving "
             "it resumes this run with your recipe writable, so the change is made where it was "
-            "reasoned. A recipe that served this run as written needs no line.")
+            f"reasoned. {owed}")
+
+
+def answered_the_ask(summary: str) -> bool:
+    """Did this summary ANSWER the recipe-revision ask at all — either way?
+
+    The predicate the finish gate's own rung reads. `extract` finds a real revision and
+    `null_verdict` a verdict that there is none; a summary carrying neither never addressed the
+    ask, which is the one state the record cannot interpret.
+    """
+    return bool(extract(summary)) or null_verdict(summary)
+
+
+def deferral_message() -> str:
+    """What a finish missing its recipe verdict is handed back — the rung's own teaching."""
+    return ("OBSERVATION (finish deferred): your summary says nothing about your own recipe, "
+            f"so add the verdict and finish again. One line beginning `{MARKER}`: name the "
+            "file and the change where this run showed the recipe wrong, or write "
+            f"`{MARKER} none — <why it held>` where it served as written. Either answers the "
+            "ask; only the first proposes anything. The verdict is owed every run, because a "
+            "recipe nobody judged and a recipe judged fine look identical in the record.")
 
 
 def extract(summary: str) -> list[str]:

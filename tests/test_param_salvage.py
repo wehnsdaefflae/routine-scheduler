@@ -9,6 +9,7 @@ from helpers import health_events, server_for
 from rsched.engine import paramsalvage
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scriptedfinish import NULL_VERDICT
 
 TS = "20261022-100000"
 
@@ -105,8 +106,10 @@ def test_a_run_whose_finish_swallowed_its_accounting_still_lands_it(make_routine
         # a finish is the SECOND action: the engine refuses a top-level finish(ok) before
         # anything ran, which has nothing to do with the salvage
         {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"},
+        # the verdict sits where the MODEL wrote it — inside the summary, ahead of the tail the
+        # provider mangled; the fixture appends none of its own (tests/scriptedfinish.py)
         {"say": "Finishing.", "kind": "finish", "status": "ok",
-         "summary": "All done here.</summary>\n"
+         "summary": f"All done here.\n{NULL_VERDICT}</summary>\n"
                     '<parameter name="accounting">["d1 met: the work is on disk"]'},
     ])
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)
@@ -114,7 +117,7 @@ def test_a_run_whose_finish_swallowed_its_accounting_still_lands_it(make_routine
     landed = [e["payload"] for e in events if e["type"] == "assistant_action"]
     assert status == "ok"
     assert [a["kind"] for a in landed] == ["read_file", "finish"]
-    assert landed[-1]["summary"] == "All done here."
+    assert landed[-1]["summary"] == f"All done here.\n{NULL_VERDICT}"
     assert landed[-1]["accounting"] == ["d1 met: the work is on disk"]
 
 
@@ -124,7 +127,8 @@ def test_each_salvage_is_filed_so_the_rate_is_readable(make_routine, scripted):
     scripted([
         {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"},
         {"say": "Finishing.", "kind": "finish", "status": "ok",
-         "summary": 'Done.</summary>\n<parameter name="accounting">["d1 met: yes"]'},
+         "summary": f'Done.\n{NULL_VERDICT}</summary>\n'
+                    '<parameter name="accounting">["d1 met: yes"]'},
     ])
     run_routine(d, server_for(d), run_ts=TS)
     rows = health_events(Path(d.parent), event=paramsalvage.EVENT)

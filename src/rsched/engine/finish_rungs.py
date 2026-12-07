@@ -71,6 +71,13 @@ RUNGS: tuple[Rung, ...] = (
          "a conversation reply leaves a goal open without declaring itself final"),
     Rung("accounting", "the accounting field does not answer every line the finish owes",
          on_revise_leg=False),
+    # D200's own rung, asked in the same owed-chain: the ask is in every routine run's FINISH
+    # block, and a summary that never answers it leaves a recipe nobody judged
+    # indistinguishable from one judged fine. `once`, so one line settles it and it can never
+    # trap a run; not on a revise leg, whose proposing leg already answered.
+    Rung("recipe_verdict",
+         "the summary never says whether this run's own recipe should change", once=True,
+         on_revise_leg=False),
     # the rule layer's rung; its `once` is `assist.at_finish`'s state
     Rung("assist", "a general rule the routine practises whose moment is the ending itself",
          once=True, on_revise_leg=False),

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.684.0] — 2026-12-07
+
+### A run's verdict on its own recipe is owed every run, and silence is no longer an answer
+
+Every finishing routine run is asked whether its own recipe should change, and both
+wordings of that ask closed by telling a complying run to write no line at all. So a
+recipe nobody judged and a recipe judged fine were byte-identical in the record —
+the exact pair `recipeproposal.null_verdict` exists to tell apart. A third of the
+fleet's runs in the week before this change said nothing either way, and the operator
+has now asked twice for the verdict to reach his report.
+
+Both asks now require one line whether or not anything changes, and the finish gate
+grows an eleventh rung: a finish whose summary never answers is handed back once, with
+the two forms it can take. A verdict of "no change" still files NO proposal — his
+second clause — and the rung reads the ask's own predicate, so a conversation or a
+child, which have no recipe, are never held for one.
+
+The gate reads through `engine/recipeverdict.py` rather than the filing module, because
+filing belongs to the close-out every ending shares: a run that spends its reserved
+finish turn never reaches the gate at all.
+
 ## [0.683.0] — 2026-12-07
 
 ### A `--json` document stays parseable from a jailed caller, and a home it cannot list is named
