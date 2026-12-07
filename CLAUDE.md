@@ -264,6 +264,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   Production pages and the Develop group stay apart. An export no other `static/` module imports
   is held shrink-only (`tests/static_export_ratchet.json`, `tests/static_exports.py --update`):
   the fix is dropping the `export` keyword, never deleting the symbol
+- Third-party browser code is VENDORED under `vendor/`, sha256-pinned in `vendor/SOURCES.md`, served from `/vendor` and loaded ONLY by a live artifact's sandboxed frame (`static/components/liveframe.js`) — never imported by `static/`, which runs in the console's origin (`tests/test_live_artifacts.py`)
 - **Writing standard** (long form `docs/contracts.md` § Standards): a docstring or comment says
   WHAT, the invariant, and a one-line WHY. Dates, run ids, measurements, quotes and "used to …"
   history go in the commit message and CHANGELOG, never the source (`tests/test_prose_history.py`

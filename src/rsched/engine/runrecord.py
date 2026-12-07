@@ -43,7 +43,11 @@ from . import accounting, frictions
 #: a run may use and how far it may go — the config hash covers these and nothing else.
 BEHAVIOUR = frozenset({"models", "efforts", "connections", "machines", "root_check", "grants",
                        "budgets", "permissions", "shared_reminders", "capabilities",
-                       "fs_read_roots", "fs_write_roots", "ladder", "chain_actions"})
+                       "fs_read_roots", "fs_write_roots", "ladder", "chain_actions",
+                       # `charts` adds the prompt line teaching the live-artifact form, so it
+                       # changes what a run is told it may produce — a capability-shaped fact,
+                       # not identity or schedule. Rendering is unconditional either way.
+                       "charts"})
 #: What does not change what a run DOES: identity, WHEN it runs, retention, `improve`, and what
 #: the fingerprint measures separately (`deliberation`, `rules` by text, `tuning` as recipe).
 #: `outcome` measures a run and changes nothing it may do.

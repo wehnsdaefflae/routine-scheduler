@@ -28,6 +28,10 @@ from fastapi.responses import FileResponse
 from . import actionlimits, assetskew, imagestamp
 
 STATIC_DIR = Path(__file__).resolve().parents[3] / "static"
+#: Vendored third-party browser code, pinned by sha256 in `vendor/SOURCES.md`. Deliberately a
+#: sibling of `static/` rather than a directory inside it: only the sandboxed live-artifact
+#: frame loads from here, and keeping the two trees apart is what makes that checkable.
+VENDOR_DIR = Path(__file__).resolve().parents[3] / "vendor"
 
 #: Token-gated: `create_app` includes it with the bearer dependency.
 authed = APIRouter()

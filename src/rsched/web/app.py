@@ -17,7 +17,7 @@ from ..daemon.runner import Runner
 from ..daemon.scheduler import Scheduler
 from ..llm_tasks import TaskCenter
 from . import api_core, assetskew, routers, slowsample
-from .api_core import STATIC_DIR
+from .api_core import STATIC_DIR, VENDOR_DIR
 from .appwiring import _add_middlewares, _make_lifespan
 from .filechecks import FileChecks
 from .fileverdicts import KeptVerdicts
@@ -232,6 +232,13 @@ def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = Tru
     slowsample.install(app)
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    # VENDORED third-party browser code (vendor/SOURCES.md pins every file by sha256), on its
+    # own path and NOT under /static: nothing the console loads in its own origin lives here.
+    # Only a sandboxed live-artifact frame fetches it — `sandbox="allow-scripts"` without
+    # `allow-same-origin`, so the library runs in an opaque origin that cannot read this
+    # console, its bearer token or its storage. check_dir=False: a checkout whose vendored
+    # bytes were never fetched still boots, and an absent file renders the frame's error card.
+    app.mount("/vendor", StaticFiles(directory=VENDOR_DIR, check_dir=False), name="vendor")
     # Generated Help content (see docs_build.py) — static like /static and served with the
     # same posture (only /api/* is token-gated). The dir may not exist before the first
     # build finishes; check_dir=False lets the mount come up regardless.

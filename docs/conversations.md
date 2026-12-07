@@ -327,6 +327,36 @@ panel lists and renders it: HTML (sandboxed), Markdown, images, PDF, CSV, and JS
 inline. Re-writing the same filename updates the artifact in place. The agent names each artifact it
 produced in its reply, so you always know what to look at.
 
+## Live artifacts — interactive diagrams and charts in the chat
+
+A diagram or chart renders **inline in the conversation**, not as a filename you have to open.
+There are two forms and they render the same way:
+
+* a fenced ```` ```live ```` block in a reply — its body is a [Mermaid](https://mermaid.js.org)
+  diagram source (`graph TD; A-->B;`), compiled where it stands;
+* an `artifacts/<name>.live.html` file — a self-contained HTML document, shown where the write
+  landed and listed in the artifacts panel like any other deliverable.
+
+Both render inside a **sandboxed frame** (`sandbox="allow-scripts"` with no `allow-same-origin`):
+its scripts run, and they can reach nothing of this console — not the page, not your bearer token,
+not local storage, and not the API. That is what makes it safe for a model-written document to
+carry its own script and for a third-party renderer to run at all. The frame reports its own
+height, so a diagram is sized to its content instead of sitting in a scrolling box.
+
+The renderers are **vendored**, not fetched from the internet at render time: they live under
+`vendor/`, every file pinned by sha256 in `vendor/SOURCES.md`, and are served from the separate
+`/vendor` path that only the sandboxed frame loads. Nothing under `static/` — the code this
+console runs in its own origin — ever imports them. Mermaid is the first one; charts and graph
+layout follow behind the same sandbox.
+
+When a diagram cannot be drawn — a source that does not parse, a renderer that is not served —
+you get an **error card naming the reason with the source underneath**, never a blank box.
+
+Rendering is **always on**, so an old transcript reads exactly as it did. The `charts` setting
+(per routine or conversation) only decides whether the agent is *taught* the form: with it on, its
+capabilities digest carries one line naming the ```` ```live ```` fence and the `.live.html`
+document. Turn it on when you want diagrams asked for by default.
+
 ## Scripts — the conversation's own tooling
 
 A conversation holds `scripts/` exactly as a routine does (operator, 2026-11-05, F833): when a step

@@ -71,10 +71,22 @@ function alignments(line, count) {
     : c.endsWith(":") ? "right" : null));
 }
 
+// A fenced block, carrying its INFO STRING as `data-lang` when the fence named one. Nothing
+// styles a language yet; what reads it is a host that renders a particular fence as something
+// other than code — a ```live block becomes a sandboxed frame (components/liveframe.js) — and
+// that host needs to find the block in the DOM md() produced. The word is narrowed to a plain
+// identifier, so an info string can never carry an attribute or markup into the tag.
+const LANG = /^[a-z0-9][a-z0-9+#-]{0,19}$/;
+
+function fenceBlock(body, lang) {
+  const tag = LANG.test(lang) ? `<pre data-lang="${lang}">` : "<pre>";
+  return `${tag}<code>${body.join("\n")}</code></pre>`;
+}
+
 function mdToHtml(text, _depth = 0) {
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
-  let para = [], list = null, fence = null;
+  let para = [], list = null, fence = null, lang = "";
   const flushPara = () => { if (para.length) { out.push(`<p>${para.join("<br>")}</p>`); para = []; } };
   const flushList = () => {
     if (!list) return;
@@ -99,13 +111,17 @@ function mdToHtml(text, _depth = 0) {
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i];
     if (fence) {
-      if (raw.trim().startsWith("```")) { out.push(`<pre><code>${fence.join("\n")}</code></pre>`); fence = null; }
+      if (raw.trim().startsWith("```")) { out.push(fenceBlock(fence, lang)); fence = null; }
       else fence.push(esc(raw));
       continue;
     }
     const t = raw.trim();
     let m, aligns;
-    if (t.startsWith("```")) { flushPara(); flushList(); fence = []; }
+    if (t.startsWith("```")) {
+      flushPara(); flushList();
+      fence = [];
+      lang = t.slice(3).trim().toLowerCase();
+    }
     else if (!t) { flushPara(); flushList(); }
     else if ((m = /^(#{1,3})\s+(.*)$/.exec(t))) {
       flushPara(); flushList();
@@ -144,7 +160,7 @@ function mdToHtml(text, _depth = 0) {
     else if ((m = /^(\d+)[.)]\s+(.*)$/.exec(t))) item("ol", m[2], parseInt(m[1], 10));
     else { flushList(); para.push(inline(esc(t))); }
   }
-  if (fence) out.push(`<pre><code>${fence.join("\n")}</code></pre>`); // unterminated fence
+  if (fence) out.push(fenceBlock(fence, lang));   // unterminated fence
   flushPara(); flushList();
   return out.join("");
 }

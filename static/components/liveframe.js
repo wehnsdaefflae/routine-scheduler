@@ -1,0 +1,167 @@
+// LIVE ARTIFACTS — a diagram or chart a run wrote, rendered INLINE in the chat inside a frame
+// that is not this console. The operator's decision: "the operator wants interactive charts and
+// diagrams inside a conversation".
+//
+// THE WHOLE POINT IS THE SANDBOX. The frame carries `sandbox="allow-scripts"` and deliberately
+// NOT `allow-same-origin`, so its document sits in an OPAQUE origin: its scripts run, and they
+// can reach neither this console's DOM, nor its bearer token, nor its localStorage, nor the API
+// (a fetch of /api/* from an opaque origin is a cross-origin request with no credentials and no
+// CORS grant). That is what makes it safe to run model-written script and a third-party renderer
+// at all. The renderer is VENDORED (vendor/SOURCES.md pins it by sha256) and served from its own
+// /vendor path — never from /static, the tree this console loads in its own origin.
+//
+// Two forms, one frame:
+//   a ```live fence in a reply   — its body is a Mermaid diagram source, compiled in the frame
+//   artifacts/<name>.live.html   — a self-contained document, which IS the frame's document
+//
+// The frame reports its own height by postMessage and the host sizes it to its content; a frame
+// that reports a failure instead — a diagram that does not parse, a vendored library that is not
+// there — is replaced by an error card showing the source, so nothing ever renders as if a
+// library were present when it is not.
+
+import { apiBlobUrl } from "/static/api.js";
+import { el } from "/static/util.js";
+
+//: the vendored compiler for a ```live fence, served from the /vendor mount (web/app.py)
+const MERMAID = "/vendor/mermaid/mermaid.min.js";
+const MIN_H = 40, MAX_H = 1400;
+
+// The frame's own ground, written INSIDE the frame rather than in a console stylesheet: the
+// document is not ours to theme (a diagram's palette comes from the renderer), the same reason
+// views.css lets `.art-frame` keep a white ground of its own.
+const FRAME_CSS = "html,body{margin:0;padding:6px;background:#fff;color:#111;"
+  + "font:13px/1.5 system-ui,sans-serif;overflow:hidden}svg{max-width:100%;height:auto}";
+
+// The boot document of a ```live frame. It carries NO model text at all — the source arrives by
+// postMessage once the frame says it is ready, so there is no escaping question to get wrong.
+const BOOT = `<!doctype html><meta charset="utf-8"><style>${FRAME_CSS}</style>`
+  + '<body><div id="o"></div><script>\n'
+  + 'var send = function (m) { parent.postMessage(m, "*"); };\n'
+  + 'var size = function () { send({ live: "size", h: document.body.scrollHeight }); };\n'
+  + 'var fail = function (why) { send({ live: "error", why: String(why) }); };\n'
+  + 'var draw = function (src) {\n'
+  + '  if (!window.mermaid) return fail("the vendored library exposed no renderer");\n'
+  + '  try {\n'
+  + '    window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });\n'
+  + '    window.mermaid.render("live-svg", src).then(function (out) {\n'
+  + '      document.getElementById("o").innerHTML = out.svg;\n'
+  + '      size();\n'
+  + '    }).catch(function (e) { fail((e && e.message) || e); });\n'
+  + '  } catch (e) { fail((e && e.message) || e); }\n'
+  + '};\n'
+  + 'window.addEventListener("message", function (ev) {\n'
+  + '  var d = ev.data || {};\n'
+  + '  if (d.live !== "render") return;\n'
+  + '  var s = document.createElement("script");\n'
+  + '  s.src = d.lib;\n'
+  + '  s.onload = function () { draw(d.source); };\n'
+  + '  s.onerror = function () { fail("the vendored library is not served: " + d.lib); };\n'
+  + '  document.head.appendChild(s);\n'
+  + '});\n'
+  + 'send({ live: "ready" });\n'
+  + "<\/script>";
+
+// Appended to a self-contained `.live.html` document so it, too, can be sized to its content.
+// The document's own scripts have already run by `load`; this only measures.
+const SIZER = '<script>\n'
+  + 'window.addEventListener("load", function () {\n'
+  + '  parent.postMessage({ live: "size", h: document.body.scrollHeight }, "*");\n'
+  + '});\n'
+  + "<\/script>";
+
+//: live frames on the page, so ONE window listener serves them all. A frame whose node has left
+//: the document is dropped on the next message — no teardown hook to forget.
+const FRAMES = new Set();
+
+function onMessage(ev) {
+  for (const f of [...FRAMES]) {
+    if (!f.frame.isConnected) { FRAMES.delete(f); continue; }
+    if (ev.source !== f.frame.contentWindow) continue;
+    const msg = ev.data || {};
+    if (msg.live === "ready" && f.ready) f.ready();
+    else if (msg.live === "size") {
+      const h = Math.max(MIN_H, Math.min(MAX_H, Number(msg.h) || 0));
+      f.frame.setAttribute("style", `height:${h}px`);
+    } else if (msg.live === "error") f.failed(String(msg.why || "the frame reported a failure"));
+  }
+}
+window.addEventListener("message", onMessage);
+
+// What a reader sees when a live artifact cannot be drawn: the reason, and the source itself, so
+// the artifact is never silently blank and the run can be told what to fix.
+function errorCard(why, source) {
+  return el("div", { class: "live-card live-error" },
+    el("div", { class: "live-why" }, `⚠ live artifact not rendered — ${why}`),
+    source ? el("pre", { class: "live-src" }, source) : null);
+}
+
+function frameNode(srcdoc) {
+  // `sandbox` WITHOUT allow-same-origin is the security property of this whole module. The
+  // referrer policy keeps even the console's URL out of the vendored library's request.
+  return el("iframe", { class: "live-frame", sandbox: "allow-scripts", srcdoc,
+                        loading: "lazy", referrerpolicy: "no-referrer",
+                        title: "live artifact" });
+}
+
+function hosted(frame, source) {
+  const card = el("div", { class: "live-card" }, frame);
+  const entry = { frame, failed: (why) => card.replaceChildren(errorCard(why, source)) };
+  FRAMES.add(entry);
+  return { card, entry };
+}
+
+/** ONE ```live fence as a sandboxed frame: the fence body compiled by the vendored renderer. */
+function liveBlock(source) {
+  const frame = frameNode(BOOT);
+  const { card, entry } = hosted(frame, source);
+  entry.ready = () => frame.contentWindow?.postMessage(
+    { live: "render", lib: MERMAID, source }, "*");
+  return card;
+}
+
+/** A self-contained `.live.html` document as a sandboxed frame, sized to its content. */
+function liveDocument(html, source = "") {
+  const frame = frameNode(String(html) + SIZER);
+  return hosted(frame, source).card;
+}
+
+/**
+ * Replace every ```live fence md() rendered (a `pre[data-lang="live"]`) with its frame.
+ * Called by the chat on a rendered message body — the host adds the call, not the renderer.
+ */
+export function mountLiveBlocks(body) {
+  for (const pre of [...body.querySelectorAll('pre[data-lang="live"]')]) {
+    const source = (pre.querySelector("code") || pre).textContent;
+    pre.replaceWith(liveBlock(source));
+  }
+  return body;
+}
+
+/**
+ * A `.live.html` artifact a run just wrote, rendered inline where the write landed.
+ * `fileUrl(rel)` is the conversation's own file route; the bytes are fetched WITH the auth
+ * header (a frame cannot carry one) and handed to the frame as its document.
+ */
+export function liveArtifactCard(rel, fileUrl) {
+  const host = el("div", { class: "live-card live-pending" },
+    el("div", { class: "live-why" }, `◴ ${rel.split("/").pop()}`));
+  if (!fileUrl) return host;
+  (async () => {
+    let url = null;
+    try {
+      ({ url } = await apiBlobUrl(fileUrl(rel)));
+      const text = await (await fetch(url)).text();
+      host.classList.remove("live-pending");
+      host.replaceChildren(liveDocument(text));
+    } catch (err) {
+      host.classList.remove("live-pending");
+      host.replaceChildren(errorCard(`could not read ${rel}: ${err.message}`, ""));
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+    }
+  })();
+  return host;
+}
+
+/** True for a path the chat renders inline as a live artifact. */
+export const isLiveArtifact = (path) => /\.live\.html$/.test(String(path || ""));

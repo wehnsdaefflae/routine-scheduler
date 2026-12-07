@@ -1,0 +1,56 @@
+/* LIVE ARTIFACTS — the sandboxed frame a diagram or chart renders in
+   (static/components/liveframe.js), and the card that says so when it cannot.
+
+   Its own stylesheet for rail.css's reason: base.css and views.css are both over the repo's
+   350-line house bar and frozen at their ratchet ceilings, so an addition ships as a new file.
+
+   The FRAME's inside is not styled here and must not be: that document is in an opaque origin
+   this console cannot reach, it carries its own ground (liveframe.js FRAME_CSS), and a diagram's
+   palette belongs to the renderer — the same argument views.css makes for `.art-frame`. */
+
+.live-card {
+  margin: var(--s2) 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r2);
+  background: var(--plate-2);
+  overflow: hidden;
+}
+
+/* Sized by postMessage: the frame reports its content height and the host writes `height`
+   inline, so a diagram is never a scrolling box inside a bubble. The height here is only what
+   is shown before the first report arrives. */
+.live-frame {
+  display: block;
+  width: 100%;
+  height: 120px;
+  border: 0;
+  background: var(--plate);
+}
+
+.live-pending { padding: var(--s2) var(--s3); }
+
+.live-error {
+  border-color: var(--err);
+  background: var(--err-dim);
+}
+
+.live-why {
+  padding: var(--s2) var(--s3);
+  color: var(--ink-2);
+  font-size: var(--t-s);
+}
+
+.live-error .live-why { color: var(--err); }
+
+/* The source, kept visible on a failure: a live artifact that silently renders nothing teaches
+   the run nothing about what to fix. */
+.live-src {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--rule);
+  max-height: 14em;
+  overflow: auto;
+  font-family: var(--f-mono);
+  font-size: var(--t-s);
+  white-space: pre-wrap;
+}

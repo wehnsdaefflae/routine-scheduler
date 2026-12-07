@@ -7,13 +7,7 @@ from pathlib import Path
 from typing import cast
 
 import yaml
-from pydantic import (
-    AliasPath,
-    Field,
-    ValidationError,
-    ValidationInfo,
-    field_validator,
-)
+from pydantic import AliasPath, Field, ValidationError, ValidationInfo, field_validator
 
 from .. import rootmodes
 from ..ids import is_slug
@@ -155,6 +149,11 @@ class RoutineConfig(_Config):
     # configs sat on a superseded default for weeks (R2782), so nothing writes this but a user
     # turning it off.
     chain_actions: bool = True
+    # LIVE ARTIFACTS: whether a run is TAUGHT the form — one prompt line naming the ```live
+    # fence and the `artifacts/<name>.live.html` document (engine/capabilities.py). RENDERING is
+    # unconditional, so an old transcript reads the same either way; only the teaching stops.
+    # BEHAVIOUR (engine/runrecord.py): it changes what a run is told it may produce.
+    charts: bool = False
     # The escalation ladder (docs/designs.md § The escalation ladder): whether a run of this
     # routine is supervised at all (`enabled`, default false — no live routine changes
     # behaviour at the release) and the ladder's height in rungs (`rung_height`, default 3 — the

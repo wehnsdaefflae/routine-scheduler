@@ -30,6 +30,10 @@ import { attachmentRow, revokeBlobs } from "/static/components/obs-attachments.j
 import { copyBtn } from "/static/components/row-tools.js";
 import { answerForm } from "/static/components/answerform.js";
 import { isDeliverable } from "/static/components/artifacts.js";
+// Live artifacts: a ```live fence and a `.live.html` document both render inline, each inside
+// its own sandboxed frame — never in this console's origin (components/liveframe.js).
+import { isLiveArtifact, liveArtifactCard,
+         mountLiveBlocks } from "/static/components/liveframe.js";
 import { commandResult } from "/static/components/command-result.js";
 import { handbackCard, isHandback } from "/static/components/handback-card.js";
 // The reply bubble's own controls (components/reply-controls.js): ⑂ branch is a LABELLED
@@ -173,7 +177,10 @@ export function createChat(container, opts = {}) {
         el("span", {}, "⤴ this looks like a new topic"),
         opts.onFork ? el("button", { class: "btn small",
           onclick: () => opts.onFork(topic, lastUser) }, `fork: ${topic}`) : null) : null,
-      fenceBtns(el("div", { class: "msg-body" }, md(summary || "(no reply text)"))),
+      // A ```live fence becomes a sandboxed frame (components/liveframe.js) BEFORE the copy
+      // buttons go on: what is left a <pre> is code, and what became a diagram is not.
+      fenceBtns(mountLiveBlocks(el("div", { class: "msg-body" },
+                                   md(summary || "(no reply text)")))),
       el("div", { class: "msg-meta" },
         p.status && p.status !== "ok" ? el("span", { class: `chip ${p.status}` }, p.status) : null,
         el("span", {}, `${ev.turns ?? "?"} turns`),
@@ -281,6 +288,13 @@ export function createChat(container, opts = {}) {
           if ((p.kind === "write_file" || p.kind === "edit_file") && !p.error
               && isDeliverable(p.path) && opts.onArtifact) {
             opts.onArtifact(p.path);
+            // A LIVE artifact is also shown where it landed: the reader asked for a diagram,
+            // not for a filename in a panel. The panel row still appears, above.
+            if (isLiveArtifact(p.path)) {
+              closeFold("ok");
+              root.append(liveArtifactCard(p.path, opts.fileUrl));
+              return;
+            }
           }
           if (p.user_command) {         // the user asked for this result — show it, don't fold it
             closeFold("ok");

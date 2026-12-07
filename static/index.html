@@ -55,6 +55,10 @@
      base.css and views.css are both frozen at their ratchet ceilings. Loaded last, so a card
      rule wins a specificity tie. -->
 <link rel="stylesheet" href="/static/goals.css">
+<!-- The live artifact's sandboxed frame and its error card (static/live.css) — a THIRTEENTH
+     file, same reason: base.css and views.css are both frozen at their ratchet ceilings.
+     Loaded last, so a frame rule wins a specificity tie. -->
+<link rel="stylesheet" href="/static/live.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='none' stroke='%233fd8c2' stroke-width='8'/><circle cx='50' cy='16' r='9' fill='%233fd8c2'/></svg>">
 <!-- PWA install (home screen) — the prerequisite for Web Push on iOS Safari, which delivers
      pushes only to a console installed to the home screen. See static/manifest.webmanifest. -->

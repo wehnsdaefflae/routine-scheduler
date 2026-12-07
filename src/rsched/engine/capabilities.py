@@ -251,6 +251,17 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
         notes = _permission_notes(ctx, g)
         if notes:
             parts.append(notes)
+    if getattr(ctx.routine, "charts", False):
+        # ONE line, and only when the setting is on. The console renders a live artifact
+        # whatever this says — the setting decides whether the run is TAUGHT the form, so an
+        # old transcript reads the same either way. The frame is sandboxed with no same-origin
+        # access, which is why the document may carry its own script at all.
+        parts.append(
+            "Interactive diagrams and charts: write a self-contained HTML document as "
+            "`artifacts/<name>.live.html`, or a ```live fenced block in a reply, and the "
+            "console renders it inline in a sandboxed frame (scripts yes, no access to the "
+            "console or its token); `mermaid.initialize` and `mermaid.run` are available "
+            "inside it from /vendor/mermaid/mermaid.min.js.")
     parts.extend(_secret_notes(ctx))
     if machines := _machine_notes(ctx):
         parts.append(machines)
