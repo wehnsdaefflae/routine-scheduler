@@ -586,3 +586,270 @@ Two further caveats about the numbers themselves: the host was otherwise idle ap
 the daemon, so contention is understated; and the `jail` arm wraps the command with a
 representative root set rather than a live `RunContext`'s, so a real jail launch composes
 slightly more work than 65 ms reflects.
+
+## Caveat A — where does the SHARE COUNT start to hurt? **A 32-slot PCI bus: 30 shares, measured.**
+
+Gap 5 booted 5 devices in 3.54 s and recorded "Five is not many ... nothing here measures where
+the device count or the daemon memory starts to hurt". `fanout.py` measures it: one guest with
+an increasing number of read-write shares, each its own virtiofsd, socket and `--fs` device,
+with every daemon's RSS read from `/proc/<pid>/status` **while the guest is up** (the probe
+starts the daemons, so the pids are known rather than guessed).
+
+**The answer in one line: the ceiling is 30 shares and it is not memory or time — it is PCI
+slots.** 30 boots and mounts; **31 is refused in 0.15–0.21 s before the guest starts at all**,
+with `NoPciDeviceSlotAvailable` ("Could not find an available device slot on the PCI bus").
+
+Measured 2026-12-07, `python3.12 deploy/d170-microvm/fanout.py sweep`, N = 2 boots per count:
+
+| shares | boot wall median | min–max | virtiofsd RSS total | per daemon | hypervisor peak `VmHWM` | daemon start | mounted |
+|---|---|---|---|---|---|---|---|
+| 1 | 1.40 s | 1.39–1.41 | 4.4 MB | 4.41 MB | 166.0 MB | 0.02 s | 1/1 |
+| 2 | 1.81 s | 1.58–2.05 | 9.0 MB | 4.51 MB | 165.2 MB | 0.05 s | 2/2 |
+| 5 | 1.97 s | 1.83–2.12 | 22.5 MB | 4.50 MB | 166.3 MB | 0.12 s | 5/5 |
+| 10 | 2.03 s | 1.97–2.09 | 46.2 MB | 4.62 MB | 167.0 MB | 0.24 s | 10/10 |
+| 20 | 2.23 s | 2.06–2.39 | 91.2 MB | 4.56 MB | 164.2 MB | 0.47 s | 20/20 |
+| 30 | 3.07 s | 2.59–3.56 | 137.7 MB | 4.59 MB | 160.7 MB | 0.74 s | 30/30 |
+| **31** | — | — | — | — | — | — | **refused: `NoPciDeviceSlotAvailable`** |
+| 40, 60, 80 | — | — | — | — | — | — | refused, identically |
+
+**The per-share MARGINAL cost, which is what a design needs:**
+
+| step | boot ms per extra share | daemon kB per extra share | hypervisor kB per extra share |
+|---|---|---|---|
+| 1 → 2 | 414.0 | 4,616 | −830 |
+| 2 → 5 | 53.5 | 4,490 | +361 |
+| 5 → 10 | 11.3 | 4,742 | +140 |
+| 10 → 20 | 19.8 | 4,502 | −273 |
+| 1 → 30 (overall) | **23.7** | **4,525** | −186 |
+
+So: **~4.5 MB of host RSS per share, flat, and ~12–24 ms of boot per share past the second.**
+The 414 ms at the 1 → 2 step is not a per-share cost — it is one step's noise on a two-boot
+sample (that count's own spread is 1.58–2.05 s), and the 1 → 30 figure of 23.7 ms/share is the
+one to use. The hypervisor's own peak is **flat at ~160–167 MB regardless of device count**:
+devices cost the daemons' memory, not the VM's.
+
+**Why 30 is the ceiling, read off the guest's own bus rather than inferred.** The guest mounts
+sysfs and counts `/sys/bus/pci/devices`:
+
+| shares | PCI devices the GUEST sees | slots |
+|---|---|---|
+| 1 | 3 | — |
+| 30 | **32** | `0000:00:00.0` … `0000:00:1f.0`, contiguous and full |
+
+A single PCI bus has 32 slots; cloud-hypervisor's machine model spends 2 before any share is
+attached, leaving exactly 30 for `--fs` devices. That is a **hypervisor/bus-topology limit, not
+a resource limit**: at the ceiling the host had 3–4.7 GB available and the 30 daemons held
+137 MB between them, so memory was never close. File descriptors were not the limit either —
+each daemon warns that it cannot raise its limit past the hard 524,288, and 30 daemons that each
+leave the limit at 524,288 are nowhere near it.
+
+**Per-share figures are flat, so the ceiling scales by slots, not by cost.** 30 shares is
+comfortably past what a routine's root set needs (gap 5's real engine-composed set was 2 and its
+scale arm 5), so for a per-call path the practical answer is: **the count is not the problem; a
+routine granted more than 30 roots is, and it would need either PCI bridges, several buses, or
+one share with the roots arranged beneath it.**
+
+**The verdict cannot pass by accident**, which matters more here than at any earlier count:
+README records that a guest whose mount FAILED still writes into its tmpfs and returns rc 0, so
+a 20-device boot that exits 0 while nothing mounted looks exactly like a success. Six clauses,
+all green at every count that booted:
+
+| clause | why it cannot pass by accident |
+|---|---|
+| `every_share_mounted` | one `mount -t virtiofs <tag>` per share exited 0 in the guest |
+| `every_share_read_its_own_bytes` | each share seeded with **tag-specific nonced** content, so a share that mounted a different directory cannot pass as that share — this is the clause that rules out the silent-tmpfs failure |
+| `every_share_took_the_write` | the guest's write exited 0 **and the host reads back what it wrote**; a stale write from an earlier boot is deleted during seeding, so it cannot be mistaken for this boot's |
+| `shares_booted_is_the_count` | as many shares in the verdict as the arm claims, so a boot that quietly attached fewer devices cannot be reported at this count |
+| `every_daemon_was_sampled` | every daemon's `/proc` was read ≥ 1× while the guest was up — otherwise an RSS of 0 kB would read as a thrifty daemon rather than a measurement that never happened |
+| `hypervisor_exit_zero` | and it is explicitly NOT sufficient on its own |
+
+### What caveat A still does NOT answer
+
+- **Sequential, not concurrent.** This is N shares in ONE call. Phase 1 measured 24-way
+  concurrency *without* shares; N concurrent calls each carrying its own daemons is unmeasured,
+  and at ~4.5 MB per daemon plus ~179 MB per VM that is where host memory, not the PCI bus,
+  becomes the binding limit.
+- **The 1 → 2 step is noisy.** Two boots per count is enough to show the shape and to reproduce
+  the ceiling, not enough for a tight per-step figure; the spread at each count is printed above
+  rather than hidden.
+- **All shares read-write, all tiny.** The rights split is gap 5's claim and is not re-measured
+  here, and no share carried a large file or many files — throughput through N shares is still
+  unmeasured.
+- **One host, one bus.** Whether PCI bridges or a second bus would lift the 30 is not tested,
+  and `--fs` is the only device type contending for slots in this arm.
+- **Nothing here is a code path.** `src/rsched` imports none of this.
+
+## Caveat B — WHOSE uid does the guest write as? **The daemon's, and it cannot escape it.**
+
+Gaps 1 and 5 recorded that "the guest runs as root and host files come out owned by uid 1000",
+that "`--readonly` is the only narrowing used", that "how a util's writes should map to the
+caller's uid is not settled here" and that "`--sandbox none` was copied from the broker, not
+justified". `uidmap.py` settles all four. Four verbs, each measured **twice**, `passed: true`
+in both observations of each.
+
+**The answer in one line: the guest is root inside and uid 1000 outside, and that is enforced by
+the host kernel rather than by a virtiofsd option — an unprivileged daemon has no CAP_CHOWN, so
+the guest cannot forge ownership and cannot reach what the daemon's own uid cannot.**
+
+`uidmap.py identity` — one share, read-write, `--sandbox none` (the campaign's standard flags):
+
+| question | measured answer |
+|---|---|
+| what uid/gid does the guest process run as? | `uid=0 gid=0` — root, from the guest's own `id` |
+| what does the guest see as the owner of a host file? | `-rw-r--r-- 1 1000 1000 … /share/uid-known.txt` — the **host's** numeric uid, not squashed to root |
+| what uid/gid does a file the GUEST creates have ON THE HOST? | `uid=1000 gid=1000 mode=0644` — the uid virtiofsd runs as |
+| can guest root `chown` the file it just created? | **no — rc 1**, and the host still reads uid 1000 afterwards |
+| did the write really arrive? | host read back `written-by-guest`, 17 bytes, matching the nonce protocol |
+
+`uidmap.py foreign` — the security half, and the one that makes the rest mean something: the
+share is **`/etc`, owned by root (uid 0), not by the daemon's uid 1000**, mounted `--readonly`.
+The guest (root) is asked for one world-readable file and one root-only file:
+
+| the guest asked for | host control | guest result |
+|---|---|---|
+| `/etc/hostname` (root:root, 0644) | this probe's uid CAN read it | read it, rc 0, bytes equal to the host's |
+| `/etc/shadow` (root:shadow, **0640**) | this probe's uid **CANNOT** read it (verified by trying) | **denied, rc 1, 0 bytes** |
+| a write into the read-only share | — | refused, rc 1 |
+
+**Guest root is capped at the daemon's host uid.** It is not host root, and it reached nothing
+the daemon's own uid could not reach. The host-side control is what gives the denial content: a
+guest failing to read `/etc/shadow` would otherwise be indistinguishable from the file being
+absent, so the probe proves first that its own uid is refused that file.
+
+`uidmap.py translate` — what the identity options this build offers actually change. virtiofsd
+here is **1.15.0** and it DOES carry `--translate-uid`/`--translate-gid` (internal, no user
+namespace needed) and `--uid-map`/`--gid-map` (which require `--sandbox=namespace`). Four arms,
+same guest script, same boot:
+
+| arm | flags | guest SEES host file as | HOST uid of the file the guest created | boot |
+|---|---|---|---|---|
+| control | (none) | `1000 1000` | **1000** | 1.11 s |
+| `map` | `--translate-uid=map:0:1000:1` (+gid) | `0 0` | **1000** | 1.11 s |
+| `squash-guest` | `--translate-uid=squash-guest:0:1000:65536` (+gid) | `1000 1000` | **1000** | 1.13 s |
+| `squash-host` | `--translate-uid=squash-host:1000:0:1` (+gid) | `0 0` | **1000** | 1.20 s |
+
+Every arm mounted and read its own nonce. The finding: **translation changes what the guest
+SEES, and changes nothing about what lands on the host.** `map` and `squash-host` make the
+host's 1000:1000 appear inside the guest as 0:0 — which is the cosmetically pleasant answer for
+a root guest — but the created file is uid 1000 on the host in all four arms, because an
+unprivileged daemon cannot `chown` whatever the translation table says.
+
+`uidmap.py sandbox` — justifying `--sandbox none` instead of inheriting it. Each value is
+started and then **a guest is actually booted against it**, because binding is not serving:
+
+| `--sandbox` | socket bound? | daemon alive after binding? | served a real mount? | why |
+|---|---|---|---|---|
+| `none` | yes | yes | **yes** (mount rc 0, nonce read back) | — |
+| `chroot` | no | no | no | `sandbox mode 'chroot' can only be used by root (Use '--sandbox namespace' instead)` |
+| `namespace` | **yes** | **no** | no | binds, then dies: `couldn't setup id mappings: write to uid map failed: Permission denied (os error 13)` |
+
+**`--sandbox none` is the only value an unprivileged virtiofsd can serve a share with on this
+host** — so the broker's flag, copied without justification through gaps 1–5, is now justified
+for an unprivileged per-call path by elimination rather than by habit. Note the trap this arm
+was rebuilt to catch: `namespace` creates its socket and only *then* fails, so a probe that
+accepted "the socket exists" would have reported a working sandbox mode that cannot serve a
+single byte. The clause is `served_a_mount`, not `bound`.
+
+### The conclusion a future implementer can act on
+
+1. **A util's writes land as the uid virtiofsd runs as, full stop.** The mapping is not a
+   virtiofsd option to pick; it is the daemon's own host identity. To make a call's writes come
+   out owned by the caller, **start that call's virtiofsd as the caller's uid** — one daemon per
+   call already being the measured shape ("One virtiofsd serves exactly one VM"), this costs
+   nothing architecturally.
+2. **`--translate-uid` is for what the guest SEES, and is worth setting anyway.** `map:0:<uid>:1`
+   makes the guest's root see its own files as root-owned, which keeps guest-side tools that
+   check ownership happy, while the host side remains the daemon's uid. It is documented as
+   incompatible with `--posix-acl=always|auto`.
+3. **Do not plan on `--uid-map`/`--sandbox=namespace`.** They need privilege this path does not
+   have (measured: permission denied writing the uid map). A path that wants them must either run
+   the daemon as root or provision subuid/subgid ranges and a setuid helper — and `--sandbox
+   none` is what works unprivileged today.
+4. **The guest being root is not the escalation it looks like.** Measured: guest root cannot
+   chown on the host and cannot read a host file its daemon's uid cannot. The real exposure is
+   the ordinary one — *everything the daemon's uid can reach inside the shared dir* — so the
+   narrowing that matters stays **which directory is shared and whether `--readonly` is set**,
+   exactly as gap 5 enforces it.
+
+### What caveat B still does NOT answer
+
+- **The recommendation in (1) is NOT measured.** This probe cannot start a daemon as a different
+  uid — it is unprivileged, which is itself the finding. That a daemon running as uid X produces
+  files owned by X is an inference from the mechanism (no CAP_CHOWN, so the creating process's
+  own identity is used), strongly supported by every arm here but not demonstrated. **An
+  implementer should verify it before relying on it.**
+- **No multi-uid host.** One host user (uid 1000), one foreign owner (root). A per-call path
+  serving several callers with distinct uids is untested, as is whether a caller's uid is even
+  distinct from the engine's in the intended design.
+- **No cost measured.** Boot times are reported per arm (1.0–1.3 s on a loaded box) but no
+  arm was run at N for a per-option cost; `--translate-uid`'s overhead is unmeasured.
+- **`--modcaps`, `--xattr`/`--xattrmap`, `--posix-acl` and `--seccomp` were not exercised.**
+  `--xattrmap` can carry ownership-bearing xattrs and might express a mapping this arm calls
+  impossible; that was out of scope and remains open.
+- **The guest is root and nothing narrows it.** No arm ran the util as a non-root guest uid,
+  which is the other half of the symmetric question and would need the image's init to drop
+  privilege.
+- **Nothing here is a code path.** `src/rsched` imports none of this.
+
+### Reproducing caveats A and B
+
+```
+python3.12 deploy/d170-microvm/fanout.py once  --shares 5            # one boot, full evidence
+python3.12 deploy/d170-microvm/fanout.py sweep --counts 1,2,5,10,20 --repeat 2
+python3.12 deploy/d170-microvm/fanout.py sweep --counts 30,31 --repeat 2    # the ceiling
+python3.12 deploy/d170-microvm/uidmap.py identity    # guest uid, host ownership, chown refusal
+python3.12 deploy/d170-microvm/uidmap.py foreign     # a share owned by another uid
+python3.12 deploy/d170-microvm/uidmap.py translate   # every --translate-uid family
+python3.12 deploy/d170-microvm/uidmap.py sandbox     # which --sandbox value can serve
+```
+
+Both modules are stdlib-only, import `fsshare.py` and `probe.py` for the proven daemon/boot
+helpers, and import **nothing from `src/rsched`** — unlike `rootset.py`, which asks the engine to
+compose a root set, these two arms need no engine composition at all. Each writes its full report
+beside the images (`fanout-results.json`, `uidmap-<verb>-results.json`) and exits **1 when its
+verdict fails**, so both are usable as checks; `--quiet-json` drops the serial log. `fanout.py
+sweep` deliberately exits 1 whenever a count in the sweep fails — `--counts 30,31` is a sweep
+whose verdict is false **by design**, because 31 is the refusal it exists to record.
+
+---
+
+## The three caveats TOGETHER: is a real call's share set feasible at all?
+
+Neither probe can answer this alone, and it is the question the operator's order was really
+about. Caveat 1 measured what the own-dir carve COSTS (17-46 shares per routine, per call) and
+caveat A measured the CEILING (30 shares, PCI slots). Those two figures overlap, so the
+composition had to be computed rather than assumed.
+
+Measured 2026-12-07 over all **32 routines on this host**, using the engine's own predicates for
+the carve and each routine's own `routine.yaml` for its granted roots, under the best shape the
+three caveats found — **one share per admitted directory + ONE assembled read-only share for all
+the file children (caveat 1) + one share per granted root (gap 5)**:
+
+| | shares one call needs | against the 30-slot ceiling |
+|---|---|---|
+| worst routine (`llmsectest-weekday`: 17 dirs + 5 files + 9 roots) | **27** | 3 slots spare |
+| `self-audit` (20 + 8 + 5) | **26** | 4 spare |
+| median routine | **17** | 13 spare |
+| routines that EXCEED the ceiling | **0 of 32** | — |
+
+**So a per-call micro-VM is feasible for every routine on this host today — and the margin is
+three slots on the worst one.** That is the headline, and it comes with its own warning: the
+naive shape (a share per admitted PATH, file children included) needs 46 for `self-audit` and
+would be IMPOSSIBLE, exceeding the bus by 16. The assembled-file share is not a convenience; it
+is what makes the design fit at all.
+
+What a future implementer must therefore watch, in order of how close it is to biting:
+
+1. **Three slots of headroom on the worst routine.** A routine that gains ~4 granted roots or
+   ~4 top-level directories crosses the bus limit and its calls stop booting — with
+   `NoPciDeviceSlotAvailable` at boot, not a graceful degradation. Whatever composes the share
+   set must COUNT it and refuse (or fall back to the jail) before arming a VM.
+2. **PCI bridges are untested.** The 30 is this machine model's single-bus ceiling, not
+   virtio-fs's. If bridges lift it, the margin above stops mattering; nobody has tried.
+3. **Concurrency is the unmeasured axis.** All these figures are N shares in ONE call. At ~4.5 MB
+   per daemon, one worst-case call costs ~120 MB of virtiofsd plus ~165 MB of hypervisor; ten
+   concurrent calls would be ~2.9 GB, against 3.1-4.7 GB free on this box during the measurements.
+   Host memory, not the PCI bus, is what binds in the concurrent case.
+4. **The uid conclusion forces one daemon per call anyway** (caveat B: writes land as the uid
+   virtiofsd runs as, and no `--translate-uid` flag changes that), which is the shape these
+   figures already assume.
