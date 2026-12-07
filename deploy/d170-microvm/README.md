@@ -270,12 +270,13 @@ runs the util, so no new dependency).
 
 - **stderr is carried but not stressed.** A failing call's stderr comes back as a file; a large
   or interleaved stderr was not tried.
-- **One share still.** The per-call ROOT SET — several shares per call, each its own daemon and
-  device, composed by `sandbox.policy_for_ctx` rather than made by a probe — remains the
-  integration gap. With gap 4 closed it is **the last technical gap before the engine seam**:
-  the boot, the caller's data in and out, the whole result as data, and a per-call credential
-  are all measured, and what is left is the real root composition (and then the seam itself,
-  which is a `src/rsched` change and so a decision, not a probe).
+- **One share still** — in THIS arm. The per-call ROOT SET it named as the integration gap is
+  **closed by gap 5 below** (several shares per call, each its own daemon and device, composed
+  by `sandbox.policy_for_ctx` and read out of `sandbox.wrap`'s own jail spec). With gaps 1-5
+  measured, every technical question this prototype set itself is answered: the boot, the
+  caller's data in and out, the whole result as data, a per-call credential, and the real root
+  composition with its rights split. What remains is the **engine seam** — a `src/rsched`
+  change, and so a decision rather than a probe.
 - **Nothing here is a code path.** `src/rsched` is still untouched and imports none of this.
 
 ## Gap 4 — does a util that NEEDS a secret get THIS call's secret, and not the run's others? **Yes, measured.**
@@ -317,6 +318,76 @@ would be vacuous.
 - **The guest runs as root and the file is world-unreadable only by mode.** A multi-tenant guest
   (two utils in one VM) would need more than that, and this probe never puts two there.
 - **Still not a code path.** `src/rsched` imports none of this.
+
+## Gap 5 — is a call's WHOLE ROOT SET mountable, with the ENGINE composing it? **Yes, measured.**
+
+Gaps 1-4 each mounted ONE directory the probe made itself. The integration gap every one of
+them named was the per-call root set: several shares per call, each its own daemon and device,
+composed by `sandbox.policy_for_ctx` rather than by a probe. `rootset.py` closes it.
+
+Three things change at once here, which is why it is not "gap 1, four times":
+
+- **Several devices per boot.** A virtio-fs device is vhost-user, so each root needs its own
+  daemon, its own socket and its own `--fs tag=` — the guest mounts by tag. Nothing before this
+  booted a guest with more than one.
+- **The rights split is the point.** A policy's read roots and write roots are different sets,
+  and the claim worth proving is not "the guest sees the roots" but "the guest sees each root
+  with the rights the policy gave it". `virtiofsd --readonly` can enforce it per daemon.
+- **The set is not the probe's to invent.** `rootset.py` builds a real `SandboxPolicy` through
+  `sandbox.policy_for_ctx` (over the ctx stand-in the engine's own suite uses) and then reads
+  the mount spec out of `sandbox.wrap` itself — the `ro`/`rw` lists in that JSON are literally
+  what Landlock is told to enforce today. `compose` prints that set without booting anything,
+  so probe-versus-engine drift is one cheap call to check. The spec is consulted for each
+  granted root's RIGHTS, not for the list of paths: the toolchain it also carries is the host's
+  interpreter tree, which the guest brings for itself.
+
+Measured 2026-12-07, three arms, `passed: true` in every one:
+
+| arm | what it boots | result |
+|---|---|---|
+| default | 2 devices (1 rw, 1 ro) | all four clauses green, boot 2.2 s |
+| scale | **5 devices** (3 rw, 2 ro) | all four clauses green, boot **3.54 s** — five daemons, five mounts, one guest |
+| **negative control** | the directory that had just REFUSED the write, handed in as a **write** root | the same guest write **succeeded** (exit 0, file on the host) |
+
+The verdict has four clauses and each is built so it cannot pass by accident:
+
+| clause | why it cannot pass by accident |
+|---|---|
+| `every_root_mounted` | one `mount -t virtiofs <tag>` per share exited 0 inside the guest |
+| `every_root_read_its_own_bytes` | each root was seeded with **tag-specific nonced** content, so a share that mounted a different root than its tag names cannot pass as that root |
+| `write_roots_took_the_write` | the guest's write exited 0 **and the host reads back what it wrote** — a write that lived only in the guest's page cache is not a success |
+| `read_only_roots_refused_it` | non-zero in the guest **and** nothing on the host afterwards |
+
+`had_both_kinds` is asserted too: an arm with no read-only root could not have tested the
+refusal at all, and would have passed the other three clauses while proving nothing about
+isolation.
+
+**The negative control is what makes the refusal mean something.** A read-only root refusing a
+write could be the directory, the guest, or a mount that silently failed open. So the third arm
+handed `gap5-roots/r1` — the very path that had just refused — back in as a *write* root: the
+identical guest script's write then exited 0 and the host found the file. The refusal tracks the
+rights, not the path.
+
+### What gap 5 still does NOT answer
+
+- **It is not the engine's own call path.** `rootset.py` asks the engine to COMPOSE the set and
+  then mounts it itself; no `src/rsched` code calls any of this, and the seam that would is a
+  decision rather than a probe — the engine would begin importing a per-call VM path.
+- **The own dir is not carved.** The engine mounts a routine's own dir child-by-child with some
+  children sealed (`ownseal`, D179/D207) and a third rights class (`ls`, list-only) that
+  Landlock has and virtiofs does not. This arm mounts the GRANTED roots and leaves the own dir
+  out; expressing that carve over virtio-fs tags is unsolved and may need one share per
+  admitted child.
+- **Five is not many.** Five daemons cost 3.54 s of boot on an otherwise-busy box; a real
+  routine can hold more roots than that, and nothing here measures where the device count or
+  the daemon memory starts to hurt.
+- **Rights are per DAEMON, so the guest's own uid is still unaddressed.** As in gap 1, the
+  guest runs as root and host files come out owned by uid 1000; `--readonly` is the only
+  narrowing used, and a per-call path serving a caller-named root should re-examine
+  `--sandbox none` too.
+- **Private stores are not exercised.** `sandbox.wrap` subtracts every util-declared private
+  store from the wholesale root mount and re-admits only the declarer's own; this arm composes
+  with `fs_paths=()`, so that narrowing is in the spec it reads but never put to a guest.
 
 ### What gap 1 still does NOT answer
 
@@ -366,6 +437,10 @@ python3.12 deploy/d170-microvm/fsshare.py result               # gap 3: the whol
 python3.12 deploy/d170-microvm/fsshare.py secret               # gap 4: a secret, per call only
 python3.12 deploy/d170-microvm/fsshare.py result --result-bytes 4194304   # ...and a 4 MiB one
 python3.12 deploy/d170-microvm/fsshare.py call                 # GAP 2: a util call over the share
+python3.12 deploy/d170-microvm/rootset.py compose              # gap 5: the engine's root set, no boot
+python3.12 deploy/d170-microvm/rootset.py mount                # GAP 5: every root, one device each
+python3.12 deploy/d170-microvm/rootset.py mount \
+    --roots-write /a --roots-write /b --roots-read /c          # ...with the roots a real call holds
 ```
 
 `share` exits **1** when its verdict fails and 0 when it passes, so it is usable as a check;
@@ -382,15 +457,19 @@ a VM started.
 Each of these is work a real implementation must do, and **every one of them can only make
 the VM arm slower than measured**. The figures above are a floor, not an estimate.
 
-1. **Mount the caller's granted roots.** The guest sees one payload file baked into its
-   image. Real calls act on the run's read/write roots, which `sandbox.wrap` composes per
-   call — needing virtiofs or a per-call image build. **Phase 2 measured the virtiofs
-   mechanism itself and it works** (see "Phase 2 — gap 1" above, +26 to +93 ms per call for
-   one share); `probe.py` still does not use it, and composing a run's whole root set into
-   per-call shares is still not done.
-2. **Inject declared secrets.** `utils_run._child_env` passes only a util's declared
-   variables; the guest gets none, and getting them in means a per-call image or a channel
-   into the guest.
+1. ~~**Mount the caller's granted roots.**~~ **DONE — gaps 1 and 5.** Phase 1's guest saw one
+   payload file baked into its image. Gap 1 measured the virtiofs mechanism (+26 to +93 ms
+   per call for one share) and **gap 5 mounted a whole engine-composed root set** — one daemon
+   and device per root, rights split enforced per daemon, 5 devices booting in 3.54 s. What is
+   still not done is the ENGINE doing it: `probe.py` and `rsched` alike still call none of this,
+   and the routine's own dir is mounted by neither (its `ownseal` carve has no virtiofs
+   expression — see "What gap 5 still does NOT answer").
+2. ~~**Inject declared secrets.**~~ **DONE — gap 4**, for one declared name: the secret travels
+   as a mode-600 file in that call's own share, sourced with `set -a`, absent from the serial
+   console and from `ch_cmd`, and an undeclared name the host held throughout was invisible to
+   the guest. What is NOT done is the engine's side: nothing reads the real secret store or
+   `utils_run._child_env`, several names at once are unmeasured, and the share's lifecycle is
+   the probe's workdir policy rather than a managed one.
 3. **Capture stdout/stderr as the engine does.** The arm reads the serial console, which
    mixes kernel messages with the util's output and has no second stream. The engine writes
    the two separately and spills large output to `.util_outputs/`.
