@@ -7,6 +7,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from conftest import authed_client, make_test_server, mk_run
+from helpers import seed_report
 from rsched import item_records, utils_run
 from rsched.config import load_server_config
 from rsched.paths import atomic_write_json, read_json
@@ -1469,10 +1470,9 @@ def test_items_report_and_feedback(client):
               "since": {"commit": "abc1234f", "window": "2 runs"}, "summary": "healthy",
               "findings": [{"id": "F1", "severity": "problem", "title": "t", "detail": "d", "evidence": ["x:1"]}],
               "decisions": [{"id": "D1", "title": "q", "detail": "c", "options": ["a", "b", "leave as-is"]}]}
-    (adir / "report.json").write_text(json.dumps(report))
-    (adir / "changelog.jsonl").write_text(
-        json.dumps({"ts": "2026-07-01T09:00:00+02:00", "commit": "0000001", "summary": "old change"}) + "\n" +
-        json.dumps({"ts": "2026-07-08T09:00:00+02:00", "commit": "def5678a", "summary": "recent change"}) + "\n")
+    seed_report(adir.parent, report)   # the file AND the stream rows it projects
+    rows = ({"ts": "2026-07-01T09:00:00+02:00", "commit": "0000001", "summary": "old change"}, {"ts": "2026-07-08T09:00:00+02:00", "commit": "def5678a", "summary": "recent change"})
+    (adir / "changelog.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
 
     a = c.get("/api/items").json()
     assert a["exists"] is True

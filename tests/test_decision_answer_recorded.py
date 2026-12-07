@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from helpers import seed_report
 from rsched.readmodels import items, memo
 
 ANSWER_TEXT = ("Two meanings, recorded: the engine refuses for calls IT chose to make and "
@@ -19,10 +20,11 @@ def _audit(tmp_path: Path, *, decisions: list[dict], answered: dict,
     rdir = tmp_path / "self-audit"
     (rdir / "audit").mkdir(parents=True, exist_ok=True)
     (rdir / "inbox").mkdir(parents=True, exist_ok=True)
-    (rdir / "audit" / "report.json").write_text(json.dumps({
+    # the file AND the stream rows it projects: the served decisions come from the stream
+    seed_report(rdir, {
         "schema": 1, "run_id": "self-audit:20261025-012019",
         "generated": "2026-10-25T02:40:00+02:00",
-        "summary": "", "findings": [], "decisions": decisions}), encoding="utf-8")
+        "summary": "", "findings": [], "decisions": decisions})
     (rdir / "audit" / "decisions-answered.json").write_text(json.dumps(answered),
                                                             encoding="utf-8")
     for i, (did, words) in enumerate(queued):

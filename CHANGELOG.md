@@ -5,34 +5,42 @@
 ### The Messages page's findings and decisions come from the stream, not from the report file
 
 Everything beside them on that page already did — the reports since D152 step 9, the item
-records since F945 step 3, the report header since step 4 — while the findings and decisions
-themselves were read straight off `audit/report.json`. One surface, two stores, and that file
-is rewritten WHOLE by a routine that may be mid-run, so the rows could describe a report the
-header did not come from. The index now shapes every F/D row from the record fold, one record
-per row carrying the row verbatim and the provenance of the observation that saw it; no reading
-of this engine opens that file any more, bar the backfill that must read what the stream does
-not yet know. The LEFT/held split between the two row builders is the subtle half and is pinned:
-a row the report still holds must not pick up the archive rule, or a finding written before
-self-audit emitted a status would read `addressed` instead of `unknown`. A cutover reds every
-fixture that wrote the old source, so `tests/helpers.seed_report` now exists beside the browser
-harness's, and the eight unit and six browser fixtures that hand-rolled the file write are
-re-pointed at the two seeders. Remaining in step 5: the page's own filters, chips and composer
-still call the item API rather than reading the stream directly.
+records since F945 step 3, the header since step 4 — while the findings and decisions were read
+straight off `audit/report.json`. One surface, two stores, and that file is rewritten WHOLE by a
+routine that may be mid-run, so the rows could describe a report the header did not come from.
+The index now shapes every F/D row from the record fold, each carrying the row verbatim and the
+provenance of the observation that saw it; no reading of this engine opens that file any more,
+bar the backfill that must read what the stream does not yet know. The LEFT/held split between
+the two row builders is the subtle half and is pinned: a row the report still holds must not
+pick up the archive rule, or a finding written before self-audit emitted a status would read
+`addressed` instead of `unknown`. A read cutover reds every fixture that wrote the old source,
+so `tests/helpers.seed_report` now exists beside the browser harness's, and the ten unit and six
+browser fixtures that hand-rolled the file write are re-pointed at the two seeders. Remaining:
+the page's own filters, chips and composer still call the item API.
+
+### A run's diagram renders inline in the chat, in a frame that is not this console
+
+The frame carries `sandbox="allow-scripts"` and deliberately not `allow-same-origin`, so the
+document sits in an opaque origin: its scripts run and reach neither this console's DOM, nor its
+bearer token, nor its storage, nor the API — which is what makes it safe to render model-written
+script and a third-party renderer at all. A browser test proves it by behaviour, with a probe
+document that tries both and must report them blocked. Two forms, one frame: a ```live fence,
+whose body the vendored renderer compiles (md() had been discarding a fence's info string), and
+`artifacts/<name>.live.html`, which is the frame's own document. A frame that cannot draw becomes
+an error card showing the source, so nothing renders as if a library were present when it is not.
+Third-party bytes are vendored, pinned by sha256 and served from their own `/vendor` mount —
+never under `static/`, which this console loads in its own origin. The `charts` setting adds one
+prompt line teaching the form and changes no rendering.
 
 ### An execution claim a run makes in its own prose is judged against its own records
 
-F904's proven failure is runs narrating effects — an image generated, a message sent — that
-their action records hold no invocation for, then withdrawing the claims and denying refusals
-that had really happened. `readmodels/claim_audit` reads a run's `say`/`note` prose beside its
-canonical records and gives each claim one of three verdicts: `supported` needs a recorded
-invocation AND its non-failing outcome, and evidence is consumable so one pair proves one claim;
-`unsupported` is confined to channels the engine dispatches in full; everything else is
-`uncovered`, because an effect can also happen where these records never reach. It may never
-say an execution did not happen, which is asserted over the whole payload rather than reviewed,
-and the rejection chronology is read from the records alone so prose cannot remove a row.
-Records are bounded metadata, screened for credential values before clipping. Nothing reads
-this yet — where the reading surfaces is the operator's call — and the claim lexicon is a first
-cut of six channels; the per-attempt transport metadata is the instrument's other half.
+The proven failure is runs narrating effects their action records hold no invocation for, then
+denying refusals that had really happened. `readmodels/claim_audit` gives each claim one of three
+verdicts: `supported` needs a recorded invocation AND its non-failing outcome, and evidence is
+consumable so one pair proves one claim; `unsupported` is confined to channels the engine
+dispatches in full; everything else is `uncovered`, because an effect can also happen where these
+records never reach. It may never say an execution did not happen, and the rejection chronology
+is read from the records alone so prose cannot remove a row. Nothing reads it yet.
 
 ## [0.684.0] — 2026-12-07
 
