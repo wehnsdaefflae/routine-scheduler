@@ -1135,6 +1135,37 @@ answered for the moment it was first computed until the next append. Stamps are 
 instants, never as text — `now_iso` writes the host's local time with its offset, so a string
 compare against a UTC cutoff moved the window's edge by that offset.
 
+## Execution claims a run makes about itself (`readmodels/claim_audit`)
+
+A run narrates in `say` and `note`, and that narration is composed BEFORE any observation of
+the effect it describes exists — so it is not evidence of itself. `claim_audit.audit(run_dir)`
+puts a run's prose beside its own canonical action/observation records and gives every effect
+the prose claims one of three verdicts:
+
+- **supported** — a recorded invocation of that channel at or before the claiming turn TOGETHER
+  with its recorded, non-failing outcome. Both halves are required: an invocation whose
+  observation never arrived evidences an attempt, not an effect. One recorded pair supports ONE
+  claim, so prose asserting several effects over a single call does not read as several proofs.
+- **unsupported** — no such pair, AND the claim's channel is one the engine dispatches in full
+  (file, report and question effects), so these records are the whole story for it.
+- **uncovered** — the claim names a channel an effect can also take where this log never
+  reaches: a message, an image, a search. Nothing is concluded either way, and the row says the
+  records do not observe that channel.
+
+The third verdict is the point. A missing record is evidence about the records, never about the
+world, so this reading never states that an execution did not happen; the payload carries its
+own `coverage` statement naming which channels it settles and which it only reports on. Beside
+the claims it carries the `rejections` chronology — every schema refusal and rejected call in
+the order the records hold it, with its index — because prose that withdraws a claim has also
+been seen denying refusals that really occurred, and prose cannot remove a row from that list.
+What it keeps is bounded metadata: the channel, verdict, reason, turn, the matched call's kind
+and name, and a clipped quote screened through the house redaction vocabulary — never a request
+body and never a credential value. `records` says how much prose and how many invocations were
+read, so a payload with no claims cannot be mistaken for a reader that parsed nothing.
+
+Scope: one run's own transcript. A child run's records are that run's, and auditing it means
+auditing that run.
+
 ## Disuse: `rsched census`
 
 Every measurement above asks whether a feature works; none asks whether anything USES it.

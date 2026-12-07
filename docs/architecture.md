@@ -2153,7 +2153,12 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   scans run in a thread (boot and every `registry_rescan_s`), because a COLD scan pays those
   resolutions — 3.3 s for the routines home at boot on 2026-11-21 — and on the event loop it
   held every request and every fire behind it. Every other derived view lives in
-  **`rsched/readmodels/`** (stats, run_health, util_stats, statemap, fileactivity, subruntree,
+  **`rsched/readmodels/`** (stats, run_health, util_stats, statemap, fileactivity, claim_audit —
+  one run's EXECUTION CLAIMS: each effect its own `say`/`note` prose asserts, judged against the
+  recorded invocation and its outcome as `supported`, `unsupported` (only where these records
+  cover the channel in full) or `uncovered` (a channel an effect can also take outside the
+  engine's dispatch log, so nothing is concluded), plus the refusal/rejection chronology the
+  records hold, which no later prose can retract — subruntree,
   items — the maintenance index of findings/decisions/bug reports, docs/items.md — summaries —
   each routine's latest finish message, shaped as a fourth item type and merged into the same
   page — and messages — a routine's four message folders, docs/messages.md) on the
