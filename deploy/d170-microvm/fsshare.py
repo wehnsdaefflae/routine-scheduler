@@ -66,7 +66,7 @@ UTIL_CANDIDATES = (
 )
 
 
-class ShareFailed(RuntimeError):
+class ShareError(RuntimeError):
     """The share could not be set up or proven — carries what failed, with the evidence."""
 
 
@@ -80,12 +80,12 @@ def resolve_virtiofsd() -> dict:
 def resolve_util_main(given: Path | None) -> Path:
     if given is not None:
         if not given.is_file():
-            raise ShareFailed(f"--util-main {given} is not a file")
+            raise ShareError(f"--util-main {given} is not a file")
         return given
     for candidate in UTIL_CANDIDATES:
         if Path(candidate).is_file():
             return Path(candidate)
-    raise ShareFailed("no util main.py found; pass --util-main (tried: "
+    raise ShareError("no util main.py found; pass --util-main (tried: "
                       + ", ".join(UTIL_CANDIDATES) + ")")
 
 
@@ -124,7 +124,7 @@ def append_modules(image: Path, modules: Path) -> dict:
     for name in ("fuse.ko.gz", "virtiofs.ko.gz"):
         src = modules / name
         if not src.is_file():
-            raise ShareFailed(f"module {src} is missing — run scripts/unpack-apk.py first")
+            raise ShareError(f"module {src} is missing — run scripts/unpack-apk.py first")
         import gzip
         data = gzip.decompress(src.read_bytes())
         cpio.add_file(f"lib/mod/{name[:-3]}", data, 0o644)
@@ -136,7 +136,7 @@ def append_modules(image: Path, modules: Path) -> dict:
             "image_bytes": image.stat().st_size}
 
 
-MODPROBE = "\n".join([
+MODPROBE = "\n".join([  # noqa: FLY002 — one line per guest command stays readable and diffable
     "/bin/busybox insmod /lib/mod/fuse.ko",
     '/bin/busybox echo "D170_INSMOD_FUSE_RC=$?"',
     "/bin/busybox insmod /lib/mod/virtiofs.ko",
@@ -149,7 +149,7 @@ MODPROBE = "\n".join([
 def start_virtiofsd(shared: Path, sock: Path, log: Path, *, rw: bool) -> subprocess.Popen:
     """Serve `shared` on `sock`, exactly as the production broker starts it.
 
-    Returns once the socket exists; raises ShareFailed with the daemon's own log if it dies or
+    Returns once the socket exists; raises ShareError with the daemon's own log if it dies or
     never binds.
     """
     sock.unlink(missing_ok=True)
@@ -163,11 +163,11 @@ def start_virtiofsd(shared: Path, sock: Path, log: Path, *, rw: bool) -> subproc
     deadline = time.monotonic() + SOCKET_WAIT_S
     while not sock.exists():
         if proc.poll() is not None:
-            raise ShareFailed(f"virtiofsd exited {proc.returncode} before binding {sock}\n"
+            raise ShareError(f"virtiofsd exited {proc.returncode} before binding {sock}\n"
                               f"argv: {' '.join(argv)}\nlog: {tail(log)}")
         if time.monotonic() > deadline:
             stop_virtiofsd(proc)
-            raise ShareFailed(f"virtiofsd did not bind {sock} within {SOCKET_WAIT_S}s\n"
+            raise ShareError(f"virtiofsd did not bind {sock} within {SOCKET_WAIT_S}s\n"
                               f"argv: {' '.join(argv)}\nlog: {tail(log)}")
         time.sleep(0.02)
     return proc
@@ -250,7 +250,7 @@ CRED_DONE = "call-secret-done"
 
 
 def call_script(*, with_modules: bool = True) -> str:
-    """gap 2's guest init: mount the share, run the util against a file IN THE SHARE, and
+    """Gap 2's guest init: mount the share, run the util against a file IN THE SHARE, and
     leave its stdout there for the host.
 
     The difference from `guest_script` is the whole point of gap 2. Phase 1 ran a util in the
@@ -268,8 +268,8 @@ def call_script(*, with_modules: bool = True) -> str:
         "MRC=$?",
         '/bin/busybox echo "D170_MOUNT_RC=$MRC"',
         # the util reads its argument from the share and writes its answer back into it
-        f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/{CALL_IN} name"
-        f" > {GUEST_MOUNT}/{CALL_OUT} 2> {GUEST_MOUNT}/{CALL_ERR}",
+        (f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/{CALL_IN} name"
+         f" > {GUEST_MOUNT}/{CALL_OUT} 2> {GUEST_MOUNT}/{CALL_ERR}"),
         "URC=$?",
         '/bin/busybox echo "D170_UTIL_RC=$URC"',
         # echoed as well, so a share that silently dropped the write is distinguishable from a
@@ -335,7 +335,7 @@ def secret_script(*, with_modules: bool = True) -> str:
 
 
 def result_script(*, bytes_wanted: int, with_modules: bool = True) -> str:
-    """gap 3's guest init: the util's WHOLE RESULT comes back through the share — the exit code
+    """Gap 3's guest init: the util's WHOLE RESULT comes back through the share — the exit code
     as a file, not a serial-console line, and a stdout far larger than that console can carry.
 
     What gap 2 left open, in its own words: "the exit code travels on the serial console, not
@@ -368,8 +368,8 @@ def result_script(*, bytes_wanted: int, with_modules: bool = True) -> str:
         '/bin/busybox echo "D170_MOUNT_RC=$MRC"',
         # A REAL util call first — the same `json get` gap 2 measured, same input file — so this
         # arm is a superset of that one rather than a different experiment.
-        f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/{CALL_IN} name"
-        f" > {GUEST_MOUNT}/{CALL_OUT} 2> {GUEST_MOUNT}/{CALL_ERR}",
+        (f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/{CALL_IN} name"
+         f" > {GUEST_MOUNT}/{CALL_OUT} 2> {GUEST_MOUNT}/{CALL_ERR}"),
         "URC=$?",
         f'/bin/busybox echo "$URC" > {GUEST_MOUNT}/{CALL_RC}',
         '/bin/busybox echo "D170_UTIL_RC=$URC"',
@@ -380,17 +380,17 @@ def result_script(*, bytes_wanted: int, with_modules: bool = True) -> str:
         # still exits 0 through the pipe, which is exactly the shape that would have reported a
         # working share as a broken one. The interpreter is the same one that ran the util, so
         # this adds no dependency the arm did not already have.
-        f"{PY_GUEST} -c \"import sys;"
-        f"open(sys.argv[1],'w').write('x'*{bytes_wanted})\""
-        f" {GUEST_MOUNT}/{CALL_BIG}",
+        (f'{PY_GUEST} -c "import sys;'
+         f"open(sys.argv[1],'w').write('x'*{bytes_wanted})\""
+         f" {GUEST_MOUNT}/{CALL_BIG}"),
         "BRC=$?",
         '/bin/busybox echo "D170_BIG_RC=$BRC"',
         f"/bin/busybox wc -c < {GUEST_MOUNT}/{CALL_BIG} > {GUEST_MOUNT}/{CALL_BYTES}",
         # a non-zero exit from a util, also as data — so "the code came back" is not proven
         # only for the success case, which is the case that needs it least
-        f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/no-such-file.json name"
-        f" > /dev/null 2> {GUEST_MOUNT}/{CALL_FAIL_ERR}; "
-        f"/bin/busybox echo $? > {GUEST_MOUNT}/{CALL_FAIL_RC}",
+        (f"{PY_GUEST} /util/main.py get {GUEST_MOUNT}/no-such-file.json name"
+         f" > /dev/null 2> {GUEST_MOUNT}/{CALL_FAIL_ERR}; "
+         f"/bin/busybox echo $? > {GUEST_MOUNT}/{CALL_FAIL_RC}"),
         "/bin/busybox sync",
         f"/bin/busybox echo done > {GUEST_MOUNT}/{CALL_DONE}",
         "/bin/busybox sync",
@@ -406,7 +406,7 @@ def control_script(*, payload_path: str) -> str:
 
 def ch_cmd(kernel: Path, image: Path, memory: str, sock: Path | None, *,
            quiet: bool = True) -> list[str]:
-    """phase 1's command line, plus the boot-time virtio-fs device when a socket is given.
+    """Phase 1's command line, plus the boot-time virtio-fs device when a socket is given.
 
     A `--fs` device is vhost-user, and cloud-hypervisor validates its configuration before it
     boots anything: without shareable guest memory it exits at once with
@@ -494,7 +494,7 @@ def verb_share(opts: argparse.Namespace) -> dict:
         report["serial"] = out[-4000:]
         report["stderr_tail"] = err[-1200:]
         report["guest"] = parse_serial(out)
-    except ShareFailed as exc:
+    except ShareError as exc:
         report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
     finally:
         report["virtiofsd_stop"] = stop_virtiofsd(proc)
@@ -583,7 +583,7 @@ def verb_call(opts: argparse.Namespace) -> dict:
         report["serial"] = out[-4000:]
         report["stderr_tail"] = err[-1200:]
         report["guest"] = parse_serial(out)
-    except ShareFailed as exc:
+    except ShareError as exc:
         report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
     finally:
         report["virtiofsd_stop"] = stop_virtiofsd(proc)
@@ -642,7 +642,7 @@ def verb_secret(opts: argparse.Namespace) -> dict:
     """
     util_main = Path(__file__).resolve().parent / "secret_util.py"
     if not util_main.is_file():
-        raise ShareFailed(f"gap 4 needs {util_main}")
+        raise ShareError(f"gap 4 needs {util_main}")
     opts.work.mkdir(parents=True, exist_ok=True)
     shared, known_content = make_shared_dir(opts.work)
 
@@ -686,7 +686,7 @@ def verb_secret(opts: argparse.Namespace) -> dict:
         report["guest"] = parse_serial(out)
         report["_serial_full"] = out
         report["_stderr_full"] = err
-    except ShareFailed as exc:
+    except ShareError as exc:
         report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
     finally:
         report["virtiofsd_stop"] = stop_virtiofsd(proc)
@@ -795,7 +795,7 @@ def verb_result(opts: argparse.Namespace) -> dict:
         report["serial_chars"] = len(out)
         report["stderr_tail"] = err[-1200:]
         report["guest"] = parse_serial(out)
-    except ShareFailed as exc:
+    except ShareError as exc:
         report["failure"] = {"stage": "virtiofsd-start", "detail": str(exc)}
     finally:
         report["virtiofsd_stop"] = stop_virtiofsd(proc)
@@ -866,7 +866,7 @@ def verb_info(opts: argparse.Namespace) -> dict:
     util_main = resolve_util_main(opts.util_main)
     opts.work.mkdir(parents=True, exist_ok=True)
     payload = json.dumps({"name": "d170"}).encode() + b"\n"
-    workload = "\n".join([
+    workload = "\n".join([  # noqa: FLY002 — one line per guest command stays readable and diffable
         '/bin/busybox echo "D170_UNAME=$(/bin/busybox uname -r)"',
         '/bin/busybox echo "D170_FILESYSTEMS_BEGIN"',
         "/bin/busybox cat /proc/filesystems",
@@ -889,10 +889,10 @@ def verb_info(opts: argparse.Namespace) -> dict:
         report["boot"] = {"wall_s": round(wall, 4), "exit": code}
         keep = [ln for ln in out.splitlines()
                 if ln.startswith("D170_") or "virtio" in ln.lower() or "fuse" in ln.lower()
-                or ln.strip() and not ln.startswith("[")]
+                or (ln.strip() and not ln.startswith("["))]
         report["guest_lines"] = keep[-120:]
         report["stderr_tail"] = err[-600:]
-    except ShareFailed as exc:
+    except ShareError as exc:
         report["failure"] = str(exc)
     finally:
         report["virtiofsd_stop"] = stop_virtiofsd(proc)
@@ -933,10 +933,10 @@ def probe_single_connection(opts: argparse.Namespace, shared: Path, sock: Path, 
 def verb_cost(opts: argparse.Namespace) -> dict:
     """What a share adds to one per-call boot. Four arms, identical kernel and image size.
 
-      vm_control        phase 1's VM arm: no share, no shared memory backend
-      vm_sharedmem      shared=on only — the price of making guest memory shareable
-      vm_share_warm     share attached and mounted, virtiofsd already running (a pool)
-      vm_share_percall  virtiofsd started and stopped inside every call (a true per-call path)
+    vm_control        phase 1's VM arm: no share, no shared memory backend
+    vm_sharedmem      shared=on only — the price of making guest memory shareable
+    vm_share_warm     share attached and mounted, virtiofsd already running (a pool)
+    vm_share_percall  virtiofsd started and stopped inside every call (a true per-call path)
     """
     util_main = resolve_util_main(opts.util_main)
     opts.work.mkdir(parents=True, exist_ok=True)
@@ -1014,7 +1014,7 @@ def verb_cost(opts: argparse.Namespace) -> dict:
             }
         report["pooled_daemon"] = probe_single_connection(opts, shared, sock, log, share_img,
                                                          shared_mem)
-    except ShareFailed as exc:
+    except ShareError as exc:
         report["failure"] = str(exc)
     finally:
         report["virtiofsd_log"] = tail(log, 400)
@@ -1042,7 +1042,7 @@ def verb_cost(opts: argparse.Namespace) -> dict:
 
 
 def _args(argv: list[str]) -> argparse.Namespace:
-    work = Path("/tmp/d170")
+    work = Path("/tmp/d170")  # noqa: S108 — the probe's own scratch dir, where phase 1 extracted its assets
     #: The kernel phase 1 measured has no virtiofs; the one extracted from linux-virt
     #: 6.12.120-r0 carries the matching modules, so it is preferred when present.
     matched = work / "assets" / "virt-6.12.120-0-virt"
@@ -1080,7 +1080,7 @@ def main(argv: list[str]) -> int:
                  "secret": verb_secret,
                  "cost": verb_cost, "info": verb_info}
         report = verbs[opts.verb](opts)
-    except ShareFailed as exc:
+    except ShareError as exc:
         print(json.dumps({"failure": str(exc)}, indent=1))
         return 2
     if opts.quiet_json:
