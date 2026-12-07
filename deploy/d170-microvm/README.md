@@ -368,6 +368,104 @@ handed `gap5-roots/r1` — the very path that had just refused — back in as a 
 identical guest script's write then exited 0 and the host found the file. The refusal tracks the
 rights, not the path.
 
+## Caveat 1 — the own-dir carve: can it be expressed in a guest? **Yes, and more cleanly than in the jail.**
+
+Ordered by the operator (2026-12-07): *"Build the REMAINING CAVEATS first, no engine change yet:
+the own-dir carve, the daemon count at scale, and the guest uid — each is a measurable probe and
+each is a real blocker for a live path"*. `ownshare.py` answers the first.
+
+### The reframing, which is the whole finding
+
+Landlock needs a third rights class — `ls`, list-only — because it can only ADD rights to a tree
+that is already there: the routine dir exists, a rule on it grants read beneath the whole thing,
+and there is **no deny rule** to carve `runs/` back out. So the engine mounts the dir list-only
+and enumerates every child that may be read (`ownseal.mount_own_dir`, D179/D207).
+
+A guest has no such constraint, because its filesystem is **constructed rather than restricted**.
+The routine dir need not be mounted at all: an empty directory is created in the guest and each
+admitted child is mounted at its own path inside it. Then
+
+- a sealed child is **ABSENT rather than denied** — no inode to reach, so no rights question;
+- the list-only class is **unnecessary**: the guest's listing of the parent IS the admitted set,
+  because nothing else was ever attached;
+- rights are per daemon, which is all virtiofs offers and all that is needed once each path is
+  its own share.
+
+### What the carve actually costs (measured from the engine's own predicates, 32 routines)
+
+`ownshare.py carve` reads `ownseal.readable_children` / `writable_children` and
+`rundepth.readable` — the live predicates, not an estimate:
+
+| | shares a per-path carve needs |
+|---|---|
+| minimum | **17** (do-my-taxes) |
+| median | **29** |
+| maximum | **46** (self-audit: 27 ro + 18 rw + 1 runs) |
+
+So the caveat's own guess — "may need one share per admitted child, which multiplies the daemon
+count" — is right in kind and the figure is 17-46 **per call**, before the granted roots of gap 5.
+That is the real blocker, and it belongs to the second caveat (the daemon count at scale).
+
+### The file-children problem, and the one shape available
+
+virtiofs shares a **directory**, so a read-only FILE child cannot be a share of its own — and
+every routine has 5 to 15 of them (`main.md` and `routine.yaml` in all 32, `tuning.yaml` in 22,
+`LEDGER.md` in 32, plus per-routine prose). This container has **no capabilities at all**
+(`CapEff: 0000000000000000`), so there is no bind mount and no mount namespace to assemble a view
+with. What works is **hardlinks**: the file children are linked into one directory served
+`--readonly` as a single extra share (`assembled-files`).
+
+**That design is dangerous in exactly one way, and the probe proves both halves of it.** A
+hardlink is the same inode as the routine's own `main.md`, so a write through it would not merely
+leak a read — it would rewrite the recipe of a live routine. Measured:
+
+| arm | assembled share | guest's overwrite | host's `main.md` |
+|---|---|---|---|
+| the design | `--readonly` | **refused** (exit 1) | **unchanged**, `st_nlink` 2 |
+| **negative control** (`--unsafe-assembled-rw`) | writable | **succeeded** (exit 0) | **`CORRUPTED`** |
+
+The control is why the first row means something: without it, "the file survived" could equally
+mean the guest's write never happened. It did happen, and `--readonly` is what stopped it.
+
+### The verdict's clauses, 2026-12-07 (8 devices, boot 1.94-2.35 s, reproduced four times)
+
+| clause | why it cannot pass by accident |
+|---|---|
+| `every_admitted_mounted` | one `mount -t virtiofs <tag>` per admitted child exited 0 |
+| `each_read_its_own_bytes` | every share seeded with **tag-specific nonced** content, so a share that mounted a different child than its tag names cannot pass as that child |
+| `rights_held` | a writable child took the guest's write AND the host read it back; a read-only one refused it AND left nothing behind |
+| `every_sealed_name_absent` | `test -e` on each left-out path returned non-zero IN the guest — absent, not denied |
+| `no_sealed_content_in_the_guests_output` | the sealed child's own nonced marker appears nowhere in the whole serial log: the bytes never travelled, which is what a seal is for |
+| `assembled_files_survived_the_overwrite` · `overwrite_refused_in_guest` | the hardlink pair above, with the control inverting both |
+| `listing_is_exactly_the_admitted_names` | the assembled parent's `ls -A` equals the admitted set — this is the clause that replaces Landlock's list-only class |
+| `had_both_rights_classes` | an arm with only one class could not have tested the split at all |
+
+A correction the probe forced, worth recording: **only `runs/` is sealed outright.** The recipe
+(`main.md`, `stages/`, `tuning.yaml`), `routine.yaml`, `LEDGER.md` and the dot-stores are admitted
+**read-only**, not withheld — `ownseal.sealed_names` is the *write* seal, and with
+`recipe_unlocked` three of those names move from read-only to writable. A carve that mounted
+everything read-write would pass a two-class test while destroying the seal that protects a
+routine's own recipe, which is why the fixture carries all three classes.
+
+### What caveat 1 still does NOT answer
+
+- **It is not the engine's call path.** `ownshare.py` asks the engine to CLASSIFY the children and
+  then mounts them itself; no `src/rsched` code calls any of this, as ordered.
+- **The daemon count it implies is the next caveat, not this one.** 17-46 shares per call for the
+  own dir alone, on top of gap 5's granted roots.
+- **A fixture routine dir, deliberately.** A probe must never hand a guest write access to a
+  routine the daemon is serving, so the fixture is built to the real shape and the real predicates
+  classify it — but it is not a live routine's dir, and a routine with unusual children may carve
+  differently.
+- **Hardlinks are same-filesystem only**, and the assembled directory must be rebuilt per call (a
+  file replaced on the host keeps the old inode in the assembly — a staleness window nothing here
+  measures). A routine dir on a different filesystem than the scratch dir would need a copy
+  instead, which is a different design with its own cost.
+- **A NEW top-level child created during a call is invisible**, exactly as in the jail: the share
+  set is composed at boot. The jail has the same limitation for the same reason (a Landlock rule
+  needs an inode).
+- **Nothing about uid mapping** — the third caveat, measured separately.
+
 ### What gap 5 still does NOT answer
 
 - **It is not the engine's own call path.** `rootset.py` asks the engine to COMPOSE the set and
