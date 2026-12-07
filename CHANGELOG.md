@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.686.0] — 2026-12-07
+
+### The execution claims a run made are read where the run is read
+
+0.685.0 shipped the audit and nothing read it; asked which surface should, the operator chose
+the run view, "per run: a panel beside the transcript listing each claim with its verdict". The
+run rail gains a `claims` card served from its own route, and the rendering is where the
+instrument is most easily undone, so three things are fixed in it. `unsupported` is worded as a
+statement about THE RECORDS — never that the effect did not happen, which the audit itself
+refuses to conclude. `uncovered` rows render like any other with the coverage sentence beneath
+them, because they are the honest limit rather than noise. And `records` decides the caption: a
+transcript that was read but claimed nothing says so with both counts beside it, while one with
+nothing in it gains no card at all — an always-present empty box teaches a reader to skip the
+place the verdicts live. The rejection chronology is listed in the records' own order, since
+prose cannot remove a row. Not built: the routine-card count, the finish-gate rung and the
+self-audit finding, which were the options he did not pick. The row list is still unbounded, and
+the live poll re-parses the transcript each tick, memoized but unprofiled.
+
 ## [0.685.0] — 2026-12-07
 
 ### The Messages page's findings and decisions come from the stream, not from the report file

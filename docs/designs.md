@@ -214,6 +214,27 @@ sandbox.
 with Mermaid vendored; a browser test proving the iframe cannot read `localStorage` or call the API;
 the prompt line behind the setting; docs/conversations.md.
 
+**SHIPPED 0.685.0: the whole first increment.** `static/components/liveframe.js` renders both
+forms in an `allow-scripts`-only frame (no `allow-same-origin`, so an opaque origin), sized by
+postMessage, with an error card carrying the source when a frame cannot draw. `md.js` now keeps a
+fence's info string as `pre[data-lang]`, which is what lets a ```live fence leave the code path.
+Mermaid 11.4.1 is vendored under `vendor/`, pinned by sha256 in `vendor/SOURCES.md` and served
+from its own `/vendor` mount — never under `static/` — with tests recomputing every hash from the
+bytes on disk and refusing a copy under `static/` or any `static/` module importing `/vendor`. The
+`charts` field adds one prompt line and is classified as BEHAVIOUR. The browser test proves the
+sandbox by BEHAVIOUR: a probe document tries `localStorage` and `/api/status` and must report both
+blocked — proven red-first by removing the `sandbox` attribute, which makes it report the
+operator's token and the API's own JSON.
+
+**What REMAINS.** (1) Vega-Lite for charts and the graph-layout library — this order's Shape names
+three vendored libraries and only Mermaid ships. (2) The artifacts panel's full-size rendering: a
+`.live.html` there still takes the pre-existing `ext === "html"` sandboxed-iframe path, which is
+safe but is not the live renderer. (3) Flint as one of the vendored compilers, which this order
+always placed "later, behind the same sandbox". (4) No UI toggle for `charts` — it is
+`routine.yaml`-only, and which settings surface should carry it is a decision rather than a build.
+NOTE for whoever takes (1): `CLAUDE.md` is now exactly at its 300-line ceiling, so a new contract
+line needs either a raised `CLAUDE_MD_MAX` or a line moved into `docs/contracts.md`.
+
 ---
 
 ## Change contracts and a `recurred` status (decided 2026-10-08, in conversation)
