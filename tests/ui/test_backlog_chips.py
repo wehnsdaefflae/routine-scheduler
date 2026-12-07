@@ -1,10 +1,11 @@
 """The Messages page's headline number says whom it is waiting on (components/backlog-chips.js)."""
 
-import json
 
 from playwright.sync_api import expect
 
 from helpers import seed_reports
+
+from .helpers import seed_report
 
 REPORT = {
     "schema": 1, "run_id": "self-audit:20261018-010000",
@@ -36,7 +37,7 @@ def test_the_active_chip_says_whom_the_worklist_waits_on(ui, ui_page, make_routi
     make_routine(slug="radar")                       # a routine that runs: R1 is in transit
     audit = ui.routines / "self-audit" / "audit"
     audit.mkdir(parents=True, exist_ok=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(ui.routines, REPORT)
     seed_reports(ui.routines, [IN_TRANSIT, UNROUTABLE])
 
     ui_page.goto(f"{ui.url}/#/messages")             # the default view: summaries

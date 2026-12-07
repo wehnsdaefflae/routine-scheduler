@@ -9,6 +9,8 @@ from playwright.sync_api import expect
 
 from helpers import seed_reports
 
+from .helpers import seed_report
+
 
 def _seed(ui, make_routine, rows):
     """A real self-audit routine (the page resolves the slug through the registry) and the
@@ -107,11 +109,11 @@ def test_a_designs_order_no_row_records_is_bannered(ui, ui_page, make_routine):
     _seed(ui, make_routine, [])
     audit = ui.routines / "self-audit" / "audit"
     audit.mkdir(parents=True, exist_ok=True)
-    (audit / "report.json").write_text(json.dumps({
+    seed_report(ui.routines, {
         "schema": 1, "run_id": "self-audit:x", "generated": "2026-11-05T00:00:00+00:00",
         "since": {}, "summary": "", "findings": [],
         "decisions": [{"id": "D1", "title": "unrelated", "detail": "", "status": "open",
-                       "options": ["a", "b"]}]}), encoding="utf-8")
+                       "options": ["a", "b"]}]})
     ui_page.goto(f"{ui.url}/#/messages?status=all&type=all")
     ui_page.wait_for_selector("h1:has-text('Messages')")
     expect(ui_page.locator(".q-group-head", has_text="decided, never recorded")).to_be_visible()

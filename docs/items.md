@@ -27,7 +27,11 @@ Items are a READ MODEL: five files on disk are merged into one shape on demand
 (`rsched/readmodels/items.py` for the four maintenance sources, `rsched/readmodels/item_reports.py`
 for an `R<n>`'s own shape and derived status, `rsched/readmodels/summaries.py` for the fifth).
 The report half sits apart because it answers a different question: a finding's status is READ
-from where self-audit wrote it, a report's is DERIVED from the event rows the engine stamped. Nothing in this path writes an item — the self-audit routine owns `report.json`,
+from what self-audit wrote, a report's is DERIVED from the event rows the engine stamped. Both
+are read from ONE store, the hook stream: since F945 step 5 the findings and decisions of the
+current report come from it too, so the page no longer draws its halves from a file a routine
+rewrites whole and a stream that only appends. Nothing in this path writes an item — the
+self-audit routine owns `report.json`,
 the engine owns `reports.jsonl`, the web layer owns the answered-decision markers, the changelog
 is written by self-audit's own runs, and a summary is `runs/<ts>/result.md`, which nothing but
 the engine's own finish ever touches.
@@ -36,7 +40,7 @@ the engine's own finish ever touches.
 
 | file | owner | contributes |
 | --- | --- | --- |
-| `<self-audit>/audit/report.json` | the self-audit routine | findings + decisions, and their CURRENT status |
+| `<self-audit>/audit/report.json` | the self-audit routine — and since F945 step 5 a source NO engine read opens: the daemon observes it onto the stream below and every item surface reads it from there, with one deliberate exception (the backfill that carries the pre-stream history, `item_records.read_file_records`) | findings + decisions, and their CURRENT status — as the stream carries them, verbatim |
 | `<self-audit>/audit/changelog.jsonl` | the self-audit routine | the archive: which commit addressed which item, when (`commit` empty for a builder completion without a release, whose items self-audit settles) |
 | `<self-audit>/audit/decisions-answered.json` | the web layer (`api_audit`) | durable "the user answered this decision" markers |
 | `<routines>/.control/hooks.jsonl` | the engine (`rsched/hooks/reportproj`, D152) — the SOURCE, written first, and since step 9 also what every report surface READS (`rsched/hooks/reportread`) | every report a run filed, and how far an addressed one got; since F945 also every finding and decision the engine has observed (`rsched/hooks/itemproj`), so one stream carries all of it — and the Messages page reads it WHOLE: `readmodels/hook_activity.whole_stream` folds every row by whom it concerns (`rsched/hooks/hookwho`) and reports how many of them it attributed, so a source no reading places is visible as a gap rather than absent |

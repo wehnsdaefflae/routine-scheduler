@@ -4,8 +4,11 @@ changelog rows that addressed it.
 
 Five files merge into one shape (docs/items.md is the spec):
 
-- `<self-audit>/audit/report.json` — findings + decisions, and the CURRENT status. Always
-  the authority: the changelog is an archive and never overrides it.
+- the ITEM stream: every finding and decision as the observation that saw it recorded it, with
+  the CURRENT status. Always the authority: the changelog is an archive and never overrides it.
+  What self-audit wrote into `audit/report.json` is what the stream carries, verbatim — and a
+  row that file no longer holds keeps its last recorded status, so one dropped while live stays
+  live. The file is the projection, read by eye and by routines' own scripts, never here.
 - `<self-audit>/audit/changelog.jsonl` — which commit addressed which item, when. Rows mix
   pretty-printed and compact JSON, so it is parsed with a streaming `raw_decode` loop; a
   line-oriented parser silently drops every multi-line row.
@@ -18,11 +21,14 @@ Five files merge into one shape (docs/items.md is the spec):
   current report no longer holds is built from it with its last status, so a row dropped while
   live stays live.
 
-Those last two are read FROM THE HOOK STREAM (`.control/hooks.jsonl`), not from the files they
-are projected into: `read_reports` since D152 step 9, `read_records` since F945 step 3. The
-projections `reports.jsonl` and `item-records.json` are still written and still fingerprinted
-here, because a change to either is a change to what this index reports — but the bytes this
-merge reads are the stream's.
+EVERY item source here is read FROM THE HOOK STREAM (`.control/hooks.jsonl`), not from the files
+they are projected into: `read_reports` since D152 step 9, `read_records` since F945 step 3, and
+the rows of the CURRENT report since step 5 — the merge used to open `report.json` for those
+while the rest of the page came from the stream, which is one surface drawing its halves from
+two sources that a routine rewriting that file mid-run can make disagree. The projections
+`reports.jsonl` and `item-records.json` are still written and still fingerprinted here, because
+a change to either is a change to what this index reports — but the bytes this merge reads are
+the stream's.
 
 The REPORT HEADER the Messages page shows beside these rows comes from the stream too, since
 F945 step 4 (`item_records.read_header`): it is the provenance of the newest observation, so the
@@ -175,23 +181,28 @@ def build(routine_dir: Path, routines_home: Path) -> dict:
 
 def _build(routine_dir: Path, routines_home: Path) -> dict:
     audit = _audit_dir(routine_dir)
-    report = read_json(audit / "report.json")
-    report = report if isinstance(report, dict) else {}
     answered = read_json(audit / "decisions-answered.json")
     answered = answered if isinstance(answered, dict) else {}
     answer_words = decision_answers.queued_answer_words(routine_dir)
     addressed = _addressed_by_id(read_changelog(audit / "changelog.jsonl"))
 
     items: dict[str, dict] = {}
-    for kind, field in (("finding", "findings"), ("decision", "decisions")):
-        for entry in report.get(field) or []:
-            if not isinstance(entry, dict):
-                continue
-            item_id = str(entry.get("id") or "").strip().upper()
-            if item_id:
-                items[item_id] = report_item(kind, entry, report,
-                                              addressed.get(item_id, []), answered,
-                                              answer_words)
+    # The rows the current report HOLDS, from the stream (F945 step 5): one record per row,
+    # carrying the row verbatim and the provenance of the observation that saw it. The LEFT/held
+    # split is what the two builders mean and is not a shortcut — `recorded_item` adds the
+    # ARCHIVE rule (a row with no status that a changelog row addressed reads `addressed`),
+    # which is right for a row the report dropped and wrong for one it still carries: a finding
+    # written before self-audit emitted a status reads `unknown`, never recovered from prose or
+    # from having been mentioned.
+    records = read_records(routines_home)
+    for item_id, record in records.items():
+        if not isinstance(record, dict) or record.get("left"):
+            continue
+        entry, meta = record.get("entry"), record.get("report")
+        items[item_id] = report_item(str(record.get("kind") or "finding"),
+                                      entry if isinstance(entry, dict) else {},
+                                      meta if isinstance(meta, dict) else {},
+                                      addressed.get(item_id, []), answered, answer_words)
     rows = read_reports(reports_path(routines_home))
     # A report CLOSES the rows it disposes of — the reply is the closure record, so the map is
     # built over the whole stream before any item is shaped. A RETRACTED reply settles nothing:
@@ -228,9 +239,10 @@ def _build(routine_dir: Path, routines_home: Path) -> dict:
         if item_id and event_stamp(row, "superseded"):
             items[item_id] = report_row_item(row, addressed.get(item_id, []), closed_by,
                                               resolved)
-    # A row the report no longer holds is built from its LAST RECORD (item_records), so one
-    # dropped while live stays live; only an id no record ever held falls to the changelog.
-    for item_id, record in read_records(routines_home).items():
+    # A row the report no longer holds is built from its LAST RECORD, so one dropped while live
+    # stays live; only an id no record ever held falls to the changelog. Same fold as above —
+    # one parse, and the two passes differ only in which builder a `left` stamp earns.
+    for item_id, record in records.items():
         if item_id not in items and isinstance(record, dict):
             items[item_id] = recorded_item(record, addressed.get(item_id, []), answered,
                                            answer_words)

@@ -1392,7 +1392,7 @@ def test_decision_detail_renders_markdown(ui, ui_page):
                        "- add a `log.warning` breadcrumb\n"),
             "options": ["do it", "leave as-is"]}],
     }
-    (rdir / "audit" / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    helpers.seed_report(ui.routines, report)
 
     ui_page.goto(f"{ui.url}/#/questions")
     card = ui_page.locator(".question-item", has_text="Adopt the")
@@ -1429,7 +1429,7 @@ def test_item_detail_renders_markdown(ui, ui_page):
                        "- leave as-is\n"),
             "options": ["apply", "leave as-is"]}],
     }
-    (rdir / "audit" / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    helpers.seed_report(ui.routines, report)
 
     ui_page.goto(f"{ui.url}/#/messages?type=all")
     fcard = ui_page.locator("#ref-F2")

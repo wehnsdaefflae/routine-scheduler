@@ -163,6 +163,24 @@ def seed_reports(routines_home: Path, rows: list[dict]) -> None:
         append_jsonl(reports_path(routines_home), row)
 
 
+def seed_report(routine_dir: Path, report: dict) -> None:
+    """Seed a self-audit report the way a LIVE INSTANCE has one: the file written AND its rows
+    observed onto the item stream.
+
+    The served findings and decisions come from the stream, with `audit/report.json` its
+    projection — so a fixture that only writes the file seeds a report no surface can see. The
+    browser harness has the same helper for the same reason (`tests/ui/helpers.seed_report`);
+    the ABSENCE of one here is why every fixture hand-rolled the file write.
+    """
+    from rsched import item_records
+    from rsched.paths import atomic_write_json
+
+    audit = routine_dir / "audit"
+    audit.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(audit / "report.json", report)
+    item_records.observe(routine_dir.parent, report)
+
+
 def routine_yaml(routine_dir: Path) -> dict:
     """A routine's routine.yaml as it stands on disk."""
     return yaml.safe_load((routine_dir / "routine.yaml").read_text(encoding="utf-8"))

@@ -6,9 +6,7 @@ nothing on it said so.
 
 from __future__ import annotations
 
-import json
-
-from helpers import seed_reports
+from helpers import seed_report, seed_reports
 from rsched.readmodels import item_counts, memo
 from rsched.readmodels import items as items_model
 
@@ -92,9 +90,9 @@ def test_api_items_counts_a_report_to_a_deleted_routine_as_unroutable(api_client
     # the maintenance half has to exist or the endpoint serves summaries alone
     audit = routines / "self-audit" / "audit"
     audit.mkdir(parents=True)
-    (audit / "report.json").write_text(
-        json.dumps({"schema": 1, "run_id": "self-audit:1", "generated": "2026-10-18T01:00:00+02:00",
-                    "findings": [], "decisions": []}), encoding="utf-8")
+    seed_report(audit.parent, {"schema": 1, "run_id": "self-audit:1",
+                               "generated": "2026-10-18T01:00:00+02:00",
+                               "findings": [], "decisions": []})
     (routines / ".control").mkdir(parents=True, exist_ok=True)
     rows = [{"id": "R1", "ts": "2026-10-17T08:00:00+02:00", "routine": "self-audit",
              "run_id": "self-audit:1", "title": "for the radar", "detail": "",
@@ -176,7 +174,7 @@ def test_api_items_carries_the_owner_split_and_filters_by_it(api_client, make_ro
                             "title": "handed", "detail": "", "owner": "scheduler-builder"}],
               "decisions": [{"id": "D1", "title": "pick", "detail": "", "status": "open",
                              "options": ["a", "b"], "owner": "operator"}]}
-    (audit / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    seed_report(audit.parent, report)
     (routines / ".control").mkdir(parents=True, exist_ok=True)
     rows = [{"id": "R1", "ts": "2026-10-17T08:00:00+02:00", "routine": "self-audit",
              "run_id": "self-audit:1", "title": "for the radar", "detail": "",

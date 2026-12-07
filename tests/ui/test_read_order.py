@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import json
-
 from playwright.sync_api import expect
 
 from .conftest import until
-from .helpers import start_conversation
+from .helpers import seed_report, start_conversation
 
 
 def _hold_first(page, matches, *, fetch=True):
@@ -65,7 +63,7 @@ def test_a_slow_filter_read_does_not_replace_the_one_you_chose(ui, ui_page, make
     make_routine(slug="self-audit")
     audit = ui.routines / "self-audit" / "audit"
     audit.mkdir(parents=True, exist_ok=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(ui.routines, REPORT)
     ui_page.goto(f"{ui.url}/#/messages?status=all&type=all")
     expect(ui_page.locator("#ref-F1")).to_be_visible()
 

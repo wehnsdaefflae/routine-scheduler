@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from helpers import seed_reports
+from helpers import seed_report, seed_reports
 from rsched.readmodels import item_counts, memo
 from rsched.readmodels import items as items_model
 
@@ -67,11 +67,11 @@ def audit_home(tmp_path):
     home = tmp_path / "routines"
     audit = home / "self-audit" / "audit"
     audit.mkdir(parents=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(audit.parent, REPORT)
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     (audit / "decisions-answered.json").write_text(
         json.dumps({"D3": "2026-07-25T09:00:00+00:00"}), encoding="utf-8")
-    (home / ".control").mkdir(parents=True)
+    (home / ".control").mkdir(parents=True, exist_ok=True)
     seed_reports(home, BUGS)
     return home
 
@@ -114,8 +114,7 @@ def test_absent_status_reads_unknown_and_is_never_parsed_from_prose(audit_home):
 def test_report_status_outside_the_vocabulary_reads_unknown(audit_home):
     report = json.loads(json.dumps(REPORT))
     report["findings"][0]["status"] = "FIXED-ish"
-    (audit_home / "self-audit" / "audit" / "report.json").write_text(
-        json.dumps(report), encoding="utf-8")
+    seed_report(audit_home / "self-audit", report)
     memo.reset()
     items = _by_id(items_model.build(audit_home / "self-audit", audit_home))
     assert items["F1"]["status"] == "unknown"
@@ -277,7 +276,7 @@ def test_api_items_merges_and_filters(api_client):
     routines = tmp / "routines"
     audit = routines / "self-audit" / "audit"
     audit.mkdir(parents=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(audit.parent, REPORT)
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     (routines / ".control").mkdir(parents=True, exist_ok=True)
     seed_reports(routines, BUGS)
@@ -303,7 +302,7 @@ def test_api_items_filters_by_the_routine_a_report_is_addressed_to(api_client):
     routines = tmp / "routines"
     audit = routines / "self-audit" / "audit"
     audit.mkdir(parents=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(audit.parent, REPORT)
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     (routines / ".control").mkdir(parents=True, exist_ok=True)
     bugs = [*BUGS,
@@ -335,7 +334,7 @@ def test_api_items_does_not_reparse_the_changelog_on_a_warm_request(api_client, 
     routines = tmp / "routines"
     audit = routines / "self-audit" / "audit"
     audit.mkdir(parents=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(audit.parent, REPORT)
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     (routines / ".control").mkdir(parents=True, exist_ok=True)
     seed_reports(routines, BUGS)

@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from helpers import seed_reports
+from helpers import seed_report, seed_reports
 from rsched import firstseen
 from rsched.readmodels import memo
 
@@ -44,7 +44,7 @@ def seeded(api_client):
     home = tmp / "routines"
     audit = home / "self-audit" / "audit"
     audit.mkdir(parents=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(audit.parent, REPORT)
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     seed_reports(home, [BUG])
     memo.reset()
@@ -86,8 +86,7 @@ def test_the_stamp_survives_a_wholesale_rewrite_of_report_json(seeded):
     before = _rows(client)["F1"]
     rewritten = {**REPORT, "run_id": "self-audit:20261028-140000",
                  "generated": "2026-10-28T14:00:00+00:00"}
-    (home / "self-audit" / "audit" / "report.json").write_text(
-        json.dumps(rewritten), encoding="utf-8")
+    seed_report(home / "self-audit", rewritten)
     after = _rows(client)["F1"]
     assert after["origin"]["ts"] == "2026-10-28T14:00:00+00:00"   # the rewrite DID move this
     assert after["first_seen"] == before["first_seen"]            # F753: the stamp did not
@@ -105,7 +104,7 @@ def test_an_item_seen_after_stamping_began_reads_as_an_exact_first_sighting(seed
                                     {"id": "F900", "severity": "info", "status": "open",
                                      "title": "A finding raised after stamping began",
                                      "detail": ""}]}
-    (audit / "report.json").write_text(json.dumps(grown), encoding="utf-8")
+    seed_report(audit.parent, grown)
     rows = _rows(client)
     assert rows["F900"]["first_seen_or_earlier"] is False            # a real first sighting
     # and the newcomer IS younger than the pre-existing item's floor, which is what makes the

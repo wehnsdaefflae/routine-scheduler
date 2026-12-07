@@ -1,10 +1,11 @@
 """The age line on a Messages card, in a real browser (F753)."""
 
-import json
 
 from playwright.sync_api import expect
 
 from helpers import seed_reports
+
+from .helpers import seed_report
 
 REPORT = {
     "schema": 1, "run_id": "self-audit:20260716-200000",
@@ -31,7 +32,7 @@ def _seed(ui, make_routine):
     make_routine(slug="self-audit")
     audit = ui.routines / "self-audit" / "audit"
     audit.mkdir(parents=True, exist_ok=True)
-    (audit / "report.json").write_text(json.dumps(REPORT), encoding="utf-8")
+    seed_report(ui.routines, REPORT)
     (audit / "changelog.jsonl").write_text(CHANGELOG, encoding="utf-8")
     seed_reports(ui.routines, [BUG])
 
