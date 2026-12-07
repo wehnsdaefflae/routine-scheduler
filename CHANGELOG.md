@@ -14,9 +14,13 @@ them, because they are the honest limit rather than noise. And `records` decides
 transcript that was read but claimed nothing says so with both counts beside it, while one with
 nothing in it gains no card at all — an always-present empty box teaches a reader to skip the
 place the verdicts live. The rejection chronology is listed in the records' own order, since
-prose cannot remove a row. Not built: the routine-card count, the finish-gate rung and the
-self-audit finding, which were the options he did not pick. The row list is still unbounded, and
-the live poll re-parses the transcript each tick, memoized but unprofiled.
+prose cannot remove a row. A declined secret request is COUNTED in that chronology and never
+named — the console's standing contract, which the first arming of this release caught the audit
+breaking: the names are a credential inventory, and the narrowing belongs in the read model so
+every reader of the payload inherits it rather than in the card that happened to render it. Not
+built: the routine-card count, the finish-gate rung and the self-audit finding, which were the
+options he did not pick. The row list is still unbounded, and the live poll re-parses the
+transcript each tick, memoized but unprofiled.
 
 ## [0.685.0] — 2026-12-07
 

@@ -146,3 +146,19 @@ def test_it_reads_a_real_archived_run(tmp_path):
     assert not [bad for bad in FORBIDDEN if bad in json.dumps(out).lower()]
     for row in rows_for(out, "supported"):
         assert row["evidence"]["turn"] <= row["turn"]
+
+
+def test_a_declined_secret_request_is_counted_and_never_named(tmp_path):
+    """The console's standing contract for a declined request, which the transcript renders as
+    "declined for 2 secrets": the names are a credential inventory and stay off the page. The
+    narrowing is here rather than in a card so every reader of this payload inherits it.
+    """
+    run = write_run(tmp_path, [
+        action(1, "ran it", kind="script", name="tool"),
+        observation(1, kind="script", name="tool", declined_secrets=["A_KEY", "B_KEY"]),
+    ])
+    out = claim_audit.audit(run)
+    blob = json.dumps(out)
+    assert "A_KEY" not in blob and "B_KEY" not in blob, blob
+    assert [r["detail"] for r in out["rejections"]] == ["2 secrets"], out["rejections"]
+    assert out["counts"]["rejections"] == 1

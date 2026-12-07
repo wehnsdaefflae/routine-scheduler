@@ -147,6 +147,21 @@ def _matches(channel: dict, kind: str, name: str) -> bool:
     return not channel["names"] or name in channel["names"]
 
 
+def _rejection_detail(key: str, value: object) -> str:
+    """One rejection's detail, in the words the rest of this console already uses for it.
+
+    A DECLINED secret request is COUNTED, never named: the transcript renders "declined for 2
+    secrets" and `tests/ui/test_transcript_events.py` asserts the names are absent from the
+    page. A read model that handed the raw list to a renderer would put them back on it, which
+    is why the narrowing is here rather than in the card — every reader of this payload gets it.
+    A PENDING request is different and is named on purpose: the operator is being asked to
+    approve that exact key, so the name is the question.
+    """
+    if key == "declined_secrets" and isinstance(value, (list, tuple, set)):
+        return f"{len(value)} secrets"
+    return _clip(str(value), DETAIL_CHARS)
+
+
 def _records(run_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
     """(claims-bearing prose, invocation records, rejection records) from one transcript.
 
@@ -171,7 +186,7 @@ def _records(run_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
         elif ev.get("type") == "observation":
             outcomes.setdefault((turn, kind), payload)
             rejections.extend({"turn": turn, "event": key,
-                               "detail": _clip(str(payload[key]), DETAIL_CHARS)}
+                               "detail": _rejection_detail(key, payload[key])}
                               for key in REJECTION_KEYS if payload.get(key))
         elif ev.get("type") == "refusal":
             detail = payload.get("detail") or payload.get("reason") or payload.get("message")
