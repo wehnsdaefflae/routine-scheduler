@@ -19,6 +19,7 @@
 // beside a chat. It is `components/routine-rail.js`, mounted from here with everything else the
 // run page's rails are, and it drops itself for a run whose slug is no routine's.
 
+import { mountClaimAudit } from "/static/components/claimaudit.js";
 import { createFileActivity } from "/static/components/fileactivity.js";
 import { createRail } from "/static/components/rail.js";
 import { createRoutineRail } from "/static/components/routine-rail.js";
@@ -80,6 +81,11 @@ export function createRunRail(view, { runId, isLive }) {
   // (components/rundeliverables.js). Added LAZILY by the component itself, like the bar above:
   // a live run has no answer yet and gains no caption.
   const deliverables = mountDeliverables(rail, { runId, isLive, host: railHost });
+  // F904, the operator's answer on which surface reads the execution-claim audit: "the RUN VIEW,
+  // per run: a panel beside the transcript listing each claim with its verdict". Added LAZILY by
+  // the component itself, like the two above: a run whose transcript the audit could read
+  // nothing from gains no caption at all (components/claimaudit.js).
+  const claimAudit = mountClaimAudit(rail, { runId, isLive, host: railHost });
   return { rail, artBody, filesBody, graphBody, goalBody, subRunTree, fileActivity, turnHref,
-           routineRail, showScripts, promptSegments, deliverables };
+           routineRail, showScripts, promptSegments, deliverables, claimAudit };
 }

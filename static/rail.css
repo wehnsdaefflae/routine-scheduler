@@ -253,3 +253,53 @@
   color: var(--ink-3); font-size: var(--t-s);
 }
 .dlv-open:hover { color: var(--signal); }
+
+/* ---------- the claims card (components/claimaudit.js): what this run CLAIMED it did ---------
+ *
+ * F904: the panel beside the transcript, listing each execution claim with its verdict. The
+ * counts read without opening anything; each row is verdict · where it was said, the claim's own
+ * words, the reason, and the recorded call that evidences a supported one.
+ *
+ * The three verdicts are a READING OF THE EVIDENCE, not a score, and the ink says so: a
+ * `supported` row is quiet, `unsupported` carries the warning tone (these records hold no pair
+ * for it) and `uncovered` is muted (nothing is concluded either way). None of the three is
+ * painted in SUMMONS — nothing here is waiting on a person, and an `unsupported` row is a
+ * statement about the records, never an accusation (base.css's head states that rule).
+ */
+.claim-audit { display: flex; flex-direction: column; gap: 6px; }
+
+.clm-counts { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.clm-count { color: var(--ink-2); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.clm-count[data-verdict="unsupported"] { color: var(--warn); }
+.clm-count[data-verdict="uncovered"] { color: var(--ink-3); }
+
+/* A run whose transcript WAS read and that asserted no effect — the healthy majority. Said in
+ * words, never as an empty box: an unlabelled blank card reads as one that failed to load. */
+.clm-nothing { color: var(--ink-2); font-size: var(--t-xs); }
+
+.clm-row {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 4px; border-radius: 5px; border-left: 2px solid var(--rule-2);
+  font-size: var(--t-xs);
+}
+.clm-row[data-verdict="unsupported"] { border-left-color: var(--warn); }
+.clm-row:hover { background: var(--plate-2); }
+.clm-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.clm-verdict { color: var(--ink); font-weight: 600; }
+.clm-verdict[data-verdict="unsupported"] { color: var(--warn); }
+.clm-verdict[data-verdict="uncovered"] { color: var(--ink-3); }
+.clm-quote { color: var(--ink-2); font-style: italic; }
+.clm-reason { color: var(--ink-3); }
+.clm-evidence { color: var(--ink-2); font-family: var(--f-mono); }
+
+/* The rejection chronology: read from the records alone, so prose cannot remove a row. Kept in
+ * the records' own order, numbered, under its own heading. */
+.clm-rej { display: flex; flex-direction: column; gap: 2px; padding-top: 4px;
+           border-top: 1px solid var(--rule-2); }
+.clm-rej-row { display: flex; gap: 6px; font-size: var(--t-xs); }
+.clm-rej-detail { flex: 1; min-width: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* What these records CAN and cannot settle, in the audit's own sentence — the limit is part of
+ * the answer, so it is rendered rather than left to the reader. */
+.clm-scope { color: var(--ink-3); font-size: var(--t-xs); padding-top: 4px;
+             border-top: 1px solid var(--rule-2); }

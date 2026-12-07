@@ -57,6 +57,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
         api_routine_files,
         api_routine_patch,
         api_routines,
+        api_run_claims,
         api_run_control,
         api_run_undo,
         api_runs,
@@ -92,6 +93,10 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    api_run_control, api_run_undo,   # D269's ⤺ lives apart: undoing a FINISHED
                    # run's work is not steering a live one, and api_run_control is at its bar
                    api_refusal_flag,
+                   api_run_claims,   # /runs/{id}/claims — the execution-claim audit the run
+                   # page's panel reads. A literal suffix, so its position shadows nothing; it
+                   # is its own module because api_runs is at the house size bar and the read
+                   # parses the whole transcript, which the detail poll should not pay for
                    api_schedule, api_stats, api_changes, api_health, api_finishline,
                    api_hook_activity,   # the hook stream's two readings: what fires next, and
                    # who spoke into which run — operator-only, like the other fleet reads
