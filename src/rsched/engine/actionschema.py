@@ -486,71 +486,16 @@ ACTION_SCHEMA: dict = {
     },
 }
 
-# The one field that best identifies a turn of each kind — the one-line "briefs" used by
-# turn records, compaction digests, and transcript replay.
-BRIEF_FIELD = {"util": "name", "websearch": "args", "code_search": "args",
-               "write_util": "name", "remove_util": "name", "read_file": "path",
-               "view_image": "path", "script": "name", "shell": "command",
-               "write_file": "path", "delete": "path", "move": "src",
-               "mkdir": "path", "edit_file": "path", "memory_read": "name",
-               "memory_write": "name", "read_rule": "name", "write_rule": "name",
-               "child": "label",
-               "detach": "label", "schedule_run": "target", "create_routine": "target",
-               "manage_lane": "verb", "job": "id", "goal": "id", "kill": "n", "wait": "n",
-               "ask_user": "question", "report": "title", "finish": "status"}
-#: The kinds that may name several files at once (`paths`) where BRIEF_FIELD names one — what
-#: `canon` renders, and the reminder gate accepts, as `<kind> paths=<a,b>`.
-LIST_KINDS = ("read_file", "view_image")
-
-
-def brief_value(action: dict) -> str:
-    """The VALUE of the action's most identifying field — no kind, no truncation (callers that
-    record a turn store the kind separately and apply their own width).
-    """
-    kind = str(action.get("kind") or "")
-    if kind == "ask_user" and action.get("questions"):
-        return schema_questions.batch_brief(action["questions"])
-    return str(action.get(BRIEF_FIELD.get(kind, ""), "") or "")
-
-
-def canon(action: dict) -> str:
-    """THE canonical one-line rendering of an action — the stable, legible string identifying what
-    a turn actually did.
-
-    This is the documented MATCH TARGET — a reminder regex, a rule's relevance trigger, a
-    history-recall overlap all match against it, and what matched is shown with the same string,
-    so precision and recall stay tunable. The forms:
-
-        util:code-search map --json   a util call is identified by its name AND its arguments —
-                                      `util:code-search` alone cannot tell `map` from a search
-        script:store stage --note x   the routine's own script, the same way and for the same
-                                      reason: `script name=store` cannot tell `stage` from `drop`
-        job:checkpoint nanogeofeld   a job turn by its verb and the job it acts on
-        shell: rm -rf build/          the command IS the action; a `command=` label adds nothing
-        read_file paths=a.md,b.md     `read_file` and `view_image` carry a LIST (`paths`), not
-                                      the singular field
-        write_file path=state/x.json  every other kind names its field, so the string says what
-                                      it is (`finish status=ok` too)
-        subruns                       a kind with no identifying field is just itself
-
-    Untruncated on purpose: a truncated match target would change what a regex can see.
-    """
-    kind = str(action.get("kind") or "?")
-    if kind in ("job", "goal"):
-        # the verb is what the turn DID — `job id=x` cannot tell an open from a checkpoint
-        tid = str(action.get("id") or "")
-        return f"{kind}:{action.get('verb') or '?'}{f' {tid}' if tid else ''}"
-    if kind in ("util", "script"):
-        args = action.get("args")
-        tail = " ".join(str(a) for a in args) if isinstance(args, list) else ""
-        return f"{kind}:{action.get('name') or '?'}{f' {tail}' if tail else ''}"
-    if kind == "shell":
-        return f"shell: {action.get('command') or ''}".rstrip()
-    if kind in LIST_KINDS and isinstance(action.get("paths"), list) and action["paths"]:
-        return f"{kind} paths={','.join(str(x) for x in action['paths'])}"
-    field = BRIEF_FIELD.get(kind, "")
-    value = str(action.get(field, "") or "") if field else ""
-    return f"{kind} {field}={value}" if value else kind
+# HOW AN ACTION RENDERS lives in `actionbrief` — this file is the contract as DATA, and the
+# canonical line is a MATCH TARGET read by reminders, rules and the wrong-turn specimen.
+# Re-exported here because every importer already reads these names from this module.
+from .actionbrief import (  # noqa: E402, F401 — re-exported: importers read them here
+    BRIEF_FIELD,
+    LIST_KINDS,
+    SEARCH_FIELD,
+    brief_value,
+    canon,
+)
 
 
 def example_action() -> dict:

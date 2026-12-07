@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.683.0] — 2026-12-07
+
+### A `--json` document stays parseable from a jailed caller, and a home it cannot list is named
+
+`rsched census` loaded the server config, printed the problems it came back with to **stdout**,
+and only then wrote its document — so from a sandboxed shell, where that config is unreadable,
+one diagnostic line sat in front of 90 KB of correct JSON and `json.load` raised at character 0.
+A `--json` flag promises machine-readable output, and it broke exactly in the misconfigured case
+the diagnostic exists for. The diagnostics now go to stderr. The same command then exited 1 with
+a bare `PermissionError`: it walks three homes, and a jailed caller may stat `conversations` and
+`background` without being allowed to read them, so `is_dir()` passes and `iterdir()` raises.
+Each home it cannot list is recorded in the document's new `unreadable` list and named on stderr
+rather than crashing the command or being silently skipped — a count over a tree nobody could
+walk must not read as a count of an empty one.
+
+### An action's canonical line identifies what the turn ADDRESSED, in whichever field holds it
+
+`canon` is the documented MATCH TARGET: a consequence reminder's regex, a rule's relevance
+trigger and the `wrong_turn_detected` row's `action_line` specimen are all matched against — and
+shown as — that one string. It rendered exactly one field per kind, so a kind whose identity sits
+elsewhere rendered as the bare kind: a BATCHED `ask_user` carries `questions` rather than
+`question`, and a `memory_read` searching past runs carries `args` rather than `name`. Four live
+reminder patterns could never fire on those turns, two of them in the shared store, and a refused
+`memory_read` was filed with an `action_line` that omitted the very field its refusal message was
+about. Rendering now falls back to the batch brief and to a `SEARCH_FIELD`, and both fields show
+when a refused action carries both. The rendering moved to `engine/actionbrief.py`, re-exported
+from `actionschema`: that module is the action contract as data, and rendering reads the contract
+without belonging to it.
+
 ## [0.682.0] — 2026-12-06
 
 ### A recorded pid is only this run's process while its START TIME matches (D257, first increment)

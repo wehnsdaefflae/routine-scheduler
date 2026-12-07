@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Iterator
@@ -48,9 +49,21 @@ class _Tally:
                                  {"never": sorted(set(known) - set(self.count))})}
 
 
-def _subjects(home: Path) -> Iterator[Path]:
-    if home.is_dir():
-        yield from sorted(p for p in home.iterdir() if p.is_dir() and not p.name.startswith("."))
+def _subjects(home: Path, unreadable: list[str]) -> Iterator[Path]:
+    """The subject directories in one home — recording a home it could not LIST.
+
+    A sandboxed caller may stat a home's name without being allowed to read it, so `is_dir()`
+    passes and `iterdir()` raises. Recorded rather than raised, and recorded rather than
+    skipped: a count over a tree nobody could walk must not read as a count of an empty one.
+    """
+    if not home.is_dir():
+        return
+    try:
+        subjects = sorted(p for p in home.iterdir() if p.is_dir() and not p.name.startswith("."))
+    except OSError as exc:
+        unreadable.append(f"{home}: {exc}")
+        return
+    yield from subjects
 
 
 def _actions(path: Path, since: str) -> Iterator[dict]:
@@ -73,10 +86,11 @@ def _actions(path: Path, since: str) -> Iterator[dict]:
         return
 
 
-def _scan_transcripts(server, since: str, days: int, kinds: _Tally, sides: _Tally) -> int:
+def _scan_transcripts(server, since: str, days: int, kinds: _Tally, sides: _Tally,
+                      unreadable: list[str]) -> int:
     oldest_mtime, transcripts = time.time() - (days + 1) * 86400, 0
     for home in (server.routines_home, server.conversations_home):
-        for subject in _subjects(home):
+        for subject in _subjects(home, unreadable):
             for path in sorted((subject / "runs").rglob("transcript.jsonl*")):
                 if path.suffix not in {".jsonl", ".gz"} or path.stat().st_mtime < oldest_mtime:
                     continue
@@ -91,11 +105,11 @@ def _scan_transcripts(server, since: str, days: int, kinds: _Tally, sides: _Tall
     return transcripts
 
 
-def _scan_configs(server, keys: _Tally, caps: _Tally) -> int:
+def _scan_configs(server, keys: _Tally, caps: _Tally, unreadable: list[str]) -> int:
     """Count every config's top-level keys and capability values; returns how many were read."""
     configs = 0
     for home in (server.routines_home, server.conversations_home, server.background_home):
-        for subject in _subjects(home):
+        for subject in _subjects(home, unreadable):
             try:
                 raw = read_yaml(subject / "routine.yaml", {})
             except (OSError, yaml.YAMLError):
@@ -116,22 +130,32 @@ def _scan_configs(server, keys: _Tally, caps: _Tally) -> int:
 def census(server, days: int) -> dict:
     since = (datetime.now(tz=UTC) - timedelta(days=days)).date().isoformat()
     kinds, sides, keys, caps, events = _Tally(), _Tally(), _Tally(), _Tally(), _Tally()
-    transcripts = _scan_transcripts(server, since, days, kinds, sides)
-    configs = _scan_configs(server, keys, caps)
+    #: Every home the walk could not LIST, so the counts below are read against what was
+    #: actually reachable instead of as a complete picture.
+    unreadable: list[str] = []
+    transcripts = _scan_transcripts(server, since, days, kinds, sides, unreadable)
+    configs = _scan_configs(server, keys, caps, unreadable)
     for row in read_jsonl(server.routines_home / ".control" / HEALTH_EVENTS_FILE):
         if str(row.get("ts", "")) >= since:
             events.add(str(row.get("event")), str(row.get("routine", "")))
     return {"days": days, "since": since, "transcripts": transcripts, "configs": configs,
+            "unreadable": sorted(set(unreadable)),
             "action_kinds": kinds.section(KINDS), "side_fields": sides.section(SIDE_FIELDS),
             "config_keys": keys.section(TOP_KEYS), "capabilities": caps.section(None),
             "health_events": events.section(EVENTS)}
 
 
 def cmd_census(args) -> int:
+    # A DIAGNOSTIC goes to stderr and the document to stdout, so `--json` is something a pipe
+    # can parse: one config-problem line in front of it stopped `json.load` at character 0,
+    # exactly in the misconfigured case the diagnostic exists for.
     server, problems = load_server_config()
     for line in problems:
-        print(f"server config: {line}")
+        print(f"server config: {line}", file=sys.stderr)
     doc = census(server, args.days)
+    for line in doc["unreadable"]:
+        print(f"home could not be read, so its subjects are not counted: {line}",
+              file=sys.stderr)
     if args.json:
         print(json.dumps(doc, indent=2))
         return 0
