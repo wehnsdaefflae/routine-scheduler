@@ -23,6 +23,109 @@ def _profile(server, name):
         utils_run.util_needs(server.libraries_home, name))
 
 
+def test_off_is_the_default_so_an_upgrade_changes_no_deployments_posture(tmp_path):
+    """The seam ships OFF. A selected call under the default setting gets the jail, exactly as
+    before the seam existed — the one property that makes shipping it before any guest safe.
+    """
+    from rsched.config.server import ServerConfig
+    assert ServerConfig().vm_isolation == "off"
+    decided = sandboxprofile.decide(sandboxprofile.UNTRUSTED_INPUT, mode="off", unavailable="")
+    assert decided["isolation"] == sandboxprofile.JAIL
+    assert decided["fell_back"] is None       # not a fallback: nothing was selected to fall from
+
+
+def test_a_selected_call_engages_the_vm_and_an_unselected_one_is_untouched():
+    """The ruling in two lines: the engine SELECTS the micro-VM for a profiled call, and
+    Landlock stays the default for everything else. An unselected call carries no reason and
+    no profile, because nothing about how it composes changed.
+    """
+    on = sandboxprofile.decide(sandboxprofile.UNTRUSTED_INPUT, mode="permissive", unavailable="")
+    assert on == {"isolation": sandboxprofile.MICROVM,
+                  "profile": sandboxprofile.UNTRUSTED_INPUT, "fell_back": None}
+    authored = sandboxprofile.decide(sandboxprofile.MODEL_AUTHORED_CODE, mode="permissive",
+                                     unavailable="")
+    assert authored["isolation"] == sandboxprofile.MICROVM
+    off = sandboxprofile.decide(None, mode="permissive", unavailable="")
+    assert off == {"isolation": sandboxprofile.JAIL, "profile": None, "fell_back": None}
+
+
+def test_a_selected_call_that_cannot_get_a_guest_falls_back_and_says_why():
+    """A silent fallback is what makes a selector worse than none — the operator would believe
+    a class of calls is VM-isolated while it has been jailed for weeks. So the fallback carries
+    the reason outward. It falls back rather than refusing because the jail IS these calls'
+    protection today: falling back restores today's posture, not an unprotected one.
+    """
+    decided = sandboxprofile.decide(sandboxprofile.UNTRUSTED_INPUT, mode="permissive",
+                                    unavailable="/dev/kvm is absent")
+    assert decided["isolation"] == sandboxprofile.JAIL
+    assert decided["fell_back"] == "/dev/kvm is absent"
+
+
+def test_strict_refuses_the_selected_call_instead_of_falling_back():
+    """`strict` exists for the operator who wants the hard guarantee, and it refuses on the same
+    terms `sandbox: strict` does: it was asked for. An UNSELECTED call is never refused.
+    """
+    import pytest
+    with pytest.raises(sandboxprofile.VmUnavailableError) as exc:
+        sandboxprofile.decide(sandboxprofile.UNTRUSTED_INPUT, mode="strict",
+                              unavailable="cloud-hypervisor is not installed on this host")
+    assert "cloud-hypervisor is not installed on this host" in str(exc.value)
+    assert sandboxprofile.decide(None, mode="strict",
+                                 unavailable="whatever")["isolation"] == sandboxprofile.JAIL
+
+
+def test_availability_names_the_missing_piece_rather_than_answering_a_bare_no(tmp_path):
+    """Three things have to be on the host and each has been absent at some point, so the probe
+    names which one is missing — an operator reading `fell_back` has to be able to act on it.
+    A host that has all three answers with the empty phrase.
+    """
+    missing = tmp_path / "no-kvm"
+    assert sandboxprofile.vm_available(which=lambda b: None) == (
+        "cloud-hypervisor is not installed on this host")
+    assert sandboxprofile.vm_available(
+        which=lambda b: "/x" if b == "cloud-hypervisor" else None) == (
+        "virtiofsd is not installed on this host")
+    assert "no hardware virtualization" in sandboxprofile.vm_available(
+        which=lambda b: "/x", kvm=missing)
+    assert sandboxprofile.vm_available(which=lambda b: "/x", kvm=tmp_path) == ""
+
+
+def test_an_unknown_setting_is_read_as_off_rather_than_as_permission():
+    """A garbled setting must not silently ENABLE an escalation. Unknown reads as `off`, which
+    is the safe direction — the same way the engine reads a garbled ladder setting.
+    """
+    assert sandboxprofile.decide(sandboxprofile.UNTRUSTED_INPUT, mode="enabled",
+                                 unavailable="")["isolation"] == sandboxprofile.JAIL
+
+
+def test_the_reading_says_whether_the_escalation_is_actually_in_force(monkeypatch):
+    """The selected SET is a plan; `effective` is what those calls get on this host. A reading
+    that showed only the set would read identically whether the VM was engaging or the jail had
+    been quietly carrying every selected call for weeks.
+    """
+    monkeypatch.setattr(sandboxprofile, "vm_available", lambda **kw: "")
+    assert sandboxprofile.effective(sandboxprofile.UNTRUSTED_INPUT, mode="permissive") == {
+        "mode": "permissive", "in_force": True, "isolation": sandboxprofile.MICROVM,
+        "fell_back": None}
+    # Configured off: not in force, and NOT a fallback — nothing was selected to fall from.
+    off = sandboxprofile.effective(sandboxprofile.UNTRUSTED_INPUT, mode="off")
+    assert off["in_force"] is False and off["fell_back"] is None
+
+
+def test_the_reading_exposes_a_fallback_and_a_strict_refusal_by_name(monkeypatch):
+    """Both failure shapes are visible and distinguishable: `permissive` reports the jail WITH
+    the missing piece named, `strict` reports that the call would be refused outright.
+    """
+    monkeypatch.setattr(sandboxprofile, "vm_available",
+                        lambda **kw: "virtiofsd is not installed on this host")
+    lax = sandboxprofile.effective(sandboxprofile.UNTRUSTED_INPUT, mode="permissive")
+    assert lax == {"mode": "permissive", "in_force": False, "isolation": sandboxprofile.JAIL,
+                   "fell_back": "virtiofsd is not installed on this host"}
+    strict = sandboxprofile.effective(sandboxprofile.UNTRUSTED_INPUT, mode="strict")
+    assert strict["isolation"] == "refused" and strict["in_force"] is False
+    assert "virtiofsd" in strict["fell_back"]
+
+
 def test_net_without_a_credential_is_the_untrusted_input_profile(tmp_path):
     """The whole criterion: the call opens the network and declares no secret, so there is
     no counterparty the operator chose on the other end of it.

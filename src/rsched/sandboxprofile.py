@@ -7,11 +7,23 @@ has to mean: a micro-VM boot costs **+392 ms** over the jail's 61.8 ms (453.9 ms
 median) and holds **179 MB** per concurrent call, so the selected set has to be small or the
 cost lands on every run.
 
-This module is the SELECTION, and nothing else: no VM, no launch, no change to how an
-unselected call is composed. It exists ahead of the isolation path deliberately — the set it
-picks is measurable from the live call stream today (readmodels/util_stats renders it per util
-beside that util's real call counts), so the cost of the escalation is arguable before anything
-is built on it.
+This module is the SELECTION and the per-call DECISION — and still no launch: nothing here
+starts a guest, and how an unselected call is composed does not change by a byte. It exists
+ahead of the isolation path deliberately — the set it picks is measurable from the live call
+stream today (readmodels/util_stats renders it per util beside that util's real call counts),
+so the cost of the escalation is arguable before anything is built on it.
+
+THE SEAM (the operator's second ruling: *"Build the seam: the engine selects micro-VM isolation
+for untrusted-input / model-authored-code util calls, Landlock stays the default for everything
+else"*). `decide` is where the engine takes that choice, and it is taken BEFORE launch so it is
+loggable and testable — the property `sandbox.py` claims for every degradation decision it
+makes. The choice is three-valued on the server config's own terms (`vm_isolation:` strict ·
+permissive · off, mirroring `sandbox:`), it defaults to `off` so no deployment changes posture
+by upgrading, and a selected call that cannot get a guest FALLS BACK to the jail carrying the
+reason outward rather than silently. What is still not built, and is deliberately not faked
+here: the launch itself. `deploy/d170-microvm/` holds the measured prototype of every mechanism
+it needs (root-set sharing, the whole result, one call's secret, the 30-share PCI ceiling), and
+no code in `src/` imports it yet.
 
 THE CRITERION, and why it is not "the call touches the network". Measured over the live
 library and 4,107 `util` calls in the 120 most recently written transcripts:
@@ -69,6 +81,9 @@ else).
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
 #: The profile of a call whose INPUT comes from an unnamed counterparty: it opens the network
 #: and carries no credential, so there is nobody on the other end the operator chose.
 UNTRUSTED_INPUT = "untrusted-input"
@@ -77,6 +92,103 @@ UNTRUSTED_INPUT = "untrusted-input"
 #: derivable from a util header — see the module docstring; the dispatch that knows a call is
 #: a selftest owns it.
 MODEL_AUTHORED_CODE = "model-authored-code"
+
+
+#: The isolation a call is composed with. `JAIL` is today's Landlock jail and the answer for
+#: ~95% of the live call stream; `MICROVM` is the one authorized escalation above it.
+JAIL = "jail"
+MICROVM = "microvm"
+
+#: The server-config `vm_isolation:` values, deliberately the SAME trichotomy as `sandbox:`
+#: (strict · permissive · off) so an operator who already understands one understands this one.
+#: `off` is the default: the escalation exists in the engine before any guest is launched by it,
+#: which is the order of work the ruling asks for (the selection is measurable first).
+VM_MODES = ("strict", "permissive", "off")
+
+
+class VmUnavailableError(Exception):
+    """The micro-VM path was SELECTED for this call and cannot engage.
+
+    Raised only under `vm_isolation: strict`, where the operator asked for the hard guarantee
+    and a refusal is the honest answer. Under `permissive` the same condition is a FALLBACK —
+    see `decide`, which never raises.
+    """
+
+
+def vm_available(*, which=None, kvm=Path("/dev/kvm")) -> str:
+    """"" when a guest could be launched on this host, else WHY it could not, in one phrase.
+
+    Three things, each probed rather than assumed, because every one of them has been absent on
+    this box at some point: the hypervisor, the filesystem daemon that shares a root into the
+    guest, and `/dev/kvm` itself (present but ungrantable inside a container that holds no
+    capabilities). The phrase is for the operator, so it names the missing thing.
+    """
+    finder = which or shutil.which
+    for binary in ("cloud-hypervisor", "virtiofsd"):
+        if not finder(binary):
+            return f"{binary} is not installed on this host"
+    if not Path(kvm).exists():
+        return f"{kvm} is absent — this host exposes no hardware virtualization"
+    return ""
+
+
+def decide(profile: str | None, *, mode: str, unavailable: str | None = None) -> dict:
+    """WHICH isolation one call gets, decided HERE and before launch — never during it.
+
+    `sandbox.py`'s own contract is that *"every degradation decision is taken HERE, before
+    launch, so it is loggable and testable"*, and this is that decision for the escalation: a
+    dict carrying the isolation chosen, the profile that chose it, and — when the choice is not
+    the one the profile asked for — the REASON, so a fallback is a fact the run records rather
+    than a silence. An UNSELECTED call always gets `JAIL` with no reason: it composes exactly as
+    it does today, which is the whole point of a selector.
+
+    `unavailable` is `vm_available()`'s phrase, passed in rather than probed here so a caller
+    can decide once per process instead of once per call.
+
+    THE FALLBACK IS THE DEFAULT AND IT IS NOT SILENT. Refusing a selected call when no guest
+    can start would turn an escalation ABOVE the jail into an outage of the utils that carry
+    `websearch` and `pytest-run` — and their protection today IS the jail, so falling back to it
+    restores exactly today's posture rather than an unprotected one. But an operator who
+    believes a class of calls is VM-isolated while it has quietly been jailed for weeks is worse
+    off than one who never selected it, so the fallback carries its reason outward. Only
+    `strict` refuses, for the same reason `sandbox: strict` does: it was asked for.
+    """
+    if mode not in VM_MODES:
+        mode = "off"
+    if not profile or mode == "off":
+        return {"isolation": JAIL, "profile": profile, "fell_back": None}
+    if unavailable:
+        if mode == "strict":
+            raise VmUnavailableError(
+                f"the call's profile is {profile!r} and vm_isolation is 'strict', but "
+                f"{unavailable} — the util will not run")
+        return {"isolation": JAIL, "profile": profile, "fell_back": unavailable}
+    return {"isolation": MICROVM, "profile": profile, "fell_back": None}
+
+
+def effective(profile: str | None, *, mode: str) -> dict:
+    """What the selected set ACTUALLY gets on THIS host right now, for a reading to report.
+
+    `decide` answers for one call with an availability phrase handed to it; this answers the
+    operator's question — *is the escalation I configured in force?* — by probing the host once
+    and saying which of the three outcomes a selected call meets: `microvm` (it engages),
+    `jail` with a `fell_back` phrase (it cannot, and the jail is carrying it), or `refused`
+    under `strict`. Without this, a reading could show a selected SET while every one of its
+    calls was quietly jailed — the exact silence `decide`'s fallback reason exists to prevent.
+    """
+    unavailable = vm_available()
+    mode = mode if mode in VM_MODES else "off"
+    # The refusal is DERIVED from `decide`, never re-decided here. Asking the same question in
+    # two places is how a reading comes to disagree with the launch path it describes: a
+    # red-first proof of this seam caught exactly that — neutering `decide`'s strict refusal
+    # left this function still reporting `refused`, so the guard could not see the policy move.
+    try:
+        decided = decide(profile, mode=mode, unavailable=unavailable)
+    except VmUnavailableError as exc:
+        return {"mode": mode, "in_force": False, "isolation": "refused",
+                "fell_back": str(exc)}
+    return {"mode": mode, "in_force": decided["isolation"] == MICROVM,
+            "isolation": decided["isolation"], "fell_back": decided["fell_back"]}
 
 
 def profile_for_needs(needs) -> str | None:

@@ -83,6 +83,12 @@ class ServerConfig(_Config):
     # not; "strict" refuses to run utils unsandboxed; "off" never wraps. Secrets scoping
     # (declared-only env injection) applies in EVERY mode — it needs no kernel support.
     sandbox: Literal["strict", "permissive", "off"] = "permissive"
+    # The ESCALATION above that jail, for the calls `sandboxprofile.py` selects (D170): an
+    # untrusted-input or model-authored-code call runs in a per-call micro-VM. Same trichotomy
+    # as `sandbox:` on purpose — "strict" refuses such a call when no guest can start,
+    # "permissive" falls back to the jail and says so, "off" (the default) keeps every call on
+    # the jail exactly as before, so upgrading changes no deployment's posture.
+    vm_isolation: Literal["strict", "permissive", "off"] = "off"
     endpoints: dict[str, EndpointConfig] = Field(default_factory=dict)
     # Routing gateways an endpoint names in its `gateway:` (config/modelconf.GatewayConfig):
     # where a gateway model name is ROUTED, so its limits are the route's (endpoints/routes.py).

@@ -264,7 +264,7 @@ def util_stats(server: ServerConfig) -> dict:
         })
     rows.sort(key=lambda r: (-r["executed"], r["name"]))
     return {"utils": rows, "stream_records": stream_runs, "backfill_runs": backfill_runs,
-            **_isolation_cost(rows)}
+            **_isolation_cost(rows, server.vm_isolation)}
 
 
 #: Phase 1's measured per-call figures for the micro-VM path, in the units the arithmetic
@@ -276,7 +276,7 @@ _VM_ADDED_MS = 392
 _VM_HELD_MB = 179
 
 
-def _isolation_cost(rows: list[dict]) -> dict:
+def _isolation_cost(rows: list[dict], mode: str = "off") -> dict:
     """What selecting the untrusted-input profile would COST, from the rows' own counts.
 
     The ruling that authorized phase 2 bounds the design by a RATE ("affordable for a few
@@ -292,7 +292,13 @@ def _isolation_cost(rows: list[dict]) -> dict:
                           "utils": len(selected),
                           "calls": calls,
                           "added_ms_per_call": _VM_ADDED_MS,
-                          "held_mb_per_call": _VM_HELD_MB}}
+                          "held_mb_per_call": _VM_HELD_MB,
+                          # The selected set is a plan; THIS is what those calls actually get
+                          # on this host under the configured mode. A reading that showed the
+                          # set alone would read identically whether the escalation was in
+                          # force or silently falling back to the jail.
+                          "effective": sandboxprofile.effective(
+                              sandboxprofile.UNTRUSTED_INPUT, mode=mode)}}
 
 
 def snapshot_path() -> Path:

@@ -257,6 +257,35 @@ weeks. The shape to follow is the `sandbox:` trichotomy below (strict refuses, p
 once and proceeds), plus a health event, since a daemon-log warning is not a surface anyone
 reads.
 
+#### What the seam ships, and what it does not yet do
+
+The engine now TAKES this decision, under `config.yaml`'s `vm_isolation: strict|permissive|off`
+— the same trichotomy as `sandbox:` so one explanation covers both. `off` is the default, which
+is what makes the seam safe to ship before any guest is launched by it: a selected call under
+the default gets the jail, exactly as it did before the seam existed.
+
+`sandboxprofile.decide(profile, mode=…, unavailable=…)` is the one place the choice is made,
+and it is made BEFORE launch — the same contract `sandbox.py` states for every degradation
+decision, so the choice is loggable and testable rather than buried in a launch. It answers with
+the isolation chosen, the profile that chose it, and, when the choice is not what the profile
+asked for, the REASON. `vm_available()` supplies that reason by probing the three things each of
+which has been absent on this box at some point — `cloud-hypervisor`, `virtiofsd`, `/dev/kvm` —
+and naming the missing one, because a bare "unavailable" is not something an operator can act
+on. An unknown setting reads as `off`: a garbled value must never silently ENABLE an escalation.
+
+The Stats reading reports the EFFECTIVE state beside the selected set (`isolation.effective`):
+the configured mode, whether the escalation is actually in force, and the fallback phrase when
+it is not. Without that, the reading would look identical whether selected calls were running
+in guests or the jail had quietly been carrying all of them for weeks — which is the silence the
+fallback reason exists to prevent.
+
+**Still unwired, deliberately**: `utils_run.run_util` does not yet consult the decision, so no
+call is composed differently today. Both `utils_run.py` (520 lines) and `sandbox.py` (390) sit
+exactly at their size ceilings, so the launch path's wiring is its own increment with its own
+ceiling payment — and the decision being measurable first is the order of work the ruling asks
+for. A reader who wants to know whether a class of calls is isolated TODAY should read
+`isolation.effective.in_force`, which is `false` on every deployment until that increment lands.
+
 ## Filesystem — a per-util declaration too
 
 The same header declares what the util needs to SEE, on the same terms as `net:`:
