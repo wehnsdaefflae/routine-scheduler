@@ -136,3 +136,7 @@ read_records = _itemread.read_records
 #: engine, so one surface no longer draws its rows from the stream and its header from a file
 #: a routine may be rewriting.
 read_header = _itemread.read_header
+#: And the CURRENT REPORT itself, in the file's own shape — the reading that lets the last two
+#: readers of `audit/report.json` (the deferral orphans and the Decisions ledger) take their
+#: rows from the stream too, so no reading of this engine opens that file at all (F945 step 5).
+read_report = _itemread.read_report

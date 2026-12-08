@@ -2123,7 +2123,7 @@ def test_audit_decisions_merge_into_questions(client):
     adir = tmp / "routines" / "self-audit" / "audit"
     adir.mkdir(parents=True)
     (tmp / "routines" / "self-audit" / "inbox").mkdir(exist_ok=True)
-    atomic_write_json(adir / "report.json", {
+    seed_report(adir.parent, {
         "generated": "2026-07-11T09:00:00+00:00",
         "findings": [],
         "decisions": [
@@ -2255,7 +2255,7 @@ def test_audit_decision_answer_survives_inbox_consumption(client):
     adir = rdir / "audit"
     adir.mkdir(parents=True)
     (rdir / "inbox").mkdir(exist_ok=True)
-    atomic_write_json(adir / "report.json", {
+    seed_report(adir.parent, {
         "generated": "2026-07-11T09:00:00+00:00",
         "findings": [],
         "decisions": [{"id": "D2", "title": "Pick a path", "detail": "context",
@@ -2276,7 +2276,7 @@ def test_audit_decision_answer_survives_inbox_consumption(client):
     # a NEWER report listing it open again re-opens it (the routine deliberately re-asks).
     # Far-future stamp: the answered-marker is written with REAL now(), so a near-past
     # constant here turns into a time-bomb the moment the wall clock passes it.
-    atomic_write_json(adir / "report.json", {
+    seed_report(adir.parent, {
         "generated": "2099-01-01T00:00:00+00:00",
         "findings": [],
         "decisions": [{"id": "D2", "title": "Pick a path (round 2)", "detail": "new context",

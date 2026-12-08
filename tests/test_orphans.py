@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from helpers import seed_report
 from rsched.readmodels import orphans
 
 # --- the real rows, trimmed to what the check reads -----------------------------------------
@@ -101,7 +102,7 @@ def test_load_reads_the_audit_dir_and_survives_a_missing_one(tmp_path):
     assert orphans.load(tmp_path) == []            # no audit dir at all
     audit = tmp_path / "audit"
     audit.mkdir()
-    (audit / "report.json").write_text(json.dumps({"findings": [F324, F336]}), encoding="utf-8")
+    seed_report(audit.parent, {"findings": [F324, F336]})
     (audit / "changelog.jsonl").write_text(
         json.dumps(DEFER_ROW) + "\n" + json.dumps(CLOSE_ROW) + "\n", encoding="utf-8")
     got = orphans.load(tmp_path)
@@ -115,7 +116,7 @@ def test_the_api_surfaces_it(api_client, make_routine):
     d = make_routine(slug="self-audit")
     audit = d / "audit"
     audit.mkdir()
-    (audit / "report.json").write_text(json.dumps({"findings": [F324, F336]}), encoding="utf-8")
+    seed_report(audit.parent, {"findings": [F324, F336]})
     (audit / "changelog.jsonl").write_text(
         json.dumps(DEFER_ROW) + "\n" + json.dumps(CLOSE_ROW) + "\n", encoding="utf-8")
     # the deferral kind only: the server's own docs/designs.md also feeds `unrecorded-order` rows

@@ -1,7 +1,8 @@
 """An answered AUDIT decision ACKNOWLEDGES the answer — it does not just disappear."""
 from __future__ import annotations
 
-from rsched.paths import atomic_write_json, read_json
+from helpers import seed_report
+from rsched.paths import read_json
 from rsched.readmodels import memo
 
 REPORT = {
@@ -20,7 +21,7 @@ def _audit(tmp, report=None):
     rdir = tmp / "routines" / "self-audit"
     (rdir / "audit").mkdir(parents=True, exist_ok=True)
     (rdir / "inbox").mkdir(parents=True, exist_ok=True)
-    atomic_write_json(rdir / "audit" / "report.json", report or REPORT)
+    seed_report(rdir, report or REPORT)
     memo.reset()
     return rdir
 

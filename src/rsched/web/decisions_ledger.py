@@ -40,11 +40,15 @@ def _audit_decisions(server) -> list[dict]:
     """The self-audit report's open decisions (`_audit_decisions_fresh`), reused while the
     report, the durable answered-markers and the inbox (the queued answers) are unchanged.
     """
+    from ..hooks.store import hooks_path
     from ..item_records import SELF_AUDIT_SLUG
 
     rdir = server.routines_home / SELF_AUDIT_SLUG
+    # The STREAM is what the rows are read from now, so it is what the cache has to watch: a
+    # dependency list still naming `report.json` would hold a stale ledger for as long as that
+    # file's mtime stood still while the stream had moved on.
     return memo.memoized(f"decisions:audit:{rdir}",
-                         [rdir / "audit" / "report.json",
+                         [hooks_path(server.routines_home),
                           rdir / "audit" / "decisions-answered.json", rdir / "inbox"],
                          lambda: _audit_decisions_fresh(rdir))
 
@@ -93,12 +97,16 @@ def _audit_decisions_fresh(rdir: Path) -> list[dict]:
     ask, which the answer POST accepts. Nothing is hidden by this: every decision, at every
     status, is still listed on the Messages page (`readmodels.items`) with its status.
     """
-    from ..item_records import SELF_AUDIT_SLUG
+    from ..item_records import SELF_AUDIT_SLUG, read_report
     from .api_audit import queued_messages
 
-    report = read_json(rdir / "audit" / "report.json")
-    if not isinstance(report, dict):
-        return []
+    # FROM THE HOOK STREAM, not from `audit/report.json` (F945 step 5): the rows this ledger
+    # offers the operator as answerable cards must be the same rows the Messages page lists,
+    # and that file is rewritten whole by a routine that may be mid-run — a card built from a
+    # half-written rewrite asks him about a decision the index does not show.
+    # `{}` when the stream knows of no observation: every lookup below reads empty, which is
+    # what the file read's own missing-file case produced, so no guard is owed here.
+    report = read_report(rdir.parent)
     queued = {m.group(1).strip() for p in queued_messages(rdir)
               if (m := _DECISION_RE.match(p.get("text") or ""))}
     # Durable answered markers: a mid-run delivery consumes the inbox message instantly,

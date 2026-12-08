@@ -51,6 +51,36 @@ def read_records(routines_home: Path) -> dict[str, dict]:
                                 lambda: rebuild(routines_home))
 
 
+def read_report(routines_home: Path) -> dict:
+    """The CURRENT report, folded from the stream, in `report.json`'s own shape.
+
+    The last two readers of that file wanted exactly this and nothing more — the rows the
+    newest observation still carried, under `findings` and `decisions`, plus the provenance.
+    Giving them one reading rather than two cutovers is what keeps the one-writer shape from
+    growing a second definition of "the current report": a record WITHOUT a `left` stamp is
+    what the item index already means by current (`readmodels/items.py`), so this reuses that
+    definition instead of restating it.
+
+    Shape, not similarity: the two callers pass what they get here straight into logic written
+    against the file, so the keys are the file's keys. `{}` when the stream knows of no
+    observation — a caller that read the file got `{}` from a missing one and behaves the same.
+    """
+    records = read_records(routines_home)
+    report: dict = {"findings": [], "decisions": []}
+    for record in records.values():
+        if not isinstance(record, dict) or record.get("left"):
+            continue
+        entry = record.get("entry")
+        field = "findings" if str(record.get("kind") or "") == "finding" else "decisions"
+        if isinstance(entry, dict):
+            report[field].append(dict(entry))
+    if not report["findings"] and not report["decisions"]:
+        return {}
+    # `generated` is what a caller COMPARES against (an answered-marker timestamp), so it has
+    # to be the provenance of the observation these rows came from, never the time of this read.
+    return {**(read_header(routines_home) or {}), **report}
+
+
 def read_header(routines_home: Path) -> dict | None:
     """The report's own PROVENANCE from the stream — `run_id`, `generated`, `since`, `summary`
     — or None when the stream knows of no observation yet.

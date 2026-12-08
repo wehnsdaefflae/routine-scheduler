@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+from helpers import seed_report
 from rsched import proofs
 from rsched.web.decisions_ledger import _audit_decisions_fresh, _ledger_proof
 
@@ -21,10 +22,8 @@ def _proof(state: str = proofs.OPEN) -> dict:
 
 
 def _report(rdir, decision: dict) -> None:
-    (rdir / "audit").mkdir(parents=True, exist_ok=True)
-    (rdir / "audit" / "report.json").write_text(json.dumps({
-        "generated": "2026-11-14T03:00:00+01:00", "decisions": [decision], "findings": []}),
-        encoding="utf-8")
+    seed_report(rdir, {"generated": "2026-11-14T03:00:00+01:00",
+                       "decisions": [decision], "findings": []})
 
 
 def _row(rdir, decision: dict) -> dict:

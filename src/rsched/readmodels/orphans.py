@@ -172,12 +172,19 @@ def find_undelivered(reports: list[dict], routines_home: Path,
 
 
 def load(routine_dir: Path) -> list[dict]:
-    """`find` over the self-audit routine's own two files."""
-    from ..paths import read_json
+    """`find` over the current report's findings and self-audit's changelog.
+
+    The findings come FROM THE HOOK STREAM (`item_records.read_report`), not from
+    `audit/report.json`: that file is rewritten whole by a routine that may be mid-run, and a
+    deferral orphan read from a half-written rewrite is a banner about work that did not leave
+    the ledger. The changelog stays a file read — it is append-only, so it has none of that
+    problem, and nothing observes it onto the stream.
+    """
+    from ..item_records import read_report
     from .items import read_changelog
 
     audit = routine_dir / "audit"
-    report = read_json(audit / "report.json")
+    report = read_report(routine_dir.parent)
     findings = report.get("findings") or [] if isinstance(report, dict) else []
     rows = find(findings, read_changelog(audit / "changelog.jsonl"))
     for row in rows:

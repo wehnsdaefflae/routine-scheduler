@@ -12,6 +12,7 @@ import shutil
 import yaml
 
 from conftest import make_test_server, mk_run
+from helpers import seed_report
 from rsched.item_records import SELF_AUDIT_SLUG
 from rsched.paths import atomic_write_json
 from rsched.readmodels import memo
@@ -145,14 +146,14 @@ def test_audit_decisions_ride_their_own_memo(tmp_path, make_routine, monkeypatch
         return {q["qid"]: q for q in decisions_read.open_decisions(server)}
 
     assert by() == {} and walks.audit == 1
-    atomic_write_json(audit / "report.json",
+    seed_report(audit.parent,
                       {"generated": "2026-09-14T08:00:00+00:00",
                        "decisions": [{"id": "D1", "title": "Pick", "options": ["a", "b"]}]})
     assert by()["audit:D1"]["meta"] is True and walks.audit == 2
     walks.routine_walks()
     # the report rewritten with the decision settled: only the audit memo misses — the
     # routine home's sources did not move
-    atomic_write_json(audit / "report.json",
+    seed_report(audit.parent,
                       {"generated": "2026-09-14T09:00:00+00:00",
                        "decisions": [{"id": "D1", "title": "Pick", "options": ["a", "b"],
                                       "status": "settled"}]})
@@ -174,14 +175,14 @@ def test_every_decided_status_in_the_vocabulary_stops_the_ask(tmp_path, make_rou
 
     # every disposal word in docs/items.md's vocabulary, plus the ones already honoured
     for n, status in enumerate(["addressed", "dropped", "settled", "in_progress"], start=1):
-        atomic_write_json(audit / "report.json",
+        seed_report(audit.parent,
                           {"generated": f"2026-10-10T0{n}:00:00+00:00",
                            "decisions": [{"id": f"D{n}", "title": "Pick",
                                           "options": ["a", "b"], "status": status}]})
         assert f"audit:D{n}" not in open_ids(), f"status {status!r} was re-asked"
 
     # an `open` decision with real options is still an ask — the fix must not hide those
-    atomic_write_json(audit / "report.json",
+    seed_report(audit.parent,
                       {"generated": "2026-10-10T09:00:00+00:00",
                        "decisions": [{"id": "D9", "title": "Pick", "options": ["a", "b"],
                                       "status": "open"}]})
@@ -217,7 +218,7 @@ def test_an_answer_across_a_dst_change_is_not_re_asked(tmp_path, make_routine, m
     real = {"D210": "2026-10-25T02:17:47+01:00", "D211": "2026-10-25T02:14:18+01:00",
             "D212": "2026-10-25T02:12:24+01:00", "D213": "2026-10-25T02:10:47+01:00",
             "D214": "2026-10-25T02:08:46+01:00", "D215": "2026-10-25T02:07:19+01:00"}
-    atomic_write_json(audit / "report.json",
+    seed_report(audit.parent,
                       {"generated": "2026-10-25T02:40:00+02:00",
                        "decisions": [{"id": did, "title": "Pick", "options": ["a", "b"],
                                       "status": "open"} for did in real]})
@@ -231,7 +232,7 @@ def test_an_answer_across_a_dst_change_is_not_re_asked(tmp_path, make_routine, m
 
     # an answer that really IS older than the report still re-asks — a newer report
     # deliberately re-opens a decision, and that must keep working
-    atomic_write_json(audit / "report.json",
+    seed_report(audit.parent,
                       {"generated": "2026-10-25T18:00:00+01:00",
                        "decisions": [{"id": "D216", "title": "Pick", "options": ["a", "b"],
                                       "status": "open"}]})
@@ -249,7 +250,7 @@ def test_a_queued_answer_is_not_re_asked_by_a_newer_report(tmp_path, make_routin
     server = _server(tmp_path)
     _Walks(monkeypatch)
     home = tmp_path / "routines" / SELF_AUDIT_SLUG
-    atomic_write_json(home / "audit" / "report.json",
+    seed_report(home,
                       {"generated": "2026-11-26T08:56:08+01:00",
                        "decisions": [{"id": did, "title": "Pick", "options": ["a", "b"],
                                       "status": "open"} for did in ("D315", "D316")]})
