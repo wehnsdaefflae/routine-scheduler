@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.692.0] — 2026-12-08
+
+### The overhead share no longer charges a run for the actions it cannot skip
+
+`process_overhead_high` asked its reader to "revise the recipe so its runs stop keeping records
+the task does not need" — and counted, as removable overhead, three things no revision can
+remove: the finish the engine requires of every run, the outcome script, and a read of the run's
+own `main.md`/`stages/<name>.md` that the recipe ORDERS. So the share had a FLOOR that rose as a
+routine got shorter. Measured by routine-improver over five sweeps: llmsectest-weekday read
+39.3% against a ~4.5% real residue; library-sync, median 10.5 turns, flagged at 30% where those
+two actions alone are a fifth of the run before any work happens. In both itemised cases, acting
+on the event as worded would have deleted load-bearing prose.
+
+Those actions are now a fourth bucket, `by_rule`: COUNTED, so it stays in the share's
+denominator and the measure still reads the run's whole length, and NOT in the numerator,
+because the numerator is what a recipe revision could remove. Friction still outranks it — a
+FAILED outcome call is friction, since the run paid for it — and the exclusion is narrow: a
+`state/plan.md` read, a memory write and a ledger edit are the run's own choices about its
+records, exactly what the event asks the reader to look at.
+
+Also fixed, the same classifier: `overhead.classify` read a leading `cd <abs dir> &&` as a
+path-like OPERAND, so the identical one-liner scored `task` with the prefix and `process`
+without it (tv-show-tracker, 44% vs 34%). The preamble is now the BASE for the relative paths
+after it — the faithful reading rather than a strip, since `cd <another routine> && cat
+state/plan.md` reads THAT routine's plan and is still the task's work.
+
+The event's detail now names the exclusion, so the next reader does not spend its turns
+rediscovering that there was nothing to cut. `MIN_ACTIONS` is kept at 12 and documented as
+conservative rather than derived: two of the three actions it was derived from are no longer
+charged, and lowering it would start judging short runs nothing authorized judging.
+
 ## [0.691.0] — 2026-12-08
 
 ### A `capabilities` patch key the apply would FLOOR AWAY is refused when it is filed
