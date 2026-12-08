@@ -68,10 +68,12 @@ def test_the_allowlist_only_shrinks():
 def test_each_gap_names_a_validator_the_recommender_does_not_consult():
     """The `GAP —` reasons are the measured defect R2884 found (13 of them), kept countable so a
     later increment can close them one at a time and watch the number fall — 10 since the two
-    folder grants and then `grants` itself were closed."""
+    folder grants and then `grants` itself were closed, and 9 since `capabilities`."""
     gaps = sorted(k for k, why in NO_SEMANTIC_CHECK.items() if why.startswith("GAP —"))
-    assert len(gaps) == 10, gaps
-    assert "deliberation" in gaps and "capabilities" in gaps   # the two the operator hit
+    assert len(gaps) == 9, gaps
+    # `deliberation` is the one of the two the operator hit that is still open; `capabilities`
+    # is the other and is CLOSED — it had cost him a refused accept twice by then.
+    assert "deliberation" in gaps and "capabilities" not in gaps
 
 
 def test_the_checked_set_still_refuses_what_the_accept_refuses():

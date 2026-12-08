@@ -74,10 +74,10 @@ NO_SEMANTIC_CHECK: dict[str, str] = {
                    "a loudness problem (the dropped-proposal increment), not a validity one",
     "tags": "`clean_tags` strips and drops blanks and raises nothing — unrefusable by design",
     # --- GAP: a validator exists on the accept route and this module never calls it ---------
-    "capabilities": "GAP — `grants.normalize_capabilities` (via `write_permission_layers`) 422s "
-                    "an unknown key, a non-list layer or a confirm/runs/reminders level off its "
-                    "ladder; the patch model only checks `dict`. One of the two values the "
-                    "operator actually hit (R2884)",
+    # `capabilities` was the first of these and is CLOSED: `_capabilities_problem` calls the
+    # accept's own `grants.normalize_capabilities`. It was one of the two values the operator
+    # actually hit (R2884) and he hit it a second time, on a creation draft proposing
+    # `capabilities.jobs: "all"`, so the entry is fixed away rather than reworded.
     "deliberation": "GAP — `_validate_tuning` 400s a level outside `DELIBERATION_LEVELS`; the "
                     "patch model types it `str`. The other value the operator actually hit",
     "keep_runs": "GAP — `_apply_resource_fields` 400s anything but a positive integer, a floor "
@@ -198,7 +198,38 @@ def semantic_checks(server: object | None = None) -> dict[str, Callable[[object]
         "fs_read_roots": lambda value: rootgrants.normalize_roots("fs_read_roots", value),
         "fs_write_roots": lambda value: rootgrants.normalize_roots("fs_write_roots", value),
         "grants": _grants_problem,
+        "capabilities": _capabilities_problem,
     }
+
+
+def _capabilities_problem(value: object) -> None:
+    """The accept route's own judgement of a capabilities mapping, raised the way it raises.
+
+    `grants.normalize_capabilities` is the function `write_permission_layers` wraps, and the
+    accept 422s on its problems — an unknown key, a non-list `actions`/`utils`, or a dial value
+    off its ladder. The patch model only checks `dict`, so a value could be filed, offered and
+    then refused on the click; and because the accept is WHOLE-DRAFT, that one field takes every
+    other change the person kept down with it.
+
+    Measured: a creation draft proposed `capabilities.jobs: "all"` — `all` is the `runs` dial's
+    vocabulary, the job layer's is off/on — and the operator met "capabilities.jobs must be off
+    or on" when he accepted the new routine's proposed settings, with nothing in the draft
+    naming which of its seven fields was at fault.
+
+    No stricter than the accept, by construction: the same function over the same mapping. The
+    RAISE/FLOOR step against the held permissions is NOT re-run here — it needs the library and
+    the routine's current docs, and a floored-away capability is a different finding
+    (`config_bridge.capability_value`) from a value that cannot be stored at all.
+    """
+    from fastapi import HTTPException
+
+    from ..grants import normalize_capabilities
+
+    if value is not None and not isinstance(value, dict):
+        raise HTTPException(422, "capabilities: must be a mapping")
+    _, problems = normalize_capabilities(value if isinstance(value, dict) else {})
+    if problems:
+        raise HTTPException(422, "; ".join(problems))
 
 
 def _grants_problem(value: object) -> None:

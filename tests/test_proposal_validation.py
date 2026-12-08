@@ -34,7 +34,38 @@ REFUSED = [
     # was offered, and the whole-draft accept 400d — leaving the routine on its pattern's
     # default cadence with its schedule, permissions and rules unapplied behind it.
     ({"grants": {"secrets": ["FAU_USER"]}}, "is not an entity id"),
+    # gpt2-probe-autoresearch's creation draft: `capabilities.jobs: "all"` — `all` is the `runs`
+    # dial's vocabulary, the job layer's is off/on. The operator met
+    # "capabilities.jobs must be off or on" when he ACCEPTED the new routine's proposed
+    # settings, with nothing naming which of the draft's seven fields was at fault, and the
+    # whole-draft accept would have taken the other six with it.
+    ({"capabilities": {"actions": ["shell"], "jobs": "all"}}, "must be off or on"),
+    ({"capabilities": {"write_util": True}}, "unknown key"),
+    ({"capabilities": {"actions": "shell"}}, "must be a list"),
 ]
+
+
+def test_a_capabilities_mapping_the_accept_takes_still_files():
+    """The closed gap must not cost the real vocabulary: every dial, both lists and an omitted
+    block all stay fileable. A judge that refused a working proposal would be worse than the
+    gap — the accept is whole-draft, so it would block every other change in the same draft.
+    """
+    real = {"actions": ["revise_util", "shell", "write_util"], "utils": ["mail"],
+            "confirm": "creations", "rule_confirm": "always", "remind_confirm": "always",
+            "config_confirm": "always", "runs": "last", "reminders": "local", "jobs": "on"}
+    assert validate.problem("capabilities", real) == ""
+    assert validate.problem("capabilities", {}) == ""
+    assert validate.problem("capabilities", None) == ""
+    assert validate.problem("capabilities", {"jobs": "off"}) == ""
+
+
+def test_the_capabilities_gap_is_closed_in_the_table_not_only_in_prose():
+    """R2884's design is that the covered set is read from the CODE that checks. So closing a
+    GAP means the field moves between the two tables — a reworded allowlist entry would leave
+    the field unchecked while reading as if it were handled, and the ratchet test would pass.
+    """
+    assert "capabilities" in validate.semantic_checks()
+    assert "capabilities" not in validate.NO_SEMANTIC_CHECK
 
 
 @pytest.mark.parametrize(("settings", "named"), REFUSED)
