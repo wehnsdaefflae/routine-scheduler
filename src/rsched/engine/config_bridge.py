@@ -114,6 +114,19 @@ def patch_shape(patch: dict | None, target: str = "", *, conversation: bool = Fa
             f"Valid keys here: {', '.join(sorted(known))}.")
 
 
+#: What a stray inner key COSTS, said per field because the two fates differ and the difference
+#: is the whole of F1019: a bad `budgets`/`models`/`efforts` key is refused by the apply, so the
+#: operator reads a decision he cannot take; a bad `capabilities` key is FLOORED AWAY while the
+#: apply reports success, so he reads a decision he already took and that did nothing.
+_REFUSED = ("The apply would refuse the whole patch and the user would be left with a decision "
+            "he can read and not take.")
+_FLOORED = ("The apply would report SUCCESS and write the mapping without it, so the grant "
+            "would silently not happen — worse than a refusal, because nothing says so. A "
+            "capability is granted by the PERMISSION that requires it: carry it as a top-level "
+            '`"permissions": [...]` entry (`util-authoring` covers write_util/revise_util), '
+            "and use `capabilities` only for its own settings.")
+
+
 def patch_nested(patch: dict | None) -> str:
     """Refuse a mapping field whose INNER keys the apply would reject — the same dead button
     one level down.
@@ -127,23 +140,33 @@ def patch_nested(patch: dict | None) -> str:
         return ""
     from ..config.base import (
         DEFAULT_BUDGETS,
+        DEFAULT_CAPABILITIES,
         EFFORT_LEVELS,
         MODEL_KINDS,
         ROUTINE_MODEL_ROLES,
     )
 
-    for field, known in (("budgets", tuple(DEFAULT_BUDGETS)),
-                         ("models", ROUTINE_MODEL_ROLES),
-                         ("efforts", MODEL_KINDS)):
+    for field, known, noun, fate in (
+            ("budgets", tuple(DEFAULT_BUDGETS), "budget", _REFUSED),
+            ("models", ROUTINE_MODEL_ROLES, "model", _REFUSED),
+            ("efforts", MODEL_KINDS, "effort", _REFUSED),
+                         # F1019: `capabilities` was the one mapping field whose inner keys
+                         # nothing judged. `capability_value` reads its `actions`/`utils` LISTS
+                         # and a patch that carries neither reaches it as an empty question, so
+                         # grant-hunter's `{"capabilities": {"write_util": true}}` was filed,
+                         # offered, approved — and floored away to nothing while the apply
+                         # reported success. The grant's real spelling is a `permissions:` entry
+                         # (`util-authoring`), one surface up. That row then read
+                         # `config_patch_applied: false`: literally true, operationally
+                         # misleading, and 2 of 5 spot-checked `false` rows were this.
+            ("capabilities", tuple(DEFAULT_CAPABILITIES), "capability setting", _FLOORED)):
         value = patch.get(field)
         if not isinstance(value, dict):
             continue
         if stray := sorted(k for k in value if k not in known):
             return (f"config_patch {field}: {', '.join(repr(k) for k in stray)} "
-                    f"{'is' if len(stray) == 1 else 'are'} not a {field[:-1]} this instance has "
-                    f"— expected one of {', '.join(known)}. The apply would refuse the whole "
-                    f"patch and the user would be left with a decision he can read and not "
-                    f"take.")
+                    f"{'is' if len(stray) == 1 else 'are'} not a {noun} this instance has "
+                    f"— expected one of {', '.join(known)}. {fate}")
     levels = patch.get("efforts")
     if isinstance(levels, dict) and (bad := sorted(
             f"{role}={level!r}" for role, level in levels.items()

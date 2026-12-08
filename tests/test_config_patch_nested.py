@@ -21,6 +21,52 @@ def test_the_measured_case_is_refused_and_names_the_key_and_the_vocabulary():
     assert "read and not take" in why           # the standard it is enforcing
 
 
+def test_the_capabilities_patch_that_was_approved_and_did_nothing_is_refused():
+    """F1019's measured case: grant-hunter's `{"capabilities": {"write_util": true}}` was
+    filed, offered and APPROVED — and floored away to nothing while the apply reported success,
+    because `write_util` is not a capability SETTING: the grant's real spelling is a top-level
+    `permissions:` entry. Its answered row then read `config_patch_applied: false`, literally
+    true and operationally misleading, and 2 of 5 spot-checked `false` rows were exactly this.
+    `capability_value` could not catch it either: it reads the `actions`/`utils` LISTS, and a
+    patch carrying neither reaches it as an empty question.
+    """
+    why = patch_nested({"capabilities": {"write_util": True}})
+    assert "write_util" in why
+    assert "actions" in why                     # the vocabulary that exists, offered
+    assert "permissions" in why                 # and WHERE the grant actually lives
+    assert "util-authoring" in why
+
+
+def test_the_capabilities_refusal_names_the_fate_the_apply_would_deal_it():
+    """The two field classes fail DIFFERENTLY and the message must not blur them: a stray
+    budgets key is REFUSED by the apply (a decision he can read and not take), a stray
+    capabilities key is FLOORED while the apply reports SUCCESS (a decision he took that did
+    nothing). Telling him the wrong one sends him looking in the wrong place.
+    """
+    caps = patch_nested({"capabilities": {"write_util": True}})
+    budgets = patch_nested({"budgets": {"max_minutes": 900}})
+    assert "SUCCESS" in caps and "read and not take" not in caps
+    assert "read and not take" in budgets and "SUCCESS" not in budgets
+    # and the noun is a real word: `field[:-1]` would have said "capabilitie"
+    assert "capabilitie " not in caps and "capability setting" in caps
+
+
+def test_a_legitimate_capabilities_patch_still_passes():
+    """The whole block is settings-plus-two-lists, and every one of them must stay fileable —
+    a check that refused the real vocabulary would cost more than the gap it closed.
+    """
+    from rsched.config.base import DEFAULT_CAPABILITIES
+
+    assert patch_nested({"capabilities": {"actions": ["write_util"], "utils": ["mail"],
+                                          "confirm": "creations", "runs": "last",
+                                          "reminders": "local"}}) == ""
+    for setting in DEFAULT_CAPABILITIES:
+        assert patch_nested({"capabilities": {setting: DEFAULT_CAPABILITIES[setting]}}) == "", \
+            f"the real setting {setting!r} was refused"
+    assert patch_nested({"capabilities": 3}) == ""          # shape is the apply's job
+    assert patch_nested({"permissions": ["util-authoring"]}) == ""   # the right spelling
+
+
 def test_a_well_formed_patch_passes_untouched():
     assert patch_nested({"budgets": {"max_turns": 600, "max_wall_clock_min": 900}}) == ""
     assert patch_nested({"routine": "suedlink-wlf", "budgets": {"max_cost": -1}}) == ""
