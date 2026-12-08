@@ -14,11 +14,11 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException, Request
 
-from .. import registry
+from .. import configlog, registry
 from ..daemon import active_map
 from ..grants import CAPABILITY_ACTIONS, EMPTY_CAPABILITIES
 from ..ids import now_iso, parse_run_id
-from ..paths import atomic_write_json, atomic_write_yaml, read_json
+from ..paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
 
 
 def request_shim(app):
@@ -222,8 +222,15 @@ def write_routine_config(request: Request, info: registry.RoutineInfo, raw: dict
     what the LIVE-classified half of those fields now holds (`configflow.CLASSIFICATION`); it
     defaults to nothing to send, which is correct for a purely NEXT_RUN edit.
     """
-    atomic_write_yaml(info.cfg.dir / "routine.yaml", raw)
+    # F1020: the BEFORE mapping has to be read while it is still the before — the write below
+    # is atomic, so there is no second chance. The record is appended after the write lands and
+    # can never refuse one (configlog's docstring says why it is a record and not a gate).
+    path = info.cfg.dir / "routine.yaml"
+    before = read_yaml(path, {})
+    atomic_write_yaml(path, raw)
     _git_commit(request, info.cfg.dir, message)
+    configlog.record(_state(request).server.routines_home, info.slug, fields=fields,
+                     before=before, after=raw, via=message, message=message)
     _state(request).scheduler.rescan()
     return signal_config_change(info, fields, values or {})
 

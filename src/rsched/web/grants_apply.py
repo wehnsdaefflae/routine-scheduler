@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from .. import entities
+from .. import configlog, entities
 from ..config.routine import record_grants
 from ..paths import atomic_write_yaml, read_yaml
 
@@ -123,6 +123,16 @@ def _apply_capability(server, raw: dict, cls: str, name: str) -> None:
         raw["capabilities"] = floor_capabilities(active, lib, raised)
 
 
+def _grant_rows(routine_dir: Path) -> dict:
+    """The routine's `grants:` rows as they stand on disk — read twice around a write, so the
+    F1020 record can name the before and the after of a decision that lands inside
+    `record_grants` (the one writer for those rows, which owns its own read-modify-write).
+    """
+    raw = read_yaml(routine_dir / "routine.yaml", {})
+    rows = raw.get("grants") if isinstance(raw, dict) else None
+    return dict(rows) if isinstance(rows, dict) else {}
+
+
 def apply_forever(server, routine_dir: Path, ids: list[str],
                   decision: str) -> dict[str, str]:
     """Write one forever-decision over `ids` into routine.yaml. Returns extra fields the
@@ -132,12 +142,22 @@ def apply_forever(server, routine_dir: Path, ids: list[str],
     every other allow_forever lands in the entity's NATIVE key.
     """
     if decision == "deny_forever":
-        record_grants(routine_dir, dict.fromkeys(ids, False))
+        # F1020: the deny-forever path writes routine.yaml through `record_grants` and returns
+        # before the save below, so the record belongs on BOTH exits of this function — a
+        # tombstone row is an authority change like any other, and a log that had it on one
+        # exit only would read "nothing recorded it" for half the operator's decisions.
+        rows = dict.fromkeys(ids, False)
+        was = _grant_rows(routine_dir)
+        record_grants(routine_dir, rows)
+        configlog.record_grant_decision(routine_dir, was, _grant_rows(routine_dir), rows)
         return {}
     path = routine_dir / "routine.yaml"
     raw = read_yaml(path, {})
     if not isinstance(raw, dict):
         raise HTTPException(500, f"{path}: expected a mapping at top level")
+    # F1020: the BEFORE mapping, copied before any applier mutates `raw` in place — the loop
+    # below edits the same dict, so a reference taken here would be the after.
+    before = dict(raw)
     extra: dict[str, str] = {}
     grant_rows: dict[str, bool] = {}
     for eid in ids:
@@ -163,7 +183,17 @@ def apply_forever(server, routine_dir: Path, ids: list[str],
                 raw[key] = [*roots, name]
         else:   # action / util — the two-layer cascade; runs / reminders — a setting
             _apply_capability(server, raw, cls, name)
+    # F1020: THIS is bina's case — a grant applied from a Decisions card or the routine page
+    # moved `permissions`, `capabilities` and `machines` with nothing recording who did it, so a
+    # bleed check could only report "authority changed". `before` is read above, while it still
+    # is the before.
     atomic_write_yaml(path, raw)
+    configlog.record(server.routines_home, routine_dir.name,
+                     fields=sorted(k for k in ("permissions", "capabilities", "machines",
+                                               "fs_read_roots", "fs_write_roots", "grants")
+                                   if raw.get(k) != before.get(k)),
+                     before=before, after=raw, via="grant apply",
+                     message=f"{decision} {', '.join(sorted(ids))}")
     if grant_rows:
         record_grants(routine_dir, grant_rows)   # the ONE writer for grants: rows
     return extra
