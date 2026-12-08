@@ -71,10 +71,13 @@ def test_a_run_with_failures_gets_a_leg_and_its_note_lands(make_routine, scripte
     note = events[opening]["payload"]["text"]
     assert note.startswith("REVIEW LEG. This run has FINISHED (status ok)")
     assert "because 2 of its actions failed" in note
-    # the task's overhead counts the six task actions and the task's finish — not the leg
+    # the task's overhead counts the six task actions and the task's finish — not the leg.
+    # EVERY bucket: since D331 the finish is `by_rule` (counted in the share's denominator, not
+    # charged to its numerator), so a sum over three of the four would silently stop counting
+    # the run's whole length — which is the one thing this assertion is about.
     measured = overhead.of_run(run_dir, d)
     assert measured is not None
-    assert sum(measured[k] for k in ("task", "process", "friction")) == 7
+    assert sum(measured[k] for k in ("task", "process", "friction", overhead.BY_RULE)) == 7
 
 
 def test_a_clean_run_gets_no_leg(make_routine, scripted):
