@@ -60,6 +60,13 @@ now shapes the leg, so none of this is left to the model:
 
 - **Tools** — only `read_file`, `edit_file`, `write_file`, `finish` and `report`, inside the
   same one-leg recipe unlock. No shell, utils, scripts, memory, jobs or child runs.
+- **Orientation** — because it holds no search, the leg's note carries a **heading-and-line
+  index** of the files it may edit (`main.md`, every `stages/*.md`, `tuning.yaml`'s length), so
+  one `read_file` lands on the span the approved edit names instead of range-reading toward it
+  (D334 — three runs in one day reached for a search capability inside a leg and were refused;
+  the index was chosen over permitting one, as it costs no kind and no tool access). Headings
+  inside fenced blocks are not offered, and a recipe with more than 90 headings says how many
+  were cut rather than truncating silently.
 - **Budget** — a 12-turn backstop for the leg's window (or the routine's own `max_turns`, if
   smaller), never a pace; the reserved finish turn is unchanged, so a leg that overruns still
   authors its summary. Independent edits may ride one reply.

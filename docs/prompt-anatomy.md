@@ -330,7 +330,25 @@ a follow-up. Make the edit(s) the message below approves, read each changed file
 finish. This leg holds only the recipe edit kinds and a 12-turn backstop, owes no accounting and
 writes no records: the run's verdict (ok) and its result stand, and your summary is appended to
 that result — say only what you changed.
+
+THE FILES YOU MAY EDIT, by heading and line — so one read lands on the span you mean to change
+rather than hunting for it:
+
+main.md (327 lines)
+  12 · ## What the operator wants, in his words
+  28 · ## The installation
+stages/orient.md (278 lines)
+tuning.yaml (3 lines)
 ```
+
+The index after the note is D334 (`reviseleg.file_index`): the leg holds no search kind, so a
+leg whose job is one anchored edit in a long recipe had to range-read toward its anchor — three
+runs in one day reached for a search capability or a shell grep inside a leg and were refused.
+The operator chose the STRUCTURE over permitting a search, because it costs no new kind and no
+tool access. Headings inside fenced blocks are skipped (a recipe's shell fences are full of `#`
+lines, and offering those would send the leg to the wrong span: the fleet's biggest recipe has
+124 `#` lines and 80 real headings), a heading-poor file still gets its line count, and past
+`INDEX_MAX_ENTRIES` (90) the tail is NAMED rather than dropped.
 
 The **REVIEW LEG** (`engine/reviewleg.py`, the words in `engine/reviewnote.py`) is NOT a resume:
 it runs inside the close-out of a depth-0 ROUTINE run, after its authored finish and before the

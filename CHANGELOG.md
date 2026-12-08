@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.688.0] — 2026-12-08
+
+### An approved recipe-revision leg is told the STRUCTURE of the file it may edit
+
+The narrow revise leg holds five kinds and no search, so a leg whose whole job is one anchored
+edit in a 1,100-line recipe had to range-read toward its anchor. On 2026-12-07 three runs tried
+anyway — two reached for a search capability, one for a shell grep — and 12 of the 20 all-time
+"kind is not available in this workflow" refusals are inside such a leg. Asked whether to permit
+a read-only search there, the operator chose the other option: *"Give the leg the STRUCTURE
+instead of a search: its prompt carries a heading-and-line index of the file it may edit, which
+costs no new kind and no util access"* (D334).
+
+The leg's own engine note now carries that index — every heading with the line it sits on, for
+`main.md`, each `stages/*.md` and `tuning.yaml`'s length — so the one read it spends lands on
+the span the approval names. Three details earn their code: headings inside fenced blocks are
+skipped (the fleet's biggest recipe has 124 `#` lines and 80 real headings, the rest being shell
+and JSON comments that would send a leg to the wrong span), a heading-poor file still gets its
+line count (one live recipe carries a single heading across 278 lines), and past 90 entries the
+tail is NAMED rather than silently dropped. Four tests, all four guards proven red-first; a
+resume that is not a narrow leg is unchanged.
+
+### D262's `recurred` status: the measurement, in place of an attempt
+
+The order's part (2) asks that an `addressed` finding whose signature reappears be reopened as
+`recurred`. It is blocked on a precondition rather than hard: a signature is exactly one of
+`friction:` / `health:` / `signal:`, and over the live ledger's 1,005 findings no row carries a
+target field or an explicit `<kind>:<name>`. The one non-guessing join — finding id → release
+row → commit → contract → `targets` — has a dense near half and an empty far half: no contract
+exists on disk, because nothing but its own tests calls `write_contract`. So part (2) waits on
+this same order's part (1), one proposer writing contracts. `docs/designs.md` now carries that
+measurement, both cheaper definitions that were weighed and refused, and the honest bound on
+their zeros, so the next attempt starts from it instead of re-deriving it.
+
 ## [0.687.0] — 2026-12-08
 
 ### `apply it` on a recipe revision no longer costs three clicks and a wasted leg

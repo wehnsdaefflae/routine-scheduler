@@ -5,6 +5,9 @@ D200 resumes the proposing run with its recipe writable (`web/api_recipe_revisio
 `revise.NARROW`) is shaped by the ENGINE to be one:
 
 - **what it may emit** — `LEG_KINDS` only, under the one-leg unlock (`recipe_unlocked`).
+- **what it is told about the files** — a heading-and-line index of them (`file_index`, D334):
+  holding no search kind, a leg editing a long recipe would otherwise range-read toward its
+  anchor, and three runs in one day reached for a search capability and were refused.
 - **how long** — `LEG_TURNS`, a backstop, never a pace; the reserved finish turn still applies.
 - **what its finish owes** — nothing: no accounting, job checkpoint, verifier or rule assist
   (`finish_rungs.Rung.on_revise_leg`); the rules are cleared at boot, as they govern the TASK.
@@ -22,11 +25,91 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..readmodels.statemap import STAGES_DIR
+
 #: The kinds a narrow leg may emit. `list_models` rides `actions.ALWAYS_KINDS` like everywhere.
 LEG_KINDS = ("read_file", "edit_file", "write_file", "finish", "report")
 
 #: The leg's per-window turn backstop.
 LEG_TURNS = 12
+
+#: How many index entries the leg's note carries across every file it may edit. The biggest
+#: recipe in the live fleet holds 124 headings over 943 lines when this was measured, so the cap
+#: is reachable; the tail is NAMED rather than dropped, so a leg can still see that it was cut.
+INDEX_MAX_ENTRIES = 90
+
+
+def _headings(text: str) -> list[tuple[int, str]]:
+    """Every markdown heading in `text` as (line number, heading line), 1-based.
+
+    FENCE-AWARE on purpose: recipes are full of shell and JSON fences whose comment lines
+    start with `#`, and an index that offered those as headings would send the leg to the
+    wrong span — which is exactly the blind hunting D334 exists to end.
+    """
+    out: list[tuple[int, str]] = []
+    fenced = False
+    for n, line in enumerate(text.splitlines(), start=1):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("#") and stripped.lstrip("#").startswith(" "):
+            out.append((n, stripped))
+    return out
+
+
+def file_index(routine_dir: Path) -> str:
+    """The heading-and-line index of the files this leg may edit (D334).
+
+    The leg holds no search kind, so a leg whose whole job is one anchored edit in a long
+    recipe had to range-read toward its anchor — on one day three runs reached for a search
+    capability or a shell grep and were refused. The STRUCTURE answers the same question and
+    costs no new kind and no tool access: every heading with the line it sits on, so the one
+    `read_file` the leg spends lands on the span it means to edit.
+
+    A heading-POOR file still gets its line count, which is the other half of the answer: one
+    fleet recipe carries a single heading across 278 lines, and for that file the range is the
+    only orientation there is. Never raises — a leg must not lose its approved edit to an
+    unreadable sibling.
+    """
+    files: list[Path] = []
+    main = routine_dir / "main.md"
+    if main.is_file():
+        files.append(main)
+    stages = routine_dir / STAGES_DIR
+    if stages.is_dir():
+        files += sorted(stages.glob("*.md"))
+    blocks: list[str] = []
+    left = INDEX_MAX_ENTRIES
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        total = len(text.splitlines())
+        name = path.name if path.parent == routine_dir else f"{STAGES_DIR}/{path.name}"
+        found = _headings(text)
+        shown = found[:left] if left > 0 else []
+        left -= len(shown)
+        lines = [f"{name} ({total} lines)"]
+        lines += [f"  {n} · {head}" for n, head in shown]
+        if len(shown) < len(found):
+            lines.append(f"  … and {len(found) - len(shown)} more headings in this file")
+        blocks.append("\n".join(lines))
+    tuning = routine_dir / "tuning.yaml"
+    if tuning.is_file():
+        try:
+            count = len(tuning.read_text(encoding="utf-8").splitlines())
+        except (OSError, UnicodeDecodeError):
+            count = 0
+        if count:
+            blocks.append(f"tuning.yaml ({count} lines)")
+    if not blocks:
+        return ""
+    return ("THE FILES YOU MAY EDIT, by heading and line — so one read lands on the span you "
+            "mean to change rather than hunting for it:\n\n" + "\n".join(blocks))
 
 
 def configure(loop, *, narrow: bool) -> None:
@@ -57,7 +140,12 @@ def boot(loop, prior_finish: dict) -> str:
     if budgets.max_total_turns >= 0:   # the run-spanning cap must not refuse the approved edit
         budgets.max_total_turns = max(budgets.max_total_turns,
                                       ctx.budget_base_turn + budgets.max_turns)
-    return note(loop.revise_prior_status or "unknown")
+    # …and the STRUCTURE of what it may edit (D334), because the leg holds no search kind:
+    # the operator chose the index over permitting one, so it rides the note the leg already
+    # reads rather than costing a kind or a tool.
+    index = file_index(Path(getattr(ctx.routine, "dir", "") or "."))
+    framing = note(loop.revise_prior_status or "unknown")
+    return f"{framing}\n\n{index}" if index else framing
 
 
 def note(prior_status: str) -> str:

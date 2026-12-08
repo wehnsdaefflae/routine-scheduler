@@ -120,6 +120,73 @@ def test_the_leg_holds_only_the_recipe_edit_kinds_and_no_rules(make_routine, scr
     assert "the previous result plus" not in prompt[-2]["content"]       # …not the follow-up's
 
 
+def test_the_index_names_every_editable_file_by_heading_and_line(make_routine):
+    """D334: the leg holds no search kind, so the engine hands it the STRUCTURE — each heading
+    with the line it sits on, for main.md, every stages/ module and tuning.yaml's size.
+    """
+    d = make_routine(slug="idx", workflow_md="# Top\n\nprose\n\n## Run flow\n\nmore\n")
+    (d / "stages").mkdir()
+    (d / "stages" / "scan.md").write_text("intro\n\n## Do\n\nstep\n", encoding="utf-8")
+    (d / "tuning.yaml").write_text("deliberation: normal\nstyle: terse\n", encoding="utf-8")
+    index = reviseleg.file_index(d)
+    assert "main.md (7 lines)" in index
+    assert "  1 · # Top" in index and "  5 · ## Run flow" in index
+    assert "stages/scan.md (5 lines)" in index and "  3 · ## Do" in index
+    assert "tuning.yaml (2 lines)" in index
+    # a leg with nothing to edit is told nothing, rather than an empty heading
+    assert reviseleg.file_index(d / "state") == ""
+
+
+def test_the_index_skips_fenced_comment_lines_that_are_not_headings(make_routine):
+    """Recipes are full of shell and JSON fences whose lines start with `#`. Offering those as
+    headings would send the leg to the wrong span — the blind hunting this index exists to end.
+    Measured on the live fleet: the biggest recipe's 124 `#` lines are 80 real headings.
+    """
+    md = "# Real\n\n```bash\n# not a heading\ngrep -n x y\n```\n\n## Also real\n"
+    d = make_routine(slug="fence", workflow_md=md)
+    index = reviseleg.file_index(d)
+    assert "# Real" in index and "## Also real" in index
+    assert "not a heading" not in index
+
+
+def test_a_recipe_with_more_headings_than_the_cap_says_how_many_were_cut(make_routine):
+    """The cap is reachable (the fleet's biggest recipe holds 124), so the tail is NAMED: a leg
+    that reads a truncated index can see it was truncated instead of trusting it as complete.
+    """
+    over = reviseleg.INDEX_MAX_ENTRIES + 7
+    md = "\n".join(f"## Section {i}" for i in range(over))
+    d = make_routine(slug="big", workflow_md=md)
+    index = reviseleg.file_index(d)
+    assert index.count(" · ## Section ") == reviseleg.INDEX_MAX_ENTRIES
+    assert "… and 7 more headings in this file" in index
+
+
+def test_the_narrow_legs_prompt_carries_the_index_and_a_plain_resume_does_not(make_routine,
+                                                                             scripted):
+    """End to end: the index rides the note the narrow leg already reads (no new kind, no tool
+    access — the operator's choice in D334), and a resume that is NOT a narrow leg is unchanged.
+    """
+    d = make_routine(slug="prompted", workflow_md="# Top\n\nprose\n\n## Run flow\n\nmore\n")
+    server = server_for(d)
+    scripted([_probe(), finish(summary="task done")])
+    run_routine(d, server, run_ts=TS)
+    _arm(d, d / "runs" / TS)
+    ep = scripted([finish(summary="edited")])
+    run_routine(d, server, run_ts=TS, resume_from=TS)
+    note = ep.calls[0]["messages"][-2]["content"]
+    assert "THE FILES YOU MAY EDIT, by heading and line" in note
+    assert "  5 · ## Run flow" in note
+
+    d2 = make_routine(slug="plainresume", workflow_md="# Top\n\n## Run flow\n")
+    server2 = server_for(d2)
+    scripted([_probe(), finish(summary="task done")])
+    run_routine(d2, server2, run_ts=TS)
+    _arm(d2, d2 / "runs" / TS, narrow=False)
+    ep2 = scripted([finish(summary="whatever")])
+    run_routine(d2, server2, run_ts=TS, resume_from=TS)
+    assert "THE FILES YOU MAY EDIT" not in ep2.calls[0]["messages"][-2]["content"]
+
+
 def test_the_turn_budget_is_a_small_backstop_with_the_reserved_finish(make_routine, scripted):
     """The routine's own 40 turns become LEG_TURNS; the reserved finish turn is unchanged, so
     a leg that runs past it is ended by the engine one turn later, and the run's verdict holds."""
