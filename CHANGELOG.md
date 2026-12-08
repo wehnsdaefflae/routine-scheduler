@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.693.0] — 2026-12-08
+
+### A `capabilities` value the accept refuses is now refused when it is FILED
+
+The operator met `capabilities.jobs must be off or on` when he accepted a new routine's proposed
+settings. The value came from a creation draft carrying `capabilities.jobs: "all"` — `all` is the
+`runs` dial's vocabulary, the job layer's is off/on. Nothing refused it at filing, so it was
+stored, offered, and refused on his click, with nothing naming which of the draft's seven fields
+was at fault; and because the accept is WHOLE-DRAFT, that one field would have taken the other
+six changes down with it.
+
+`patterns/validate.py` judges a proposed setting at FILING, the accept route judges it on the
+click, and its `NO_SEMANTIC_CHECK` table names every governable field where the two disagree —
+an entry opening `GAP —` means the accept DOES judge that field and the filing judge never
+consults that judgement (R2884; 13 originally, 10 before this). `capabilities` was one of the
+two the operator had actually hit, and he has now hit it twice.
+
+- `_capabilities_problem` calls `grants.normalize_capabilities` — the function
+  `write_permission_layers` wraps — and raises the way the accept raises, so it is no stricter
+  than the accept by construction.
+- The RAISE/FLOOR step against the held permissions is deliberately not re-run: a floored-away
+  capability is a different finding (0.691.0's F1019) from a value that cannot be stored at all.
+- The allowlist entry is DELETED rather than reworded, which is the design's own rule —
+  `test_recommend_coverage` refuses a field in both tables, so a reworded entry would leave the
+  field unchecked while reading as if it were handled. The GAP ratchet falls 10 → 9.
+
+Every real dial, both lists, an empty mapping and an omitted block all still file: a judge that
+refused a working proposal would be worse than the gap it closed.
+
 ## [0.692.0] — 2026-12-08
 
 ### The overhead share no longer charges a run for the actions it cannot skip
