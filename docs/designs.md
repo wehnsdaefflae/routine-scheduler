@@ -274,6 +274,36 @@ writes one yet, so the layer is live and unexercised; routine-improver's recipe 
 repo and only that routine may edit it, which makes this a hand-off rather than a build.
 (2) The `recurred` item-ledger status, and feeding a `no_effect`/`regressed` contract back to the
 proposer that wrote it — both this order's Shape and neither in the first increment.
+**`recurred` was taken up and NOT built, and the reason is a precondition rather than a
+difficulty.** The status needs a finding's SIGNATURE, and the Shape gets that word from this
+order's own sibling half, where a signature is exactly one of `friction:<sig>` / `health:<event>`
+/ `signal:<name>` (`changecontracts.target_problem`). Measured over the 1,005 findings and 328
+decisions the live ledger holds: a finding row carries `id`, `title`, `detail`, `evidence`,
+`severity`, `status`, `owner`, `refs` and nothing else — no row carries a target field, and 0
+carry an explicit `<kind>:<name>` anywhere in their prose. Deriving one from the prose instead is
+not available either: 347 rows mention a bare vocabulary token and 128 of those mention two or
+more, the tokens being ordinary English (`failed`, `partial`, `turns`), and recovering an item's
+state from its prose is what `docs/items.md` forbids outright. That leaves the one join that does
+not guess — finding id → the `items` of the `state/shipped.jsonl` row that shipped its fix → that
+row's `commit` → the contract whose `change` is that commit → its `targets` — and its far side is
+empty: 218 of 236 shipped rows carry both a commit and item ids (403 ids, 157 of them findings),
+against **0 contracts on disk and no caller of `write_contract` anywhere**, which is this entry's
+own remaining part (1). So `recurred` is BLOCKED ON (1), not merely later than it.
+Defining recurrence some other way was weighed and refused. The ledger-transition reading — a row
+recorded `addressed` and later recorded live again — needs no signature and is readable off the
+hook stream, but it has no producer: `self-audit`'s own `write-report` stage handles exactly this
+case as `shipped_but_live` and instructs the run to "close it `addressed` unless you can say why
+it was reopened", and precedence rule 1 makes that report status the authority a derived status
+may not overrule. It also has no instances — folding every `item` hook gives 11 recorded status
+changes in all, every one forward (`open`→`in_progress`→`addressed`), and 0 ids recorded closed
+and then live again; the honest bound on that zero is that the stream's item history begins at the
+one-shot pre-stream seed (1,432 of 2,129 entry hooks share that instant), so only the days since
+it are a real history. And the cheap reading — live after a changelog row named it — is a false
+positive by construction: 26 ids qualify, 21 of them decisions, and not one had ever left the
+report, so none of them was ever closed to come back from.
+What the next increment needs FIRST is therefore (1): one proposer writing contracts, with the
+contract carrying the item ids it closes so the signature is a stored fact rather than a join
+through a release row. `recurred` is a short change once a finding has a signature to reappear.
 (3) `SHARE_MOVE = 0.5` is reasoned, not calibrated, and a target whose vocabulary entry is
 younger than the before-side reads 0.0 there rather than unknown — so a contract about a
 brand-new event reads `confirmed` against zeros. Calibrating that wants real contracts first,
