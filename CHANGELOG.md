@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.691.0] — 2026-12-08
+
+### A `capabilities` patch key the apply would FLOOR AWAY is refused when it is filed
+
+grant-hunter's stored `{"capabilities": {"write_util": true}}` was filed, offered and APPROVED —
+and floored away to nothing while the apply reported SUCCESS, because `write_util` is not a
+capability SETTING: the grant's real spelling is a top-level `permissions: [util-authoring]`
+entry, one surface up. Its answered row then read `config_patch_applied: false` — literally
+true, operationally misleading, and 2 of the 5 rows routine-improver spot-checked were this.
+
+Nothing could catch it. `patch_shape` judges TOP-LEVEL keys and `capabilities` is a real one;
+`patch_nested` judged the inner keys of `budgets`, `models` and `efforts` and not of
+`capabilities`; `capability_value` reads the `actions`/`utils` LISTS, so a patch carrying
+neither reaches it as an empty question. `capabilities` now joins the vocabulary loop.
+
+The refusal's wording had to split with it, because the two field classes fail DIFFERENTLY and
+blurring them sends the reader to the wrong place: a stray `budgets` key is REFUSED by the apply
+(a decision he can read and not take), while a stray `capabilities` key is FLOORED while the
+apply reports success (a decision he already took that did nothing). The capabilities refusal
+therefore says so, and names where the grant actually lives.
+
+F1019's other handed remedy — making the Unapplied band three-state — was found ALREADY SHIPPED:
+`questions-taxonomy.unapplied` requires `config_patch_applied === false` strictly, with the
+absence exclusion measured over 159 records, and `patchreceipt.DISMISSED` is the third state
+with its own route. 3 guards proven red-first.
+
 ## [0.690.0] — 2026-12-08
 
 ### The last two engine readings of `audit/report.json` now read the stream too
