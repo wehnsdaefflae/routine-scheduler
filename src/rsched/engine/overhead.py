@@ -65,6 +65,17 @@ from . import hold
 from .frictions import _lines, in_task
 
 TASK, PROCESS, FRICTION = "task", "process", "friction"
+#: The FOURTH bucket (D331): an action the run took BY RULE — a fixed cost per run that no
+#: recipe revision can remove. Counted, so it stays in the share's DENOMINATOR and the metric
+#: still reads the run's whole length; NOT in the numerator, because the event asks the reader
+#: to "revise the recipe so its runs stop keeping records the task does not need" and these are
+#: records the task cannot stop keeping.
+#: Measured over five sweeps (R3992/D331): llmsectest-weekday read 39.3% against a ~4.5% real
+#: residue, of which 24 finishes and ~33 recipe-ORDERED stage reads; library-sync, median 10.5
+#: turns, flagged at 30% where the outcome script and the finish alone are a fifth of the run
+#: before any work happens. So the share had a floor that ROSE as a routine got shorter, and in
+#: both itemised cases acting on the event as worded would have deleted load-bearing prose.
+BY_RULE = "by_rule"
 
 #: The fleet invariant: a routine whose MEDIAN `process_share` over its last `WINDOW` depth-0
 #: runs UNDER ITS CURRENT RECIPE reaches this is dominated by its own process (calibration in the
@@ -74,14 +85,16 @@ THRESHOLD = 0.27
 #: needs before it judges at all — one long orientation run is not a routine's habit.
 WINDOW = 5
 MIN_RUNS = 3
-#: How many LANDED ACTIONS a run needs before its share is evidence of anything. THREE of a
-#: correct run's actions are process whatever else it does: the outcome script and the finish by
-#: rule, and one read of its own `state/plan.md` or `phase.json` to orient (`_PROCESS_STATE`
-#: names them process). So the floor under `process_share` is 3/total, and the bar is
-#: unreachable from below only once total ≥ 12 (3/12 = 0.25 < 0.27 ≤ 3/11 = 0.273). Derived,
-#: not chosen: smaller flags a short run that did everything right — a nine-action mechanical
-#: run reads 0.333 with no discretionary bookkeeping at all — and larger stops judging real
-#: runs.
+#: How many LANDED ACTIONS a run needs before its share is evidence of anything. It was DERIVED
+#: from three unavoidable process actions — the outcome script, the finish, and one orienting
+#: read of the run's own `state/plan.md` — giving a floor of 3/total, with the bar unreachable
+#: from below only once total ≥ 12 (3/12 = 0.25 < 0.27 ≤ 3/11 = 0.273).
+#:
+#: D331 took TWO of those three out of the numerator (`BY_RULE`), so the floor is now 1/total and
+#: this number is no longer the smallest that works — it is CONSERVATIVE, and deliberately kept:
+#: lowering it would start judging short runs that nothing has authorized judging, and the
+#: floor's purpose (never flag a run that did everything right) is served either way. The one
+#: unavoidable process action left is that orienting read, which a recipe genuinely could drop.
 MIN_ACTIONS = 12
 
 #: Kinds that ARE the run working on its own process, whatever they name: its notebook, the
@@ -190,11 +203,40 @@ def _file_targets(action: dict) -> list[str]:
     return [str(action[f]) for f in ("path", "src", "dest") if action.get(f)]
 
 
+def _is_stage_read(action: dict, routine_dir: str) -> bool:
+    """A read of the run's OWN stage module (or `main.md`) — the recipe ORDERING the read.
+
+    A recipe that says "read the stage module for the stage you are on" makes that read part of
+    following the instruction, not discretionary bookkeeping: counting it as removable asked a
+    recipe to stop reading itself.
+    """
+    for target in _file_targets(action):
+        rel = _relative(target, routine_dir)
+        if rel is None:
+            return False
+        parts = PurePosixPath(rel).parts
+        if not (parts and (parts[0] == "stages" or parts[-1] == "main.md")):
+            return False
+    return bool(_file_targets(action))
+
+
+#: A leading `cd <dir> &&` says where the command RUNS, which is not one of the things it is
+#: about: counting it as an operand made the identical one-liner score `task` with the prefix and
+#: `process` without it (tv-show-tracker, 44% vs 34%, D331). It is not noise either — every
+#: RELATIVE path after it resolves THERE — so it is the BASE for those tokens rather than
+#: dropped: `cd <another routine> && cat state/plan.md` stays the task's work.
+_LEADING_CD = re.compile(r"^\s*cd\s+('[^']*'|\"[^\"]*\"|\S+)\s*&&\s*")
+
+
 def _call_tokens(action: dict) -> list[str]:
     """The path-like tokens a shell command, script or util call names."""
     kind = action.get("kind")
+    base = ""
     if kind == "shell":
         text = str(action.get("command") or "")
+        if (lead := _LEADING_CD.match(text)) is not None:
+            base = lead.group(1).strip("'\"")
+            text = text[lead.end():]
     else:
         text = " ".join(str(a) for a in (action.get("args") or []))
     try:
@@ -204,7 +246,11 @@ def _call_tokens(action: dict) -> list[str]:
     tokens: list[str] = []
     for word in words:
         tokens.extend(t for t in _SPLIT.split(word) if t)
-    return [t for t in tokens if _PATHISH.match(t) and "://" not in t]
+    found = [t for t in tokens if _PATHISH.match(t) and "://" not in t]
+    if not base:
+        return found
+    # relative tokens resolve in the `cd` target, absolute ones speak for themselves
+    return [t if t.startswith("/") else str(PurePosixPath(base) / t) for t in found]
 
 
 def _call_is_process(action: dict, routine_dir: str, run_ts: str) -> bool:
@@ -238,7 +284,13 @@ def classify(action: dict, obs: dict | None, routine_dir: str, run_ts: str = "")
     exit_code = obs.get("exit") if obs is not None else None
     if kind in ("script", "util") and isinstance(exit_code, int) and exit_code != 0:
         return FRICTION     # a tool call that failed (a shell's non-zero is grep saying "no match")
-    if kind in PROCESS_KINDS or kind == "finish":
+    # BY RULE, before the process buckets: the engine requires a finish of every run, and a
+    # recipe naming its own stage modules requires the read that loads one.
+    if kind == "finish" or (kind == "script" and action.get("name") == "outcome"):
+        return BY_RULE
+    if kind == "read_file" and _is_stage_read(action, routine_dir):
+        return BY_RULE
+    if kind in PROCESS_KINDS:
         return PROCESS
     if kind in FILE_KINDS:
         targets = _file_targets(action)
@@ -254,7 +306,7 @@ def from_events(events: Iterable[dict], routine_dir: str | Path) -> dict | None:
     were NOT its task — or None when it landed no action at all.
     """
     root = str(routine_dir)
-    counts = {TASK: 0, PROCESS: 0, FRICTION: 0}
+    counts = {TASK: 0, PROCESS: 0, FRICTION: 0, BY_RULE: 0}
     run_ts = ""
     pending: dict | None = None
     for ev in in_task(events):
@@ -282,7 +334,10 @@ def from_events(events: Iterable[dict], routine_dir: str | Path) -> dict | None:
     total = sum(counts.values())
     if not total:
         return None
-    return {**counts, "process_share": round((counts[PROCESS] + counts[FRICTION]) / total, 3)}
+    # D331: `by_rule` is counted (denominator) and not charged (numerator) — the numerator is
+    # what a recipe revision could remove. See BY_RULE for the measurement.
+    return {**counts,
+            "process_share": round((counts[PROCESS] + counts[FRICTION]) / total, 3)}
 
 
 def of_run(run_dir: Path, routine_dir: str | Path) -> dict | None:

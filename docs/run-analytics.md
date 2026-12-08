@@ -683,8 +683,22 @@ children's work — `runs/<its ts>/sub/…` and a hand-back in `artifacts/from-s
 task's delegated product, whatever it is named; a held action, a
 deferred finish, an engine refusal, a failed util/script, a schema-rejected reply and every
 NOT EXECUTED chain element are friction. Product data written to `state/` stays the task's, and
-so do `report` and `ask_user`, which ARE the product for some routines. The run records
-`{task, process, friction, process_share}` — `process_share` = (process + friction) / all — as
+so do `report` and `ask_user`, which ARE the product for some routines.
+
+An action the run took **BY RULE** is its own bucket (`by_rule`, D331): the finish the engine
+requires of every run, the outcome script, and a read of the run's own `main.md` or
+`stages/<name>.md` — the recipe ORDERING that read. It is COUNTED, so it stays in the share's
+denominator and the measure still reads the run's whole length, and it is NOT in the numerator,
+because the numerator is what a recipe revision could remove. Without that split the share had a
+floor that ROSE as a routine got shorter (library-sync, median 10.5 turns, flagged at 30% where
+the outcome script and the finish alone are a fifth of the run before any work happens), and the
+event's own remediation sentence asked short, correct runs to stop keeping records their
+instruction requires. A `cd <dir> &&` preamble is read as the BASE for the relative paths after
+it rather than as an operand of the work, so the identical one-liner no longer scores
+differently with and without the prefix.
+
+The run records `{task, process, friction, by_rule, process_share}` —
+`process_share` = (process + friction) / all four — as
 `overhead` in its status.json and `quality.overhead` in its usage row, at its end
 (`engine/runtime.py`), over the whole run's transcript, so a resumed run's newest leg carries
 the run.

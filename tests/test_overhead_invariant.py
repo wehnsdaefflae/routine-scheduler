@@ -237,20 +237,24 @@ def _measure(process: list[dict], total: int) -> dict:
 
 def test_a_run_whose_only_process_is_unavoidable_is_never_over(tmp_path):
     """The defect the floor exists to stop: a short mechanical run does nothing wrong and the
-    measure calls it bookkeeping-dominated. At MIN_ACTIONS the mandatory three read 0.25, under
-    the bar; one action shorter they read 0.273, OVER it — so such a run is set aside as no
-    evidence, never flagged."""
+    measure calls it bookkeeping-dominated. Since D331 the floor is far below the bar — two of
+    the mandatory three (the outcome script and the finish) are `by_rule`, counted and not
+    charged, so only the orienting plan read is left in the numerator."""
     at_floor = _measure(_MANDATORY, overhead.MIN_ACTIONS)
-    assert (at_floor["process"], at_floor["friction"]) == (3, 0)
-    assert at_floor["process_share"] == 0.25 < overhead.THRESHOLD
+    assert (at_floor["process"], at_floor["friction"], at_floor[overhead.BY_RULE]) == (1, 0, 2)
+    assert at_floor["process_share"] == round(1 / overhead.MIN_ACTIONS, 3) < overhead.THRESHOLD
     home = tmp_path / "judged"
     write_usage_stream(home, [_row(i + 1, at_floor["process_share"],
                                    landed=overhead.MIN_ACTIONS) for i in range(5)])
     r = overhead_reading.reading(home, "r")
     assert (r["too_short"], r["judged"], r["over"]) == (0, True, False)
 
+    # One action shorter is still under the bar NOW — the old 3/11 = 0.273 that the floor was
+    # derived to exclude is 1/11 = 0.091 since D331. MIN_ACTIONS is kept all the same (see its
+    # own prose): it is conservative rather than derived, and nothing authorized judging shorter
+    # runs. So this run is set aside as no evidence, which is what the rest of this asserts.
     shorter = _measure(_MANDATORY, overhead.MIN_ACTIONS - 1)
-    assert shorter["process_share"] >= overhead.THRESHOLD       # what the old floor flagged
+    assert shorter["process_share"] < overhead.THRESHOLD
     home = tmp_path / "set-aside"
     write_usage_stream(home, [_row(i + 1, shorter["process_share"],
                                    landed=overhead.MIN_ACTIONS - 1) for i in range(5)])
@@ -262,8 +266,11 @@ def test_a_run_whose_only_process_is_unavoidable_is_never_over(tmp_path):
 def test_a_bookkeeping_heavy_run_of_the_same_length_is_still_over(tmp_path):
     """The floor must not buy its quiet by excusing the real thing: the same MIN_ACTIONS actions
     with discretionary bookkeeping among them read well over the bar and are flagged."""
+    # 4 discretionary + the plan read = 5 charged of 12, and the outcome script and finish are
+    # by_rule beside them: the exclusion must not buy its quiet by excusing the real thing.
     heavy = _measure([*_DISCRETIONARY, *_MANDATORY], overhead.MIN_ACTIONS)
-    assert heavy["process"] == 7 and heavy["process_share"] >= overhead.THRESHOLD
+    assert heavy["process"] == 5 and heavy[overhead.BY_RULE] == 2
+    assert heavy["process_share"] >= overhead.THRESHOLD
     home = tmp_path / "routines"
     write_usage_stream(home, [_row(i + 1, heavy["process_share"],
                                    landed=overhead.MIN_ACTIONS) for i in range(5)])

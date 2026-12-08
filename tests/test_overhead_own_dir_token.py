@@ -35,6 +35,23 @@ def test_a_cd_into_the_own_dir_does_not_make_a_task_command_process():
     assert classify({"kind": "shell", "command": cmd}, None, RD, "") == TASK
 
 
+def test_a_cd_elsewhere_classifies_as_the_bare_command_does_too(): # D331
+    """The other half of the same asymmetry, and the one that cost tv-show-tracker 44% vs 34%:
+    a `cd` into a directory OUTSIDE the own dir was itself counted as a path-like operand, so
+    the identical one-liner scored `task` with the prefix and `process` without it. Where a
+    command RUNS is not one of the things it is about.
+    """
+    inner = "wc -l state/plan.md"
+    bare = classify({"kind": "shell", "command": inner}, {"exit": 0}, RD, "")
+    prefixed = classify({"kind": "shell", "command": f"cd /tmp/work && {inner}"},
+                        {"exit": 0}, RD, "")
+    assert bare == PROCESS
+    # NOT equal to `bare`: after a cd elsewhere, `state/plan.md` is THAT directory's file, so
+    # the command is no longer about this run's own records. The prefix is the BASE for the
+    # relative token, which is the faithful reading — not noise to be stripped.
+    assert prefixed == TASK
+
+
 def test_a_cd_into_someone_elses_directory_is_still_named_and_still_counts():
     other = "/home/mark/routines/folder-reorg"
     assert _relative(other, RD) is None

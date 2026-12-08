@@ -61,8 +61,16 @@ def file_if_high(routines_home: Path, slug: str, run_id: str,
         if r is None or not r["over"] or filed_recently(routines_home, slug):
             return False
         log_health_event(Path(routines_home), EVENT, routine=slug, run_id=run_id,
+                         # D331: the sentence can ask for a REVISION only because the share no
+                         # longer charges what no revision could remove. The finish, the outcome
+                         # script and a recipe-ordered stage read are counted `by_rule` — in the
+                         # denominator, out of the numerator — so what is left over the bar is
+                         # discretionary. Saying so is what stops the next reader spending its
+                         # turns rediscovering that there was nothing to cut (five sweeps did).
                          detail=overhead_reading.describe(r) + " — revise the recipe so its "
-                         "runs stop keeping records the task does not need",
+                         "runs stop keeping records the task does not need (the finish, the "
+                         "outcome script and recipe-ordered stage reads are already excluded: "
+                         "what is over the bar is discretionary)",
                          median=r["median"], threshold=r["threshold"],
                          runs=[x["run_id"] for x in r["runs"]])
     except Exception:  # telemetry must never break a finished run — but leave a breadcrumb

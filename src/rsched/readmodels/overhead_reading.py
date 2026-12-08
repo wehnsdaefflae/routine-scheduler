@@ -82,7 +82,11 @@ def _landed(rec: dict) -> int | None:
     o = q.get("overhead") if isinstance(q, dict) else None
     if not isinstance(o, dict):
         return None
-    counts = [o.get(k) for k in (overhead.TASK, overhead.PROCESS, overhead.FRICTION)]
+    # `BY_RULE` is in the sum because it is in the SHARE's denominator (D331) — a total that
+    # omitted it would disagree with the share it is meant to be the denominator of. A row
+    # written before that bucket existed carries no such key and simply contributes nothing.
+    counts = [o.get(k) for k in (overhead.TASK, overhead.PROCESS, overhead.FRICTION,
+                                 overhead.BY_RULE)]
     if not any(isinstance(c, int) and not isinstance(c, bool) for c in counts):
         return None
     return sum(c for c in counts if isinstance(c, int) and not isinstance(c, bool))
