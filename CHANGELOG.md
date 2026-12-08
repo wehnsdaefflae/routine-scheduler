@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.689.0] — 2026-12-08
+
+### The engine now DECIDES whether a util call gets a micro-VM, and says whether it is in force
+
+The isolation escalation authorized on 2026-11-27 ("a VM is used for calls with an
+untrusted-input or model-authored-code profile, Landlock stays the default for everything
+else") had its selection measured and its five technical gaps proven, but nothing in the
+engine took the decision. Now it does, under `config.yaml`'s `vm_isolation:
+strict|permissive|off` — the same trichotomy as `sandbox:`, and `off` by default, which is
+what makes the seam safe to ship before any guest is launched by it: a selected call under
+the default gets the jail exactly as before, so upgrading changes no deployment's posture.
+
+- `sandboxprofile.decide()` is the ONE place the choice is taken, and it is taken BEFORE
+  launch — `sandbox.py`'s own contract for every degradation decision, so the choice is
+  loggable and testable rather than buried in a launch.
+- `permissive` falls back to the jail carrying the REASON outward. A silent fallback is worse
+  than no selector at all: the operator would believe a class of calls was VM-isolated while
+  it had quietly been jailed for weeks. `strict` refuses, for the same reason `sandbox: strict`
+  does — it was asked for. An unknown mode reads as `off`, so a garbled value can never
+  silently ENABLE an escalation.
+- `vm_available()` probes the three pieces each of which has been absent on this box at some
+  point — cloud-hypervisor, virtiofsd, /dev/kvm — and names the missing one, because a bare
+  "unavailable" is not something an operator can act on.
+- The Stats reading reports `isolation.effective` beside the selected set: the mode, whether
+  the escalation is actually in force, and the fallback phrase when it is not.
+
+Deliberately unwired: `run_util` does not consult the decision yet, so no call is composed
+differently today. `utils_run.py` and `sandbox.py` both sit exactly at their size ceilings, so
+the launch path is its own increment with its own ceiling payment, and the decision being
+measurable first is the order of work the ruling asks for. `isolation.effective.in_force` is
+`false` on every deployment until that increment lands, and `docs/sandboxing.md` says so.
+
 ## [0.688.0] — 2026-12-08
 
 ### An approved recipe-revision leg is told the STRUCTURE of the file it may edit
