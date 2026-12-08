@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.690.0] — 2026-12-08
+
+### The last two engine readings of `audit/report.json` now read the stream too
+
+`docs/items.md` already described that file as "a source NO engine read opens" — and two
+readings still opened it, each one a surface the operator reads:
+
+- the **deferral-orphan banner** (`readmodels/orphans.load`). Its findings came off the file
+  while the rows it banners ABOVE came from the stream, so the banner could name a carrier the
+  list below it did not show — and one built from a half-written rewrite describes work that
+  never left the ledger.
+- the **answerable decision cards** (`web/decisions_ledger`). These are the rows the operator
+  is ASKED about, so they have to be the rows the index lists; read off a file a routine
+  rewrites whole, mid-run, he could be asked about a decision no surface shows.
+
+Both now read `item_records.read_report` — the CURRENT report folded from the stream, in
+`report.json`'s own shape, so each caller's logic is unchanged. One reading rather than two
+cutovers, reusing the item index's own definition of current (a record with no `left` stamp)
+rather than growing a second one. The Decisions ledger's cache dependency moved to the stream's
+path with it: one still watching the file would have held a stale ledger for as long as that
+file's mtime stood still while the stream had moved on.
+
+11 fixtures across 6 modules now seed through `helpers.seed_report`, which writes the file AND
+observes its rows. 4 guards, 3 proven red-first; the fourth was added BECAUSE a neuter came back
+`unproven` — nothing covered the `left` filter, so the fold could have served a row self-audit
+retired months ago as a live decision card, the opposite failure to the one this fixes.
+
 ## [0.689.0] — 2026-12-08
 
 ### The engine now DECIDES whether a util call gets a micro-VM, and says whether it is in force
