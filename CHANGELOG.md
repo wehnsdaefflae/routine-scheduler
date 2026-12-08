@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.686.1] — 2026-12-08
+## [0.687.0] — 2026-12-08
 
 ### `apply it` on a recipe revision no longer costs three clicks and a wasted leg
 
