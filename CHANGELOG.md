@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.694.0] — 2026-12-08
+
+### A routine's config changes now record WHO authorized them
+
+`permission_audit` could say a routine's authority had CHANGED and never who changed it. Its last
+bleed check found five routines whose effective authority had moved, traced three to an answered
+card or a capability request in the routine's own run — and could say nothing at all about
+`bina`, which had gained `browser-sessions`, `util-authoring` and `write_util`/`revise_util` with
+no card and no request anywhere. That is almost certainly a legitimate routine-page grant, and it
+read exactly like drift because nothing recorded it. A bleed check that fires on every legitimate
+grant trains its reader to ignore it.
+
+`rsched/configlog` is the record: one JSONL row per change in
+`.control/config-changes.jsonl` with the routine, the fields, each field's before/after, the
+authority the write ran under and the door it came in by. `configlog.provenance` answers "who
+authorized this field", so a check can say "granted by the operator on the routine page" instead
+of "changed" — and "nothing recorded it" stays a DIFFERENT answer from drift.
+
+The git history could not answer it: a reader inside the sandbox cannot run git over the routines
+tree (and `permission_audit` is such a reader), and a commit message names the door rather than
+the before/after of the keys. The actor is derived, never claimed — every config-mutating route
+refuses the routine token, so a write that reached one of these callers carried the operator's
+own token.
+
+Every door is covered, because a log that misses one lies by omission: the shared choreography
+both the PATCH route and the settings accept go through, the grant apply, and the deny-forever
+path that returns before that write. The record is appended AFTER the config write has landed and
+cannot refuse one — a failure to append is swallowed, because losing an audit line must never
+cost the operator the change he asked for. So the log is a lower bound on what happened: a line
+that is there happened, and a torn tail loses that row and not the history around it.
+
 ## [0.693.0] — 2026-12-08
 
 ### A `capabilities` value the accept refuses is now refused when it is FILED
