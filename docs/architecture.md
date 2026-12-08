@@ -2542,8 +2542,14 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   says the edit was not made, and a plain second `apply it` re-sends the RECORDED text rather
   than reverting to lines he had replaced. `MAX_ARMS` legs per card is the bound that keeps
   that from becoming a loop, and the cap's refusal is the same predicate the card renders
-  (`revise_refusal`), so it is never discovered by clicking. A resume that was REFUSED gives its
-  attempt back: no leg ran, so none was spent. A run that ALREADY holds recipe self-write is asked the same question
+  (`revise_refusal`), so it is never discovered by clicking. That predicate reads the daemon's
+  own active map beside the run's status, because a terminal `status.json` is not yet a
+  resumable run: the engine writes it before its process winds down and the reap drops the run
+  only once that process exits, so a status-only reading left the whole tail enabled while
+  `resume` refused — naming the run being resumed as the one in the way. A resume that was
+  REFUSED gives its attempt back: no leg ran, so none was spent — and it withdraws the approval
+  MESSAGE it had already filed, which rides a live via and would otherwise wake the run as an
+  ORDINARY leg, told to edit a recipe whose unlock that same refusal had just cleared. A run that ALREADY holds recipe self-write is asked the same question
   and files no card: it makes the edit, and the autocommit carries it. The card's lines are
   EDITABLE before approval (F790, operator requirement 2026-10-27: *"we need an edit option for
   the proposed revisions to a routine's own recipe at the end of its run"*) — prose has no patch

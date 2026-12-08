@@ -97,7 +97,8 @@ def list_pending(request: Request) -> list[dict]:
     from .decisions_read import open_proposals
 
     server = request.app.state.server
-    return [with_revise_state(server, rec) for rec in open_proposals(server)]
+    runner = request.app.state.runner
+    return [with_revise_state(server, rec, runner) for rec in open_proposals(server)]
 
 
 def _materialize_routine(server, fields: dict) -> dict:

@@ -26,12 +26,15 @@ The run dir is the limit, and it is named rather than hidden: retention prunes r
 transcript to resume, so this answers 409 and says to apply the revision from the routine page
 instead — better than silently resuming a run whose reasoning no longer exists.
 
-Both refusals — the pruned run, and a run that is LIVE again (the unlock needs a finished run) —
-are ONE predicate, `revise_refusal`, and the CARD is given it (`with_revise_state`, read by
+Every refusal — the pruned run, a run that is LIVE again (the unlock needs a finished run), and
+one whose status is terminal while the daemon still holds its process — is ONE predicate,
+`revise_refusal`, and the CARD is given it (`with_revise_state`, read by
 `api_pending.list_pending`). The card used to have no way to know, so it served an enabled
 button this route answers 409 to, and finding out cost a click (F885). The view is told rather
 than deriving it: a second copy of `registry.TERMINAL_STATES` out there would drift from the one
-here, which is what actually decides.
+here, which is what actually decides. The predicate reads the daemon's own active map beside
+that list, because a terminal status.json is not yet a resumable run: `resume` refuses for the
+whole post-finish tail, and F885's status-only reading left exactly that window enabled.
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import pending, reciperevise
+from ..daemon import active_map
 from ..engine import inbox, recipeproposal, revisearm
 from ..registry import TERMINAL_STATES
 from .api_runs import run_state
@@ -86,7 +90,7 @@ def materialize_revise(server, rec: dict) -> dict:
     return {"revises": target, "lines": lines, "armed": True}
 
 
-def revise_refusal(server, rec: dict) -> tuple[str, str]:
+def revise_refusal(server, rec: dict, runner=None) -> tuple[str, str]:
     """The proposing run's state, and the 409 detail `apply it` would be refused with — the
     refusal is "" exactly when the route below would accept the click.
 
@@ -115,10 +119,22 @@ def revise_refusal(server, rec: dict) -> tuple[str, str]:
     if state not in TERMINAL_STATES:
         return state, (f"{run_id} is running again — recipe editing unlocks on a "
                        "FINISHED run; approve this once it ends")
+    if runner is not None and runner.is_active(active_map.home_of(server, server.routines_home
+                                                                  / slug), slug):
+        # The status is terminal and the PROCESS is not gone: the engine writes its last status
+        # before winding down (commit, retention, telemetry), and `runner_reap.reap` pops the
+        # active map only once that process exits. `resume` refuses for the whole of that
+        # window — naming the very run being resumed as the one in the way — so the card must
+        # read the same thing the act will, not just the status file.
+        # The sentence is worded to read true UNDER the card's own lead ("unlocks when the run
+        # finishes", chosen on a truthy `run_state`): what has not finished here is the
+        # PROCESS, so neither line contradicts the other.
+        return state, (f"{run_id} is still winding down — recipe editing unlocks once its "
+                       "process has ended; approve this in a moment")
     return state, revisearm.arm_blocker(run_dir)
 
 
-def with_revise_state(server, rec: dict) -> dict:
+def with_revise_state(server, rec: dict, runner=None) -> dict:
     """A `recipe-revision` row plus `run_state` and `revise_blocked`, for the card to read.
 
     Attached per REQUEST rather than inside `decisions_read.open_proposals`, which is memoized
@@ -128,7 +144,7 @@ def with_revise_state(server, rec: dict) -> dict:
     """
     if rec.get("kind") != recipeproposal.KIND:
         return rec
-    state, refusal = revise_refusal(server, rec)
+    state, refusal = revise_refusal(server, rec, runner)
     return {**rec, "run_state": state, "revise_blocked": refusal}
 
 
@@ -208,7 +224,7 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
     # The predicate the CARD is given too (`revise_refusal` → `with_revise_state`), so the
     # button is disabled exactly where this 409 is raised, and the operator reads the reason
     # on the card instead of spending a click to discover it (F885).
-    if refusal := revise_refusal(server, rec)[1]:
+    if refusal := revise_refusal(server, rec, request.app.state.runner)[1]:
         raise HTTPException(409, refusal)
     from ..config import load_routine
 
@@ -229,7 +245,7 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
     # freight on any other channel would wait for a fresh run that a resume never is. `leg`
     # makes it a NARROW leg (engine/reviseleg.py): the operator approved an edit, not a run.
     write_revise_marker(run_dir, text, leg=NARROW)
-    inbox.file_message(routine_dir, text, via="web-converse")
+    queued = inbox.file_message(routine_dir, text, via="web-converse")
     rid = await request.app.state.runner.resume_terminal(cfg, ts, reason="converse")
     if not rid:
         # Nothing was unlocked, so leave nothing unlocked behind: a marker left by a resume
@@ -238,6 +254,13 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
         # back for the same reason: no leg ran, so none was spent.
         clear_revise_marker(run_dir)
         revisearm.disarm(run_dir)
+        # …and the MESSAGE goes back too, which is the half that bit. It rides a LIVE via, so
+        # the reap's stranded-message sweep wakes the run on it — as an ORDINARY leg, since
+        # the marker above is now gone. That leg reads "your recipe is writable to you on THIS
+        # leg only", is refused `edit_file` on its own recipe, and spends its window asking
+        # the operator for a capability his approval already granted — so a refused click
+        # cost a wasted leg, a spurious question and another click.
+        queued.unlink(missing_ok=True)
         why = request.app.state.runner.resume_blocker(cfg, ts) or "the run could not be resumed"
         raise HTTPException(409, f"could not resume {run_id}: {why}")
     # The card STAYS until that leg authors a finish. It is the only durable surface the

@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.686.1] — 2026-12-08
+
+### `apply it` on a recipe revision no longer costs three clicks and a wasted leg
+
+The operator clicked `apply it` on folder-reorg's revision card at 18:23:43 on 2026-12-06 and
+read back *"another run of folder-reorg is already active (folder-reorg:20261206-171019)"* — the
+very run the click was resuming. He clicked again 43 seconds later and read it again. Those two
+were the only `error` events in 834 UI trace rows across two days.
+
+Both halves of that were defects, and the card had been *offering* the click:
+
+- **The predicate read only `status.json`.** The engine writes its terminal status BEFORE its
+  process winds down, and the daemon drops the run from its active map only once that process
+  exits — so for the whole of that tail `revise_refusal` saw "finished" and enabled the button
+  while `resume` refused it. F885 gave the card a refusal to render; it could not see this
+  window. The predicate now asks the daemon's own active map beside the status file, and the
+  card says the run is still winding down, so the click is withheld with its reason instead of
+  being discovered by clicking.
+- **The 409 path left the approval message behind.** The route files the operator's approval as
+  an inbox message and clears the revise marker when the resume fails — but it never withdrew
+  the message, which rides a live via. The reap's stranded-message sweep then woke the run on it
+  as an ORDINARY leg, carrying *"your recipe is writable to you on THIS leg only"* with no
+  unlock. That leg was refused `edit_file` on its own recipe, spent its window asking for a
+  capability the approval had already granted, and the operator answered and clicked a third
+  time. The refusal now withdraws the message it filed.
+
+Three tests, the two server ones proven red first — the first failure reproduced the operator's
+toast verbatim — and a browser test that seeds the winding-down window and reads the real card.
+
 ## [0.686.0] — 2026-12-07
 
 ### The execution claims a run made are read where the run is read

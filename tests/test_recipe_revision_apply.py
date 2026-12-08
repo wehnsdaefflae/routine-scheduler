@@ -269,6 +269,57 @@ def test_the_refusal_is_re_read_per_request_not_served_from_the_proposal_memo(we
     assert row["run_state"] == "finished" and row["revise_blocked"] == ""
 
 
+def test_a_run_the_daemon_still_holds_active_is_a_refusal_the_card_reads(web):
+    """F885 read the proposing run's state off its status.json, and the ACT needs the daemon's
+    active map clear: the engine writes a terminal status BEFORE its process winds down, and
+    `runner_reap.reap` pops the map only once that process exits. In that window the card was
+    enabled, the route accepted — and `resume_terminal` failed with a sentence naming the very
+    run as the one blocking it. The operator clicked `apply it` on folder-reorg at 18:23:43 and
+    again at 18:24:26, and both toasts read "another run of folder-reorg is already active
+    (folder-reorg:20261206-171019)".
+    """
+    from rsched.daemon.runner_state import ActiveRun
+
+    c, tmp = web
+    ts = "20260709-190000"
+    run_dir = mk_run(tmp / "routines" / "rev", ts, "finished")
+    rec = _queued(c.app.state.server, "rev", ts, ["main.md — x"])
+    c.app.state.runner.active["routines", "rev"] = ActiveRun(
+        slug="rev", run_id=f"rev:{ts}", run_ts=ts, run_dir=run_dir)
+    [row] = c.get("/api/pending-creations").json()
+    r = c.post(f"/api/pending-creations/{rec['id']}/revise")
+    assert r.status_code == 409
+    assert row["revise_blocked"] == r.json()["detail"]      # one predicate, card and route
+    assert "still winding down" in row["revise_blocked"]
+    # worded to read true under the card's own lead, which is chosen on a truthy `run_state`
+    # and would otherwise say "unlocks when the run finishes" over a finished run
+    assert "has finished but" not in row["revise_blocked"]
+
+
+def test_a_refused_resume_withdraws_the_approval_message_it_filed(web, monkeypatch):
+    """The route files the approval as LIVE freight before resuming. Left behind by a resume
+    that did not happen, the reap's stranded-message sweep wakes the run as an ORDINARY leg
+    carrying "your recipe is writable to you on THIS leg only" — with no unlock, because the
+    route cleared the marker. folder-reorg's leg of 2026-12-06 18:25 was refused `edit_file`
+    on its own recipe, spent its window asking the operator for `action:write_recipe`, and he
+    had to answer and approve a third time. The marker and the arming are given back; so is
+    the message.
+    """
+    c, tmp = web
+    run_dir = mk_run(tmp / "routines" / "rev", "20260709-191000", "finished")
+    rec = _queued(c.app.state.server, "rev", "20260709-191000", ["main.md — x"])
+
+    async def refuse(cfg, ts=None, *, reason=""):
+        return None
+
+    monkeypatch.setattr(c.app.state.runner, "resume_terminal", refuse)
+    r = c.post(f"/api/pending-creations/{rec['id']}/revise")
+    assert r.status_code == 409
+    assert list((tmp / "routines" / "rev" / "inbox").glob("msg-*.json")) == []
+    from rsched.engine import revisearm
+    assert revisearm.arms_spent(run_dir) == 0      # the attempt is given back too
+
+
 def test_other_kinds_are_served_unchanged(web):
     """Only the recipe-revision card asks this question — a goal-reached or creation row must
     not grow fields its own card would have to ignore."""

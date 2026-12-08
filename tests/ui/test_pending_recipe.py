@@ -187,6 +187,27 @@ def test_a_pruned_run_says_it_cannot_be_applied_here_rather_than_to_wait(ui, ui_
     expect(card.get_by_role("button", name="apply it")).to_be_disabled()
 
 
+def test_a_run_still_winding_down_withholds_the_click_too(ui, ui_page):
+    """The window F885 could not see: the engine writes a terminal status BEFORE its process
+    winds down, and the daemon drops the run from its active map only once that process exits.
+    For the whole of that tail the card was enabled and the route answered 409 with a sentence
+    naming the very run as the one in the way — the operator clicked `apply it` on folder-reorg
+    at 18:23:43 and again at 18:24:26 and read it twice. The predicate reads the live map
+    beside the status file, so the click is withheld with the reason instead.
+    """
+    _queue(ui)
+    ui.seed_run("uir", "20261025-140000", "finished")
+    ui.runner.active["routines", "uir"] = object()        # the process has not exited yet
+    ui_page.goto(f"{ui.url}/#/questions")
+    card = ui_page.locator("[data-recipe]")
+    expect(card).to_have_count(1)
+    note = card.locator("[data-recipe-blocked]")
+    expect(note).to_have_count(1)
+    expect(note).to_contain_text("still winding down")
+    expect(card.get_by_role("button", name="apply it")).to_be_disabled()
+    expect(card.get_by_role("button", name="discard")).to_be_enabled()
+
+
 def test_a_finished_proposing_run_is_still_offered_the_click(ui, ui_page):
     """The other half of the same rule: disabled exactly when the server would refuse, so a
     finished run's card is unchanged and carries no blocked line at all.
