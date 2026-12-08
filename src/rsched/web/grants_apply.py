@@ -188,7 +188,10 @@ def apply_forever(server, routine_dir: Path, ids: list[str],
     # bleed check could only report "authority changed". `before` is read above, while it still
     # is the before.
     atomic_write_yaml(path, raw)
-    configlog.record(server.routines_home, routine_dir.name,
+    # `routine_dir.parent`, NOT `server.routines_home`: this function takes a duck-typed
+    # server (several suites pass a SimpleNamespace with only what they use), and the home is
+    # already derivable from the dir being written. One fewer attribute to depend on.
+    configlog.record(routine_dir.parent, routine_dir.name,
                      fields=sorted(k for k in ("permissions", "capabilities", "machines",
                                                "fs_read_roots", "fs_write_roots", "grants")
                                    if raw.get(k) != before.get(k)),
