@@ -74,7 +74,6 @@ def test_a_caveat_is_stated_before_the_consent_tab_opens(ui, ui_page, monkeypatc
     until(lambda: _opened(ui_page), what="the consent tab to open after the override",
           page=ui_page)
     assert _opened(ui_page) == ["https://accounts.google.com/o/oauth2/v2/auth"]
-    ui_page.unroute(re.compile(r"/api/settings/oauth/"))
 
 
 @pytest.mark.ui
@@ -88,7 +87,6 @@ def test_cancelling_the_caveat_opens_no_tab(ui, ui_page, monkeypatch):
     dialog.get_by_role("button", name="cancel").click()
     expect(dialog).not_to_be_attached()
     assert _opened(ui_page) == []
-    ui_page.unroute(re.compile(r"/api/settings/oauth/"))
 
 
 @pytest.mark.ui
@@ -101,4 +99,3 @@ def test_no_caveat_opens_the_tab_straight_away(ui, ui_page, monkeypatch):
     until(lambda: _opened(ui_page), what="the consent tab to open with no dialog", page=ui_page)
     expect(ui_page.locator(".modal-overlay")).not_to_be_attached()
     assert _opened(ui_page) == ["https://accounts.google.com/o/oauth2/v2/auth"]
-    ui_page.unroute(re.compile(r"/api/settings/oauth/"))

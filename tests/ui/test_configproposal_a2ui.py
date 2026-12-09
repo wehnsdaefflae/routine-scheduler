@@ -87,7 +87,6 @@ def test_the_honesty_gate_still_refuses_a_key_the_endpoint_dropped(ui, ui_page):
     band = card.locator('[data-config-proposal="q-20261202-100000-3"]')
     expect(band.locator(".a2-surface")).to_have_count(1)
     expect(band.get_by_role("button", name="approve & apply")).to_be_enabled()
-    ui_page.unroute(PATCH_UIR)
 
 
 def test_the_apply_lock_travels_as_data_so_the_drawn_control_goes_dead(ui, ui_page):

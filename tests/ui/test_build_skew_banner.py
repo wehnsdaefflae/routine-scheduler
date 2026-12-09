@@ -37,7 +37,6 @@ def test_a_newer_page_against_an_older_server_says_so_with_a_reload(ui, ui_page)
     expect(banner).to_contain_text("fab9f46")           # what the server is
     expect(banner).to_contain_text("Reloading cannot fix this one")
     expect(banner.locator("button").first).to_contain_text("restart the server")
-    ui_page.unroute(STATUS)
 
 
 def test_the_primary_action_restarts_the_server_because_reloading_cannot_fix_it(ui, ui_page):
@@ -65,8 +64,6 @@ def test_the_primary_action_restarts_the_server_because_reloading_cannot_fix_it(
     expect(banner.locator("button").first).to_contain_text("restart requested")
     expect(banner).to_contain_text("queued behind 2 active run(s)")
     assert posted == ["POST"], posted
-    ui_page.unroute(re.compile(r"/api/settings/restart$"))
-    ui_page.unroute(STATUS)
 
 
 def test_a_pending_restart_is_shown_instead_of_a_button_that_does_it_twice(ui, ui_page):
@@ -82,7 +79,6 @@ def test_a_pending_restart_is_shown_instead_of_a_button_that_does_it_twice(ui, u
     expect(banner.locator("button").first).to_contain_text("restart already requested")
     expect(banner.locator("button").first).to_be_disabled()
     expect(banner).to_contain_text("waiting for a quiet moment")
-    ui_page.unroute(STATUS)
 
 
 def test_no_banner_when_the_two_builds_agree(ui, ui_page):
@@ -94,4 +90,3 @@ def test_no_banner_when_the_two_builds_agree(ui, ui_page):
     ui_page.wait_for_selector("h1:has-text('Routines')")
 
     expect(ui_page.locator("#skew-banner")).to_be_hidden()
-    ui_page.unroute(STATUS)

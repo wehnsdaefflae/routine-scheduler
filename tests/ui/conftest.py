@@ -381,6 +381,8 @@ def ui_page(ui, page, request):
     yield page
 
     _LIVE_PROBES.remove(probe)
+    # a handler answering after its route drops throws into the NEXT test's setup: drain here
+    page.unroute_all(behavior="wait")
     assert ui.js_errors == [], f"uncaught JS errors: {ui.js_errors}"
     if request.node.get_closest_marker("renders_errors") is None:
         assert (boxes := _error_boxes(page)) == [], f"renderer error boxes on the page: {boxes}"
