@@ -25,10 +25,8 @@ How a field is judged, in the order tried:
   including the `triggers: []` and empty `finish_line` that all 12 SHIPPED patterns carry. A
   guard that blocks the operator is worse than the defect it closes.
 * everything else: SHAPE by `RoutinePatch`, then MEANING by the accept route's own validators
-  (`semantic_checks`). `NO_SEMANTIC_CHECK` names every governable field with no semantic check
-  and the decision taken for it; a `GAP —` reason there means the accept DOES judge that
-  field's meaning and this module does not consult it yet (R2884), which is a measured defect
-  awaiting its own increment rather than a field that needs no check. A semantic check is the
+  (`semantic_checks`). `NO_SEMANTIC_CHECK` names every governable field the accept route
+  judges by shape alone, with the reason it needs nothing more. A semantic check is the
   accept's own validator raising `HTTPException` — or, where that validator wraps a pure
   function (`rootgrants.normalize_roots` for the folder grants), that function itself, raising
   its own `ValueError` subclass: the SAME rule either way, never a second copy.
@@ -50,21 +48,17 @@ log = logging.getLogger("rsched.patterns.validate")
 
 #: The two checks that read an instance CATALOG. Without a server their semantic half is
 #: skipped rather than guessed — a missing catalog is not evidence the value is bad.
-NEEDS_CATALOGS = frozenset({"machines", "models"})
+NEEDS_CATALOGS = frozenset({"machines", "models", "reminders", "rules"})
 
 #: Every governable field with NO semantic check in `semantic_checks()` /
-#: `whole_field_checks()`, and the DECISION taken for it. The `runrecord.BEHAVIOUR` /
-#: `NOT_BEHAVIOUR` idiom: each `fields.GOVERNABLE` key is in exactly one of the three, so a new
-#: governable field forces a choice (tests/test_recommend_coverage.py fails on one in none of
-#: them) instead of joining a silent majority that is offered untested.
-#:
-#: A reason opening `GAP —` means the accept route DOES judge this field's meaning and this
-#: module does not consult that judgement: the value can be offered and then refused, and
-#: because the accept is whole-draft it takes every other kept change down with it. Those are
-#: measured, named defects awaiting their own increments — not fields that need no check. The
-#: test treats the set as a RATCHET: an entry may be fixed away, a new one may not appear.
+#: `whole_field_checks()`, and why it needs none: the accept route judges it by the patch
+#: model's shape alone. The `runrecord.BEHAVIOUR` / `NOT_BEHAVIOUR` idiom: each
+#: `fields.GOVERNABLE` key is in exactly one of the three, so a new governable field forces a
+#: choice (tests/test_recommend_coverage.py fails on one in none of them). A field the accept
+#: judges by MEANING never belongs here — the accept is whole-draft, so one such value offered
+#: unjudged takes every other kept change down with it (R2884, closed by D335). The set is a
+#: shrink-only RATCHET.
 NO_SEMANTIC_CHECK: dict[str, str] = {
-    # --- no semantic check EXISTS: the patch model's shape is the whole judgement ----------
     "budgets": "`BudgetsPatch`/`_check_budgets` is the whole check — a name `DEFAULT_BUDGETS` "
                "knows, an integer (-1 = unlimited); the accept adds nothing beyond it",
     "improve": "a bare bool on `RoutinePatch`, written by the generic merge; no meaning to judge",
@@ -73,30 +67,6 @@ NO_SEMANTIC_CHECK: dict[str, str] = {
                    "own check. A proposal can land PARTIALLY — that is R2314's other half, and "
                    "a loudness problem (the dropped-proposal increment), not a validity one",
     "tags": "`clean_tags` strips and drops blanks and raises nothing — unrefusable by design",
-    # --- GAP: a validator exists on the accept route and this module never calls it ---------
-    # `capabilities` was the first of these and is CLOSED: `_capabilities_problem` calls the
-    # accept's own `grants.normalize_capabilities`. It was one of the two values the operator
-    # actually hit (R2884) and he hit it a second time, on a creation draft proposing
-    # `capabilities.jobs: "all"`, so the entry is fixed away rather than reworded.
-    "deliberation": "GAP — `_validate_tuning` 400s a level outside `DELIBERATION_LEVELS`; the "
-                    "patch model types it `str`. The other value the operator actually hit",
-    "keep_runs": "GAP — `_apply_resource_fields` 400s anything but a positive integer, a floor "
-                 "the patch model's `int` does not carry",
-    "ladder": "GAP — `_apply_ladder` 400s an unknown key, a non-bool `enabled` and a "
-              "`rung_height` under 1, judged on the block MERGED with the stored one",
-    "ladder_turn_interval": "GAP — `_validate_tuning` 400s anything under "
-                            "`ladder.MIN_OVERSIGHT_TURNS`",
-    "oversight_turns": "GAP — the same floor, with 0 meaning DERIVE it (never below it)",
-    "reminders": "GAP — `_apply_pattern_fields` 400s a shared-reminder id the library does not "
-                 "hold; nothing checks library membership here",
-    "rules": "GAP — `rules.apply_changes` 400s an unknown rule slug; nothing checks the library",
-    "run_gate": "GAP — `_apply_run_gate` 422s the gate doc MERGED with the stored one, so the "
-                "proposal alone cannot be judged without merging it the same way first",
-    "schedule": "GAP — `schedule.friendly_to_cron` 400s a friendly spec it cannot translate "
-                "(a time of '25:00', a weekday 9, a cadence it does not know) and this module "
-                "never calls it. The KEY half is checked: `SchedulePatch`'s typed `friendly` "
-                "refuses a key outside the cadence's own vocabulary, so `_shape_problem` "
-                "catches it here too",
 }
 
 
@@ -179,7 +149,7 @@ def semantic_checks(server: object | None = None) -> dict[str, Callable[[object]
     Called with no server it still names its keys.
     """
     from .. import rootgrants
-    from ..web import config_fields
+    from ..web import api_routine_patch, config_fields, patch_merge
 
     return {
         "connections": lambda value: config_fields.validate_connections(
@@ -199,7 +169,64 @@ def semantic_checks(server: object | None = None) -> dict[str, Callable[[object]
         "fs_write_roots": lambda value: rootgrants.normalize_roots("fs_write_roots", value),
         "grants": _grants_problem,
         "capabilities": _capabilities_problem,
+        # The tuning knobs: `patch_merge.validate_tuning` is the accept's floor, field by field.
+        "deliberation": lambda value: patch_merge.validate_tuning({"deliberation": value}),
+        "ladder_turn_interval": lambda value: patch_merge.validate_tuning(
+            {"ladder_turn_interval": value}),
+        "oversight_turns": lambda value: patch_merge.validate_tuning({"oversight_turns": value}),
+        "keep_runs": api_routine_patch.validate_keep_runs,
+        # Judged over the DEFAULT block, as the loader reads a stored one: every rule it applies
+        # (a known key, a bool `enabled`, a `rung_height` of at least 1) holds of a stored block
+        # already, so the merge cannot make a sound proposal unsound.
+        "ladder": lambda value: patch_merge.apply_ladder({}, {"ladder": value}),
+        "run_gate": _run_gate_problem,
+        "reminders": lambda value: api_routine_patch.validate_shared_reminders(
+            server, [str(r) for r in value] if isinstance(value, list) else []),
+        "rules": lambda value: _rules_problem(server, value),
+        "schedule": _schedule_problem,
     }
+
+
+def _run_gate_problem(value: object) -> None:
+    """The accept's own model (`RunGateConfig`, the merge validator) over the proposal ALONE.
+
+    The one rule that depends on the stored block — an enabled gate needs a check — is judged
+    only when the proposal names `checks` itself (it REPLACES the stored list, so the proposal
+    is the whole answer); otherwise the stored list decides and the rule is not applied here.
+    """
+    from fastapi import HTTPException
+
+    from ..config.routine import RunGateConfig
+
+    if not isinstance(value, dict):
+        return    # the shape check already refuses a non-mapping
+    probe = dict(value) if "checks" in value else {**value, "enabled": False}
+    try:
+        RunGateConfig.model_validate(probe)
+    except ValueError as exc:
+        raise HTTPException(422, f"run_gate: {exc}") from exc
+
+
+def _rules_problem(server: object, value: object) -> None:
+    """`rules.apply_changes`' own reading: every slug must name a rule the library holds."""
+    from fastapi import HTTPException
+
+    from .. import rules
+
+    slugs = [str(r) for r in value] if isinstance(value, list) else []
+    if missing := rules.unknown(server.rules_home, slugs):  # type: ignore[attr-defined]
+        raise HTTPException(400, f"unknown rule: {missing[0]!r}")
+
+
+def _schedule_problem(value: object) -> None:
+    """The accept's translation of the friendly cadence (`api_routine_patch.friendly_cron`),
+    on the spec `fields.patch_shape` hands it — a `disabled` cadence carries no spec at all.
+    """
+    key, shaped = fields.patch_shape("schedule", value, lane_managed=False)
+    if key == "schedule" and isinstance(shaped, dict):
+        from ..web import api_routine_patch
+
+        api_routine_patch.friendly_cron(shaped["friendly"])
 
 
 def _capabilities_problem(value: object) -> None:

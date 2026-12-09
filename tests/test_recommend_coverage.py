@@ -43,16 +43,10 @@ def test_the_allowlist_cannot_rot():
     assert not [k for k, why in NO_SEMANTIC_CHECK.items() if not str(why).strip()]
 
 
-#: The allowlist as it stood when this test was written (0.447.3, 18 fields). A RATCHET: an
-#: entry leaves it when its check is implemented, and nothing new may be added — a field added
-#: to `fields.GOVERNABLE` must get a check, not an excuse. Shrink this set in the same change
-#: that shrinks the allowlist. 0.562.0 removed `fs_read_roots` / `fs_write_roots`: the
-#: proposal judge now calls the grant edges' own `rootgrants.normalize_roots`.
-BASELINE_UNCHECKED = frozenset({
-    "budgets", "capabilities", "deliberation",
-    "improve", "keep_runs", "ladder", "ladder_turn_interval", "oversight_turns", "permissions",
-    "reminders", "rules", "run_gate", "schedule", "tags", "triggers",
-})
+#: The allowlist: the fields NOTHING can refuse beyond the patch model's shape. A RATCHET — an
+#: entry leaves it when a check is implemented, and nothing new may be added: a field added to
+#: `fields.GOVERNABLE` must get a check, not an excuse.
+BASELINE_UNCHECKED = frozenset({"budgets", "improve", "permissions", "tags"})
 
 
 def test_the_allowlist_only_shrinks():
@@ -65,15 +59,11 @@ def test_the_allowlist_only_shrinks():
         f"refuse, add it to BASELINE_UNCHECKED in the same change and say why.")
 
 
-def test_each_gap_names_a_validator_the_recommender_does_not_consult():
-    """The `GAP —` reasons are the measured defect R2884 found (13 of them), kept countable so a
-    later increment can close them one at a time and watch the number fall — 10 since the two
-    folder grants and then `grants` itself were closed, and 9 since `capabilities`."""
-    gaps = sorted(k for k, why in NO_SEMANTIC_CHECK.items() if why.startswith("GAP —"))
-    assert len(gaps) == 9, gaps
-    # `deliberation` is the one of the two the operator hit that is still open; `capabilities`
-    # is the other and is CLOSED — it had cost him a refused accept twice by then.
-    assert "deliberation" in gaps and "capabilities" not in gaps
+def test_no_field_the_accept_judges_is_left_unjudged_at_filing():
+    """R2884's measured defect — 13 fields the accept route judged and the filing judge never
+    consulted — is CLOSED (D335): no `GAP —` entry remains, and none may return."""
+    gaps = sorted(k for k, why in NO_SEMANTIC_CHECK.items() if why.startswith("GAP"))
+    assert gaps == [], gaps
 
 
 def test_the_checked_set_still_refuses_what_the_accept_refuses():

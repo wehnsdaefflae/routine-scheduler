@@ -111,10 +111,29 @@ assert not set(TUNING_FIELDS) - set(RoutinePatch.model_fields), (  # noqa: S101
     f"{sorted(set(TUNING_FIELDS) - set(RoutinePatch.model_fields))}")
 
 
-#: D216 (d): `_validate_tuning` lives in `patch_merge.validate_tuning`, beside the appliers both
-#: PATCH surfaces call (one copy of the engine's floor). Re-exported under its old name because
-#: `tests/test_ladder_settings_api.py` and `patterns/validate.py`'s gap prose name it here.
-_validate_tuning = validate_tuning
+def validate_shared_reminders(server, want_ids: list[str]) -> None:
+    """400 unless every id names a shared reminder the library holds — the accept's judgement,
+    which a proposal's filing judge (`patterns/validate`) calls too.
+    """
+    from .. import reminders as rem
+
+    known = {r.id for r in rem.load_global(server.reminders_home)}
+    if unknown := [r for r in want_ids if r not in known]:
+        raise HTTPException(400, f"no shared reminder {', '.join(unknown)} in the library")
+
+
+def validate_keep_runs(n: object) -> None:
+    """400 unless `keep_runs` is a positive integer — a floor the patch model's `int` lacks."""
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise HTTPException(400, "keep_runs must be a positive integer")
+
+
+def friendly_cron(friendly: dict) -> str:
+    """A friendly cadence as cron, or the 400 the accept answers an untranslatable one with."""
+    try:
+        return schedule.friendly_to_cron(friendly)
+    except (ValueError, TypeError) as exc:     # a field of the wrong type is a 400 too
+        raise HTTPException(400, f"invalid schedule: {exc}") from exc
 
 
 def _apply_pattern_fields(server, raw: dict, updates: dict) -> None:
@@ -124,7 +143,6 @@ def _apply_pattern_fields(server, raw: dict, updates: dict) -> None:
     `shared_reminders` are the library's shared reminders it reads, each an id the store holds.
     Pops both keys.
     """
-    from .. import reminders as rem
     from ..patterns import store
 
     if "pattern" in updates:
@@ -137,9 +155,7 @@ def _apply_pattern_fields(server, raw: dict, updates: dict) -> None:
             raw["pattern"] = want
     if "shared_reminders" in updates:
         want_ids = [str(r) for r in updates.pop("shared_reminders") or []]
-        known = {r.id for r in rem.load_global(server.reminders_home)}
-        if unknown := [r for r in want_ids if r not in known]:
-            raise HTTPException(400, f"no shared reminder {', '.join(unknown)} in the library")
+        validate_shared_reminders(server, want_ids)
         if want_ids:
             raw["shared_reminders"] = sorted(set(want_ids))
         else:
@@ -223,8 +239,7 @@ def _apply_resource_fields(raw: dict, updates: dict) -> None:
     """
     if "keep_runs" in updates:
         n = updates.pop("keep_runs")
-        if not isinstance(n, int) or n < 1:
-            raise HTTPException(400, "keep_runs must be a positive integer")
+        validate_keep_runs(n)
         raw.setdefault("retention", {})["keep_runs"] = n
     for roots_key in ("fs_read_roots", "fs_write_roots"):
         if roots_key in updates:
@@ -241,10 +256,7 @@ def _apply_resource_fields(raw: dict, updates: dict) -> None:
         raw.setdefault("schedule", {})
         if "friendly" in sched_patch:
             friendly = sched_patch.pop("friendly")
-            try:
-                cron = schedule.friendly_to_cron(friendly)
-            except (ValueError, TypeError) as exc:     # a field of the wrong type is a 400 too
-                raise HTTPException(400, f"invalid schedule: {exc}") from exc
+            cron = friendly_cron(friendly)
             raw["schedule"].update(cron=cron, tz=schedule.server_tz())
             raw["enabled"] = friendly.get("frequency") != "disabled"
         # merge the remaining RAW keys (cron / tz) — a friendly spec was already

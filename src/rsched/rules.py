@@ -75,6 +75,14 @@ def when_lines(rules_home: Path, slugs: list[str]) -> list[str]:
     return out
 
 
+def unknown(rules_home: Path, slugs: list[str]) -> list[str]:
+    """The slugs the library holds no rule for (or that are not slugs at all), in order — the
+    one reading the picker's accept and a proposal's filing judge share.
+    """
+    known = set(library_docs.slugs(rules_home))
+    return [slug for slug in slugs if not is_slug(slug) or slug not in known]
+
+
 def apply_changes(rules_home: Path, routine_dir: Path, add: list[str],
                   remove: list[str]) -> tuple[list[str], list[str]]:
     """One picker submission: add then remove, config written once. Returns
@@ -83,11 +91,10 @@ def apply_changes(rules_home: Path, routine_dir: Path, add: list[str],
     which the caller turns into a 400.
     """
     held = current_rules(routine_dir)
-    known = set(library_docs.slugs(rules_home))
+    if missing := unknown(rules_home, add):
+        raise KeyError(missing[0])
     added = []
     for slug in add:
-        if not is_slug(slug) or slug not in known:
-            raise KeyError(slug)
         if slug not in held:
             held.append(slug)
             added.append(slug)

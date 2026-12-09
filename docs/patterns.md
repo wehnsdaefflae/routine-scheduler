@@ -130,8 +130,8 @@ refusal arrived on the click — whole-draft, taking every other kept change wit
 `budgets: {max_minutes: …}` and `connections: {"fau-mail": …}` are the measured cases).
 
 Each field is checked for SHAPE against the accept's own patch model; a field named in
-`validate.semantic_checks()` (`connections`, `efforts`, `machines`, `models`, `fs_read_roots`,
-`fs_write_roots`) is then checked for MEANING with the exact validator the accept route runs —
+`validate.semantic_checks()` is then checked for MEANING with the exact validator the accept
+route runs —
 for the two folder grants that is `rootgrants.normalize_roots`, the pure function
 `config_fields.validate_roots` wraps (absolute once `~`/`$VARS` expand, never a credential
 store), so the writer refuses with the very sentence the accept's 400 would carry. It is called
@@ -150,14 +150,16 @@ judge asks `entities.normalize_grants`, because a creation draft proposed
 whole-draft accept then 400d, leaving that routine on its pattern's DEFAULT cadence with its
 schedule, permissions and rules unapplied behind the one row nobody could edit out. A draft
 stored with that row is still readable: the reader judges each stored row the same way, so the
-bad row falls away and the changes beside it accept. The remaining 14 governable fields are
-offered on their shape alone, and `validate.NO_SEMANTIC_CHECK` names each one with the reason:
-four have no meaning to judge, while **10 carry a validator on the accept route the judge does
-not consult** — so a value the system generated can still be refused on a page nobody typed
-into (R2884, measured on 0.447.3 at 13; `deliberation` and `capabilities` are the two the
-operator hit).
-`tests/test_recommend_coverage.py` holds that split to a ratchet: a new governable field must
-be checked, and an entry leaves the allowlist only when its check is implemented.
+bad row falls away and the changes beside it accept. Every other field the accept judges by
+meaning is judged here by the same function (D335 closed the last nine): `capabilities`
+(`grants.normalize_capabilities`), the tuning floors (`patch_merge.validate_tuning`), `keep_runs`,
+`ladder` (judged over the default block, as the loader reads a stored one), `run_gate` (the
+accept's own `RunGateConfig`; "an enabled gate needs a check" is applied only when the proposal
+names `checks`, which replaces the stored list), the friendly `schedule`, and — with a server —
+library membership for `rules` and shared `reminders`. Only four fields are offered on their
+shape alone, each named with its reason in `validate.NO_SEMANTIC_CHECK`: nothing on the accept
+route can refuse them beyond the patch model. `tests/test_recommend_coverage.py` holds that
+split to a ratchet: a new governable field must be checked, never excused.
 `tests/test_proposal_validation.py` pins the refusal per seam, and that every shipped pattern
 is still proposable whole. A value needing instance state (a catalog model, a machine) keeps
 its semantic half for the click: a filing check stricter than the accept would refuse a

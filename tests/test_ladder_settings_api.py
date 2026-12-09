@@ -9,12 +9,8 @@ from rsched.config import load_routine, write_tuning
 from rsched.config.base import DEFAULT_TURN_INTERVAL, TUNING_KEYS
 from rsched.engine.ladder import MIN_OVERSIGHT_TURNS, ladder_settings, oversight_turns_for
 from rsched.patterns import fields
-from rsched.web.api_routine_patch import (
-    TUNING_FIELDS,
-    RoutinePatch,
-    _validate_tuning,
-)
-from rsched.web.patch_merge import apply_ladder
+from rsched.web.api_routine_patch import TUNING_FIELDS, RoutinePatch
+from rsched.web.patch_merge import apply_ladder, validate_tuning
 
 LADDER_FIELDS = ("ladder", "ladder_turn_interval", "oversight_turns")
 
@@ -146,7 +142,7 @@ def test_a_bad_ladder_value_is_refused_rather_than_degraded(patch):
     {"deliberation": "terse"},
 ])
 def test_sound_tuning_passes(tuning):
-    _validate_tuning(dict(tuning))
+    validate_tuning(dict(tuning))
 
 
 @pytest.mark.parametrize("tuning", [
@@ -158,7 +154,7 @@ def test_sound_tuning_passes(tuning):
 ])
 def test_unsound_tuning_is_refused_with_a_reason(tuning):
     with pytest.raises(HTTPException) as exc:
-        _validate_tuning(dict(tuning))
+        validate_tuning(dict(tuning))
     assert exc.value.status_code == 400
     assert str(exc.value.detail)
 
