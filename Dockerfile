@@ -71,8 +71,12 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #     vhost-user backend handing cloud-hypervisor a unix socket, and virtio-fs is a GUEST kernel
 #     driver, so the host needs KVM and nothing else. Debian's package, the same one the desktop
 #     sidecar serves its shares with — one virtiofsd across the deployment
+#   iproute2 iptables dnsmasq-base — the micro-VM guests' network links (deploy/microvm/
+#     net-setup.sh): a tap per slot, NAT out, DNS forwarded — the desktop sidecar's own trio
+#   cpio xz-utils — the guest build below packs the initramfs and unpacks the kernel's modules
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git curl ca-certificates gnupg sshfs rsync build-essential virtiofsd \
+        iproute2 iptables dnsmasq-base cpio xz-utils \
     # GitHub CLI apt repo
     && mkdir -p -m 755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -123,6 +127,16 @@ RUN base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download
 # Running it is what proves the package works here: otherwise a defect surfaces at the first
 # shared root, inside a run.
 RUN ln -s /usr/libexec/virtiofsd /usr/local/bin/virtiofsd && virtiofsd --version
+
+# The micro-VM GUEST a selected util call boots (D170, docs/sandboxing.md § Micro-VM isolation):
+# Debian's own cloud kernel and an initramfs of a static busybox, the guest init and four
+# modules — fetched through apt, so the kernel is the distribution's signed package rather than
+# a pinned URL that disappears when the mirror moves on. Everything the call runs is this
+# image's own tree, shared read-only per call. net-setup.sh rides along for the entrypoint.
+COPY deploy/microvm/ /opt/rsched-vm/src/
+RUN apt-get update \
+    && sh /opt/rsched-vm/src/build-guest.sh /opt/rsched-vm /opt/rsched-vm/src/init \
+    && rm -rf /var/lib/apt/lists/* && ls -l /opt/rsched-vm
 
 # Node 24 LTS (the `node-dist` stage) for what still runs on Node in this container:
 #   the claude CLI — `@anthropic-ai/claude-code` is a NATIVE binary now, placed by its npm

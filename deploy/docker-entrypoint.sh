@@ -62,6 +62,13 @@ if [ -c /dev/kvm ]; then
   fi
   usermod -aG "$kvm_group" mark
 fi
+# The micro-VM guests' network links (deploy/microvm/net-setup.sh): taps owned by `mark`, NAT
+# and a DNS forwarder, made here because only root holds NET_ADMIN. Without the tun device or
+# the capability nothing is made, and every selected call says why it ran in the jail instead.
+if [ -c /dev/net/tun ] && [ -f /opt/rsched-vm/src/net-setup.sh ]; then
+  sh /opt/rsched-vm/src/net-setup.sh \
+    || echo "rsched-vm: guest links not made — selected util calls fall back to the jail" >&2
+fi
 gosu mark sh -c 'command -v gh >/dev/null && gh auth status >/dev/null 2>&1 && gh auth setup-git 2>/dev/null' || true
 
 exec gosu mark "$@"

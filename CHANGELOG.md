@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.704.0] — 2026-12-09
+
+### Selected util calls run in a per-call micro-VM; a write's form is matchable
+
+- **D170, built (b8, b15).** A util call whose profile `sandboxprofile` selects — untrusted
+  input (net and no credential) or model-authored code (the write_util selftest) — runs the SAME
+  jailed command in a cloud-hypervisor guest (`microvm.py`, `microvm_launch.py`,
+  `microvm_guest.py`). The guest's kernel enforces the identical Landlock spec; it sees the
+  jail's roots at their own paths (one `virtiofsd` each), its own `/proc` and `/tmp`, none of the
+  operator's CLI logins, and the toolchain caches as an overlay a call cannot poison. A call
+  that cannot boot runs in the jail and says why on its stderr; one that started is never re-run.
+- **The guest and its network ship in the image.** `deploy/microvm/build-guest.sh` builds
+  Debian's cloud kernel and a busybox initramfs into `/opt/rsched-vm`; the entrypoint makes tap
+  links owned by `mark` with NAT and a DNS forwarder (`net-setup.sh`), for which `rsched` gains
+  `/dev/net/tun`, `NET_ADMIN` and `ip_forward`. passt cannot isolate itself under the host's
+  user-namespace restriction, so the desktop sidecar's tap design is reused.
+- **R4031.** A `memory_write` and a `write_util` render their form in the canonical line
+  (`mode=replace|edit|delete|install`), so a reminder can hold a whole-note rewrite alone.
+- **The post-commit hook warns about the merge queue only in a repo that has one.** It is
+  every managed repo's hook, so a routine created since D303 warned on each of its own commits.
+
 ## [0.703.0] — 2026-12-09
 
 ### Reminder patterns bounded in time, a child's mode checked, and what was dead or stale removed

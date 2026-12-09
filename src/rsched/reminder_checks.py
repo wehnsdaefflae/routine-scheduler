@@ -123,9 +123,18 @@ def _field_form(kind: str, rest: str) -> str | None:
         return (None if not rest else
                 f"a {kind} action renders as just '{kind}' — nothing follows it to match")
     if rest and not any(f" {f}=".startswith(rest) or rest.startswith(f" {f}=") for f in fields):
-        return (f"a {kind} action renders as '{kind} {fields[0]}=<value>' and carries nothing "
-                "else (no content, no anchor text) — match on the value")
+        return (f"a {kind} action renders as '{kind} {fields[0]}=<value>{_mode_tail(kind)}' "
+                "and carries nothing else (no content, no anchor text) — match on the value")
     return None
+
+
+def _mode_tail(kind: str) -> str:
+    """` mode=<form>` for a kind whose canonical line names its write form, else ""."""
+    from .engine.actionbrief import MODAL_KINDS
+
+    if kind not in MODAL_KINDS:
+        return ""
+    return " mode=replace|edit|delete" + ("|install" if kind == "write_util" else "")
 
 
 def reach_problem(reach: object) -> str | None:

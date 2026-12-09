@@ -48,10 +48,15 @@ shell: rm -rf build/          the command IS the action
 read_file paths=a.md,b.md     the kind that carries a LIST names it — `view_image` too
 view_image paths=a.png,b.png  (a multi-image view names every file it looks at)
 write_file path=state/x.json  every other kind names its identifying field
+memory_write name=n mode=edit a write with several FORMS says which (`actionbrief.MODAL_KINDS`):
+                              `replace` (whole content), `edit` (an anchor), `delete`, and for
+                              `write_util` also `install` (from a file)
 subruns                       a kind with no identifying field is just itself
 ```
 
-Nothing else is in it: a file's content, an edit's anchor, a report's other fields never are.
+Nothing else is in it: a file's content, an edit's anchor, a report's other fields never are —
+only the FORM a modal write takes, so `^memory_write name=\S+ mode=replace` guards the
+whole-note rewrite without holding every in-place edit.
 A pattern anchored on a rendering no action has can never fire — 41 of 131 live reminders once
 were — so the write gate refuses a literal lead that no form produces (`^script name=…`,
 `^edit_file anchor=…`) and names the form that exists (`reminder_checks.canon_problem`).

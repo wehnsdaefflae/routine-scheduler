@@ -20,3 +20,6 @@
 !deploy/desktop-guest/
 # …and the broker that runs one desktop per routine inside the sidecar.
 !deploy/desktop-broker/
+# The engine's micro-VM guest (Dockerfile COPYs it): the guest init, its build script, and the
+# tap/NAT setup the entrypoint runs.
+!deploy/microvm/

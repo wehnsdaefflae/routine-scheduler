@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-from . import procgroup, sandbox, utils_verbs
+from . import microvm, procgroup, sandbox, sandboxprofile, utils_verbs
 from .captured_output import CapturedOutput, read_capped
 from .ids import is_slug
 from .utils_header import parse_header
@@ -191,15 +191,8 @@ class Jailed:
     """One jailed subprocess's outcome. `stdout`/`stderr` are `CapturedOutput` — already
     bounded, and carrying whether the capture itself lost anything.
 
-    A dataclass and NOT a NamedTuple, which is what it was until 0.366.3. Nothing ever
-    unpacked or indexed it — every consumer reads the four fields by name — and the tuple
-    form cost the Help page a type: a NamedTuple has no `__init__` of its own (it IS
-    `object.__init__`) and its generated `__new__` carries a synthetic `namedtuple_Jailed`
-    globals, so under `from __future__ import annotations` the field annotations are
-    ForwardRefs that resolve in a namespace holding none of this module's imports.
-    `CapturedOutput` therefore could not be resolved and the docs build warned on every
-    boot. A dataclass's `__init__` is generated against the DEFINING module, so the same
-    annotation resolves. Frozen and slotted keeps the immutability the tuple gave.
+    A dataclass, not a NamedTuple: its `__init__` is generated against THIS module, so the
+    `CapturedOutput` annotation resolves where the Help page's docs build reads it.
     """
 
     returncode: int
@@ -415,7 +408,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = 300,  # n
              cwd: Path | None = None,
              aborted: Callable[[], bool] | None = None,
              cancelled: Callable[[], bool] | None = None,
-             offline: bool = False) -> tuple[int, str, str]:
+             offline: bool = False, authored: bool = False) -> tuple[int, str, str]:
     """Controlled runner: only a named util from THIS library, uv-run, scoped env (declared
     secrets only, plus any `extra_secrets` the engine resolved for this run — same declared-only
     rule), library root on PATH (so the util can call siblings via `gu`), inside the Landlock jail
@@ -432,6 +425,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = 300,  # n
     (`run_jailed`); a caller outside any run passes none. `cancelled` is the narrower of the
     two (F586/D160): the run carries on, only THIS call is stopped, and it reports
     `CANCEL_EXIT` so the run is told a person stopped it rather than that it timed out.
+    `authored` marks code the model just wrote (the selftest), the micro-VM's second profile.
     Returns (exit, out, err).
     """
     if not is_slug(name):
@@ -454,19 +448,14 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = 300,  # n
     needs = util_needs(home, name)
     net = needs.net and not offline
     script = str(util_dir(home, name) / "main.py")
-    # Build-time dependency install is a SEPARATE phase from the util's own execution: a
-    # `net: none` util still needs PyPI to fetch its (non-cached) PEP 723 deps the first
-    # time it runs — most visibly at write_util selftest. `uv run` would do resolve+install
-    # under the util's OWN net policy and a net:none util could never install a third-party
-    # dep at all (R40). So prewarm the deps in a network-OPEN, still-filesystem-jailed
-    # `uv sync --script` (env lands in ~/.cache/uv, already a jail-RW toolchain root; it
-    # writes nothing beside the script), THEN run offline-capable under the real policy.
-    # Best-effort: a prewarm failure (offline host, no deps, older uv) is non-fatal — the
-    # real run still surfaces the true error. `net` is util_needs' BOOL (True = outbound —
-    # the old `!= "outbound"` string compare was vacuously true and prewarmed every call);
-    # an outbound util installs inside its own net-open `uv run`, so it skips the pass here
-    # and the selftest runner owns its warm-up instead (R20).
-    if not net:
+    # Dependency install is a SEPARATE phase (R40): a `net: none` util still needs PyPI for its
+    # PEP 723 deps, so they are prewarmed network-open and filesystem-jailed, then the util
+    # runs under its real policy. Best-effort — the real run surfaces any true error. An
+    # outbound util installs inside its own `uv run`; `selftest` owns its warm-up (R20) —
+    # except in a guest, whose cache is an overlay that forgets what it installed.
+    profile = (sandboxprofile.MODEL_AUTHORED_CODE if authored
+               else sandboxprofile.profile_for_needs(needs))
+    if not net or (profile and policy.vm_isolation != "off"):
         prewarm_script_deps(script, policy, home, aborted=aborted)
     try:
         cmd = sandbox.wrap(["uv", "run", "--script", script, *args],
@@ -474,14 +463,19 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = 300,  # n
                            fs_roots=needs.fs_roots, fs_paths=needs.fs_paths)
     except sandbox.SandboxRefusal as exc:
         return 2, "", str(exc)
-    # F226: the timed-out leg still returns what was captured BEFORE the kill — a util that
-    # hung AFTER printing diagnostics (the common case) would otherwise lose exactly the
-    # material that explains why it hung. `run_jailed` owns that, the process group and the
-    # bounded read; `exit_code` maps a deadline and an abort to their own codes, the same two
-    # for all three kinds.
-    res = run_jailed(cmd, env=env, cwd=cwd or home, timeout=timeout, label=f"util {name!r}",
-                     config_seal=policy.own_dir, aborted=aborted, cancelled=cancelled,
-                     secrets=injected_secrets(env, extra_secrets))
+
+    def go(command: list[str]) -> Jailed:
+        return run_jailed(command, env=env, cwd=cwd or home, timeout=timeout,
+                          label=f"util {name!r}", config_seal=policy.own_dir, aborted=aborted,
+                          cancelled=cancelled, secrets=injected_secrets(env, extra_secrets))
+
+    # A call whose profile selects a micro-VM runs the SAME jailed command in a guest
+    # (`microvm.run`, D170); every other call, and every fallback, goes straight to `go`.
+    try:
+        res = microvm.run(cmd, go, mode=policy.vm_isolation, profile=profile,
+                          own_dir=policy.own_dir, env=env, cwd=cwd or home)
+    except sandbox.SandboxRefusal as exc:
+        return 2, "", str(exc)
     return res.exit_code, res.stdout, res.stderr
 
 
@@ -500,7 +494,7 @@ def selftest(home: Path, name: str, *, timeout: int = 120,
         prewarm_script_deps(str(util_dir(home, name) / "main.py"), policy, home,
                             aborted=aborted)
     code, out, err = run_util(home, name, ["--selftest"], timeout=timeout, policy=policy,
-                              aborted=aborted)
+                              aborted=aborted, authored=True)
     if code == 0:
         return True, (err or out).strip()
     # F226: a FAILED selftest must surface ALL the diagnostics — the exit code plus BOTH

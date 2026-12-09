@@ -1,0 +1,57 @@
+#!/.vm/busybox sh
+# The micro-VM guest's PID 1 (docs/sandboxing.md § Micro-VM isolation): mount the call's shares
+# as /.vm/ctl/mounts lists them, bring up the network when /.vm/ctl/net exists, run the ONE call
+# through /.vm/ctl/guest.py, power off. It never exits — PID 1 exiting panics the kernel, and the
+# host would then wait out its whole deadline for a call that already ended.
+B=/.vm/busybox
+TAB=$(printf '\t')
+say() { echo "rsched-guest: $*" > /dev/ttyS0 2>/dev/null; }
+halt() { $B sync; $B poweroff -f; while :; do $B sleep 60; done; }
+trap halt EXIT
+$B mount -t proc proc /proc
+$B mount -t sysfs sysfs /sys
+$B mount -t devtmpfs devtmpfs /dev
+$B mkdir -p /dev/shm /dev/pts
+$B mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+$B mount -t devpts devpts /dev/pts
+for d in /tmp /var/tmp /run /.vm/ov; do
+  $B mkdir -p "$d"; $B mount -t tmpfs -o mode=1777 tmpfs "$d"
+done
+$B mkdir -p /.vm/ctl
+$B mount -t virtiofs ctl /.vm/ctl || { say "the control share did not mount"; halt; }
+for m in /.vm/mod/*.ko; do $B insmod "$m" || say "insmod $m failed"; done
+read -r IDS < /.vm/ctl/ids
+n=0
+while IFS="$TAB" read -r tag path how; do
+  n=$((n + 1))
+  case "$how" in
+    ro|rw)
+      $B mkdir -p "$path"
+      $B mount -t virtiofs "$tag" "$path" || { say "share $tag did not mount at $path"; halt; } ;;
+    ov)
+      $B mkdir -p "/.vm/lower/$n" "/.vm/ov/$n/u" "/.vm/ov/$n/w" "$path"
+      $B mount -t virtiofs -o ro "$tag" "/.vm/lower/$n" || { say "share $tag did not mount"; halt; }
+      $B chown "$IDS" "/.vm/ov/$n/u"
+      $B mount -t overlay overlay \
+        -o "lowerdir=/.vm/lower/$n,upperdir=/.vm/ov/$n/u,workdir=/.vm/ov/$n/w" "$path" \
+        || { say "overlay for $path did not mount"; halt; } ;;
+    file)
+      $B mkdir -p "$($B dirname "$path")"; $B touch "$path"
+      $B mount --bind "/.vm/ctl/files/$tag" "$path" || { say "file $path did not bind"; halt; } ;;
+    link)
+      $B ln -sfn "$tag" "$path" ;;
+    home)
+      $B mkdir -p "$path"; $B chown "$IDS" "$path" ;;
+  esac
+done < /.vm/ctl/mounts
+$B ip link set lo up
+if [ -f /.vm/ctl/net ]; then
+  read -r ADDR GW DNS < /.vm/ctl/net
+  $B ip link set eth0 up && $B ip addr add "$ADDR" dev eth0 && $B ip route add default via "$GW" \
+    || say "the network did not come up"
+  echo "nameserver $DNS" > /run/resolv.conf
+  [ -e /etc/resolv.conf ] && $B mount --bind /run/resolv.conf /etc/resolv.conf
+fi
+read -r PY < /.vm/ctl/python
+"$PY" -I -S /.vm/ctl/guest.py /.vm/ctl || say "the guest runner failed"
+halt

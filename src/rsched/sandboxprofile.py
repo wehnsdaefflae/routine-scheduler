@@ -1,86 +1,26 @@
-"""WHICH util calls deserve more isolation than the Landlock jail — the profile, derived.
+"""WHICH util calls deserve more isolation than the Landlock jail, and the per-call DECISION.
 
-D170 phase 2. The operator's ruling: *"Landlock stays the default, a VM is used
-for calls with an untrusted-input or model-authored-code profile. The measured cost is
-affordable for a few calls per run and is not for all of them."* Phase 1 measured what "a few"
-has to mean: a micro-VM boot costs **+392 ms** over the jail's 61.8 ms (453.9 ms vs 61.8 ms
-median) and holds **179 MB** per concurrent call, so the selected set has to be small or the
-cost lands on every run.
+D170: the jail stays the default; a micro-VM (`microvm.py`) is for calls with an
+UNTRUSTED-INPUT or MODEL-AUTHORED-CODE profile — affordable for a few calls per run, not for all
+of them (docs/sandboxing.md § Which calls deserve MORE than the jail holds the measurements).
 
-This module is the SELECTION and the per-call DECISION — and still no launch: nothing here
-starts a guest, and how an unselected call is composed does not change by a byte. It exists
-ahead of the isolation path deliberately — the set it picks is measurable from the live call
-stream today (readmodels/util_stats renders it per util beside that util's real call counts),
-so the cost of the escalation is arguable before anything is built on it.
+THE CRITERION is a property of the call, never a flag: net AND no credential of any kind,
+read from the `UtilNeeds` `utils_run.util_needs` already resolves transitively over `calls:`. A
+credentialed call speaks to a counterparty the operator chose — a `secrets:` name, or a private
+session directory (`fs: rw $…_SESSION_DIR`), which is a signed-in account stored as a file. A
+local call with no network, a routine's own `script` and `shell` are not selected either.
+`model-authored-code` is a CALL SITE, not a header: the write_util selftest, which
+`utils_run.selftest` marks.
 
-THE SEAM (the operator's second ruling: *"Build the seam: the engine selects micro-VM isolation
-for untrusted-input / model-authored-code util calls, Landlock stays the default for everything
-else"*). `decide` is where the engine takes that choice, and it is taken BEFORE launch so it is
-loggable and testable — the property `sandbox.py` claims for every degradation decision it
-makes. The choice is three-valued on the server config's own terms (`vm_isolation:` strict ·
-permissive · off, mirroring `sandbox:`), it defaults to `off` so no deployment changes posture
-by upgrading, and a selected call that cannot get a guest FALLS BACK to the jail carrying the
-reason outward rather than silently. What is still not built, and is deliberately not faked
-here: the launch itself. `deploy/d170-microvm/` holds the measured prototype of every mechanism
-it needs (root-set sharing, the whole result, one call's secret, the 30-share PCI ceiling), and
-no code in `src/` imports it yet.
-
-THE CRITERION, and why it is not "the call touches the network". Measured over the live
-library and 4,107 `util` calls in the 120 most recently written transcripts:
-
-- `net: outbound` alone is declared by 42 of 56 utils and carries ~60% of all calls — at
-  +392 ms that is ~+7.8 s on a median run, which is the "not for all of them" the ruling
-  excludes;
-- **net AND no credential of any kind** is 10 utils and 204 calls — **1.7 calls per run**,
-  ~0.7 s of added latency per run, 179 MB held one call at a time. That is "a few calls per
-  run" literally.
-
-WHAT THE SELECTED SET DOES NOT BUY, measured over 145 live transcripts and 5,065 util calls
-rather than argued: **413 of 605 selected calls (68%) name a filesystem path in their own
-arguments**, five of them on nearly every call (`git` 200/260, `doc` 72/72, `pytest-run`
-101/104, `token-count` 5/5, `video-extract` 10/10). An earlier reading of this module claimed
-an anonymous fetch-and-parse "acts on bytes it just downloaded rather than on the run's granted
-roots", making phase 1's gap 1 — mounting the caller's roots inside a guest — most of the
-way void. It is not: gap 1 is the LOAD-BEARING gap for this very set, whose calls are mostly
-local work with a network door rather than remote fetches, so an isolation path has to solve
-root sharing before anything else; the engine image's own `virtiofsd` is what serves those
-roots (docs/sandboxing.md). Only gap 2 is void by construction, because a selected call
-declares no credential.
-
-The expensive-to-serve calls and the trusted-counterparty calls do still overlap, which is why
-the criterion excludes BOTH kinds of credential — a `secrets:` name and a private session
-directory (see `profile_for_needs`): a credentialed util speaks to the operator's own account
-over TLS, which is a named counterparty, not untrusted input.
-
-A PROPERTY OF THE CALL, NEVER A FLAG. Nothing here is declared twice and nothing can be
-forgotten: `utils_run.util_needs` already resolves `net` and `secrets` TRANSITIVELY across the
-`calls:` graph, because the whole call tree runs in one jail and one env. So a util that
-declares nothing itself but reaches `web-request` is already resolved as net-opening, and one
-that reaches a credentialed sibling is already resolved as credentialed. A new util gets its
-profile the moment it declares what it does — which the library already requires of it.
-
-THE OTHER PROFILE IS A CALL SITE, NOT A UTIL. `model-authored-code` is the write_util
-selftest: code the model wrote seconds earlier, run for the first time, with no run roots
-mounted. It is not derivable from any util's header — the same util source is ordinary library
-code one minute later — so it belongs with the dispatch that knows it is a selftest
-(`engine/authoring.py`, `web/api_library_utils.py`, both already distinguished by passing
-`sandbox.base_policy`). It is named here so the vocabulary is in one place, and asserted
-nowhere here.
-
-NOT SELECTED, each with its reason, because an unstated exclusion is one nobody can argue
-with: a credentialed net call (named counterparty, and the call the VM cannot serve without
-solving secret injection); a net call holding a private SESSION DIRECTORY — `signal` and
-`whatsapp` keep a signed-in account in `fs: rw $…_SESSION_DIR`, which is a credential stored as
-a file rather than as a `secrets:` name, so the same exclusion applies for the same reasons;
-a local call with no network (31% of the stream — the bytes are the
-operator's own files and the jail already bounds which are visible); a `script` action (a
-routine's own committed helper is not model-authored *in the call*); `shell` (handed no store
-secret, runs the operator's own box — wrapping it would select the escape hatch and nothing
-else).
+THE DECISION is taken before launch so it is loggable and testable (`decide`), on the server's
+`vm_isolation:` (strict · permissive · off, mirroring `sandbox:`; `off` by default so upgrading
+changes no deployment's posture). A selected call that cannot get a guest FALLS BACK to the jail
+with its reason carried outward — refused only under `strict`.
 """
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -101,8 +41,6 @@ MICROVM = "microvm"
 
 #: The server-config `vm_isolation:` values, deliberately the SAME trichotomy as `sandbox:`
 #: (strict · permissive · off) so an operator who already understands one understands this one.
-#: `off` is the default: the escalation exists in the engine before any guest is launched by it,
-#: which is the order of work the ruling asks for (the selection is measurable first).
 VM_MODES = ("strict", "permissive", "off")
 
 
@@ -115,13 +53,33 @@ class VmUnavailableError(Exception):
     """
 
 
-def vm_available(*, which=None, kvm=Path("/dev/kvm")) -> str:
+#: Where the image build puts the guest kernel and initramfs (deploy/microvm/build-guest.sh).
+GUEST_DIR = Path("/opt/rsched-vm")
+#: The guest network links the container entrypoint makes (deploy/microvm/net-setup.sh): taps
+#: owned by the engine's user, one /30 each, so a guest's NIC needs no privilege.
+TAP_PREFIX = "rsvm"
+NET_DIR = Path("/sys/class/net")
+#: Shares one guest can hold: a 32-slot PCI bus less the host bridge, the entropy device and
+#: the NIC (30 measured without a NIC — deploy/microvm's record in docs/sandboxing.md).
+SHARE_CEILING = 29
+
+
+def taps(net_dir: Path = NET_DIR) -> list[str]:
+    """The guest links on this host, in slot order."""
+    if not net_dir.is_dir():
+        return []
+    names = [p.name for p in net_dir.iterdir()
+             if p.name.startswith(TAP_PREFIX) and p.name[len(TAP_PREFIX):].isdigit()]
+    return sorted(names, key=lambda n: int(n[len(TAP_PREFIX):]))
+
+
+def vm_available(*, which=None, kvm=Path("/dev/kvm"), guest=GUEST_DIR, net_dir=NET_DIR) -> str:
     """"" when a guest could be launched on this host, else WHY it could not, in one phrase.
 
-    Three things, each probed rather than assumed, because every one of them has been absent on
-    this box at some point: the hypervisor, the filesystem daemon that shares a root into the
-    guest, and `/dev/kvm` itself (present but ungrantable inside a container that holds no
-    capabilities). The phrase is for the operator, so it names the missing thing.
+    Each part is probed rather than assumed, because every one of them has been absent on this
+    box at some point: the hypervisor, the filesystem daemon, `/dev/kvm` and the right to open
+    it (a device mapped in with the host's group id names nothing in the container), the guest
+    image, and the tap links a guest's network rides. The phrase names the missing thing.
     """
     finder = which or shutil.which
     for binary in ("cloud-hypervisor", "virtiofsd"):
@@ -129,6 +87,14 @@ def vm_available(*, which=None, kvm=Path("/dev/kvm")) -> str:
             return f"{binary} is not installed on this host"
     if not Path(kvm).exists():
         return f"{kvm} is absent — this host exposes no hardware virtualization"
+    if not os.access(kvm, os.R_OK | os.W_OK):
+        return f"{kvm} is present but this user cannot open it"
+    for part in ("vmlinuz", "initramfs.cpio.gz"):
+        if not (Path(guest) / part).is_file():
+            return f"the guest image has no {part} under {guest}"
+    if not taps(Path(net_dir)):
+        return (f"no guest network links ({TAP_PREFIX}<n>) exist — the container was started "
+                f"without NET_ADMIN and /dev/net/tun")
     return ""
 
 
@@ -142,8 +108,8 @@ def decide(profile: str | None, *, mode: str, unavailable: str | None = None) ->
     than a silence. An UNSELECTED call always gets `JAIL` with no reason: it composes exactly as
     it does today, which is the whole point of a selector.
 
-    `unavailable` is `vm_available()`'s phrase, passed in rather than probed here so a caller
-    can decide once per process instead of once per call.
+    `unavailable` is `vm_available()`'s phrase, passed in so this stays a pure function of
+    its arguments.
 
     THE FALLBACK IS THE DEFAULT AND IT IS NOT SILENT. Refusing a selected call when no guest
     can start would turn an escalation ABOVE the jail into an outage of the utils that carry

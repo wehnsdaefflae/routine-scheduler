@@ -74,6 +74,8 @@ class SandboxPolicy:
     #: dir a previous run could be read from. None means the own dir mounts read-only whole,
     #: which is the pre-D207 shape.
     run_depth: object | None = None
+    #: The server's `vm_isolation:` — whether a call `sandboxprofile` selects boots a guest.
+    vm_isolation: str = "off"
 
 
 # Read-only asset dirs the util sandbox may see on EVERY run regardless of the calling
@@ -108,14 +110,15 @@ def policy_for_ctx(ctx) -> SandboxPolicy:
                          write_roots=tuple(ctx.write_roots()),
                          own_dir=ctx.routine.dir,
                          recipe_unlocked=ownseal.recipe_unlocked_for(ctx),
-                         run_depth=rundepth.scope_for_ctx(ctx))
+                         run_depth=rundepth.scope_for_ctx(ctx),
+                         vm_isolation=ctx.server.vm_isolation)
 
 
 def base_policy(server) -> SandboxPolicy:
     """The run-less sandbox view (write_util selftests, the web Library editor's selftest,
     the notify channel): toolchain + tmp + the util library only — no routine roots.
     """
-    return SandboxPolicy(mode=server.sandbox)
+    return SandboxPolicy(mode=server.sandbox, vm_isolation=server.vm_isolation)
 
 
 def available() -> bool:
@@ -313,11 +316,9 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
     `fs_paths` names private stores (a messenger's session directory) that are mounted only
     for the declarer, so granting one no longer hands it to every util in the run.
     """
-    # R2260 — FIRST, before any other site touches a granted root: a root the kernel cannot
-    # stat is decided here, once, so none of the sites below can propagate its `OSError` and
-    # cost the run every util. Read roots degrade (dropped + named); write roots refuse by
-    # name. Keeping this ahead of the planted-link guard also stops a dead root being
-    # misreported as a symlink into a credential store.
+    # R2260 — FIRST: an unstat-able root is decided once, here (read roots dropped and named,
+    # write roots refused by name), so no later site propagates its `OSError` or misreads it as
+    # a planted link.
     _refuse_unreadable_write_roots(policy)
     policy = _drop_unreadable_read_roots(policy)
     # before anything else touches a root — `_ensure_write_roots` would mkdir inside a store
@@ -361,13 +362,9 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
         private = {q.resolve() for q in private_store_paths(libraries_home)}
         ro += [str(p) for p in policy.read_roots if Path(p).resolve() not in private]
         rw += [str(p) for p in policy.write_roots if Path(p).resolve() not in private]
-    # A util's OWN declared private stores are admitted whether or not it ALSO takes wholesale
-    # `roots`. The fs_roots subtraction above strips EVERY private store — this util's own
-    # included — out of the wholesale mount, so a util declaring both `roots` AND a private
-    # store (e.g. `whatsapp`: `fs: roots, rw $WHATSAPP_SESSION_DIR`) would otherwise lose the
-    # very store it declared (R1136: its session sqlite could not open). Re-admit each declared
-    # store against the grant that covers it; a write grant carries read, so an `ro` declaration
-    # checks both sets. Idempotent — `spec` dedups, so this never double-mounts.
+    # A util's OWN declared private stores are re-admitted even when it also takes `roots`,
+    # whose subtraction above strips every store (R1136) — each against the grant that covers
+    # it; a write grant carries read. `spec` dedups, so nothing double-mounts.
     for mode, declared in fs_paths:
         if (p := _admit(declared, policy.write_roots)) is not None:
             (rw if mode == "rw" else ro).append(str(p))

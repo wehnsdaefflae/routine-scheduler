@@ -134,7 +134,7 @@ def _ctx(server, routine, extra_read=(), extra_write=()):
 
 
 def test_policy_for_ctx_derives_from_the_run(tmp_path):
-    server = SimpleNamespace(sandbox="strict")
+    server = SimpleNamespace(sandbox="strict", vm_isolation="off")
     routine = SimpleNamespace(dir=tmp_path / "r", fs_read_roots=[Path("/data")],
                               fs_write_roots=[Path("/proj")])
     policy = sandbox.policy_for_ctx(_ctx(server, routine))
@@ -149,7 +149,7 @@ def test_policy_for_ctx_derives_from_the_run(tmp_path):
 def test_policy_for_ctx_carries_one_time_fs_grants(tmp_path):
     """A once-granted fs root reaches the util sandbox exactly like a configured one —
     one policy source, two enforcers (the engine path gates read the same ctx roots)."""
-    server = SimpleNamespace(sandbox="strict")
+    server = SimpleNamespace(sandbox="strict", vm_isolation="off")
     routine = SimpleNamespace(dir=tmp_path / "r", fs_read_roots=[], fs_write_roots=[])
     policy = sandbox.policy_for_ctx(_ctx(server, routine,
                                          extra_read=[Path("/granted-read")],
@@ -165,7 +165,7 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
     rhome = tmp_path / "rhome"
     ext = rhome / ".control" / "nopecha-extension"
     ext.mkdir(parents=True)
-    server = SimpleNamespace(sandbox="permissive", routines_home=rhome)
+    server = SimpleNamespace(sandbox="permissive", vm_isolation="off", routines_home=rhome)
     routine = SimpleNamespace(dir=tmp_path / "r", fs_read_roots=[Path("/data")],
                               fs_write_roots=[])
     policy = sandbox.policy_for_ctx(_ctx(server, routine))
@@ -175,11 +175,11 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
     policy2 = sandbox.policy_for_ctx(_ctx(
-        SimpleNamespace(sandbox="permissive", routines_home=empty), routine))
+        SimpleNamespace(sandbox="permissive", vm_isolation="off", routines_home=empty), routine))
     assert all("nopecha-extension" not in str(p) for p in policy2.read_roots)
 
     # A server double without routines_home degrades cleanly (no shared roots).
-    policy3 = sandbox.policy_for_ctx(_ctx(SimpleNamespace(sandbox="off"), routine))
+    policy3 = sandbox.policy_for_ctx(_ctx(SimpleNamespace(sandbox="off", vm_isolation="off"), routine))
     assert policy3.read_roots == (Path("/data"),)
 
 

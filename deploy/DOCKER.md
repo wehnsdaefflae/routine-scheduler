@@ -782,8 +782,8 @@ from the routine, or the console's Stop, starts the next one on the new image.
 Opt-in per host, like the desktops, and for the same reason: a `devices:` entry naming a device
 the host lacks makes the container fail to START, and Docker's restart manager gives up after one
 failed start — so the core service's tracked compose file carries no such entry. A host with
-hardware virtualisation (`ls -l /dev/kvm`) that wants its RUNS to reach KVM — D170's per-call
-micro-VM measurement is the first user (D301(b), 2026-11-21) — maps the device in its own
+hardware virtualisation (`ls -l /dev/kvm`) that wants its RUNS to reach KVM — the per-call
+micro-VM a selected util call boots under `vm_isolation:` (docs/sandboxing.md) — maps the device in its own
 `docker-compose.override.yml`, which compose merges into the `rsched` service's list:
 
 ```yaml
@@ -801,10 +801,18 @@ command can open it. The change needs the container RECREATED (`docker compose b
 then `docker compose up -d rsched`), which kills live runs — `rsched drain` first. Check it from
 a process with the daemon's groups: `docker exec rsched gosu mark sh -c 'id; test -r /dev/kvm -a
 -w /dev/kvm && echo kvm ok'`. The image itself carries the rest of the guest path —
-`cloud-hypervisor` and `ch-remote` (pinned static releases) and `virtiofsd`, which serves a run's
-roots into a guest and is Debian's own package, the one the desktop sidecar runs. A
-guest kernel and root filesystem are NOT in it. The host needs KVM and nothing else: virtio-fs is
-a guest driver, and `virtiofsd` belongs beside the hypervisor, in the container.
+`cloud-hypervisor` and `ch-remote` (pinned static releases), `virtiofsd`, which serves a run's
+roots into a guest and is Debian's own package, the one the desktop sidecar runs, and the guest
+itself under `/opt/rsched-vm` (Debian's cloud kernel and a busybox initramfs, built by
+`deploy/microvm/build-guest.sh`). The host needs KVM and nothing else: virtio-fs is a guest
+driver, and `virtiofsd` belongs beside the hypervisor, in the container.
+
+A guest's NETWORK needs the three entries the tracked compose file gives `rsched` — `/dev/net/tun`,
+`NET_ADMIN` and `net.ipv4.ip_forward=1` — every Linux host has the tun device, so they are safe
+there. The entrypoint uses them as root to make the taps (`rsvm0`…, `RSCHED_VM_TAPS`, default 6),
+the NAT and a DNS forwarder (`deploy/microvm/net-setup.sh`) before dropping to `mark`, who never
+holds the capability. Check: `docker exec rsched ip -br link | grep rsvm`. Without them every
+selected call says on its stderr that it ran in the jail instead.
 
 ## When the console goes slow
 

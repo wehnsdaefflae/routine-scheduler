@@ -5,7 +5,7 @@ from __future__ import annotations
 
 def _ctx(home, grants=None):
     from types import SimpleNamespace
-    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off",
+    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off", vm_isolation="off",
                                                  routine_token=""),
                            routine=SimpleNamespace(slug="demo", dir=home,
                                                    fs_read_roots=[],

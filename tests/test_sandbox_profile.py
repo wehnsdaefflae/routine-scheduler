@@ -75,9 +75,9 @@ def test_strict_refuses_the_selected_call_instead_of_falling_back():
 
 
 def test_availability_names_the_missing_piece_rather_than_answering_a_bare_no(tmp_path):
-    """Three things have to be on the host and each has been absent at some point, so the probe
+    """Every part has to be on the host and each has been absent at some point, so the probe
     names which one is missing — an operator reading `fell_back` has to be able to act on it.
-    A host that has all three answers with the empty phrase.
+    A host that has them all answers with the empty phrase.
     """
     missing = tmp_path / "no-kvm"
     assert sandboxprofile.vm_available(which=lambda b: None) == (
@@ -87,7 +87,18 @@ def test_availability_names_the_missing_piece_rather_than_answering_a_bare_no(tm
         "virtiofsd is not installed on this host")
     assert "no hardware virtualization" in sandboxprofile.vm_available(
         which=lambda b: "/x", kvm=missing)
-    assert sandboxprofile.vm_available(which=lambda b: "/x", kvm=tmp_path) == ""
+    guest, net = tmp_path / "guest", tmp_path / "net"
+    guest.mkdir()
+    net.mkdir()
+    (net / "eth0").mkdir()
+    probe = {"which": lambda b: "/x", "kvm": tmp_path, "guest": guest, "net_dir": net}
+    assert "no vmlinuz" in sandboxprofile.vm_available(**probe)
+    (guest / "vmlinuz").write_bytes(b"k")
+    (guest / "initramfs.cpio.gz").write_bytes(b"i")
+    assert "no guest network links" in sandboxprofile.vm_available(**probe)
+    (net / "rsvm0").mkdir()
+    assert sandboxprofile.vm_available(**probe) == ""
+    assert sandboxprofile.taps(net) == ["rsvm0"]
 
 
 def test_an_unknown_setting_is_read_as_off_rather_than_as_permission():

@@ -39,6 +39,23 @@ LIST_KINDS = ("read_file", "view_image")
 #: primary field. (A BATCHED `ask_user` needs no entry: `brief_value` stands its batch in
 #: through `schema_questions.batch_brief`, and `canon` reads that below.)
 SEARCH_FIELD = {"memory_read": "args"}
+#: The kinds that write in more than one FORM, whose consequences differ completely: `content`
+#: replaces the whole target, `anchor` edits it in place, `delete`/`path` are their own acts.
+#: `canon` renders the form as `mode=`, so a reminder can guard the destructive one alone.
+MODAL_KINDS = ("memory_write", "write_util")
+
+
+def write_mode(action: dict) -> str:
+    """The form a modal write takes: `delete`, `edit` (an anchor), `install` (a util from a
+    file), `replace` (whole content) — "" when it names none of them.
+    """
+    if action.get("delete"):
+        return "delete"
+    if action.get("anchor") is not None:
+        return "edit"
+    if action.get("path") and action.get("kind") == "write_util":
+        return "install"
+    return "replace" if action.get("content") is not None else ""
 
 
 def brief_value(action: dict) -> str:
@@ -90,6 +107,8 @@ def canon(action: dict) -> str:
         memory_read args=a,b          a kind whose identity is in ANOTHER field than the usual
                                       one (`SEARCH_FIELD`) is identified by THAT — rendering it
                                       as the bare kind made every pattern miss the turn
+        memory_write name=n mode=edit a write with several FORMS (`MODAL_KINDS`) says which:
+                                      replace, edit, delete (write_util: install too)
         subruns                       a kind with no identifying field is just itself
 
     Untruncated on purpose: a truncated match target would change what a regex can see.
@@ -108,4 +127,6 @@ def canon(action: dict) -> str:
     if kind in LIST_KINDS and isinstance(action.get("paths"), list) and action["paths"]:
         return f"{kind} paths={','.join(str(x) for x in action['paths'])}"
     identified = _identified(action, kind)
+    if kind in MODAL_KINDS and (mode := write_mode(action)):
+        identified = f"{identified} mode={mode}".strip()
     return f"{kind} {identified}" if identified else kind

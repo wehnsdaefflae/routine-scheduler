@@ -205,8 +205,8 @@ net-open prewarm like any `net: none` util's.
 The jail is the default for every call and stays so. Above it there is one authorized
 escalation, decided 2026-11-27: *"a VM is used for calls with an untrusted-input or
 model-authored-code profile. The measured cost is affordable for a few calls per run and is
-not for all of them."* `sandboxprofile.py` is that selection and nothing more — it starts no
-guest, launches nothing, and changes how an unselected call is composed not at all.
+not for all of them."* `sandboxprofile.py` is that selection and the per-call decision;
+`microvm.py` is the launch. An unselected call is composed exactly as before.
 
 The criterion is **net AND no credential of any kind**, and the reason it is not simply "the
 call touches the network" is arithmetic. A micro-VM boot was measured at **453.9 ms against the
@@ -253,38 +253,77 @@ When the VM path is unavailable the call **falls back to the jail and says so**.
 be wrong by arithmetic — the VM is an escalation above the jail, so an outage with a refusal
 would take out `websearch` and `pytest-run` rather than degrade them — but a silent fallback is
 worse than no selector, because the operator would believe a class of calls was isolated for
-weeks. The shape to follow is the `sandbox:` trichotomy below (strict refuses, permissive warns
-once and proceeds), plus a health event, since a daemon-log warning is not a surface anyone
-reads.
+weeks. The shape is the `sandbox:` trichotomy below (strict refuses, permissive proceeds), and
+the reason rides the call's OWN stderr — the run reads it in the observation — rather than a
+daemon log nobody reads.
 
-#### What the seam ships, and what it does not yet do
+#### The decision
 
-The engine now TAKES this decision, under `config.yaml`'s `vm_isolation: strict|permissive|off`
-— the same trichotomy as `sandbox:` so one explanation covers both. `off` is the default, which
-is what makes the seam safe to ship before any guest is launched by it: a selected call under
-the default gets the jail, exactly as it did before the seam existed.
+`config.yaml`'s `vm_isolation: strict|permissive|off` — the same trichotomy as `sandbox:`, so one
+explanation covers both. `off` is the code default, so upgrading changes no deployment's
+posture; this instance runs `permissive`. `sandboxprofile.decide(profile, mode=…, unavailable=…)`
+is the one place the choice is made, BEFORE launch, answering with the isolation chosen, the
+profile that chose it and — when the choice is not what the profile asked for — the REASON.
+`vm_available()` supplies that reason by probing every part, each of which has been absent on
+this box at some point: `cloud-hypervisor`, `virtiofsd`, `/dev/kvm` and the right to open it, the
+guest image, and the guest network links. An unknown setting reads as `off`: a garbled value
+must never silently ENABLE an escalation. The Stats reading reports the EFFECTIVE state beside
+the selected set (`isolation.effective`): the mode, whether the escalation is in force, and the
+fallback phrase when it is not.
 
-`sandboxprofile.decide(profile, mode=…, unavailable=…)` is the one place the choice is made,
-and it is made BEFORE launch — the same contract `sandbox.py` states for every degradation
-decision, so the choice is loggable and testable rather than buried in a launch. It answers with
-the isolation chosen, the profile that chose it, and, when the choice is not what the profile
-asked for, the REASON. `vm_available()` supplies that reason by probing the three things each of
-which has been absent on this box at some point — `cloud-hypervisor`, `virtiofsd`, `/dev/kvm` —
-and naming the missing one, because a bare "unavailable" is not something an operator can act
-on. An unknown setting reads as `off`: a garbled value must never silently ENABLE an escalation.
+#### The launch path (`microvm.py`, `microvm_launch.py`, `microvm_guest.py`)
 
-The Stats reading reports the EFFECTIVE state beside the selected set (`isolation.effective`):
-the configured mode, whether the escalation is actually in force, and the fallback phrase when
-it is not. Without that, the reading would look identical whether selected calls were running
-in guests or the jail had quietly been carrying all of them for weeks — which is the silence the
-fallback reason exists to prevent.
+`utils_run.run_util` composes the call's jail exactly as always and hands the JAILED command to
+`microvm.run`, which runs it through the same `run_jailed` — directly when the call is not
+selected, in a guest when it is. So the guest runs `landlock.py` with the identical spec: its
+kernel enforces the same ruleset, including the own-dir carve (`ownseal`), and this path never
+decides a right. What it decides is what EXISTS in the guest:
 
-**Still unwired, deliberately**: `utils_run.run_util` does not yet consult the decision, so no
-call is composed differently today. Both `utils_run.py` (520 lines) and `sandbox.py` (390) sit
-exactly at their size ceilings, so the launch path's wiring is its own increment with its own
-ceiling payment — and the decision being measurable first is the order of work the ruling asks
-for. A reader who wants to know whether a class of calls is isolated TODAY should read
-`isolation.effective.in_force`, which is `false` on every deployment until that increment lands.
+| the jail spec lists | the guest gets |
+|---|---|
+| a root (`/usr`, `/etc`, `/opt`, the library, a granted root) | that directory at its own path, one `virtiofsd` per share, `--readonly` unless the spec says `rw`; a root nested in a share with at least its rights folds into it |
+| `/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`, `/var/log` | the guest's OWN — no host process's environment is readable from inside |
+| `~/.claude`, `~/.claude.json`, `~/.config/gh` | nothing: a selected call declares no credential, and the jail lists these only because every util shares its toolchain |
+| `~/.cache`, `~/.local/share/uv`, `~/.local/state` | an OVERLAY: read through, written into guest memory, so one call cannot plant code every later call runs. Dependencies are prewarmed on the host (`prewarm_script_deps`) so the guest finds them |
+| the routine's own dir, child by child | ONE writable share; the guest's Landlock carves it, and `run_jailed`'s seal check still names a changed `routine.yaml` |
+| a symlink (`/bin` → `usr/bin`), a file (`~/.gitconfig`) | the link recreated; the file copied into the control share and bound over its path |
+
+The call runs as the engine's uid inside the guest, never as the guest's root. A call needing
+more than `SHARE_CEILING` (29: a 32-slot PCI bus less the host bridge, the entropy device and the
+NIC) gets no guest.
+
+**The control directory** (`~/.local/share/rsched-vm/call-*`, outside every jail's view, mode
+700) carries the call: `call.json` (command, env, cwd, uid — mode 600, because a selftest's env
+can hold the util's own declared secret), the mount table, the guest runner and `landlock.py`.
+It is shared into the guest as `ctl` and removed when the call returns. The guest writes
+`started` before the command runs, `stdout`, `stderr`, `rc`, and `done` last after a sync. The
+launcher (run as a script in the call's process group, so a deadline, an abort or a cancel ends
+the hypervisor and every daemon with it) relays the streams and exits with the guest's code —
+or `LAUNCH_FAILED` (125) when there is no `started`: the call never began, so under `permissive`
+`microvm.run` runs it in the jail and says why on its stderr. A guest that STARTED the call and
+then stopped exits 1 with "do not simply run it again": a call that began is never run twice.
+
+**The guest** (`deploy/microvm/`, built into the engine image by `build-guest.sh`) is Debian's
+own cloud kernel — virtio-pci, virtiofs and FUSE built in — and an initramfs holding a static
+busybox, the init and four modules (`virtio_net` and its two failover helpers, `overlay`), all
+fetched through apt so the kernel is the distribution's package rather than a pinned URL that
+vanishes when a mirror moves on. Everything the call executes — the interpreter, uv, the library —
+is the image's own tree, shared read-only, so the guest never drifts from it.
+
+**The network** is a tap per slot (`rsvm<i>`, a /30 each in 192.168.250.0/24), made by the
+container entrypoint as ROOT (`deploy/microvm/net-setup.sh`) and owned by `mark`, so the engine's
+hypervisor opens one with no privilege — the desktop sidecar's design. A launcher holds its tap
+with an `flock` the kernel drops when the process ends. NAT carries the guest out; each gateway
+runs a DNS forwarder (`dnsmasq` over the container's own resolver, so Docker names like `tor`
+and the NAT64 override both resolve). A guest reaches what a jailed util reaches — the internet
+and this host's other containers — and nothing on THIS container but DNS, and no other guest.
+`passt` (an unprivileged user-mode backend) was tried first and cannot work here: it isolates
+itself in a user namespace, and the host's `kernel.apparmor_restrict_unprivileged_userns=1`
+refuses that to every process in the container, root included.
+
+**Cost**, measured end to end through `run_util` on this host: ~1.4 s for a call that runs in
+under 0.1 s in the jail (the boot, ~10 file daemons, a cold interpreter), ~1.3 s for a util with
+a PyPI dependency once prewarmed, ~4.7 s for a shallow `git clone` over HTTPS.
 
 ## Filesystem — a per-util declaration too
 

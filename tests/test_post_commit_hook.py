@@ -38,6 +38,8 @@ def _hooked_repo(tmp_path: Path) -> Path:
     hooks.mkdir(parents=True, exist_ok=True)
     (hooks / "post-commit").write_text(HOOK.read_text(encoding="utf-8"), encoding="utf-8")
     (hooks / "post-commit").chmod(0o755)
+    (repo / "deploy").mkdir()
+    (repo / "deploy" / "merge-to-main.py").write_text("# the queue\n", encoding="utf-8")
     return repo
 
 
@@ -90,3 +92,13 @@ def test_the_warning_goes_to_stderr_and_leaves_stdout_clean(tmp_path):
     proc = _commit(repo, "a release by hand", "two\n")
     assert WARNING not in proc.stdout, proc.stdout
     assert WARNING in proc.stderr, proc.stderr
+
+
+def test_a_repo_without_a_merge_queue_is_never_warned(tmp_path):
+    """The same file is every managed repo's hook — a routine's, the library's — and a routine's
+    runs commit to their own `main` all day. Only the repo that HAS the queue can bypass it."""
+    repo = _hooked_repo(tmp_path)
+    (repo / "deploy" / "merge-to-main.py").unlink()
+    proc = _commit(repo, "a routine run's autocommit", "two\n")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert WARNING not in proc.stderr, proc.stderr

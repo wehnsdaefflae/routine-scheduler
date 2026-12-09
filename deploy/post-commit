@@ -17,9 +17,15 @@
 # It WARNS and never blocks: a post-commit hook runs when the commit already exists, the
 # operator's own sessions commit to main deliberately, and a hook that failed a commit after
 # the fact would teach writers to disable the hook rather than to use the queue.
+#
+# ONLY IN THE REPO THAT HAS A QUEUE. This file is the one hook every managed repo gets (routines,
+# the library, conversations — libgit.install_push_hook), and a routine's runs commit to its own
+# `main` all day by design: the warning fires only where `deploy/merge-to-main.py` exists.
 branch="$(git symbolic-ref --short HEAD 2>/dev/null)" || exit 0
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
 
-if [ "$branch" = "main" ] && ! git log -1 --format=%B HEAD | grep -q '^Merge-gate-stamp:'; then
+if [ "$branch" = "main" ] && [ -f "$top/deploy/merge-to-main.py" ] \
+    && ! git log -1 --format=%B HEAD | grep -q '^Merge-gate-stamp:'; then
   {
     printf '[rsched queue] this commit advanced `main` OUTSIDE the merge queue: it carries no\n'
     printf '  Merge-gate-stamp trailer, so nothing records which gate verdict covers these bytes,\n'

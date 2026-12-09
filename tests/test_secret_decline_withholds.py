@@ -235,7 +235,7 @@ def _vision_library(tmp_path, monkeypatch, *, grants: dict):
     monkeypatch.setattr(secrets_mod, "load_routine_secrets", lambda slug: {})
     routine = SimpleNamespace(slug="seer", dir=tmp_path, fs_read_roots=[], fs_write_roots=[],
                               connections={}, machines=[], grants=dict(grants))
-    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off",
+    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off", vm_isolation="off",
                                                   machines={}, routine_token=""),
                            routine=routine, read_roots=list, write_roots=list,
                            granted_now=set(), denied_now=set(), grant_args={},

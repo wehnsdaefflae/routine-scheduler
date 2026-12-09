@@ -148,12 +148,18 @@ services:
     # into the routine dir so filesystem utils act on remote files. FUSE inside a container needs
     # the fuse device + CAP_SYS_ADMIN (the mount syscall) + AppArmor unconfined (so the mount is
     # not blocked). Only exercised when a routine binds a machine that sets `share`; inert
-    # otherwise. Drop these three lines if you never use remote-machine shares. See
-    # docs/remote-machines.md.
+    # otherwise. See docs/remote-machines.md.
+    # /dev/net/tun + NET_ADMIN + ip_forward: the micro-VM guests' links (deploy/microvm/
+    # net-setup.sh) — taps the entrypoint makes as root and hands to `mark`, so a selected util
+    # call's guest reaches the network without the engine holding any privilege.
     devices:
       - /dev/fuse
+      - /dev/net/tun
+    sysctls:
+      net.ipv4.ip_forward: "1"
     cap_add:
       - SYS_ADMIN
+      - NET_ADMIN
       # SYS_PTRACE lets `uvx py-spy dump --pid <daemon pid>` inside the container sample the
       # daemon's stacks when the console goes slow — the one measurement that was impossible
       # on 2026-09-12 (every handler 20-50 s, one thread at 70% CPU, no way to name it).
