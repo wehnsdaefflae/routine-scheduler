@@ -29,7 +29,9 @@ CLAUDE.md's Commands section is the short form.
   — a to_thread task shutdown can only await) and `RSCHED_RETRY_BASE_DELAY` (endpoint retry
   LOGIC runs, the 1s/2s backoff clock doesn't); test_docs_build / test_with_retries_backoff
   clear them to pin the real paths. Single test: `uv run pytest tests/test_loop.py -q`
-  or `-k <name>`. Live endpoint smoke tests run only with `RSCHED_LIVE_TESTS=1`.
+  or `-k <name>`. Live endpoint smoke tests run only with `RSCHED_LIVE_TESTS=1`, as does
+  `tests/test_live_judge.py` — every judge model in use (and `RSCHED_JUDGE_MODEL`, a candidate)
+  scored against the person's labels in the judge eval set (docs/architecture.md).
   **Every run NAMES ITS SLOWEST ITEMS** — addopts carry `--durations 25 --durations-min 1.0`,
   so the tail is in every gate log and the only per-test cost the project used to record was a
   per-stage aggregate. The expectation they measure against is `pyproject.toml`'s own, beside

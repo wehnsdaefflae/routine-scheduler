@@ -194,7 +194,7 @@ def _unsupported(loop, ctx, action: dict, owed: tuple[list[dict], list[dict]],
     objections = verifier.refuted(loop, claims, str(action.get("summary") or ""))
     if fresh := [o for o in objections if o["id"] not in loop._challenged]:
         return (verifier.challenge_message(fresh),
-                {"claims_unsupported": [o["id"] for o in fresh]}), {}
+                {"claims_unsupported": [o["id"] for o in fresh], "objections": fresh}), {}
     disputes = {o["id"]: o["evidence"] for o in objections}
     ctx.claims_disputed += len(disputes)
     return None, disputes

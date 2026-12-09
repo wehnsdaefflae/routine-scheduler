@@ -27,9 +27,13 @@ Cost: one subcall per finish attempt that claims something met.
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 from ..schema_guard import SchemaViolation, extract_json
 from . import claim_screen
+
+if TYPE_CHECKING:
+    from ..endpoints.base import Completion
 
 log = logging.getLogger("rsched.verifier")
 
@@ -64,13 +68,13 @@ VERDICT_SCHEMA = {
 }
 
 
-def _tail(loop) -> str:
+def tail(loop) -> str:
     """The run's own recent conversation, oldest-last-N-chars, system message excluded."""
     parts = [str(m.get("content") or "") for m in loop.messages if m.get("role") != "system"]
     return "\n\n".join(parts)[-TAIL_CHARS:]
 
 
-def _actions(loop) -> str:
+def actions(loop) -> str:
     """Every action this run took, one line per turn — `turn <n>: <kind> <brief> — say: "…"`.
 
     Read from `loop.turn_records` (rebuilt on resume, survives compaction), rendered by the
@@ -92,10 +96,10 @@ def _actions(loop) -> str:
     if len(text) <= ACTIONS_CHARS:
         return text
     half = ACTIONS_CHARS // 2
-    head, tail = text[:half], text[-half:]
-    kept = head.count("\n") + tail.count("\n") + 1
+    head, end = text[:half], text[-half:]
+    kept = head.count("\n") + end.count("\n") + 1
     return (f"{head}\n… {max(0, len(lines) - kept)} further turns elided from the middle "
-            f"of this record …\n{tail}")
+            f"of this record …\n{end}")
 
 
 def _prompt(claims: list[dict], summary: str, tail: str, actions: str = "") -> str:
@@ -161,6 +165,35 @@ def _verdicts(completion) -> list | None:
     return verdicts if isinstance(verdicts, list) else None
 
 
+def ask(endpoint, ref, claims: list[dict], summary: str, tail_text: str, actions_text: str, *,
+        purpose: str) -> tuple[list | None, Completion]:
+    """ONE judge call: the prompt, schema and reading a finish uses, so an eval of a judge model
+    (`cli_judgeevals`) asks exactly what a run is asked. `(verdicts or None, completion)`.
+    """
+    completion = endpoint.complete(
+        [{"role": "user", "content": _prompt(claims, summary, tail_text, actions_text)}],
+        model=ref.model, schema=VERDICT_SCHEMA, effort=ref.effort, temperature=ref.temperature,
+        max_tokens=ref.max_tokens, purpose=purpose, kind="llm_action")
+    return _verdicts(completion), completion
+
+
+def refutations(verdicts: list, claims: list[dict]) -> list[dict]:
+    """The claims a verdict list REFUTES, as `[{id, text, evidence}]` — only an explicit,
+    well-formed `supported: false` on a line actually claimed counts.
+    """
+    by_id = {c["id"]: c for c in claims}
+    out = []
+    for v in verdicts:
+        if not isinstance(v, dict) or v.get("supported") is not False:
+            continue
+        claim = by_id.get(str(v.get("id") or ""))
+        if claim is not None:
+            out.append({"id": claim["id"], "text": claim["text"],
+                        "evidence": str(v.get("evidence") or "").strip()
+                        or "the transcript does not show this being done"})
+    return out
+
+
 def refuted(loop, claims: list[dict], summary: str) -> list[dict]:
     """The claims (`[{id, text}]`) the run's own record does not support, as `[{id, text,
     evidence}]` — empty when there is nothing to check, when every claim stands, or when the
@@ -176,28 +209,23 @@ def refuted(loop, claims: list[dict], summary: str) -> list[dict]:
     # the prose judge when every claim of this finish clears its threshold. One claim below it
     # sends the whole finish to the judge — the judge is one call over all the claims, so a
     # partial skip saves nothing and loses its view of the rest.
-    screen = _screen(ctx, claims, summary, _tail(loop))
+    screen = _screen(ctx, claims, summary, tail(loop))
     slug = getattr(getattr(ctx, "routine", None), "slug", "")
     if claim_screen.may_skip_judge(slug, [screen.get(str(c["id"])) for c in claims]):
         log.info("finish: the claim screen answered for the prose judge (%s, %d claim(s))",
                  slug, len(claims))
-        _shadow_claims(ctx, claims, summary, _tail(loop), set(), screen=screen,
+        _shadow_claims(ctx, claims, summary, tail(loop), set(), screen=screen,
                        judge_skipped=True)
         return []
     try:
         endpoint, ref = ctx.registry.for_model("tool_call", ctx.routine.models, ctx.routine.efforts)
-        completion = endpoint.complete(
-            [{"role": "user", "content": _prompt(claims, summary, _tail(loop),
-                                                 _actions(loop))}],
-            model=ref.model, schema=VERDICT_SCHEMA, effort=ref.effort,
-            temperature=ref.temperature, max_tokens=ref.max_tokens,
-            purpose="finish · verify claims", kind="llm_action")
+        verdicts, completion = ask(endpoint, ref, claims, summary, tail(loop), actions(loop),
+                                   purpose="finish · verify claims")
     except Exception as exc:
         # fail-open, loudly: whatever went wrong, the run's word stands and the log says why
         log.warning("finish: could not verify the met claims (%s) — accepting them", exc)
         return []
     ctx.add_usage(completion.usage)
-    verdicts = _verdicts(completion)
     if verdicts is None:
         # F921: an EMPTY reply is not "answered without a verdict list" — the judge did not
         # answer at all. Both fail open (the run's word stands), so the log line is the only
@@ -207,22 +235,12 @@ def refuted(loop, claims: list[dict], summary: str) -> list[dict]:
                     % (completion.stop_reason or "unreported") if completion.is_empty()
                     else "answered without a verdict list")
         return []
-    by_id = {c["id"]: c for c in claims}
-    out = []
-    for v in verdicts:
-        # only an explicit, well-formed refutation of a line actually claimed counts
-        if not isinstance(v, dict) or v.get("supported") is not False:
-            continue
-        claim = by_id.get(str(v.get("id") or ""))
-        if claim is not None:
-            out.append({"id": claim["id"], "text": claim["text"],
-                        "evidence": str(v.get("evidence") or "").strip()
-                        or "the transcript does not show this being done"})
+    out = refutations(verdicts, claims)
     # D287: the same claims screened by a DECISION model, recorded beside the prose judge's
     # verdicts and changing none of them (engine/decision_shadow.py). `screen` is handed over
     # rather than re-asked: the cascade above already paid for those probabilities, and asking
     # twice would make the measurement cost double what the cascade saves.
-    _shadow_claims(ctx, claims, summary, _tail(loop), {str(c["id"]) for c in out},
+    _shadow_claims(ctx, claims, summary, tail(loop), {str(c["id"]) for c in out},
                    screen=screen or None, judge_skipped=False)
     return out
 

@@ -7,7 +7,8 @@ questions, which is why it outgrew its home:
 1. is every file well-formed (`load_routine`'s own problems)?
 2. do the stored MODEL NAMES still exist in the catalog (`rolecatalog` — the loader cannot see it)?
 3. can each role's chain actually FAIL OVER (`conformance`, R2196)? — and is its claim verifier
-   a different model from the one it judges (`verifier_model`, a NOTE)?
+   a different model from the one it judges, and has that model passed the judge eval set
+   (`verifier_model`, NOTES)?
 4. is the SETUP coherent (`readmodels.surface`) and does the RECIPE still hold together
    (`workflows.recipelint`) — reported, never fatal — and does its CONTRACT name only the task
    (`recipelint.recipe_errors`) — fatal?
@@ -47,7 +48,7 @@ def cmd_validate(args) -> int:
     from .readmodels.remedies import surface_lines
     from .readmodels.surface import routine_surface
     from .rolecatalog import roles_problem
-    from .verifier_model import shared_verifier_problem
+    from .verifier_model import shared_verifier_problem, unscored_judge_problem
     from .workflows.recipelint import recipe_errors, recipe_notes
 
     for d in targets:
@@ -68,6 +69,7 @@ def cmd_validate(args) -> int:
         chains = chain_problems(server, cfg.models) if cfg else []
         # …and whether its claim verifier is a second model at all (rsched/verifier_model.py)
         judge = shared_verifier_problem(server, cfg.models) if cfg else None
+        unscored = unscored_judge_problem(server, cfg.models) if cfg else None   # D259
         # Setup COHERENCE is a second, independent question from "is the file well-formed":
         # a routine can parse perfectly and still hold a rule that tells it to publish into a
         # directory it cannot write. Only a blocking row fails the command — an interrupt or a
@@ -98,6 +100,8 @@ def cmd_validate(args) -> int:
             print(f"  NOTE  failover · {ln}")
         if judge:
             print(f"  NOTE  verifier · {judge}")
+        if unscored:
+            print(f"  NOTE  verifier · {unscored}")
         for ln in contract:
             print(f"  FAIL  recipe · {ln}")
         for ln in recipe:

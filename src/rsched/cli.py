@@ -8,7 +8,8 @@ uses, and never uses, of its vocabularies), `gate-replay` (replay the determinis
 over a routine's archived runs: what each reminder pattern and each stage exit check would have
 done) and `rule-replay` (re-decide past turns with a candidate LIBRARY RULE text in force, the
 held-in and held-out arms reported apart, so a revision is measured before it reaches every
-holder) — plus the internal `engine-run` the daemon spawns for each run. `rsched <cmd> --help`
+holder), `judge-evals` (the claim judge measured on its own past calls) — plus the internal
+`engine-run` the daemon spawns for each run. `rsched <cmd> --help`
 lists per-command flags.
 """
 
@@ -24,6 +25,7 @@ from pathlib import Path
 from .cli_census import add_parser as add_census_parser
 from .cli_daemon import LOG_FORMAT, cmd_daemon
 from .cli_gatereplay import add_parser as add_gate_replay_parser
+from .cli_judgeevals import add_parser as add_judge_evals_parser
 from .cli_overrides import parse_effort_overrides, parse_model_overrides
 from .cli_postdeploy import add_parser as add_postdeploy_parser
 from .cli_render import _render_event
@@ -297,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     add_census_parser(sub)
     add_gate_replay_parser(sub)
     add_rule_replay_parser(sub)
+    add_judge_evals_parser(sub)
 
     args = p.parse_args(argv)
     return args.fn(args)

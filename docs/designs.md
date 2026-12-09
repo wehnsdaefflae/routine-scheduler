@@ -83,37 +83,6 @@ merged into one entry and say which asks they carry.
 
 ---
 
-## Engine-recorded deliverables, judge eval sets, and untrusted-content provenance (decided 2026-10-08, in conversation)
-
-Carries the operator's "take the three ideas" (OpenWorker) and items 1, 3 and 5 of "adopt the
-list" (Claude Code internals).
-
-**1 · The engine records each run's deliverables.** Today a run NAMES what it produced in prose,
-or nothing. At the finish (loopend.finish_run) the engine collects what changed under the run's
-`artifacts/` (and declared output folders), plus child hand-back paths, plus files modified since
-the run started that the run's own actions wrote — utils and scripts included, not only file
-actions. It records them in status.json (`deliverables: [{path, size, kind}]`) and a footer in
-result.md; the run page, the dashboard row and the Messages item show them as links. The model
-never declares the list (the same split as the engine-indexed archive). A file written outside the
-routine's dir gets a "written outside its own folder" row.
-
-**2 · Eval sets for the judge models.** The verifier and the `decide` models judge without ever
-being measured. Build a corpus from production records — `disputed` finish-line/goal entries,
-`claims_unsupported` deferrals and their re-assertions, labelled by a person on a review page
-(agree with the judge / with the run) — kept under `.control/` (it holds transcript text), and a
-`RSCHED_LIVE_TESTS=1` run per judge model that must pass before a judge model is switched.
-
-**3 · Untrusted-content provenance.** Utils declare in their header that they bring in outside
-content (`ingests: web|mail|…`). The first OUTBOUND action after such content entered the run
-(messaging, publishing, a push, a `shell` with network) is HELD once through the existing hold
-seam (engine/hold.py, a new source) and the outcome counted like a reminder's tally; promote it to
-an access request only if the counts justify it.
-
-**First increment.** Item 1 (deliverables in status.json + the run page links), with tests; items
-2 and 3 are their own commits after it.
-
----
-
 ## Change contracts and a `recurred` status (decided 2026-10-08, in conversation)
 
 Carries the operator's "add the `expect` and `recurred`" and "change contracts for recipe edits".
@@ -274,8 +243,11 @@ them, and only the thin CLI reading a home — which is what keeps the logic tes
 production_guard. A candidate pattern replays before it is curated anywhere, which is the
 regression use this order named.
 
-**What REMAINS.** (1) The verifier on a sampled set — the model half, deliberately after the pure
-one. (2) Rule assist predicates, which this increment does not replay. (3) `state` and `script`
+**The verifier on a sampled set SHIPPED with the judge eval set**: `rsched judge-evals sample
+[--n N] [--model NAME]` re-asks past objections through the verifier's own call and counts how
+many a model would raise again (docs/architecture.md, "Checking the claims").
+
+**What REMAINS.** (2) Rule assist predicates, which the first increment does not replay. (3) `state` and `script`
 exit checks come back `unknown` rather than replayed, because the archive cannot know what a
 state file held or what a script would have exited; making them decidable means snapshotting
 their inputs at run time, which is a change to what a run RECORDS and so a decision rather than a

@@ -80,7 +80,7 @@ ROUTINE_TOKEN_DENIED_READS: tuple[str, ...] = ("/api/fs", "/api/debug", "/api/se
                                                "/api/search", "/api/desktops",
                                                "/api/routines/*/secrets", "/browser-view",
                                                "/api/conversations/*/secrets", "/desktop-view",
-                                               "/api/hook-activity")
+                                               "/api/hook-activity", "/api/judge-evals")
 
 
 def _in_subtree(path: str, prefix: str) -> bool:

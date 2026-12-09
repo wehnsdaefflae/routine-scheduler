@@ -2602,6 +2602,20 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     re-asserts the same verdict it STANDS. The disagreement is then recorded — `disputed` on a finish-line
     outcome and in the `stopping_update` event. The engine gets one intervention, the model keeps
     the last word, and the operator gets the audit trail.
+  - **The judge is itself measured** (D259, the JUDGE EVAL SET). Every objection it raised is a
+    case (`engine/judgecases.py`): the claim, the objection (the deferral's `objections`, or its
+    message for one archived before that field), the finish summary, and the tail and action
+    record rebuilt as they stood — so a re-asked judge reads what the first one read — plus
+    whether the run conceded or re-asserted. `rsched judge-evals collect` gathers them into
+    `.control/judge-evals/` (`rsched/judgeevals.py`; transcript text, so never the repo); a
+    person labels who was right on the Stats page (`judge` / `run` / `unclear`, a later label
+    replaces an earlier one); `rsched judge-evals score --model NAME` re-asks every decisively
+    labelled case through the verifier's own call (`verifier.ask`) and records the agreement.
+    A model PASSES at 80% over at least 10 labels; `rsched validate` names a routine whose judge
+    model has not (`NOTE verifier`, silent while the set is too small to measure), and
+    `tests/test_live_judge.py` (`RSCHED_LIVE_TESTS=1`, a candidate in `RSCHED_JUDGE_MODEL`) is
+    the check a judge model passes before it is switched. `judge-evals sample` re-asks a few
+    cases unlabelled — how many objections a model would raise again.
 - **Event triggers fire through the same seam** (docs/triggers.md): the webhook route
   (`web/api_hooks.py`, POST `/api/webhooks/<slug>/<token>` — the ONE unauthenticated API route:
   constant-time token compare, generic 404, 64 KiB cap, rate limit + spool cap, rejections logged,

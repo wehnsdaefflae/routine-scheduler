@@ -11,6 +11,7 @@ import { fmtDur, fmtInt, fmtNum, fmtUsd } from "/static/format.js";
 import { el, emptyState, skeleton, storage } from "/static/util.js";
 import { blockedSection } from "/static/views/stats-blocked.js";
 import { wrongTurnsSection } from "/static/views/stats-wrongturns.js";
+import { judgeEvalsSection } from "/static/views/stats-judgeevals.js";
 import { costRegressionsSection } from "/static/views/stats-costregress.js";
 import { cacheGapSection } from "/static/views/stats-cachegap.js";
 import { utilsSection } from "/static/views/stats-utils.js";
@@ -283,6 +284,8 @@ export async function render(view) {
     parts.push(await wrongTurnsSection());
     // ---- the latest cost-trend finding per routine, with whose it is (decision #9) ----------
     parts.push(await costRegressionsSection());
+    // ---- the claim judge measured on its own past calls, labelled here (D259) ---------------
+    parts.push(await judgeEvalsSection());
 
     parts.push(el("div", { class: "stat-foot" },
       `generated ${agg.generated || ""} · source: each run's status.json (no cache)`));

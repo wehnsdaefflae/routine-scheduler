@@ -105,10 +105,10 @@ about to touch, not all of them.
 - `uv run rsched rule-replay <rule-slug> <candidate-file> --points FILE [--baseline] [--dry-run]
   [--json]` — re-decide past turns with a candidate LIBRARY RULE text in force, one model call
   per point, the held-in arm (the targeted failure happened; the action should change) and the
-  held-out arm (ok decisions; they should not get worse) reported apart. `--dry-run` surveys
-  which points the archive can decide at all and spends nothing; `--baseline` decides each point
-  against the rule's current text too, so a difference is attributable to the revision rather
-  than to everything else that changed since the trace. Read-only on the repositories it reads.
+  held-out arm (ok decisions; they should not get worse) reported apart. `--dry-run` spends
+  nothing; `--baseline` also decides against the current text, so a difference is the revision's
+- `uv run rsched judge-evals collect|score|sample [--model NAME]` — the claim judge measured on
+  its own past objections, labelled by a person on Stats; a judge model passes it before a switch
 - The test floors (`production_guard`, `render_guard`, double conformance, size ratchet, prompt
   budget, durations) and why each exists: `docs/testing.md`
 

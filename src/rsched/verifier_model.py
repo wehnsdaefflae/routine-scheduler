@@ -61,3 +61,24 @@ def shared_verifier_problem(server: ServerConfig, models: dict[str, str] | None)
     return (f"the claim verifier judges with the model that made the claims "
             f"({catalog[main].model}; {how}) — a second opinion from the same model shares its "
             "blind spots; set models.tool_call to a different model to make it independent")
+
+
+def unscored_judge_problem(server: ServerConfig, models: dict[str, str] | None) -> str | None:
+    """One line when the judge eval set (rsched/judgeevals.py) holds enough labelled cases to
+    measure a judge model and the model this routine judges with has not PASSED it. Silent while
+    the set is too small to measure anything: an unmeasurable model is not a failed one.
+    """
+    from . import judgeevals
+
+    labelled = [r for r in judgeevals.labels(server.routines_home).values()
+                if r["label"] in ("judge", "run")]
+    if len(labelled) < judgeevals.MIN_LABELLED:
+        return None
+    judge = _resolved(server, models, "tool_call")
+    scored = judgeevals.latest_score(server.routines_home, judge)
+    if scored and scored.get("passed"):
+        return None
+    how = (f"scored {scored['agreement']:.0%} on {scored['ts'][:10]}" if scored
+           else "never scored")
+    return (f"the claim verifier's model {judge!r} has not passed the judge eval set ({how}) — "
+            f"run `rsched judge-evals score --model {judge}` before trusting its objections")

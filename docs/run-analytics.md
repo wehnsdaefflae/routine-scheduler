@@ -1189,6 +1189,20 @@ read, so a payload with no claims cannot be mistaken for a reader that parsed no
 Scope: one run's own transcript. A child run's records are that run's, and auditing it means
 auditing that run.
 
+## The claim judge's own record (Stats tab → Judge evals)
+
+The claim audit above checks what a run SAYS about itself; the claim verifier checks what a
+finish's accounting marks `met` (docs/architecture.md, "Checking the claims") — and the verifier
+in turn is checked here. `GET /api/judge-evals` serves every objection the judge raised
+(`rsched judge-evals collect` gathers them into `.control/judge-evals/`) with the claim, the
+objection, the finish summary and what the run did next — conceded the line, or re-asserted it
+over the objection. A person labels each case on the **Judge evals** panel
+(`static/views/stats-judgeevals.js`, `POST /api/judge-evals/label`): `judge was right`, `run was
+right` or `unclear`. The panel heads with the tally and each judge model's newest score from
+`rsched judge-evals score`. Operator-only, like the other fleet reads: a case quotes another
+run's record, so the routine token is refused (`web/app.ROUTINE_TOKEN_DENIED_READS`), and the
+served case leaves out the tail and action record the scorer re-asks with.
+
 ## Disuse: `rsched census`
 
 Every measurement above asks whether a feature works; none asks whether anything USES it.

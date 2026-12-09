@@ -39,6 +39,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
         api_hooks,
         api_items,
         api_jobs,
+        api_judge_evals,
         api_lanes,
         api_llm_tasks,
         api_messages,
@@ -98,6 +99,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
                    # is its own module because api_runs is at the house size bar and the read
                    # parses the whole transcript, which the detail poll should not pay for
                    api_schedule, api_stats, api_changes, api_health, api_finishline,
+                   api_judge_evals,   # D259: the claim judge's past calls, labelled by a person
                    api_hook_activity,   # the hook stream's two readings: what fires next, and
                    # who spoke into which run — operator-only, like the other fleet reads
                    api_credential_names,
