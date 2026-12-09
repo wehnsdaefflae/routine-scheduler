@@ -70,9 +70,11 @@ def _run(script: Path, tmp_path: Path, timeout: float) -> subprocess.CompletedPr
 
 
 def _end_the_group(child: subprocess.Popen) -> None:
-    """Kill the whole session AND reap it, so no stub outlives the test that started it."""
+    """Kill the whole session AND reap it, so no stub outlives the test that started it. The
+    group is named by the leader's pid (`start_new_session`), never looked up from it: once the
+    script has exited and been reaped the lookup fails, and the stubs it left would outlive it."""
     with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(os.getpgid(child.pid), signal.SIGKILL)
+        os.killpg(child.pid, signal.SIGKILL)
     with contextlib.suppress(subprocess.TimeoutExpired):
         child.wait(timeout=5)
 
