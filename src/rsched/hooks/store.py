@@ -32,13 +32,22 @@ would be a second identity for one thing.
 
 from __future__ import annotations
 
+import os
+import threading
 from pathlib import Path
 
 from ..ids import now_iso
-from ..paths import append_jsonl, read_jsonl
+from ..paths import append_jsonl, jsonl_records
 from . import Hook, addressee, from_record
 
 HOOKS_FILE = "hooks.jsonl"
+
+#: How many bytes before the parsed offset vouch that the file was only APPENDED to since.
+_TAIL = 64
+
+#: Per stream path: (inode, mtime_ns, bytes parsed, the last `_TAIL` of them, their hooks).
+_parsed: dict[str, tuple[int, int, int, bytes, tuple[Hook, ...]]] = {}
+_parsed_lock = threading.Lock()
 
 
 def hooks_path(routines_home: Path) -> Path:
@@ -81,13 +90,61 @@ def write(routines_home: Path, hook: Hook) -> str:
     return hook.id
 
 
-def read_hooks(routines_home: Path) -> list[Hook]:
+def read_hooks(routines_home: Path) -> tuple[Hook, ...]:
     """Every row in the stream, in order, as `Hook`s. A missing stream reads as empty.
 
     Append-only, so a later row about the same id is a later FACT about it, not a correction:
     folding is each reader's own business and deliberately not done here.
+
+    ONE parse per process, extended by what was appended since: every fold reads this, and a
+    whole re-parse per fold and per change peaked near ten times the file's size each time.
+    SHARED — treat the tuple as immutable, and a hook's dicts too. The file is re-read whole
+    when it is replaced, shrinks, or its bytes before the parsed offset changed (a hand trim
+    or a restore); a line still being appended waits for its newline.
     """
-    return [from_record(row) for row in read_jsonl(hooks_path(routines_home))]
+    path = hooks_path(routines_home)
+    try:
+        st = path.stat()
+    except OSError:
+        return ()
+    with _parsed_lock:
+        ino, mtime, offset, tail, hooks = _parsed.get(str(path), (st.st_ino, 0, 0, b"", ()))
+        if st.st_size == offset and ino == st.st_ino:
+            if mtime == st.st_mtime_ns:
+                return hooks
+            return _parse_whole(path, st)        # same size, new bytes: rewritten, not appended
+        try:
+            with path.open("rb") as f:
+                f.seek(max(offset - len(tail), 0))
+                data = f.read()
+        except OSError:
+            return ()
+        if ino != st.st_ino or st.st_size < offset or not data.startswith(tail):
+            return _parse_whole(path, st)
+        data = data[len(tail):]
+        end = data.rfind(b"\n") + 1
+        if end:
+            hooks += _hooks_of(data[:end])
+            _parsed[str(path)] = (ino, st.st_mtime_ns, offset + end,
+                                  (tail + data[:end])[-_TAIL:], hooks)
+        return hooks
+
+
+def _parse_whole(path: Path, st: os.stat_result) -> tuple[Hook, ...]:
+    """Parse the stream from its first byte and remember it. The caller holds `_parsed_lock`."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return ()
+    end = data.rfind(b"\n") + 1
+    hooks = _hooks_of(data[:end])
+    _parsed[str(path)] = (st.st_ino, st.st_mtime_ns, end, data[:end][-_TAIL:], hooks)
+    return hooks
+
+
+def _hooks_of(data: bytes) -> tuple[Hook, ...]:
+    """The hooks in whole JSON lines, decoded leniently as `paths.read_jsonl` decodes."""
+    return tuple(from_record(row) for row in jsonl_records(data.decode("utf-8", errors="replace")))
 
 
 #: A REPORT has no `record_*` function here any more, and that absence is the campaign's step 4

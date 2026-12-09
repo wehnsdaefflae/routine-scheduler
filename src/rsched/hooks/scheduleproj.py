@@ -48,6 +48,7 @@ to "what will fire later", not a new firing path.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from ..ids import now_iso
@@ -165,7 +166,7 @@ def fires_at(hook: Hook) -> datetime | None:
     return when.replace(tzinfo=UTC) if when.tzinfo is None else when.astimezone(UTC)
 
 
-def due_before(hooks: list[Hook], cutoff: datetime) -> list[Hook]:
+def due_before(hooks: Sequence[Hook], cutoff: datetime) -> list[Hook]:
     """Those firing at or before `cutoff`, soonest first — "what is about to happen".
 
     The question no store could answer before this module: the spool answers it per routine

@@ -87,15 +87,11 @@ VIA_WORDS = {
 UNDELIVERED_NOTE = "not delivered — the write failed"
 
 
-def _stream(routines_home: Path) -> list[Hook]:
-    """Every row in the stream as `Hook`s, in order — the one parse both folds read off.
-
-    SHARED: treat the list and its rows as immutable (a `Hook` is frozen anyway).
+def _stream(routines_home: Path) -> tuple[Hook, ...]:
+    """Every row in the stream as `Hook`s, in order — the store's one shared parse, which both
+    folds read off. SHARED: treat the tuple and its rows as immutable.
     """
-    path = hooks_path(routines_home)
-
-    return memo.memoized_shared(f"hook-activity:{path}", [path],
-                                lambda: read_hooks(routines_home))
+    return read_hooks(routines_home)
 
 
 def _pending(routines_home: Path) -> list[Hook]:

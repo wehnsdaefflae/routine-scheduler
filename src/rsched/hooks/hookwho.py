@@ -42,6 +42,8 @@ keeps the projection's round trip intact while the campaign proceeds above it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from . import Hook, split_addressee
 
 #: What `concerns` returns for a row nobody was addressed: the triage queue's own name, in the
@@ -107,7 +109,7 @@ def concerns(hook: Hook, filings: dict[str, str] | None = None) -> str:
     return TRIAGE
 
 
-def recipients(hooks: list[Hook]) -> dict[str, str]:
+def recipients(hooks: Sequence[Hook]) -> dict[str, str]:
     """Report id → the routine its FILING addressed, for every filing in `hooks`.
 
     Built in one pass over the stream the caller already has, because that is the only place the
@@ -124,7 +126,7 @@ def recipients(hooks: list[Hook]) -> dict[str, str]:
     return out
 
 
-def by_recipient(hooks: list[Hook]) -> dict[str, list[Hook]]:
+def by_recipient(hooks: Sequence[Hook]) -> dict[str, list[Hook]]:
     """EVERY row of `hooks` grouped by whom it concerns — every source, not only reports.
 
     The fold F945 measured as impossible over the raw stream: read off the addressee alone,
