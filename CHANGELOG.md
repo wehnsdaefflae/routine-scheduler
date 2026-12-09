@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.699.0] — 2026-12-09
+
+### The hook stream is parsed once, not once per reader per routine
+
+- **F906** — every reader of `.control/hooks.jsonl` re-parsed the whole 21 MB stream, and the
+  reminder definitions behind each routine's health payload did it once PER ROUTINE, unmemoized:
+  about a second and a ~186 MB allocation peak each time. Measured read-only on the live stores,
+  the cautions read over 33 routines took 51.9 s; it now takes 3.4 s. `hooks/store.read_hooks`
+  keeps one shared parse per process and, the stream being append-only, reads only what was
+  appended since — a line still being written waits for its newline, and a replaced, trimmed or
+  rewritten file is parsed whole again. The repeated peaks are the likeliest cause of the
+  daemon's resident memory growing into swap, where every read slowed to seconds.
+- **Size bar** — `static/util.js` splits along its two responsibilities: the pure string
+  formatters (times, durations, counts, costs) are `static/format.js`, and util.js keeps the
+  element builders (381 → 296 lines). With `engine/inbox.py`, `loop.py` and `window.py` already
+  at or under the bar, the order's named files are done and its designs.md entry is deleted; the
+  other 65 files over the bar stay held by the shrink-only ratchet.
+- **D257** — `filelock` was evaluated for `paths.file_lock` and is not adopted: the lock yields
+  False on timeout so a commit proceeds best-effort, where `filelock` raises, and restoring that
+  costs the lines it would save. The reason sits in contracts.md's bespoke list.
+
 ## [0.698.0] — 2026-12-09
 
 ### A backlog sweep, release B: four decided orders and five audit rows
