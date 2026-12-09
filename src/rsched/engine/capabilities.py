@@ -258,10 +258,12 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
         # access, which is why the document may carry its own script at all.
         parts.append(
             "Interactive diagrams and charts: write a self-contained HTML document as "
-            "`artifacts/<name>.live.html`, or a ```live fenced block in a reply, and the "
-            "console renders it inline in a sandboxed frame (scripts yes, no access to the "
-            "console or its token); `mermaid.initialize` and `mermaid.run` are available "
-            "inside it from /vendor/mermaid/mermaid.min.js.")
+            "`artifacts/<name>.live.html`, or a ```live fenced block in a reply whose body is "
+            "Mermaid source, a Vega-Lite JSON spec or a graph `{\"elements\": [...]}` "
+            "(Cytoscape), and the console renders it inline in a sandboxed frame (scripts yes, "
+            "no access to the console or its token); a document loads the same renderers from "
+            "/vendor/mermaid/mermaid.min.js, /vendor/vega/{vega,vega-lite,vega-embed}.min.js "
+            "and /vendor/cytoscape/cytoscape.min.js.")
     parts.extend(_secret_notes(ctx))
     if machines := _machine_notes(ctx):
         parts.append(machines)

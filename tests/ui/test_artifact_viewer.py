@@ -99,3 +99,21 @@ def test_a_rebuilt_list_keeps_the_keyboard_on_its_row(ui, ui_page):
     expect(ui_page.locator(".art-item")).to_be_focused()
     ui_page.keyboard.press("Tab")
     expect(ui_page.get_by_role("button", name="delete notes.md")).to_be_focused()
+
+
+def test_a_live_artifact_opens_in_the_live_renderer(ui, ui_page):
+    """A `.live.html` in the panel is the chat's live frame — sandboxed to an opaque origin and
+    sized to its content — not the plain html iframe every other page gets."""
+    _artifacts(ui, {"chart.live.html": '<p id="out">drawn by the artifact</p>'})
+    ui_page.goto(f"{ui.url}/#/run/uir:{RUN}")
+    ui_page.locator(".art-item", has_text="chart.live.html").click()
+    frame = ui_page.locator(".art-viewer iframe.live-frame")
+    expect(frame).to_have_count(1)
+    expect(ui_page.locator(".art-viewer iframe.art-frame")).to_have_count(0)
+    assert frame.get_attribute("sandbox") == "allow-scripts"
+
+    def drawn():
+        return any(f.evaluate("() => document.getElementById('out')?.textContent || ''")
+                   == "drawn by the artifact" for f in ui_page.frames if f.parent_frame)
+
+    until(drawn, what="the live artifact's own document", page=ui_page)

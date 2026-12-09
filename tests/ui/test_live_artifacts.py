@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
@@ -154,3 +155,35 @@ def test_an_ordinary_code_fence_is_still_a_code_block(ui, ui_page):
     expect(body.locator("pre")).to_have_count(1)
     expect(body.locator("iframe.live-frame")).to_have_count(0)
     expect(body.locator("pre .copy-fence")).to_have_count(1)
+
+
+CHART = json.dumps({"$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+                    "data": {"values": [{"k": "a", "v": 3}, {"k": "b", "v": 5}]},
+                    "mark": "bar", "encoding": {"x": {"field": "k", "type": "nominal"},
+                                                "y": {"field": "v", "type": "quantitative"}}})
+GRAPH = json.dumps({"elements": [{"data": {"id": "a"}}, {"data": {"id": "b"}},
+                                 {"data": {"id": "ab", "source": "a", "target": "b"}}]})
+
+
+@pytest.mark.parametrize(("body", "drawn"), [
+    (CHART, "#o svg .mark-rect path"),        # vega's own bar marks, as SVG
+    (GRAPH, "#o canvas"),                     # cytoscape's layers
+])
+def test_a_chart_or_a_graph_fence_is_drawn_by_its_own_vendored_renderer(ui, ui_page, body, drawn):
+    """A Vega-Lite spec is a chart and an `elements` object a laid-out graph, each drawn in the
+    same sandboxed frame by the renderer it names — never handed to Mermaid as text."""
+    _slug, conv_dir = start_conversation(ui, ui_page, ASK)
+    _run(conv_dir, _events(f"Here it is.\n\n```live\n{body}\n```\n"))
+    ui_page.reload()
+    frame = ui_page.frame_locator(".msg.assistant iframe.live-frame")
+    expect(frame.locator(drawn).first).to_be_attached()
+    expect(ui_page.locator(".live-card.live-error")).to_have_count(0)
+
+
+def test_a_json_body_that_is_neither_chart_nor_graph_names_what_it_should_be(ui, ui_page):
+    _slug, conv_dir = start_conversation(ui, ui_page, ASK)
+    _run(conv_dir, _events('Here.\n\n```live\n{"nodes": [1, 2]}\n```\n'))
+    ui_page.reload()
+    card = ui_page.locator(".live-card.live-error")
+    expect(card.locator(".live-why")).to_contain_text("Vega-Lite")
+    expect(card.locator(".live-src")).to_contain_text('"nodes"')

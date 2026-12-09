@@ -11,7 +11,9 @@
 // /vendor path — never from /static, the tree this console loads in its own origin.
 //
 // Two forms, one frame:
-//   a ```live fence in a reply   — its body is a Mermaid diagram source, compiled in the frame
+//   a ```live fence in a reply   — its body is drawn in the frame by the renderer it is FOR: a
+//                                  Vega-Lite JSON spec (charts), a graph JSON `{"elements": …}`
+//                                  (Cytoscape, laid out), or anything else as Mermaid source
 //   artifacts/<name>.live.html   — a self-contained document, which IS the frame's document
 //
 // The frame reports its own height by postMessage and the host sizes it to its content; a frame
@@ -22,8 +24,16 @@
 import { apiBlobUrl } from "/static/api.js";
 import { el } from "/static/util.js";
 
-//: the vendored compiler for a ```live fence, served from the /vendor mount (web/app.py)
-const MERMAID = "/vendor/mermaid/mermaid.min.js";
+//: the vendored renderers of a ```live fence by kind, served from the /vendor mount (web/app.py)
+//: and loaded in order — vega-embed reads vega and vega-lite off the frame's global
+const LIBS = {
+  mermaid: ["/vendor/mermaid/mermaid.min.js"],
+  "vega-lite": ["/vendor/vega/vega.min.js", "/vendor/vega/vega-lite.min.js",
+                "/vendor/vega/vega-embed.min.js"],
+  graph: ["/vendor/cytoscape/cytoscape.min.js"],
+};
+//: the top-level keys only a Vega-Lite spec carries (a single view or a composition)
+const VL_KEYS = ["mark", "layer", "hconcat", "vconcat", "concat", "facet", "repeat"];
 const MIN_H = 40, MAX_H = 1400;
 
 // The frame's own ground, written INSIDE the frame rather than in a console stylesheet: the
@@ -39,24 +49,44 @@ const BOOT = `<!doctype html><meta charset="utf-8"><style>${FRAME_CSS}</style>`
   + 'var send = function (m) { parent.postMessage(m, "*"); };\n'
   + 'var size = function () { send({ live: "size", h: document.body.scrollHeight }); };\n'
   + 'var fail = function (why) { send({ live: "error", why: String(why) }); };\n'
-  + 'var draw = function (src) {\n'
-  + '  if (!window.mermaid) return fail("the vendored library exposed no renderer");\n'
-  + '  try {\n'
+  + 'var GLOBAL = { mermaid: "mermaid", "vega-lite": "vegaEmbed", graph: "cytoscape" };\n'
+  + 'var draw = {\n'
+  + '  mermaid: function (src, o) {\n'
   + '    window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });\n'
-  + '    window.mermaid.render("live-svg", src).then(function (out) {\n'
-  + '      document.getElementById("o").innerHTML = out.svg;\n'
-  + '      size();\n'
-  + '    }).catch(function (e) { fail((e && e.message) || e); });\n'
-  + '  } catch (e) { fail((e && e.message) || e); }\n'
+  + '    return window.mermaid.render("live-svg", src).then(function (out) {\n'
+  + '      o.innerHTML = out.svg; });\n'
+  + '  },\n'
+  + '  "vega-lite": function (src, o) {\n'
+  + '    return window.vegaEmbed(o, JSON.parse(src), { actions: false, renderer: "svg" });\n'
+  + '  },\n'
+  + '  graph: function (src, o) {\n'
+  + '    var g = JSON.parse(src);\n'
+  + '    o.style.height = (Number(g.height) || 360) + "px";\n'
+  + '    window.cytoscape({ container: o, elements: g.elements, layout: g.layout || { name: "cose" },\n'
+  + '      style: g.style || [{ selector: "node", style: { label: "data(id)", "font-size": 11 } },\n'
+  + '        { selector: "node[label]", style: { label: "data(label)" } },\n'
+  + '        { selector: "edge", style: { width: 1.5, "curve-style": "bezier",\n'
+  + '          "target-arrow-shape": "triangle" } }] });\n'
+  + '  }\n'
+  + '};\n'
+  + 'var load = function (libs, done) {\n'
+  + '  if (!libs.length) return done();\n'
+  + '  var s = document.createElement("script");\n'
+  + '  s.src = libs[0];\n'
+  + '  s.onload = function () { load(libs.slice(1), done); };\n'
+  + '  s.onerror = function () { fail("the vendored library is not served: " + libs[0]); };\n'
+  + '  document.head.appendChild(s);\n'
   + '};\n'
   + 'window.addEventListener("message", function (ev) {\n'
   + '  var d = ev.data || {};\n'
   + '  if (d.live !== "render") return;\n'
-  + '  var s = document.createElement("script");\n'
-  + '  s.src = d.lib;\n'
-  + '  s.onload = function () { draw(d.source); };\n'
-  + '  s.onerror = function () { fail("the vendored library is not served: " + d.lib); };\n'
-  + '  document.head.appendChild(s);\n'
+  + '  load(d.libs || [], function () {\n'
+  + '    if (!window[GLOBAL[d.kind]]) return fail("the vendored library exposed no renderer");\n'
+  + '    try {\n'
+  + '      Promise.resolve(draw[d.kind](d.source, document.getElementById("o")))\n'
+  + '        .then(size).catch(function (e) { fail((e && e.message) || e); });\n'
+  + '    } catch (e) { fail((e && e.message) || e); }\n'
+  + '  });\n'
   + '});\n'
   + 'send({ live: "ready" });\n'
   + "<\/script>";
@@ -110,17 +140,38 @@ function hosted(frame, source) {
   return { card, entry };
 }
 
-/** ONE ```live fence as a sandboxed frame: the fence body compiled by the vendored renderer. */
+// Which renderer a fence body is for. A JSON object is a Vega-Lite spec (its `$schema` names
+// vega-lite, or it carries a view or composition key) or a graph (`elements`); a JSON object that
+// is neither is named as such rather than handed to Mermaid as text. Anything else is Mermaid.
+function kindOf(source) {
+  let spec;
+  try { spec = JSON.parse(source); } catch { return "mermaid"; }
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) return "mermaid";
+  if (/vega-lite/.test(String(spec.$schema || "")) || VL_KEYS.some((k) => k in spec)) {
+    return "vega-lite";
+  }
+  return "elements" in spec ? "graph" : "";
+}
+
+/** ONE ```live fence as a sandboxed frame: the fence body drawn by its vendored renderer. */
 function liveBlock(source) {
+  const kind = kindOf(source);
+  if (!kind) {
+    return errorCard('a JSON body is a Vega-Lite spec (its "$schema" names vega-lite) or a '
+      + 'graph ({"elements": [...]})', source);
+  }
   const frame = frameNode(BOOT);
   const { card, entry } = hosted(frame, source);
   entry.ready = () => frame.contentWindow?.postMessage(
-    { live: "render", lib: MERMAID, source }, "*");
+    { live: "render", kind, libs: LIBS[kind], source }, "*");
   return card;
 }
 
-/** A self-contained `.live.html` document as a sandboxed frame, sized to its content. */
-function liveDocument(html, source = "") {
+/**
+ * A self-contained `.live.html` document as a sandboxed frame, sized to its content — the
+ * chat's inline card and the artifacts panel's full view are this one renderer.
+ */
+export function liveDocument(html, source = "") {
   const frame = frameNode(String(html) + SIZER);
   return hosted(frame, source).card;
 }

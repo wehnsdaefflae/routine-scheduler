@@ -4,13 +4,16 @@
 // PDF) — listed newest-first and rendered inline by type. Files are fetched WITH the
 // auth header and rendered from blob URLs (iframes/imgs can't carry Authorization); html
 // renders in a sandboxed iframe (scripts yes, same-origin no — an artifact can never read
-// the console's token), and the "open" link hands a new tab the same sandbox (blobtab.js).
+// the console's token), and the "open" link hands a new tab the same sandbox (blobtab.js). A
+// `.live.html` artifact takes the chat's live renderer (liveframe.js): the same sandbox, sized
+// to its content, with the error card when it cannot draw.
 // Re-writing the same filename updates the artifact in place: refresh() re-lists. `base`
 // picks the API family: "conversations" (default) | "routines".
 
 import { api, apiBlobUrl } from "/static/api.js";
 import { newTabHref } from "/static/components/blobtab.js";
 import { confirmDialog } from "/static/components/dialog.js";
+import { isLiveArtifact, liveDocument } from "/static/components/liveframe.js";
 import { md } from "/static/md.js";
 import { relTime } from "/static/format.js";
 import { el, emptyState, toast } from "/static/util.js";
@@ -122,7 +125,12 @@ export function createArtifacts(container, { slug, base = "conversations" }) {
       blobUrl = url;
       tabLink = newTabHref(url, type, item.name);
       let body;
-      if (ext === "md" || ext === "csv" || ext === "tsv" || ext === "json" || TEXTUAL.has(ext)) {
+      if (isLiveArtifact(item.path)) {
+        const text = await (await fetch(url)).text();
+        if (mine !== opening) return;
+        body = liveDocument(text, text);
+      } else if (ext === "md" || ext === "csv" || ext === "tsv" || ext === "json"
+                 || TEXTUAL.has(ext)) {
         const text = await (await fetch(url)).text();
         if (mine !== opening) return;      // the newer open already released this URL
         body = ext === "md" ? el("div", { class: "prose" }, md(text))

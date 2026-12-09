@@ -332,8 +332,13 @@ produced in its reply, so you always know what to look at.
 A diagram or chart renders **inline in the conversation**, not as a filename you have to open.
 There are two forms and they render the same way:
 
-* a fenced ```` ```live ```` block in a reply — its body is a [Mermaid](https://mermaid.js.org)
-  diagram source (`graph TD; A-->B;`), compiled where it stands;
+* a fenced ```` ```live ```` block in a reply, drawn where it stands by the renderer its body is
+  for: a [Vega-Lite](https://vega.github.io/vega-lite/) JSON spec (its `$schema` names
+  vega-lite, or it carries `mark` or a composition key) is a CHART; a JSON object with
+  `elements` is a GRAPH laid out by [Cytoscape](https://js.cytoscape.org) (`layout` defaults to
+  `cose`, `style` and `height` are optional); anything else is a
+  [Mermaid](https://mermaid.js.org) diagram source (`graph TD; A-->B;`). A JSON body that is
+  neither chart nor graph gets the error card, never a Mermaid parse error about JSON;
 * an `artifacts/<name>.live.html` file — a self-contained HTML document, shown where the write
   landed and listed in the artifacts panel like any other deliverable.
 
@@ -346,8 +351,9 @@ height, so a diagram is sized to its content instead of sitting in a scrolling b
 The renderers are **vendored**, not fetched from the internet at render time: they live under
 `vendor/`, every file pinned by sha256 in `vendor/SOURCES.md`, and are served from the separate
 `/vendor` path that only the sandboxed frame loads. Nothing under `static/` — the code this
-console runs in its own origin — ever imports them. Mermaid is the first one; charts and graph
-layout follow behind the same sandbox.
+console runs in its own origin — ever imports them: Mermaid, Vega with Vega-Lite and
+vega-embed, and Cytoscape. A `.live.html` document loads the same files from those `/vendor`
+paths.
 
 When a diagram cannot be drawn — a source that does not parse, a renderer that is not served —
 you get an **error card naming the reason with the source underneath**, never a blank box.
