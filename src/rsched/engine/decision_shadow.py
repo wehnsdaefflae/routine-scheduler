@@ -1,11 +1,12 @@
 """A decision model answers the SAME typed question as the chat model, and both are recorded.
 
-Step 1 of D287 (reroute the refusal classifier, cascade the finish verifier), and it REROUTES
-NOTHING — deliberately. The chat model keeps deciding (`engine/refusal.py`: only an LLM
-classification subcall decides the non-obvious cases); the decision model answers beside it and
-the pair goes into a stream, so the swap can be decided on measured agreement rather than price.
-Measuring first matters because a typed model's argmax can stay stable while its probability
-mass moves under it — a reader of verdicts alone would see consistency that is not there.
+The measurement behind D287 (reroute the refusal classifier, cascade the finish verifier). The
+two sites now ACT on the decision model — `engine/refusal.py` screens every reply with it and
+asks the chat classifier only about the ones it flags, `engine/claim_screen.py` lets it answer
+for the prose judge — and this stream keeps recording what each model said wherever both
+spoke, so the bars those sites act at stay revisable against live evidence. Probabilities are
+kept because a typed model's argmax can stay stable while its probability mass moves under it —
+a reader of verdicts alone would see consistency that is not there.
 
 The stream is durable and instance-wide (`.control/decision-shadow.jsonl`): run dirs fall to
 retention and agreement is a question over hundreds of calls. Each row carries both verdicts,
@@ -21,6 +22,7 @@ never `false`: an absent verdict is not a negative one.
 from __future__ import annotations
 
 import logging
+from typing import NamedTuple
 
 from ..endpoints.decisions import (
     DecisionQuestion,
@@ -47,22 +49,53 @@ THRESHOLD = 0.5
 _TIMEOUT_S = 20
 
 
-def _ask_many(ctx, questions: list[DecisionQuestion], evidence: str):
+class Screened(NamedTuple):
+    """A decision model's answer to one typed question, obtained BEFORE any chat model spoke."""
+
+    probability: float | None
+    model: str
+    usage: dict
+
+
+def _ask_many(ctx, questions: list[DecisionQuestion], evidence: str, *, purpose: str = ""):
     """Put SEVERAL typed questions over one evidence to this routine's decision model — the
     transport boundary of this module, one seam for both forms. Raises on any transport
     failure; `compare` and `compare_claims` are the ones that may not.
     """
     endpoint, ref = pick_decision_model(ctx.server, None, images=False,
                                         roles=getattr(ctx.routine, "models", None))
-    purpose = ("shadow · verify claims" if len(questions) > 1 or questions[0].name == "finish"
-               else f"shadow · {questions[0].name}")
+    purpose = purpose or ("shadow · verify claims"
+                          if len(questions) > 1 or questions[0].name == "finish"
+                          else f"shadow · {questions[0].name}")
     return decide(endpoint, ref, evidence, [], questions, timeout=_TIMEOUT_S, purpose=purpose)
 
 
-def _ask(ctx, question: str, evidence: str, *, name: str):
+def _ask(ctx, question: str, evidence: str, *, name: str, purpose: str = ""):
     """One typed question — the single-site form, through the same seam."""
     return _ask_many(ctx, [DecisionQuestion(name=name, type="yes_no", question=question)],
-                     evidence)
+                     evidence, purpose=purpose)
+
+
+def screen(ctx, *, question: str, evidence: str | dict | list, name: str,
+           purpose: str) -> Screened | None:
+    """Ask the decision model ONE typed question ahead of any chat model; None when there is no
+    decision model or the call failed. Records nothing — `compare` does, given this answer, once
+    the caller knows whether a chat model spoke too.
+    """
+    if not _available(ctx):
+        return None
+    try:
+        return _screened(_ask(ctx, question, evidence_text(evidence), name=name,
+                              purpose=purpose))
+    except Exception as exc:                      # every failure mode: see the module docstring
+        log.info("decision screen at %s: %s", name, str(exc)[:300])
+        return None
+
+
+def _screened(answered) -> Screened:
+    answer = answered.answers[0] if answered.answers else None
+    return Screened(getattr(answer, "probability", None) if answer is not None else None,
+                    answered.model or "", answered.usage or {})
 
 
 def _available(ctx) -> bool:
@@ -81,13 +114,17 @@ def _available(ctx) -> bool:
 
 
 def compare(ctx, *, site: str, question: str, evidence: str | dict | list,
-            chat_verdict: bool, name: str = "") -> bool:
-    """Record what a decision model would have said, and return `chat_verdict` UNCHANGED.
+            chat_verdict: bool | None, name: str = "",
+            screened: Screened | None = None) -> bool | None:
+    """Record what a decision model said beside the chat model, and return `chat_verdict`
+    UNCHANGED.
 
     The return value is the contract: this function is an observer, so callers may wrap their
-    existing verdict in it without changing what the run does.
+    existing verdict in it without changing what the run does. `screened` is an answer the
+    caller ALREADY obtained (`screen`), recorded rather than asked twice; a `chat_verdict` of
+    None with it means the screen's answer stood and no chat model was asked.
     """
-    if not _available(ctx):
+    if screened is None and not _available(ctx):
         # nothing to compare, nothing to record — a "not configured" row per call is noise
         return chat_verdict
     verdict: bool | None = None
@@ -95,12 +132,11 @@ def compare(ctx, *, site: str, question: str, evidence: str | dict | list,
     model = ""
     usage: dict = {}
     error = ""
+    skipped = screened is not None and chat_verdict is None
     try:
-        answered = _ask(ctx, question, evidence_text(evidence), name=name or site)
-        model = answered.model or ""
-        usage = answered.usage or {}
-        answer = answered.answers[0] if answered.answers else None
-        probability = getattr(answer, "probability", None) if answer is not None else None
+        if screened is None:
+            screened = _screened(_ask(ctx, question, evidence_text(evidence), name=name or site))
+        probability, model, usage = screened
         if probability is not None:
             verdict = probability >= THRESHOLD
     except Exception as exc:                      # every failure mode: see the module docstring
@@ -114,11 +150,14 @@ def compare(ctx, *, site: str, question: str, evidence: str | dict | list,
         "chat_verdict": chat_verdict,
         "decision_verdict": verdict,
         # None, never False: an unanswered comparison is not an agreement
-        "agree": None if verdict is None else verdict == chat_verdict,
+        "agree": None if verdict is None or chat_verdict is None else verdict == chat_verdict,
         "probability": probability,
         "threshold": THRESHOLD,
         "model": model,
         "usage": usage,
+        # TRUE: the screen's answer stood and no chat model was asked — `chat_verdict` is null
+        # because nothing was compared, not because a chat model said nothing
+        "judge_skipped": skipped,
     }
     if error:
         row["error"] = error

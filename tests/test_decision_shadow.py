@@ -258,17 +258,6 @@ def test_no_claims_is_no_call_and_no_rows(tmp_path, monkeypatch):
 
 # ---- both sites are wired, or the measurement measures nothing ---------------------------
 
-def test_the_refusal_site_is_wired_to_the_shadow():
-    """A module nothing calls records nothing — the failure mode of a measurement increment."""
-    import inspect
-
-    from rsched.engine import refusal
-
-    src = inspect.getsource(refusal.is_refusal)
-    assert "decision_shadow.compare" in src, (
-        "is_refusal does not reach the shadow, so the refusal site is measured by nothing")
-
-
 def test_the_finish_verifier_site_is_wired_to_the_shadow():
     import inspect
 

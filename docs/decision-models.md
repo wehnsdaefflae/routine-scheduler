@@ -93,6 +93,17 @@ evidence (the routine's `root_check` picks which calls: `remote` commands, `any`
 into the run like any typed question. P(risky) ≥ 0.5, or no answer at all, holds the call for the
 operator (docs/remote-machines.md § Root command check).
 
+### The engine's own questions: refusals and finish claims (D287)
+
+Two classifications the engine used to put to a chat model go to the decision model FIRST.
+**A refusal**: a prose reply no decline marker confirmed is screened (`refusal · classify
+reply`); P(refusal) under `refusal.FLAG_THRESHOLD` (0.3) clears it, and only a reply at or above
+it — or any reply, when no decision model answers — reaches the `tool_call` chat judge
+(`refusal · judge reply`). **A finish's claims**: for the routines `engine/claim_screen.py`
+names, a finish whose every claim scores ≥ 0.95 skips the prose verifier. Both sites keep
+writing `.control/decision-shadow.jsonl` — each model's answer wherever both spoke, and
+`judge_skipped: true` where the screen's answer stood — so the bars stay revisable.
+
 ## The protocol
 
 Every provider speaks one wire shape; its adapter (`endpoints/decisions_systemone.py`)

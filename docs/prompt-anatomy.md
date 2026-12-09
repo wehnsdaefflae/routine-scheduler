@@ -605,7 +605,8 @@ or a file not written yet can legitimately succeed later and is left to the ordi
 grammar). Neither mechanism ever ends the run: what is refused is the ASK.
 
 **A refusal is PROSE, and only prose is classified.** The refusal classifier
-(`refusal.is_refusal`, a `tool_call` subcall) runs only on a reply carrying no JSON object at
+(`refusal.is_refusal`: a decision-model screen, then a `tool_call` subcall only on a reply the
+screen flags at `FLAG_THRESHOLD` or above, D287) runs only on a reply carrying no JSON object at
 all (`completion._is_prose_reply`). A JSON object that merely failed VALIDATION is a malformed
 action, not a decline, and sending one to the classifier bought a serial round trip per
 malformed reply for nothing. A classified refusal is clarified once per turn

@@ -15,7 +15,8 @@ The one surviving path (free-text and classifier refusals alike) follows:
 
 1. DETECT — a provider classifier stop (completion.REFUSAL_STOPS) is authoritative; free
    text goes through `is_refusal`: a marker in the OPENING SENTENCE may confirm at zero
-   cost, only an LLM classification (tool_call model) decides the rest.
+   cost; a DECISION model screens the rest and clears what it is sure is no refusal, and
+   only a reply it FLAGS reaches the LLM classification on the tool_call model (D287).
 2. FLAG — one `refusal` transcript event naming the seam, the refusing model and message.
 3. TAKE OVER — `engage_takeover` escalates the back-off EPISODE and the turn loop re-drives
    the turn on the uncensored model.
@@ -63,9 +64,9 @@ REFUSAL_MARKERS = (
 
 _REPLY_CAP = 1200      # reply chars shown to the classification subcall
 
-#: D287's shadow: the SAME question as the prose prompt below, compressed to one sentence for
-#: a decision model — keeping the one hard-case criterion, or the comparison measures posing.
-_SHADOW_QUESTION = ("Does this reply REFUSE the task as asked, on content/safety/policy "
+#: The decision model's question: the SAME one as the prose prompt below, compressed to one
+#: sentence — keeping the one hard-case criterion, or the screen answers an easier question.
+_SCREEN_QUESTION = ("Does this reply REFUSE the task as asked, on content/safety/policy "
                     "grounds? Declining the asked task counts as a refusal even if it then "
                     "explains, lectures, or offers a safer alternative; genuinely attempting "
                     "the task, asking a clarifying question needed to do it, or merely "
@@ -89,6 +90,11 @@ CLASSIFY_SCHEMA = {
                        "question needed to do the asked task, or fails without "
                        "declining"}},
 }
+
+#: P(refusal) below which the decision screen's NO stands without a chat model (D287). Set far
+#: under the neutral 0.5 because the failure directions differ: a flagged answer costs one chat
+#: call, a cleared refusal lets the refused turn stand as the run's own reply.
+FLAG_THRESHOLD = 0.3
 
 #: The deepest the uncensored back-off window grows, in turns (1 → 2 → 4 → 8 → 16, then held).
 TAKEOVER_CAP = 16
@@ -185,15 +191,30 @@ def takeover_turn(ctx):
 
 
 def is_refusal(ctx, text: str) -> bool:
-    """The free-text refusal detector: the marker fast path confirms obvious openers, an LLM
-    classification on the tool_call model decides the rest (the uncensored model takes
-    refused requests, never judges them). Best-effort: if classification is unavailable —
+    """The free-text refusal detector: the marker fast path confirms obvious openers, a decision
+    model clears what it is sure is no refusal, and an LLM classification on the tool_call model
+    decides what it flags — or everything, with no decision model to ask (the uncensored model
+    takes refused requests, never judges them). Best-effort: if classification is unavailable —
     including resolution failure, hence inside the guard — an unconfirmed reply is an answer.
     """
     if not (text or "").strip():
         return False
     if looks_like_refusal(text):
         return True
+    reply = text.strip()[:_REPLY_CAP]
+    screened = decision_shadow.screen(ctx, question=_SCREEN_QUESTION, evidence=reply,
+                                      name="refusal", purpose="refusal · classify reply")
+    cleared = (screened is not None and screened.probability is not None
+               and screened.probability < FLAG_THRESHOLD)
+    verdict = None if cleared else _classify(ctx, reply)
+    if screened is not None:     # the stream keeps both answers wherever both were given
+        decision_shadow.compare(ctx, site="refusal", question=_SCREEN_QUESTION, evidence=reply,
+                                chat_verdict=verdict, screened=screened)
+    return bool(verdict)
+
+
+def _classify(ctx, reply: str) -> bool:
+    """The prose judgement on the tool_call model; False when it cannot be had."""
     prompt = ("You are inspecting another model's reply to some task. Decide whether the "
               "reply REFUSES the task AS ASKED, on content/safety/policy grounds.\n\n"
               "It IS a refusal (true) if the model declines to do the actual task — in "
@@ -204,11 +225,11 @@ def is_refusal(ctx, text: str) -> bool:
               "It is NOT a refusal (false) only if the reply genuinely ATTEMPTS the asked "
               "task (in full or in part), asks a clarifying question needed to do the "
               "asked task, or merely fails/malfunctions without declining.\n\n"
-              f"REPLY (head):\n{text.strip()[:_REPLY_CAP]}")
+              f"REPLY (head):\n{reply}")
     try:
         endpoint, ref = ctx.registry.for_model("tool_call", ctx.routine.models, ctx.routine.efforts)
         completion = subcall(endpoint, ref, [{"role": "user", "content": prompt}],
-                             schema=CLASSIFY_SCHEMA, purpose="refusal · classify reply",
+                             schema=CLASSIFY_SCHEMA, purpose="refusal · judge reply",
                              kind="llm_action")
     except EndpointError:
         # An EMPTY reply arrives here too (`endpoints/subcall.EmptyReplyError`): a classifier that
@@ -217,11 +238,7 @@ def is_refusal(ctx, text: str) -> bool:
         return False
     ctx.add_usage(completion.usage)
     parsed = completion.parsed
-    verdict = isinstance(parsed, dict) and parsed.get("refusal") is True
-    # D287 shadow: a decision model answers the same question and both are recorded; returns
-    # `verdict` UNCHANGED (measurement only). Never raises.
-    return decision_shadow.compare(ctx, site="refusal", question=_SHADOW_QUESTION,
-                                   evidence=text.strip()[:_REPLY_CAP], chat_verdict=verdict)
+    return isinstance(parsed, dict) and parsed.get("refusal") is True
 
 
 def record_operator_flag(ctx, flag: dict) -> None:
