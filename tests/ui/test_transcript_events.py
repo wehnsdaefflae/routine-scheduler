@@ -150,8 +150,8 @@ def test_the_transcript_renders_every_event_shape_in_words(ui, ui_page):
     assert "one hold per action string per run — per reply, in a conversation" in body
     # a wait names the background call whose landing ended it
     assert "background call bg3 landed" in body
-    # …and a reminder's is once per REMINDER: a reworded action is not held by it again
-    assert "one hold per reminder per run — per reply, in a conversation" in body
+    # …and a reminder's is every action it matches: only the re-emit passes it
+    assert "holds every other or later action it matches" in body
 
     # what the secret gate stopped: said in words, never as an exit code that does not exist
     assert "frob NOT run — secret exposure pending for FOO_KEY" in body

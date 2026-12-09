@@ -15,13 +15,12 @@ _PROCEED = ("To go ahead anyway, emit the SAME action again — this RULE will n
             "(one hold per action string per run — per reply, in a conversation); a consequence "
             "reminder matching the same action is a separate hold and may still fire once. To "
             "avoid the consequence, do something else instead.")
-#: A reminder holds once per run, whatever the action string, while its caution is in context:
-#: the compaction that elides the middle re-arms it (`hold.after_compaction`).
-_PROCEED_REMINDER = ("To go ahead anyway, emit the action again — as it is or reworded: this "
-                     "caution will not hold again this run (per reply, in a conversation) "
-                     "until the conversation's middle is archived; a general RULE whose moment "
-                     "is the same action is a separate hold and may still fire once. To avoid "
-                     "the consequence, do something else instead.")
+#: A reminder holds every action its condition matches; only the re-emit of the held action
+#: runs (`hold.reminder_key`, re-armed by `hold.rearm`).
+_PROCEED_REMINDER = ("To go ahead anyway, emit the SAME action again: this caution will not "
+                     "hold that one again, but it holds every other or later action it matches. "
+                     "A general RULE whose moment is the same action is a separate hold and may "
+                     "still fire once. To avoid the consequence, do something else instead.")
 
 
 def _caution(r: dict) -> str:

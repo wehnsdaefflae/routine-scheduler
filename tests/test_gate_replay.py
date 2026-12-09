@@ -122,17 +122,20 @@ def _pushing_run() -> list[dict]:
         _action(2, {"kind": "util", "name": "git", "args": ["push", "origin", "main"],
                     "say": "pushing again"}),
         _obs({"kind": "util", "name": "git", "exit": 0, "stdout": "pushed"}),
+        _action(3, {"kind": "util", "name": "git", "args": ["push", "origin", "main"],
+                    "say": "pushing later"}),
+        _obs({"kind": "util", "name": "git", "exit": 0, "stdout": "pushed"}),
     ]
 
 
-def test_an_action_reminder_reports_the_first_match_as_the_hold_and_the_rest_as_already_held():
-    """Live, a reminder holds once per guard scope; the replay reports that budget rather than
-    counting every match as a turn the run would have paid for."""
+def test_an_action_reminder_reports_each_hold_and_the_re_emit_it_lets_through():
+    """Live, a reminder holds every action it matches and only the re-emit of a held action
+    runs; the replay reports that budget rather than counting every match as a turn paid."""
     rows = gatereplay.turns(_pushing_run())
     [row] = gatereplay.replay_reminders(rows, [_reminder("r1", "action", r"^util:git push")])
-    assert row["fire_count"] == 2
-    assert row["hold_count"] == 1
-    assert [f["would_hold"] for f in row["fires"]] == [True, False]
+    assert row["fire_count"] == 3
+    assert row["hold_count"] == 2
+    assert [f["would_hold"] for f in row["fires"]] == [True, False, True]
     assert row["fires"][1]["already_held"] is True
     assert row["fires"][0]["action"] == "util:git push origin main"
     assert row["fires"][0]["turn"] == 1
@@ -283,19 +286,19 @@ def test_every_declared_kind_of_the_live_engine_gets_a_verdict():
 
 def test_the_report_carries_the_turn_count_both_gates_and_renders_as_lines():
     events = [*_pushing_run(),
-              _action(3, {"kind": "write_file", "path": "state/signal.json"}),
+              _action(4, {"kind": "write_file", "path": "state/signal.json"}),
               _write_obs("state/signal.json")]
     report = gatereplay.replay(
         events,
         reminders=[_reminder("r7", "action", r"^util:git push")],
         checks=[{"path": "state/signal.json", "check": "written_this_run", "stage": "publish"}])
-    assert report["turns"] == 3
-    assert report["reminders"][0]["hold_count"] == 1
+    assert report["turns"] == 4
+    assert report["reminders"][0]["hold_count"] == 2
     assert report["exit_checks"][0]["verdict"] == gatereplay.PASSED
     assert report["exit_checks"][0]["stage"] == "publish"
     lines = gatereplay.summary(report)
-    assert lines[0] == "3 turns replayed"
-    assert any("reminder r7" in line and "1 would have held" in line for line in lines)
+    assert lines[0] == "4 turns replayed"
+    assert any("reminder r7" in line and "2 would have held" in line for line in lines)
     assert any("check written_this_run [publish]: passed" in line for line in lines)
 
 

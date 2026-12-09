@@ -198,7 +198,7 @@ three modules, one of them negatively — exactly the check a second hold kind w
 ## Guards
 
 An assist fires **at most once per run**. That is the rule the hold ledger `loop.holds` (one
-hold per reminder, and per rule-held action string) and the claim verifier's `_challenged` set (one challenge
+hold per reminder on each action string until it runs, and per rule-held action string) and the claim verifier's `_challenged` set (one challenge
 per claimed line) already apply to their own interventions, and it exists for the same
 reason: a trigger that can fire twice on one situation livelocks a stubborn model into a dead
 budget.

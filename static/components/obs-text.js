@@ -210,9 +210,8 @@ export function observationText(o) {
       // released can still be held by a general rule whose moment is the same action. The
       // engine's own sentence (engine/obs_hold._PROCEED_REMINDER) says the same thing; this
       // is the transcript's copy of it and drifted into the stronger claim.
-      + "\nEmitting it again, as it is or reworded, is not held by this caution again (one "
-      + "hold per reminder per run — per reply, in a conversation — re-armed when the "
-      + "middle of the context is archived); a general rule whose "
+      + "\nEmitting the same action again is not held by this caution again (it holds every "
+      + "other or later action it matches — per reply, in a conversation); a general rule whose "
       + "moment is the same action is a separate hold and may still fire once.";
   } else if (o.kind === "assist_hold") {
     text = `HELD — "${o.action}" did NOT run. A general rule this routine practises `

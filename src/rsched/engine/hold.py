@@ -7,8 +7,10 @@ them reaches the turn loop, because:
 
 **The ledger key carries the SOURCE.** Re-emitting a held action IS the confirmation to
 proceed; keyed on the bare string, one layer would spend the other's one allowed hold. A
-REMINDER holds once per reminder id (a reworded action re-held by a caution already in context
-teaches nothing); the RULE layer once per action string; PROVENANCE once per scope.
+REMINDER holds every action its condition matches (F1026's answer): its key is (reminder id,
+action string), and the action's EXECUTION re-arms it, so a reworded action, or the same one
+later, meets the caution again. The RULE layer holds once per action string; PROVENANCE once
+per scope.
 
 **One interruption per action.** However many sources match, the model is stopped once — the
 anti-livelock reasoning applies to all of them. Precedence is specific-before-general: a
@@ -16,8 +18,9 @@ reminder (what THIS routine learned), a rule (a standing principle), then proven
 
 "Already held" means within the GUARD SCOPE (engine/guardscope.py). A resumed leg rebuilds the
 ledger from the hold observations its transcript recorded: the kind names the source,
-`reminders` the ids a reminder hold spent, `action` the string a rule hold spent, `key` the
-provenance hold's one key.
+`reminders` and `action` the (id, string) pairs a reminder hold spent, `action` the string a
+rule hold spent, `key` the provenance hold's one key; an action that RAN after it re-arms its
+reminders, as it did live.
 
 **An elision re-arms every reminder.** A reminder's hold is spent on the premise that its
 caution stays in context; the compaction that drops the conversation's middle drops the caution
@@ -38,10 +41,30 @@ HOLD_KINDS = frozenset(HOLD_SOURCES)
 
 
 def configure(loop) -> None:
-    """This seam's run state: which (source, key) pairs have already held — the key is a
-    reminder id for the reminder layer, the canonical action string for the rule layer.
+    """This seam's run state: which (source, key) pairs have already held — the key is
+    `reminder_key` for the reminder layer, the canonical action string for the rule layer.
     """
     loop.holds = set()
+
+
+def reminder_key(rid: str, rendered: str) -> str:
+    """The reminder layer's ledger key: one reminder on one canonical action string."""
+    return f"{rid}\x1f{rendered}"
+
+
+def rearm(loop, action: dict) -> None:
+    """An action that RAN spends no reminder: drop every reminder key on its canonical string
+    (and on a riding script's), so the next action the condition matches is held again.
+    """
+    from . import thenscript
+
+    holds = getattr(loop, "holds", None)
+    if not holds:
+        return
+    script = thenscript.riding(action)
+    tails = {"\x1f" + canon(part) for part in (action, script) if part is not None}
+    loop.holds = {(source, key) for source, key in holds
+                  if source != "reminder" or not any(key.endswith(t) for t in tails)}
 
 
 def rebuild(loop, events: list[dict]) -> None:
@@ -50,11 +73,16 @@ def rebuild(loop, events: list[dict]) -> None:
     is the hold, and it already names what it spent (`hold_keys`).
     """
     loop.holds = set()
+    action: dict | None = None
     for ev in events:
         payload = ev.get("payload") or {}
-        if ev.get("type") == "observation" and is_hold(payload):
+        if ev.get("type") == "assistant_action":
+            action = payload
+        elif ev.get("type") == "observation" and is_hold(payload):
             source = HOLD_SOURCES[payload["kind"]]
             loop.holds.update((source, key) for key in hold_keys(payload))
+        elif ev.get("type") == "observation" and action is not None:
+            rearm(loop, action)
         elif ev.get("type") == "compaction":
             after_compaction(loop, payload)
 
@@ -74,7 +102,8 @@ def hold_keys(obs: dict) -> list[str]:
     action string a rule hold stopped.
     """
     if obs.get("kind") == "reminder_hold":
-        return [str(r.get("id") or "") for r in obs.get("reminders") or []]
+        return [reminder_key(str(r.get("id") or ""), str(obs.get("action") or ""))
+                for r in obs.get("reminders") or []]
     if obs.get("kind") == "provenance_hold":
         return [str(obs.get("key") or "")]     # once per scope, whatever the action
     return [str(obs.get("action") or "")]
@@ -91,7 +120,7 @@ def is_hold(obs: dict) -> bool:
 
 
 def held_before(loop, source: str, key: str) -> bool:
-    """Has THIS source already held on THIS key (a reminder id, a rule hold's action string)
+    """Has THIS source already held on THIS key (`reminder_key`, a rule hold's action string)
     in this guard scope — this run, or this reply of a conversation?
     """
     return (source, key) in loop.holds
@@ -128,9 +157,13 @@ def before_dispatch(loop, action: dict) -> dict | None:
 def after_dispatch(loop, action: dict, obs: dict) -> bool:
     """What an action that went through the seam leaves behind, and whether it was HELD: the
     provenance source notes outside content entering the run on the observation itself, which
-    is how a resumed leg finds it again (engine/provenance.py).
+    is how a resumed leg finds it again (engine/provenance.py); an action that ran re-arms
+    its reminders (`rearm`).
     """
     from . import provenance
 
     provenance.observe(loop, action, obs)
-    return is_hold(obs)
+    held = is_hold(obs)
+    if not held:
+        rearm(loop, action)
+    return held

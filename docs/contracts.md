@@ -189,9 +189,9 @@ entry for what you are about to touch.
   (could_not / would_have / did / didnt). A matching action is HELD before it executes, never
   after: a caution that arrives with the observation arrives after the consequence. Two stores by
   blast radius (the routine's `state/reminders.json`, autonomous; the library's `reminders/`,
-  approval-gated by `remind_confirm`), one hold per REMINDER per run (keyed by id, never by the
-  action string — a reworded action re-held by a caution already in context taught nothing) so
-  re-emitting the held action IS the confirmation, and the tally is per-routine even for a library reminder
+  approval-gated by `remind_confirm`), a hold on EVERY action the condition matches (keyed by
+  reminder id and action string, re-armed once that action runs — the operator's answer to
+  F1026) so re-emitting the held action IS its confirmation, and the tally is per-routine even for a library reminder
   (docs/reminders.md). A reminder is ONE CONFIGURATION OF A HOOK (`rsched/hooks`, D152): five
   fields — trigger, addressee, payload, delivery, disposition — of which a report, a
   consequence reminder and a mid-run injection are three settings, in the one store

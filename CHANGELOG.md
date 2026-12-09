@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.705.0] — 2026-12-09
+
+### A consequence reminder holds every action its condition matches
+
+- **F1026, as the operator answered it** — *"Reminders should fire as often as their condition
+  is satisfied."* A reminder's hold was spent once per run on its id, on the premise that the
+  caution then stays in context; archiving the conversation's middle broke that premise, and a
+  run re-ran a guarded command unwarned 50 turns after the caution fired. The hold ledger now
+  keys a reminder on (id, canonical action string) and re-arms it once that action RUNS
+  (`hold.rearm`), so the re-emit of a held action is its one confirmation and every other or
+  later matching action is held again. A resumed leg replays the re-arms from its transcript,
+  `rsched gate-replay` counts holds the same way, and the hold's wording (engine and console)
+  says so. Rule holds are unchanged.
+
 ## [0.704.0] — 2026-12-09
 
 ### Selected util calls run in a per-call micro-VM; a write's form is matchable

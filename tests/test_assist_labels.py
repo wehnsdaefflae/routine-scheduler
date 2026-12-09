@@ -181,7 +181,7 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     console = re.findall(r'\\nEmitting (.*?)";', rendered, re.DOTALL)
     assert len(console) == 2, console   # one per hold kind; a third copy is a third drift
     # which is which, so the two assertions below cannot silently swap on a source reorder
-    by_kind = {("reminder" if "per reminder per run" in c else "rule"): c for c in console}
+    by_kind = {("reminder" if "this caution" in c else "rule"): c for c in console}
     assert set(by_kind) == {"reminder", "rule"}, console
 
     engine = [obs_hold._PROCEED, obs_hold._PROCEED_REMINDER]
@@ -198,10 +198,8 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     both = "\n".join(engine + console)
     # the RULE layer's scope is the action string, and both surfaces say so in those words
     assert both.count("one hold per action string per run — per reply, in a conversation") == 2
-    # the REMINDER layer's is once per reminder however the action is reworded: the console
-    # says it in those words (what tests/ui/test_transcript_events.py asserts a person sees),
-    # the engine says the same thing to the run it is holding
-    assert "one hold per reminder per run — per reply, in a conversation" \
-        in by_kind["reminder"]
-    assert "will not hold again this run (per reply, in a conversation)" \
-        in obs_hold._PROCEED_REMINDER
+    # the REMINDER layer's is every action it matches: the console says it in those words
+    # (what tests/ui/test_transcript_events.py asserts a person sees), and the engine says the
+    # same thing to the run it is holding
+    assert "holds every other or later action it matches" in by_kind["reminder"]
+    assert "holds every other or later action it matches" in obs_hold._PROCEED_REMINDER

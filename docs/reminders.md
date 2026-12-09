@@ -437,29 +437,26 @@ prompted the write.
 
 Two rules keep the layer from eating the run:
 
-- **One hold per REMINDER per run.** A reminder that has held is remembered by its id, so
-  neither re-emitting the SAME action (the confirmation to proceed) nor a REWORDED one is held by
-  it again: after the first hold the caution is in the run's context, and a second hold on a
-  different string teaches nothing. Until this was keyed per reminder it was keyed per action
-  string, and a run that changed a command after a hold was held again on the new string
-  (scheduler-builder 20261105 T242: *"Changing the command changed its string, so both fired
-  again. Re-emitting verbatim"*; ~39 hold re-emits over four self-audit runs). A reminder that
-  has NOT held yet still holds an action an earlier one also matched, and the hold names only
-  the new caution — so `fires` counts the holds the run was actually shown, and each owes one
-  label. This is the shape the claim VERIFIER already uses (at most one challenge per claimed
-  line per run) and for the same reason: a model and a gate that both refuse to yield would
-  livelock a run into a dead budget. A RULE assist's pre-action hold keeps its per-string key:
-  each assist already fires at most once per run (`assist._fire`), so it never had this defect.
-  The premise — "the caution is in the run's context" — ends when a compaction ELIDES the
-  middle of the conversation, so that compaction re-arms every spent reminder hold
-  (`hold.after_compaction`, read by the live loop and by a resumed leg's rebuild alike; F1026).
+- **A hold on every action the condition matches** (the operator's answer to F1026: *"Reminders
+  should fire as often as their condition is satisfied"*). The ledger key is (reminder id,
+  canonical action string): re-emitting the SAME held action is its one confirmation and runs,
+  and once it has run (`hold.rearm`) the reminder holds the next matching action again — a
+  reworded one at once, the same one later. The earlier key, the reminder id alone, held once
+  per run on the premise that the caution then stays in context; archiving the middle of the
+  conversation broke that premise, and a run re-ran a guarded command unwarned 50 turns after
+  the caution had fired. A compaction that ELIDES the middle still re-arms every spent hold
+  (`hold.after_compaction`). Every hold is a fire and owes one label. The re-emit keeps a
+  stubborn model and the gate from livelocking: the confirmation always passes. A RULE assist's
+  pre-action hold keeps its per-string key and never re-arms: each assist fires at most once
+  per run (`assist._fire`).
 - **One hold per action**, however many reminders match.
 
 "Per run" is the GUARD SCOPE every once-only guard shares (`engine/guardscope.py`): a routine's
 whole run, every leg of it — and a conversation's current REPLY, because each reply is a new task.
 The ledger lives in memory but is not reset when a run resumes: a resumed leg rebuilds it from the
 holds its transcript recorded (a hold's observation needs no extra field — its kind names the
-source, its `reminders` the ids it spent, `action` a rule hold's string), so a confirmation given
+source, its `reminders` and `action` the (id, string) pairs it spent, `action` a rule hold's string,
+and an action that ran after it re-arms them), so a confirmation given
 before a restart still stands after it.
 Before this, every resumed leg started the ledger empty and held the confirmed action again. In a
 conversation the leg after an authored finish — the reply the user read — opens the next reply,

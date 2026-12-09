@@ -14,7 +14,7 @@ from helpers import seed_local_reminders, server_for, set_capabilities, transcri
 from rsched import assists as lib
 from rsched import reminders as rem_store
 from rsched.endpoints.base import EndpointError
-from rsched.engine import finishline, guardscope
+from rsched.engine import finishline, guardscope, hold
 from rsched.engine.runtime import run_routine
 from rsched.reminders import Reminder
 from scripted_endpoint import finish, util, write_file
@@ -185,7 +185,8 @@ def test_a_repo_found_clean_stays_an_undo_point_across_a_resume(make_routine, sc
 def test_a_new_reply_starts_fresh_while_a_resumed_reply_keeps_its_guards(make_routine,
                                                                          scripted, tmp_path):
     """Each reply is a new task, so the action reply 1 confirmed is held again in reply 2 —
-    and reply 2, interrupted and resumed, is still reply 2: its own hold stays confirmed."""
+    and reply 2, interrupted and resumed, is still reply 2: its re-emit runs, and the same
+    action after that is held again, as it would have been live."""
     from rsched.paths import atomic_write_json
 
     convs = tmp_path / "conversations"
@@ -207,10 +208,11 @@ def test_a_new_reply_starts_fresh_while_a_resumed_reply_keeps_its_guards(make_ro
     assert run_routine(d, server, run_ts=TS, resume_from=TS)[0] == "failed"
     assert _observed(d / "runs" / TS)[2:] == ["reminder_hold"]
 
-    scripted([write_file("state/x.txt"), write_file("state/x.txt"), finish(summary="two")])
+    scripted([write_file("state/x.txt"), write_file("state/x.txt"), write_file("state/x.txt"),
+              finish(summary="two")])
     status, run_dir = run_routine(d, server, run_ts=TS, resume_from=TS)   # reply 2, resumed
     assert status == "ok"
-    assert _observed(run_dir)[3:] == ["write_file", "write_file"]
+    assert _observed(run_dir)[3:] == ["write_file", "reminder_hold", "write_file"]
 
 
 # --- the scope, and what each ledger is rebuilt from -------------------------------------------
@@ -280,8 +282,9 @@ def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
     ]
     loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=False))
     guardscope.rebuild(loop, events)
-    # a reminder hold spent its REMINDER id (once per run, whatever the string), a rule its string
-    assert loop.holds == {("reminder", "rem-1"), ("rule", "write_file path=/p/repo/a.py")}
+    # a reminder hold spent its id on ITS string (until that action runs), a rule its string
+    assert loop.holds == {("reminder", hold.reminder_key("rem-1", "write_file path=state/x.txt")),
+                          ("rule", "write_file path=/p/repo/a.py")}
     assert loop.assists_fired == {"git-checkpoint/m", "ask-policy/m", "fix-the-cause/m",
                                   "decision-record/m"}
     assert loop.assist_finish_deferred is True

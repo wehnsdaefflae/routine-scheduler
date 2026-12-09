@@ -90,17 +90,17 @@ def hold(loop, action: dict, rendered: str) -> dict | None:  # noqa: ARG001 — 
     """This layer's answer for the shared pre-execution seam (`engine/hold.py`): the
     observation the model reads instead of the action's result, or None to let it execute.
 
-    `rendered` is the canonical string, computed once by the seam. Only a reminder that has not
-    held yet in this guard scope holds; each that does records a `fires` and owes one label.
+    `rendered` is the canonical string, computed once by the seam. A reminder holds unless it
+    held THIS string and the action has not run since; each hold is a fire owing one label.
     """
     if not loop.reminders:
         return None
     hits = [h for h in remind_points.matching_at(loop, "action", rendered)
-            if not hold_seam.held_before(loop, SOURCE, h.id)]
+            if not hold_seam.held_before(loop, SOURCE, hold_seam.reminder_key(h.id, rendered))]
     if not hits:
         return None
     for hit in hits:
-        hold_seam.mark_held(loop, SOURCE, hit.id)
+        hold_seam.mark_held(loop, SOURCE, hold_seam.reminder_key(hit.id, rendered))
     _count_fires(loop, hits)
     # the tally rides the observation (obs_hold renders `store.looks_too_broad` from it)
     live = {h.id: h for h in loop.reminders}

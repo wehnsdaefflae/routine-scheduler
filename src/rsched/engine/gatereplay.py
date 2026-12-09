@@ -30,10 +30,10 @@ replay of one is not a pass and not a refutation.
 
 Two approximations are deliberate, because the alternative is replaying the whole run loop:
 
-- the HOLD BUDGET. Live, a reminder holds once per guard scope (`engine/hold.py`'s ledger, which
-  a resumed leg rebuilds). Here the first matching action is reported `would_hold` and every
-  later match of the same reminder `already_held`, which is the same answer whenever the run was
-  one scope — the common case — and over-counts scopes otherwise.
+- the HOLD BUDGET. Live, a reminder holds every action it matches, and only the re-emit of the
+  held action runs (`engine/hold.py`). Here a match is `would_hold` unless the same reminder
+  already held that action string and it has not recurred since — the re-emit it lets through
+  (`already_held`). The archived run chose its re-emits under the policy it ran on.
 - `turn:answer`. Live, the moment fires when the run's user-reply counter moved; here it fires on
   the turn whose observation follows a stored `answer` or `user_injection` event, which is where
   that counter moved.
@@ -158,8 +158,9 @@ def replay_reminders(rows: list[Turn], reminders: list[store.Reminder]) -> list[
     """
     fires: dict[str, list[dict]] = {r.id: [] for r in reminders}
     holds: dict[str, int] = dict.fromkeys(fires, 0)
-    held: set[str] = set()
+    held: set[tuple[str, str]] = set()
     for turn in rows:
+        action = canon(turn.action)
         matched: dict[str, list[str]] = {}
         for kind, target in targets(turn):
             for hit in store.matching(reminders, target, kind):
@@ -168,12 +169,14 @@ def replay_reminders(rows: list[Turn], reminders: list[store.Reminder]) -> list[
             if rid not in fires:                 # a match on an id not in the set replayed
                 continue
             holding = "action" in kinds
-            would_hold = holding and rid not in held
-            if holding:
-                held.add(rid)
-                holds[rid] += 1 if would_hold else 0
+            would_hold = holding and (rid, action) not in held
+            if would_hold:
+                held.add((rid, action))
+                holds[rid] += 1
+            elif holding:
+                held.discard((rid, action))      # the re-emit ran, so the next match holds
             fires[rid].append({"turn": turn.index, "kinds": kinds,
-                               "action": canon(turn.action), "would_hold": would_hold,
+                               "action": action, "would_hold": would_hold,
                                "already_held": holding and not would_hold})
     return [{"id": r.id, "kind": r.kind, "regex": r.regex, "scope": r.scope,
              "holds": r.holds, "fires": fires[r.id], "fire_count": len(fires[r.id]),
