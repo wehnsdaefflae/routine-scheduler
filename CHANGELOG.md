@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.701.0] — 2026-12-09
+
+### What a run produced, the judge measured, outbound held after outside content, assists replayed
+
+- **D259 item 1** — the run's recorded deliverables reach the console: the summary card lists
+  them under "produced", and the dashboard's last-run cell names up to three, each opening the
+  file in a tab. The Messages page now lists routines' summaries without a self-audit routine.
+- **D259 item 2** — the claim judge is measured on its own past objections. `rsched
+  judge-evals collect` gathers each one as a case (claim, objection, the conversation as the
+  judge read it, and whether the run conceded); a person labels them on Stats; `score` re-asks
+  a model through the verifier's own call. A model passes at 80% over 10 labels; `rsched
+  validate` names an unpassed judge model, and `tests/test_live_judge.py` gates a switch. The
+  live archive holds 77 cases over 48 runs.
+- **D259 item 3** — utils declare `ingests: web|mail|chat|news|docs`; after the first such call
+  returns content, the run's first outbound action (a send, post or push verb, a gated
+  messaging verb, `shell`) is held once through the hold seam and counted like a rule assist.
+- **D266** — `rsched gate-replay` replays rule assists too, through the predicates' own code
+  under the live guards, beside what each run's record says fired (`--rule` replays a candidate
+  rule); `judge-evals sample` is the verifier half. The D259 and D266 entries are deleted.
+- **Known limit: seven of thirteen assist predicates, and `state` and `script` exit checks, read
+  the world as it stood and are reported `not replayed` rather than guessed.** In docs/limits.md.
+- **Known limit: `rsched gate-replay` is a command, not a self-audit stage.** In docs/limits.md.
+- **Known limit: the provenance hold is counted but never promoted to an access request.** In
+  docs/limits.md.
+- **Known limit: the `decide` models have no person-labelled eval set of their own.** In
+  docs/limits.md.
+
 ## [0.700.0] — 2026-12-09
 
 ### Live charts and graphs, born-with stage checks, and message claims judged per send

@@ -159,3 +159,39 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 - **Clause:** "a run cannot read the server config (Errno 13), so an in-run count of affected routines is vacuous"
 - **Would matter when:** somebody prioritises conformance work by impact and has no impact figure to sort by.
 - **Disposition:** undecided; it is the same missing capability as the postdeploy entry above (a run that may read live instance state), so one decision probably settles both.
+
+## The offline replay cannot answer a gate that read the world as it stood
+
+- **Not covered:** seven assist predicates (`uncheckpointed-repo-write`, `unclosed-delivered-report`, `notes-outgrew-memory`, `outcome-questioned`, `thin-child-brief`, `children-killed-at-end`, `work-cut-by-daemon-exit`) and the `state` and `script` exit checks are reported `not replayed` / `unknown` by `rsched gate-replay`.
+- **Evidence:** each reads a working tree, the report store, the notes files, the whole transcript at once, or a fact no event records (`engine/gatereplay_assists.NOT_REPLAYED`); the archive holds none of it as it stood.
+- **Declared:** 0.701.0 (2026-12-09)
+- **Clause:** "seven of thirteen assist predicates, and `state` and `script` exit checks, read"
+- **Would matter when:** a harness change touches one of those predicates or checks — its regression run is then the live fleet.
+- **Disposition:** undecided. Making them replayable means a run RECORDS their inputs as it goes (a snapshot per ask), which is a decision about what a run writes, not a build.
+
+## `rsched gate-replay` is a command, not a self-audit stage
+
+- **Not covered:** nothing replays the gates on a schedule; a harness change is replayed only when someone runs the command.
+- **Evidence:** the D266 order left "a library util (or a self-audit stage)" open; the command and its pure engine module shipped, the stage did not.
+- **Declared:** 0.701.0 (2026-12-09)
+- **Clause:** "`rsched gate-replay` is a command, not a self-audit stage"
+- **Would matter when:** a change to a reminder pattern, an exit check or an assist predicate ships without anyone replaying it.
+- **Disposition:** undecided — self-audit's recipe is its own; adding a stage that runs the replay over each release is the operator's call.
+
+## The provenance hold is counted, never promoted
+
+- **Not covered:** the first outbound action after outside content is HELD once and counted (`state/assists.json`, key `provenance/outbound`); nothing turns it into an access request.
+- **Evidence:** the D259 order said to promote it "only if the counts justify it"; the counts begin with this release.
+- **Declared:** 0.701.0 (2026-12-09)
+- **Clause:** "the provenance hold is counted but never promoted to an access request"
+- **Would matter when:** the labels show held sends that should not have gone out (`would_have` / `did` labels on the provenance key), which is when a hold that only informs is too weak.
+- **Disposition:** undecided until the tally has weeks of labels to read.
+
+## The `decide` models have no person-labelled eval set
+
+- **Not covered:** the judge eval set measures the claim verifier only; the decision models are compared against the chat judge (`engine/decision_shadow.py`), never against a person.
+- **Evidence:** the D259 order's corpus — disputed entries and `claims_unsupported` deferrals — is the verifier's record; the decision models leave no person-reviewable disagreement of their own.
+- **Declared:** 0.701.0 (2026-12-09)
+- **Clause:** "the `decide` models have no person-labelled eval set of their own"
+- **Would matter when:** a decision model is switched, or the claim screen's skip table (`claim_screen`) is trusted to skip the judge more often.
+- **Disposition:** undecided — it needs a corpus a person can label, which the shadow stream could seed.
