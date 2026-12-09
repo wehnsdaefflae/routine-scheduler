@@ -28,6 +28,10 @@ nobody is typing it, it is already written, and refusing it buys a 400 per save 
 making the routine repairable. It is dropped, and NAMED to the caller (`repaired` in the PATCH
 response), so a repair is learned from the observation rather than from a problem line that
 quietly stopped appearing.
+
+It also holds the accept's single-value FLOORS (`validate_tuning`, `validate_keep_runs`,
+`validate_shared_reminders`, `friendly_cron`): the PATCH routes and a proposal's filing judge
+(`patterns/acceptchecks.py`) call the same function, so the two can never disagree.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
+from .. import schedule
 from ..config import DELIBERATION_LEVELS, write_tuning
 from ..config.base import DEFAULT_LADDER, LADDER_KEYS, TUNING_KEYS
 from ..config.routine import RunGateConfig
@@ -162,3 +167,26 @@ def apply_run_gate(raw: dict, updates: dict) -> list[str]:
     except ValueError as exc:
         raise HTTPException(422, f"run_gate: {exc}") from exc
     return repaired
+
+
+def validate_shared_reminders(server, want_ids: list[str]) -> None:
+    """400 unless every id names a shared reminder the library holds."""
+    from .. import reminders as rem
+
+    known = {r.id for r in rem.load_global(server.reminders_home)}
+    if unknown := [r for r in want_ids if r not in known]:
+        raise HTTPException(400, f"no shared reminder {', '.join(unknown)} in the library")
+
+
+def validate_keep_runs(n: object) -> None:
+    """400 unless `keep_runs` is a positive integer — a floor the patch model's `int` lacks."""
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise HTTPException(400, "keep_runs must be a positive integer")
+
+
+def friendly_cron(friendly: dict) -> str:
+    """A friendly cadence as cron, or the 400 the accept answers an untranslatable one with."""
+    try:
+        return schedule.friendly_to_cron(friendly)
+    except (ValueError, TypeError) as exc:     # a field of the wrong type is a 400 too
+        raise HTTPException(400, f"invalid schedule: {exc}") from exc

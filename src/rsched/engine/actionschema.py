@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from . import notemeta, roleswap, schema_background, schema_questions, schema_remind, schema_routine
 from .childfields import MODE_FIELD_SHARED
+from .finishfields import ATTENTION_FIELD
 
 READ_PATHS_MAX = 8
 
@@ -364,7 +365,7 @@ ACTION_SCHEMA: dict = {
                                     "renders in the UI)"},
         "mode": MODE_FIELD_SHARED,   # two kinds' enums cannot share one property (childfields)
         "options": {
-            "type": "array", "items": {"type": "string"}, "maxItems": 26,
+            "type": "array", "items": {"type": "string"},
             "description": "ask_user: optional pick-one choices (at most 5) · "
                            "report: OPTIONAL — the choices that make this report a DECISION "
                            "FOR THE USER as well as work for its target (at most 5): an open "
@@ -471,8 +472,7 @@ ACTION_SCHEMA: dict = {
             "description": "finish (conversations only): OPTIONAL — an earlier message THIS "
                            "reply addresses. Quote it or name it (e.g. the message's opening "
                            "words); it renders as a '↩ …' reference chip above your reply in "
-                           "the chat, the way the user replying to a message does. Ignored "
-                           "outside a conversation.",
+                           "the chat, the way the user replying to a message does.",
         },
         "final": {"type": "boolean",
             "description": "finish (conversations only): is this reply FINAL? true = it "
@@ -480,9 +480,9 @@ ACTION_SCHEMA: dict = {
                            "in `accounting` (or was checked off) · false = you are handing back "
                            "BEFORE that — progress, a question only they can answer, a blocker "
                            "— and the goals stay open for the next reply. Declare it on every "
-                           "reply; it is required while a goal is open. Ignored outside a "
-                           "conversation.",
+                           "reply; it is required while a goal is open.",
         },
+        "attention": ATTENTION_FIELD,   # D289: the run's marked classes
     },
 }
 

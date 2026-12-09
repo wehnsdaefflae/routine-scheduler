@@ -2,7 +2,7 @@
 the accept route's own validator or named on a decided allowlist.
 """
 from rsched.patterns import fields
-from rsched.patterns.recommend import (
+from rsched.patterns.validate import (
     NO_SEMANTIC_CHECK,
     semantic_checks,
     valid,
@@ -24,8 +24,8 @@ def test_every_governable_field_is_checked_or_decided():
     assert not undecided, (
         f"{len(undecided)} governable field(s) the recommender may propose are neither "
         f"semantically checked nor decided: {undecided}. Either add the accept route's own "
-        f"validator to recommend.semantic_checks(), or name the field in "
-        f"recommend.NO_SEMANTIC_CHECK with the reason it needs none.")
+        f"validator to validate.semantic_checks(), or name the field in "
+        f"validate.NO_SEMANTIC_CHECK with the reason it needs none.")
 
 
 def test_no_field_is_both_checked_and_allowlisted():
@@ -55,7 +55,7 @@ def test_the_allowlist_only_shrinks():
     added = sorted(set(NO_SEMANTIC_CHECK) - BASELINE_UNCHECKED)
     assert not added, (
         f"newly allowlisted: {added}. A governable field gets the accept route's validator in "
-        f"recommend.semantic_checks(), not an entry here. If this really is a field nothing can "
+        f"validate.semantic_checks(), not an entry here. If this really is a field nothing can "
         f"refuse, add it to BASELINE_UNCHECKED in the same change and say why.")
 
 

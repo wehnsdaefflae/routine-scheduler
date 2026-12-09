@@ -73,3 +73,23 @@ def test_a_run_with_nothing_for_him_renders_no_block_at_all(ui, ui_page):
 
     ui_page.wait_for_selector(".turn, .finish-banner, .ev", state="attached")
     expect(ui_page.locator(".att-block")).to_have_count(0)
+
+
+def test_a_decision_card_leads_with_its_asking_runs_classes(ui, ui_page):
+    """The Decisions card's context opens with the asking run's rows — a met goal here — and
+    never repeats the card's own ask as a row of its context."""
+    ts = "20261101-164000"
+    run_dir = ui.seed_run("uir", ts, "finished", summary="asked about the venue")
+    status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
+    status["goals"] = [{"id": "b1", "text": "the shortlist is drafted", "status": "met",
+                        "evidence": "artifacts/shortlist.md"}]
+    atomic_write_json(run_dir / "status.json", status)
+    ui.seed_question("uir", f"q-{ts}-1", "Which venue should I book?", asked=ts,
+                     options=["hall", "garden"])
+    ui_page.goto(f"{ui.url}/#/questions")
+
+    card = ui_page.locator(".question-item", has_text="Which venue should I book?")
+    block = card.locator(".att-block")
+    expect(block).to_have_count(1)
+    expect(block).to_contain_text("the shortlist is drafted")
+    expect(block).not_to_contain_text("Which venue")

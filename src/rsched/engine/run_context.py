@@ -182,11 +182,11 @@ class RunContext:
     # The turn a permission refusal cost (a refused action is no turn) — for the
     # `capability-denied` assist.
     last_denial_turn: int = 0
-    # The accounting the run's finish carried, set by the finish gate once it stands.
+    # What the run's finish carried — its accounting and its attention marks (D289,
+    # engine/finishfields.py) — set by the finish gate once it stands.
     accounting: list[str] = field(default_factory=list)
-    # The operator's one-line JOB BRIEF for a hand-started run (engine/brief.py), else "".
-    # Seeds goal b1.
-    brief: str = ""
+    attention: list[dict] = field(default_factory=list)
+    brief: str = ""   # the operator's JOB BRIEF for a hand-started run (engine/brief.py); b1
     # The run's GOALS (engine/goals.py), replayed on resume; published in status.json.
     goals: list[dict] = field(default_factory=list)
     # A conversation reply's own declaration (finish `final`): None until a finish declares it.

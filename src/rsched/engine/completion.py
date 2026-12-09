@@ -27,7 +27,7 @@ from . import (
     turntakeover,
     wrongturn,
 )
-from .actions import KIND_EXAMPLES, normalize_action, validate_action
+from .actions import normalize_action, validate_action
 from .actionschema import ACTION_SCHEMA
 from .completionrequest import complete_attempt
 from .degrade import (
@@ -36,6 +36,7 @@ from .degrade import (
     _intercept_refusal_finish,
     _recover_transport,
 )
+from .kindexamples import KIND_EXAMPLES
 from .renamedkinds import hint as renamed_kind_hint
 from .replyactions import reply_actions
 from .shiftedfields import field_shift_diagnosis, unkind_diagnosis, util_rejection_outcome

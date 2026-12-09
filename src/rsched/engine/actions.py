@@ -17,10 +17,10 @@ from . import fieldshapes, notemeta, thenscript
 from .actionschema import KINDS, PSEUDO_UTILS
 from .askfields import ASK_OPTIONS_MAX
 from .askfields import field_problems as ask_field_problems
+from .finishfields import field_problems as finish_field_problems
 from .goalops import field_problems as goal_field_problems
 from .jobfields import field_problems as job_field_problems
 from .kindaliases import rewrite as alias_rewrite
-from .kindexamples import KIND_EXAMPLES  # noqa: F401 — re-exported: importers read it here
 from .reportfields import field_problems as report_field_problems
 from .sidefields import problems as side_field_problems
 from .sidefieldset import SIDE_FIELDS  # the fields riding EVERY kind beside `say`
@@ -88,7 +88,7 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
                             "options")),
     # D186: no fields of its own — the reasoning IS `say` (its non-emptiness checked below)
     "do_nothing": ((), ()),
-    "finish": (("status", "summary"), ("accounting", "reply_to", "final")),
+    "finish": (("status", "summary"), ("accounting", "reply_to", "final", "attention")),
 }
 KIND_FIELDS = {kind: (req, (*opt, "background") if kind in BACKGROUNDABLE_KINDS else opt)
                for kind, (req, opt) in _OWN_FIELDS.items()}
@@ -257,8 +257,8 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
         problems.append("kind=do_nothing requires a non-empty 'say' — it IS the action: what "
                         "you checked, and why nothing is due. A do_nothing with no reasoning "
                         "records that the run skipped a turn and nothing about why")
-    if kind == "finish" and "final" in obj and not isinstance(obj["final"], bool):
-        problems.append("kind=finish: 'final' is true or false — is this reply final?")
+    if kind == "finish":
+        problems += finish_field_problems(obj)
     if kind == "kill":
         # One kill, two namespaces (D176): a sub-workflow NUMBER or a background HANDLE.
         has_n = obj.get("n") is not None

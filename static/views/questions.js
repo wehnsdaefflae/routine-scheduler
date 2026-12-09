@@ -20,6 +20,7 @@ import { answerForm } from "/static/components/answerform.js";
 import { settledCard } from "/static/components/settled-card.js";
 import { questionText } from "/static/components/question-body.js";
 import { configProposal } from "/static/components/configproposal.js";
+import { attentionBlock } from "/static/components/attention-block.js";
 import { answeredChips, lifecycleControls, proofNote }
   from "/static/components/decision-lifecycle.js";
 import { summaryLine } from "/static/md.js";
@@ -340,18 +341,15 @@ export async function render(view, query = {}) {
           ? el("span", { class: "faint small", title: "when the run continues without an answer" },
               "continues without you ", when(q.expires, { mode: "rel" })) : null,
         ...runBits),
+      attentionBlock(q.attention),   // D289: the asking run's classes lead the card's context
       questionText(q, { clamp: true }),
       q.default ? el("div", { class: "faint small mt",
         title: "what the routine does if this stays unanswered" },
         `↪ without an answer: ${q.default}`) : null,
       configSlot,
       controls);
-    // ONE RENDERING PER DECISION (D325). A fold used to offer the same decision rendered through
-    // A2UI beside the card, as a COMPARISON — which was worth having while the cards themselves
-    // were hand-built. They are not any more: since the D321 campaign the card's own answer form,
-    // settled receipt and config proposal all render through A2UI, so the fold showed the
-    // operator each decision twice. The agent-facing path is the ROUTE alone:
-    // `GET /api/questions/{qid}/a2ui` serves a routine's ask as a surface envelope.
+    // ONE RENDERING PER DECISION (D325): the card's own controls render through A2UI; agents
+    // read `GET /api/questions/{qid}/a2ui`, never a second copy beside the card.
     return panel;
   }
 

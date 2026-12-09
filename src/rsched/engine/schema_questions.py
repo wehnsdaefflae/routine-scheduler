@@ -2,10 +2,10 @@
 
 Its own module because `engine/actionschema.py` is over the size bar (D212).
 
-`questions` is SHARED (decide + ask_user), so its description is clause-led — one
-`kind: …` clause per accepting kind, as `kindsurface._project_description` needs. The ITEM
-schema is the union of both kinds' sub-fields, because `additionalProperties: False` strips an
-undeclared sub-field SILENTLY; each kind's own grammar check refuses what does not belong to it.
+`questions` is ask_user's alone; its description stays clause-led (`ask_user: …`), as
+`kindsurface._project_description` needs. Every per-question sub-field is declared on the ITEM,
+because `additionalProperties: False` strips an undeclared sub-field SILENTLY; the ask grammar
+(`engine/askfields.py`) refuses what does not belong.
 
 A batch is N records sharing a batch id in one action — one turn instead of N. It is NOT a
 waiting mode: `mode: "blocking"` keeps its meaning and a batch is filed and carried on from.
@@ -18,12 +18,8 @@ from __future__ import annotations
 QUESTIONS_FIELD = {
     "type": "array", "maxItems": 16,
     "items": {"type": "object", "additionalProperties": False, "properties": {
-        "name": {"type": "string",
-                 "description": "decide ONLY: snake_case id the answer is filed under"},
         "question": {"type": "string", "description": "what to decide"},
-        "answer_type": {"type": "string", "enum": ["yes_no", "choice", "score"],
-                        "description": "decide ONLY: how it is answered"},
-        "options": {"type": "array", "items": {"type": "string"}, "maxItems": 26},
+        "options": {"type": "array", "items": {"type": "string"}},
         # ask_user's per-question fields mean what the same-named top-level field means;
         # declared here only so they are not stripped.
         "default": {"type": "string"},
@@ -31,9 +27,7 @@ QUESTIONS_FIELD = {
         "config_patch": {"type": "object"},
         "blocks_work": {"type": "boolean"},
         "proof": {"type": "object"}}},
-    "description": "decide: SEVERAL independent questions over the same evidence, in "
-                   "one call (instead of question/answer_type/options) · "
-                   "ask_user: SEVERAL questions in ONE action, each entry carrying for "
+    "description": "ask_user: SEVERAL questions in ONE action, each entry carrying for "
                    "itself what a single ask carries — one decision record each, sharing "
                    "a batch id. Not a waiting mode: a batch is filed and you carry on",
 }

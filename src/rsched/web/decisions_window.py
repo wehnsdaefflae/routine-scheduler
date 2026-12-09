@@ -33,8 +33,9 @@ from datetime import UTC, datetime
 
 from .. import patchreceipt, withdraw
 from ..readmodels import stamps
+from ..readmodels.attention import attention_for_runs
 from .decision_pickup import annotate
-from .decisions_read import open_decisions
+from .decisions_read import _record_dir, open_decisions
 
 #: The most settled rows one read may ask for. The archive is capped per dir already
 #: (`decisions_read.SETTLED_CAP`); this bounds one request against a fleet that keeps growing.
@@ -96,8 +97,33 @@ def window(items: list[dict], *, settled: int = 0, routine: str = "") -> dict:
     return page
 
 
+def with_attention(server, items: list[dict]) -> list[dict]:
+    """Each OPEN row with its asking run's `attention` rows (D289), folded in one pass for the
+    whole page (`readmodels/attention.attention_for_runs`) — the card's context leads with them.
+
+    The row for this very ask is left out: the card IS that ask, so repeating it as context
+    (or, for a blocking one, as its block) would say the same thing twice. A settled row, or
+    one whose run is unknown, carries none.
+    """
+    dirs = {str(q["qid"]): _record_dir(server, q) / "runs" / str(q["run_id"]).rpartition(":")[2]
+            for q in items if q.get("qid") and q.get("run_id") and q.get("routine")
+            and not q.get("settled")}
+    if not dirs:
+        return items
+    folded = attention_for_runs(server.routines_home, sorted({str(d) for d in dirs.values()}))
+    out = []
+    for q in items:
+        run_dir = dirs.get(str(q.get("qid") or ""))
+        rows = folded.get(str(run_dir), []) if run_dir is not None else []
+        out.append({**q, "attention": [r for r in rows if r.get("id") != q["qid"]]}
+                   if run_dir is not None else q)
+    return out
+
+
 def open_window(state, *, settled: int = 0, routine: str = "") -> dict:
     """The route's whole read: the catalog, every in-flight answer's READER stamped on it
-    (`decision_pickup` — an answer nothing will read is the operator's again), the window.
+    (`decision_pickup` — an answer nothing will read is the operator's again), each open row's
+    asking-run attention rows, the window.
     """
-    return window(annotate(state, open_decisions(state.server)), settled=settled, routine=routine)
+    items = annotate(state, open_decisions(state.server))
+    return window(with_attention(state.server, items), settled=settled, routine=routine)

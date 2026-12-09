@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import rsched
 from helpers import run_context, server_config
-from rsched.engine.actions import KIND_EXAMPLES
 from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
 from rsched.engine.composer import build_system_prompt, kickoff_message, state_digest
+from rsched.engine.kindexamples import KIND_EXAMPLES
 from rsched.grantpolicy import GrantPolicy
 from rsched.schema_guard import retry_message
 

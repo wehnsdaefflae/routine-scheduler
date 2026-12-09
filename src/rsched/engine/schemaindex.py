@@ -135,7 +135,7 @@ def send_the_contract(loop, projection: dict, *, before: int | None = None) -> N
         "this turn is served without the structured-output grammar, so the action contract "
         "is stated here in full instead of as the field index in your prompt. It is the same "
         "contract either way — the schema your reply must match:\n\n"
-        + json.dumps(projection, indent=1)), before=before)
+        + json.dumps(projection, indent=1, ensure_ascii=False)), before=before)
 
 
 def request_contract(loop, endpoint, schema: dict | None) -> None:
@@ -190,4 +190,4 @@ def index(kinds: list[str]) -> str:
 def full(schema: dict) -> str:
     """The whole projection as JSON, for a run whose wire does not enforce it."""
     return ("# ACTION SCHEMA (your every reply matches this)\n"
-            + json.dumps(schema, indent=1))
+            + json.dumps(schema, indent=1, ensure_ascii=False))

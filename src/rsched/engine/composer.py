@@ -200,7 +200,8 @@ def system_sections(ctx: RunContext, workflow_body: str, instruction: str,
         # Where the wire enforces the schema, this is only the compact FIELD INDEX
         # (`engine/schemaindex.py` says when the full dump comes back).
         ("schema", schemaindex.section(projection, kinds, ctx)),
-        ("example", "# EXAMPLE of a valid reply\n" + json.dumps(example_action(), indent=1)),
+        ("example", "# EXAMPLE of a valid reply\n"
+         + json.dumps(example_action(), indent=1, ensure_ascii=False)),
         ("workflow", "# WORKFLOW (the control flow you follow)\n" + workflow_body.strip()),
     ]
     # A routine's task is its recipe, so no instruction section; a SUBRUN's instruction is its

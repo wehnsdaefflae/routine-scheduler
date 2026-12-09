@@ -840,9 +840,13 @@ and the capabilities digest's catalog listing):
   a section added only for a run that HAS a rung.
 - **The attention block** (D289) takes the same path one layer above the narrative:
   `readmodels/attention.py` → the run detail's `attention` field → `components/attention-block.js`,
-  mounted as the FIRST thing in the run page's transcript column. The seven classes are the
-  operator's own list in his own order ((a) context to decide … (g) dead end), four DERIVED from
-  what the engine already records and three MARKED by the run because nothing records them; a row
+  mounted as the FIRST thing in the run page's transcript column; the same rows lead each routine
+  card (`last_run.attention`, `components/attention-compact.js`) and each open Decisions card's
+  context (`decisions_window.with_attention`, the asking run's rows minus the card's own ask). The
+  seven classes are the operator's own list in his own order ((a) context to decide … (g) dead
+  end), four DERIVED from what the engine already records and three MARKED by the run because
+  nothing records them — the finish's `attention` field (`engine/finishfields.py`), which refuses
+  a mark in a derived class at the action seam and lands the rest in `status.json`; a row
   carries `text` and `detail` rather than an id, because his requirement was that a row be
   self-contained. `attention_for_runs(home, run_dirs)` reads the health stream ONCE for many runs
   and memoizes on its fingerprint, so a surface folding one run per routine costs one stream read

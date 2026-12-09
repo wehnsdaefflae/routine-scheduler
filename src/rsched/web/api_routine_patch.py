@@ -30,7 +30,15 @@ from .config_fields import (
     validate_roots,
 )
 from .patch_bindings import apply_bindings
-from .patch_merge import apply_ladder, apply_run_gate, apply_tuning, validate_tuning
+from .patch_merge import (
+    apply_ladder,
+    apply_run_gate,
+    apply_tuning,
+    friendly_cron,
+    validate_keep_runs,
+    validate_shared_reminders,
+    validate_tuning,
+)
 from .routines_common import (
     _git_commit,
     _info,
@@ -109,31 +117,6 @@ TUNING_FIELDS = TUNING_KEYS
 assert not set(TUNING_FIELDS) - set(RoutinePatch.model_fields), (  # noqa: S101
     f"tuning keys missing from RoutinePatch: "
     f"{sorted(set(TUNING_FIELDS) - set(RoutinePatch.model_fields))}")
-
-
-def validate_shared_reminders(server, want_ids: list[str]) -> None:
-    """400 unless every id names a shared reminder the library holds — the accept's judgement,
-    which a proposal's filing judge (`patterns/validate`) calls too.
-    """
-    from .. import reminders as rem
-
-    known = {r.id for r in rem.load_global(server.reminders_home)}
-    if unknown := [r for r in want_ids if r not in known]:
-        raise HTTPException(400, f"no shared reminder {', '.join(unknown)} in the library")
-
-
-def validate_keep_runs(n: object) -> None:
-    """400 unless `keep_runs` is a positive integer — a floor the patch model's `int` lacks."""
-    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
-        raise HTTPException(400, "keep_runs must be a positive integer")
-
-
-def friendly_cron(friendly: dict) -> str:
-    """A friendly cadence as cron, or the 400 the accept answers an untranslatable one with."""
-    try:
-        return schedule.friendly_to_cron(friendly)
-    except (ValueError, TypeError) as exc:     # a field of the wrong type is a 400 too
-        raise HTTPException(400, f"invalid schedule: {exc}") from exc
 
 
 def _apply_pattern_fields(server, raw: dict, updates: dict) -> None:

@@ -210,8 +210,7 @@ def test_normalize_action_strips_grammar_padding():
 
 
 def test_every_kind_has_a_valid_example():
-    from rsched.engine.actions import KIND_EXAMPLES, validate_action
-    from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
+    from rsched.engine.kindexamples import KIND_EXAMPLES
     from rsched.schema_guard import validate
     assert set(KIND_EXAMPLES) == set(KINDS)
     for kind, example in KIND_EXAMPLES.items():

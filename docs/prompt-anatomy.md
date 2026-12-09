@@ -702,7 +702,7 @@ action — the last message, e.g.:
 
 ```json
 {
- "say": "Shortlist written, ping sent, .memory updated \u2014 the run is complete.",
+ "say": "Shortlist written, ping sent, .memory updated — the run is complete.",
  "kind": "finish",
  "status": "ok",
  "summary": "## Scan 2026-07-12\n\n- **41 postings** across 4 portals, 5 shortlisted -> `state/shortlist.md`\n- Discord ping sent (top score 9: RAG evaluation platform, 110 EUR/h, remote)\n- Decision: kept the 80 EUR/h floor, flagged one 115 EUR/h mediocre-fit posting per the user's answer\n- Changed on disk: state/shortlist.md, state/hits.json, .memory/portal-quirks.md (portal Y rate-limits after 20 requests)\n- Open: portal X still Cloudflare-blocked - deferred question q-20260711-070000-t18 unanswered\n- Next run: re-check the RAG-evaluation keyword yield; drop portal X if still no answer"
@@ -722,7 +722,14 @@ last-outcome — and the *next* run's system prompt quotes it in the STATE DIGES
 handoff. The ENGINE files the same summary — with the finish's `accounting` lines and any
 `RECIPE REVISION:` lines — as that run's entry in the routine's `LEDGER.md`
 (`engine/ledgerentry.py`, P1); no run writes that file, and the digest's ledger section is the
-earlier entries, never the last run's own (it is the result printed just above it). That is why the schema asks for the summary at all: it is the only part of the
+earlier entries, never the last run's own (it is the result printed just above it). Beside the
+summary a finish may carry `attention` (D289, `engine/finishfields.py`): up to 8 `{class, text,
+detail}` marks in the three classes of the operator's seven that nothing records — `c` a message
+sent or received, `f` a change of method or strategy, `g` a confirmed dead end. A mark in any
+other class is REFUSED at the action seam (the engine derives those itself: an ask, an event, a
+met goal, a block), and a standing finish writes the marks to `status.json`, where
+`readmodels/attention.py` puts them at the head of the run page, the routine card and the
+Decisions card. That is why the schema asks for the summary at all: it is the only part of the
 conversation that survives. It asks for it SHORT, in the register of telling someone what
 happened, and in TWO labelled parts: `**Process:**` (1-2 lines — how the run went, the mechanics
 behind it) then `**Work:**` (2-5 lines — the task's outcome, its conditions and consequences,
@@ -927,7 +934,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "note": {
    "type": "string",
-   "description": "OPTIONAL, on any action: 1-3 lines worth keeping beyond this context window \u2014 a confirmed finding, a dead end, a fallback plan, an unresolved doubt. SELF-CONTAINED: a reader with only this line must understand it (name things \u2014 never 'it' or 'that approach'). The engine files it to state/notes.md with a turn stamp, costing no turn; don't repeat it in say."
+   "description": "OPTIONAL, on any action: 1-3 lines worth keeping beyond this context window — a confirmed finding, a dead end, a fallback plan, an unresolved doubt. SELF-CONTAINED: a reader with only this line must understand it (name things — never 'it' or 'that approach'). The engine files it to state/notes.md with a turn stamp, costing no turn; don't repeat it in say."
   },
   "role_swap": {
    "type": "string",
@@ -935,7 +942,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "cheap",
     "strong"
    ],
-   "description": "OPTIONAL, on any action: SWAP THE MODEL answering your own turns, from the next turn on \u2014 it rides this action at no turn cost. `cheap` serves your turns with this routine's tool-call model, for work you judge mechanical (a long gate wait, a batch of reads, bookkeeping you have already decided). `strong` puts the routine's main model back, for work that needs judgment again. You keep your whole context either way; only the model answering changes, and the transcript stamps which one answered each turn. Swap down the moment the remaining work stops needing you, and back up BEFORE the thinking starts \u2014 not after a cheap turn has already made the decision badly."
+   "description": "OPTIONAL, on any action: SWAP THE MODEL answering your own turns, from the next turn on — it rides this action at no turn cost. `cheap` serves your turns with this routine's tool-call model, for work you judge mechanical (a long gate wait, a batch of reads, bookkeeping you have already decided). `strong` puts the routine's main model back, for work that needs judgment again. You keep your whole context either way; only the model answering changes, and the transcript stamps which one answered each turn. Swap down the moment the remaining work stops needing you, and back up BEFORE the thinking starts — not after a cheap turn has already made the decision badly."
   },
   "kind": {
    "type": "string",
@@ -962,40 +969,40 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "name": {
    "type": "string",
-   "description": "util/write_util/remove_util: the global util's name (kebab-case) \u00b7 memory_read/memory_write: the note's topic (kebab-case)"
+   "description": "util/write_util/remove_util: the global util's name (kebab-case) · memory_read/memory_write: the note's topic (kebab-case)"
   },
   "args": {
    "type": "array",
    "items": {
     "type": "string"
    },
-   "description": "util/websearch/code_search/script: command-line arguments passed to the script (append '--json' for structured output) \u00b7 memory_read: words to search your routine's past runs for, instead of a `name`"
+   "description": "util/websearch/code_search/script: command-line arguments passed to the script (append '--json' for structured output) · memory_read: words to search your routine's past runs for, instead of a `name`"
   },
   "timeout_s": {
    "type": "integer",
    "minimum": 1,
    "maximum": 1800,
-   "description": "util/websearch/code_search/script: seconds before the script is killed (default 300; raise it \u2014 up to 1800 \u2014 for a long job the 300s default would kill, e.g. running a full test suite) \u00b7 wait: max seconds to block (default 600)"
+   "description": "util/websearch/code_search/script: seconds before the script is killed (default 300; raise it — up to 1800 — for a long job the 300s default would kill, e.g. running a full test suite) · wait: max seconds to block (default 600)"
   },
   "background": {
    "type": "boolean",
-   "description": "run THIS ONE call in the BACKGROUND and get the turn back at once. The observation you receive names a handle and says the call is running; the REAL observation is appended at a later turn boundary, tagged with that handle. Use it for a call that would make a waiting human sit \u2014 a heavy fetch, a long `llm`, a slow test run \u2014 and keep working or keep talking meanwhile. Do not background a call whose result your VERY NEXT action needs \u2014 you would only have to wait for it anyway. There is no cap on how many may be in flight at once; your own turn budget is the limit, since every result still has to be read. A kind that STEERS the run (finish, ask_user, report, child, wait, kill) may not defer, nor may any write \u2014 each refusal says why \u00b7 util/websearch/code_search/script/shell/llm/decide/read_file/view_image/memory_read/read_rule: a READ or a FETCH, whose only effect is the observation it brings back. A backgrounded `shell` or `util` CAN write, and declares no target, so ordering what it writes stays yours"
+   "description": "run THIS ONE call in the BACKGROUND and get the turn back at once. The observation you receive names a handle and says the call is running; the REAL observation is appended at a later turn boundary, tagged with that handle. Use it for a call that would make a waiting human sit — a heavy fetch, a slow test run — and keep working or keep talking meanwhile. Do not background a call whose result your VERY NEXT action needs — you would only have to wait for it anyway. There is no cap on how many may be in flight at once; your own turn budget is the limit, since every result still has to be read. A kind that STEERS the run (finish, ask_user, report, child, wait, kill) may not defer, nor may any write — each refusal says why · util/websearch/code_search/script/shell/read_file/view_image/memory_read/read_rule: a READ or a FETCH, whose only effect is the observation it brings back. A backgrounded `shell` or `util` CAN write, and declares no target, so ordering what it writes stays yours"
   },
   "path": {
    "type": "string",
-   "description": "read_file/view_image/write_file/delete/mkdir/edit_file: path relative to your working directory (or an allowed root) \u00b7 write_util: install the util script from this file's EXACT bytes (byte-faithful; instead of inline content)"
+   "description": "read_file/view_image/write_file/delete/mkdir/edit_file: path relative to your working directory (or an allowed root) · write_util: install the util script from this file's EXACT bytes (byte-faithful; instead of inline content)"
   },
   "src": {
    "type": "string",
-   "description": "move: the path being moved/renamed (relative to the routine dir or an allowed root) \u2014 the same write-root jail as write_file"
+   "description": "move: the path being moved/renamed (relative to the routine dir or an allowed root) — the same write-root jail as write_file"
   },
   "dst": {
    "type": "string",
-   "description": "move: the destination path (same jail as src) \u2014 refuses to overwrite an existing destination; creates missing parent directories"
+   "description": "move: the destination path (same jail as src) — refuses to overwrite an existing destination; creates missing parent directories"
   },
   "recursive": {
    "type": "boolean",
-   "description": "delete: true removes a whole directory tree \u2014 a directory without it is refused (a stray call cannot wipe a tree it did not mean)"
+   "description": "delete: true removes a whole directory tree — a directory without it is refused (a stray call cannot wipe a tree it did not mean)"
   },
   "parents": {
    "type": "boolean",
@@ -1007,7 +1014,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "type": "string"
    },
    "maxItems": 8,
-   "description": "read_file/view_image: act on SEVERAL files in one action (instead of `path`) \u2014 batch related reads/images"
+   "description": "read_file/view_image: act on SEVERAL files in one action (instead of `path`) — batch related reads/images"
   },
   "start_line": {
    "type": "integer",
@@ -1016,7 +1023,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   "start_char": {
    "type": "integer",
    "minimum": 0,
-   "description": "read_file/memory_read: begin this many chars into start_line \u2014 continues a line longer than one observation, where its truncation marker says"
+   "description": "read_file/memory_read: begin this many chars into start_line — continues a line longer than one observation, where its truncation marker says"
   },
   "max_lines": {
    "type": "integer",
@@ -1025,11 +1032,11 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "anchor": {
    "type": "string",
-   "description": "edit_file: exact text to find in the file (must be unique unless all: true) \u2014 copy it verbatim, whitespace included \u00b7 write_util edit mode: exact text to find in the util's current source (read it with util show <name> --full) \u00b7 memory_write edit mode: exact text to find in the note's current markdown (read it with memory_read) \u2014 revise a mature note in place instead of re-emitting all of it"
+   "description": "edit_file: exact text to find in the file (must be unique unless all: true) — copy it verbatim, whitespace included · write_util edit mode: exact text to find in the util's current source (read it with util show <name> --full) · memory_write edit mode: exact text to find in the note's current markdown (read it with memory_read) — revise a mature note in place instead of re-emitting all of it"
   },
   "replacement": {
    "type": "string",
-   "description": "edit_file/write_util/write_rule/memory_write edit mode: the text that replaces the anchor (omit or \"\" to delete it) \u2014 edit in place instead of re-emitting whole files/scripts/rules/notes"
+   "description": "edit_file/write_util/write_rule/memory_write edit mode: the text that replaces the anchor (omit or \"\" to delete it) — edit in place instead of re-emitting whole files/scripts/rules/notes"
   },
   "content": {
    "type": [
@@ -1037,15 +1044,15 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "object",
     "array"
    ],
-   "description": "write_file: the full new content \u2014 a string, or a JSON object/array (written pretty-printed; no escaping needed) \u00b7 write_util: the complete PEP 723 script as a string (or omit content and pass anchor/replacement to patch the existing script in place) \u00b7 memory_write: the note's full markdown (one string, ~100 lines \u2014 or omit content and pass anchor/replacement to revise the existing note in place, which never re-emits what you are not changing)"
+   "description": "write_file: the full new content — a string, or a JSON object/array (written pretty-printed; no escaping needed) · write_util: the complete PEP 723 script as a string (or omit content and pass anchor/replacement to patch the existing script in place) · memory_write: the note's full markdown (one string, ~100 lines — or omit content and pass anchor/replacement to revise the existing note in place, which never re-emits what you are not changing)"
   },
   "target": {
    "type": "string",
-   "description": "report: OPTIONAL \u2014 the slug of the routine that OWNS this problem. With it, the report is delivered to that routine and read on its next scheduled run; without it, the report goes to triage. Omit it rather than guess. Or a RUN-TREE address \u2014 `parent`, or `child:<label>` for one of your own: a MESSAGE to that live run, read at its next turn boundary, with no R id. A sibling is not addressable \u2014 say `parent`"
+   "description": "report: OPTIONAL — the slug of the routine that OWNS this problem. With it, the report is delivered to that routine and read on its next scheduled run; without it, the report goes to triage. Omit it rather than guess. Or a RUN-TREE address — `parent`, or `child:<label>` for one of your own: a MESSAGE to that live run, read at its next turn boundary, with no R id. A sibling is not addressable — say `parent`"
   },
   "answers": {
    "type": "string",
-   "description": "report: OPTIONAL \u2014 the id (R<n>) of a report DELIVERED TO YOU that this one answers: what you did about it, or why you will not. That is how a report gets closed"
+   "description": "report: OPTIONAL — the id (R<n>) of a report DELIVERED TO YOU that this one answers: what you did about it, or why you will not. That is how a report gets closed"
   },
   "settles": {
    "type": "array",
@@ -1053,11 +1060,11 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "type": "string"
    },
    "maxItems": 20,
-   "description": "report: OPTIONAL \u2014 every report id (R<n>) DELIVERED TO YOU that this one TERMINALLY SETTLES. `answers` records the ONE exchange this reply belongs to; `settles` is the many-rows claim: every OTHER row it disposes of becomes settled, naming this report as what settled it. A row is disposed of ONLY by its recipient \u2014 one addressed elsewhere is theirs, one unrouted needs an owner first. With `settles` a reply needs no `answers` to carry `closes`"
+   "description": "report: OPTIONAL — every report id (R<n>) DELIVERED TO YOU that this one TERMINALLY SETTLES. `answers` records the ONE exchange this reply belongs to; `settles` is the many-rows claim: every OTHER row it disposes of becomes settled, naming this report as what settled it. A row is disposed of ONLY by its recipient — one addressed elsewhere is theirs, one unrouted needs an owner first. With `settles` a reply needs no `answers` to carry `closes`"
   },
   "closes": {
    "type": "boolean",
-   "description": "report: with `answers` or `settles` (NOT `supersedes` \u2014 a fold is not a closure) \u2014 this reply COMPLETES the exchange: it settles its target(s) AND is itself born settled, asking nothing back. ALONE it is DROPPED: your notice is filed owing no reply and settling no row, and you are told so"
+   "description": "report: with `answers` or `settles` (NOT `supersedes` — a fold is not a closure) — this reply COMPLETES the exchange: it settles its target(s) AND is itself born settled, asking nothing back. ALONE it is DROPPED: your notice is filed owing no reply and settling no row, and you are told so"
   },
   "supersedes": {
    "type": "array",
@@ -1065,11 +1072,11 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "type": "string"
    },
    "maxItems": 20,
-   "description": "report: OPTIONAL \u2014 existing report ids (R<n>) this one TAKES OVER. Needs `target`. Use it to hand rows to their owner in one report, and to add to a thread you already have open instead of opening another. Each id folds into this report: it leaves triage now and settles when this one settles"
+   "description": "report: OPTIONAL — existing report ids (R<n>) this one TAKES OVER. Needs `target`. Use it to hand rows to their owner in one report, and to add to a thread you already have open instead of opening another. Each id folds into this report: it leaves triage now and settles when this one settles"
   },
   "id": {
    "type": "string",
-   "description": "goal change/check/drop: the goal's id (b1, b2, \u2026)"
+   "description": "goal change/check/drop: the goal's id (b1, b2, …)"
   },
   "verb": {
    "type": "string",
@@ -1088,7 +1095,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "check",
     "drop"
    ],
-   "description": "goal: the operation \u2014 set (goals: the opening list, while none is open) \u00b7 goal: add (goals: one or more new ones) \u00b7 goal: change (id + goals: [one, reworded]) \u00b7 goal: drop (id + quote) \u00b7 goal: check (id + evidence: met) \u00b7 goal: list"
+   "description": "goal: the operation — set (goals: the opening list, while none is open) · goal: add (goals: one or more new ones) · goal: change (id + goals: [one, reworded]) · goal: drop (id + quote) · goal: check (id + evidence: met) · goal: list"
   },
   "goals": {
    "type": "array",
@@ -1099,19 +1106,19 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "properties": {
      "text": {
       "type": "string",
-      "description": "the goal as ONE checkable end state \u2014 what is true when it is met, not a step toward it"
+      "description": "the goal as ONE checkable end state — what is true when it is met, not a step toward it"
      },
      "quote": {
       "type": "string",
-      "description": "the person's OWN words it came from, verbatim (an excerpt; join two excerpts with \u2026)"
+      "description": "the person's OWN words it came from, verbatim (an excerpt; join two excerpts with …)"
      }
     }
    },
-   "description": "goal set/add: the goals, one per entry \u00b7 goal change: ONE entry \u2014 the new wording, quoting the words they wrote AFTER the goal was set that changed it"
+   "description": "goal set/add: the goals, one per entry · goal change: ONE entry — the new wording, quoting the words they wrote AFTER the goal was set that changed it"
   },
   "quote": {
    "type": "string",
-   "description": "goal drop: the person's own words, written AFTER the goal was set, that withdraw it \u2014 verbatim"
+   "description": "goal drop: the person's own words, written AFTER the goal was set, that withdraw it — verbatim"
   },
   "append": {
    "type": "boolean",
@@ -1119,7 +1126,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "about": {
    "type": "string",
-   "description": "memory_write: one-line INDEX entry \u2014 what this note holds + when to consult it (the engine maintains .memory/INDEX.md from it)"
+   "description": "memory_write: one-line INDEX entry — what this note holds + when to consult it (the engine maintains .memory/INDEX.md from it)"
   },
   "delete": {
    "type": "boolean",
@@ -1127,7 +1134,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "stale_after": {
    "type": "string",
-   "description": "memory_write: set it when the note states what will date (a price, a deadline, a version, someone's availability) \u2014 the date (YYYY-MM-DD) after which it is not to be trusted unchecked. Past it the digest lists it under its own heading, not among the notes to consult"
+   "description": "memory_write: set it when the note states what will date (a price, a deadline, a version, someone's availability) — the date (YYYY-MM-DD) after which it is not to be trusted unchecked. Past it the digest lists it under its own heading, not among the notes to consult"
   },
   "verified": {
    "type": "object",
@@ -1135,14 +1142,14 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
    "properties": {
     "by": {
      "type": "string",
-     "description": "`run` (this run checked it) or `human:<who>` \u2014 `human:operator` for the user's own confirmation"
+     "description": "`run` (this run checked it) or `human:<who>` — `human:operator` for the user's own confirmation"
     },
     "at": {
      "type": "string",
      "description": "the date of that check (YYYY-MM-DD)"
     }
    },
-   "description": "memory_write: OPTIONAL \u2014 who last checked this note against reality and when, rendered in its INDEX line ('operator-verified 2026-10-02')"
+   "description": "memory_write: OPTIONAL — who last checked this note against reality and when, rendered in its INDEX line ('operator-verified 2026-10-02')"
   },
   "prompt": {
    "type": "string",
@@ -1155,29 +1162,15 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "type": "object",
     "additionalProperties": false,
     "properties": {
-     "name": {
-      "type": "string",
-      "description": "decide ONLY: snake_case id the answer is filed under"
-     },
      "question": {
       "type": "string",
       "description": "what to decide"
-     },
-     "answer_type": {
-      "type": "string",
-      "enum": [
-       "yes_no",
-       "choice",
-       "score"
-      ],
-      "description": "decide ONLY: how it is answered"
      },
      "options": {
       "type": "array",
       "items": {
        "type": "string"
-      },
-      "maxItems": 26
+      }
      },
      "default": {
       "type": "string"
@@ -1196,7 +1189,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
      }
     }
    },
-   "description": "decide: SEVERAL independent questions over the same evidence, in one call (instead of question/answer_type/options) \u00b7 ask_user: SEVERAL questions in ONE action, each entry carrying for itself what a single ask carries \u2014 one decision record each, sharing a batch id. Not a waiting mode: a batch is filed and you carry on"
+   "description": "ask_user: SEVERAL questions in ONE action, each entry carrying for itself what a single ask carries — one decision record each, sharing a batch id. Not a waiting mode: a batch is filed and you carry on"
   },
   "evidence": {
    "type": [
@@ -1204,11 +1197,11 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "object",
     "array"
    ],
-   "description": "goal check: what shows the goal is met \u2014 the observation or artefact, as text"
+   "description": "goal check: what shows the goal is met — the observation or artefact, as text"
   },
   "workflow": {
    "type": "string",
-   "description": "child/detach: library workflow slug for the child (default general-task) \u2014 pick the pattern matching its purpose"
+   "description": "child/detach: library workflow slug for the child (default general-task) — pick the pattern matching its purpose"
   },
   "label": {
    "type": "string",
@@ -1221,11 +1214,11 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "handle": {
    "type": "string",
-   "description": "kill: a BACKGROUND call's handle (bg1, bg2 \u2026 \u2014 the one its started observation named) instead of `n`. What it stops depends on the kind: a backgrounded `util`, `script` or `shell` runs as a subprocess, so its whole process group is TERMINATED \u2014 the work really stops; a read runs inside the interpreter, which Python gives no way to interrupt, so only the DELIVERY stops and that call runs to its own end unread. Either way the observation never reaches this run, the cap slot frees at once, and what it spent still books against your budget \u2014 the result says which of the two happened (`stopped_work`)"
+   "description": "kill: a BACKGROUND call's handle (bg1, bg2 … — the one its started observation named) instead of `n`. What it stops depends on the kind: a backgrounded `util`, `script` or `shell` runs as a subprocess, so its whole process group is TERMINATED — the work really stops; a read runs inside the interpreter, which Python gives no way to interrupt, so only the DELIVERY stops and that call runs to its own end unread. Either way the observation never reaches this run, the cap slot frees at once, and what it spent still books against your budget — the result says which of the two happened (`stopped_work`)"
   },
   "all": {
    "type": "boolean",
-   "description": "wait: wait for ALL running children and background calls (default: any next) \u00b7 edit_file/write_util/write_rule/memory_write edit mode: replace EVERY occurrence of the anchor (default: the anchor must be unique)"
+   "description": "wait: wait for ALL running children and background calls (default: any next) · edit_file/write_util/write_rule/memory_write edit mode: replace EVERY occurrence of the anchor (default: the anchor must be unique)"
   },
   "question": {
    "type": "string",
@@ -1246,28 +1239,27 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
    "items": {
     "type": "string"
    },
-   "maxItems": 26,
-   "description": "ask_user: optional pick-one choices (at most 5) \u00b7 report: OPTIONAL \u2014 the choices that make this report a DECISION FOR THE USER as well as work for its target (at most 5): an open question from YOU on his Decisions page, answered into YOUR inbox for your next run"
+   "description": "ask_user: optional pick-one choices (at most 5) · report: OPTIONAL — the choices that make this report a DECISION FOR THE USER as well as work for its target (at most 5): an open question from YOU on his Decisions page, answered into YOUR inbox for your next run"
   },
   "default": {
    "type": "string",
-   "description": "ask_user: what you will DO without an answer \u2014 a timed-out blocking question continues on it; shown to the user with the question"
+   "description": "ask_user: what you will DO without an answer — a timed-out blocking question continues on it; shown to the user with the question"
   },
   "config_patch": {
    "type": "object",
-   "description": "ask_user: OPTIONAL \u2014 a proposed CONFIG change the user can one-click apply from the Decisions page: {\"budgets\": {\"max_turns\": 100}} or {\"schedule\": {\"friendly\": {\"frequency\": \"hourly\", \"minute\": 0}}} \u2014 the PATCH /routines body, for a schedule / budget / model / permission / fs-roots change the run cannot make itself. For ANOTHER routine: {\"routine\": \"suedlink-wlf\", \"budgets\": {\"max_turns\": 120}} \u2014 the apply patches that routine, not you, and an uninstalled slug is refused this turn. For the INSTANCE: {\"server\": {\"decision_model\": \"jev\"}} \u2014 its own field list; the catalogs and auth fields are not."
+   "description": "ask_user: OPTIONAL — a proposed CONFIG change the user can one-click apply from the Decisions page: {\"budgets\": {\"max_turns\": 100}} or {\"schedule\": {\"friendly\": {\"frequency\": \"hourly\", \"minute\": 0}}} — the PATCH /routines body, for a schedule / budget / model / permission / fs-roots change the run cannot make itself. For ANOTHER routine: {\"routine\": \"suedlink-wlf\", \"budgets\": {\"max_turns\": 120}} — the apply patches that routine, not you, and an uninstalled slug is refused this turn. For the INSTANCE: {\"server\": {\"decision_model\": \"jev\"}} — its own field list; the catalogs and auth fields are not."
   },
   "blocks_work": {
    "type": "boolean",
-   "description": "ask_user: OPTIONAL \u2014 this question is BLOCKING: without this answer the run cannot do the work it was fired to do. It overrides the class the subject sets (an access `request` blocking, a plain question closing). NOT `mode`, which makes your process WAIT \u2014 marking a question blocking suspends nothing"
+   "description": "ask_user: OPTIONAL — this question is BLOCKING: without this answer the run cannot do the work it was fired to do. It overrides the class the subject sets (an access `request` blocking, a plain question closing). NOT `mode`, which makes your process WAIT — marking a question blocking suspends nothing"
   },
   "proof": {
    "type": "object",
-   "description": "ask_user: OPTIONAL \u2014 per option, what shows its answer was CARRIED OUT: {\"<option>\": {\"predicate\": \"<id>\", \"reads\": \"<what>\", \"category\": \"routine_act|operator_act\"}}. The decision stays open until one holds; `config_patch_live` (your config_patch is live) is checked for you, other ids are yours to show"
+   "description": "ask_user: OPTIONAL — per option, what shows its answer was CARRIED OUT: {\"<option>\": {\"predicate\": \"<id>\", \"reads\": \"<what>\", \"category\": \"routine_act|operator_act\"}}. The decision stays open until one holds; `config_patch_live` (your config_patch is live) is checked for you, other ids are yours to show"
   },
   "request": {
    "type": "string",
-   "description": "ask_user: OPTIONAL \u2014 a typed ACCESS REQUEST, one grant-entity id \"<class>:<name>\" (e.g. \"util:discord\", \"fs-write:~/project\", \"secret:FOO_KEY\", \"machine:gpu-box\"). The user denies, or allows it for this run, for ONE action, or forever; the engine applies it \u2014 your question just says WHY. Use it when a denial names one."
+   "description": "ask_user: OPTIONAL — a typed ACCESS REQUEST, one grant-entity id \"<class>:<name>\" (e.g. \"util:discord\", \"fs-write:~/project\", \"secret:FOO_KEY\", \"machine:gpu-box\"). The user denies, or allows it for this run, for ONE action, or forever; the engine applies it — your question just says WHY. Use it when a denial names one."
   },
   "title": {
    "type": "string",
@@ -1275,7 +1267,7 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
   },
   "detail": {
    "type": "string",
-   "description": "report: the full description \u2014 the exact file or artefact, what is wrong, the evidence (a run id, a path:line, an error), what 'done' looks like \u2014 standalone: the reader has none of your context. The DELIVERED copy clips at 4000 chars, pointing at the row that keeps it whole: lead with the conclusion, never re-file a tail"
+   "description": "report: the full description — the exact file or artefact, what is wrong, the evidence (a run id, a path:line, an error), what 'done' looks like — standalone: the reader has none of your context. The DELIVERED copy clips at 4000 chars, pointing at the row that keeps it whole: lead with the conclusion, never re-file a tail"
   },
   "status": {
    "type": "string",
@@ -1284,32 +1276,57 @@ The user may inject messages mid-run; they arrive tagged "USER MESSAGE (injected
     "partial",
     "failed"
    ],
-   "description": "finish: ok = the ordinary ending, including a run whose own shortfall (a skipped step, a red check, work left) is named in the summary; partial = only when something you cannot unblock yourself stopped work you could otherwise have done, named as well \u2014 judge by what your OWN actions reach, requests included, so an outside act or an answer you already asked for is not one; failed = the job could not be done"
+   "description": "finish: ok = the ordinary ending, including a run whose own shortfall (a skipped step, a red check, work left) is named in the summary; partial = only when something you cannot unblock yourself stopped work you could otherwise have done, named as well — judge by what your OWN actions reach, requests included, so an outside act or an answer you already asked for is not one; failed = the job could not be done"
   },
   "summary": {
    "type": "string",
-   "description": "finish: a SHORT summary in TWO labelled parts \u2014 `**Process:**` 1-2 lines on HOW the run went (sources, checks, failures, what was out of reach), then `**Work:**` 2-5 lines on the task: the outcome with its numbers, names and links, its conditions and consequences, what you decided and why, what is still open. No preamble (it becomes result.md and the next run's context). A reply in a chat: no parts"
+   "description": "finish: a SHORT summary in TWO labelled parts — `**Process:**` 1-2 lines on HOW the run went (sources, checks, failures, what was out of reach), then `**Work:**` 2-5 lines on the task: the outcome with its numbers, names and links, its conditions and consequences, what you decided and why, what is still open. No preamble (it becomes result.md and the next run's context). A reply in a chat: no parts"
   },
   "accounting": {
    "type": "array",
    "items": {
     "type": "string"
    },
-   "description": "finish: your verdict on each thing this run answers for \u2014 one entry per line of your recipe's `## Done when` (`d1 met: <evidence>`, `d2 unmet: <what remains>`, `d3 not due: <how that was established>`), per open outcome of the routine's finish line (`g1 distance: <what remains>`, or `g1 met: <evidence>` for one the run proves) and per open GOAL (`b1 met: <evidence>`, `b2 unmet: <what remains>`). Omit when your digest names none of them"
+   "description": "finish: your verdict on each thing this run answers for — one entry per line of your recipe's `## Done when` (`d1 met: <evidence>`, `d2 unmet: <what remains>`, `d3 not due: <how that was established>`), per open outcome of the routine's finish line (`g1 distance: <what remains>`, or `g1 met: <evidence>` for one the run proves) and per open GOAL (`b1 met: <evidence>`, `b2 unmet: <what remains>`). Omit when your digest names none of them"
   },
   "reply_to": {
    "type": "string",
-   "description": "finish (conversations only): OPTIONAL \u2014 an earlier message THIS reply addresses. Quote it or name it (e.g. the message's opening words); it renders as a '\u21a9 \u2026' reference chip above your reply in the chat, the way the user replying to a message does. Ignored outside a conversation."
+   "description": "finish (conversations only): OPTIONAL — an earlier message THIS reply addresses. Quote it or name it (e.g. the message's opening words); it renders as a '↩ …' reference chip above your reply in the chat, the way the user replying to a message does."
   },
   "final": {
    "type": "boolean",
-   "description": "finish (conversations only): is this reply FINAL? true = it delivers what the person asked: every open goal is accounted met in `accounting` (or was checked off) \u00b7 false = you are handing back BEFORE that \u2014 progress, a question only they can answer, a blocker \u2014 and the goals stay open for the next reply. Declare it on every reply; it is required while a goal is open. Ignored outside a conversation."
+   "description": "finish (conversations only): is this reply FINAL? true = it delivers what the person asked: every open goal is accounted met in `accounting` (or was checked off) · false = you are handing back BEFORE that — progress, a question only they can answer, a blocker — and the goals stay open for the next reply. Declare it on every reply; it is required while a goal is open."
+  },
+  "attention": {
+   "type": "array",
+   "maxItems": 8,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "class": {
+      "type": "string",
+      "enum": [
+       "c",
+       "f",
+       "g"
+      ]
+     },
+     "text": {
+      "type": "string"
+     },
+     "detail": {
+      "type": "string"
+     }
+    }
+   },
+   "description": "finish: OPTIONAL — what the operator must hear that no record shows: c = a message sent or received, f = a change of method or strategy, g = a confirmed dead end; `detail` is the content itself, never an id"
   }
  }
 }
 # EXAMPLE of a valid reply
 {
- "say": "Digest puts this run at the scan stage \u2014 reading its module before acting.",
+ "say": "Digest puts this run at the scan stage — reading its module before acting.",
  "kind": "read_file",
  "path": "stages/scan.md"
 }

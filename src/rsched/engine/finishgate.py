@@ -9,6 +9,7 @@ from . import (
     donewhen,
     exitchecks,
     finish_rungs,
+    finishfields,
     finishline,
     goalreached,
     goals,
@@ -339,6 +340,8 @@ def check_finish(loop, action: dict, ctx) -> str | None:
                               **({"goals": ctx.goals} if stamped else {})})
         if newly:
             goalreached.maybe_propose_retirement(ctx)
+    if ctx.depth == 0:   # D289: what the run marks for the operator, beside its accounting
+        ctx.attention = finishfields.normalize(action.get("attention"))
     return loop._finish_run(action["status"], action["summary"], authored=True,
                             reply_to=action.get("reply_to"),
                             final=action["final"] if conversation

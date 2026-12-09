@@ -43,8 +43,9 @@ ORDER IS HIS ORDER, (a) through (g). He wrote the list in that order and will re
 it; sorting by severity would be a second judgement nobody asked for.
 
 This module is the CLASSIFICATION only, the way `operator_blocks` holds "who can clear it" and
-`blocked_kinds` holds "in what unit": one judgement per module, no rendering. The labelled
-block's layout is the next increment and reads this.
+`blocked_kinds` holds "in what unit": one judgement per module, no rendering. The marked half's
+writer is the finish's `attention` field (`engine/finishfields.py`), judged by this module's
+`MARKED`.
 """
 
 from __future__ import annotations

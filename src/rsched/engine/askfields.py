@@ -5,9 +5,6 @@ question (`question` + its `options` / `default` / `request` / `config_patch` / 
 `proof`) OR a `questions` list, each entry carrying those fields for itself — never both, or the
 applier would have to pick one silently. A `proof` is checked by `engine/askproof.py`.
 
-The `questions` item schema is shared with `decide` (the schema is flat), so decide's `name` and
-`answer_type` are refused HERE by name rather than silently ignored.
-
 A batch never blocks the process: `mode: "blocking"` parks the run on ONE answer, which means
 nothing for several; `blocks_work` marks the questions that stop the work instead.
 """
@@ -16,16 +13,14 @@ from __future__ import annotations
 
 from . import askproof
 
-#: ask_user's pick-one list, per question. The shared schema field allows decide's longer
-#: lists, so this cap is held here rather than by the schema.
+#: ask_user's pick-one list, per question — held here, where the refusal can say why.
 ASK_OPTIONS_MAX = 5
 #: Questions one action may ask at once — the schema's `maxItems`, restated where enforced.
 ASK_QUESTIONS_MAX = 16
 #: The single-question fields a batch moves INTO each question.
 _PER_QUESTION = ("options", "default", "request", "config_patch", "blocks_work", "proof")
-#: `questions` entries' fields, and the two that belong to `decide` alone.
+#: `questions` entries' fields.
 _ITEM_FIELDS = frozenset({"question", *_PER_QUESTION})
-_DECIDE_ONLY = ("name", "answer_type")
 
 
 def _item_problems(spec: object, where: str) -> list[str]:
@@ -47,10 +42,7 @@ def _item_problems(spec: object, where: str) -> list[str]:
         problems.append(f"{where}: 'config_patch' is the PATCH body as an object")
     problems += askproof.problems(spec.get("proof"), options, where=where,
                                   has_patch=isinstance(spec.get("config_patch"), dict))
-    if stray := [f for f in _DECIDE_ONLY if f in spec]:
-        problems.append(f"{where}: {stray} belong to kind=decide, not to a question you are "
-                        "asking the user — drop them")
-    if unknown := sorted(set(spec) - _ITEM_FIELDS - set(_DECIDE_ONLY)):
+    if unknown := sorted(set(spec) - _ITEM_FIELDS):
         problems.append(f"{where}: unknown field(s) {unknown} — a question carries "
                         f"'question' and {list(_PER_QUESTION)}")
     return problems

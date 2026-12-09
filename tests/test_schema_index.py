@@ -162,7 +162,7 @@ def test_the_contract_is_appended_once_and_carries_the_whole_projection():
     schemaindex.send_the_contract(loop, projection)
     sent = [m["content"] for m in loop.messages]
     assert len(sent) == 1 and sent[0].startswith("ENGINE NOTE:")
-    assert json.dumps(projection, indent=1) in sent[0]
+    assert json.dumps(projection, indent=1, ensure_ascii=False) in sent[0]
     assert loop._schema_contract_sent is True
     assert schemaindex.turn_needs_the_contract(loop, _Endpoint("none")) is False
 

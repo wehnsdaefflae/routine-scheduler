@@ -11,21 +11,12 @@ change with one "accept changes". It is also never trusted as it arrives: every 
 goes through validation before it is offered; one that does not validate is dropped rather than
 offered — a proposal the accept button would refuse is not a proposal.
 
-That validation is NOT this module's any more (F610): `validate.py` is the one judge, reached by
-every writer of a proposed setting — `drafts.write` refuses an invalid value outright and
+That validation is NOT this module's (F610): `validate.py` is the one judge, reached by every
+writer of a proposed setting — `drafts.write` refuses an invalid value outright and
 `store.problems` judges a pattern's values, so a call site added later is validated by
-construction rather than by whoever remembers. This module only decides WHAT to propose; the
-names it re-exports (`valid`, `semantic_checks`, `whole_field_checks`, `NO_SEMANTIC_CHECK`,
-`NEEDS_CATALOGS`) are that judge's, kept here because this module's readers have always asked
-the recommender what it checks.
-
-How far that reaches is `NO_SEMANTIC_CHECK`, and it is NOT yet the whole accept route. Every
-proposed field is checked for SHAPE by the patch model; the fields in `semantic_checks()` /
-`whole_field_checks()` are then checked for MEANING with the accept's own validators. The rest
-are offered on their shape alone — and for 11 of them a validator exists on the accept route
-that the judge does not consult, so a value the SYSTEM generated can still be refused on a
-page the person never typed into (R2884). Each one is named there with its reason; the accept
-is whole-draft, so one refused field 400s every other change the person kept.
+construction rather than by whoever remembers. This module only decides WHAT to propose. Every
+field the accept route judges by meaning is judged there by the same function (D335), so a
+value the system generates is never refused on a page the person did not type into.
 """
 
 from __future__ import annotations
@@ -42,18 +33,6 @@ log = logging.getLogger("rsched.patterns.recommend")
 #: Fields a recommendation may not propose: a trigger's webhook is a token only the server
 #: mints; the name and description are the routine's own.
 _NOT_PROPOSED = ("triggers", "name", "description")
-
-#: ONE judge, for every writer of a proposed setting (F610): the vocabulary tables and the
-#: checks live in `validate.py`, which `drafts.write` and `store.create` call too — so the
-#: library, the pending-changes writer and the recommender cannot drift into three answers
-#: about what is proposable. Re-exported here because this module's readers (and
-#: tests/test_recommend_coverage.py, which reads the covered set from the code that does the
-#: checking) have always asked the recommender what it checks.
-NEEDS_CATALOGS = validate.NEEDS_CATALOGS
-NO_SEMANTIC_CHECK = validate.NO_SEMANTIC_CHECK
-semantic_checks = validate.semantic_checks
-whole_field_checks = validate.whole_field_checks
-valid = validate.valid
 
 CHOICE_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["pattern", "why"],
@@ -135,7 +114,7 @@ def recommend(server, *, slug: str, saved: dict, pattern: dict | None,
             continue
         if key in roots.ROOT_KEYS:
             value = roots.without_own_dir(value, roots.own_dir(server, slug), saved.get(key))
-        if fields.equal(key, saved.get(key), value) or not valid(key, value, server):
+        if fields.equal(key, saved.get(key), value) or not validate.valid(key, value, server):
             continue
         out[key] = {"value": fields.canonical(key, value),
                     "reason": str(row.get("reason") or "").strip()[:400]}
@@ -243,9 +222,9 @@ def at_creation(server, *, slug: str, pattern_slug: str, context: str,
                         for key, value in pattern["settings"].items()
                         if fields.BY_KEY[key].ask_first and key not in changes
                         and not fields.equal(key, saved.get(key), value)
-                        and valid(key, value, server)})
+                        and validate.valid(key, value, server)})
     if finish_line and (finish_line.get("outcomes") or finish_line.get("until")) \
-            and valid("finish_line", finish_line):
+            and validate.valid("finish_line", finish_line):
         changes["finish_line"] = {"value": fields.canonical("finish_line", finish_line),
                                   "reason": "the finish line you described while designing it"}
     if changes:

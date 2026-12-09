@@ -395,7 +395,7 @@ def test_a_proposal_the_accept_button_would_refuse_is_not_offered():
     """
     from types import SimpleNamespace
 
-    from rsched.patterns.recommend import valid
+    from rsched.patterns.validate import valid
 
     # connections is the OAuth-provider map: an unknown provider, and a non-string account.
     assert not valid("connections", {"fau-mail": {"scopes": ["read", "draft", "send"]}})

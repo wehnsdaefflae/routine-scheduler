@@ -56,6 +56,7 @@ def write(ctx: RunContext) -> None:
         "reports_open": ctx.reports_open,
         # the finish's own accounting (engine/accounting.py)
         "accounting": ctx.accounting,
+        **({"attention": ctx.attention} if ctx.attention else {}),   # D289: the run's marks
         **({"brief": ctx.brief} if ctx.brief else {}),
         **({"goals": ctx.goals} if ctx.goals else {}),
         **({"final": ctx.final} if ctx.final is not None else {}),

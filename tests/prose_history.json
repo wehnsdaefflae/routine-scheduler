@@ -68,7 +68,6 @@
     "src/rsched/patterns/recommend.py": 2,
     "src/rsched/patterns/recommend_roots.py": 1,
     "src/rsched/patterns/store.py": 1,
-    "src/rsched/patterns/validate.py": 1,
     "src/rsched/pending_accepts.py": 2,
     "src/rsched/pending_edits.py": 3,
     "src/rsched/playbook_distill.py": 2,

@@ -14,15 +14,15 @@ from helpers import run_context, server_config
 from rsched import utils_run
 from rsched.endpoints import anthropic_messages, media_types, openai_media
 from rsched.endpoints.base import EndpointError
-from rsched.engine import editfile, executor, fileops, mediaops, obs_files
-from rsched.engine.actions import KIND_EXAMPLES, validate_action
+from rsched.engine import editfile, executor, fileops, kindexamples, mediaops, obs_files
+from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import KINDS
 
 # --- action schema -----------------------------------------------------------
 
 def test_view_image_registered_and_example_valid():
     assert "view_image" in KINDS
-    assert validate_action(KIND_EXAMPLES["view_image"]) == []
+    assert validate_action(kindexamples.KIND_EXAMPLES["view_image"]) == []
 
 
 def test_view_image_path_or_paths():
