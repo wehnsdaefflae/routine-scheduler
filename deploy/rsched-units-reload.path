@@ -1,0 +1,15 @@
+[Unit]
+Description=Reload systemd when a repo-linked rsched unit file changes
+Documentation=file:%h/git-repos/routine-scheduler/deploy/DOCKER.md
+
+# The backup units are LINKED into the checkout, so a merge that edits one changes the file on
+# disk at once — and systemd keeps running the copy it loaded until someone reloads it
+# (NeedDaemonReload=yes). Nothing else observes that gap: the share tier keeps stamping, so the
+# daemon's backup watch reads healthy while the new unit (a new tier, a new variable) is inert.
+# Watching the directory catches a write in place and git's unlink-then-create alike.
+[Path]
+PathChanged=%h/git-repos/routine-scheduler/deploy
+Unit=rsched-units-reload.service
+
+[Install]
+WantedBy=default.target

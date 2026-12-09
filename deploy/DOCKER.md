@@ -291,14 +291,17 @@ host-specific, and a default install has nowhere correct to point. **Link them, 
 runs the checkout's `backup.sh`, so a script change reaches the next firing by itself — and a
 copied unit does not: the reference host's copy predated 0.374.3's `OnFailure=`, so the failure
 push below never existed there and six failed nights (2026-10-24 → 10-29) sent nothing. A
-linked unit is the checkout's file; after a release that changes one, `daemon-reload` (systemd
-names the stale unit in `systemctl --user status` until you do).
+linked unit is the checkout's file, and systemd runs the copy it LOADED until a `daemon-reload`
+— so `rsched-units-reload.path` watches `deploy/` and reloads on every change there (F1016: a
+merged ssh tier once sat inert for seven hours behind `NeedDaemonReload=yes`).
 
 ```bash
 cd ~/git-repos/routine-scheduler
 rm -f ~/.config/systemd/user/rsched-backup{,-failed}.service ~/.config/systemd/user/rsched-backup.timer
 systemctl --user link "$PWD/deploy/rsched-backup.service" "$PWD/deploy/rsched-backup-failed.service"
 systemctl --user enable --now "$PWD/deploy/rsched-backup.timer"   # links it, then enables it
+systemctl --user link "$PWD/deploy/rsched-units-reload.service"
+systemctl --user enable --now "$PWD/deploy/rsched-units-reload.path"   # reloads on unit edits
 systemctl --user start rsched-backup.service     # prove it once, then read the journal
 journalctl --user -u rsched-backup.service -n 30
 ```

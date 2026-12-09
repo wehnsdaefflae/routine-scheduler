@@ -1,0 +1,9 @@
+[Unit]
+Description=systemctl --user daemon-reload after a repo-linked rsched unit changed
+Documentation=file:%h/git-repos/routine-scheduler/deploy/DOCKER.md
+
+# Started by rsched-units-reload.path. A reload is cheap and idempotent, so any change under
+# deploy/ triggers one rather than this unit deciding which files count as units.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user daemon-reload
