@@ -182,7 +182,6 @@ def test_unknown_machine_key_surfaced(tmp_path):
     assert any("machines.g.bogus" in p for p in problems)
 
 
-
 # ---------------------------------------------------------------------- share mounts ---------
 def test_sshfs_argv_shape():
     mac = _mac("gpu", port=2222, share="/srv/data")
@@ -222,7 +221,6 @@ def test_a_hung_unmount_is_given_up_on_and_the_next_helper_tried(tmp_path, monke
     machine_mounts._unmount_path(tmp_path / "mnt" / "gpu")
     assert [name for name, _t in calls] == ["fusermount3", "fusermount"]
     assert all(t == machine_mounts.UNMOUNT_TIMEOUT_S for _n, t in calls)
-
 
 
 def test_ensure_gitignore_idempotent(tmp_path):

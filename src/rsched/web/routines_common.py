@@ -98,7 +98,6 @@ def rewrite_queued_message(inbox: Path, msg_id: str, edit: Callable[[dict], dict
             404, f"this {noun} is no longer queued — a run already consumed it") from None
 
 
-
 def _state(request: Request):
     return request.app.state
 

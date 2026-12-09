@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.703.0] — 2026-12-09
+
+### Reminder patterns bounded in time, a child's mode checked, and what was dead or stale removed
+
+- **D257, done** — a reminder's pattern runs on the `regex` package with a 50 ms match limit
+  (`rsched/remind_match.py`): a pattern that backtracks catastrophically is cut off and reads as
+  not firing instead of stalling the hold check every action passes. The write gate compiles on
+  the same engine. The entry is deleted; `httpx2` waits for Starlette.
+- **A child call's mode is checked.** `childfields.mode_problems` was written with the one
+  `child` kind and never called, so a `mode: blocking` (an ask_user value the shared enum
+  admits) ran as a parallel child and a parallel child's `turns` was ignored without a word.
+  Both are refused now with the sentence that teaches the call; the per-kind field grammars
+  are one table in `validate_action`.
+- **The pre-D174 `task:` key of a run-gate check is retired.** The one config spelling it,
+  fau's eleven checks, now says `job:`; `jobs_compat.py` and its alias are deleted.
+- **The F868 endpoint spec left with the `llm` action.** `EndpointRegistry.for_endpoint` had
+  no caller, and `list_models`' note and a child's model refusal still taught an
+  `<endpoint>/<model id>` form that no action takes. A child's model is a role or a catalog
+  name; the off-catalog route is a model-call util's (docs/endpoints.md).
+- **Archived refusals render.** A `supersedes` refusal recorded before the per-id reasons
+  holds bare ids, and replaying one (the judge eval set, gate-replay) raised in the renderer.
+  It reads them under a dated MIGRATION.
+- **Revision.** `bootstrap.seed_libraries` (no production caller since 0.192.0) is a test
+  builder now, and the boot's own seeding path is tested instead; a type-ignore in the trace
+  ingest became a narrowing; runs of three or more blank lines are collapsed across the tree.
+
 ## [0.702.0] — 2026-12-09
 
 ### Fixes that came back, recipes that could be judged, a rule replay measured, trixie images

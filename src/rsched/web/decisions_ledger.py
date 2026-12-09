@@ -35,7 +35,6 @@ _DECIDED_STATUSES = frozenset({"settled", "closed", "done", "in_progress", "in p
                                "authorized", "shipped", "building", "addressed", "dropped"})
 
 
-
 def _audit_decisions(server) -> list[dict]:
     """The self-audit report's open decisions (`_audit_decisions_fresh`), reused while the
     report, the durable answered-markers and the inbox (the queued answers) are unchanged.

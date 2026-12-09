@@ -74,7 +74,6 @@ def test_answer_run_now_does_not_claim_a_refused_start(ui, ui_page, monkeypatch)
     expect(ui_page.locator(".question-item").first).to_contain_text("answered · queued")
 
 
-
 def test_answer_and_run_now_carries_an_optional_brief(ui, ui_page):
     """The run started by hand may take a one-line brief it answers for instead of its recipe's
     Done when — offered beside the button, sent only when it is filled in."""

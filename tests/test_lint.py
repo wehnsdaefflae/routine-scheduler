@@ -160,19 +160,6 @@ def test_bootstrap_generates_config_with_token(tmp_path, monkeypatch):
     assert ensure_config() is False                 # idempotent — no-op once present
 
 
-def test_bootstrap_seeds_libraries(tmp_path):
-    """seed_libraries populates an empty library repo (workflows/ + rules/ + permissions/ +
-    utils/) from the built-in defaults + git-inits it."""
-    from rsched.bootstrap import seed_libraries
-    home = tmp_path / "libraries"
-    seed_libraries(home)
-    assert (home / "workflows").is_dir() and list((home / "workflows").glob("*.py"))  # Python patterns
-    assert (home / "rules").is_dir() and list((home / "rules").glob("*.md"))
-    assert (home / "permissions").is_dir() and list((home / "permissions").glob("*.md"))
-    assert (home / "utils").is_dir() and any((home / "utils").iterdir())
-    assert (home / ".git").is_dir()
-
-
 def test_util_declares_secrets(tmp_path):
     """A util's `secrets:` header line is parsed → the UI can tell users which vars to set."""
     from rsched import utils_lib
@@ -396,7 +383,6 @@ def test_dump_markdown_roundtrips_through_engine_parse():
     assert meta2 == meta and list(meta2) == list(meta)     # values AND key order survive
     assert body2 == body.strip()                           # later --- stays in the body
     assert text.endswith("\n") and not text.endswith("\n\n")
-
 
 
 def test_cmd_lint_libraries_home_skips_server_config(tmp_path, monkeypatch):

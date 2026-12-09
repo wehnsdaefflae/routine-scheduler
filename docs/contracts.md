@@ -76,7 +76,7 @@ entry for what you are about to touch.
   they wrote or it refuses the goal; a later word is needed to reword or drop one. Offered at
   depth 0 only (a child has its parent's brief), in routines and conversations alike. **`job` is the JOB layer**
   (docs/jobs.md), present only where the routine's `capabilities.jobs` SETTING is `on` (that is
-  the only spelling read; a gate check may still name its job `task:` — `rsched/jobs_compat.py`):
+  the only spelling read):
   the run keeps its standing work as
   jobs in the engine-owned `state/jobs.json` and the engine
   enforces GATED PROCESSING — every job due this run (a `job:`-tagged gate check that found
@@ -1328,6 +1328,9 @@ by a test, by the engine, or by a past incident.
   reduction AND net clarity — `paths.atomic_write` and `schema_guard` stay bespoke on purpose, and
   so does `paths.file_lock`: it YIELDS False on timeout so a commit proceeds best-effort, where
   `filelock` raises — wrapping it back costs the lines it would save (evaluated for D257).
+  `httpx2` waits until Starlette requires it. A package that reaches the daemon's import path
+  is declared and locked one release AHEAD of its importer (psutil, `regex`): the gate runs in the
+  served image, and an importer landing first breaks every import of the module.
 - Cross-process files are written atomic (tmp+rename) via `paths.atomic_write` — never ad-hoc, and
   through its typed pairs where one fits: `atomic_write_json`/`read_json`, and
   `atomic_write_yaml`/`read_yaml`. Those two carry the dump options (`sort_keys=False` keeps the

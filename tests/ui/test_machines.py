@@ -150,7 +150,6 @@ def test_conversation_machine_binding(ui, ui_page):
     assert raw["machines"] == ["gpu-box"]
 
 
-
 def test_a_root_login_is_marked_and_the_routine_picks_what_is_checked(ui, ui_page):
     """A machine never probed counts as root: Settings says so, the routine's machine list
     marks it, and the routine's root command check — `remote` commands by default — is one

@@ -59,7 +59,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import remind_dead, remind_mute
+from . import remind_dead, remind_match, remind_mute
 from .hooks import DEFAULT_TRIGGER_KIND, HOLDING_KINDS, TRIGGER_KINDS
 from .paths import atomic_write_json, read_json
 
@@ -122,10 +122,6 @@ ID_RE = re.compile(r"^rem-[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
 #: A runaway backstop on the local store, not a quota: every live reminder is tested against
 #: every action, so an unbounded store would tax every turn of every run forever.
 MAX_LOCAL = 40
-#: The match target is truncated before matching — a bounded subject is the only cheap defence
-#: against a pathological model-authored pattern (Python's `re` has no timeout). Far above any
-#: real action string, so it changes nothing a regex can legitimately see.
-MATCH_TARGET_CHARS = 2_000
 
 
 #: How many fires before a reminder's own tally is evidence about its pattern rather than
@@ -187,18 +183,14 @@ class Reminder:
     def matches(self, canon: str) -> bool:
         """Does this reminder's pattern fire on that match target?
 
-        `re.search`, so a pattern says where it anchors (`^util:fs-ops mv `) instead of having
-        to describe the whole line. A pattern that no longer compiles never fires — the store
-        must not be able to break a run, and the write gate already rejected it once.
+        A SEARCH, so a pattern says where it anchors (`^util:fs-ops mv `) instead of having
+        to describe the whole line; bounded in size and time by `remind_match.fires`.
 
         The TARGET depends on `kind` and is chosen by the caller (`matching`): the canonical
         action string, an observation's rendering, the turn's prose. This method only applies
         the pattern — it cannot know which moment it was asked at.
         """
-        try:
-            return bool(re.search(self.regex, canon[:MATCH_TARGET_CHARS]))
-        except re.error:
-            return False
+        return remind_match.fires(self.regex, canon)
 
     def as_record(self) -> dict:
         return {"id": self.id, "regex": self.regex, "description": self.description,

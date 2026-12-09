@@ -36,7 +36,6 @@ _CLAMP_MARKER = ("\n\n[… {n} chars elided by window clamp — the full text is
                  "transcript.jsonl; read_file the run's history/ if it was archived …]")
 
 
-
 def estimate_input_tokens(messages: list[dict]) -> int:
     """Estimate at 3.5 UTF-8 bytes/token plus framing and media; not a tokenizer count."""
     return sum((len(m["content"].encode("utf-8")) * 2 + 6) // 7 + 16

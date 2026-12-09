@@ -108,8 +108,6 @@ def _note_if_killed(ctx: RunContext, kind: str, name: str, code: int) -> dict:
     return fields
 
 
-
-
 def _ended_by_abort(ctx: RunContext, code: int) -> bool:
     """Whether the run's abort ended this util or script call (`utils_run.run_jailed`). A
     command that exited `ABORT_EXIT` by itself just as its run was aborted counts as ended by

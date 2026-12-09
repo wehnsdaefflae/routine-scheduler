@@ -33,7 +33,6 @@ DEFAULT_PATTERN_FIELDS = tuple(k for k in fields.GOVERNABLE if k not in (
     "schedule", "fs_read_roots", "fs_write_roots", "connections", "machines", "grants"))
 
 
-
 def _propose(server, slug: str, **kw) -> None:
     """Write pending changes, turning the writer's refusal into the 422 the page shows.
 

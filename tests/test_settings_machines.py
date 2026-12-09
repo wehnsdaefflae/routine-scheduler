@@ -46,7 +46,6 @@ def test_delete_removes_one_and_names_a_missing_one(api_client):
     assert c.delete("/api/settings/machines/gpu").status_code == 404
 
 
-
 def test_a_row_reports_what_the_box_said_about_its_login(api_client):
     """`privileged` is None until a test probed the box (which counts as root), then the
     box's own answer with its reason."""

@@ -203,8 +203,12 @@ def format_admin(obs: dict, kind: str) -> str | None:  # noqa: C901, PLR0911, PL
                     f"{obs.get('oldest')!r}), or with `answers` if it replies to one. Nothing "
                     "was filed.)")
         if obs.get("unusable"):   # a clause PER ID, worded by `supersedable`
+            # MIGRATION(expires=2027-02-01): a refusal recorded before the per-id reasons
+            # carries bare ids; the archived runs holding one rotate out of `runs/` by then.
+            pairs = [(u, "cannot be taken over") if isinstance(u, str) else u
+                     for u in obs["unusable"]]
             return ("OBSERVATION (report REFUSED — `supersedes` names rows that cannot be "
-                    f"taken over: {'; '.join(f'{r} {c}' for r, c in obs['unusable'])}. "
+                    f"taken over: {'; '.join(f'{r} {c}' for r, c in pairs)}. "
                     "Nothing was filed; re-emit without them.)")
         if obs.get("undeliverable_disposal"):
             # D182: two refusals with different moves, never merged — a row delivered

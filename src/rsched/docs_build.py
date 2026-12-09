@@ -144,7 +144,6 @@ def render_guide(text: str, title: str) -> str:
             f"</head><body>{body}</body></html>")
 
 
-
 def build_docs(source_repo: Path, out: Path, *, force: bool = False) -> bool:
     """Generate the guides into `out`. Returns False when the stamp says the
     source is unchanged (the cheap path a no-op restart takes). The stamp is written LAST,

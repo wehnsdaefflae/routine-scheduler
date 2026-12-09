@@ -324,3 +324,11 @@ def test_each_unusable_id_says_why_and_a_folded_one_names_the_live_row(home):
     assert "R1 is folded into R3" in rendered, "the live row, not the intermediate R2"
     assert "R4 was retracted" in rendered and "R404 is unknown" in rendered
     assert "R2" not in rendered, "an intermediate nobody is working is never offered"
+
+
+def test_an_archived_refusal_naming_bare_ids_renders_each_one():
+    """A `supersedes` refusal recorded before the per-id reasons holds bare ids; a replay of
+    that run (the judge eval set, gate-replay) renders the refusal, not the floor's line."""
+    text = format_observation({"kind": "report", "unusable": ["R2072"],
+                               "supersedes": ["R2072"], "target": "newsletter-digest"})
+    assert "R2072 cannot be taken over" in text and "Nothing was filed" in text

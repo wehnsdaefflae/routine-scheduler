@@ -137,9 +137,9 @@ def _stamp(raw: object, received: dt.datetime) -> dict[str, str]:
     # A naive stamp is a wall clock in an unknown zone, which is no instant at all.
     credible = (when is not None and when.tzinfo is not None
                 and -MAX_TS_LEAD_S <= (received - when).total_seconds() <= MAX_TS_LAG_S)
-    if not credible:
+    if when is None or not credible:
         return fields | {"ts_src": "skew", "ts_claimed": text}
-    return fields | {"ts": when.isoformat(timespec="milliseconds"), "ts_src": "client"}  # type: ignore[union-attr]
+    return fields | {"ts": when.isoformat(timespec="milliseconds"), "ts_src": "client"}
 
 
 def _append(server, records: list[dict]) -> int:

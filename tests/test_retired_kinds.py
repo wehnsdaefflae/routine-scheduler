@@ -19,9 +19,7 @@ SRC = ROOT / "src" / "rsched"
 STATIC = ROOT / "static"
 
 #: (file relative to src/rsched, retired word) pairs where the word is NOT the retired kind.
-#: `task` is also the pre-D174 key of a run-gate check's job (`jobs_compat`), read beside `job`
-#: — a config spelling with its own expiry, not an action kind.
-NOT_THE_KIND = frozenset({("gatekit/__init__.py", "task"), ("jobs_compat.py", "task")})
+NOT_THE_KIND: frozenset[tuple[str, str]] = frozenset()
 #: Files whose whole job is the retired spelling: the register itself and the D241 migration.
 REGISTERS = frozenset({"engine/renamedkinds.py", "migrate_child_kind.py"})
 

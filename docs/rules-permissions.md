@@ -645,7 +645,7 @@ expects:                       # the SOFT edge — presumed, never enforced (see
 <a SHORT body: shown in the UI, and appended to the prompt's CAPABILITIES section when held>
 ```
 
-(No setting in `requires:` — an approval level, a history depth, the reminder or task layer is your
+(No setting in `requires:` — an approval level, a history depth, the reminder or job layer is your
 choice per routine, never a doc's demand; the linter refuses one.)
 
 The shipped set — 17 docs, one file each in `library-seed/permissions/`, which is what a fresh

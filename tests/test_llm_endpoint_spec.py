@@ -1,5 +1,5 @@
-"""F868 — an `llm` call reaching an endpoint the CATALOG does not carry, and the engine telling
-a util which endpoint its own routine runs on.
+"""F868 — what a run and a util learn about the configured endpoints: `list_models` names
+them, and the engine tells a util which endpoint its own routine runs on.
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ import pytest
 from helpers import server_config, util_library, write_util
 from rsched import secrets, utils_run
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.endpoints import EndpointRegistry, routine_env
-from rsched.endpoints.base import Completion, EndpointError
+from rsched.endpoints import routine_env
+from rsched.endpoints.base import Completion
 from rsched.engine.exec_env import _extra_secrets, _llm_env
 from rsched.engine.llmaction import do_list_models
 from rsched.engine.subruns import SubrunManager
@@ -59,55 +59,6 @@ def _server(**over):
 
 
 # ------------------------------------------------------------------ the endpoint resolver ----
-def test_for_endpoint_resolves_an_off_catalog_model_on_a_configured_endpoint():
-    """The whole point: `qwen3-vl-8b-instruct` is in no catalog entry on this instance, and the
-    local box serving it is in no catalog at all — naming the ENDPOINT plus the id reaches it.
-    """
-    reg = EndpointRegistry(_server())
-    endpoint, ref = reg.for_endpoint("omen/qwen3-vl-8b-instruct")
-    assert ref.endpoint == "omen" and ref.model == "qwen3-vl-8b-instruct"
-    assert endpoint.name == "omen"
-    # EMPTY: there is no catalog entry, and inventing a name would make an unregistered model
-    # indistinguishable from a registered one everywhere a ref is reported.
-    assert ref.name == ""
-
-
-def test_for_endpoint_inherits_the_endpoint_defaults_a_catalog_entry_would_carry():
-    reg = EndpointRegistry(_server(endpoints={"omen": _ep("omen", context_tokens=32768,
-                                                          temperature=0.2, max_tokens=4096)}))
-    _endpoint, ref = reg.for_endpoint("omen/qwen3-vl-8b-instruct")
-    assert ref.context_tokens == 32768
-    assert ref.temperature == 0.2 and ref.max_tokens == 4096
-
-
-def test_for_endpoint_rejects_an_unconfigured_endpoint_naming_the_configured_ones():
-    reg = EndpointRegistry(_server())
-    with pytest.raises(EndpointError) as exc:
-        reg.for_endpoint("http://192.168.0.201:8790/qwen3")
-    # a URL is not an endpoint name: it fails as the unconfigured name it is, and the error
-    # teaches the names that DO work rather than only saying no
-    assert "omen" in str(exc.value) and "otari" in str(exc.value)
-
-
-def test_for_endpoint_sends_a_decision_endpoint_to_the_decide_action():
-    """`predator` exists on this instance ONLY as a decision endpoint — a different wire (one
-    typed answer, no free text). Naming it here is a wrong-action mistake, so it is answered as
-    one instead of as a missing endpoint.
-    """
-    reg = EndpointRegistry(_server(decision_endpoints={"otari-decisions": object()}))
-    with pytest.raises(EndpointError) as exc:
-        reg.for_endpoint("otari-decisions/predator-vl8b")
-    assert "decide" in str(exc.value) and "DECISION" in str(exc.value)
-
-
-def test_for_endpoint_rejects_a_spec_with_no_model_id():
-    reg = EndpointRegistry(_server())
-    with pytest.raises(EndpointError) as exc:
-        reg.for_endpoint("omen/")
-    assert "omen/<model id" in str(exc.value)
-
-
-# ------------------------------------------------------------------------- the llm action ----
 class _Ep:
     def __init__(self, text="reply"):
         self.calls: list[dict] = []
@@ -120,7 +71,6 @@ class _Ep:
 
 class _Registry:
     def __init__(self):
-        self.specs: list[str] = []
         self.roles: list[str] = []
         self.ep = _Ep()
 
@@ -129,12 +79,6 @@ class _Registry:
         return self.ep, SimpleNamespace(endpoint=f"{kind}-ep", model=f"{kind}-model",
                                         name=kind, effort=None, temperature=None,
                                         max_tokens=1, multimodal=False)
-
-    def for_endpoint(self, spec, effort=None):
-        self.specs.append(spec)
-        ep_name, _, model_id = spec.partition("/")
-        return self.ep, SimpleNamespace(endpoint=ep_name, model=model_id, name="", effort=None,
-                                        temperature=None, max_tokens=1, multimodal=False)
 
     def for_uncensored(self, models, efforts):
         return None                      # no uncensored role configured, the normal case
@@ -150,34 +94,24 @@ def _ctx(registry, server=None):
                            server=server or _server(), add_usage=lambda u: None)
 
 
-# The three units that drove the `llm` ACTION through this resolver went with the kind
-# (D288): the F868 route is the UTIL's to spell now, and the env pair below is how it gets
-# there. What stays here is the resolver's own contract, asserted above against
-# `EndpointRegistry` directly — which is stronger than asserting it through a caller.
-
-
 def test_list_models_names_the_configured_endpoints():
     """Discovery has to carry them: an endpoint serving no catalog model is invisible in
-    `models`, and on this instance that is exactly the local-inference case the route exists
-    for — so the route would be unusable without this.
-    """
+    `models`, and on this instance that is exactly the local-inference case."""
     obs = do_list_models(_ctx(_Registry()))
     assert [e["name"] for e in obs["endpoints"]] == ["omen", "otari"]
     assert obs["endpoints"][0]["base_url"] == "http://192.168.0.201:8790/v1"
-    assert "<endpoint>/<model id>" in obs["note"]
+    assert "model-call util" in obs["note"]
     assert not any("api_key" in e for e in obs["endpoints"])     # never a credential
 
 
 def test_a_child_run_cannot_take_an_endpoint_spec():
     """A child is configured with `models["main"] = <catalog name>` (engine/childrun.py), so an
-    endpoint spec would be a name it cannot find at its first turn. Refused where the reason can
-    name the action that does take one.
-    """
+    endpoint spec is a name it cannot find at its first turn — refused with the catalog."""
     ctx = SimpleNamespace(registry=_Registry(), routine=SimpleNamespace(models={}, efforts={}),
                           server=_server())
     mgr = SubrunManager(SimpleNamespace(ctx=ctx))
     reason = mgr._model_reason({"model": "omen/qwen3-vl-8b-instruct"})
-    assert reason and "`llm`" in reason and "catalog name" in reason
+    assert reason and "catalog model name" in reason and "opus" in reason
 
 
 # ---------------------------------------------------------------------- the env injection ----

@@ -217,7 +217,6 @@ def boot(loop) -> None:
     ctx.write_status("running")
 
 
-
 def _setup_gap_note(loop) -> None:
     """The fourth evaluation moment: tell the run what its setup is MISSING, before turn one.
 

@@ -233,7 +233,6 @@ class ReadBody(BaseModel):
     read: bool = True
 
 
-
 @router.post("/items/{item_id}/read")
 def set_item_read(request: Request, item_id: str, body: ReadBody) -> dict:
     """Dismiss (or un-dismiss) a routine's latest finish message (`{"read": true|false}`).

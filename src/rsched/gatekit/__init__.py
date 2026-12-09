@@ -141,10 +141,8 @@ DEFAULT_AUTH_SECRET = "WEB_AUTH_SOURCES"   # noqa: S105 — the secret's NAME, n
 
 #: Keys every check may carry beside its kind's own parameters: its id, and the JOB it watches
 #: (rsched/jobs.py) — a check that finds work makes that job due; one that names no job makes
-#: every job due. The kit never reads it; the engine does, from gate.json. `task:` is the
-#: pre-D174 spelling and stays accepted (rsched/jobs_compat.py), so a routine already on disk
-#: keeps the checks it has.
-COMMON_KEYS = ("kind", "id", "job", "task")
+#: every job due. The kit never reads it; the engine does, from gate.json.
+COMMON_KEYS = ("kind", "id", "job")
 
 
 def _is_job_id(value: object) -> bool:
@@ -211,8 +209,8 @@ def _kind_problems(where: str, kind: str, check: dict) -> list[str]:
         out.append(f"{where}: weekdays.days are numbers 0 (Monday) to 6 (Sunday)")
     if kind == "max_quiet" and isinstance(check.get("days"), int) and check["days"] < 1:
         out.append(f"{where}: max_quiet.days must be at least 1")
-    named = [k for k in ("job", "task") if k in check]
-    if named and not all(_is_job_id(check[k]) for k in named):
+    named = "job" in check
+    if named and not _is_job_id(check["job"]):
         out.append(f"{where}: job is the kebab-case id of the job this check watches")
     elif kind in ("max_quiet", "script") and named:
         # how long a JOB may rest is its own clock (quiet_days, rsched/jobs.py): the last ok

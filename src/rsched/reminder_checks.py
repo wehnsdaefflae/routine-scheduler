@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+import regex
+
 from .reminders import DEFAULT_KIND, KINDS, REACHES
 
 MAX_REGEX_CHARS = 200
@@ -51,8 +53,8 @@ def regex_problem(pattern: object, kind: str = DEFAULT_KIND) -> str | None:
         return (f"remind.regex is {len(pattern)} characters — at most {MAX_REGEX_CHARS}; "
                 "a pattern that long is matching a whole command, not a class of them")
     try:
-        compiled = re.compile(pattern)
-    except re.error as exc:
+        compiled = regex.compile(pattern)        # the engine the match itself runs on
+    except regex.error as exc:
         return f"remind.regex is not a valid regular expression ({exc})"
     if compiled.search(""):
         return ("remind.regex matches the EMPTY string, so it would hold every action you "

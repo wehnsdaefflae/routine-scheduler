@@ -584,10 +584,12 @@ file — never fires rather than raising; an id that is not a plain `rem-…` id
 wherever it would become a filename. The store must not be able to break a run; the library is
 a git-synced multi-writer directory, so a record's own `id` field is untrusted input.
 
-The regex is matched against at most `MATCH_TARGET_CHARS` (2 000) of the canonical string. That
-bounds the SUBJECT, not the time: a pathological model-authored pattern can still burn its own
-run's turn on backtracking. Python's `re` has no timeout; the blast radius is the routine that
-wrote the pattern, so the bound is deliberately a cheap one rather than a new dependency.
+The regex is matched against at most `MATCH_TARGET_CHARS` (2 000) of the canonical string, and
+for at most `MATCH_TIMEOUT_S` (50 ms), both in `rsched/remind_match.py`: the match runs on the `regex` package, whose search takes a
+timeout, because a bounded SUBJECT does not bound the time — a model-authored pattern that
+backtracks catastrophically would otherwise stall the hold check every action passes. A pattern
+cut off reads as not firing, the same answer as one that no longer compiles; the write gate
+compiles a new pattern on the same engine, so what it accepts is what the match runs.
 
 Promotion is an `add` at global scope with its reach, then a `delete` of each local copy: the
 evidence is per-routine and starts fresh in the new store, which is honest about what the tally

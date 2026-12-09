@@ -124,7 +124,6 @@ def test_structured_append_is_one_compact_jsonl_line(make_routine, tmp_path):
         encoding="utf-8").count("\n") > 1          # a whole document stays pretty-printed
 
 
-
 def test_a_truncated_json_body_does_not_read_as_a_clean_write(make_routine, tmp_path):
     """F588: a body the MODEL generated incomplete is written whole and reads as a success."""
     import json

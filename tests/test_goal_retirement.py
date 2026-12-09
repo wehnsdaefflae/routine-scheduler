@@ -281,7 +281,7 @@ def test_a_card_the_calendar_raised_cannot_be_declined(api_client, make_routine)
 # ---- creation: the person's finish line is a pending change -------------------------------------
 
 def _creation_server(tmp_path):
-    from rsched.bootstrap import seed_libraries
+    from seeded_library import seed_libraries
 
     server = ServerConfig()
     server.routines_home = tmp_path / "routines"

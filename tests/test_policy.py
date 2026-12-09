@@ -103,8 +103,8 @@ def test_a_narrated_marker_cannot_excuse_a_real_migration(tmp_path):
 
 
 def test_a_back_compat_alias_table_must_declare_an_expiry(tmp_path):
-    """F699: `jobs_compat.py` was the one deprecation here with no expiry, and the check could
-    not have seen it — its code is not migrate-named. What a back-compat layer in this repo IS
+    """F699: a back-compat module was once the one deprecation here with no expiry, and the
+    check could not have seen it — its code is not migrate-named. What a back-compat layer in this repo IS
     made of is an alias table: a constant holding the pre-rename SPELLING. A protocol adapter
     named `*_compat.py` that deprecates nothing must stay unflagged, which is why the filename
     is not the rule (`endpoints/openai_compat.py` would be flagged forever).

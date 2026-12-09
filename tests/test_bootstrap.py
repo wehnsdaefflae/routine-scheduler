@@ -4,7 +4,7 @@ config tokens a fresh or hand-copied install must never keep."""
 import pytest
 import yaml
 
-from rsched import bootstrap
+from rsched import bootstrap, utils_lib
 
 # ------------------------------------------------------------------ seed syncing
 
@@ -196,3 +196,17 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
 
     assert cli_daemon.cmd_daemon(None) == 0
+
+
+def test_a_fresh_instance_boots_with_the_library_whole(tmp_path):
+    """The boot's own path — create the repo, then top up every seed doc and util it lacks —
+    leaves an empty library holding workflows, rules, permissions and utils, in git."""
+    home, routines = tmp_path / "libraries", tmp_path / "routines"
+    routines.mkdir()
+    utils_lib.ensure_library(home)
+    assert bootstrap.sync_seed_library_docs(home, routines_home=routines) > 0
+    assert bootstrap.sync_seed_utils(home, routines_home=routines) > 0
+    assert list((home / "workflows").glob("*.py")) and list((home / "rules").glob("*.md"))
+    assert list((home / "permissions").glob("*.md"))
+    assert (home / "utils").is_dir() and any((home / "utils").iterdir())
+    assert (home / ".git").is_dir()

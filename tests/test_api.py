@@ -1674,8 +1674,6 @@ def test_endpoint_inline_key_saved_and_preserved(client):
     assert yaml.safe_load((tmp / "config.yaml").read_text())["endpoints"]["dummy"]["api_key"] == "sk-secret"
 
 
-
-
 def test_endpoint_extra_body_set_view_and_preserved(client):
     """extra_body (openai provider routing) is settable, surfaced in the view, preserved
     across an unrelated edit, and clearable by sending {}."""
@@ -2003,7 +2001,6 @@ def test_library_reports_defaults_and_both_doc_sets(client):
     assert lib["default_rules"] == list(DEFAULT_RULES)
     assert lib["default_permissions"] == list(DEFAULT_PERMISSIONS)
     assert isinstance(lib["rules"], list) and isinstance(lib["permissions"], list)
-
 
 
 def test_test_remote_endpoint(client):
@@ -2824,8 +2821,6 @@ def test_run_detail_carries_the_runs_own_accounting_and_brief(client):
     _mk_run(tmp / "routines", "apir", "20260709-100000", "queued")
     bare = c.get("/api/runs/apir:20260709-100000").json()
     assert bare["accounting"] == [] and bare["brief"] == ""
-
-
 
 
 def test_answering_a_report_born_decision_tells_the_routine_that_owes_the_work(client,

@@ -94,7 +94,6 @@ def test_conversation_connection_binding(ui, ui_page, monkeypatch):
     assert raw["connections"] == {"notion": "acme"}
 
 
-
 def test_a_double_clicked_connections_save_patches_once(ui, ui_page):
     """The card's save hand-rolled the try/toast shape without disabling the button, so a
     double-click PATCHed the binding twice. It is util.js `act()` now: disabled while out."""

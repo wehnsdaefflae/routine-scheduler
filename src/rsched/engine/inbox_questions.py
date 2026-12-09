@@ -28,7 +28,6 @@ from .inbox import _consume
 log = logging.getLogger("rsched.inbox")
 
 
-
 def take_answer(routine_dir: Path, qid: str, consumed_dir: Path) -> dict | None:
     """The answer file for a specific question, if present (consumed on read). A defer
     marker (`{"defer": true}`, written by the Decisions page's defer-to-next-run action)

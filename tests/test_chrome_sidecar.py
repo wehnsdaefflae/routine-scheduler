@@ -119,8 +119,6 @@ def test_it_refuses_to_start_without_the_cdp_token(tmp_path):
     assert "BROWSER_CDP_TOKEN" in done.stderr
 
 
-
-
 def test_the_chrome_sidecar_dies_whole_or_not_at_all():
     """The browser container runs FOUR processes — Xvfb, x11vnc, websockify and Chrome — and
     only Chrome was supervised: it ran as PID 1's child under `exec`, so compose's `restart:`

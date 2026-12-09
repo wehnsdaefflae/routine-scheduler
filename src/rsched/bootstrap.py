@@ -122,50 +122,23 @@ def _tokens_to_replace(text: str) -> list[str]:
 # on the matching older tag first.
 
 
-#: The flat library doc kinds, with the glob that finds them — what `seed_libraries` lays down
-#: and the boot sync tops up, ONE list so an install and a running instance cannot disagree
-#: about what the library holds. `patterns` is here because a settings PATTERN is read LIVE —
-#: by creation, the routine page and the recommender (docs/patterns.md) — so one that only ever
-#: landed when the repo was first created would mean a pattern added to the seed later reaches
-#: no existing instance at all. `reminders` carries only its README — the curated cautions
-#: themselves are written by runs, under approval — but the DIRECTORY has to exist and be
-#: tracked, or the store is invisible in the repo until the first write and the Library tab
-#: has nothing to list.
+#: The flat library doc kinds, with the glob that finds them — what the boot sync tops up, ONE
+#: list so every reader agrees about what the library holds. `patterns` is here because a
+#: settings PATTERN is read LIVE — by creation, the routine page and the recommender
+#: (docs/patterns.md) — so a pattern added to the seed later must reach an existing instance.
+#: `reminders` carries only its README — the curated cautions themselves are written by runs,
+#: under approval — but the DIRECTORY has to exist and be tracked, or the store is invisible in
+#: the repo until the first write and the Library tab has nothing to list.
 SEED_DOC_KINDS = (("workflows", "*.py"), ("rules", "*.md"), ("permissions", "*.md"),
                   ("patterns", "*.yaml"), ("reminders", "*.md"))
 
 
-def seed_libraries(home: Path) -> None:
-    """Populate an empty library repo from the built-in seeds + git-init it, so an instance
-    starts with the library whole: every SEED_DOC_KINDS kind, the playbooks/ subfolders and
-    utils/. The `gu` dispatcher is installed by utils_lib.ensure_library on first use.
-    """
-    seed = repo_root() / "library-seed"
-    home.mkdir(parents=True, exist_ok=True)
-    for kind, pattern in SEED_DOC_KINDS:
-        (home / kind).mkdir(exist_ok=True)
-        for f in sorted((seed / kind).glob(pattern)):
-            shutil.copy(f, home / kind / f.name)
-    # playbooks are subfolders (MAIN.md + detail files) and utils are directories: whole trees
-    for src, dest in ((seed / "playbooks", home / "playbooks"),
-                      (repo_root() / "util-seed" / "utils", home / "utils")):
-        dest.mkdir(exist_ok=True)
-        if src.is_dir():
-            shutil.copytree(src, dest, dirs_exist_ok=True)
-    if not (home / ".git").is_dir():
-        libgit.init_repo(home, first_commit="seed library repo")
-    else:
-        # install-time seeding runs before any instance exists: no health stream to file in
-        libgit.commit(home, "seed library repo", routines_home=None)
-        libgit.install_push_hook(home)
-
-
 def sync_seed_library_docs(libraries_home: Path, *, routines_home: Path) -> int:
     """Install seed workflows/rules/permissions/patterns MISSING from the live library (runs at
-    every daemon boot, like sync_seed_utils). seed_libraries only runs at repo creation, so a
-    pattern or rule added to library-seed/ later — e.g. the `converse` workflow the
-    Conversations tab materializes — would never reach an existing instance. Copies each
-    absent file verbatim; NEVER overwrites (local edits win). Returns how many landed.
+    every daemon boot, like sync_seed_utils), so a pattern or rule added to library-seed/
+    later — e.g. the `converse` workflow the Conversations tab materializes — reaches an
+    existing instance too. Copies each absent file verbatim; NEVER overwrites (local edits
+    win). Returns how many landed.
 
     ADD-ONLY is not enough on its own: a doc the operator DELETED in the Library tab is also
     "missing", so without a guard every restart resurrected it — and pushed it, since the library

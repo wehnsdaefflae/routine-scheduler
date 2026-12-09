@@ -22,7 +22,6 @@ from . import wrongturn
 REPEAT_FAIL = 5
 
 
-
 def build_util_reminder(loop) -> str:
     # One-shot nudge appended to the FIRST user message only (kickoff / resume note): the
     # catalog sits in CAPABILITIES and a failed util call carries its own repair hint, so a

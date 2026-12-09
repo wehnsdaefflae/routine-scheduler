@@ -127,7 +127,6 @@ def test_scheduler_defers_restart_while_parked(tmp_path, monkeypatch):
     assert runner.draining is False
 
 
-
 def test_a_background_task_holds_the_drain_like_any_other_run(tmp_path):
     """A detached task counts as ACTIVE, so the restart waits for it."""
     server = server_config(routines_home=tmp_path)

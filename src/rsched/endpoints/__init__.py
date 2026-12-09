@@ -102,44 +102,6 @@ class EndpointRegistry:
                        name=name)
         return self.get(mc.endpoint), ref
 
-    def for_endpoint(self, spec: str,
-                     effort: str | None = None) -> tuple[InstrumentedEndpoint, ModelRef]:
-        """`<endpoint name>/<provider model id>` → that endpoint's adapter + a ModelRef for an
-        id the CATALOG does not carry — the arbitrary-endpoint path.
-
-        The endpoint is named from config, never as a URL: the `llm` action runs in the engine,
-        outside the util jail, so a URL would be a destination chosen by a model with nothing to
-        review it. The spec reads as the run's prompt names its model (`otari/claude-opus-5`).
-
-        Attributes come from `resolve`'s precedence minus the per-model tier. `name` stays EMPTY
-        so an unregistered id is never indistinguishable from a catalog entry.
-        """
-        ep_name, _, model_id = spec.partition("/")
-        ep_cfg = self.server.endpoints.get(ep_name)
-        if ep_cfg is None:
-            # A decision endpoint is a different wire (one typed answer): a wrong-action
-            # mistake, answered as one rather than as a missing endpoint.
-            if ep_name in (self.server.decision_endpoints or {}):
-                raise EndpointError(
-                    f"{ep_name!r} is a DECISION endpoint, which answers typed questions "
-                    "rather than completions — put the question to it with the `decide` "
-                    "action instead.")
-            avail = ", ".join(sorted(self.server.endpoints)) or "none configured"
-            raise EndpointError(f"endpoint {ep_name!r} is not configured. Configured "
-                                f"endpoints: {avail}.")
-        if not model_id:
-            raise EndpointError(
-                f"{spec!r} names endpoint {ep_name!r} with no model id — write it as "
-                f"'{ep_name}/<model id the endpoint serves>'.")
-        found = limits.lookup(self.server.routines_home, ep_name, model_id) or {}
-        ref = ModelRef(endpoint=ep_name, model=model_id, effort=effort or None,
-                       multimodal=ep_cfg.kind in NATIVE_MM_KINDS,
-                       context_tokens=(limits.window_tokens(found) or ep_cfg.context_tokens),
-                       temperature=ep_cfg.temperature,
-                       max_tokens=(found.get("max_output_tokens") or ep_cfg.max_tokens
-                                   or DEFAULT_MODEL_MAX_TOKENS))
-        return self.get(ep_name), ref
-
     def resolve_chain(self, name: str,
                       effort: str | None = None) -> list[tuple[InstrumentedEndpoint, ModelRef]]:
         """The model plus its fallbacks TRANSITIVELY — breadth-first, in declaration order.

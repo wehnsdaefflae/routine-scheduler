@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from ..ids import is_slug
 from ..sealtable import MEMORY
-from . import fieldshapes, notemeta, thenscript
+from . import childfields, fieldshapes, notemeta, thenscript
 from .actionschema import KINDS, PSEUDO_UTILS
 from .askfields import ASK_OPTIONS_MAX
 from .askfields import field_problems as ask_field_problems
@@ -92,6 +92,10 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 KIND_FIELDS = {kind: (req, (*opt, "background") if kind in BACKGROUNDABLE_KINDS else opt)
                for kind, (req, opt) in _OWN_FIELDS.items()}
+#: The kinds whose field grammar lives whole in a module of its own — one checker each.
+_GRAMMARS = {"ask_user": ask_field_problems, "report": report_field_problems,
+             "job": job_field_problems, "goal": goal_field_problems,
+             "finish": finish_field_problems, "child": childfields.mode_problems}
 
 
 def normalize_action(obj: dict) -> dict:
@@ -187,6 +191,8 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
         val = obj.get(field)
         if val is None or (isinstance(val, str) and not val.strip()):
             problems.append(f"kind={kind} requires a non-empty {field!r} field")
+    if (grammar := _GRAMMARS.get(kind)) is not None:
+        problems += grammar(obj)
     if kind == "write_util":
         has_content = obj.get("content") is not None
         has_anchor = obj.get("anchor") is not None
@@ -226,8 +232,6 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
             if not str(obj.get("reason") or "").strip():
                 problems.append("kind=schedule_run requires 'reason' (why the one-shot fires) "
                                 "unless cancel: true")
-    if kind == "ask_user":   # D212: the whole shape lives in `askfields`
-        problems += ask_field_problems(obj)
     # a pick-list the OPERATOR reads stays short
     if kind == "report" and len(obj.get("options") or []) > ASK_OPTIONS_MAX:
         problems.append(f"kind={kind}: at most {ASK_OPTIONS_MAX} 'options' — a longer list "
@@ -248,17 +252,11 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
         elif verb == "set-default" and not str(obj.get("on_failure") or "").strip():
             problems.append("kind=manage_lane verb=set-default requires 'on_failure' "
                             "('stop' or 'continue')")
-    if kind == "job":
-        problems += job_field_problems(obj)
-    if kind == "goal":
-        problems += goal_field_problems(obj)
     # D186: `do_nothing` IS its reasoning, so it is the one kind that checks `say` non-empty.
     if kind == "do_nothing" and not str(obj.get("say") or "").strip():
         problems.append("kind=do_nothing requires a non-empty 'say' — it IS the action: what "
                         "you checked, and why nothing is due. A do_nothing with no reasoning "
                         "records that the run skipped a turn and nothing about why")
-    if kind == "finish":
-        problems += finish_field_problems(obj)
     if kind == "kill":
         # One kill, two namespaces (D176): a sub-workflow NUMBER or a background HANDLE.
         has_n = obj.get("n") is not None
@@ -281,8 +279,6 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
             problems.append(f"kind={kind} requires 'path' (one file) or 'paths' (several)")
         elif str(obj.get("path") or "").strip() and paths:
             problems.append(f"kind={kind} takes 'path' OR 'paths', not both")
-    if kind == "report":
-        problems += report_field_problems(obj)
     # .memory/ is reachable ONLY through the memory actions — the engine owns INDEX.md there;
     # generic file access would silently bypass it.
     if kind in ("read_file", "view_image", "write_file", "edit_file",

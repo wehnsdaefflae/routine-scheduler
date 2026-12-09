@@ -25,37 +25,4 @@ decided in conversation before any finding exists says so and carries none.
 
 ---
 
-## Dependencies and the base image's Debian release (decided 2026-11-05)
-
-The operator approved all four (2026-11-05), each building on its own:
-
-- `psutil` — pid liveness with process create-time for the abort fallback (pid reuse).
-- `filelock` — EVALUATE replacing `paths.file_lock` (which raises on timeout); adopt only for a net
-  reduction in code and a gain in clarity, else record why not here and delete the line.
-- `regex` — match-time limits for reminder patterns, so one catastrophic pattern cannot stall a
-  hold check.
-- Debian trixie for the three images (bookworm is in LTS) — at the next image refresh.
-
-(`httpx2`, offered in the same question, waits until Starlette requires it.)
-
-**`psutil` is DONE — provisioned in 0.641.0, imported in 0.682.0.** The operator's ordering held:
-the lock-only half shipped first because the abort fallback is on the daemon's import path, the
-three images were rebuilt, and the importer landed once the served container could import it
-(verified rather than assumed). `rsched/pidident.py` reads a process's start time, the engine
-records `pid_started` beside the pid, and `abort_process` refuses a pid the kernel has handed to
-something else rather than SIGKILLing its group — with a missing stamp read as `unknown`, so
-every run recorded earlier stays as abortable as it was. The `try: import psutil` fallback stays
-refused on its merits: the abort path is the one place where "I cannot tell if that pid is the
-process I think it is" must be trustworthy rather than hedged.
-
-**`filelock` is NOT adopted** — evaluated: `paths.file_lock` yields False on timeout (a commit
-proceeds best-effort) where `filelock` raises, so the wrapper that restores that costs the lines it
-would save, on the daemon's import path. The reason lives in docs/contracts.md § Standards.
-
-**Debian trixie is DONE in 0.702.0** — the engine, chrome and tor images (the desktop sidecar
-already was); virtiofsd comes from Debian's package now, so the engine's crate build stage is gone.
-The desktop GUEST stage stays its own release.
-
-**What REMAINS — `regex`, its importer.** Provisioned (declared and locked) in 0.702.0, so the
-image the next release is gated in carries it; the importer gives a reminder pattern a match-time
-limit, so one catastrophic pattern cannot stall a hold check.
+No entry is open.

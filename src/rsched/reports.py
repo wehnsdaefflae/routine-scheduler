@@ -98,8 +98,6 @@ def reports_path(routines_home: Path) -> Path:
     return Path(routines_home) / ".control" / REPORTS_FILE
 
 
-
-
 def next_id(path: Path) -> str:
     """The next free `R<n>`: one past the highest in the stream. The counter lives IN the data
     — no sidecar to drift out of sync with a restored or hand-edited file.

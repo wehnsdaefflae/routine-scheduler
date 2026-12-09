@@ -3,7 +3,6 @@ end commits it with the neutral identity (routines have no shell and never run g
 dir without .git (a conversation) is left untouched."""
 
 
-
 from rsched.config import ServerConfig
 from rsched.engine.autocommit import autocommit
 from rsched.engine.runtime import run_routine

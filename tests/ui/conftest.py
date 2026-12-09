@@ -21,10 +21,10 @@ from playwright.sync_api import expect
 
 import browsersource
 from helpers import declare_outcome
-from rsched.bootstrap import seed_libraries
 from rsched.config import load_server_config
 from rsched.paths import atomic_write_json
 from rsched.web.app import create_app
+from seeded_library import seed_libraries
 from ui.helpers import ROUTINE_TOKEN, TOKEN
 
 _UI_DIR = Path(__file__).parent

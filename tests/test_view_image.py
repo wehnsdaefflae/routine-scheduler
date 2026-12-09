@@ -417,7 +417,6 @@ def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
 # provider refuse the ENTIRE message: every image in it, and the text with them.
 
 
-
 def _png(path, width, height):
     """A real, structurally valid PNG of the given dimensions — header fields the reader parses
     plus a CRC'd IHDR, written without Pillow so the test has no dependency the engine lacks."""

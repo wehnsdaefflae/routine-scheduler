@@ -127,8 +127,6 @@ def list_utils(home: Path) -> list[dict]:
     return out
 
 
-
-
 def entry_lines(u: dict, *, full_usage: bool) -> list[str]:
     """One catalog entry: the summary line, then its usage.
 

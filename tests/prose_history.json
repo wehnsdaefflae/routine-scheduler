@@ -51,7 +51,6 @@
     "src/rsched/hooks/reportread.py": 1,
     "src/rsched/ids.py": 1,
     "src/rsched/item_records.py": 1,
-    "src/rsched/jobs_compat.py": 1,
     "src/rsched/landlock.py": 1,
     "src/rsched/lanes.py": 1,
     "src/rsched/libgit.py": 1,

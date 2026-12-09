@@ -147,7 +147,6 @@ DEFAULT_WINDOW_DAYS = 7
 MAX_WINDOW_DAYS = 90
 
 
-
 def stream_path(routines_home: Path) -> Path:
     return Path(routines_home) / ".control" / HEALTH_EVENTS_FILE
 

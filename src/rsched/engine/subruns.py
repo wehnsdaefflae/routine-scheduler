@@ -82,12 +82,6 @@ class SubrunManager:
                         "it needs a models.uncensored catalog entry (routine page → "
                         "Models). Drop the override, or ask the user to set one.")
             return None
-        if "/" in sel:
-            # an endpoint spec is `llm`-only: a child resolves everything through the catalog
-            return (f"model {sel!r} is an '<endpoint>/<model id>' spec, which only the `llm` "
-                    "action takes — a child run's model must be a catalog name (its whole "
-                    "config resolves through the catalog). Name a catalog model, or make the "
-                    "off-catalog call yourself with `llm`.")
         if sel not in ctx.server.models:
             avail = ", ".join(sorted(ctx.server.models)) or "none configured"
             return (f"model {sel!r} is neither a role (main/tool_call/uncensored) nor a "

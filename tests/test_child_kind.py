@@ -11,7 +11,7 @@ import pytest
 
 from action_parse import _parse_both_layers
 from rsched.engine import childfields, kindprose
-from rsched.engine.actions import KIND_FIELDS
+from rsched.engine.actions import KIND_FIELDS, validate_action
 from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
 
 RETIRED = ("spawn", "subtask", "subruns")
@@ -73,6 +73,16 @@ def test_a_child_run_validates_in_either_mode(mode):
     action = {"say": "s", "kind": "child", "mode": mode, "prompt": "do x", "label": "step-1",
               "workflow": "general-task"}
     assert _parse_both_layers(json.dumps(action)) == action
+
+
+@pytest.mark.parametrize(("extra", "word"), [({"mode": "blocking"}, "parallel"),
+                                              ({"turns": 8}, "sequential")])
+def test_the_validator_refuses_a_mode_the_schema_admits(extra, word):
+    """The schema's `mode` enum is the union of child's and ask_user's values, so a child
+    asking for `blocking` — or budgeting a parallel child with `turns` — passes it; the
+    action contract refuses both, with the sentence that teaches the call."""
+    action = {"say": "s", "kind": "child", "prompt": "do x", **extra}
+    assert any(word in p for p in validate_action(action))
 
 
 def test_turns_budgets_a_sequential_child():

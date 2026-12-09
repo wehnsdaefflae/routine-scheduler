@@ -508,27 +508,11 @@ need for its streaming helper either. Net: one more dependency stack, zero speci
 
 ## Reaching a model the catalog does not carry (F868)
 
-A model-call capability's model takes a role, a catalog name — or **`<endpoint>/<model id>`**.
-The **endpoint** half must be a name from `endpoints:` (`list_models` lists them with their
-base URLs); the **model id** half is sent verbatim and needs no catalog entry. Per-model
-attributes come from the endpoint's own defaults with the provider's published window and
-output cap in between — the same precedence a catalog model gets, minus its per-model tier —
-and the resolved ref carries **no catalog name**, so an unregistered model is never reported as
-a registered one.
-
-**Why not a URL.** `EndpointRegistry.for_endpoint` resolves the spec against the configured
-set, so an endpoint named by a raw URL would be a network destination nothing reviewed. The
-endpoint set stays the operator's; what opens is the model id, which is the half the catalog
-actually made impossible. A URL fails as the unconfigured endpoint name it is, and the error
-names the configured ones.
-
-**Not for a child run.** A child (`child`) is configured with `models["main"] = <catalog
-name>` and resolves everything through the catalog, so an endpoint spec is refused there with a
-reason naming where one is taken. A DECISION endpoint named here is refused too: it is a
-different wire (one typed answer, no free text), reached as its own capability.
-
-Since D288 this route is the UTIL's, not an action's — see *What a util gets* below, which is
-how the endpoint set and its keys reach the call.
+A child run's `model` is a role or a catalog name and nothing else: its whole config resolves
+through the catalog, so any other name is refused with the catalog listed. A model the catalog
+does not carry is reached through a model-call UTIL (D288 retired the `llm` action into one):
+`list_models` names the configured endpoints with their kind and base URL — never a key — and
+the util learns the rest from the engine, below.
 
 **What a util gets.** The same knowledge reaches a util as `RSCHED_LLM` (the configured
 endpoints plus which one each model role resolves to) and `RSCHED_LLM_KEYS` ({endpoint: api

@@ -38,7 +38,6 @@ DEFERRED_BACKLOG_N = 5
 HEARTBEAT_RUNS_N = 15
 
 
-
 def _spend_line(monthly: dict, slug: str) -> dict | None:
     """This month + last month from the durable spend series — the card's compact answer
     to "what does this cost me and is it growing".
@@ -156,6 +155,5 @@ def list_routines(request: Request) -> list[dict]:
                                    [i.last_run.dir for i in cards if i.last_run])
     return [_card(request, info, monthly=monthly, lane_of=lane_of, attention=attention)
             for info in cards]
-
 
 

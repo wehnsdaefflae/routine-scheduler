@@ -46,7 +46,6 @@ from collections.abc import Iterator
 from datetime import date, datetime
 from pathlib import Path
 
-from . import jobs_compat as compat
 from .ids import is_slug, now_iso
 from .paths import atomic_write_json, file_lock, read_json, repo_lock_path
 
@@ -209,7 +208,7 @@ def checks_by_job(checks: list[dict]) -> dict[str, list[str]]:
     """Job id → the ids of the run-gate checks that watch it (`job:` on the check)."""
     out: dict[str, list[str]] = {}
     for i, c in enumerate(checks or []):
-        if jid := compat.check_job(c):
+        if isinstance(c, dict) and (jid := str(c.get("job") or "")):
             out.setdefault(jid, []).append(str(c.get("id") or f"c{i + 1}"))
     return out
 

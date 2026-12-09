@@ -143,7 +143,6 @@ def test_endpoint_key_var_defaults_per_kind():
     assert ep.key_var == "OPENROUTER_KEY"
 
 
-
 def _mk_routine(tmp_path, data: dict, slug="testr", files=True):
     d = tmp_path / slug
     d.mkdir()

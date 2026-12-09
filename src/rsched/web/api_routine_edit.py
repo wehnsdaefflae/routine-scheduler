@@ -82,7 +82,6 @@ def apply_rule_edit(request: Request, routine_dir: Path, body: RulesBody,
             "rules": rules_mod.current_rules(routine_dir)}
 
 
-
 class PermissionsBody(BaseModel):
     active: list[str]
     capabilities: dict | None = None   # omitted → keep the routine's current mapping as base
@@ -127,7 +126,6 @@ def write_permission_layers(server, info, body: PermissionsBody, raw: dict) -> d
     raw["permissions"] = active
     raw["capabilities"] = caps
     return {"active": active, "capabilities": caps}
-
 
 
 class RunNow(BaseModel):

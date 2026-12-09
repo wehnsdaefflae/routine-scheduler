@@ -232,17 +232,17 @@ def test_the_last_ok_runs_own_finish_line_stamp_is_not_a_change(tmp_path):
     assert why == "state/finish-line.json changed since the last ok run"
 
 
-async def test_a_routine_that_keeps_tasks_has_its_checks_answered_behind_a_builtin_reason(
+async def test_a_routine_that_keeps_jobs_has_its_checks_answered_behind_a_builtin_reason(
         setup_gate, monkeypatch):
-    """Inbox freight admits the fire before any check — but a routine that keeps TASKS needs to
-    know WHICH tasks have work, so its checks are asked anyway and gate.json carries every
+    """Inbox freight admits the fire before any check — but a routine that keeps JOBS needs to
+    know WHICH jobs have work, so its checks are asked anyway and gate.json carries every
     answer (rsched/jobs.due_for_run reads them); the decision stays "run"."""
     from rsched import jobs
 
     cfg, _, runner = setup_gate
     cfg.capabilities = {"jobs": "on"}
     use(cfg, {"kind": "state", "file": "state/nothing.json", "key": "rows", "id": "quiet",
-              "task": "alpha"})
+              "job": "alpha"})
     ok_run(cfg, earlier())
     (cfg.dir / "state").mkdir(exist_ok=True)
     jobs.save(cfg.dir, {"version": 1, "deleted": [], "run": {}, "jobs": [
@@ -258,7 +258,7 @@ async def test_a_routine_that_keeps_tasks_has_its_checks_answered_behind_a_built
     assert [(c["id"], c["work"]) for c in gate["checks"]] == [("quiet", False)]
 
 
-async def test_a_task_due_by_its_own_clock_admits_a_fire_its_checks_would_skip(
+async def test_a_job_due_by_its_own_clock_admits_a_fire_its_checks_would_skip(
         setup_gate, monkeypatch):
     from rsched import jobs
 
@@ -275,4 +275,4 @@ async def test_a_task_due_by_its_own_clock_admits_a_fire_its_checks_would_skip(
     assert marker.exists()
     gate = read_json(run.run_dir / "gate.json")
     assert gate["decision"] == "run" and "due by their own clock: alpha" in gate["reason"]
-    assert gate["checks"][0]["kind"] == "max_quiet"     # still answered, for the task ledger
+    assert gate["checks"][0]["kind"] == "max_quiet"     # still answered, for the job ledger

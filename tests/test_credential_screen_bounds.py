@@ -88,8 +88,6 @@ def test_a_fifo_is_refused_instead_of_blocking_the_daemon(client, inside):
     assert [r["code"] for r in body["refused"]] == ["not-a-regular-file"], body
 
 
-
-
 def test_a_call_over_the_query_byte_budget_is_refused_with_the_bound_that_stopped_it(
         client, inside):
     """F999: the list rides the query string, so the operative bound is BYTES. Over the budget

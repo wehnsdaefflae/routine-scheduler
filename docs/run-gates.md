@@ -96,15 +96,15 @@ reads the file: it asks the checks the operator is looking at.
 skipped fire processed nothing and is passed over); the checks that compare contents keep a
 FINGERPRINT per check in that run's `gate.json`. No such run is itself work.
 
-## Checks that watch a task
+## Checks that watch a job
 
-A routine that keeps TASKS (docs/jobs.md) tags a check with the task it watches: `task: <id>`
-beside `kind` and `id`, on any kind but the routine's own `max_quiet` backstop (a task's rest is
+A routine that keeps JOBS (docs/jobs.md) tags a check with the job it watches: `job: <id>`
+beside `kind` and `id`, on any kind but the routine's own `max_quiet` backstop (a job's rest is
 its `quiet_days`). The kit never reads the tag; the engine does, from the run's `gate.json`: a
-tagged check that found work makes its task due this run, an untagged one that found work makes
-every task due. Such a routine's checks are asked even when a built-in reason below has already
+tagged check that found work makes its job due this run, an untagged one that found work makes
+every job due. Such a routine's checks are asked even when a built-in reason below has already
 admitted the fire — the reason travels to the kit as `admit_reason`, the decision is "run", and
-every check still answers — because WHICH tasks have work is what the run needs from them.
+every check still answers — because WHICH jobs have work is what the run needs from them.
 
 ## Reasons that run before any check is asked
 
@@ -120,7 +120,7 @@ Built in, never configured, because each one is work by construction:
 - an answer to one of its questions waits to be read (an answer never STARTS a run, but a fired
   one must not be skipped past it);
 - a note from a routine sharing one of its stores waits (`rsched/sharedstores.py`);
-- for a routine that keeps tasks, a task is due by its OWN clock — work an earlier run left
+- for a routine that keeps jobs, a job is due by its OWN clock — work an earlier run left
   (`carry`), a wake date that has come, a quiet limit passed, or no check watching it
   (`rsched/jobs.clock_due`): nothing else would ever bring the routine back for it;
 - the last admitted run did not finish ok — it may have left work behind;

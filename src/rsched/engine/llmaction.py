@@ -55,17 +55,15 @@ def do_list_models(ctx: RunContext) -> dict:
             models.append(row)
         except EndpointError as exc:
             models.append({"name": name, "error": str(exc)})
-    # F868: the configured ENDPOINTS, which an off-catalog `<endpoint>/<model id>` target needs
-    # and the catalog does not reveal. Non-secret: name, kind and base_url, never a key.
+    # the configured ENDPOINTS, which the catalog does not reveal (F868). Non-secret: name,
+    # kind and base_url, never a key.
     endpoints = [{"name": name, "kind": cfg.kind, "base_url": cfg.base_url}
                  for name, cfg in sorted((ctx.server.endpoints or {}).items())]
     out: dict = {"kind": "list_models", "roles": roles, "models": models,
                  "endpoints": endpoints,
                  "note": ("a child's `model` field takes one of these catalog names, or a role "
-                          "(main/tool_call/uncensored/supervisor), and defaults to main. The "
-                          "model-call capability takes the same names and roles, plus an "
-                          "'<endpoint>/<model id>' from `endpoints` to reach a model the "
-                          "catalog does not carry — which a child run's model may not be")}
+                          "(main/tool_call/uncensored/supervisor), and defaults to main; a "
+                          "model-call util takes the same names and roles")}
     if ctx.server.decision_models:
         # The DECISION catalog is a different contract (endpoints/decisions.py) — listed apart
         # so a name from one is never passed where the other is meant.
