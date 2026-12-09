@@ -119,7 +119,7 @@ def test_the_stream_is_append_only_and_reads_back_in_order(tmp_path):
 
 
 def test_a_missing_stream_reads_as_empty(tmp_path):
-    assert hookstore.read_hooks(tmp_path / "nothing") == []
+    assert hookstore.read_hooks(tmp_path / "nothing") == ()
 
 
 def test_every_row_carries_a_timestamp_even_when_the_caller_forgot_one(tmp_path):

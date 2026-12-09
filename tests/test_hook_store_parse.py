@@ -80,8 +80,3 @@ def test_a_rewrite_in_place_is_read_whole_whatever_its_length(tmp_path):
     assert _ids(home) == ["b1"]
     path.write_text(_row("c1", pad="x" * 200) + _row("d1"))
     assert _ids(home) == ["c1", "d1"]
-
-
-def test_a_missing_stream_reads_as_empty(tmp_path):
-    """No `.control/hooks.jsonl` at all is an instance with no hooks yet, not an error."""
-    assert store.read_hooks(tmp_path) == ()
