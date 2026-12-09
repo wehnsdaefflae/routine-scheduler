@@ -355,8 +355,9 @@ has curated — over its newest archived runs and reports, per reminder, how man
 have fired on, how many of those fires would have HELD, and in how many runs it fired at all; a
 pattern that fires NOWHERE gets a row too, because that is the finding a curator came for. The
 same pass verdicts each stage's declared `outputs:` checks (`docs/run-gates.md` and
-`docs/contracts.md` on `engine/exitchecks.py`), so a harness change can be regression-tested
-against the archive before any run pays for it.
+`docs/contracts.md` on `engine/exitchecks.py`) and replays the rule assists of the rules the
+routine holds, or of a candidate named with `--rule` (docs/rule-assists.md), so a harness change
+can be regression-tested against the archive before any run pays for it.
 
 The matching itself is `engine/gatereplay.py`, and it is PURE: parsed event rows in, a report
 out. It replays the engines rather than restating them — the action target is

@@ -99,9 +99,9 @@ about to touch, not all of them.
   trailer. `plan` reads and writes nothing
 - `uv run rsched census [--days 60] [--json]` — what the instance uses and NEVER uses (action kinds,
   side fields, config keys, capabilities, health events); read it before adding to a feature
-- `uv run rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]` — replay the
-  deterministic gates (reminder patterns, stage exit checks) over that routine's archived runs and
-  read what each WOULD have done; the regression suite for a harness change, read-only
+- `uv run rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--rule SLUG] [--json]`
+  — replay the deterministic gates (reminder patterns, stage exit checks, rule assists) over its
+  archived runs: what each WOULD have done; the regression suite for a harness change, read-only
 - `uv run rsched rule-replay <rule-slug> <candidate-file> --points FILE [--baseline] [--dry-run]
   [--json]` — re-decide past turns with a candidate LIBRARY RULE text in force, one model call
   per point, the held-in arm (the targeted failure happened; the action should change) and the

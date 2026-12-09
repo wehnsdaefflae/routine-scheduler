@@ -347,8 +347,9 @@ the limits (single-writer status.json preserved).
   `rsched/remind_dead.py`): the row keeps its whole tally, which is the evidence that the pattern
   was too broad, and stops firing, annotated with who/when/why. That exists because an addressed
   report is read on the owner's next scheduled run and a routine whose config is `enabled: false`
-  has none. Both this layer's patterns and a stage's declared exit checks
-  (`engine/exitchecks.py`) can be REPLAYED OFFLINE over archived transcripts —
+  has none. This layer's patterns, a stage's declared exit checks
+  (`engine/exitchecks.py`) and the rule assists (`engine/gatereplay_assists.py`) can be
+  REPLAYED OFFLINE over archived transcripts —
   `engine/gatereplay.py`, pure (parsed event rows in, a report out, no model call) behind
   `rsched gate-replay` (`cli_gatereplay.py`), the only half that reads a run directory. That is
   the regression suite for a harness change: a candidate regex is measured against the runs that

@@ -15,7 +15,7 @@ from rsched import reminders
 
 
 def _args(routine: str, **over):
-    return SimpleNamespace(**({"routine": routine, "runs": 20, "regex": [], "json": False}
+    return SimpleNamespace(**({"routine": routine, "runs": 20, "regex": [], "rule": [], "json": False}
                               | over))
 
 

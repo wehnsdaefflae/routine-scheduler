@@ -758,7 +758,7 @@ by a test, by the engine, or by a past incident.
   disputed, because that check read the filesystem rather than a conversation tail. A pattern's
   `CHECKS` literal carries such declarations into the stages of every routine generated from it
   (`workflows/patternchecks.py`, docs/authoring.md). Both these
-  sensors and the reminder patterns can be REPLAYED OFFLINE over archived transcripts —
+  sensors, the reminder patterns and the rule assists can be REPLAYED OFFLINE over archived transcripts —
   `rsched gate-replay <routine>` over `engine/gatereplay.py`, the regression suite for a harness
   change (`docs/reminders.md`): a `written_this_run` check is decidable from the run's own file
   record, while `state` and `script` come back `unknown`, since the filesystem as it is now says

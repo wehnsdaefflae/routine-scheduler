@@ -227,6 +227,25 @@ a turn IS spent, and `fires` minus the labels is how many of those turns bought 
 all. One vocabulary on purpose: the read model, the console's table and the prune check all
 read `reminders.STAT_FIELDS`, so there is no second spelling of `could_not` to learn.
 
+## Replaying the assists over past runs
+
+`rsched gate-replay <routine> [--rule SLUG]` also replays the rule assists — those of the rules
+the routine holds, plus a CANDIDATE rule named with `--rule` — over its archived runs
+(`engine/gatereplay_assists.py`, pure, beside the reminder and exit-check halves in
+docs/reminders.md). Each predicate is asked through its own code over a situation rebuilt from
+the transcript up to that moment, under the live guards: once per run, one pre-finish deferral,
+the user-replies watermark re-seeded at every leg's arrival (a resumed leg opens with an engine
+note recorded `replay: false`), the failure tally before the observation moment. Per assist it
+reports the runs it WOULD fire in beside the runs the record says it DID (`assists` on the
+carrying events): `gained` is a fire the record lacks — usually a run from before the rule held
+the assist — and `lost` a recorded fire the replay cannot reproduce, which is the regression
+signal. A predicate that reads the WORLD as it stood then (a working tree, the report store, the
+notes files, the whole transcript at once, a child's composed brief, a close-out's kill count,
+a daemon exit) is listed `not replayed` with that reason (`NOT_REPLAYED`), never guessed; the
+`REPLAYED` set and that table cover the registry exactly, pinned by its test.
+`capability-denied` replays only the refusal that came back as an observation — one at the
+validation seam leaves no event — and its row says so (`PARTIAL`).
+
 ## Not a capability
 
 An assist is part of the rule, not a permission of its own. The user already decided this

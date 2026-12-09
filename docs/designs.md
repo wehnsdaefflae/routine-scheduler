@@ -227,29 +227,3 @@ comparison is `actionschema.canon` and UNDER-reports change — a summary-only r
 unchanged — which is pinned as a test rather than hidden.
 
 ---
-
-## Offline replay of the engine's gates over archived transcripts (decided 2026-10-08, in conversation)
-
-**Shape.** A library util (or a self-audit stage) that replays exit checks, reminder regexes, rule
-assist predicates and the verifier prompt over archived transcripts and reports what each would
-have done — the regression suite for a harness change. It cannot live in tests/ (production_guard
-forbids reading the live homes).
-
-**The FIRST INCREMENT SHIPPED (0.680.0): reminder regexes and exit checks, pure, no model.**
-`rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]`, with the logic in
-`engine/gatereplay.py` calling the real engines (`actionschema.canon`,
-`observations.format_observation`, `reminders.matching`, `exitchecks.KINDS`) rather than restating
-them, and only the thin CLI reading a home — which is what keeps the logic testable under
-production_guard. A candidate pattern replays before it is curated anywhere, which is the
-regression use this order named.
-
-**The verifier on a sampled set SHIPPED with the judge eval set**: `rsched judge-evals sample
-[--n N] [--model NAME]` re-asks past objections through the verifier's own call and counts how
-many a model would raise again (docs/architecture.md, "Checking the claims").
-
-**What REMAINS.** (2) Rule assist predicates, which the first increment does not replay. (3) `state` and `script`
-exit checks come back `unknown` rather than replayed, because the archive cannot know what a
-state file held or what a script would have exited; making them decidable means snapshotting
-their inputs at run time, which is a change to what a run RECORDS and so a decision rather than a
-build. (4) Whether this becomes a self-audit stage as well as a CLI, which the entry left open.
-

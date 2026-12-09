@@ -1,5 +1,8 @@
 """`rsched gate-replay` — replay the deterministic gates over a routine's archived runs.
 
+Reminder patterns, stage exit checks and the rule assists (`engine/gatereplay_assists.py`) of
+the rules the routine holds, or of a candidate rule named with `--rule`.
+
 The THIN half of the offline replay: this module is the only part that reads the live instance's
 homes, and it does nothing with what it reads except hand parsed event rows to
 `engine/gatereplay`. That split is deliberate and is what makes the replay testable — the suite
@@ -18,10 +21,12 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+from . import assists as assists_lib
 from . import reminders as store
-from .config import load_server_config
-from .engine import exitchecks, gatereplay
+from .config import load_routine, load_server_config
+from .engine import exitchecks, gatereplay, gatereplay_assists
 from .engine.transcript import read_events
 
 #: How many of a routine's runs are replayed when the caller names no number. Enough to show a
@@ -82,18 +87,34 @@ def live_reminders(routine_dir: Path, libraries_home: Path) -> list[store.Remind
     return store.active(routine_dir, store.reminders_home(libraries_home), "local")
 
 
+def rule_assists(server, routine_dir: Path, candidates: list[str]) -> list:
+    """The assists of the rules this routine HOLDS, plus those of each CANDIDATE rule named —
+    read through the store a run loads them with (`assists.for_rules`).
+    """
+    cfg, _problems = load_routine(routine_dir)
+    held = list(cfg.rules or []) if cfg else []
+    try:
+        return assists_lib.for_rules(server.rules_home, list(dict.fromkeys([*held, *candidates])))
+    except OSError:
+        return []
+
+
 def replay_routine(routine_dir: Path, *, limit: int = DEFAULT_RUNS,
                    reminders: list[store.Reminder] | None = None,
-                   checks: list[dict] | None = None) -> dict:
+                   checks: list[dict] | None = None, assists: list | None = None,
+                   server=None) -> dict:
     """One report per archived run, plus the totals per reminder across all of them.
 
     The per-run reports are kept whole: a fire is only interesting with the turn and the action
-    it fired on, and a total alone cannot say which run to go and read.
+    it fired on, and a total alone cannot say which run to go and read. `server` lets the assist
+    replay read a util's declared informational exits, as the live failure tally does.
     """
+    callee = SimpleNamespace(server=server, routine=SimpleNamespace(dir=routine_dir))
     runs: list[dict] = []
     for path in transcripts(routine_dir, limit):
         events, _offset = read_events(path)
         report = gatereplay.replay(events, reminders=reminders, checks=checks)
+        report["assists"] = gatereplay_assists.replay(events, list(assists or []), callee)
         runs.append({"run": path.parent.name, "transcript": str(path), **report})
     return {"routine": routine_dir.name, "runs": runs, "totals": totals(runs)}
 
@@ -120,7 +141,8 @@ def totals(runs: list[dict]) -> dict:
     return {"turns": sum(int(r["turns"]) for r in runs), "runs": len(runs),
             "reminders": sorted(per.values(), key=lambda r: (-int(r["holds"]),
                                                              -int(r["fires"]), str(r["id"]))),
-            "check_verdicts": verdicts}
+            "check_verdicts": verdicts,
+            "assists": gatereplay_assists.totals([r.get("assists") or [] for r in runs])}
 
 
 def lines(doc: dict) -> list[str]:
@@ -130,6 +152,12 @@ def lines(doc: dict) -> list[str]:
     out += [f"  {row['id']} ({row['kind']}) /{row['regex']}/ — {row['fires']} fires, "
             f"{row['holds']} would have held, in {row['runs']} of {agg['runs']} runs"
             for row in agg["reminders"]]
+    for row in agg["assists"]:
+        out.append(f"  assist {row['key']} ({row['predicate']}): " + (
+            f"would fire in {row['would']}, did in {row['did']} of {row['runs']} runs — "
+            f"{row['gained']} gained, {row['lost']} lost"
+            + (f" (partial: {row['why']})" if row.get("why") else "") if row["replayed"]
+            else f"not replayed — {row['why']}; fired in {row['did']} of {row['runs']} runs"))
     if agg["check_verdicts"]:
         out.append("  exit checks: " + ", ".join(
             f"{verdict} {count}" for verdict, count in sorted(agg["check_verdicts"].items())))
@@ -160,7 +188,8 @@ def cmd_gate_replay(args) -> int:
     reminders = (candidates(args.regex) if args.regex
                  else live_reminders(routine_dir, server.libraries_home))
     doc = replay_routine(routine_dir, limit=args.runs, reminders=reminders,
-                         checks=declared_checks(routine_dir))
+                         checks=declared_checks(routine_dir), server=server,
+                         assists=rule_assists(server, routine_dir, args.rule))
     if args.json:
         print(json.dumps(doc, indent=2))
         return 0
@@ -181,5 +210,8 @@ def add_parser(sub) -> None:
     gr.add_argument("--regex", action="append", default=[], metavar="KIND=PATTERN",
                     help="replay a CANDIDATE pattern instead of the routine's live set — "
                          "`action=^util:git push`, repeatable; a bare pattern is an `action` one")
+    gr.add_argument("--rule", action="append", default=[], metavar="SLUG",
+                    help="replay a library rule's assists as if the routine held it — a "
+                         "CANDIDATE binding, repeatable")
     gr.add_argument("--json", action="store_true", help="one JSON document instead of lines")
     gr.set_defaults(fn=cmd_gate_replay)
