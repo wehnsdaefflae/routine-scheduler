@@ -102,10 +102,15 @@ def test_the_banner_shows_a_row_a_settled_reports_prose_claimed_to_close(
     expect(card).to_contain_text("claimed by R2886: “R2313 settled: finding 1 is answered")
 
 
-def test_a_designs_order_no_row_records_is_bannered(ui, ui_page, make_routine):
+def test_a_designs_order_no_row_records_is_bannered(ui, ui_page, make_routine, tmp_path,
+                                                     monkeypatch):
     """design_orders.py: a docs/designs.md entry no finding or decision row quotes is decided work
-    outside every count, so the banner names it. The instance's own designs.md is read (the
-    server's `source_repo`), and the ledger here holds one decision that quotes none of it."""
+    outside every count, so the banner names it. The designs file is the test's own — the repo's
+    may hold no entry at all — and the ledger holds one decision that quotes none of it."""
+    designs = tmp_path / "designs.md"
+    designs.write_text("# Designs\n\n## Widgets learn to fold (decided 2026-11-05)\n\nBuild it.\n",
+                       encoding="utf-8")
+    monkeypatch.setattr("rsched.readmodels.design_orders.designs_path", lambda _repo: designs)
     _seed(ui, make_routine, [])
     audit = ui.routines / "self-audit" / "audit"
     audit.mkdir(parents=True, exist_ok=True)
