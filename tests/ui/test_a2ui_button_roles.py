@@ -74,6 +74,7 @@ def test_a_role_and_a_density_compose_into_the_consoles_own_class(role_page):
     ]
 
 
+@pytest.mark.renders_errors
 def test_a_density_defaults_and_a_role_never_does(role_page):
     """The asymmetry the vocabulary rests on: a density is a property of the BAND, so a control
     that says nothing takes the regular one and draws exactly as it would with `regular` spelled
@@ -87,6 +88,7 @@ def test_a_density_defaults_and_a_role_never_does(role_page):
     assert out["errors"] == ["UNKNOWN_BUTTON_ROLE"]
 
 
+@pytest.mark.renders_errors
 def test_a_role_the_vocabulary_does_not_carry_is_refused_in_place(role_page):
     """A name outside the vocabulary draws the renderer's error in that component's place, with
     its code and the roles it could have been — and the surface around it stands, because
@@ -113,6 +115,7 @@ def test_a_role_the_vocabulary_does_not_carry_is_refused_in_place(role_page):
     assert out["sibling"] == "btn primary a2-node", "one bad role took the whole surface down"
 
 
+@pytest.mark.renders_errors
 def test_a_density_the_vocabulary_does_not_carry_is_refused_the_same_way(role_page):
     """The density half of the same guard, which is the half a test of roles alone would leave
     free: `small` was a class-shaped variant name, and naming it as a density must be refused

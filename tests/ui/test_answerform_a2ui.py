@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 from .conftest import until
@@ -87,6 +88,7 @@ def test_the_renderers_repaint_leaves_the_hosts_own_answer_field_alone(ui, ui_pa
     expect(card.locator(".chip.ok")).to_contain_text("answered")
 
 
+@pytest.mark.renders_errors
 def test_a_host_slot_with_no_host_node_says_so_where_the_field_belongs(ui, ui_page):
     """A host slot is the one component whose content the host owns, so a surface naming a slot
     that was never registered (or whose node has been collected) is a composition defect — and

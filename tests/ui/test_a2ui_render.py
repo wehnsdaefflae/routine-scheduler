@@ -58,6 +58,7 @@ def render_page(ui, ui_page):
     return a2ui_page(ui, ui_page)
 
 
+@pytest.mark.renders_errors
 def test_a_component_resolving_to_no_catalog_is_refused_rather_than_guessed(render_page):
     """The spec forbids falling back to the renderer's only registered catalog, in those words,
     and this is the step where that matters: a component that resolves by luck on a
@@ -74,6 +75,7 @@ def test_a_component_resolving_to_no_catalog_is_refused_rather_than_guessed(rend
     assert "no @catalogId" in out["message"]
 
 
+@pytest.mark.renders_errors
 def test_a_component_the_catalog_does_not_declare_says_so_in_place(render_page):
     """Progressive rendering means half a surface is normal, so one undrawable component must not
     fail the rest: the error takes that component's place and the surface around it stands."""
@@ -140,6 +142,7 @@ def test_a_button_sends_its_event_with_the_context_resolved(render_page):
     }]
 
 
+@pytest.mark.renders_errors
 def test_openurl_refuses_a_passive_binding_and_runs_from_a_gesture(render_page):
     """`openUrl` declares `requiresUserActivation: true`, so the spec requires the renderer to
     BLOCK it in a passive property binding (reporting EXPRESSION_ERROR) and to run it from a

@@ -80,16 +80,6 @@ def pytest_collection_modifyitems(items):
 #: reasoning and the measurement, and is imported flat (not `from .browsersource`) because
 #: `tests/test_ui_harness.py` loads THIS file directly by path, where a relative import raises.
 _cdp_endpoint = browsersource.cdp_endpoint
-SIDECAR_CONNECT_TIMEOUT_MS = browsersource.SIDECAR_CONNECT_TIMEOUT_MS
-
-
-# The sidecar attach happens ONCE per gate (the whole directory is one work unit), so it can
-# afford to be patient where a page action cannot: a real wedge still surfaces inside a minute,
-# and a transient hiccup does not discard a half-hour browser suite.
-SIDECAR_CONNECT_TIMEOUT_MS = 60_000
-
-
-
 
 
 @pytest.fixture(scope="session")
@@ -167,13 +157,9 @@ class UiHarness:
         record = {"qid": qid, "question": question, "mode": mode,
                   "type": "request" if request else "text",
                   "options": options or [], "default": default, "asked": asked}
-        if request:
-            record["request"] = list(request)
-        if expires:
-            record["expires"] = expires
-        record.update(extra or {})
-        path = pending / f"{qid}.json"
-        atomic_write_json(path, record)
+        record.update({"request": list(request)} if request else {},
+                      **({"expires": expires} if expires else {}), **(extra or {}))
+        atomic_write_json(path := pending / f"{qid}.json", record)
         return path
 
     def seed_run(self, slug: str, ts: str, state: str, *, summary: str = "",
@@ -372,9 +358,10 @@ _LIVE_PROBES: list[_Probe] = []
 
 
 @pytest.fixture
-def ui_page(ui, page):
-    """A signed-in page: token pre-seeded, JS errors collected. Asserts NO uncaught JS
-    error happened during the test — a page that throws is broken even if it renders.
+def ui_page(ui, page, request):
+    """A signed-in page: token pre-seeded, JS errors collected. Asserts NO uncaught JS error and
+    no renderer ERROR BOX (F997) — a page that throws or shows one is broken even if it renders,
+    and a rerun must not pass it. A test rendering one on purpose carries `renders_errors`.
     """
     page.set_default_timeout(ACTION_TIMEOUT_MS)
     page.set_default_navigation_timeout(ACTION_TIMEOUT_MS)
@@ -395,6 +382,17 @@ def ui_page(ui, page):
 
     _LIVE_PROBES.remove(probe)
     assert ui.js_errors == [], f"uncaught JS errors: {ui.js_errors}"
+    if request.node.get_closest_marker("renders_errors") is None:
+        assert (boxes := _error_boxes(page)) == [], f"renderer error boxes on the page: {boxes}"
+
+
+def _error_boxes(page) -> list[str]:
+    """Every `.a2-error` on the page as `code: text`; [] once the page is gone."""
+    try:
+        return page.evaluate("() => [...document.querySelectorAll('.a2-error')].map("
+                             "n => `${n.dataset.code || ''}: ${n.textContent.slice(0, 160)}`)")
+    except PlaywrightError:
+        return []
 
 
 @pytest.hookimpl(wrapper=True)

@@ -134,6 +134,7 @@ tmp_path_retention_policy = "failed"
 timeout = 300
 markers = [
     "flaky: retry a flaky test on failure (pytest-rerunfailures, applied to tests/ui by its conftest)",
+    "renders_errors: a browser test that renders a renderer error box ON PURPOSE — lifts ui_page's no-error-box teardown check (F997)",
     "ui: drives a real browser (tests/ui) — applied to the whole directory by its conftest, deselected by the default -m so the fast gate stays fast; `-m ui` runs them",
 ]
 filterwarnings = [
