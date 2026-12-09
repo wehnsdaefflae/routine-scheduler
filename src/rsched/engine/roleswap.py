@@ -8,11 +8,11 @@ The swap is the mechanism of the console's mid-run switch (`switches.apply_model
 assign `ctx.routine.models["main"]`. `endpoints.for_model` re-resolves the role every turn, so
 model, window and effort self-correct at the next completion; the run is told by an ENGINE NOTE.
 
-`cheap` serves `main` from the `tool_call` role, resolved through
-`config.base.role_default_model` (the routine's own, else the instance's
-`system_tool_call_model`); `strong` restores the model configured for `main`. Both positions name
-a model the OPERATOR configured, so a run cannot escalate onto one nobody chose. The per-turn
-model stamp on the transcript makes every swap auditable after the fact.
+`cheap` serves `main` from the `tool_call` role: the routine's own when it differs from `main`,
+else the instance's default (`config.base.role_default_model`); `strong` restores the model
+configured for `main`. Both positions name a model the OPERATOR configured, so a run cannot
+escalate onto one nobody chose. The per-turn model stamp on the transcript makes every swap
+auditable after the fact.
 """
 
 from __future__ import annotations
@@ -59,44 +59,40 @@ def field_problems(action: dict) -> list[str]:
     return []
 
 
-def cheap_model(ctx: RunContext) -> str | None:
-    """The DISTINCT cheap model this run's turns can be served from, or None when there is none.
-
-    The role resolves to
-    the routine's own `tool_call`, else the instance's `system_tool_call_model`, and must DIFFER
-    from what `main` resolves to.
-    """
-    models = ctx.routine.models
-    server = getattr(ctx, "server", None)
-    cheap = models.get("tool_call") or role_default_model(server, "tool_call")[0]
-    if not cheap:
-        return None
-    strong = getattr(ctx, "configured_main", None) or models.get("main") \
-        or role_default_model(server, "main")[0]
-    return None if cheap == strong else cheap
-
-
 #: Why a position could not be served — the two causes `cheap_model` collapses into None, kept
 #: apart so the engine note names the one that fired (their fixes are opposite).
 UNSET = "unset"   # the role resolves to nothing: no routine model, no instance default
-SAME = "same"     # the role resolves to the model `main` is already being served from
+SAME = "same"     # every candidate resolves to the model `main` is already being served from
 
 
-def cheap_unservable(ctx: RunContext) -> str:
-    """Which cause made `cheap_model` answer None — `UNSET`, `SAME`, or "" when it found one.
+def _resolve(ctx: RunContext) -> tuple[str | None, str]:
+    """(the distinct cheap model, or None; the cause when None — `UNSET` or `SAME`).
 
-    The same resolution as `cheap_model`, run again for the one caller that needs the reason
-    (the engine note), so the others need not unpack one. `SAME` is the common case: settings
-    patterns ship `tool_call` equal to `main`.
+    Candidates in order: the routine's own `tool_call`, then the instance's tool-call default
+    (`role_default_model`). The first that DIFFERS from what `main` resolves to wins, so a
+    routine whose own pair is degenerate (`tool_call == main`, as settings patterns ship it)
+    still swaps down to the instance's cheap model instead of to itself.
     """
     models = ctx.routine.models
     server = getattr(ctx, "server", None)
-    cheap = models.get("tool_call") or role_default_model(server, "tool_call")[0]
-    if not cheap:
-        return UNSET
     strong = getattr(ctx, "configured_main", None) or models.get("main") \
         or role_default_model(server, "main")[0]
-    return SAME if cheap == strong else ""
+    candidates = [c for c in (models.get("tool_call"), role_default_model(server, "tool_call")[0])
+                  if c]
+    for cheap in candidates:
+        if cheap != strong:
+            return cheap, ""
+    return None, SAME if candidates else UNSET
+
+
+def cheap_model(ctx: RunContext) -> str | None:
+    """The DISTINCT cheap model this run's turns can be served from, or None when there is none."""
+    return _resolve(ctx)[0]
+
+
+def cheap_unservable(ctx: RunContext) -> str:
+    """Which cause made `cheap_model` answer None — `UNSET`, `SAME`, or "" when it found one."""
+    return _resolve(ctx)[1]
 
 
 def _target(ctx: RunContext, want: str) -> str | None:
@@ -142,8 +138,8 @@ def apply(loop, action: dict) -> None:
             # Configured, but equal to `main` — not "configures no tool_call model".
             enginenote.append(
                 loop, f"role_swap={want} could not be served: this routine's tool_call model "
-                      f"is the same model as its main, so there is nothing cheaper to serve "
-                      f"your turns from — {tail}")
+                      f"and this instance's default for it are both the same model as its "
+                      f"main, so there is nothing cheaper to serve your turns from — {tail}")
         else:
             enginenote.append(
                 loop, f"role_swap={want} could not be served: this routine configures no "

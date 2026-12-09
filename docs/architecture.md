@@ -610,7 +610,9 @@ name) — the ONE model for pre-routine machine work (the clarify flow + workflo
 generation/suggestion). `system_tool_call_model` SHIPS EMPTY, so nothing moved at the release:
 before it existed there was no instance default for the role at all, and 31 of 32 routines
 therefore resolved `main` and `tool_call` to one model — a `role_swap: cheap` turn saved exactly
-nothing while the run believed it did. A single `child` call may override its model per call
+nothing while the run believed it did. The swap itself (`engine/roleswap._resolve`) therefore
+takes the routine's own `tool_call` only when it DIFFERS from `main`, and otherwise the instance's
+tool-call default — a routine shipping `tool_call == main` still swaps down (F886). A single `child` call may override its model per call
 (`model:` a role — main|tool_call|uncensored — or a CATALOG model name; D81, extended by
 the 2026-08-22 order retiring the subroutine role. The `list_models` action shows the
 catalog; an unconfigured `uncensored` or an unknown name is rejected with a teaching note). `EndpointRegistry.resolve(name)` /

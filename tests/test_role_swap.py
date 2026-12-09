@@ -155,6 +155,24 @@ def test_the_two_causes_are_distinguishable_at_the_source():
     assert roleswap.cheap_model(servable) == "haiku"
 
 
+def test_a_degenerate_pair_falls_through_to_the_instance_cheap_model():
+    """F886: a routine whose own `tool_call` equals its `main` has no cheap half of its own, so
+    the swap serves the instance's tool-call default rather than returning the strong model —
+    and only when that default equals `main` too is the pair reported SAME."""
+    server = SimpleNamespace(system_model="sonnet", system_tool_call_model="haiku")
+    degenerate = SimpleNamespace(server=server, routine=SimpleNamespace(
+        models={"main": "opus", "tool_call": "opus"}))
+    assert roleswap.cheap_model(degenerate) == "haiku"
+    assert roleswap.cheap_unservable(degenerate) == ""
+    own = SimpleNamespace(server=server, routine=SimpleNamespace(
+        models={"main": "opus", "tool_call": "sonnet"}))
+    assert roleswap.cheap_model(own) == "sonnet", "a routine's own distinct cheap model wins"
+    same = SimpleNamespace(server=SimpleNamespace(system_model="opus", system_tool_call_model=""),
+                           routine=SimpleNamespace(models={"main": "opus", "tool_call": "opus"}))
+    assert roleswap.cheap_model(same) is None
+    assert roleswap.cheap_unservable(same) == roleswap.SAME
+
+
 # ---- 4. the run is told, and so is the transcript
 
 
