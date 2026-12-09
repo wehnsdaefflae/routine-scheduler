@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.698.0] — 2026-12-09
+
+### A backlog sweep, release B: four decided orders and five audit rows
+
+- **D335** — the filing judge asks the accept route's own validator for every field the accept
+  judges by meaning, so a proposal can no longer pass filing and then 400 on the whole-draft accept.
+- **D289** — each open Decisions card carries its asking run's attention rows, and `finish` takes
+  `attention` (a message, a pivot, a dead end — at most 8). The always-on contract shrinks: the
+  schema renders without ASCII escapes and the residue of the retired `llm`/`decide` kinds goes.
+  D308's entry is deleted too; all three of its points had shipped.
+- **D287** — the refusal classifier is rerouted: a decision model screens every reply, its NO
+  stands below 0.3, and the chat model judges only what it flags. The shadow stream keeps
+  measuring both sites (`judge_skipped`).
+- **D256** — no test module borrows from another, and `tests/conftest.py` holds only what pytest
+  injects: the shared builders live in named modules (`scripted_endpoint`, `servers`,
+  `run_builders`, …), held by `tests/test_shared_builders.py`. `merge-to-main` now counts only a
+  `test_*.py` file as a leaf, so a builder change owes its full re-gate.
+- **F960** — a fire that came due while the daemon was down is recorded as `fire_missed` /
+  `lane_fire_missed` on the next boot, never made up.
+- **F946** — a test session that imported `rsched` from another checkout refuses to start, naming
+  the PYTHONPATH that fixes it.
+- **F997** — a renderer error box left on the page fails the browser test, rerun or not; tests
+  that render one on purpose carry `renders_errors`.
+- **F1016** — a user path unit reloads systemd whenever a repo-linked unit under `deploy/` changes.
+- **Browser suite** — `ui_page` teardown drains every route, so an in-flight status poll can no
+  longer fail the next test's setup; the destination-gone fix test removes and presses in one
+  task. Together, the two most re-run nodes of the last 40 release gates.
+
 ## [0.697.0] — 2026-12-09
 
 ### A backlog sweep: seven self-audit rows and the last proven redundancies
