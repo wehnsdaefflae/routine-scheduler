@@ -1162,10 +1162,18 @@ the prose claims one of three verdicts:
   observation never arrived evidences an attempt, not an effect. One recorded pair supports ONE
   claim, so prose asserting several effects over a single call does not read as several proofs.
 - **unsupported** — no such pair, AND the claim's channel is one the engine dispatches in full
-  (file, report and question effects), so these records are the whole story for it.
+  (file, report and question effects), so these records are the whole story for it. Or the
+  newest recorded SEND the claim rests on was refused by its transport — a fact these records
+  hold in any channel.
 - **uncovered** — the claim names a channel an effect can also take where this log never
-  reaches: a message, an image, a search. Nothing is concluded either way, and the row says the
-  records do not observe that channel.
+  reaches: a message, an image, a search, and no recorded attempt settles it. Nothing is
+  concluded either way, and the row says the records do not observe that channel.
+
+A message claim is judged per ATTEMPT (`readmodels/claim_transport`): only a call whose verb is
+a send (`send`, `post`, `push`, never with `--help`) is evidence that something was sent — a
+`mail read` or `mail list` is not — and that send's own outcome says what became of it: a
+failing exit, a printed usage, or a JSON answer saying it did not go is REFUSED, anything else
+DELIVERED. The arguments are read to judge the verb and never served.
 
 The third verdict is the point. A missing record is evidence about the records, never about the
 world, so this reading never states that an execution did not happen; the payload carries its

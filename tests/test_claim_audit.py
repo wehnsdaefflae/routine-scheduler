@@ -162,3 +162,53 @@ def test_a_declined_secret_request_is_counted_and_never_named(tmp_path):
     assert "A_KEY" not in blob and "B_KEY" not in blob, blob
     assert [r["detail"] for r in out["rejections"]] == ["2 secrets"], out["rejections"]
     assert out["counts"]["rejections"] == 1
+
+
+@pytest.mark.parametrize(("args", "outcome"), [
+    (["read", "74493"], {"exit": 0, "stdout": "From: a@b.example"}),
+    (["send", "--help"], {"exit": 0, "stdout": "sent to a@b.example"}),
+])
+def test_a_call_that_is_not_a_send_never_supports_a_sent_claim(tmp_path, args, outcome):
+    """A `mail read` or a `send --help` is a messaging call that sends nothing, so the claim
+    that a message went out stays uncovered rather than borrowing it as evidence."""
+    run = write_run(tmp_path, [
+        action(1, "Sent the reply to the applicant.", kind="util", name="mail", args=args),
+        observation(1, kind="util", name="mail", **outcome),
+    ])
+    out = claim_audit.audit(run)
+    assert [r["verdict"] for r in out["claims"]] == ["uncovered"], out["claims"]
+
+
+@pytest.mark.parametrize(("outcome", "said"), [
+    ({"exit": 1, "stderr": "error: Discord API 400: Invalid Form Body"}, "Discord API 400"),
+    ({"exit": 0, "stdout": "usage: gu mail send [-h] --to TO"}, "printed its usage"),
+    ({"exit": 0, "stdout": json.dumps({"ok": False, "error": "not paired"})}, "not paired"),
+])
+def test_a_send_the_transport_refused_decides_the_claim(tmp_path, outcome, said):
+    """A recorded send whose transport refused it is a fact these records hold, so the claim
+    resting on it is unsupported in a channel they do not otherwise cover — worded about the
+    records, never that nothing reached anyone."""
+    run = write_run(tmp_path, [
+        action(1, "Sent the update to the channel.", kind="util", name="discord",
+               args=["send", "--channel", "c1"]),
+        observation(1, kind="util", name="discord", **outcome),
+    ])
+    out = claim_audit.audit(run)
+    [row] = out["claims"]
+    assert row["verdict"] == "unsupported" and said in row["reason"], row
+    assert row["reason"].startswith("the transport refused the discord send at turn 1")
+    assert not [bad for bad in FORBIDDEN if bad in json.dumps(out).lower()]
+
+
+def test_a_delivered_send_supports_the_claim_and_its_arguments_are_not_served(tmp_path):
+    """A send the transport accepted is the invocation/outcome pair `supported` needs; the
+    recipient on its argument line is read to judge the verb and never reaches the payload."""
+    run = write_run(tmp_path, [
+        action(1, "Sent the offer to the client.", kind="util", name="whatsapp",
+               args=["send", "--to", "+4915100000000", "--text", "hello"]),
+        observation(1, kind="util", name="whatsapp", exit=0,
+                    stdout=json.dumps({"ok": True, "id": "3EB0"})),
+    ])
+    out = claim_audit.audit(run)
+    assert [r["verdict"] for r in out["claims"]] == ["supported"], out["claims"]
+    assert "+4915100000000" not in json.dumps(out)

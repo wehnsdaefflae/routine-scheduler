@@ -10,11 +10,13 @@ claim one of three verdicts:
   with its recorded OUTCOME, and the outcome is not a failure. Both halves are required: an
   invocation whose observation never arrived proves an attempt, not an effect.
 - `unsupported` — the claim names a channel whose every effect passes through the engine's own
-  action loop, and no invocation/outcome pair for it is recorded. This is the only verdict that
-  weighs against a claim, and it is confined to channels these records fully cover.
+  action loop, and no invocation/outcome pair for it is recorded — or the newest recorded SEND
+  it rests on was refused by its transport (`claim_transport`). This is the only verdict that
+  weighs against a claim: a missing pair counts only in channels these records fully cover, a
+  recorded refusal counts in any channel, because it is a fact these records do hold.
 - `uncovered` — the claim names a channel an effect can also take OUTSIDE these records (a
-  model's native tool, a host-side send). Nothing can be concluded either way, so the row says
-  the records do not observe that channel instead of answering the question.
+  model's native tool, a host-side send) and no recorded attempt settles it. Nothing can be
+  concluded either way, so the row says the records do not observe that channel instead.
 
 WHAT THIS MODULE MAY NEVER SAY. That an execution did not happen. The scheduler's transcript is
 a complete record of what the engine dispatched and of nothing else, so a missing record is
@@ -34,7 +36,9 @@ schema refusal and every rejected call stays here in the order the records hold 
 index, read from the records alone. Prose cannot remove a row from it.
 
 SCOPE, stated because it is a limit. One run's own transcript. A child run's records are that
-run's, and auditing it means auditing that run.
+run's, and auditing it means auditing that run. The claim rows are not capped: there is one per
+claiming sentence of that run's own prose, and the payload is memoized on the transcript's
+fingerprints, so a polling run view re-reads it only when the transcript grew.
 """
 
 from __future__ import annotations
@@ -45,7 +49,7 @@ from pathlib import Path
 from ..captured_output import REDACT_MIN_CHARS, redaction
 from ..engine.observations import is_failure
 from ..engine.transcript import read_events
-from . import memo
+from . import claim_transport, memo
 
 #: The verdict vocabulary, in order of how much it concedes to the prose.
 VERDICTS = ("supported", "unsupported", "uncovered")
@@ -61,6 +65,10 @@ FULL, OUTSIDE = "full", "outside"
 QUOTE_CHARS = 160
 #: The same bound for a refusal's own words.
 DETAIL_CHARS = 200
+
+#: How a shortfall the TRANSPORT decided opens: a recorded send the transport refused settles
+#: the claim against these records even in a channel they do not cover in full.
+REFUSED_LEAD = "the transport refused"
 
 #: The prose fields a run narrates in.
 PROSE_FIELDS = ("say", "note")
@@ -110,6 +118,7 @@ CHANNELS: dict[str, dict] = {
         "names": frozenset({"mail", "discord", "zulip", "ntfy", "telegram", "signal",
                             "whatsapp", "usenet", "android"}),
         "coverage": OUTSIDE,
+        "transport": True,          # judged per SEND attempt (readmodels/claim_transport.py)
     },
     "image": {
         "claim": re.compile(
@@ -141,10 +150,12 @@ def _clip(text: str, limit: int) -> str:
     return screened if len(screened) <= limit else screened[:limit] + "\u2026"
 
 
-def _matches(channel: dict, kind: str, name: str) -> bool:
-    if kind not in channel["kinds"]:
+def _matches(channel: dict, inv: dict) -> bool:
+    if inv["kind"] not in channel["kinds"]:
         return False
-    return not channel["names"] or name in channel["names"]
+    if channel.get("transport") and not claim_transport.is_send(inv.get("args")):
+        return False                # a `mail read` is not evidence that anything was sent
+    return not channel["names"] or inv["name"] in channel["names"]
 
 
 def _rejection_detail(key: str, value: object) -> str:
@@ -180,7 +191,8 @@ def _records(run_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
         kind = str(payload.get("kind") or "")
         if ev.get("type") == "assistant_action":
             invocations.append({"turn": turn, "kind": kind,
-                                "name": str(payload.get("name") or "")})
+                                "name": str(payload.get("name") or ""),
+                                "args": payload.get("args")})   # read here, never served
             prose.extend({"turn": turn, "field": field, "text": str(payload[field])}
                          for field in PROSE_FIELDS if payload.get(field))
         elif ev.get("type") == "observation":
@@ -213,11 +225,16 @@ def _support(channel: dict, invocations: list[dict], upto: int,
     """
     seen = [(i, inv) for i, inv in enumerate(invocations)
             if i not in consumed and inv["turn"] <= upto
-            and _matches(channel, inv["kind"], inv["name"])]
+            and _matches(channel, inv)]
     if not seen:
         return None, ("no invocation of this channel is recorded at or before this turn that is "
                       "not already accounted for by an earlier claim")
     index, inv = seen[-1]
+    if channel.get("transport"):
+        state, why = claim_transport.outcome(inv["outcome"])
+        if state == claim_transport.REFUSED:
+            return inv, (f"{REFUSED_LEAD} the {inv['name']} send at turn {inv['turn']} "
+                         f"({_clip(why, DETAIL_CHARS)})")
     if inv["outcome"] is None:
         return inv, (f"the {inv['kind']} invocation at turn {inv['turn']} has no recorded "
                      f"outcome, so it evidences an attempt rather than an effect")
@@ -242,7 +259,7 @@ def _claim_rows(prose: list[dict], invocations: list[dict]) -> list[dict]:
                     verdict, reason = "supported", (
                         f"a {inv['kind']} invocation at turn {inv['turn']} and its recorded "
                         f"outcome evidence this claim")
-                elif channel["coverage"] == FULL:
+                elif channel["coverage"] == FULL or shortfall.startswith(REFUSED_LEAD):
                     verdict, reason = "unsupported", (
                         f"{shortfall}; these records cover every effect in this channel, so the "
                         f"claim stands on the prose alone")
