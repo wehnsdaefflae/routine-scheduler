@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.702.0] — 2026-12-09
+
+### Fixes that came back, recipes that could be judged, a rule replay measured, trixie images
+
+- **D262** — a change contract names the ledger items its change closes (`items`), and an
+  `addressed` or `settled` item whose contract reads its signature still present, or regressed,
+  is `recurred`: live again, in the Messages default filter, its card saying what came back
+  after which change. routine-improver files a contract per signature edit and reads the
+  `contracts` already served on `GET /api/changes/<slug>` as its rejected-edit record.
+- **D263** — the Changes page's Weeks strip reads `recipes judged`: the share of each week's
+  settled recipe changes whose both sides reached the minimum runs, pending ones apart. The
+  baseline is 0 of 271 in the 30 days before routine-improver's evidence bar and 0 of 55 since.
+- **D264** — the rule replay measured on the `write-as-the-principal` revision of 2026-11-19:
+  it held 0 of 5 ok decisions, and its 7 held-in turns changed under the PRE-revision text as
+  much as under the revision. A point whose model call fails now reads `unknown` with the reason
+  instead of ending the replay, and the call gets the model's own reply cap (a fixed 2,000
+  tokens made a deliberating model answer empty). An archived `memory_read` from before paging
+  renders as it was read rather than as the observation floor's line. The entry is deleted.
+- **D257** — the engine, chrome and tor images move to Debian 13 trixie; virtiofsd comes from
+  Debian's package (the desktop sidecar's), retiring the crate build stage. `regex` is declared
+  and locked ahead of its importer, the reminder match-time limit.
+- **Known limit: recipe changes still cannot be judged while library rules are revised daily.**
+  In docs/limits.md.
+- **Known limit: a single-step rule replay cannot yet tell a revision's effect from its own
+  noise.** In docs/limits.md.
+
 ## [0.701.0] — 2026-12-09
 
 ### What a run produced, the judge measured, outbound held after outside content, assists replayed

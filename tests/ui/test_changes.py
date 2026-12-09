@@ -239,7 +239,6 @@ def test_the_weeks_strip_draws_gaps_rebuilt_weeks_and_releases(ui, ui_page):
     strip = ui_page.locator(".spark-strip")
     expect(strip).to_have_attribute("data-weeks", "3")
     expect(strip.locator("figure.spark-cell")).to_have_count(7)
-    # no recipe change in any week: the judged share is a gap, never a zero
     expect(strip.locator('svg[data-spark="recipe_judged"] rect[data-gap]')).to_have_count(3)
     tokens = strip.locator('svg[data-spark="volume"]')
     expect(tokens).to_have_attribute("role", "img")
@@ -252,8 +251,7 @@ def test_the_weeks_strip_draws_gaps_rebuilt_weeks_and_releases(ui, ui_page):
     expect(strip.locator('svg[data-spark="runs"] rect[data-gap]')).to_have_count(0)
     expect(tokens.locator("rect.spark-rebuilt")).to_have_attribute("data-rebuilt-week", "2026-W37")
     expect(tokens.locator("line.spark-rel")).to_have_count(2)          # 0.396.0 and 0.397.0
-    expect(tokens.locator('rect[data-week="2026-W39"] title')).to_contain_text(
-        "5 runs · 1 release first run")
+    expect(tokens.locator('rect[data-week="2026-W39"] title')).to_contain_text("5 runs · 1 release first run")
     expect(tokens.locator('rect[data-week="2026-W37"] title')).to_contain_text("all rebuilt")
     expect(strip.locator(".spark-key")).to_contain_text("2026-W37 → 2026-W39")
 

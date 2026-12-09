@@ -28,8 +28,7 @@ import { chip, el, emptyState, skeleton, tagChip, toast, toastError, when } from
 
 const TYPES = [["summary", "summaries"], ["finding", "findings"], ["decision", "decisions"],
                ["report", "reports"]];
-const STATUSES = ["open", "in_progress", "addressed", "settled", "dropped", "recurred",
-  "unknown"];
+const STATUSES = ["open", "in_progress", "addressed", "settled", "dropped", "recurred", "unknown"];
 
 export async function render(view, query = {}) {
   // Default to the ACTIVE backlog (open, in_progress, recurred) — a worklist first, an archive on
