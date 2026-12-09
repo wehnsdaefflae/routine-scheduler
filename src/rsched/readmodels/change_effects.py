@@ -44,7 +44,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import change_frictions, memo
+from . import change_evaluability, change_frictions, memo
 from .change_fleet import MIN_RUNS, WINDOW, fleet, releases
 from .change_keys import diff, engines, reconstructed, segments
 from .change_signals import baseline, judge, overall, run_signals
@@ -129,7 +129,8 @@ def changes(routines_home: Path) -> dict:
         live = {name for name, (inc, _runs) in everything.items() if inc.live}
         return {"routines": {name: chs for name, chs in per.items() if name in live},
                 "releases": releases(by_name, bases), "fleet": fleet(by_name, bases, verdicts),
-                "timeline": weekly(by_name, bases), "archived": sorted(set(by_name) - live),
+                "timeline": change_evaluability.annotate(weekly(by_name, bases), per),
+                "archived": sorted(set(by_name) - live),
                 "measured_runs": sum(len(r) for r in by_name.values())}
 
     return memo.memoized_shared(f"change-effects:{path}",

@@ -79,6 +79,9 @@ const FLEET_SERIES = [
     pick: (w) => w.signals?.interventions, format: fmt.per, lo: 0, minSpan: 0.5 },
   { key: "challenged", label: "challenged", title: "claims the verifier challenged per run",
     pick: (w) => w.signals?.challenged, format: fmt.per, lo: 0, minSpan: 0.5 },
+  { key: "recipe_judged", label: "recipes judged", lo: 0, hi: 1, minSpan: 0.2,
+    title: "share of the week's settled recipe changes whose both sides reached the minimum runs — the rest can only read “too few runs”",
+    pick: (w) => w.recipe?.share, format: fmt.share },
 ];
 
 function releaseRow(r) {

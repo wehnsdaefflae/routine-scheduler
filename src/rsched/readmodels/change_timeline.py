@@ -43,6 +43,12 @@ def _label(monday: date) -> str:
     return f"{year}-W{week:02d}"
 
 
+def week_label(ts: str) -> str | None:
+    """The ISO week label of a timestamp, in the timeline's own spelling; None when unreadable."""
+    monday = _week({"ts": ts})
+    return None if monday is None else _label(monday)
+
+
 def _fleet_value(per_routine: list[float], how: str) -> float | None:
     if not per_routine:
         return None

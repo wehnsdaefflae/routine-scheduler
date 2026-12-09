@@ -93,3 +93,11 @@ def test_a_search_cannot_be_paged(make_routine, tmp_path):
     assert any("no lines to page" in p for p in problems), problems
     assert validate_action({"say": "s", "kind": "memory_read",
                             "name": "huge", "start_line": 20}) == []
+
+
+def test_a_note_read_before_paging_existed_renders_as_it_was_read():
+    """An archived run's memory_read carries only `lines`; a replay renders the note it read,
+    not the observation floor's one line."""
+    text = format_observation({"kind": "memory_read", "name": "old", "lines": 2,
+                               "content": "a\nb"})
+    assert text.startswith("OBSERVATION (memory_read old.md, 2 lines):\na\nb")

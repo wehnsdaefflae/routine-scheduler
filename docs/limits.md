@@ -195,3 +195,21 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 - **Clause:** "the `decide` models have no person-labelled eval set of their own"
 - **Would matter when:** a decision model is switched, or the claim screen's skip table (`claim_screen`) is trusted to skip the judge more often.
 - **Disposition:** undecided — it needs a corpus a person can label, which the shadow stream could seed.
+
+## Recipe changes cannot be judged while rules are revised daily
+
+- **Not covered:** the evidence bar routine-improver reads (`change_effects.evaluable`) keeps one editor from re-editing an unmeasured recipe; nothing keeps the BEHAVIOUR KEY still long enough for any change to reach `MIN_RUNS` on both sides. A library rule revision opens a new window for every routine that holds the rule.
+- **Evidence:** the Changes page's `recipes judged` series (`readmodels/change_evaluability.py`): 0 of 271 recipe changes in the 30 days before the bar (2026-11-04 → 2026-12-03) and 0 of 55 since, against the 14% the D263 order recorded; 270 of the 286 recipe changes since 2026-11-09 had ONE run before them, and a rule revision rode along in 230 of them. routine-improver wrote 54 of those changes; self-revising routines and rules-review wrote most of the rest.
+- **Declared:** 0.702.0 (2026-12-09)
+- **Clause:** "recipe changes still cannot be judged while library rules are revised daily"
+- **Would matter when:** the order's own target is read (judged share > 60% with volume per run no worse) — the two-week reading falls on 2026-12-18 on the same series, and nothing one editor does can reach it.
+- **Disposition:** undecided — the cadence of rule revisions (rules-review) and of a routine's own recipe revisions at finish (D200) is the operator's to set; reading a change on the recipe commit alone (as `evaluable` does) instead of the whole key is the other option, and it would judge a change on runs a rule revision also moved.
+
+## A single-step rule replay cannot hold an ok decision even with the unchanged text
+
+- **Not covered:** `rsched rule-replay` cannot yet tell a rule revision's effect from its own noise. Re-deciding an archived turn changes the decision whatever text is in force, so neither arm reads the revision.
+- **Evidence:** the D264 measurement, made on the newest revision with a targeted behaviour, `write-as-the-principal` of 2026-11-19 (it withdrew the voice treatment and the AI-text check), replayed on the run's own model (`claude-opus-5`). Of 7 held-in turns where a run reached for that treatment, 6 decidable ones changed under the revised text, and all 7 changed under the PRE-revision text the run had actually read. Of 5 decidable held-out ok decisions, 0 were preserved. Two revised-text answers still ran the treatment the revision withdrew. The three newest revisions overall have no measured effect to predict: 465 of 492 rule revisions read `too few runs` (same cause as the entry on recipe changes above). Building the points found two defects, both fixed with this entry: a replayed turn whose model reply exceeded a fixed 2,000-token cap aborted the whole replay, and archived `memory_read` observations from before paging rendered as the observation floor's one line.
+- **Declared:** 0.702.0 (2026-12-09)
+- **Clause:** "a single-step rule replay cannot yet tell a revision's effect from its own noise"
+- **Would matter when:** a replay result is attached to a `rule_confirm` request as evidence — today it would argue for whatever the operator already believed.
+- **Disposition:** undecided, with four questions for the operator, none blocking: whether the library util wrapper is wanted (the capability ships as `rsched rule-replay`, the same capability for the same callers); who chooses the held-in points; whether a point should be decided several times and read as a rate, which is what the noise floor above asks for; and whether the result rides `rule_confirm` automatically. The comparison is `actionschema.canon`, which under-reports change (a summary-only rewrite reads unchanged), pinned by test.

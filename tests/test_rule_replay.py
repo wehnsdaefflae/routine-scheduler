@@ -262,3 +262,10 @@ def test_the_lines_show_both_arms_and_open_only_the_rows_worth_reading():
     assert any("20261201-120000 turn 2 [held_in]: changed" in line for line in out)
     assert any(line.startswith("    was:  finish") for line in out)
     assert any("20261202-120000 turn 9 [held_out]: unknown" in line for line in out)
+
+
+def test_a_decider_that_could_not_decide_is_unknown_with_its_own_reason():
+    decider = _Decider({rr.NO_DECISION: "the replayed call failed: timeout"})
+    row = rr.replay_point(_point(_trace(), arm=rr.HELD_IN), slug="verify-independently",
+                          candidate="CANDIDATE", decide=decider)
+    assert row["verdict"] == rr.UNKNOWN and row["evidence"].endswith("timeout")

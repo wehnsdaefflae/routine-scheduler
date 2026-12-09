@@ -212,3 +212,29 @@ def test_the_json_document_is_the_whole_report(local_server, make_routine, tmp_p
     assert doc["rule"] == SLUG
     assert doc["totals"]["held_in"]["changed"] == 1
     assert doc["points"][0]["proposed"].startswith("ask_user")
+
+
+def test_a_failed_model_call_is_one_unknown_point_with_its_reason(monkeypatch):
+    """One point whose call fails (an empty reply, a transport error) reads `unknown` with the
+    failure as its evidence, so the points already paid for are still reported; the call asks
+    for the model's own reply cap, as a live turn does."""
+    from rsched.endpoints.base import EndpointError
+
+    seen = {}
+
+    def failing(_endpoint, _ref, _messages, **kw):
+        seen.update(kw)
+        raise EndpointError("returned an EMPTY completion")
+
+    class _Registry:
+        def __init__(self, _server):
+            pass
+
+        def for_system(self):
+            return object(), SimpleNamespace(model="m")
+
+    monkeypatch.setattr(cr, "EndpointRegistry", _Registry)
+    monkeypatch.setattr(cr, "subcall", failing)
+    answer = cr.model_decider(object(), purpose="p")([{"role": "user", "content": "x"}])
+    assert "max_tokens" not in seen
+    assert "EMPTY completion" in answer[rulereplay.NO_DECISION]

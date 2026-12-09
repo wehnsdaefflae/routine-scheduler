@@ -130,8 +130,11 @@ def format_files(obs: dict, kind: str) -> str | None:  # noqa: C901, PLR0911, PL
                     f"Existing topics: {topics}.")
         # the SPAN, not a bare line count: a note is paged like a file (memops._note_page), so
         # a run must be able to tell a whole note from its first page
-        return (f"OBSERVATION (memory_read {obs['name']}.md, {_span(obs)}):\n"
-                f"{obs['content']}")
+        # MIGRATION(expires=2027-01-08): a note read before paging carries only `lines`;
+        # archived runs older than that rotate out of `runs/` by then, and a replay of one
+        # must render the note it read rather than the floor's one line.
+        span = _span(obs) if "start_line" in obs else f"{obs['lines']} lines"
+        return f"OBSERVATION (memory_read {obs['name']}.md, {span}):\n{obs['content']}"
     if kind == "read_rule":
         if obs["name"] == "list":
             rows = "\n".join(f"- {r['slug']}{' (binds you)' if r['held'] else ''}: "

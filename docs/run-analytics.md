@@ -404,7 +404,9 @@ the `POOLED` signals (no absolute floors: they mean nothing on a ratio).
   recipe as unmeasured. Both figures are served, so the confounder is visible rather than chosen
   for the caller. A routine whose current recipe commit cannot be identified (no git history)
   reads `evaluable: false` — an editor that cannot tell which version it is looking at has no
-  evidence either way. Flag-first like everything else here: nothing refuses an edit.
+  evidence either way. Flag-first like everything else here: nothing refuses an edit. Whether
+  the bar moves anything is read on the Weeks strip's `recipes judged` series — and why it
+  cannot yet, in docs/limits.md.
 
 ### The change contract — what the proposer PROMISED
 
@@ -443,6 +445,12 @@ on the changed key it wants before anyone judges the claim, and the commit to go
   `confirmed` against a before-side of zeros; only a contract written after the signature existed
   is evidence. Unknown is never clean, as in the moment test: a run with no recorded frictions is
   counted on neither side. Flag-first — nothing here reverts, proposes or refuses anything.
+- **Who writes one, and what reads it back.** routine-improver files one per visit edit aimed at
+  a recorded signature (its own `scripts/contract.py`, through `write_contract`), naming in
+  `items` the ledger ids the edit closes. Its outcome review reads `contracts` on the same
+  `GET /api/changes/<slug>` it already reads before editing, so a `no_effect` or `regressed`
+  contract is the rejected-edit record the next visit sees. An item a contract names whose
+  signature came back reads `recurred` on the Items page (docs/items.md).
 
 `readmodels/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
 deliberation) on the same signals — the table the config-optimizer reads to judge whether a model
@@ -520,7 +528,8 @@ an iris `development` kicker over their title and iris section ticks.
 - **Changes** (`#/changes`, `views/changes.js`, `GET /api/changes`) — a **Weeks** strip of small
   multiples (`components/sparkline.js`: runs, failed, lines met, tokens× against each routine's
   own median on a log scale clamped ×0.25–×4 with a dashed ×1.00, interventions and challenges per
-  run; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
+  run, recipes judged — the share of the week's settled recipe changes whose both sides reached
+  `MIN_RUNS`, `readmodels/change_evaluability.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
   ticks, each week's column is its own readout); **Releases**, the newest 12 then "show all"
   (version · first seen · routines pooled · the pooled verdict · token ratio · met change in
   percentage points; "+N releases in window" and "N left out" only when non-zero; a `too few

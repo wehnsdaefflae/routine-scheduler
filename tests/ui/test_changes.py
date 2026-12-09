@@ -238,7 +238,9 @@ def test_the_weeks_strip_draws_gaps_rebuilt_weeks_and_releases(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/changes")
     strip = ui_page.locator(".spark-strip")
     expect(strip).to_have_attribute("data-weeks", "3")
-    expect(strip.locator("figure.spark-cell")).to_have_count(6)
+    expect(strip.locator("figure.spark-cell")).to_have_count(7)
+    # no recipe change in any week: the judged share is a gap, never a zero
+    expect(strip.locator('svg[data-spark="recipe_judged"] rect[data-gap]')).to_have_count(3)
     tokens = strip.locator('svg[data-spark="volume"]')
     expect(tokens).to_have_attribute("role", "img")
     expect(tokens).to_have_attribute("aria-label", re.compile(r"newest ×\d.*1 week without a reading"))

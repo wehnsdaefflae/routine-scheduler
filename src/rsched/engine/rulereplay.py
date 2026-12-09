@@ -76,6 +76,9 @@ UNCHANGED = "unchanged"        # held-in: the revision did not reach the failure
 PRESERVED = "preserved"        # held-out: the action is identical, which is what was wanted
 DIVERGED = "diverged"          # held-out: a decision the revision was not meant to touch moved
 UNKNOWN = "unknown"
+#: The key a decider answers with when it could not decide at all (its call failed): the
+#: point is `unknown` with that text as its evidence.
+NO_DECISION = "no_decision"
 
 #: What the injected model call is: the replayed message list in, one action object out. The
 #: caller owns the model, the schema and the retries; this module owns only the comparison.
@@ -246,8 +249,9 @@ def replay_point(point: DecisionPoint, *, slug: str, candidate: str, decide: Dec
         # A reply that is not an action is not a changed decision: counting it as one would
         # credit the revision with an effect the archive never showed.
         return row | {"verdict": UNKNOWN,
-                      "evidence": "the replayed model's reply carries no action kind, so there "
-                                  "is no decision to compare"}
+                      "evidence": (proposed or {}).get(NO_DECISION)
+                      or "the replayed model's reply carries no action kind, so there is no "
+                         "decision to compare"}
     row |= judge(point.arm, actual, proposed)
     if baseline is not None:
         base_rows, _base_swaps = swap_rule(rows, slug, baseline)

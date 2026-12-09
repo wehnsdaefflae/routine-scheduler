@@ -31,13 +31,10 @@ from pathlib import Path
 from . import library_docs, schema_guard
 from .config import load_server_config
 from .endpoints import EndpointRegistry
+from .endpoints.base import EndpointError
 from .endpoints.subcall import subcall
 from .engine import promptcapture, rulereplay
 from .engine.transcript import read_events
-
-#: What one re-decided turn may spend. A replayed prompt is a whole run's history, so the reply
-#: is one action object and nothing else needs room.
-REPLY_MAX_TOKENS = 2000
 
 
 def points_from(spec: Path, routines_home: Path) -> list[rulereplay.DecisionPoint]:
@@ -105,13 +102,19 @@ def model_decider(server, *, purpose: str) -> rulereplay.Decide:
     in exactly the shape a live turn replies in, and one JSON object is pulled out of it
     (`schema_guard.extract_json`, which tolerates the fences a model wraps JSON in). A reply
     that parses to no action is handed on as-is: the replay reports it `unknown` rather than
-    scoring it, since a non-answer is not a changed decision.
+    scoring it, since a non-answer is not a changed decision. A call that FAILS is the same
+    `unknown`, with the failure as its evidence — one point's error must not cost the points
+    already paid for.
     """
     endpoint, ref = EndpointRegistry(server).for_system()
 
     def decide(messages: list[dict]) -> dict:
-        completion = subcall(endpoint, ref, messages, purpose=purpose, kind="rule_replay",
-                            max_tokens=REPLY_MAX_TOKENS)
+        # the model's own reply cap, as a live turn has it: a model that deliberates spends
+        # that room before its action, and a smaller cap is an empty reply, not a decision
+        try:
+            completion = subcall(endpoint, ref, messages, purpose=purpose, kind="rule_replay")
+        except EndpointError as exc:
+            return {rulereplay.NO_DECISION: f"the replayed call failed: {exc}"}
         if completion.parsed is not None:
             return dict(completion.parsed)
         try:
