@@ -214,7 +214,6 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
         from ..usage_log import REVISE_LEG, log_workflow_usage
         from ..workflows import library
         from . import (
-            obligations,
             outcome,
             overhead,
             overhead_alarm,
@@ -223,12 +222,10 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
             runrecord,
         )
 
-        # A narrow revise leg did no task (engine/reviseleg.py): the obligations, the outcome
-        # reading and the per-run telemetry are the proposing leg's, and stay as it left them.
+        # A narrow revise leg did no task (engine/reviseleg.py): the outcome reading and the
+        # per-run telemetry are the proposing leg's, and stay as it left them.
         leg = reviseleg.active(engine)
         if not leg:
-            # what a person asked of it and this run did not finish waits for the next run
-            obligations.save(ctx)
             # the routine's outcome measures and the run's process overhead, recorded beside
             # what the run cost
             ctx.outcome_measures = outcome.measure(ctx)

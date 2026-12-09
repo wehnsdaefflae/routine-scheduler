@@ -190,16 +190,23 @@ def permission_layers_detail(server, cfg, *,
     return permissions, capabilities
 
 
+#: What a web-side edit writes: the routine's config and its recipe tuning, nothing else.
+CONFIG_FILES = ("routine.yaml", "tuning.yaml")
+
+
 def _git_commit(request: Request, routine_dir: Path, message: str) -> None:
-    """Commit a web-side routine-dir edit under the SAME per-repo lock the engine's
-    autocommit takes (libgit) — a rule change is allowed during a LIVE run and used to
-    race the engine on git's index, the loser failing silently. A commit that does not land
-    is filed in the instance's health stream (`libgit.commit`).
+    """Commit a web-side config edit — `CONFIG_FILES` only — under the SAME per-repo lock the
+    engine's autocommit takes (libgit), since a rule change is allowed during a LIVE run. The
+    run's own files are its autocommit's: swept in here they would ride a config message and
+    pass the autocommit's size ceiling. A commit that does not land is filed in the
+    instance's health stream (`libgit.commit`).
     """
-    if not (routine_dir / ".git").exists():
+    paths = [name for name in CONFIG_FILES if (routine_dir / name).exists()]
+    if not (routine_dir / ".git").exists() or not paths:
         return
     from ..libgit import commit
-    commit(routine_dir, message, routines_home=_state(request).server.routines_home)
+    commit(routine_dir, message, routines_home=_state(request).server.routines_home,
+           paths=paths, only=True)
 
 
 def write_routine_config(request: Request, info: registry.RoutineInfo, raw: dict, *,

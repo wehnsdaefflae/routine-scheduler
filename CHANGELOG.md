@@ -20,6 +20,12 @@
   (`mode=replace|edit|delete|install`), so a reminder can hold a whole-note rewrite alone.
 - **The post-commit hook warns about the merge queue only in a repo that has one.** It is
   every managed repo's hook, so a routine created since D303 warned on each of its own commits.
+- **A run leaves its repo clean.** What is still owed (`state/obligations.json`) is saved
+  before the run-end autocommit, not after it, and a save that changes nothing no longer
+  restamps the file — seven routines were left dirty by every run.
+- **A web config edit commits `routine.yaml` / `tuning.yaml` only.** It committed the whole
+  tree, so a run's files rode a config message past the autocommit's size ceiling (a 62 MB
+  monitor log entered one routine's history that way).
 
 ## [0.703.0] — 2026-12-09
 

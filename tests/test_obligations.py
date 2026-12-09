@@ -134,3 +134,25 @@ def test_the_daily_check_also_checks_decision_proofs(tmp_path, make_routine):
     assert record["proof"]["a: raise it"]["state"] == proofs.NEGATIVE
     assert proofs.unproven(record) is True
     assert proofs.louder_than_open(record) is True
+
+
+def test_what_is_owed_is_committed_with_the_run_and_never_restamped(make_routine, scripted):
+    """The file is saved before the run-end autocommit, so the repo is clean after the run that
+    left a goal owed, and a run that changes nothing owed does not rewrite it — a fresh stamp
+    alone was a dirty working tree after every run of every routine."""
+    from rsched import libgit
+
+    d = make_routine(slug="owing")
+    libgit.init_repo(d, first_commit="init", push_hook=False)
+    (d / "questions" / "pending").mkdir(parents=True)
+    _deferred_answer(d)
+    unmet = {**finish(), "accounting": ["b1 unmet: the profile text is not written yet"]}
+    scripted([_goal([{"text": "the profile is updated as approved", "quote": APPROVAL}]), unmet])
+    run_routine(d, server_for(d), run_ts=TS1)
+    assert libgit.git(d, "status", "--porcelain", "--", "state").stdout == ""
+    stamp = json.loads((d / "state" / "obligations.json").read_text())["updated"]
+
+    scripted([{"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}, unmet])
+    assert run_routine(d, server_for(d), run_ts=TS2)[0] == "ok"
+    assert json.loads((d / "state" / "obligations.json").read_text())["updated"] == stamp
+    assert libgit.git(d, "status", "--porcelain", "--", "state").stdout == ""

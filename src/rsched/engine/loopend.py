@@ -26,6 +26,7 @@ from . import (
     jobops,
     ledgerentry,
     notereads,
+    obligations,
     recipeproposal,
     reviewleg,
     revisearm,
@@ -217,6 +218,8 @@ def finish_run(loop, status: str, summary: str, *, authored: bool = False,
             artsnap.take(ctx.routine.dir, ctx.run_ts, ctx.turn)
         # P1: the engine writes the LEDGER.md entry, before the autocommit commits it
         ledgerentry.record(loop, status, summary)
+        if not leg:   # what is still owed, committed with the run that left it owed
+            obligations.save(ctx)
         if not leg and recipeproposal.asks_for_revisions(ctx):
             notereads.record(ctx)   # which notes this routine run read, before the autocommit
         # the `run-end` hook point: result written, before the autocommit, so a line left for

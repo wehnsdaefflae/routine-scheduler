@@ -78,6 +78,9 @@ def save(ctx: RunContext) -> None:
             kept = g.get("waits_since") if who == g.get("waits_was") else ""
             row.update(waits=who, waits_since=kept or today)
         rows.append(row)
+    old = read_json(path)
+    if isinstance(old, dict) and old.get("open") == rows and old.get("settled") == settled:
+        return   # unchanged: a fresh stamp alone would be a diff in every run's commit
     if rows or settled or path.exists():
         atomic_write_json(path, {"updated": now_iso(), "open": rows, "settled": settled})
 
