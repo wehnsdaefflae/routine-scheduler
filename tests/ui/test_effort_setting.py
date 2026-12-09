@@ -6,8 +6,7 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import accept, configure, start_conversation, stored_config, unfold
+from .helpers import accept, configure, start_conversation, stored_config, unfold, until
 
 
 def _levels(select) -> list[str]:

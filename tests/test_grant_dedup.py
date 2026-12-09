@@ -1,9 +1,9 @@
 """A capability granted twice is stored ONCE — and the surfaces that iterate it say it once. Both live cases came from the access-request path: the same request answered "allowed permanently" on separate runs, where every grant appends to whatever is already there. Enforcement never saw it because it reads the mapping through a set; what it reached was the permissions panel, which emitted one "uncovered capability" note per copy."""
 from __future__ import annotations
 
+from grant_builders import AUTHORING, COMMUNICATION, _lib
 from rsched.config import load_routine
 from rsched.grants import floor_capabilities, read_library_requires
-from test_grants import AUTHORING, COMMUNICATION, _lib
 
 
 def test_floor_stores_a_twice_granted_capability_once(tmp_path):

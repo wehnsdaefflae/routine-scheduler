@@ -4,9 +4,9 @@ conversation as much as for a routine. The create path and the composer's previe
 
 from __future__ import annotations
 
-from conftest import authed_client, seeded_server
 from rsched import conversations as conv_mod
 from rsched.config import DEFAULT_CAPABILITIES, load_routine
+from servers import authed_client, seeded_server
 
 
 def test_a_new_conversation_holds_the_routine_reminder_and_history_defaults(tmp_path):

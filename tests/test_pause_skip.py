@@ -6,10 +6,10 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import rsched.daemon.scheduler as sched_mod
-from conftest import FakeRunner
 from helpers import health_events, tmp_server
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
+from run_builders import FakeRunner
 
 
 async def _wait_for(cond, wait_s=5.0):

@@ -6,7 +6,6 @@ durable usage stream + a real git recipe history.
 import json
 from datetime import UTC, datetime
 
-from conftest import git_in
 from helpers import write_usage_stream
 from rsched.config import ServerConfig
 from rsched.readmodels.run_health import (
@@ -20,6 +19,7 @@ from rsched.readmodels.run_health import (
     regression_flag,
     routine_health,
 )
+from run_builders import git_in
 
 
 def _rec(status="ok", turns=10, volume=500_000, **extra):

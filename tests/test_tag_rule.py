@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import yaml
 
-from conftest import seeded_server
 from rsched import conversations as conv_mod
 from rsched import ids
 from rsched.endpoints.base import Completion
+from servers import seeded_server
 
 #: The front matter of the operator's own saved playbook, verbatim from
 #: `<library>/playbooks/threshold-driven-text-edit-loop/MAIN.md` as the defect wrote it.

@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import authed_client, seeded_server
 from rsched import branches
 from rsched import conversations as conv_mod
 from rsched.engine import inbox
 from rsched.paths import atomic_write_json
+from servers import authed_client, seeded_server
 
 # A tiny but REAL transcript: header, two complete turns, a finish. Turn 1 is the fork point
 # used throughout — everything after it belongs to the parent alone.

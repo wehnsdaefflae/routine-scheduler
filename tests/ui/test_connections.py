@@ -11,8 +11,7 @@ from rsched import secrets
 from rsched.oauth import store
 from rsched.oauth.store import Connection
 
-from .conftest import until
-from .helpers import release, unfold
+from .helpers import release, unfold, until
 
 
 def test_connections_card(ui, ui_page, monkeypatch):

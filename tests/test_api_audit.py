@@ -3,9 +3,9 @@ that keep an answered audit decision from re-presenting once a run drains its me
 
 from __future__ import annotations
 
-from conftest import hammer
 from rsched.paths import read_json
 from rsched.web.api_audit import Feedback, write_feedback
+from run_builders import hammer
 
 
 def test_concurrent_decision_answers_keep_every_marker(tmp_path):

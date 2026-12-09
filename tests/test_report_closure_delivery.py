@@ -3,10 +3,10 @@
 import pytest
 
 from helpers import bare_routine
+from report_loops import _loop, _rows
 from rsched.engine.admin_handlers import handle_report
 from rsched.engine.inbox import drain_messages
 from rsched.reports import stamp_delivered
-from test_reports import _loop, _rows
 
 
 @pytest.mark.parametrize("disposal", ["answers", "settles"])

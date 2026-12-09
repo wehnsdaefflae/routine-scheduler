@@ -6,7 +6,6 @@ import json
 
 import pytest
 
-from conftest import WORKFLOW_MD, finish, util, write_file
 from helpers import seed_local_reminders, server_for, set_capabilities
 from rsched import reminders as store
 from rsched import utils_lib, utils_run
@@ -15,6 +14,7 @@ from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json, read_json
 from rsched.reminders import Reminder
+from scripted_endpoint import WORKFLOW_MD, finish, util, write_file
 
 TS = "20260708-070000"
 WORDS = "why do you need this — what breaks without it?"

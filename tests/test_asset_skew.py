@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from rsched.web import assetskew
+from servers import authed_client, make_test_server
 
 BOOTED = "fab9f46 2026-10-19"      # what the process started with
 MOVED = "392379e 2026-10-19"       # what the checkout is at once the release lands

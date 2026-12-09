@@ -8,6 +8,7 @@ import os
 
 import yaml
 
+from create_routine_builders import ACTION, _ctx, _server
 from helpers import PRODUCES
 from rsched.config.outcome import OutcomeConfig
 from rsched.endpoints.base import Completion
@@ -15,7 +16,6 @@ from rsched.engine import create_routine, donewhen, outcome_words
 from rsched.engine.create_routine import DRAFT_RELPATH
 from rsched.readmodels.surface_outcome import names_a_measure
 from rsched.workflows import pipeline
-from test_create_routine import ACTION, _ctx, _server
 
 
 def _confirmed(ctx, action: dict) -> dict:
@@ -108,8 +108,8 @@ def test_the_generator_is_told_the_measures_and_the_line_to_write():
 
 
 def test_a_hand_made_proposal_without_it_is_not_materialized(tmp_path):
-    from conftest import authed_client, seeded_server
     from rsched import pending
+    from servers import authed_client, seeded_server
 
     server = seeded_server(tmp_path)
     rec = pending.queue(server, kind="create_routine", routine="scout",

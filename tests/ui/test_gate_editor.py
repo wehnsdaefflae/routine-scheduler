@@ -7,8 +7,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import hold_requests, release, stored_config
+from .helpers import hold_requests, release, stored_config, until
 
 CHANGED = re.compile(r"\bsf-changed\b")
 GATE_TEST = re.compile(r"/api/routines/uir/gate/test$")

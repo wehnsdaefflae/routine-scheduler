@@ -7,8 +7,7 @@ from __future__ import annotations
 import yaml
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import start_conversation
+from .helpers import start_conversation, until
 
 
 def _name(conv_dir) -> str:

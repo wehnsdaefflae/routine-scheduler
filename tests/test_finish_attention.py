@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish
 from rsched.engine.actions import validate_action
 from rsched.engine.finishfields import MAX_MARKS, normalize
 from rsched.readmodels.attention import classify_run
+from scripted_endpoint import finish
 from scripted_run import _run, probe
 
 

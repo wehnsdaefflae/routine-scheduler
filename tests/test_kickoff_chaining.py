@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.engine.composer import kickoff_message
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish, write_file
 
 
 def test_the_kickoff_does_not_instruct_one_action_per_turn():

@@ -5,7 +5,6 @@ import json
 import pytest
 
 import rsched.endpoints.anthropic_api as anth_mod
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.config import EndpointConfig
 from rsched.endpoints.anthropic_api import AnthropicEndpoint
@@ -13,6 +12,7 @@ from rsched.endpoints.base import Completion
 from rsched.engine.replyactions import reply_actions
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish, write_file
 
 MESSAGES = [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}]
 

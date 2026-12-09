@@ -10,7 +10,7 @@ from rsched.engine import outputs
 from rsched.engine.executor import dispatch
 from rsched.engine.history import replay_messages
 from rsched.engine.observations import format_observation
-from test_util_outputs import _ctx
+from util_output_ctx import _ctx
 
 DATA = json.dumps([{"id": i, "status": "ok", "service": "scheduler"} for i in range(150)])
 

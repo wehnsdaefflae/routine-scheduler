@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 
-from conftest import FakeRunner, mk_run
 from helpers import health_events, tmp_server
+from lane_builders import _routine, m
 from rsched import lane_runs, lanes, registry
 from rsched.daemon.lane_runs import LaneRunManager, chain_detail
-from test_lane_runs import _routine, m
+from run_builders import FakeRunner, mk_run
 
 _FIGURES = re.compile(r": (\d+) of (\d+) members ran(?:, (\d+) skipped \([^)]*\))?, (\d+) not-ok"
                       r"(?: \([^)]*\))?(?:, (\d+) not reached)?, armed_by=")

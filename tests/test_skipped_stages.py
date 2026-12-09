@@ -1,9 +1,9 @@
 """F521 — a run that never entered a stage its recipe DECLARES says so at finish."""
 from __future__ import annotations
 
-from conftest import finish
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish
 from scripted_run import TS, _server, probe
 
 

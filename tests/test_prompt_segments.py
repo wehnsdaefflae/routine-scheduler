@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from conftest import mk_run
+from prompt_loops import REF, _loop_with_prompt
 from rsched.engine import promptsegments
 from rsched.engine.compaction import estimate_input_tokens
 from rsched.engine.composer import join_sections
 from rsched.engine.window import note_prompt_size
 from rsched.paths import atomic_write_json, read_json
-from test_token_calibration import REF, _loop_with_prompt
+from run_builders import mk_run
 
 #: A stand-in for `composer.system_sections`' return: (name, text) in PROMPT ORDER.
 SECTIONS = [("harness", "h" * 7000), ("schema", "s" * 700), ("digest", "d" * 70)]

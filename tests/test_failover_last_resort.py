@@ -16,14 +16,14 @@ import time
 
 import pytest
 
-from conftest import finish as _finish
-from conftest import write_file as _write_file
 from rsched.config import ModelRef
 from rsched.endpoints import failover
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.errorsignal import ErrorSignal
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish as _finish
+from scripted_endpoint import write_file as _write_file
 
 #: every member takes anything — fit is exercised on its own below
 ANY_REQUEST = {"has_media": False, "prompt_tokens": 0}
@@ -220,7 +220,7 @@ def test_a_run_whose_whole_chain_failed_survives_on_the_recovered_head(make_rout
     `test_failover` by import rather than by copy: that module carries the only wiring of
     `run_routine` over the REAL registry, and it is at its ceiling in `tests/size_ratchet.json`.
     """
-    from test_failover import TS, _catalog_server, _wire
+    from failover_builders import TS, _catalog_server, _wire
 
     # Both failures happen microseconds apart, so a SHORT cooldown would make this a race with
     # the clock. A zero-length one is the same situation at its limit — a mark that has already

@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from rsched.engine import obligations
 from rsched.paths import atomic_write_json, read_json
 
-from .conftest import until
+from .helpers import until
 
 
 def _stream(ui, rows) -> None:

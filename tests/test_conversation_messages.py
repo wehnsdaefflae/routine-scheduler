@@ -7,7 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, make_test_server
+from servers import TEST_TOKEN, make_test_server
 
 
 @pytest.fixture

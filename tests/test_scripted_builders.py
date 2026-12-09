@@ -100,7 +100,7 @@ def test_the_run_builder_hands_back_the_five_things_its_callers_unpack(make_rout
     run made. Neutering that last part reds nothing anywhere, because every importer unpacks
     the five and then reads only the element it cares about; the two-reply script is the
     harness's real shape, since a finish with no grounded action is deferred."""
-    from conftest import finish
+    from scripted_endpoint import finish
 
     d, ep, status, run_dir, events = _run(make_routine, scripted, [probe(), finish()])
     assert d.is_dir() and d.name == "testr"
@@ -120,7 +120,7 @@ def test_the_run_builder_takes_the_slug_and_stamp_its_callers_override(make_rout
     """Two keyword arguments carry provenance into assertions elsewhere: callers pass a slug to
     read health rows by routine, and the stamp to find the run dir. A builder that ignored
     either would send those assertions looking in the default run's dir."""
-    from conftest import finish
+    from scripted_endpoint import finish
 
     d, _ep, status, run_dir, _events = _run(make_routine, scripted, [probe(), finish()],
                                             slug="namedr", ts="20260709-080000")

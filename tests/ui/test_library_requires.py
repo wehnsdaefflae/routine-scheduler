@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 from rsched.grants import CAPABILITY_ACTIONS
 
-from .conftest import until
+from .helpers import until
 
 # A doc the linter accepts; its `requires:` is the panel's to write on save.
 DOC = """---

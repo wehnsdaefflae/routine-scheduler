@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from .conftest import until
+from .helpers import until
 
 DEAD_SCREEN = "http://127.0.0.1:1/vnc.html"
 

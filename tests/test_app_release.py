@@ -7,8 +7,8 @@ import weakref
 
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, make_test_server
 from rsched.web.app import create_app
+from servers import TEST_TOKEN, make_test_server
 
 
 def _holders(ref: weakref.ref) -> str:

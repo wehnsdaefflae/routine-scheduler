@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 
-from conftest import authed_client, finish, seeded_server
 from helpers import server_for
 from rsched import pending
 from rsched.daemon import owed_watch
@@ -13,6 +12,8 @@ from rsched.daemon.owed_watch import OwedWatch
 from rsched.engine import accounting, obligations
 from rsched.engine.runtime import run_routine
 from rsched.paths import atomic_write_json
+from scripted_endpoint import finish
+from servers import authed_client, seeded_server
 
 OLD = (datetime.now(UTC) - timedelta(days=12)).date().isoformat()
 TODAY = datetime.now(UTC).date()

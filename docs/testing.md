@@ -142,8 +142,9 @@ CLAUDE.md's Commands section is the short form.
   And the re-gate owed after the rebase is CLASSIFIED rather than judged — the files main gained
   that the candidate never wrote are prose (nothing owed), leaf test modules (those modules plus
   the quality stage) or anything that reaches every test (a full re-gate from `fast`: `src/`,
-  `static/`, a conftest, a shared helper, the config). A `conftest.py` or `tests/helpers.py` is
-  never "test modules only" for exactly that reason. The classification and the stamp covering
+  `static/`, a conftest, a shared helper, the config). Only a `test_*.py` file is a leaf; a
+  `conftest.py` or any builder module under `tests/` is never "test modules only" for exactly
+  that reason. The classification and the stamp covering
   the merged bytes go into the merge commit's trailer, so which verdict covers which bytes stays
   answerable later. A stamp is accepted only when its own result says it was green (or `flaky`,
   which only the gate may declare) over THIS tree: a sibling campaign's verdict says nothing

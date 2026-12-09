@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import authed_client, seeded_server
 from rsched import playbook_setup, playbooks
+from servers import authed_client, seeded_server
 
 LIB_RULES = ["ask-policy", "fix-the-cause", "verify-independently"]
 LIB_PERMS = ["shell", "browser-sessions"]

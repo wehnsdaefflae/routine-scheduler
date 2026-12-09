@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json, read_yaml
 
-from .conftest import until
+from .helpers import until
 
 
 def test_a_patch_for_another_routine_applies_to_that_routine(ui, ui_page, make_routine):

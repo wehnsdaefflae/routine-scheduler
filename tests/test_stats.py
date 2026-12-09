@@ -4,10 +4,10 @@ import json
 
 import yaml
 
-from conftest import usage_run
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig
 from rsched.readmodels.stats import aggregate, monthly_spend
+from run_builders import usage_run
 
 
 def _server(tmp_path) -> ServerConfig:

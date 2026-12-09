@@ -17,14 +17,12 @@ import cgroupmem  # noqa: E402
 import protocol  # noqa: E402
 import submit  # noqa: E402
 
-# The spool and the stepper the other uitest tests already use — re-exported rather than
-# rebuilt, so both files exercise one spool. A fixture is re-registered under its own name
-# (the house pattern, cf. tests/test_artifact_freshness.py) because an imported fixture a test
-# then takes as a parameter reads to ruff as a redefinition.
-from test_uitest_runner import _drive, _py  # noqa: E402
-from test_uitest_runner import spool as _spool_fixture  # noqa: E402
+from uitest_rig import _drive, _py, make_spool  # noqa: E402
 
-spool = pytest.fixture(name="spool")(_spool_fixture.__wrapped__)
+
+@pytest.fixture
+def spool(tmp_path, monkeypatch):
+    return make_spool(tmp_path, monkeypatch)
 
 
 def _tree(base: Path, files: dict[str, str], relative: str = "") -> tuple[Path, Path]:

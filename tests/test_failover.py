@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from conftest import ScriptedEndpoint, finish, write_file
+from failover_builders import TS, _catalog_server, _wire
 from rsched.config import (
     DEFAULT_MODEL_MAX_TOKENS,
     EndpointConfig,
@@ -17,9 +17,7 @@ from rsched.endpoints import EndpointRegistry, InstrumentedEndpoint, failover
 from rsched.endpoints.base import EndpointError
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
-
-TS = "20260717-080000"
-
+from scripted_endpoint import ScriptedEndpoint, finish, write_file
 
 # ---- the cooldown registry ------------------------------------------------------------------
 
@@ -153,25 +151,6 @@ def test_next_after_prefers_a_member_that_can_take_this_request():
 
 # ---- catalog chains + max_tokens through the real registry -----------------------------------
 
-def _catalog_server(routines_home) -> ServerConfig:
-    s = ServerConfig(
-        endpoints={"epA": EndpointConfig(kind="openai", base_url="http://127.0.0.1:1/v1",
-                                         max_tokens=7000),
-                   "epB": EndpointConfig(kind="openai", base_url="http://127.0.0.1:2/v1")},
-        models={"prime": ModelConfig(endpoint="epA", model="m-a", max_tokens=9000,
-                                     fallbacks=["backup"]),
-                "plain": ModelConfig(endpoint="epA", model="m-p",
-                                     fallbacks=["plain", "backup", "backup", "ghost"]),
-                "backup": ModelConfig(endpoint="epB", model="m-b")},
-        system_model="prime")
-    for name, ep in s.endpoints.items():
-        ep.name = name
-    for name, mc in s.models.items():
-        mc.name = name
-    s.routines_home = routines_home
-    s.libraries_home = routines_home.parent / "test-library"
-    return s
-
 
 def test_resolve_max_tokens_inheritance(tmp_path):
     reg = EndpointRegistry(_catalog_server(tmp_path / "routines"))
@@ -282,25 +261,6 @@ def test_instrumented_endpoint_marks_provider_health_failures():
 
 
 # ---- the engine's mid-turn failover ----------------------------------------------------------
-
-def _wire(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoint]:
-    """run_routine over the REAL EndpointRegistry chain/pick logic, with each configured
-    endpoint served by its own ScriptedEndpoint (the transport is the only fake)."""
-    import rsched.engine.loop as loop_mod
-    import rsched.engine.runtime as runtime_mod
-
-    monkeypatch.setattr(loop_mod, "POLL_S", 0.02)
-    eps = {}
-    for name, replies in replies_by_endpoint.items():
-        eps[name] = ScriptedEndpoint(replies)
-        eps[name].name = name   # cooldown marks key on the CONFIG endpoint name
-
-    class ChainRegistry(EndpointRegistry):
-        def get(self, name):
-            return InstrumentedEndpoint(eps[name])
-
-    monkeypatch.setattr(runtime_mod, "EndpointRegistry", lambda s: ChainRegistry(server))
-    return eps
 
 
 def test_run_fails_over_to_fallback_model(make_routine, monkeypatch):

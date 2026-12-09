@@ -6,11 +6,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import FakeRunner
 from helpers import tmp_server
+from once_builders import _routine
 from rsched import registry, schedule_once
 from rsched.daemon.schedule_once import OneShotManager
-from test_schedule_once import _routine
+from run_builders import FakeRunner
 
 
 async def test_a_request_due_while_the_daemon_was_down_is_skipped(tmp_path, monkeypatch):

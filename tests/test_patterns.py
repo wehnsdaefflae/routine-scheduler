@@ -1,6 +1,7 @@
 """Settings patterns: the vocabulary, the immutable store, pending changes and the one accept."""
 import pytest
 
+from pattern_seeds import SEED, _seed_patterns
 from rsched.config import load_routine
 from rsched.entities import GUARDED_ROOT_REASON
 from rsched.paths import read_yaml
@@ -329,12 +330,6 @@ def test_the_pattern_list_carries_the_field_vocabulary_the_library_renders(clien
 
 
 # --- the shipped patterns --------------------------------------------------------------------
-
-SEED = __import__("pathlib").Path(__file__).resolve().parents[1] / "library-seed"
-
-
-def _seed_patterns() -> list[dict]:
-    return store.list_all(SEED)
 
 
 def test_every_shipped_pattern_is_sound_and_governs_every_field():

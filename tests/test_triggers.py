@@ -4,13 +4,13 @@ tests/test_detached.py — on-disk fixtures, no subprocess, asyncio_mode=auto.""
 
 import yaml
 
-from conftest import FakeRunner
 from helpers import tmp_server
 from rsched import registry, triggers
 from rsched.config import load_routine
 from rsched.daemon.triggers import TriggerManager, _event_text
 from rsched.ids import now_iso
 from rsched.paths import read_json
+from run_builders import FakeRunner
 
 WEBHOOK = {"id": "t-aaaa1111", "type": "webhook", "token": "tok-" + "a" * 28,
            "cooldown_s": 0}

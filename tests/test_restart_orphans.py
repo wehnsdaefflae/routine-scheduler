@@ -7,7 +7,6 @@ import contextlib
 
 import pytest
 
-from conftest import mk_run
 from helpers import health_events, tmp_server
 from rsched.config import ServerConfig, load_routine
 from rsched.daemon import pause, reap_resume, restart, runner_reap
@@ -15,6 +14,7 @@ from rsched.daemon.events import EventBus
 from rsched.daemon.runner import Runner
 from rsched.paths import atomic_write_json, read_json
 from rsched.registry import read_run, run_index, scan
+from run_builders import mk_run
 
 
 def _server(tmp_path) -> ServerConfig:

@@ -7,11 +7,12 @@ import contextlib
 import threading
 from pathlib import Path
 
-from conftest import FakeRunner, authed_client, make_test_server, mk_run
 from rsched import registry
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
 from rsched.web import readmodel_warm, servable
+from run_builders import FakeRunner, mk_run
+from servers import authed_client, make_test_server
 
 # --------------------------------------------------------------------------- the scheduler
 

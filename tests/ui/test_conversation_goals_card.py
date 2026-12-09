@@ -17,7 +17,7 @@ from rsched.engine import goals as goals_mod
 from rsched.paths import atomic_write_json
 
 from .helpers import start_conversation
-from .test_mobile_nav import PHONE
+from .viewports import PHONE
 
 WIDE = {"width": 1400, "height": 900}
 CARD = "[data-goals-card]"

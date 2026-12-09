@@ -5,11 +5,11 @@ import json
 import pytest
 import yaml
 
-from conftest import finish
 from helpers import prompt_text, server_for
 from rsched import assists as lib
 from rsched.engine.exitgate import declared_informational, failure_tally_key
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 
 TS = "20260905-190000"
 

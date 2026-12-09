@@ -12,8 +12,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json
 
-from .conftest import until
-from .helpers import accept
+from .helpers import accept, until
 
 CHANGED = re.compile(r"\bsf-changed\b")
 

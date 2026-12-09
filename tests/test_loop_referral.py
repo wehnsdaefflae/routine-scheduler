@@ -12,7 +12,6 @@ fake endpoints.
 
 from __future__ import annotations
 
-from conftest import finish
 from loop_endpoints import (
     CLASSIFIER_REFUSAL,
     REFUSAL,
@@ -24,6 +23,7 @@ from loop_endpoints import (
 )
 from rsched.endpoints.base import EndpointError
 from rsched.engine.completion import next_action
+from scripted_endpoint import finish
 
 
 def test_free_text_refusal_is_taken_over_whole(make_routine):

@@ -8,10 +8,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, make_test_server
 from rsched import secrets
 from rsched.oauth import store as conn_store
 from rsched.web.app import create_app
+from servers import TEST_TOKEN, make_test_server
 
 ROUTINE_TOKEN = "routine-tok"
 

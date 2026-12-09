@@ -156,7 +156,7 @@ def test_scaffold_reports_an_unreadable_instruction_file(cli_server, tmp_path, c
 
 
 def test_run_once_exit_codes_and_event_stream(cli_server, make_routine, scripted, capsys):
-    from conftest import finish, write_file
+    from scripted_endpoint import finish, write_file
 
     assert cli.cmd_run_once(_args(routine="missing", model=None, effort=None, quiet=True)) == 2
     assert "missing routine.yaml" in capsys.readouterr().err

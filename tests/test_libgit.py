@@ -9,9 +9,9 @@ import ast
 import subprocess
 from pathlib import Path
 
-from conftest import git_in
 from rsched import libgit, utils_lib
 from rsched.paths import atomic_write, file_lock, repo_lock_path
+from run_builders import git_in
 
 #: This checkout's package, never the installed one (F495: a bare pytest in a worktree imports
 #: the live tree's `src/`).
@@ -264,7 +264,7 @@ def test_the_library_write_endpoints_commit_the_subjects_they_always_did(tmp_pat
     where a reader can see them: history is how the library's writes are read back, and a
     normalised or re-worded subject is an unreadable `git log` nobody notices until they need it.
     """
-    from conftest import authed_client, seeded_server
+    from servers import authed_client, seeded_server
 
     server = seeded_server(tmp_path, kinds=("workflows", "rules", "permissions", "playbooks"))
     home = server.libraries_home

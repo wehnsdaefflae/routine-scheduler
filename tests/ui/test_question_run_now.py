@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import read_json
 
-from .conftest import until
+from .helpers import until
 
 
 def _seed(ui, qid):

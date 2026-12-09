@@ -106,6 +106,8 @@ def test_leaf_test_modules_owe_only_themselves_and_quality():
     "tests/ui/conftest.py",               # the same, for the browser suite
     "tests/helpers.py",                   # a shared builder many modules import
     "tests/ui/helpers.py",                # the browser suite's own shared helper
+    "tests/scripted_run.py",              # any builder module, named in no list
+    "tests/production_guard.py",          # a floor the conftest imports into every test
     "pyproject.toml",                     # config: the lint gates and the suite's own options
     "Dockerfile",                         # the interpreter the tests run on
 ])

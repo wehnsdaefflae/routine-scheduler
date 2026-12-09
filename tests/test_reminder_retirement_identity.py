@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish, write_file
 from helpers import prompt_text, server_for, set_capabilities
 from rsched import remind_dead
 from rsched import reminders as store
 from rsched.engine.runtime import run_routine
-from test_reminders import TS
+from scripted_endpoint import finish, write_file
+from scripted_run import TS
 
 FIRST = f"rem-{TS}-1"
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 
-from conftest import authed_client, finish, seeded_server
 from helpers import server_for, transcript_events
 from rsched import pending, reports
 from rsched.daemon.owed_watch import OwedWatch
@@ -13,6 +12,8 @@ from rsched.engine import obligations
 from rsched.engine.runtime import run_routine
 from rsched.hooks import store as hookstore
 from rsched.paths import atomic_write_json
+from scripted_endpoint import finish
+from servers import authed_client, seeded_server
 
 TS1, TS2 = "20261008-120000", "20261009-120000"
 APPROVAL = "You fix all of that"

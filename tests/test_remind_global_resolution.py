@@ -4,12 +4,12 @@ import json
 
 import pytest
 
-from conftest import finish, write_file
 from helpers import prompt_text, reminder, server_for, set_capabilities
 from rsched import reminders as store
 from rsched.engine.actions import validate_action
 from rsched.engine.runtime import run_routine
 from rsched.policyload import load_policy
+from scripted_endpoint import finish, write_file
 
 TS = "20260905-090000"
 

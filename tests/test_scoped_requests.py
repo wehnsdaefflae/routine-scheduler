@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from conftest import finish
+from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 from rsched.engine.availability import request_denial
 from rsched.engine.requests import (
     apply_decision,
@@ -18,8 +18,8 @@ from rsched.grantpolicy import GrantPolicy
 from rsched.paths import atomic_write_yaml, read_yaml
 from rsched.policyload import load_policy
 from rsched.web.grants_apply import apply_forever
+from scripted_endpoint import finish
 from scripted_run import _server
-from test_requests import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 
 
 def call(verb=None, name="signal"):

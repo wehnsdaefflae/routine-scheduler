@@ -1,7 +1,7 @@
 """Every shipped pattern carries the DEFAULT rules, so following one never costs a rule."""
 from __future__ import annotations
 
-from test_patterns import _seed_patterns
+from pattern_seeds import _seed_patterns
 
 
 def test_every_shipped_pattern_carries_every_default_rule():

@@ -5,12 +5,12 @@ holding back the delivery of work that already finished.
 from pathlib import Path
 from types import SimpleNamespace
 
+from detached_fakes import DetachedFakeRunner, _owner, _request, _server, _task
 from rsched.config import ServerConfig
 from rsched.daemon import pause
 from rsched.daemon.detached import DetachedManager
 from rsched.engine.control import pause_gate
 from rsched.paths import atomic_write_json, read_json
-from test_detached import DetachedFakeRunner, _owner, _request, _server, _task
 
 
 def test_global_pause_gate_preserves_manual_pause(tmp_path, monkeypatch):

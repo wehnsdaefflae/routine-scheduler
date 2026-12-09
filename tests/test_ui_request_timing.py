@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from rsched.web.api_traces import KINDS
+from servers import authed_client, make_test_server
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 

@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from conftest import finish, util, write_file
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
 from rsched import reminder_checks as checks
 from rsched import reminders as store
@@ -13,7 +12,8 @@ from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.policyload import load_policy
 from rsched.reminders import Reminder
-from test_reminders import TS
+from scripted_endpoint import finish, util, write_file
+from scripted_run import TS
 
 
 def _rem(rid="rem-1", regex="^util:danger", desc="it deletes the target", kind="action",

@@ -5,7 +5,6 @@ import json
 
 import pytest
 
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.endpoints.base import Completion
 from rsched.engine.observations import format_observation
@@ -19,6 +18,7 @@ from rsched.engine.replyactions import (
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.schema_guard import SchemaViolation
+from scripted_endpoint import finish, write_file
 
 EDIT = {"say": "Adding the two fields to ProbeOutcome.", "kind": "edit_file",
         "path": "models.py", "anchor": "a", "replacement": "b"}

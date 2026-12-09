@@ -12,17 +12,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, finish, make_test_server, write_file
 from rsched import conversations as conv_mod
 from rsched.config import ModelConfig
 from rsched.engine.rewind import reply_opening, rewind_transcript
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json, read_json
-from rsched.web.app import create_app
+from scripted_endpoint import finish, write_file
 from scripted_run import _server
+from servers import authed_client, make_test_server
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 TS = "20261001-090000"
@@ -185,9 +184,7 @@ def flagged(tmp_path):
         "".join(json.dumps(e) + "\n" for e in TWO_REPLIES), encoding="utf-8")
     atomic_write_json(run_dir / "status.json",
                       {"run_id": f"c-flag:{TS}", "state": "finished", "turn": 3})
-    app = create_app(server, with_scheduler=False)
-    with TestClient(app) as c:
-        c.headers["Authorization"] = f"Bearer {TEST_TOKEN}"
+    with authed_client(server) as c:
         resumed: list[tuple[str, str, str]] = []
 
         async def fake_resume(cfg, ts, *, reason="resume"):

@@ -10,7 +10,6 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from conftest import authed_client, finish, make_test_server
 from helpers import declare_outcome, server_for, write_usage_stream
 from rsched.config import load_routine
 from rsched.config.outcome import OutcomeConfig
@@ -18,6 +17,8 @@ from rsched.engine import outcome as outcome_mod
 from rsched.engine.runtime import run_routine
 from rsched.readmodels.outcome_series import review
 from rsched.readmodels.surface_outcome import _outcome_nodes, names_a_measure
+from scripted_endpoint import finish
+from servers import authed_client, make_test_server
 
 TS = "20261017-070000"
 LOOK = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}

@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from backup_builders import REAL_DATE, REAL_RSYNC, _plant, share_root
 from deploy_state_builders import DEPLOY, _env, _home
 from helpers import write_executable
-from test_backup_snapshots import REAL_DATE, REAL_RSYNC, _plant, share_root
 
 SCRIPT = (DEPLOY / "backup.sh").read_text(encoding="utf-8")
 

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import finish
 from helpers import server_for, transcript_events
 from rsched.config.base import DEFAULT_BUDGETS, EFFORT_LEVELS, MODEL_KINDS, ROUTINE_MODEL_ROLES
 from rsched.engine.config_bridge import patch_nested
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 
 TS = "20261020-070000"
 

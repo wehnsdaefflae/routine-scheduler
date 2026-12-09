@@ -4,10 +4,11 @@ dir without .git (a conversation) is left untouched."""
 
 
 
-from conftest import finish, git_in, write_file
 from rsched.config import ServerConfig
 from rsched.engine.autocommit import autocommit
 from rsched.engine.runtime import run_routine
+from run_builders import git_in
+from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
 

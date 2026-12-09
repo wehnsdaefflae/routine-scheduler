@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from conftest import mk_run
 from rsched.web import api_routine_files, artifacts
+from run_builders import mk_run
 
 SECRET = "token: the-operator-primary-token\n"
 

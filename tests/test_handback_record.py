@@ -11,11 +11,11 @@ import json
 import pytest
 import yaml
 
-from conftest import seeded_server
 from rsched import branches, registry
 from rsched.engine import inbox
 from rsched.paths import atomic_write_json
 from rsched.web.conversations_common import _item
+from servers import seeded_server
 
 PARENT_EVENTS = [
     {"type": "header", "run_id": "c-p:20260827-100000", "routine": "c-p",

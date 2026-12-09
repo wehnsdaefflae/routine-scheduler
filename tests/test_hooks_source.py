@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from conftest import finish, util, write_file
 from helpers import seed_local_reminders, server_for, set_capabilities
 from rsched import reminders as remstore
 from rsched import reports
 from rsched.engine.runtime import run_routine
 from rsched.hooks import reportproj
 from rsched.hooks import store as hookstore
+from scripted_endpoint import finish, util, write_file
 
 TS = "20260919-090000"
 

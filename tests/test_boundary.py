@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+from gate_loops import _gate_loop
 from rsched.config import ModelRef
 from rsched.engine import window
 from rsched.engine.boundary import decide
 from rsched.engine.window import compact_if_needed
-from test_composer import _gate_loop
 
 REF = ModelRef("e", "m", context_tokens=100_000, max_tokens=0)
 CACHED = {"cached_in": 5_000, "cache_write": 1_000}

@@ -2,11 +2,11 @@
 nothing was due — and WHY.
 """
 
-from conftest import finish, write_file
 from helpers import server_for, set_capabilities
 from rsched.engine.actionschema import KINDS
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
 

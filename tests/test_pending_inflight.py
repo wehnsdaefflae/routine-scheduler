@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import authed_client, seeded_server
 from helpers import PRODUCES
 from rsched import pending
 from rsched.engine.create_routine import handle_create_routine
+from servers import authed_client, seeded_server
 
 
 @pytest.fixture

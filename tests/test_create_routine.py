@@ -6,45 +6,15 @@ materialization through workflows.scaffold against the seeded library.
 import json
 import os
 import shutil
-from pathlib import Path
-from types import SimpleNamespace
 
 import yaml
 
+from create_routine_builders import ACTION, SEED, _ctx, _server
 from helpers import PRODUCES
-from rsched.config import ServerConfig
 from rsched.engine import create_routine
 from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import KINDS
 from rsched.engine.create_routine import DRAFT_RELPATH
-
-REPO = Path(__file__).resolve().parents[1]
-SEED = REPO / "library-seed"
-
-
-def _server(tmp_path):
-    """Tmp homes with the REAL library-seed workflows/rules/permissions/patterns copied in,
-    so scaffold's decompose degrades to its no-LLM fallback (no endpoint) and still writes a
-    complete routine dir."""
-    lib = tmp_path / "library"
-    for kind in ("workflows", "rules", "permissions", "patterns"):
-        shutil.copytree(SEED / kind, lib / kind, ignore=shutil.ignore_patterns("__pycache__"))
-    s = ServerConfig()
-    s.routines_home = tmp_path / "routines"
-    s.routines_home.mkdir()
-    s.conversations_home = tmp_path / "conversations"
-    s.conversations_home.mkdir()
-    s.background_home = tmp_path / "background"
-    s.libraries_home = lib
-    return s
-
-
-def _ctx(server, *, home: str, slug="c-1", depth=0):
-    routine = SimpleNamespace(slug=slug, dir=getattr(server, home) / slug)
-    routine.dir.mkdir(parents=True, exist_ok=True)
-    return SimpleNamespace(server=server, routine=routine, depth=depth,
-                           run_id=f"{slug}:20260827-030000", user_replies=0,
-                           tokens_remaining=lambda: None, add_usage=lambda _usage: None)
 
 
 def _age_draft(ctx):
@@ -54,11 +24,6 @@ def _age_draft(ctx):
     draft = json.loads(path.read_text(encoding="utf-8"))
     draft["pid"] = os.getpid() + 1
     path.write_text(json.dumps(draft), encoding="utf-8")
-
-
-ACTION = {"kind": "create_routine", "target": "arxiv-reading-list",
-          "name": "Arxiv reading list", "prompt": "collect new AI papers and keep a list",
-          "workflow": "general-task", "produces": PRODUCES}
 
 
 def test_create_routine_registered_and_validated():

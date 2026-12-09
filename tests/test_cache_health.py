@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish
 from helpers import health_events
 from rsched.endpoints.base import Completion
 from rsched.endpoints.usage import cache_read_share
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 from scripted_run import TS, _server, probe
 
 

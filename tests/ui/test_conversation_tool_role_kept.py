@@ -5,8 +5,7 @@ from playwright.sync_api import expect
 
 from rsched.config.modelconf import ModelConfig
 
-from .conftest import until
-from .helpers import start_conversation
+from .helpers import start_conversation, until
 
 
 def _two_models(ui, *names: str) -> None:

@@ -9,12 +9,12 @@ import json
 
 import yaml
 
-from conftest import finish, write_file
 from rsched import jobs
 from rsched.config import ServerConfig
 from rsched.engine.actions import validate_action
 from rsched.engine.runtime import run_routine
 from rsched.grantpolicy import GrantPolicy
+from scripted_endpoint import finish, write_file
 
 TS = "20261007-080000"
 

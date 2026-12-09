@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import yaml
 
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
 from rsched.engine.obs_retired import format_retired
 from rsched.engine.observations import format_observation
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish, write_file
 
 TS = "20261007-120000"
 

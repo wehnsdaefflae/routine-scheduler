@@ -6,8 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import picker_ready
+from .helpers import picker_ready, until
 
 
 def _hold_the_first_listing(page):

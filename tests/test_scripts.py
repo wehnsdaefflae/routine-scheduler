@@ -13,7 +13,6 @@ from pathlib import Path
 
 import yaml
 
-from conftest import finish
 from rsched import sandbox, scriptenv, scripts
 from rsched.config import ServerConfig
 from rsched.engine.actions import validate_action
@@ -21,29 +20,10 @@ from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.grantpolicy import GrantPolicy
 from rsched.grants import GATED_KINDS
+from script_builders import SCRIPT
+from scripted_endpoint import finish
 
 TS = "20260708-070000"
-
-SCRIPT = '''# /// script
-# requires-python = ">=3.11"
-# dependencies = []
-# ///
-"""probe — env and args probe for the scripts tests.
-
-net: none
-fs: roots
-secrets: PROC_TOKEN, OPT_TOKEN?
-"""
-import json
-import os
-import sys
-
-print(json.dumps({"args": sys.argv[1:],
-                  "token": os.environ.get("PROC_TOKEN"),
-                  "opt": os.environ.get("OPT_TOKEN"),
-                  "other": os.environ.get("OTHER_KEY"),
-                  "gu_home": os.environ.get("GLOBAL_UTILS_HOME")}))
-'''
 
 
 CALLER = '''# /// script

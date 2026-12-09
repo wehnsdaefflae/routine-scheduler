@@ -8,11 +8,11 @@ import shutil
 import pytest
 import yaml
 
-from conftest import authed_client, seeded_server
 from helpers import PRODUCES
 from rsched import pending
 from rsched.engine.create_routine import handle_create_routine
 from rsched.engine.manage_lane import handle_manage_lane
+from servers import authed_client, seeded_server
 
 
 def _create(ctx, action: dict) -> dict:

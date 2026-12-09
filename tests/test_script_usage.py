@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from conftest import finish
 from rsched import scripts
 from rsched.config import ServerConfig
 from rsched.engine.observations import format_observation
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish
 
 TS = "20260708-070000"
 

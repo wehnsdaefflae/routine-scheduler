@@ -8,28 +8,16 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-import yaml
 
-from conftest import FakeRunner
 from helpers import tmp_server
+from once_builders import _routine
 from rsched import registry, schedule_once
 from rsched.daemon.schedule_once import OneShotManager
 from rsched.engine.actions import validate_action
 from rsched.engine.admin_handlers import handle_schedule_run
 from rsched.grantpolicy import GrantPolicy
 from rsched.paths import read_json
-
-
-def _routine(server, slug="oneshot", *, enabled=True):
-    d = server.routines_home / slug
-    (d / "inbox").mkdir(parents=True, exist_ok=True)
-    (d / "main.md").write_text("# main\n", encoding="utf-8")
-    (d / "routine.yaml").write_text(yaml.safe_dump({
-        "slug": slug, "name": slug, "enabled": enabled,
-        "description": "one-shot test routine",
-        "schedule": {"cron": "", "tz": "Europe/Berlin"},
-    }), encoding="utf-8")
-    return d
+from run_builders import FakeRunner
 
 
 def _loop(server, *, run_id="run:1", slug="runner-r", dir_=None):

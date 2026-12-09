@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 
 from helpers import bare_routine
+from report_loops import _loop, _rows
 from rsched.engine.admin_handlers import handle_report
 from rsched.engine.observations import format_observation
 from rsched.report_detail import DETAIL_MAX, clip_detail
-from test_reports import _loop, _rows
 
 
 def test_the_dropped_count_does_not_depend_on_knowing_the_row_id():

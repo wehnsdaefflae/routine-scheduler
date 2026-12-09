@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from .test_a2ui_render import BASIC, a2ui_page, drive
+from .a2ui_harness import BASIC, a2ui_page, drive
 
 
 @pytest.fixture

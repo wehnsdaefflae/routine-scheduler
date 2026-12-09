@@ -98,8 +98,8 @@ def test_capture_never_raises(tmp_path):
 def test_loop_files_notes_during_a_run(make_routine, scripted):
     """End-to-end through the engine loop: an action carrying a note lands in
     state/notes.md before the run finishes, stamped with the live turn."""
-    from conftest import finish, write_file
     from rsched.engine.runtime import run_routine
+    from scripted_endpoint import finish, write_file
 
     d = make_routine(slug="noter5")
     server = ServerConfig()

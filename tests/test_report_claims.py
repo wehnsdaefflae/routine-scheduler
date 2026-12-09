@@ -72,9 +72,9 @@ def test_the_filer_is_told_in_the_observation_while_it_can_still_fix_it(tmp_path
     filing observation says it — and does not refuse, because the prose may be a citation this
     check reads as a claim.
     """
+    from disposal_loops import _deliver, _loop
     from rsched.engine.admin_handlers import handle_report
     from rsched.engine.observations import format_observation
-    from test_report_disposal import _deliver, _loop
 
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)

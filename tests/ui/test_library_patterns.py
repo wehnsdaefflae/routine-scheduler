@@ -6,8 +6,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import configure, stored_config
+from .helpers import configure, stored_config, until
 
 
 def test_the_library_lists_every_pattern_readably(ui, ui_page):

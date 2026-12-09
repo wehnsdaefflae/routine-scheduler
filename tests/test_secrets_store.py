@@ -52,7 +52,7 @@ def test_concurrent_edits_of_one_store_all_land(monkeypatch, tmp_path):
     and the last write kept only its own. Under the store's lock every one lands."""
     import json
 
-    from conftest import hammer
+    from run_builders import hammer
 
     _patch_store(monkeypatch, tmp_path)
 

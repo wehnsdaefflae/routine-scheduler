@@ -14,8 +14,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json
 
-from .conftest import TOKEN
-from .helpers import start_conversation
+from .helpers import TOKEN, start_conversation
 
 ASK = "Weigh the two options."
 

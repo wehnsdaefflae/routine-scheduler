@@ -6,7 +6,13 @@ import time
 
 import pytest
 
-from conftest import (
+from helpers import set_capabilities
+from rsched.config import ServerConfig
+from rsched.endpoints.base import EndpointError
+from rsched.engine.runtime import run_routine
+from rsched.engine.transcript import read_events
+from rsched.paths import atomic_write_json, read_json
+from scripted_endpoint import (
     WORKFLOW_MD,
     ScriptedRegistry,
     finish,
@@ -16,13 +22,7 @@ from conftest import (
     wait_,
     write_file,
 )
-from helpers import set_capabilities
-from rsched.config import ServerConfig
-from rsched.endpoints.base import EndpointError
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json, read_json
-from scripted_run import TS, _library_permission, _run, _server, probe
+from scripted_run import PARENT, TS, _library_permission, _run, _server, probe
 
 
 def types(events):
@@ -1134,11 +1134,6 @@ def test_deferred_answer_reaches_next_run_digest(make_routine, scripted):
     system = ep2.calls[0]["messages"][0]["content"]
     assert "Favorite color?" in system and "teal" in system
     assert not list((d / "questions" / "pending").glob("*.json"))
-
-
-PARENT = "(no previous runs)"  # structurally parent-only: it is in the parent's STATE DIGEST,
-# while every subrun's digest is the fixed "(subrun — no routine state digest …)" sentinel. (The
-# parent's instruction is no longer in its prompt, so the old instruction-text marker can't be used.)
 
 
 def test_spawn_and_wait_collects_child(make_routine, scripted):
@@ -2998,8 +2993,8 @@ def test_build_child_carries_tools_allowlist(make_routine, monkeypatch):
     monkeypatch.setattr(adapt, "materialize", lambda home, slug: (
         ("---\nname: T\nslug: t\nmaterialized_from: {slug: t, commit: '', version: 1}\n"
          "tools: [read_file, ask_user]\n---\n\nBody.\n"), {}))
-    from conftest import ScriptedEndpoint
     from rsched.config import load_routine
+    from scripted_endpoint import ScriptedEndpoint
     cfg, _ = load_routine(d)
     server = _server(d)
     registry = ScriptedRegistry(ScriptedEndpoint([]))

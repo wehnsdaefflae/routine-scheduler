@@ -2,10 +2,10 @@
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from rsched import answerfile
 from rsched.paths import atomic_write_json
 from rsched.web import decisions_window
+from servers import authed_client, make_test_server
 
 
 @pytest.fixture

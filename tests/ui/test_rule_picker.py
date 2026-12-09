@@ -7,8 +7,7 @@ from __future__ import annotations
 import yaml
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import start_conversation, unfold
+from .helpers import start_conversation, unfold, until
 
 # The stub runner resumes a terminal conversation to this ts (tests/ui/conftest.py); a run seeded
 # there in a working state is the reply in flight the conversation view follows.

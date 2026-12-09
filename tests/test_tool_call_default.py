@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import yaml
 
-from conftest import usage_run
 from helpers import server_config, tmp_server
 from rsched.config import EndpointConfig, ModelConfig, load_server_config
 from rsched.config.base import supervisor_role
 from rsched.endpoints import EndpointRegistry
+from run_builders import usage_run
 
 # ---- fixtures ----------------------------------------------------------------------------
 

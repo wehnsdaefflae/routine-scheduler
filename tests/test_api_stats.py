@@ -3,7 +3,7 @@ consumes: totals for the cards, the by_* slices for the tables, and per-run rows
 configurable charts. Aggregation math itself lives in test_stats.py; this pins the route
 wiring + serialized surface."""
 
-from conftest import usage_run
+from run_builders import usage_run
 
 
 def test_stats_route_serves_the_stats_tab_shape(api_client, make_routine):

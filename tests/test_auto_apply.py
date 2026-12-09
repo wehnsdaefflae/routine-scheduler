@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import yaml
 
-from conftest import finish
 from helpers import server_for, transcript_events
 from rsched import autoapply
 from rsched.engine.runtime import run_routine
 from rsched.web import autoapply_drain
+from scripted_endpoint import finish
 
 TS = "20261021-090000"
 OWN = {"config_confirm": "own_fields"}

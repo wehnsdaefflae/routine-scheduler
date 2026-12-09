@@ -1,0 +1,17 @@
+"""A one-shot routine on a server's routines home, enabled or not."""
+
+from __future__ import annotations
+
+import yaml
+
+
+def _routine(server, slug="oneshot", *, enabled=True):
+    d = server.routines_home / slug
+    (d / "inbox").mkdir(parents=True, exist_ok=True)
+    (d / "main.md").write_text("# main\n", encoding="utf-8")
+    (d / "routine.yaml").write_text(yaml.safe_dump({
+        "slug": slug, "name": slug, "enabled": enabled,
+        "description": "one-shot test routine",
+        "schedule": {"cron": "", "tz": "Europe/Berlin"},
+    }), encoding="utf-8")
+    return d

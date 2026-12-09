@@ -1,18 +1,17 @@
-"""Shared fixtures: tmp routine dirs and the ScriptedEndpoint — the engine's main test
-harness. It replays a queue of canned replies (dict = action, str = raw text, Exception =
-raised, callable = side-effect hook returning any of those) for every completion call.
-An entry may be routed: a ("marker", item) tuple is consumed only by conversations whose
-SYSTEM prompt contains the marker — that makes parallel sub-workflow tests deterministic
-(each child's system prompt embeds its own spawn prompt)."""
+"""Shared FIXTURES and the suite's session hooks — and nothing a test imports: the plain
+builders live in modules of their own (`scripted_endpoint`, `servers`, `run_builders`,
+`helpers`, …), so this file holds what needs pytest to inject it.
+
+`scripted` wires the ScriptedEndpoint (tests/scripted_endpoint.py) — the engine's main test
+harness — into run_routine: it replays a queue of canned replies (dict = action, str = raw
+text, Exception = raised, callable = side-effect hook returning any of those) for every
+completion call."""
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import sys
-import threading
-from contextlib import contextmanager
 from pathlib import Path
 
 # Three knobs, each cleared by the test that pins the real path: the lifespan's docs build
@@ -26,22 +25,25 @@ os.environ.setdefault("RSCHED_SKIP_REVIEW_LEG", "1")
 import pytest
 import yaml
 
-# The suite's two floors, discovered by pytest from these imports: no write into the LIVE
-# instance or spawn of this package's CLI (F394), and no observation a test makes unrendered.
 import browsersource
 import memgate
-import scriptedfinish
-from production_guard import _no_production_writes  # noqa: F401
-from render_guard import _every_observation_renders  # noqa: F401
-from rsched.config import ModelRef, ServerConfig
-from rsched.endpoints import EndpointRegistry
-from rsched.endpoints.base import Completion
-from scriptedfinish import finish  # noqa: F401  (re-exported: 212 modules import it here)
 
 # The shared builders are ordinary modules the tests import, and pytest rewrites the asserts
-# of test modules and conftests only: registered here, before any test imports them, a
+# of test modules and conftests only: registered here, before any of them is imported, a
 # failing assert inside a builder still reports its operands like one written in the test.
-pytest.register_assert_rewrite("helpers", "ui.helpers")
+_HERE = Path(__file__).parent
+pytest.register_assert_rewrite(*sorted(
+    name for name in [*(p.stem for p in _HERE.glob("*.py")),
+                      *(f"ui.{p.stem}" for p in (_HERE / "ui").glob("*.py"))]
+    if not name.rpartition(".")[2].startswith(("test_", "conftest")) and name not in sys.modules))
+
+# The suite's two floors, discovered by pytest from these imports: no write into the LIVE
+# instance or spawn of this package's CLI (F394), and no observation a test makes unrendered.
+from production_guard import _no_production_writes  # noqa: E402, F401
+from render_guard import _every_observation_renders  # noqa: E402, F401
+from rsched.config import ServerConfig  # noqa: E402
+from scripted_endpoint import WORKFLOW_MD, ScriptedEndpoint, ScriptedRegistry  # noqa: E402
+from servers import LIBRARY_SEED, authed_client, make_test_server  # noqa: E402
 
 
 def _static_is_dirty() -> bool:
@@ -155,168 +157,6 @@ def _failover_reset():
     failover.reset()
 
 
-WORKFLOW_MD = """---
-materialized_from: {slug: test-flow, commit: abc123, version: 1}
-adapted: 2026-07-08
----
-
-## Run flow
-1. Do what the instruction says, with as few actions as possible.
-2. Record anything durable, then finish.
-
-## Phases
-- **only** — single phase.
-
-## Completion criteria
-- The instruction is fulfilled and a finish summary is written.
-"""
-
-
-class ScriptedEndpoint:
-    def __init__(self, replies: list, multimodal: bool = False):
-        self.replies = [scriptedfinish.verdicted(r) for r in replies]   # D200's ask, answered
-        self.calls: list[dict] = []
-        self.lock = threading.Lock()
-        self.name = "scripted"
-        self.context_tokens = 200_000
-        # the resolved model's multimodal flag flows in via supports_media(multimodal=…); this
-        # per-instance flag is what ScriptedRegistry.resolve puts on the ModelRef it carries.
-        self.multimodal = multimodal
-
-    def supports_media(self, media_type, *, multimodal, audio=False, video=False):
-        from rsched.endpoints.media_types import supports_media_type
-        return supports_media_type(media_type, multimodal=multimodal, pdf=True, audio=audio, video=video)
-
-    def complete(self, messages, *, model, schema=None, effort=None, max_tokens=None,
-                 timeout=600, temperature=None, cacheable=True):
-        from rsched.engine import refusal as _refusal
-        if schema is _refusal.CLASSIFY_SCHEMA:
-            # The refusal classifier (engine/refusal.py) rides the same endpoint on EVERY
-            # free-text reply and finish summary: answer it OUT-OF-BAND ("not a refusal"),
-            # consuming no scripted reply, recording no call and billing ZERO usage, so
-            # scripted turn sequences and their usage stay exactly as written. Refusal-
-            # behaviour tests use their own fakes.
-            parsed = {"refusal": False}
-            return Completion(text="", parsed=parsed, usage={"in": 0, "out": 0})
-        system = messages[0]["content"] if messages else ""
-        with self.lock:
-            self.calls.append({"messages": [dict(m) for m in messages], "model": model,
-                               "schema": schema, "max_tokens": max_tokens, "effort": effort,
-                               "cacheable": cacheable})
-            item = None
-            for i, entry in enumerate(self.replies):
-                if isinstance(entry, tuple):
-                    marker, candidate = entry
-                    if marker in system:
-                        item = candidate
-                        self.replies.pop(i)
-                        break
-                else:
-                    item = entry
-                    self.replies.pop(i)
-                    break
-            if item is None:
-                raise AssertionError(f"{self.name} out of replies: {len(self.calls)} calls")
-        if callable(item):
-            item = item()
-        if isinstance(item, Exception):
-            raise item
-        if isinstance(item, Completion):   # a fully-scripted reply (empty/stop_reason cases)
-            return item
-        usage = {"in": 10, "out": 5}
-        if isinstance(item, dict):
-            return Completion(text=json.dumps(item), parsed=item if schema else None, usage=usage)
-        return Completion(text=str(item), usage=usage)
-
-
-class ScriptedRegistry(EndpointRegistry):
-    def __init__(self, endpoint: ScriptedEndpoint):
-        super().__init__(ServerConfig())
-        self.endpoint = endpoint
-
-    def get(self, name: str):
-        # Wrap like the real registry so tests exercise the instrumentation seam. With the
-        # default sink (None) the wrapper is a pure passthrough — existing tests are unaffected.
-        from rsched.endpoints.instrument import InstrumentedEndpoint
-        return InstrumentedEndpoint(self.endpoint)
-
-    def resolve(self, name):
-        # Every catalog name resolves to the one scripted endpoint. Carry the endpoint's
-        # multimodal flag + context window onto the ModelRef the engine reads (supports_media /
-        # compaction), bypassing the real catalog lookup (tests configure no catalog).
-        return self.get(name), ModelRef(endpoint="scripted", model="test-model",
-                                        multimodal=self.endpoint.multimodal,
-                                        context_tokens=self.endpoint.context_tokens,
-                                        name=name or "system")
-
-    def for_model(self, kind, models, efforts):
-        return self.resolve((models or {}).get(kind) or "system")
-
-    def for_model_chain(self, kind, models, efforts):
-        # the engine's failover seam walks the chain; scripted tests have a chain of one
-        return [self.for_model(kind, models, efforts)]
-
-    def for_uncensored(self, models, efforts):
-        name = (models or {}).get("uncensored")
-        return self.resolve(name) if name else None
-
-    def for_system(self):
-        return self.resolve("system")
-
-
-TEST_TOKEN = "test-token"
-
-
-def make_test_server(tmp_path, **overrides):
-    """Write the hermetic test config.yaml (dummy endpoint + one-model catalog as the
-    system model, bearer TEST_TOKEN) merged with `overrides`, and load it. The one server
-    builder behind api_client and every file that needs extra homes/keys on top."""
-    from rsched.config import load_server_config
-
-    cfg = {
-        "token": TEST_TOKEN,
-        "routines_home": str(tmp_path / "routines"),
-        "libraries_home": str(tmp_path / "library"),
-        "endpoints": {"dummy": {"kind": "openai", "base_url": "http://127.0.0.1:1/v1"}},
-        "models": {"m": {"endpoint": "dummy", "model": "m"}},
-        "system_model": "m",
-        **overrides,
-    }
-    (tmp_path / "config.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
-    server, problems = load_server_config(tmp_path / "config.yaml")
-    assert not problems
-    (tmp_path / "routines").mkdir(exist_ok=True)
-    return server
-
-
-#: The repo's own library seed: the real workflows, rules, permissions and playbooks.
-LIBRARY_SEED = Path(__file__).resolve().parents[1] / "library-seed"
-
-
-def seeded_server(tmp_path, kinds=("workflows", "rules", "permissions")):
-    """make_test_server over a library holding the REAL seed's `kinds` (copied, no git) and a
-    tmp conversations home — what scaffolding a routine or a conversation reads."""
-    lib = tmp_path / "library"
-    for kind in kinds:
-        shutil.copytree(LIBRARY_SEED / kind, lib / kind)
-    return make_test_server(tmp_path, conversations_home=str(tmp_path / "conversations"),
-                            libraries_home=str(lib))
-
-
-@contextmanager
-def authed_client(server, token=TEST_TOKEN):
-    """A TestClient over a hermetic app for `server` — no scheduler, its lifespan entered —
-    that sends the bearer `token`: the client behind api_client and every web-API file that
-    builds a server of its own."""
-    from fastapi.testclient import TestClient
-
-    from rsched.web.app import create_app
-
-    with TestClient(create_app(server, with_scheduler=False)) as c:
-        c.headers["Authorization"] = f"Bearer {token}"
-        yield c
-
-
 @pytest.fixture
 def api_client(tmp_path):
     """(TestClient, tmp_path) over a hermetic app: tmp homes, bearer auth TEST_TOKEN, a dummy
@@ -379,172 +219,6 @@ def scripted(monkeypatch):
 
     yield _factory
     loop_mod._ABORT["flag"] = False
-
-
-def util(name, args=None, say="Running a util."):
-    action = {"say": say, "kind": "util", "name": name}
-    if args:
-        action["args"] = args
-    return action
-
-
-def write_file(path, content="x", say="Writing a file."):
-    return {"say": say, "kind": "write_file", "path": path, "content": content}
-
-
-def spawn(prompt, label=None, workflow=None, say="Delegating."):
-    action = {"say": say, "kind": "child", "prompt": prompt}
-    if label:
-        action["label"] = label
-    if workflow:
-        action["workflow"] = workflow
-    return action
-
-
-def subtask(prompt, label=None, workflow=None, turns=None, say="Running a subtask."):
-    action = {"say": say, "kind": "child", "mode": "sequential", "prompt": prompt}
-    if label:
-        action["label"] = label
-    if workflow:
-        action["workflow"] = workflow
-    if turns is not None:
-        action["turns"] = turns
-    return action
-
-
-def wait_(n=None, all_=False, timeout_s=None, say="Waiting for children."):
-    action = {"say": say, "kind": "wait"}
-    if n is not None:
-        action["n"] = n
-    if all_:
-        action["all"] = True
-    if timeout_s is not None:
-        action["timeout_s"] = timeout_s
-    return action
-
-
-# ---- shared daemon-runner double + on-disk builders -------------------------------------------
-# One FakeRunner for the scheduler/trigger/schedule-once/hooks tests (records fires and
-# resumes, tracks active slugs); the detached-manager suite subclasses it (status-writing
-# fire + guarded resume). One git helper and one run-dir factory replace the per-file copies.
-
-
-class FakeRunner:
-    """Runner double: records fire/resume, marks the run active (keyed (home, slug) as the real
-    one is — D247 — and firing into `routines`), returns the run id. active_states satisfies the
-    scheduler's restart check as a no-op (orphans: `runner_reap.recover_orphans(runner, …)`)."""
-
-    def __init__(self, *, ts: str = "20260717-120000"):
-        self.fired: list[tuple[str, str]] = []
-        self.briefs: list[str] = []
-        self.resumed: list[tuple[str, str, str]] = []
-        self.active: dict[tuple[str, str], str] = {}
-        self.draining = False
-        self.ts = ts
-
-    def is_active(self, home: str, slug: str) -> bool:
-        return (home, slug) in self.active
-
-    def active_states(self):
-        return []
-
-    async def fire(self, cfg, *, reason="schedule", brief="") -> str:
-        self.fired.append((cfg.slug, reason))
-        self.briefs.append(brief)
-        self.active["routines", cfg.slug] = self.ts
-        return f"{cfg.slug}:{self.ts}"
-
-    async def resume(self, cfg, ts, *, reason="resume") -> str | None:
-        self.resumed.append((cfg.slug, ts, reason))
-        self.active["routines", cfg.slug] = ts
-        return f"{cfg.slug}:{ts}"
-
-
-def git_in(d, *args, date: str = "", check: bool = True):
-    """Run git in `d` with a pinned test identity (and optionally pinned dates) — the one
-    subprocess-git helper for the suite. Returns the CompletedProcess (use .stdout for
-    output asserts, check=False to probe outcomes)."""
-    import subprocess
-
-    env = dict(os.environ)
-    if date:
-        env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = date
-    return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t",
-                           *args], capture_output=True, text=True, timeout=30,
-                          check=check, env=env)
-
-
-def mk_run(routine_dir: Path, ts: str, state: str, *, turn: int = 3, pid: int | None = None,
-           usage: dict | None = None, elapsed_s: float | None = None, question=None,
-           summary: str | None = None, outcome: str | None = None, model: str | None = None,
-           started: str | None = None, updated: str | None = None,
-           transcript: list[dict] | None = None) -> Path:
-    """One run-dir factory: runs/<ts>/status.json plus optional result.md / transcript
-    lines. Callers pass only the fields their assertions need."""
-    from rsched.paths import atomic_write_json
-
-    run_dir = routine_dir / "runs" / ts
-    run_dir.mkdir(parents=True, exist_ok=True)
-    st: dict = {"run_id": f"{routine_dir.name}:{ts}", "state": state, "turn": turn}
-    if pid is not None:
-        st["pid"] = pid
-    if usage is not None:
-        st["usage"] = usage
-    if elapsed_s is not None:
-        st["elapsed_s"] = elapsed_s
-    if question is not None:
-        st["question"] = question
-    if outcome is not None:
-        st["outcome"] = outcome
-    if model is not None:
-        st["model"] = model
-    if started is not None:
-        st["started"] = started
-    if updated is not None:
-        st["updated"] = updated
-    atomic_write_json(run_dir / "status.json", st)
-    if summary:
-        (run_dir / "result.md").write_text(summary, encoding="utf-8")
-    if transcript is not None:
-        (run_dir / "transcript.jsonl").write_text(
-            "".join(json.dumps(e) + "\n" for e in transcript), encoding="utf-8")
-    return run_dir
-
-
-def usage_run(routine_dir: Path, ts: str, state: str, *, tin: int = 0, tout: int = 0,
-              cost: float | None = None, elapsed_s: float = 0, model: str | None = None,
-              cached: int = 0, cache_write: int = 0) -> Path:
-    """mk_run with the token usage a stats reader folds: input and output always, the cost
-    and both cache halves only when given."""
-    usage = {"in": tin, "out": tout, **({"cost": cost} if cost is not None else {}),
-             **({"cached_in": cached} if cached else {}),
-             **({"cache_write": cache_write} if cache_write else {})}
-    return mk_run(routine_dir, ts, state, usage=usage, elapsed_s=elapsed_s, model=model or None)
-
-
-def hammer(work, threads: int = 6) -> list[BaseException]:
-    """Run `work(tag)` on `threads` threads at once, switching between them as often as the
-    interpreter allows, and return whatever any of them raised — the shape of a sync FastAPI
-    handler's state under concurrent requests (they run on worker threads)."""
-    errors: list[BaseException] = []
-
-    def run(tag: int) -> None:
-        try:
-            work(tag)
-        except Exception as exc:   # any failure kind is the regression
-            errors.append(exc)
-
-    interval = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)
-    try:
-        pool = [threading.Thread(target=run, args=(n,)) for n in range(threads)]
-        for t in pool:
-            t.start()
-        for t in pool:
-            t.join()
-    finally:
-        sys.setswitchinterval(interval)
-    return errors
 
 
 # ---- fixtures more than one file requests ------------------------------------------------------

@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from conftest import finish
 from helpers import server_for, transcript_events
 from rsched.engine import goalops, goals
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 
 TS = "20261120-030000"
 

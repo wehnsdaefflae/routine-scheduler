@@ -7,13 +7,13 @@ import json
 import pytest
 import yaml
 
-from conftest import WORKFLOW_MD, finish, make_test_server  # noqa: F401  (fixture side effects)
 from helpers import server_for
 from rsched import jobs
 from rsched.config import ServerConfig
 from rsched.engine import accounting, runrecord
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import WORKFLOW_MD, finish
 
 TS = "20261023-090000"
 

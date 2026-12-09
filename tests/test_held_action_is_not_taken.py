@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from conftest import finish, write_file
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop import EngineLoop
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish, write_file
 
 TS = "20260906-090000"
 

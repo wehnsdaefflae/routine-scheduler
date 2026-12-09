@@ -13,8 +13,13 @@ from helpers import server_for, set_capabilities
 from rsched.config import ServerConfig
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import write_file
 
 TS = "20260708-070000"
+
+#: A scripted reply keyed on this answers only the PARENT run: it is in the parent's STATE DIGEST,
+#: while every child run's digest is the fixed "(subrun — no routine state digest …)" sentinel.
+PARENT = "(no previous runs)"
 
 
 def _library_permission(server: ServerConfig, slug: str, requires_yaml: str) -> None:
@@ -47,14 +52,7 @@ def _server(routine_dir, *, util_authoring: str | None = "never") -> ServerConfi
 
 
 def probe(say="Doing work."):
-    """A generic successful effectful action.
-
-    `write_file` is imported inside the body on purpose: it is a conftest builder, and a
-    module-level `from conftest import …` here would make every importer of this module
-    depend on pytest's conftest collection order. Nothing else in this file needs conftest.
-    """
-    from conftest import write_file
-
+    """A generic successful effectful action."""
     return write_file("state/probe.txt", content="probe", say=say)
 
 

@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from conftest import make_test_server
 from helpers import run_context
 from rsched import sharedstores
 from rsched.config import load_routine
@@ -17,6 +16,7 @@ from rsched.engine.fileops import do_write_file
 from rsched.engine.fsops import do_delete, do_mkdir, do_move
 from rsched.engine.run_context import RunContext
 from rsched.grantpolicy import GrantPolicy
+from servers import make_test_server
 
 
 @pytest.fixture
@@ -268,8 +268,8 @@ def test_the_write_gate_judges_the_destination_never_the_removal(server, team):
 def test_a_run_is_handed_its_notes_once_at_boot(server, team, scripted):
     """Boot drains the notes beside the inbox and hands them to the (pure) digest builder:
     the first run's system prompt carries the note, the file is gone, the next run sees none."""
-    from conftest import finish
     from rsched.engine.runtime import run_routine
+    from scripted_endpoint import finish
 
     note(team.fau, sender="ingest", to="steward", text="staged the batch for you")
     look = {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"}

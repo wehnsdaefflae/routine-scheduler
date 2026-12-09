@@ -10,9 +10,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import make_test_server
 from rsched import pending
 from rsched.engine import recipeproposal
+from servers import make_test_server
 
 MARKER = recipeproposal.MARKER
 

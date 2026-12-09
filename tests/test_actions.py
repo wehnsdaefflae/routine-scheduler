@@ -5,20 +5,10 @@ import json
 import jsonschema
 import pytest
 
+from action_parse import _parse_both_layers
 from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import ACTION_SCHEMA, KINDS, example_action
-from rsched.schema_guard import SchemaViolation, extract_json, parse_reply, retry_message
-
-
-def _parse_both_layers(text: str) -> dict:
-    """Schema layer then per-kind semantic layer — the composition the engine's
-    action_candidate performs (parse_reply no longer carries a semantic hook)."""
-    obj = parse_reply(text, ACTION_SCHEMA)
-    problems = validate_action(obj)
-    if problems:
-        raise SchemaViolation(problems)
-    return obj
-
+from rsched.schema_guard import SchemaViolation, extract_json, retry_message
 
 
 def test_schema_compiles_and_example_passes():

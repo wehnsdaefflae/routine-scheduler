@@ -8,9 +8,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, authed_client, make_test_server
 from rsched import secrets
 from rsched.web.app import create_app
+from servers import TEST_TOKEN, authed_client, make_test_server
 
 
 @pytest.fixture(autouse=True)

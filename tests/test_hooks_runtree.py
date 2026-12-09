@@ -4,54 +4,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 from helpers import run_context
 from rsched.config import ServerConfig
 from rsched.engine import channels, control, inbox, runtree
 from rsched.hooks import store
-
-TS = "20261019-010000"
-
-
-def _child_ctx(parent_ctx, *, n: int, label: str, depth: int = 1):
-    """A child's RunContext as `childrun._sub_routine` builds one: its routine dir IS its
-    `sub/<n>/` run dir, which is why the inbox machinery addresses it at all.
-    """
-    import copy
-
-    sub_dir = parent_ctx.run_dir / "sub" / str(n)
-    sub_dir.mkdir(parents=True, exist_ok=True)
-    cfg = copy.copy(parent_ctx.routine)
-    cfg.dir = sub_dir
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.transcript import Transcript
-    return SimpleNamespace(
-        routine=cfg, server=parent_ctx.server, run_dir=sub_dir, depth=depth, sub_n=n,
-        sub_label=label, run_id=f"{parent_ctx.run_id}#sub{n}", run_ts=parent_ctx.run_ts,
-        turn=3, user_replies=0, interventions=0, reports_open=0,
-        transcript=Transcript(sub_dir / "transcript.jsonl"),
-        budgets=Budgets.from_config(cfg.budgets),
-        write_status=lambda: None)
-
-
-def _loop(ctx, *, subs=()):
-    """The parts of an EngineLoop these paths touch — nothing more, so the test cannot pass
-    by accident on a loop attribute the engine does not actually set."""
-    return SimpleNamespace(
-        ctx=ctx, messages=[], consumed_dir=ctx.run_dir / "consumed",
-        executed_actions=0,
-        subruns=SimpleNamespace(subruns={s.n: s for s in subs}))
-
-
-def _sub(n: int, label: str, ctx, *, done: bool = False):
-    import threading
-
-    ev = threading.Event()
-    if done:
-        ev.set()
-    return SimpleNamespace(n=n, label=label, ctx=ctx, done=ev)
-
+from runtree_builders import TS, _child_ctx, _loop, _sub
 
 # ---------------------------------------------------------------- addressing (rule 1)
 

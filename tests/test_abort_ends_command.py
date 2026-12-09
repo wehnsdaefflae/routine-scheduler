@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import finish
 from helpers import pid_alive, server_for
 from rsched import sandbox, scripts, shellrun, utils_lib, utils_run
 from rsched.config import ServerConfig, load_routine
@@ -21,6 +20,7 @@ from rsched.engine.run_context import RunContext
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import Transcript, read_events
 from rsched.readmodels import util_stats
+from scripted_endpoint import finish
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
 TS = "20261001-120000"

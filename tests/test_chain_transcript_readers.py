@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.endpoints.base import Completion
 from rsched.engine.history import replay_messages
@@ -11,6 +10,7 @@ from rsched.engine.rewind import cut_index_for_turn, rewind_transcript
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.readmodels.statemap import phase_stats
+from scripted_endpoint import finish, write_file
 
 
 def reply(*actions):

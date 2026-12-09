@@ -10,16 +10,13 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import bare_routine, seed_reports
+from report_loops import _loop, _rows
 from rsched import jobs
-from rsched.engine.actions import (
-    ALWAYS_KINDS,
-    ASK_OPTIONS_MAX,
-    KIND_EXAMPLES,
-    validate_action,
-)
+from rsched.engine.actions import ALWAYS_KINDS, ASK_OPTIONS_MAX, validate_action
 from rsched.engine.actionschema import KINDS
 from rsched.engine.admin_handlers import handle_report
 from rsched.engine.inbox import drain_messages
+from rsched.engine.kindexamples import KIND_EXAMPLES
 from rsched.engine.observations import format_observation
 from rsched.grantpolicy import GrantPolicy
 from rsched.grants import GATED_KINDS
@@ -27,34 +24,10 @@ from rsched.readmodels import item_reports, items
 from rsched.reports import (
     Disposal,
     next_id,
-    read_reports,
     reports_path,
     retract_report,
     stamp_delivered,
 )
-
-
-def _loop(tmp_path, *, slug="some-routine", run_id="some-routine:20260726-020000"):
-    home = tmp_path / "routines"
-    home.mkdir(parents=True, exist_ok=True)
-    bare_routine(home, slug)
-    # F621: a report carrying `options` ALSO files a decision record, through the same
-    # `interact` seam an ask_user uses — so the ctx carries what that seam reads: the
-    # routine's own dir (where a person reads the record), the run_ts the record is stamped
-    # and linked back with, the transcript the asking is recorded in, and the churn counter.
-    events: list[tuple[str, dict]] = []
-    ctx = SimpleNamespace(server=SimpleNamespace(routines_home=home),
-                          routine=SimpleNamespace(slug=slug), run_id=run_id,
-                          reports_open=[], root_routine_dir=home / slug,
-                          run_ts=run_id.split(":")[-1], turn=3, asks_deferred=0,
-                          transcript=SimpleNamespace(
-                              event=lambda kind, payload: events.append((kind, payload))))
-    return SimpleNamespace(ctx=ctx, events=events), home
-
-
-def _rows(home):
-    return read_reports(reports_path(home))
-
 
 # -- schema gate ---------------------------------------------------------------------------
 

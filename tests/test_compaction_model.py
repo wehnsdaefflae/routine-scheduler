@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import make_test_server
 from rsched.config import ModelRef, load_server_config
 from rsched.engine import window
 from rsched.web.app import create_app
+from servers import make_test_server
 
 
 def _no_stages() -> dict:

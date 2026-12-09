@@ -44,7 +44,7 @@ def test_concurrent_first_use_yields_one_key(tmp_path):
     """Two first requests at once each generated a pair and the later save replaced the
     earlier, so one browser held a public key whose private half was gone. Every caller now
     gets the same key, and the private key is not world-readable."""
-    from conftest import hammer
+    from run_builders import hammer
 
     server = _server(tmp_path)
     keys: list[str] = []

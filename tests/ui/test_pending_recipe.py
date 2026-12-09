@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json, read_json
 
-from .conftest import until
+from .helpers import until
 
 LINE = "stages/scan.md — read state/cursor.json before the feed; two turns went on re-deriving it"
 

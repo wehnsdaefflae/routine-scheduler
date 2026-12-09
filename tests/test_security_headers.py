@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from helpers import idle_socket
+from servers import authed_client, make_test_server
 
 CSP = "object-src 'none'; frame-ancestors 'self'"
 

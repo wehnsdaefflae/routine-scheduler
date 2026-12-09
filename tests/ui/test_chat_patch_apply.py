@@ -11,8 +11,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json, read_yaml
 
-from .conftest import until
-from .helpers import start_conversation
+from .helpers import start_conversation, until
 
 ASK = "Read my newsletters and digest them."
 TS = "20261029-080001"

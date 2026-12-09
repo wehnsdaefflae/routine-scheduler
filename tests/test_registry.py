@@ -4,12 +4,12 @@ import json
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from conftest import mk_run
 from helpers import tmp_server
 from rsched import firetimes, registry, retention
 from rsched.config import load_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json
+from run_builders import mk_run
 
 BERLIN = ZoneInfo("Europe/Berlin")
 

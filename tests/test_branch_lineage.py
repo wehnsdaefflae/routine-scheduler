@@ -7,9 +7,9 @@ import json
 import pytest
 import yaml
 
-from conftest import seeded_server
 from rsched import branches
 from rsched.engine.rewind import reply_opening
+from servers import seeded_server
 
 TS = "20261001-090000"
 REPLY1_TS = "2026-10-01T09:01:00+00:00"

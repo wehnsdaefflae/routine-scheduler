@@ -11,12 +11,12 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from conftest import authed_client, make_test_server
 from rsched.config import ServerConfig
 from rsched.paths import atomic_write_json
 from rsched.search import SearchIndex
 from rsched.search.index import MARK_END, MARK_START, _escape_query
 from rsched.search.sources import extract, iter_sources
+from servers import authed_client, make_test_server
 
 
 def _write_events(path, events):

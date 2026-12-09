@@ -25,10 +25,10 @@ from pathlib import Path
 
 import pytest
 
+from backup_builders import REAL_DATE, REAL_RSYNC, SHM
 from deploy_state_builders import DEPLOY, _env, _home
 from helpers import write_executable
 from rsched.daemon.backup_attempts import ATTEMPTS_FILE, attempt_detail
-from test_backup_snapshots import REAL_DATE, REAL_RSYNC, SHM
 
 BACKUP_SH = DEPLOY / "backup.sh"
 

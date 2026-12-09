@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import finish, util, write_file
+from assist_builders import TS, _hold_rule, _rule, _write_root
 from helpers import seed_local_reminders, server_for, set_capabilities, transcript_events
 from rsched import assists as lib
 from rsched import reminders as rem_store
@@ -17,7 +17,7 @@ from rsched.endpoints.base import EndpointError
 from rsched.engine import finishline, guardscope
 from rsched.engine.runtime import run_routine
 from rsched.reminders import Reminder
-from test_assists import TS, _hold_rule, _rule, _write_root
+from scripted_endpoint import finish, util, write_file
 
 
 def _down() -> EndpointError:
@@ -341,10 +341,10 @@ def test_the_hold_table_names_each_layers_own_source():
 def test_the_eviction_warning_is_given_once_across_a_resume(make_routine):
     """The resumed leg's window is replayed in full and evicted again — the warning that the
     middle is about to go was given, once, and the resumed boot knows it."""
+    from prompt_loops import REF, _loop_with_prompt
     from rsched.engine.boot import boot
     from rsched.engine.loop import EngineLoop
     from rsched.engine.window import compact_if_needed, note_prompt_size
-    from test_token_calibration import REF, _loop_with_prompt
 
     first = _loop_with_prompt(make_routine)
     first._schema_off = True

@@ -7,7 +7,7 @@ there is no devtools to clear localStorage by hand, so the browser stayed strand
 operator cleared site data. The gate must re-open instead.
 """
 
-from .conftest import ROUTINE_TOKEN, TOKEN, until
+from .helpers import ROUTINE_TOKEN, TOKEN, until
 
 
 def test_a_late_rejection_of_the_old_token_keeps_the_new_one(ui, page):

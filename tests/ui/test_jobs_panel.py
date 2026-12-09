@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 from rsched import jobs
 
-from .conftest import until
+from .helpers import until
 
 
 def _keep_jobs(ui, slug="uir"):

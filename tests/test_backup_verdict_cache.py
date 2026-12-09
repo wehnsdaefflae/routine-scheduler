@@ -8,13 +8,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from helpers import tmp_server
 from rsched.daemon import backup_watch
 from rsched.health_events import HEALTH_EVENTS_FILE
 from rsched.paths import append_jsonl
 from rsched.readmodels import memo
 from rsched.web.operator_conditions import checker
+from servers import authed_client, make_test_server
 
 
 def _stamp(root, when):

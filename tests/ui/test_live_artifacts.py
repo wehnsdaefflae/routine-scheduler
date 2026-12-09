@@ -14,8 +14,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json
 
-from .conftest import TOKEN, until
-from .helpers import start_conversation
+from .helpers import TOKEN, start_conversation, until
 
 ASK = "Draw me the two options."
 

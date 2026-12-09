@@ -6,8 +6,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, authed_client, make_test_server
 from rsched.web.app import create_app
+from servers import TEST_TOKEN, authed_client, make_test_server
 
 
 def _server(tmp_path, **overrides):

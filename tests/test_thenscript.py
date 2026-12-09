@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from conftest import finish
 from helpers import prompt_text, reminder, seed_local_reminders, server_for
 from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import ACTION_SCHEMA
@@ -10,7 +9,8 @@ from rsched.engine.kindsurface import schema_for_kinds
 from rsched.engine.observations import format_observation, is_failure
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
-from test_scripts import SCRIPT
+from script_builders import SCRIPT
+from scripted_endpoint import finish
 
 TS = "20261008-090000"
 

@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from conftest import authed_client, make_test_server
 from helpers import tmp_server
 from rsched.web import slowsample
 from rsched.web.api_traces import traces_dir
 from rsched.web.slowsample import SlowWatch
+from servers import authed_client, make_test_server
 
 
 def _samples(server) -> list[Path]:

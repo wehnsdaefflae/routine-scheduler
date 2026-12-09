@@ -7,7 +7,6 @@ import threading
 import time
 from types import SimpleNamespace
 
-from conftest import finish
 from helpers import needs_uv
 from rsched import bootstrap, libgit, utils_lib
 from rsched.endpoints.base import Completion
@@ -15,6 +14,7 @@ from rsched.engine.authoring import recreate_denial
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json
+from scripted_endpoint import finish
 
 TS = "20260717-120000"
 

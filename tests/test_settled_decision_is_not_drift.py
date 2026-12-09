@@ -7,12 +7,12 @@ from __future__ import annotations
 import yaml
 
 from helpers import util_src, write_util
+from library_world import _break_sig, _git, build_world
 from rsched import library_drift, pending
 from rsched.daemon.library_watch import LibraryWatch
 from rsched.readmodels.remedies import REMEDIES, surface_lines
 from rsched.readmodels.surface import BOOT_SEVERITIES, NOTE, routine_surface
-from test_library_watch import _break_sig, _git, build_world
-from test_surface import _by_id, _cfg, _server
+from surface_builders import _by_id, _cfg, _server
 
 
 def _holder_grants(routines, grants: dict) -> None:

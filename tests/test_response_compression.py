@@ -7,7 +7,7 @@ import json
 import pytest
 from starlette.responses import Response
 
-from conftest import authed_client, make_test_server
+from servers import authed_client, make_test_server
 
 CSP = "object-src 'none'; frame-ancestors 'self'"
 

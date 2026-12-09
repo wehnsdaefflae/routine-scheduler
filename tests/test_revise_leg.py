@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from conftest import finish
 from helpers import health_events, server_for
 from rsched.engine import finish_rungs, reviseleg
 from rsched.engine.inbox import file_message
@@ -14,6 +13,7 @@ from rsched.engine.transcript import read_events
 from rsched.paths import read_json
 from rsched.readmodels.usage_stream import fold_legs, usage_records
 from rsched.usage_log import REVISE_LEG
+from scripted_endpoint import finish
 
 TS = "20261106-080000"
 DONE_WHEN = "\n## Done when\n- d1 — the weekly report is written to state/report.md\n"

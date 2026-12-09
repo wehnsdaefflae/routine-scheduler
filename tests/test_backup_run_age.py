@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from backup_builders import SHM, _backup, _ok, share_root
 from deploy_state_builders import _bundle, _home, _tar_files
-from test_backup_snapshots import SHM, _backup, _ok, share_root
 
 #: The stubbed day a snapshot is NAMED after. Unrelated to the age cutoff, which the real clock
 #: answers — so the two can never be confused by a reader of this file.

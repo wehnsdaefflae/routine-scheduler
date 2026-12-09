@@ -7,8 +7,8 @@ per-util execution table — driven end to end, asserting both the DOM and what 
 
 from playwright.sync_api import expect
 
-from conftest import git_in
 from helpers import seed_local_reminders, write_usage_stream
+from run_builders import git_in
 
 from .helpers import confirm_modal, unfold, visible_toast
 

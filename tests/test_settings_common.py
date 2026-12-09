@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import yaml
 
-from conftest import hammer
 from rsched.web.settings.common import update_config
+from run_builders import hammer
 
 
 def test_concurrent_saves_never_lose_an_edit(tmp_path):

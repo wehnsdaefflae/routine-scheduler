@@ -65,9 +65,9 @@ def test_a_finished_engine_run_leaves_the_real_snapshot_untouched(make_routine, 
     the fence this rewrote the live snapshot; now the file it writes is the tmp one, and the
     real one is not even reachable.
     """
-    from conftest import finish, write_file
     from helpers import server_for
     from rsched.engine.runtime import run_routine
+    from scripted_endpoint import finish, write_file
 
     before = REAL_STATE_DIR.stat().st_mtime_ns if REAL_STATE_DIR.is_dir() else None
     d = make_routine(slug="statr")

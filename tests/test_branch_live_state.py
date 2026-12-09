@@ -14,11 +14,11 @@ import json
 
 import pytest
 
-from conftest import authed_client, seeded_server
 from rsched import branches
 from rsched import conversations as conv_mod
 from rsched.paths import atomic_write_json
 from rsched.web import branch_lineage
+from servers import authed_client, seeded_server
 
 
 @pytest.fixture

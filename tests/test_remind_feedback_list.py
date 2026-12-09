@@ -8,13 +8,13 @@ form independently, which is the shape the contract implies.
 
 from __future__ import annotations
 
-from conftest import finish, util
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
 from rsched import reminders as store
 from rsched.engine.actions import normalize_action, validate_action
 from rsched.engine.fieldshapes import canonical
 from rsched.engine.runtime import run_routine
 from rsched.policyload import load_policy
+from scripted_endpoint import finish, util
 
 TS = "20260712-070000"
 

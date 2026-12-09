@@ -7,7 +7,7 @@ import json
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
-from .conftest import TOKEN, until
+from .helpers import TOKEN, until
 
 PROBE = ("<!doctype html><title>probe</title><body><p id=out>pending</p><script>"
          "let v; try { v = localStorage.getItem('rsched_token') || 'no token'; }"

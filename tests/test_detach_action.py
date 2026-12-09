@@ -6,13 +6,13 @@ from types import SimpleNamespace
 
 import yaml
 
-from conftest import WORKFLOW_MD, finish
 from rsched import grants
 from rsched.config import ServerConfig
 from rsched.engine import detach
 from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import KINDS
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import WORKFLOW_MD, finish
 
 
 def _ctx(tmp_path, *, home: str, slug="c-1", depth=0):

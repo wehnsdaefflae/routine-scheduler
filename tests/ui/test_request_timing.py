@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 
-from .conftest import until
+from .helpers import until
 
 HELD_MS = 1800          # over trace.js's SLOW_REQUEST_MS floor of 1000, with room for jitter
 

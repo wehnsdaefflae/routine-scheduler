@@ -5,8 +5,7 @@ from __future__ import annotations
 import yaml
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import start_conversation
+from .helpers import start_conversation, until
 
 
 def test_a_filter_chip_toggles_from_the_keyboard(ui, ui_page):

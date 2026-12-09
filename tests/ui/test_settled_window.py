@@ -8,8 +8,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json
 
-from .conftest import until
-from .helpers import watch_requests
+from .helpers import until, watch_requests
 
 
 def _archive(ui, slug, n, day):

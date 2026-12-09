@@ -8,12 +8,12 @@ import pytest
 import yaml
 from fastapi import HTTPException
 
-from conftest import authed_client, make_test_server, seeded_server
 from rsched.cli_overrides import parse_effort_overrides
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig, load_routine
 from rsched.endpoints import EndpointRegistry
 from rsched.paths import atomic_write_json
 from rsched.web.config_fields import validate_efforts
+from servers import authed_client, make_test_server, seeded_server
 
 # ---------------------------------------------------------------- the registry
 

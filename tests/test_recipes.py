@@ -7,13 +7,13 @@ set — config and state are never touched.
 
 import pytest
 
-from conftest import git_in
 from rsched.recipes import (
     RecipeError,
     current_recipe_commit,
     recipe_log,
     revert_recipe,
 )
+from run_builders import git_in
 
 
 def _git(d, *args, date: str = ""):

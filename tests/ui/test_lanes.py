@@ -7,8 +7,7 @@ from playwright.sync_api import expect
 
 from rsched import lane_runs, lanes
 
-from .conftest import TOKEN, until
-from .helpers import lane_members
+from .helpers import TOKEN, lane_members, until
 
 
 def _detail(ui, ui_page, slug: str) -> dict:

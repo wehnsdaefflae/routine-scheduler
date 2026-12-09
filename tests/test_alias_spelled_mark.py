@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish, util
 from helpers import server_for
 from rsched import utils_lib, utils_run
 from rsched.endpoints.base import Completion
@@ -12,6 +11,7 @@ from rsched.engine.history import replay_messages
 from rsched.engine.kindaliases import Spelled, event_mark, spelled_kind
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish, util
 
 
 def _reply(*actions):

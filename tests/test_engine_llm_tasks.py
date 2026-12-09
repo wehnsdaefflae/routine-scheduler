@@ -8,9 +8,9 @@ import json
 
 import pytest
 
-from conftest import finish
 from rsched.endpoints.instrument import FileSink, set_sink
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 from scripted_run import TS, _run, _server, probe
 
 pytestmark = pytest.mark.usefixtures("reset_llm_sink")

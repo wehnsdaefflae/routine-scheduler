@@ -202,7 +202,7 @@ def test_hook_to_daemon_handoff(api_client, make_routine):
     for n in range(2):
         assert bare.post(f"/api/webhooks/testr/{TOK}", content=f"evt-{n}".encode()).status_code == 202
 
-    from conftest import FakeRunner
+    from run_builders import FakeRunner
 
     server = c.app.state.server
     runner = FakeRunner()

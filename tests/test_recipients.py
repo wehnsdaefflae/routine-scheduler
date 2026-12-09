@@ -7,11 +7,11 @@ import json
 import pytest
 import yaml
 
-from conftest import make_test_server
 from helpers import run_context
 from rsched import jobs, lanes, recipients, sharedstores
 from rsched.engine.fileops import do_write_file
 from rsched.grantpolicy import GrantPolicy
+from servers import make_test_server
 
 
 @pytest.fixture

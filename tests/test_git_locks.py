@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import git_in
 from helpers import health_events
 from rsched import gitlock, libgit, procgroup
+from run_builders import git_in
 
 
 def _repo(path: Path) -> Path:

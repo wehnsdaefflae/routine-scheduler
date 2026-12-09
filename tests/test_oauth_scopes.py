@@ -88,7 +88,7 @@ def test_a_util_with_one_of_its_connections_bound_is_not_sent_to_ask_for_the_oth
 
     from rsched import utils_lib
     from rsched.engine.exec_env import _unbound_connection_request
-    from test_utils import _ctx
+    from util_call_ctx import _ctx
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "gapi2", GAPI)

@@ -7,11 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import finish, make_test_server
 from helpers import run_context, server_config, server_for
 from rsched import pending
 from rsched.engine import recipeproposal
 from rsched.engine.composer import build_system_prompt, state_digest
+from scripted_endpoint import finish
+from servers import make_test_server
 
 MARKER = recipeproposal.MARKER
 

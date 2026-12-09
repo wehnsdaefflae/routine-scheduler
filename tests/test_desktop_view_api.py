@@ -7,9 +7,9 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, make_test_server
 from rsched.web import api_desktops
 from rsched.web.app import create_app
+from servers import TEST_TOKEN, make_test_server
 
 ROUTINE_TOKEN = "routine-tok"
 OPERATOR = {"Authorization": f"Bearer {TEST_TOKEN}"}

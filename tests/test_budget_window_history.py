@@ -1,5 +1,4 @@
 """Completed task and edit windows retain what the engine actually measured."""
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.engine.history import prior_legs
 from rsched.engine.inbox import file_message
@@ -7,6 +6,7 @@ from rsched.engine.revise import NARROW, write_revise_marker
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import read_json
+from scripted_endpoint import finish, write_file
 
 TS = "20261126-000000"
 

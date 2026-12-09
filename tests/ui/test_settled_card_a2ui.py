@@ -9,8 +9,7 @@ from playwright.sync_api import expect
 
 from rsched.engine import inbox
 
-from .conftest import until
-from .helpers import hold_requests, release
+from .helpers import hold_requests, release, until
 
 QID = "q-20261202-090000-1"
 REVISE = re.compile(rf"/api/questions/{QID}/revise$")

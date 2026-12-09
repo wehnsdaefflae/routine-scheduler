@@ -7,12 +7,12 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import finish
 from helpers import server_for
 from rsched.engine.denialmemo import PERMANENCE_MARK, answer
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.grantpolicy import GrantPolicy
+from scripted_endpoint import finish
 
 TS = "20261027-090000"
 

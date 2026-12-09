@@ -8,12 +8,12 @@ from typing import ClassVar
 import pytest
 import yaml
 
-from conftest import finish, write_file
 from helpers import server_for
 from rsched.endpoints.base import Completion
 from rsched.engine import chain
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish, write_file
 
 
 def read(path, say="Reading it."):

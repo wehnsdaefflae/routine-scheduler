@@ -17,8 +17,7 @@ from rsched.configdial import LEVELS as CONFIG_DIAL_LEVELS
 from rsched.grants import CONFIRM_LEVELS, RUN_HISTORY_LEVELS, SETTING_DEFAULTS
 from rsched.reminders import LEVELS as REMINDER_LEVELS
 
-from .conftest import until
-from .helpers import configure, start_conversation
+from .helpers import configure, start_conversation, until
 
 SETTINGS = tuple(SETTING_DEFAULTS)            # confirm, rule_confirm, remind_confirm, runs, reminders
 

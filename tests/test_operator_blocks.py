@@ -3,12 +3,12 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-from conftest import authed_client, make_test_server
 from helpers import tmp_server
 from rsched.daemon import pause
 from rsched.readmodels import memo, operator_blocks
 from rsched.readmodels.health_stream import BLOCKED_EVENTS, blocked_fleet
 from rsched.readmodels.operator_blocks import OPERATOR_CLEARABLE, annotate
+from servers import authed_client, make_test_server
 
 
 def _ago(hours):

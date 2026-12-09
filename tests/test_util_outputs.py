@@ -6,19 +6,14 @@ earlier runs' spills reach the next run through the state digest.
 
 from types import SimpleNamespace
 
-from helpers import run_context
 from rsched.engine import outputs
 from rsched.engine.composer import state_digest
 from rsched.engine.executor import dispatch
 from rsched.engine.observations import OBS_CAP_CHARS, format_observation, truncate
-from rsched.engine.run_context import RunContext
 from rsched.grantpolicy import GrantPolicy
+from util_output_ctx import _ctx
 
 BIG = "x" * (OBS_CAP_CHARS * 2)
-
-
-def _ctx(make_routine, slug="spiller", turn=7, run_ts="20260726-120000") -> RunContext:
-    return run_context(make_routine(slug=slug), run_ts, turn=turn)
 
 
 def test_spill_keeps_only_what_the_observation_could_not_carry(make_routine):

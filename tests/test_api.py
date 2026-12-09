@@ -6,12 +6,13 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from conftest import authed_client, make_test_server, mk_run
 from helpers import seed_report
 from rsched import item_records, utils_run
 from rsched.config import load_server_config
 from rsched.paths import atomic_write_json, read_json
 from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
+from run_builders import mk_run
+from servers import authed_client, make_test_server
 
 TOKEN = "test-token"
 
@@ -866,7 +867,6 @@ def test_rewind_run_endpoint(client, monkeypatch):
     c, tmp = client
     routines = tmp / "routines"
     run_dir = routines / "apir" / "runs" / "20260710-160000"
-    from conftest import mk_run
     from rsched.engine.transcript import read_events
     mk_run(routines / "apir", "20260710-160000", "failed", transcript=[
         {"type": "header", "run_id": "apir:20260710-160000"},

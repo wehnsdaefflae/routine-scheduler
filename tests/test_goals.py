@@ -10,11 +10,11 @@ import json
 
 import pytest
 
-from conftest import finish, write_file
 from helpers import server_for, transcript_events
 from rsched.engine import goalops, goals, verifier
 from rsched.engine.actions import normalize_action
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish, write_file
 
 TS = "20261008-120000"
 

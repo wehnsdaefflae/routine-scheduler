@@ -5,7 +5,6 @@ import json
 import pytest
 import yaml
 
-from conftest import finish, util, write_file
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
 from rsched import reminder_checks as checks
 from rsched import reminders as store
@@ -14,6 +13,7 @@ from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.grants import capabilities_for, floor_capabilities, read_library_requires
 from rsched.policyload import load_policy
+from scripted_endpoint import finish, util, write_file
 
 TS = "20260905-090000"
 

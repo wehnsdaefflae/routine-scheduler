@@ -8,7 +8,6 @@ workflow-usage record.
 import json
 import subprocess
 
-from conftest import finish, util, write_file
 from helpers import run_context, server_config
 from rsched import utils_run
 from rsched.config import ServerConfig, load_routine
@@ -21,6 +20,7 @@ from rsched.engine.shiftedfields import util_rejection_outcome
 from rsched.engine.transcript import Transcript
 from rsched.grantpolicy import GrantPolicy
 from rsched.paths import read_json
+from scripted_endpoint import finish, util, write_file
 
 TS = "20260716-210000"
 

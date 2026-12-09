@@ -6,24 +6,16 @@ information … make sure though not to clutter the interface which is text heav
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import expect
 
 from helpers import measured_run, write_usage_stream
 
-from .helpers import unfold
-from .test_mobile_nav import NAV, PHONE
+from .helpers import dated_daily, unfold
+from .viewports import NAV, PHONE, WIDE
 
-WIDE = {"width": 1400, "height": 900}
 DEV = ("changes", "stats", "library")
-
-
-def _at(runs: list[dict]) -> list[dict]:
-    """The same records, dated one a day up to yesterday — so "when" reads as the past."""
-    start = datetime.now(UTC) - timedelta(days=len(runs) + 1)
-    return [{**r, "ts": (start + timedelta(days=i)).isoformat()} for i, r in enumerate(runs)]
 
 
 def seed_changes(ui, make_routine) -> None:
@@ -38,12 +30,12 @@ def seed_changes(ui, make_routine) -> None:
                            met=1) for i in (11, 12)])
     uis = ([measured_run(i, slug="uis") for i in range(1, 6)]
            + [measured_run(i, slug="uis", engine="0.397.0", volume=2_000_000) for i in range(6, 11)])
-    write_usage_stream(ui.routines, _at(uir) + _at(uis))
+    write_usage_stream(ui.routines, dated_daily(uir) + dated_daily(uis))
 
 
 def seed_regression(ui) -> None:
     """`uir` alone, its newest change a regression."""
-    write_usage_stream(ui.routines, _at(
+    write_usage_stream(ui.routines, dated_daily(
         [measured_run(i, slug="uir") for i in range(1, 6)]
         + [measured_run(i, slug="uir", recipe="c2a9f3e1", volume=9_000_000, met=1)
            for i in range(6, 11)]))
@@ -276,7 +268,7 @@ def test_the_weeks_strip_draws_gaps_rebuilt_weeks_and_releases(ui, ui_page):
 def test_releases_show_the_newest_twelve_and_fold_the_rest(ui, ui_page):
     """Thirteen releases, one every two runs: twelve rows and one that reveals the thirteenth.
     Each release's windows hold others, which the row says — and only then."""
-    write_usage_stream(ui.routines, _at(
+    write_usage_stream(ui.routines, dated_daily(
         [measured_run(i, slug="uir", engine=f"0.{300 + (i - 1) // 2}.0") for i in range(1, 29)]))
     ui_page.set_viewport_size(WIDE)
     ui_page.goto(f"{ui.url}/#/changes")
@@ -298,7 +290,7 @@ def test_releases_show_the_newest_twelve_and_fold_the_rest(ui, ui_page):
 def test_changes_faster_than_the_routine_ran_fold_into_one_row(ui, ui_page):
     """Six recipes in six runs: each change came before either side could be judged. They read
     as ONE row that opens onto them; the judged change before them stands on its own."""
-    write_usage_stream(ui.routines, _at(
+    write_usage_stream(ui.routines, dated_daily(
         [measured_run(i, slug="uir") for i in range(1, 6)]
         + [measured_run(i, slug="uir", recipe="c2a9f3e1", volume=9_000_000, met=1) for i in range(6, 11)]
         + [measured_run(i, slug="uir", recipe=f"c{i - 8}x", volume=9_000_000, met=1)
@@ -331,7 +323,7 @@ def test_changes_faster_than_the_routine_ran_fold_into_one_row(ui, ui_page):
 def test_a_reading_on_rebuilt_runs_wears_the_mark(ui, ui_page):
     """Runs rebuilt from history: their change, and the model-fit group they form (its effort
     unknown), carry "≈" with what it means in the tooltip; a live run's change does not."""
-    write_usage_stream(ui.routines, _at(
+    write_usage_stream(ui.routines, dated_daily(
         [measured_run(i, slug="uir", rebuilt=True) for i in range(1, 6)]
         + [measured_run(i, slug="uir", recipe="c2a9f3e1", volume=9_000_000, met=1, rebuilt=True)
            for i in range(6, 11)]))
@@ -362,7 +354,7 @@ def test_an_archived_routine_is_named_and_not_linked(ui, ui_page):
         return ([measured_run(i, slug=slug) for i in range(1, 6)]
                 + [measured_run(i, slug=slug, rules={"web-research": "r2"}) for i in range(6, 11)])
 
-    write_usage_stream(ui.routines, _at(runs("arc")) + _at(runs("uir")))
+    write_usage_stream(ui.routines, dated_daily(runs("arc")) + dated_daily(runs("uir")))
     ui_page.set_viewport_size(WIDE)
     ui_page.goto(f"{ui.url}/#/changes")
     row = ui_page.locator('tr[data-change="rule:web-research"]')
@@ -381,7 +373,7 @@ def test_a_batch_of_rule_revisions_reads_as_a_count(ui, ui_page):
     without opening its signals; on the fleet page each rule is a row of its own — none of them
     alone, so each also carries the batch's verdict — and the eleventh folds."""
     rules = [f"rule-{c}" for c in "abcdefghijk"]
-    write_usage_stream(ui.routines, _at(
+    write_usage_stream(ui.routines, dated_daily(
         [measured_run(i, slug="uir", rules=dict.fromkeys(rules, "r1")) for i in range(1, 6)]
         + [measured_run(i, slug="uir", rules=dict.fromkeys(rules, "r2"), volume=9_000_000)
            for i in range(6, 11)]))

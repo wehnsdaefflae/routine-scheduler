@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import finish, spawn
 from helpers import health_events, server_for
 from rsched import abortmark
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json, read_json
+from scripted_endpoint import finish, spawn
 
 TS = "20261023-120000"
 

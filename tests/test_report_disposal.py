@@ -3,24 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
+from disposal_loops import _deliver, _loop
 from helpers import bare_routine, seed_reports
 from rsched.engine.admin_handlers import handle_report
-from rsched.engine.inbox import drain_messages
 from rsched.engine.observations import format_observation
 from rsched.readmodels import items
 from rsched.report_threads import OPEN_THREAD_CAP, disposable, owner_of
-from rsched.reports import read_reports, reports_path, stamp_delivered
-
-
-def _loop(home: Path, slug: str, *, owed: list[str] | None = None):
-    bare_routine(home, slug)
-    return SimpleNamespace(ctx=SimpleNamespace(
-        server=SimpleNamespace(routines_home=home), routine=SimpleNamespace(slug=slug),
-        run_id=f"{slug}:20260915-120000", reports_open=list(owed or [])))
+from rsched.reports import read_reports, reports_path
 
 
 def _rows(home: Path) -> list[dict]:
@@ -41,11 +33,6 @@ def home(tmp_path):
     for slug in ("self-audit", "global-utils-review", "freelance-radar"):
         bare_routine(h, slug)
     return h
-
-
-def _deliver(home: Path, slug: str) -> None:
-    stamp_delivered(home, drain_messages(home / slug, home / "consumed"),
-                    run_id=f"{slug}:20260915-130000")
 
 
 # ---- the three shapes the decision names ------------------------------------------------

@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from conftest import authed_client, seeded_server
 from helpers import util_src
+from library_world import _break_sig, _git, build_world
 from rsched import libgit, library_drift, pending
 from rsched.daemon.library_watch import LibraryWatch
-from test_library_watch import _break_sig, _git, build_world
+from servers import authed_client, seeded_server
 
 
 @pytest.fixture

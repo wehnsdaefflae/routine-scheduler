@@ -7,12 +7,12 @@ import json
 
 import pytest
 
+from chain_registry import _ChainRegistry
 from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine import schemaindex
 from rsched.engine.completion import next_action
-from test_oversize_prompt import _ChainRegistry
 
 VALID = {"kind": "read_file", "say": "Read the recipe.", "path": "main.md"}
 INVALID = {"kind": "util", "say": "Missing the utility name."}
@@ -68,7 +68,7 @@ def test_last_attempt_gets_the_contract_before_the_schema_free_request(
     notes = contract_notes(loop.messages)
     assert len(notes) == int(index), "the contract must survive removal of retry debris"
     if index:
-        assert json.dumps(loop.action_schema, indent=1) in notes[0]
+        assert json.dumps(loop.action_schema, indent=1, ensure_ascii=False) in notes[0]
 
 
 def test_recalled_error_gets_the_contract_on_the_second_attempt_and_only_once(make_routine):

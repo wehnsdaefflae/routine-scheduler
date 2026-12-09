@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-# the authenticated TestClient over a temp routines home, defined next to the other
-# artifact-endpoint tests — re-exported rather than rebuilt so both exercise one server
-from test_api import client as _api_client
+from servers import authed_client, make_test_server
 
-client = pytest.fixture(name="client")(_api_client.__wrapped__)
+
+@pytest.fixture
+def client(tmp_path, make_routine):
+    """The authenticated TestClient over a temp routines home holding the routine `apir`."""
+    make_routine(slug="apir")
+    with authed_client(make_test_server(tmp_path)) as c:
+        yield c, tmp_path
+
 
 CACHE_HEADER = "cache-control"
 

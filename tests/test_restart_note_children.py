@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 
-from conftest import mk_run
 from helpers import tmp_server
 from rsched.config import load_routine
 from rsched.daemon import deadchildren, reap_resume
 from rsched.daemon.events import EventBus
 from rsched.daemon.runner import Runner
 from rsched.registry import run_index
+from run_builders import mk_run
 
 
 def _child(run_dir, n, *, turns=0, says=(), finished=False):

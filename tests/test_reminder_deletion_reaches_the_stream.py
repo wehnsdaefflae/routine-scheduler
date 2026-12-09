@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from conftest import finish, write_file
 from helpers import prompt_text, server_for, set_capabilities
 from rsched import reminders as store
 from rsched.engine.runtime import run_routine
 from rsched.hooks import reminderproj
 from rsched.hooks import store as hookstore
-from test_reminders import TS
+from scripted_endpoint import finish, write_file
+from scripted_run import TS
 
 #: What `reminders.new_id` produces for the first reminder a run of `TS` writes.
 FIRST_ID = f"rem-{TS}-1"

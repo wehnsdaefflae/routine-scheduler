@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import authed_client, make_test_server
 from rsched import configflow
 from rsched.config import ROUTINE_MODEL_ROLES
 from rsched.config.base import DEFAULT_LADDER
 from rsched.web.api_conversation_config import ConversationPatch
+from servers import authed_client, make_test_server
 
 _HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations-head.js"
 

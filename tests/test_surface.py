@@ -25,36 +25,11 @@ from rsched.readmodels.surface import (
     NOTE,
     routine_surface,
 )
-
-
-def _server(tmp_path: Path, machines: dict | None = None) -> SimpleNamespace:
-    lib = tmp_path / "lib"
-    (lib / "permissions").mkdir(parents=True)
-    (lib / "rules").mkdir(parents=True)
-    (lib / "utils").mkdir(parents=True)
-    routines = tmp_path / "routines"
-    routines.mkdir(exist_ok=True)
-    return SimpleNamespace(libraries_home=lib, permissions_home=lib / "permissions",
-                           rules_home=lib / "rules", machines=machines or {},
-                           routines_home=routines)
-
-
-def _cfg(tmp_path: Path, **over) -> SimpleNamespace:
-    # scheduled and enabled by default, so a "ready" fixture's schedule join reports nothing
-    base = {"slug": "r", "dir": tmp_path / "r", "permissions": [], "rules": [],
-            "capabilities": {"actions": [], "utils": []}, "grants": {},
-            "fs_read_roots": [], "fs_write_roots": [], "machines": [], "connections": {},
-            "enabled": True, "cron": "0 7 * * 1", "triggers": []}
-    base.update(over)
-    return SimpleNamespace(**base)
+from surface_builders import _by_id, _cfg, _server
 
 
 def _doc(server, kind, slug, body: str) -> None:
     (server.libraries_home / kind / f"{slug}.md").write_text(body, encoding="utf-8")
-
-
-def _by_id(surface, eid):
-    return next((n for n in surface["nodes"] if n["id"] == eid), None)
 
 
 def test_the_soft_edge_is_parsed_once_per_library_change(tmp_path, monkeypatch):
@@ -275,7 +250,6 @@ def test_surface_lines_renders_only_unmet_rows_worst_first(tmp_path):
 def test_boot_files_an_engine_note_naming_the_setup_gaps(tmp_path, monkeypatch):
     """Advisory — and addressed to the RUN rather than to a person: without it a run spends
     turns planning around a capability it does not really have, then fails at turn nine."""
-    from types import SimpleNamespace
 
     from rsched.engine import boot as boot_mod
 
@@ -309,7 +283,6 @@ def test_boot_files_an_engine_note_naming_the_setup_gaps(tmp_path, monkeypatch):
 
 def test_boot_note_never_stops_a_run_when_the_library_is_broken(tmp_path, monkeypatch):
     """A diagnostic that can kill a run is worse than the gap it reports."""
-    from types import SimpleNamespace
 
     from rsched.engine import boot as boot_mod
 

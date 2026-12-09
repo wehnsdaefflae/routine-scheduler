@@ -215,9 +215,9 @@ def test_a_real_runs_close_out_records_what_it_wrote_in_both_surfaces(make_routi
     `result.md`'s footer AND in `status.json`, from the one collection the close-out took. The
     model's own summary is untouched above the footer — the engine appends to what the run
     said rather than replacing it."""
-    from conftest import finish
-    from conftest import write_file as write_action
     from rsched.engine.runtime import run_routine
+    from scripted_endpoint import finish
+    from scripted_endpoint import write_file as write_action
 
     d = make_routine(slug="dlvrun")
     scripted([write_action("artifacts/report.md", content="hello"),
@@ -238,9 +238,9 @@ def test_a_real_run_that_produced_nothing_gets_no_footer_and_no_key(make_routine
     """The other half of the absent-key convention, through the same path: a run that produced
     no file leaves `result.md` exactly as the model wrote it and `status.json` without the
     key — so the record's presence always means something was produced."""
-    from conftest import finish
-    from conftest import util as util_action
     from rsched.engine.runtime import run_routine
+    from scripted_endpoint import finish
+    from scripted_endpoint import util as util_action
 
     d = make_routine(slug="dlvnone")
     # a turn that writes nothing, then the finish: the engine takes one turn before an
@@ -252,7 +252,7 @@ def test_a_real_run_that_produced_nothing_gets_no_footer_and_no_key(make_routine
     assert status == "ok"
     # the model's summary and NOTHING appended by the deliverables footer — the one extra line
     # is the recipe verdict every routine finish owes, which rides the summary itself (D200)
-    from scriptedfinish import NULL_VERDICT
+    from scripted_endpoint import NULL_VERDICT
     written = (run_dir / "result.md").read_text(encoding="utf-8")
     assert written == f"nothing was due\n{NULL_VERDICT}\n"
     assert "deliverables" not in read_json(run_dir / "status.json")

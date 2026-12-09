@@ -10,7 +10,6 @@ import shutil
 import socket
 import threading
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,9 +25,7 @@ from rsched.bootstrap import seed_libraries
 from rsched.config import load_server_config
 from rsched.paths import atomic_write_json
 from rsched.web.app import create_app
-
-TOKEN = "ui-test-token"
-ROUTINE_TOKEN = "ui-test-routine-token"      # the read-only tier, for the token-gate tier test
+from ui.helpers import ROUTINE_TOKEN, TOKEN
 
 _UI_DIR = Path(__file__).parent
 
@@ -328,20 +325,6 @@ ACTION_TIMEOUT_MS = int(os.environ.get("RSCHED_UI_TIMEOUT_MS") or 15_000)
 def _expect_timeout():
     """`expect()` reads a process-global default, so the ceiling is set once for the suite."""
     expect.set_options(timeout=ACTION_TIMEOUT_MS)
-
-
-def until(cond: Callable[[], object], *, what: str = "condition", page: object = None,
-          timeout_s: float = 10, every: float = 0.05) -> None:
-    """Poll `cond` until it is truthy, or fail naming what never happened."""
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        if cond():
-            return
-        if page is None:
-            time.sleep(every)
-        else:
-            page.wait_for_timeout(every * 1000)
-    pytest.fail(f"{what} did not land within {timeout_s}s")
 
 
 @dataclass

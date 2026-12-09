@@ -16,8 +16,7 @@ from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json
 
-from .conftest import until
-from .helpers import start_conversation
+from .helpers import start_conversation, until
 
 TS = "20261001-090000"
 REPLY2_TS = "2026-10-01T09:05:00+00:00"

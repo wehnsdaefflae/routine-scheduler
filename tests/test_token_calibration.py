@@ -2,40 +2,12 @@
 
 from __future__ import annotations
 
-from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
-from rsched.config import ModelRef
+from loop_endpoints import _FakeEndpoint
+from prompt_loops import REF, _loop_with_prompt
 from rsched.endpoints.base import Completion
 from rsched.engine.compaction import estimate_input_tokens
 from rsched.engine.completion import next_action
 from rsched.engine.window import compact_if_needed, note_prompt_size
-
-REF = ModelRef("calib-ep", "calib-model", context_tokens=200_000, max_tokens=1_000)
-
-
-class _CalibRegistry(_FakeRegistry):
-    """Serves REF for the run's turns — a big honest window, so the only thing that can
-    move the compaction gate in these tests is the measured ratio."""
-
-    def for_model(self, kind, models, efforts):
-        if kind == "tool_call":
-            return super().for_model(kind, models, efforts)
-        return self.main_ep, REF
-
-    def for_model_chain(self, kind, models, efforts):
-        return [(self.main_ep, REF)]
-
-
-def _loop_with_prompt(make_routine, ep=None, *, messages: int = 40, body: int = 10_000):
-    """A run whose prompt has a compactable middle and sits well under the uncached 0.6
-    gate BY ESTIMATE — the state a run was in when the provider rejected it at 1.4x."""
-    loop = _loop(make_routine, _CalibRegistry(ep if ep is not None else _FakeEndpoint([])))
-    loop.messages = [{"role": "user" if i % 2 else "assistant", "content": "x" * body}
-                     for i in range(messages)]
-    # the WINDOW is the gate under test, not the token budget's own ">10% of what is left
-    # per turn" cap (the fixture routine allows 100k tokens in total); the fixture recipe has
-    # no stages, so no stage boundary can take a pass either
-    loop.ctx.budgets.max_total_tokens = -1
-    return loop
 
 
 def test_estimate_alone_leaves_the_gate_shut(make_routine):

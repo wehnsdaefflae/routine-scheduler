@@ -7,13 +7,13 @@ import pytest
 
 from rsched.engine.actions import (
     BACKGROUNDABLE_KINDS,
-    KIND_EXAMPLES,
     KIND_FIELDS,
     normalize_action,
     validate_action,
 )
 from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
 from rsched.engine.kindaliases import ALIAS_KINDS, SPELLINGS, rewrite
+from rsched.engine.kindexamples import KIND_EXAMPLES
 from rsched.engine.kindsurface import effective_kinds, schema_for_kinds
 
 # ---- the contract the operator's answer names ---------------------------------------------

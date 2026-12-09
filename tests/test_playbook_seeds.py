@@ -16,10 +16,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import seeded_server
 from rsched import library_docs, playbooks
 from rsched.entities import guarded_roots
 from rsched.workflows.lint import lint_playbook_text
+from servers import seeded_server
 
 REPO = Path(__file__).resolve().parents[1]
 LIBRARY_SEED = REPO / "library-seed"

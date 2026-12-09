@@ -54,67 +54,9 @@ vs DOM helpers, window's eviction warning, loop's observe/turn-record helpers. T
 permission to re-grow, which is why the gate reports one as a failure.
 
 The 20 worst are all test modules (`test_loop.py` 3268, `test_api.py` 3011, `ui/test_flows.py`
-2127) and `static/views.css` (2024); "Shared test builders" below covers the test-helper half.
+2127) and `static/views.css` (2024).
 
 **First increment.** `engine/inbox.py`, the most imported.
-
----
-
-## Shared test builders: the last cross-module imports, and conftest under the size bar
-
-Continues the operator's decision "Test helper consolidation" (2026-10-01): that work moved 109
-duplicated helpers into `tests/helpers.py`, `tests/ui/helpers.py` and `tests/conftest.py` without
-changing a test, and proposed three things it was not scoped to do.
-
-- Helpers still imported from one TEST MODULE into another move into `tests/helpers.py` (or
-  conftest, when they need its fixtures). `test_loop`'s four are DONE — `TS`, `_server`, `probe`,
-  `_run` and the `_library_permission` they need now live in `tests/scripted_run.py`, their own
-  module because `helpers.py` sits at 307 of the 350 bar, and sixteen importers were re-pointed.
-  `test_loop_referral`'s are DONE too — `_FakeEndpoint`, `_FakeRegistry`, `_loop`,
-  `_refusal_events`, `_as_completion` and the three `Completion` constants now live in
-  `tests/loop_endpoints.py`, their own module for the same reason `scripted_run.py` is one
-  (`helpers.py` sits at 307 of the 350 bar), and the entry's count was wrong: SIX modules
-  imported them, not four — `test_turn_model`, `test_completion_paths`, `test_oversize_prompt`,
-  `test_token_calibration`, `test_window_guard` and `test_retry_contract`, all re-pointed, with
-  the former owner now a consumer like its siblings (216 → 142 lines). They are NOT scripted-run
-  builders: these fakes answer `complete()` call by call and carry no reply script, which is the
-  seam that kept them out of `scripted_run.py`.
-  `test_run_gate_checks`'s (`use`, `earlier`, `ok_run`) are DONE — they joined
-  `tests/gate_admission.py`, and the import that found them (`test_run_gate_written` ->
-  `test_run_gate_checks`) was never in any remainder list. `test_deploy_state`'s inventory
-  cluster is DONE too, in a new `tests/deploy_state_builders.py` (owner 228 → 158 lines).
-  **What remains is a CAMPAIGN, not an increment: 50 cross-module import statements over 32
-  owners**, measured over `tests/` rather than read off a list. By owner, largest first:
-  `test_reminders` 5 · `test_backup_snapshots` 4 · `tests/ui/test_mobile_nav` 3 · then eleven
-  owners at 2 (`test_util_outputs`, `test_oversize_prompt`, `test_ladder_trigger`,
-  `test_assists`, `test_token_calibration`, `test_hooks_runtree`, `test_library_watch`,
-  `test_reports`, `test_uitest_runner`) and twenty at 1. Keep this shape — owners with counts,
-  not a prose list — because it is what made the undercount visible.
-  **Why every earlier remainder undercounted, and it is a property of the derivation rather than
-  of these files**: a list built by asking which modules import a *named* owner cannot see that
-  the owner is itself an importer, so each dissolved owner revealed imports no list had. Derive
-  the remainder by measuring every `from test_* import` in the tree, both directions.
-  A private helper of one test file should not have a second owner.
-- `tests/conftest.py` is 684 lines (574 before the consolidation). Its plain builders — the ones
-  that need no fixture — move to `tests/helpers.py`, about 70 import lines; fixtures stay. Since
-  F611 that 684 is a frozen CEILING in `tests/size_ratchet.json`, so conftest cannot grow further
-  while this is undone, and `tests/helpers.py` (under the bar) may not cross it — the builders
-  that move need their own module once it gets close.
-- CLAUDE.md's Standards names the helper modules as the home of shared test builders, with the
-  rules the consolidation kept — DONE: the Standards bullet names all three homes, forbids a
-  cross-module import, and keeps both rules (one caller stays local; a variant is a keyword
-  argument, never a "unified" pick).
-
-The gate is the consolidation's: no assertion changes meaning, and both suites collect the same
-node ids before and after, each collection attributed to its own tree. (Met for the increment
-that dissolved the gate-admission and deploy-state owners: 7,845 node ids, identical sets.)
-
-**Next increment.** `test_reminders`'s five importers, the largest remaining owner, judging the
-seam first: into `tests/scripted_run.py` if they are scripted-run builders,
-`tests/loop_endpoints.py` if they drive the loop with fake endpoints, their OWN module if the
-cluster is one subject (the two most recent increments both needed one, because
-`tests/helpers.py` sits at 307 of the 350 bar), and `tests/helpers.py` only if they need neither
-and it has room. Then `test_backup_snapshots`'s four, which four sibling backup suites import.
 
 ---
 

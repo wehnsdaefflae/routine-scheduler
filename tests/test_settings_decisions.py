@@ -120,7 +120,7 @@ def test_a_failed_probe_says_why(api_client, monkeypatch):
 
 
 def test_the_routine_token_cannot_read_the_catalog(tmp_path):
-    from conftest import authed_client, make_test_server
+    from servers import authed_client, make_test_server
     server = make_test_server(tmp_path, routine_token="rt-token")
     with authed_client(server, token="rt-token") as c:
         assert c.get("/api/settings/decisions").status_code == 403
@@ -137,7 +137,7 @@ _CATALOG = {
 
 
 def test_a_routine_binds_its_decision_roles(tmp_path, make_routine):
-    from conftest import authed_client, make_test_server
+    from servers import authed_client, make_test_server
     server = make_test_server(tmp_path, **_CATALOG)
     d = make_routine(slug="roles")
     with authed_client(server) as c:
@@ -162,8 +162,8 @@ def test_a_routine_binds_its_decision_roles(tmp_path, make_routine):
 
 
 def test_a_conversation_binds_a_decision_role(tmp_path):
-    from conftest import authed_client, seeded_server
     from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+    from servers import authed_client, seeded_server
     server = seeded_server(tmp_path)
     server.decision_endpoints = {n: DecisionEndpointConfig(name=n, **e)
                                  for n, e in _CATALOG["decision_endpoints"].items()}

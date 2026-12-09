@@ -7,6 +7,7 @@ import pytest
 
 from helpers import needs_uv
 from rsched import libgit, sandbox, utils_header, utils_lib, utils_run
+from util_call_ctx import _ctx
 
 pytestmark = needs_uv
 
@@ -265,21 +266,6 @@ def test_failed_util_observation_teaches_usage(tmp_path):
            "hint": "pass every argument in `args` as a JSON array of strings"}
     text = format_observation(obs)
     assert "[usage] usage: gu demo TARGET" in text and "[hint]" in text
-
-
-def _ctx(home, grants=None):
-    from types import SimpleNamespace
-    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off",
-                                                 routine_token=""),
-                           routine=SimpleNamespace(slug="demo", dir=home,
-                                                   fs_read_roots=[],
-                                                   fs_write_roots=[], connections={},
-                                                   machines=[]),
-                           grants=grants,
-                           read_roots=list, write_roots=list,
-                           granted_now=frozenset(), grant_args={},
-                           count_util=lambda *a, **k: None,
-                           note_compression=lambda metrics: None, aborted=lambda: False)
 
 
 def test_util_show_returns_source(tmp_path):

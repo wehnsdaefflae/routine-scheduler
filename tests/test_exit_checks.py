@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from helpers import run_context, server_config
 from rsched.engine import exitchecks
 from rsched.engine.transcript import read_events
-from scriptedfinish import NULL_VERDICT
+from scripted_endpoint import NULL_VERDICT
 
 
 def _stage(routine_dir, name: str, outputs: str) -> None:

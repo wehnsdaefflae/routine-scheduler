@@ -499,12 +499,12 @@ async def test_a_boot_rescan_that_raises_does_not_stop_the_scheduler(tmp_path, m
     import asyncio
 
     import rsched.daemon.scheduler as sched_mod
-    from conftest import FakeRunner
     from helpers import health_events
     from rsched import registry
     from rsched.config import ServerConfig
     from rsched.daemon.events import EventBus
     from rsched.daemon.scheduler import Scheduler
+    from run_builders import FakeRunner
 
     server = ServerConfig()
     server.routines_home = tmp_path / "routines"

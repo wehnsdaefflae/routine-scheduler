@@ -5,11 +5,11 @@ from __future__ import annotations
 import threading
 import time
 
-from conftest import finish
 from helpers import server_for, transcript_events
 from rsched import utils_lib, utils_run
 from rsched.engine.runtime import run_routine
 from rsched.paths import atomic_write_json, read_json
+from scripted_endpoint import finish
 
 TS = "20260708-070000"
 #: the specimen's shape: one credential he granted, one he declined, in one util's declarations

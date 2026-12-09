@@ -5,13 +5,13 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish
 from helpers import server_for
 from rsched.engine import notereads, runsearch
 from rsched.engine.actions import validate_action
 from rsched.engine.observations import format_observation
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish
 
 
 def _say(text: str) -> dict:

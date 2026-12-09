@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import git_in
 from rsched import procgroup, sandbox, scripts, shellrun, utils_run
 from rsched.utils_lib import OUTPUT_CAP
+from run_builders import git_in
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "rsched"
 

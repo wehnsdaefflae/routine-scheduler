@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish, util, write_file
+from assist_builders import TS, _hold_rule, _rule
 from helpers import server_for, transcript_events
 from rsched import assists as lib
 from rsched.endpoints.base import EndpointError
 from rsched.engine.runtime import run_routine
-from test_assists import TS, _hold_rule, _rule
+from scripted_endpoint import finish, util, write_file
 
 
 def _down() -> EndpointError:

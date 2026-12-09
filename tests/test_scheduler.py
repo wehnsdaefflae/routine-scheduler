@@ -10,7 +10,6 @@ import pytest
 import yaml
 
 import rsched.daemon.scheduler as sched_mod
-from conftest import FakeRunner
 from helpers import abort_live, health_events, live, tmp_server
 from rsched.config import ServerConfig, load_routine
 from rsched.daemon import restart, runner_reap, runner_state
@@ -21,6 +20,7 @@ from rsched.daemon.scheduler import Scheduler
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json, read_json
 from rsched.registry import read_run, scan
+from run_builders import FakeRunner
 
 
 def _server(tmp_path, max_concurrent=2) -> ServerConfig:

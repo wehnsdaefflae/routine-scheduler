@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 
-from conftest import finish
 from helpers import health_events
 from rsched.engine.runtime import run_routine
 from rsched.health_events import REPEAT_COOLDOWN_HOURS, log_health_event
 from rsched.readmodels.health_stream import BLOCKED_EVENTS
+from scripted_endpoint import finish
 from scripted_run import TS, _server, probe
 
 

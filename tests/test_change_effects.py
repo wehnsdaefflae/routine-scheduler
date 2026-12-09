@@ -4,10 +4,10 @@ with nothing declared and nothing reverted."""
 
 from __future__ import annotations
 
-from conftest import git_in
 from helpers import measured_run, write_usage_stream
 from rsched.readmodels import change_effects, change_signals, memo
 from rsched.readmodels.model_fit import model_fit
+from run_builders import git_in
 
 _run = measured_run
 

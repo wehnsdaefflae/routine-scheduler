@@ -54,10 +54,11 @@ HEADER = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\] — (\d{4}-\d{2}-\d{2})$", re.
 #: Files whose change cannot alter a test outcome: narration and the two ledgers of narration.
 PROSE_SUFFIXES = (".md", ".txt", ".rst")
 
-#: Test files that EVERY test can be affected by, so a change to one is never "test modules
-#: only". A conftest is matched by name wherever it sits.
-SHARED_TESTS = ("tests/helpers.py", "tests/ui/helpers.py", "tests/browsersource.py",
-                "tests/memgate.py")
+#: A test MODULE is a leaf — it reaches only itself — exactly when pytest collects it by name.
+#: Every other Python file under tests/ (a conftest, a builder module, a guard a conftest
+#: imports) is imported by tests it does not name, so a change to one is never "test modules
+#: only". Derived from the name rather than listed: a list missed every builder added after it.
+LEAF_TEST = re.compile(r"(^|/)test_[^/]*\.py$")
 
 
 class MergeRefused(Exception):  # noqa: N818 — a refusal decision, not an error condition
@@ -177,8 +178,7 @@ def classify(files: list[str]) -> Delta:
         if name.endswith(PROSE_SUFFIXES):
             continue
         prose_only = False
-        if (name.startswith("tests/") and name.endswith(".py")
-                and Path(name).name != "conftest.py" and name not in SHARED_TESTS):
+        if name.startswith("tests/") and LEAF_TEST.search(name):
             modules.append(name)
             continue
         delta.kind = "source"

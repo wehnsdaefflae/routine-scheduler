@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import authed_client, seeded_server
 from rsched import playbooks
 from rsched.endpoints import EndpointRegistry as _RealRegistry  # captured before any monkeypatch
+from servers import authed_client, seeded_server
 
 REPO = Path(__file__).resolve().parents[1]
 SEED = REPO / "library-seed"

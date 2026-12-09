@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 import yaml
 from playwright.sync_api import expect
 
@@ -234,3 +238,28 @@ def run_desktops(ui, monkeypatch, *rows: dict) -> FakeBroker:
     ui.server_cfg.desktop_broker_url = "http://127.0.0.1:1"
     ui.server_cfg.desktop_view_url = DEAD_DESKTOP
     return broker
+
+
+def dated_daily(runs: list[dict]) -> list[dict]:
+    """The same records, dated one a day up to yesterday — so "when" reads as the past."""
+    start = datetime.now(UTC) - timedelta(days=len(runs) + 1)
+    return [{**r, "ts": (start + timedelta(days=i)).isoformat()} for i, r in enumerate(runs)]
+
+
+#: The operator bearer the fixture console accepts, and the read-only routine tier's.
+TOKEN = "ui-test-token"
+ROUTINE_TOKEN = "ui-test-routine-token"      # the read-only tier, for the token-gate tier test
+
+
+def until(cond: Callable[[], object], *, what: str = "condition", page: object = None,
+          timeout_s: float = 10, every: float = 0.05) -> None:
+    """Poll `cond` until it is truthy, or fail naming what never happened."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if cond():
+            return
+        if page is None:
+            time.sleep(every)
+        else:
+            page.wait_for_timeout(every * 1000)
+    pytest.fail(f"{what} did not land within {timeout_s}s")

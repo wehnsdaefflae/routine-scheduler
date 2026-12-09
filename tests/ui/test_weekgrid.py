@@ -10,8 +10,7 @@ from datetime import datetime
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import lane_members
+from .helpers import lane_members, until
 
 # ---- pointer-gesture helpers (weekgrid-drag.js) ------------------------------------------
 

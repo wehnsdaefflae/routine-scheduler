@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import yaml
 
-from conftest import seeded_server
 from rsched.daemon.owed_watch import OwedWatch
 from rsched.paths import atomic_write_json
+from servers import seeded_server
 
 
 def _waiting(d, qid, *, days_old):

@@ -3,9 +3,9 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-from conftest import authed_client, make_test_server
 from helpers import tmp_server
 from rsched.readmodels import cost_regressions, memo
+from servers import authed_client, make_test_server
 
 
 def _ts(days: float) -> str:

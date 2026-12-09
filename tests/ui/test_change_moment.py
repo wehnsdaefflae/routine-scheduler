@@ -9,7 +9,8 @@ from playwright.sync_api import expect
 
 from helpers import measured_run, write_usage_stream
 
-from .test_changes import WIDE, _at
+from .helpers import dated_daily
+from .viewports import WIDE
 
 
 def test_a_change_the_moment_test_judged_stands_on_its_own_row(ui, ui_page):
@@ -17,7 +18,7 @@ def test_a_change_the_moment_test_judged_stands_on_its_own_row(ui, ui_page):
     runs += [measured_run(i, slug="uir", recipe="c2a9f3e1", frictions={"script:sync": 1})
              for i in (3, 4)]
     runs += [measured_run(5, slug="uir", recipe="c3b8e2d0", frictions={})]
-    write_usage_stream(ui.routines, _at(runs))
+    write_usage_stream(ui.routines, dated_daily(runs))
     ui_page.set_viewport_size(WIDE)
     ui_page.goto(f"{ui.url}/#/changes/uir")
 

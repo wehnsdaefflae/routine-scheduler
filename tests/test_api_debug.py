@@ -11,10 +11,10 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import authed_client, make_test_server
 from helpers import idle_socket
 from rsched.web.api_traces import traces_dir
 from rsched.web.app import create_app
+from servers import authed_client, make_test_server
 
 
 @pytest.fixture

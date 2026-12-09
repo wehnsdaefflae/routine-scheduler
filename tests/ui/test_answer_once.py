@@ -6,8 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import hold_requests, release
+from .helpers import hold_requests, release, until
 
 ANSWER = re.compile(r"/api/questions/q-color/answer$")
 

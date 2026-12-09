@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import finish
 from helpers import server_for
 from rsched import pending
 from rsched.engine import overhead, reviewleg
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish
 
 TS = "20261121-070000"
 

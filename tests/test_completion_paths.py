@@ -4,11 +4,11 @@ what a turn leaves in the prompt.
 
 from types import SimpleNamespace
 
+from chain_registry import VALID, _ChainRegistry
 from loop_endpoints import _FakeEndpoint, _loop
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.completion import _adopt_model, _is_prose_reply, next_action
-from test_oversize_prompt import VALID, _ChainRegistry
 
 
 def test_a_switched_to_model_gets_the_prompt_re_fit_to_its_window(monkeypatch):

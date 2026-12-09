@@ -8,8 +8,7 @@ from playwright.sync_api import expect
 
 from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
 
-from .conftest import until
-from .helpers import configure, start_conversation
+from .helpers import configure, start_conversation, until
 
 
 def _with_decision_models(ui) -> None:

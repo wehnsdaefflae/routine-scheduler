@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from conftest import finish, subtask, wait_
 from helpers import run_context, server_config
 from rsched.config import ServerConfig
 from rsched.engine.childrun import _sub_routine
@@ -13,6 +12,7 @@ from rsched.engine.reach import routine_root
 from rsched.engine.run_context import RunContext
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import Transcript, read_events
+from scripted_endpoint import finish, subtask, wait_
 
 TS = "20261018-030000"
 SCRIPT = '"""gate — a test tool the routine keeps.\n\nnet: none\nfs: roots\n"""\nprint("ok")\n'

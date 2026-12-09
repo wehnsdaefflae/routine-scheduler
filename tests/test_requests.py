@@ -10,32 +10,14 @@ import threading
 import time
 from types import SimpleNamespace
 
-from conftest import finish
+from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 from rsched.engine.availability import request_denial
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
 from rsched.grantpolicy import GrantPolicy
 from rsched.paths import atomic_write_json, read_json
+from scripted_endpoint import finish
 from scripted_run import _server
-
-TS = "20260729-070000"
-
-
-def _loop(tmp_path, *, grants=None, depth=0, machines=None, routine=None):
-    ctx = SimpleNamespace(
-        server=SimpleNamespace(libraries_home=tmp_path / "lib", machines=machines or {}),
-        routine=routine or SimpleNamespace(grants={}, connections={}, machines=[],
-                                           fs_read_roots=[], fs_write_roots=[],
-                                           dir=tmp_path / "r"),
-        depth=depth)
-    return SimpleNamespace(ctx=ctx, allowed_tools=None,
-                           reminders=[], reminders_level="none",
-                           grants=grants if grants is not None else GrantPolicy())
-
-
-def _ask(request):
-    return {"say": "s", "kind": "ask_user", "question": "why", "request": request}
-
 
 # ------------------------------------------------------------ request_denial validation
 
@@ -167,30 +149,6 @@ def test_request_denial_checks_secret_connection_machine_registries(tmp_path, mo
 # ------------------------------------------------------------------ the decision flows
 
 
-def _reserve_discord(server) -> None:
-    server.permissions_home.mkdir(parents=True, exist_ok=True)
-    (server.permissions_home / "messaging-discord.md").write_text(
-        "---\ntags: [a, b, c]\nrequires:\n  utils: [discord]\n---\n"
-        "# permission: discord messaging\nbody\n", encoding="utf-8")
-
-
-def _answer_when_asked(d, payload: dict) -> threading.Thread:
-    def answer_soon():
-        deadline = time.time() + 5
-        while time.time() < deadline:
-            recs = list((d / "questions" / "pending").glob("*.json"))
-            if recs:
-                rec = read_json(recs[0])
-                atomic_write_json(d / "inbox" / f"answer-{rec['qid']}.json",
-                                  {"qid": rec["qid"], "text": payload.get("text", ""),
-                                   "source": "web", **payload})
-                return
-            time.sleep(0.02)
-    t = threading.Thread(target=answer_soon)
-    t.start()
-    return t
-
-
 def test_blocking_request_allow_now_unlocks_a_reserved_util(make_routine, scripted):
     """allow_now: the decision seeds the run overlay and rebuilds the live policy — the
     very next turn may CALL the just-granted reserved util (here it reaches dispatch and
@@ -286,19 +244,6 @@ def test_a_missing_util_does_not_spend_a_once_grant(make_routine, scripted):
              and e["payload"].get("kind") == "util"]
     assert len(calls) == 2                       # both dispatched — neither was denied
     assert all(c["payload"].get("missing") for c in calls)
-
-
-def _once_loop(granted, home=None, rdir=None):
-    from pathlib import Path
-    ctx = SimpleNamespace(granted_now=set(granted), denied_now=set(),
-                          granted_once=set(granted), grant_args={}, run_ts=TS,
-                          routine=SimpleNamespace(dir=rdir or Path("/nonexistent-routine")),
-                          server=SimpleNamespace(
-                              libraries_home=home or Path("/nonexistent-lib")))
-    return SimpleNamespace(ctx=ctx, base_grants=GrantPolicy(), allowed_tools=None,
-                           grants=GrantPolicy(), _finish_reserved=False,
-                           reminders=[], reminders_level="none",
-                           action_schema=None)
 
 
 def test_consume_once_spends_on_use_and_survives_gate_refusals():

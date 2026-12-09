@@ -7,10 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from conftest import TEST_TOKEN, make_test_server
 from rsched.web import api_screen_view, screen_proxy
 from rsched.web.app import create_app
 from rsched.web.screen_proxy import BROWSER, DESKTOP
+from servers import TEST_TOKEN, make_test_server
 
 AUTH = {"Authorization": f"Bearer {TEST_TOKEN}"}
 SCREEN = "0123456789abcdef0123456789abcdef"      # the shape `secrets.token_hex(16)` makes

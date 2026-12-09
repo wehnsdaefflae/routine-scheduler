@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 from rsched import secrets
 from rsched.oauth import store
 
-from .conftest import until
+from .helpers import until
 
 
 def _route_oauth(ui_page, caveat: str):

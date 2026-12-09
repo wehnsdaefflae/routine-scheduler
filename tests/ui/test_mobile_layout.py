@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 from rsched import lanes
 
 from .helpers import start_conversation
-from .test_mobile_nav import LONG_TOKEN, PHONE
+from .viewports import LONG_TOKEN, PHONE
 
 DESKTOP = {"width": 1400, "height": 900}
 

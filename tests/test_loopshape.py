@@ -4,12 +4,12 @@ the run was already shown — plus the `shell` exit attribution (engine/exitattr
 
 from __future__ import annotations
 
-from conftest import finish
 from helpers import health_events, server_for
 from rsched.engine import exitattr, samestub, wrongturn
 from rsched.engine.observations import format_observation
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish
 
 TS = "20261121-080000"
 

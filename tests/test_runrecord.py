@@ -7,13 +7,13 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from conftest import finish, write_file
 from helpers import server_for
 from rsched import __version__
 from rsched.config import load_routine
 from rsched.engine import runrecord
 from rsched.engine.history import prior_counters
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish, write_file
 
 TS = "20261008-140000"
 DONE_WHEN_MD = """# Run flow

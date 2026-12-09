@@ -5,13 +5,13 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, make_test_server
 from rsched.web.app import (
     ROUTINE_TOKEN_DENIED_READS,
     ROUTINE_TOKEN_MUTATIONS,
     _in_subtree,
     create_app,
 )
+from servers import TEST_TOKEN, make_test_server
 
 ROUTINE_TOKEN = "routine-tok"
 

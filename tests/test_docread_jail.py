@@ -5,12 +5,12 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+from docread_builders import _ctx, _pdf
 from helpers import server_config
+from jail_builders import _base_spec, _run_jailed, needs_landlock
 from rsched import ownseal, sandbox, utils_run
 from rsched.engine import docread, fileops
 from rsched.paths import within
-from test_docread import _ctx, _pdf
-from test_landlock import _base_spec, _run_jailed, needs_landlock
 
 MARKDOWN = "<!-- page 1 of 1 -->\nClause one applies.\n"
 

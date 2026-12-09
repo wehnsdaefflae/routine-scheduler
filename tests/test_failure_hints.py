@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from rsched.endpoints import failure_hints
 from rsched.endpoints.base import EndpointError
+from servers import authed_client, make_test_server
 
 LIVE_404 = ('antigravity-proxy: HTTP 404: {"type":"error","error":{"type":"not_found_error",'
             '"message":"Requested entity was not found."}}')

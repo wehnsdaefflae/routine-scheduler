@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 from rsched import reminders as store
 from rsched.reminders import Reminder
 
-from .conftest import until
+from .helpers import until
 
 RID = "rem-20260905-1"
 

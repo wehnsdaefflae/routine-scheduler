@@ -118,12 +118,12 @@ def test_a_run_authoring_an_over_long_caution_keeps_its_turn(make_routine, scrip
     written), the clipped notice rides that observation, the store holds the cut caution, and
     no validation refusal is recorded for the turn. Before this, the whole action was discarded
     and the run re-composed from memory — the commonest schema refusal in the fleet."""
-    from conftest import finish, write_file
     from helpers import prompt_text, server_for, set_capabilities
     from rsched import reminders as store
     from rsched.engine.runtime import run_routine
     from rsched.engine.transcript import read_events
-    from test_reminders import TS
+    from scripted_endpoint import finish, write_file
+    from scripted_run import TS
 
     d = make_routine(slug="remclip")
     set_capabilities(d, reminders="local")

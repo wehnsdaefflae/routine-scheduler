@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from conftest import authed_client, make_test_server
 from rsched.readmodels import statemap
 from rsched.readmodels.subruntree import build_tree
+from servers import authed_client, make_test_server
 
 
 @pytest.fixture

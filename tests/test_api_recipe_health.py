@@ -5,9 +5,9 @@ the no-active-run 409 guard).
 
 import subprocess
 
-from conftest import git_in as _git
 from helpers import seed_local_reminders
 from rsched.paths import atomic_write_json
+from run_builders import git_in as _git
 
 
 def _versioned(d):
@@ -136,8 +136,8 @@ def test_a_local_reminder_is_not_deleted_under_a_live_run(api_client, make_routi
     """A live run holds its reminders in memory and keeps holding actions on them, and its
     next `remind` rewrites the store from what it holds (engine/remind._save_local) — so a
     delete landing mid-run reached nothing and was then silently undone, under a 200."""
-    from conftest import mk_run
     from rsched import reminders as store
+    from run_builders import mk_run
 
     c, _tmp = api_client
     d = make_routine(slug="forgetful")

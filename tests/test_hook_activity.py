@@ -5,10 +5,10 @@ invented."""
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import authed_client, make_test_server
 from helpers import tmp_server
 from rsched.hooks import reportproj, scheduleproj, store
 from rsched.readmodels import hook_activity, memo
+from servers import authed_client, make_test_server
 
 
 def _request(hook_id: str, *, hours: float, reason: str = "re-check the seat",

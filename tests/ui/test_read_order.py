@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import seed_report, start_conversation
+from .helpers import seed_report, start_conversation, until
 
 
 def _hold_first(page, matches, *, fetch=True):

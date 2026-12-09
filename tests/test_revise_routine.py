@@ -8,10 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import seeded_server
 from rsched import pending, reciperevise
 from rsched.engine.create_routine import handle_create_routine
 from rsched.engine.reviseroutine import KIND
+from servers import seeded_server
 
 ASK = {"target": "vodafone-outage-claims", "name": "x", "revises": True,
        "prompt": "stages/scan.md: read the cursor before the feed — this run wasted two turns"}
@@ -65,7 +65,7 @@ def test_a_revision_files_one_decision_and_writes_nothing(improver, server):
 
 
 def test_approving_the_card_hands_the_lines_to_the_target(improver, server):
-    from conftest import authed_client
+    from servers import authed_client
 
     home = server.routines_home
     handle_create_routine(improver, ASK)

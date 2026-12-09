@@ -10,13 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import finish, write_file
 from helpers import server_for, util_library
 from rsched import machine_mounts, machines, secrets, utils_run
 from rsched.config import MachineConfig, RoutineConfig, load_server_config
 from rsched.engine import runtime
 from rsched.engine.exec_env import _extra_secrets, _machine_env
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish, write_file
 
 DECLARING = '''"""remoteish — declares the machine vars.
 

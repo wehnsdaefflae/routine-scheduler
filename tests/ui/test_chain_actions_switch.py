@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import accept, stored_config, unfold
+from .helpers import accept, stored_config, unfold, until
 
 
 def _group(page, title):

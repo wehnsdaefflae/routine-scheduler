@@ -5,7 +5,6 @@ cancellation — and the spool carries no credential and the container mounts no
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -17,31 +16,12 @@ import protocol  # noqa: E402
 import runner  # noqa: E402
 import submit  # noqa: E402
 
+from uitest_rig import _drive, _py, make_spool  # noqa: E402
+
 
 @pytest.fixture
 def spool(tmp_path, monkeypatch):
-    checkout = tmp_path / "checkout"
-    root = checkout / ".uitest-jobs"
-    root.mkdir(parents=True)
-    monkeypatch.setenv(protocol.SPOOL_ENV, str(root))
-    monkeypatch.chdir(checkout)
-    (root / protocol.HEARTBEAT).touch()
-    return root
-
-
-def _drive(root: Path, job: Path, running=None, timeout=30.0) -> dict:
-    """Step the runner until `job` has an exit code."""
-    running = {} if running is None else running
-    ends = time.monotonic() + timeout
-    while not (job / "exit").exists():
-        assert time.monotonic() < ends, (job / "log").read_text()
-        runner.step(root, running)
-        time.sleep(0.05)
-    return running
-
-
-def _py(code: str) -> list[str]:
-    return [sys.executable, "-c", code]
+    return make_spool(tmp_path, monkeypatch)
 
 
 def test_a_job_comes_back_with_its_output_and_its_exit_code(spool, capfdbinary):

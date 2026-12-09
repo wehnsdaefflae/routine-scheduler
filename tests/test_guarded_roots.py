@@ -9,11 +9,11 @@ import yaml
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from conftest import TEST_TOKEN, make_test_server
 from rsched import entities
 from rsched.config import load_routine
 from rsched.paths import config_file
 from rsched.web.app import create_app
+from servers import TEST_TOKEN, make_test_server
 
 GUARDED = ["~/.config/routine-scheduler", "~/.credentials", "~/.ssh"]
 

@@ -4,8 +4,7 @@ and the per-kind denial messages validate_action surfaces."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from grant_builders import AUTHORING, COMMUNICATION, _lib
 from rsched.grantpolicy import GrantPolicy
 from rsched.grants import (
     EMPTY_CAPABILITIES,
@@ -15,35 +14,6 @@ from rsched.grants import (
     read_library_requires,
 )
 from rsched.policyload import load_policy
-
-
-def _lib(tmp_path: Path, permissions: dict[str, str]) -> Path:
-    home = tmp_path / "library" / "permissions"
-    home.mkdir(parents=True, exist_ok=True)
-    for slug, text in permissions.items():
-        (home / f"{slug}.md").write_text(text, encoding="utf-8")
-    return home
-
-
-AUTHORING = """---
-tags: [tool-use, utils, authoring]
-requires:
-  actions: [write_util]
----
-# permission: util authoring — create and revise utils
-body
-"""
-
-COMMUNICATION = """---
-tags: [communication, policy, notification]
-requires:
-  utils: [discord]
----
-# permission: discord messaging — reach a person on Discord
-body
-"""
-
-
 
 # ------------------------------------------------------------- normalize_capabilities
 
@@ -259,8 +229,6 @@ def test_needs_confirm_semantics():
 
 
 # ------------------------------------------------------------------ denial messages
-
-
 
 
 def test_detach_is_structural_and_its_denial_says_so(tmp_path):

@@ -7,7 +7,7 @@ import pytest
 from rsched.captured_output import read_capped
 from rsched.engine import outputs
 from rsched.engine.output_compression import command_output
-from test_util_outputs import _ctx
+from util_output_ctx import _ctx
 
 
 @pytest.mark.parametrize("size", [999, 1000])

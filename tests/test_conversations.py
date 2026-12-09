@@ -12,11 +12,11 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from conftest import authed_client, seeded_server
 from rsched import conversations as conv_mod
 from rsched.config import load_routine
 from rsched.endpoints.base import Completion
 from rsched.paths import atomic_write_json
+from servers import authed_client, seeded_server
 
 REPO = Path(__file__).resolve().parents[1]
 SEED = REPO / "library-seed"

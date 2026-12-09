@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from conftest import finish, make_test_server  # noqa: F401  (fixture import side effects)
 from helpers import health_events, server_for
 from rsched.engine import paramsalvage
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
-from scriptedfinish import NULL_VERDICT
+from scripted_endpoint import NULL_VERDICT
 
 TS = "20261022-100000"
 
@@ -107,7 +106,7 @@ def test_a_run_whose_finish_swallowed_its_accounting_still_lands_it(make_routine
         # anything ran, which has nothing to do with the salvage
         {"say": "Reading the recipe.", "kind": "read_file", "path": "main.md"},
         # the verdict sits where the MODEL wrote it — inside the summary, ahead of the tail the
-        # provider mangled; the fixture appends none of its own (tests/scriptedfinish.py)
+        # provider mangled; the fixture appends none of its own (tests/scripted_endpoint.py)
         {"say": "Finishing.", "kind": "finish", "status": "ok",
          "summary": f"All done here.\n{NULL_VERDICT}</summary>\n"
                     '<parameter name="accounting">["d1 met: the work is on disk"]'},

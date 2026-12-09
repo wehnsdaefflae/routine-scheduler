@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from conftest import authed_client, make_test_server
+from servers import authed_client, make_test_server
 
 
 @pytest.fixture

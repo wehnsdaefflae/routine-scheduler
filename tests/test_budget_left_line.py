@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from conftest import finish, write_file
 from helpers import run_context, server_config, server_for
 from rsched.engine.turnwindow import status_budgets
+from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
 REPO = Path(__file__).resolve().parents[1]

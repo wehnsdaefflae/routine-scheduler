@@ -6,8 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .conftest import until
-from .helpers import start_conversation, watch_requests
+from .helpers import start_conversation, until, watch_requests
 
 QUIET_MS = 4500      # > the tree poll (3 s) and the activity feed's (4 s)
 STATUS_QUIET_MS = 6500   # three of the restart watch's 2 s polls, against at most one lamp read

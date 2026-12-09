@@ -5,11 +5,12 @@ import contextlib
 
 import yaml
 
-from conftest import make_test_server, mk_run
 from rsched.daemon import reap_resume, restart
 from rsched.daemon.events import EventBus
 from rsched.daemon.runner import Runner
 from rsched.daemon.scheduler import Scheduler
+from run_builders import mk_run
+from servers import make_test_server
 
 
 async def test_one_boot_attributes_orphans_in_all_three_homes(tmp_path, monkeypatch):

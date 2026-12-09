@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from docread_builders import _ctx, _pdf
 from helpers import needs_uv, run_context, server_config
 from rsched import sandbox, utils_lib, utils_run
 from rsched.engine import docread, fileops
@@ -21,33 +22,6 @@ from rsched.engine.obs_files import format_files
 
 REPO = Path(__file__).resolve().parents[1]
 UTIL = REPO / "util-seed" / "utils" / "doc-read" / "main.py"
-
-
-def _pdf(path: Path, texts: list[str]) -> Path:
-    """A minimal real PDF, one page per entry (an empty entry is a blank page). No NUL byte
-    anywhere — the shape read_file used to decode as text."""
-    n = len(texts)
-    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(n))
-    objs = ["<< /Type /Catalog /Pages 2 0 R >>",
-            f"<< /Type /Pages /Kids [{kids}] /Count {n} >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    for i, text in enumerate(texts):
-        stream = f"BT /F1 18 Tf 72 720 Td ({text}) Tj ET" if text else ""
-        objs.append("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources "
-                    f"<< /Font << /F1 3 0 R >> >> /Contents {5 + 2 * i} 0 R >>")
-        objs.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
-    out = b"%PDF-1.4\n"
-    offsets = []
-    for k, body in enumerate(objs, 1):
-        offsets.append(len(out))
-        out += f"{k} 0 obj\n{body}\nendobj\n".encode()
-    xref = len(out)
-    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
-    out += "".join(f"{o:010d} 00000 n \n" for o in offsets).encode()
-    out += (f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n"
-            "%%EOF\n").encode()
-    path.write_bytes(out)
-    return path
 
 
 def _zip(path: Path, names: list[str]) -> Path:
@@ -100,14 +74,6 @@ def test_the_util_and_the_engine_agree_on_what_a_document_is(tmp_path):
 
 
 # ---- the conversion seam, with the util faked --------------------------------------------------
-
-
-def _ctx(tmp_path):
-    return SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, fs_read_roots=[]),
-                           grants=None, depth=0, seen_paths=set(), read_roots=list,
-                           write_roots=list,
-                           server=SimpleNamespace(routines_home=tmp_path / "routines",
-                                                  libraries_home=tmp_path / "libraries"))
 
 
 PAGES = 3

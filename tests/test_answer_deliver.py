@@ -3,8 +3,8 @@
 import pytest
 import yaml
 
-from conftest import authed_client, make_test_server
 from rsched.paths import atomic_write_json, read_json
+from servers import authed_client, make_test_server
 
 
 @pytest.fixture

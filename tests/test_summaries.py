@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from conftest import mk_run
 from helpers import tmp_server
 from rsched.readmodels import summaries
+from run_builders import mk_run
 
 TS = "20260905-090000"
 
@@ -117,7 +117,7 @@ def test_summaries_are_served_even_without_self_audit(api_client, make_routine):
 def test_concurrent_mark_read_clicks_all_land(tmp_path):
     """Each "mark read" is a read-modify-write of one shared marker file on a worker thread;
     two at once each read the same map, and the second write resurrected the first card."""
-    from conftest import hammer
+    from run_builders import hammer
 
     home = tmp_path / "routines"
     for _ in range(10):

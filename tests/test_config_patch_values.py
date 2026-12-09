@@ -6,12 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import finish
 from helpers import server_for, transcript_events
 from rsched.config.base import DECISION_ROLES, MODEL_KINDS, ROUTINE_MODEL_ROLES
 from rsched.config.outcome import MAX_MEASURES
 from rsched.engine.config_bridge import capability_value, outcome_value, role_value
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 
 TS = "20261106-020000"
 

@@ -10,11 +10,11 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from conftest import mk_run
 from rsched.readmodels import memo
 from rsched.readmodels.fileactivity import file_activity
 from rsched.web import fileverdicts, netmounts, servable
 from rsched.web.filechecks import FileChecks
+from run_builders import mk_run
 
 TS = "20261121-120000"
 URL = f"/api/runs/files:{TS}/files"

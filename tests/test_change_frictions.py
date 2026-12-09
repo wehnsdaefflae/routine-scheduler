@@ -5,9 +5,9 @@ own."""
 
 from __future__ import annotations
 
-from conftest import git_in
 from helpers import measured_run, write_usage_stream
 from rsched.readmodels import change_effects, memo
+from run_builders import git_in
 
 
 def _home(tmp_path, records):

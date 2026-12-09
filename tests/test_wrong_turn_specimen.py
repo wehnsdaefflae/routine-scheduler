@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from conftest import finish
 from helpers import health_events, server_for
 from rsched import health_events as health_events_module
 from rsched import secrets
@@ -13,6 +12,7 @@ from rsched.captured_output import redaction
 from rsched.engine import commandscreen, wrongturn
 from rsched.engine.actionschema import canon
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import finish
 
 TS = "20261205-120000"
 

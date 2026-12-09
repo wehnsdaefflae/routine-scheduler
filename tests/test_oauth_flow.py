@@ -9,10 +9,10 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from conftest import hammer
 from rsched import secrets
 from rsched.oauth import exchange, store
 from rsched.web.settings import oauth as oauth_mod
+from run_builders import hammer
 
 
 class _Resp:

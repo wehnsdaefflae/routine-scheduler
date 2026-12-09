@@ -8,10 +8,10 @@ import time
 
 import pytest
 
-from conftest import finish, util
 from helpers import server_for, set_capabilities
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
+from scripted_endpoint import finish, util
 
 TS = "20260101-000000"
 

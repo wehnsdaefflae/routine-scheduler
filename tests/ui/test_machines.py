@@ -9,8 +9,7 @@ from playwright.sync_api import expect
 
 from rsched.config import MachineConfig
 
-from .conftest import until
-from .helpers import unfold
+from .helpers import unfold, until
 
 
 def test_machines_card_add(ui, ui_page):

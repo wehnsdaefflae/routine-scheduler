@@ -2,11 +2,11 @@
 
 from types import SimpleNamespace
 
-from conftest import ScriptedEndpoint, finish, write_file
 from rsched.config import EndpointConfig, ModelConfig, ModelRef, ServerConfig
 from rsched.endpoints import EndpointRegistry, InstrumentedEndpoint
 from rsched.endpoints.base import EndpointError
 from rsched.engine.runtime import run_routine
+from scripted_endpoint import ScriptedEndpoint, finish, write_file
 
 TS = "20260717-081500"
 
