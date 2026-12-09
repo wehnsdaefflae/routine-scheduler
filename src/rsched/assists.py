@@ -109,8 +109,7 @@ class Assist:
         return f"{self.rule}/{self.id}"
 
 
-def normalize_assists(raw: object, *, rule: str = "", label: str = "assists",
-                      ) -> tuple[list[Assist], list[str]]:
+def normalize_assists(raw: object, *, rule: str = "") -> tuple[list[Assist], list[str]]:
     """Validate + normalize one rule's `assists:` block. Returns (assists, problems).
 
     Invalid entries are DROPPED and reported rather than raised, the way `expects:` behaves:
@@ -122,12 +121,12 @@ def normalize_assists(raw: object, *, rule: str = "", label: str = "assists",
     if raw is None:
         return [], []
     if not isinstance(raw, list):
-        return [], [f"{label} must be a LIST of assist entries"]
+        return [], ["assists must be a LIST of assist entries"]
     out: list[Assist] = []
     problems: list[str] = []
     seen: set[str] = set()
     for n, item in enumerate(raw, 1):
-        where = f"{label}[{n}]"
+        where = f"assists[{n}]"
         if not isinstance(item, dict):
             problems.append(f"{where}: each entry must be a mapping")
             continue

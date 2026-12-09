@@ -26,12 +26,11 @@ import datetime as dt
 import re
 
 from . import digesttail
-from .finishline import today
+from .finishline import iso_date, today
 
 #: The two optional fields this module owns, in the order they render on the INDEX line.
 FIELDS = ("stale_after", "verified")
 
-_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 #: `verified.by`: the run itself, or a person — `human:<who>`, whose `<who>` is the verifier.
 _BY_RE = re.compile(r"^(?:run|human:[a-z][a-z0-9._-]{0,31})$")
 _STALE_RE = re.compile(r" · stale after (\d{4}-\d{2}-\d{2})(?= · |$)")
@@ -70,18 +69,6 @@ VERIFIED_FIELD = {
 }
 
 
-def _date(raw: object) -> str:
-    """The YYYY-MM-DD date `raw` names, or "" — the shape `finishline` accepts, unchanged."""
-    text = str(raw or "")
-    if not _DATE_RE.match(text):
-        return ""
-    try:
-        dt.date.fromisoformat(text)
-    except ValueError:
-        return ""
-    return text
-
-
 def from_action(action: dict) -> dict:
     """The renderable metadata a `memory_write` action carries — {} when it carries none.
 
@@ -89,11 +76,11 @@ def from_action(action: dict) -> dict:
     the observation reports what was recorded.
     """
     out: dict = {}
-    if date := _date(action.get("stale_after")):
+    if date := iso_date(action.get("stale_after")):
         out["stale_after"] = date
     verified = action.get("verified")
     if isinstance(verified, dict):
-        by, at = str(verified.get("by") or ""), _date(verified.get("at"))
+        by, at = str(verified.get("by") or ""), iso_date(verified.get("at"))
         if at and _BY_RE.match(by):
             out["verified"] = {"by": by, "at": at}
     return out

@@ -61,7 +61,7 @@ def load(routine_dir: Path) -> dict:
     return doc
 
 
-def _iso_date(raw: object) -> str:
+def iso_date(raw: object) -> str:
     """`raw` when it names a real calendar day as YYYY-MM-DD, else "".
 
     The shape alone is not enough: `2026-02-30` has it, and every later calendar question
@@ -87,11 +87,11 @@ def normalize(raw: dict) -> dict:
             "id": str(o["id"]) if _ID_RE.match(str(o.get("id") or "")) else "",
             "text": str(o["text"]).strip(),
             "judge": judge,
-            "date": _iso_date(o.get("date")) if judge == "date" else "",
+            "date": iso_date(o.get("date")) if judge == "date" else "",
             "status": o["status"] if o.get("status") in STATUSES else "open",
             **{k: str(o.get(k) or "") for k in ENGINE_OWNED},
         })
-    return {"outcomes": outcomes, "until": _iso_date(raw.get("until"))}
+    return {"outcomes": outcomes, "until": iso_date(raw.get("until"))}
 
 
 _WORDS_RE = re.compile(r"^\s*(run|you|\d{4}-\d{2}-\d{2})\s*:\s*(\S.*)$", re.IGNORECASE)

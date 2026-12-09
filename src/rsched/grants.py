@@ -170,7 +170,7 @@ def is_util_entry(entry: object) -> bool:
 # Shape: entity CLASS → names (entities.py), where "*" means "at least one of this class".
 # The prose explaining WHICH one belongs in the doc body, never here: this key is joined
 # against declarations, never read for meaning.
-def normalize_expects(raw: object, *, label: str = "expects") -> tuple[dict, list[str]]:
+def normalize_expects(raw: object) -> tuple[dict, list[str]]:
     """Validate + normalize an `expects:` mapping. Returns (mapping, problems); an invalid
     row is dropped and reported, never raised — a soft edge must not be able to break a run.
     """
@@ -179,26 +179,26 @@ def normalize_expects(raw: object, *, label: str = "expects") -> tuple[dict, lis
     if raw is None:
         return {}, []
     if not isinstance(raw, dict):
-        return {}, [(f"{label} must be a mapping of entity class → names "
+        return {}, [(f"expects must be a mapping of entity class → names "
                      f"({' / '.join(CLASSES)}; '*' means at least one)")]
     out: dict[str, list[str]] = {}
     problems: list[str] = []
     for cls, vals in raw.items():
         if cls not in CLASSES:
-            problems.append(f"{label}.{cls}: unknown entity class "
+            problems.append(f"expects.{cls}: unknown entity class "
                             f"(expected {' / '.join(CLASSES)})")
             continue
         items = vals if isinstance(vals, list) else [vals]
         keep: list[str] = []
         for item in items:
             if not isinstance(item, str) or not item.strip():
-                problems.append(f"{label}.{cls}: entries must be non-empty strings")
+                problems.append(f"expects.{cls}: entries must be non-empty strings")
                 continue
             name = item.strip()
             if name != "*":
                 parsed = parse_entity(f"{cls}:{name}")
                 if parsed is None:
-                    problems.append(f"{label}.{cls}: {name!r} is not a valid {cls} entity "
+                    problems.append(f"expects.{cls}: {name!r} is not a valid {cls} entity "
                                     "name (or use '*' for 'at least one')")
                     continue
                 # the canonical spelling — an fs root `~`-expanded — because it is compared

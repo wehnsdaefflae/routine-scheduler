@@ -283,17 +283,20 @@ def retry_base_delay() -> float:
     return float(os.environ.get("RSCHED_RETRY_BASE_DELAY", "1.0"))
 
 
-def with_retries(fn, *, tries: int = 3, base_delay: float | None = None):
-    """Run fn(); on EndpointError(retryable=True) back off 1s/2s and retry (3 tries total).
+#: Attempts per call before the last retryable error is re-raised.
+RETRY_TRIES = 3
+
+
+def with_retries(fn):
+    """Run fn(); on EndpointError(retryable=True) back off 1s/2s and retry (`RETRY_TRIES` total).
     Non-retryable EndpointErrors propagate immediately; the last error is re-raised as-is.
-    The default backoff unit is `retry_base_delay()`.
+    The backoff unit is `retry_base_delay()`.
 
     Every boundary is reported through `attempts.boundary` BEFORE the loop sleeps — only the
     loop can tell a retrying call from a thinking one. The terminal failure is NOT reported
     here: the observing wrapper records it as the call's own `failed`.
     """
-    if base_delay is None:
-        base_delay = retry_base_delay()
+    tries, base_delay = RETRY_TRIES, retry_base_delay()
     exp = wait_exponential(multiplier=base_delay)
 
     def before_sleep(state):

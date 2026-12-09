@@ -59,21 +59,6 @@ def cmd_daemon(_args) -> int:
 
     report_seed_declarations(server.libraries_home, routines_home=server.routines_home)
     adopt_library_edits(server.libraries_home, routines_home=server.routines_home)
-    # MIGRATION(expires=2026-12-31): D241's last rename — the two child-run transcript events
-    # become `child_start` / `child_end`. Unlike the other D241 migrations this one DOES rewrite
-    # stored transcripts, because an event `type` is the token three readers dispatch on and all
-    # three fail silently on an unknown one (the console drops the row, the sub-run tree renders
-    # empty, a resume's inherited child set is understated). Here, before the app starts, is the
-    # one moment no engine is appending to a transcript.
-    from .migrate_child_events import run_migration as rename_child_events
-    rename_child_events(server)
-    # MIGRATION(expires=2026-12-31): the same rename's increment 2, on the documents its own
-    # migration could not reach — the INSTALLED settings patterns. The add-only seed sync never
-    # carries content drift into a doc the live library already holds, so all 12 patterns kept
-    # the retired budget keys; `patterns/apply` copies them verbatim into every new routine and
-    # the loader then DROPS them, so a deliberate ceiling silently becomes the default.
-    from .migrate_pattern_budgets import run_migration as rename_pattern_budgets
-    rename_pattern_budgets(server)
     for pr in problems:
         logging.getLogger("rsched").warning("config: %s", pr)
     app = create_app(server)

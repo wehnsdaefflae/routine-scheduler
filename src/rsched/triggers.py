@@ -40,14 +40,14 @@ MAX_PAYLOAD_BYTES = 64 * 1024   # a webhook body past this is rejected 413, neve
 MAX_PENDING_EVENTS = 32         # spool cap per routine — past it new events are rejected 429
 
 
-def new_webhook_trigger(*, cooldown_s: int = DEFAULT_COOLDOWN_S) -> dict:
+def new_webhook_trigger() -> dict:
     """A fresh webhook trigger entry, ready to append to routine.yaml `triggers:`. The
     id and URL token are always server-generated — the token IS the hook's auth (the
     route takes no bearer), so it is never client-supplied.
     """
     return {"id": f"t-{uuid.uuid4().hex[:8]}", "type": "webhook",
             "token": secrets.token_urlsafe(24),
-            "cooldown_s": int(cooldown_s), "created": now_iso()}
+            "cooldown_s": DEFAULT_COOLDOWN_S, "created": now_iso()}
 
 
 def hook_path(slug: str, trigger: dict) -> str:
