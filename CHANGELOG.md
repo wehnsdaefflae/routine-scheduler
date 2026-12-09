@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.697.0] — 2026-12-09
+
+### A backlog sweep: seven self-audit rows and the last proven redundancies
+
+- **F1026** — a reminder's once-per-run hold rested on its caution staying in context, and the
+  compaction that elides the middle removed it while the spent flag lived on. That elision now
+  re-arms every spent reminder hold, live and on a resumed leg alike; rule holds stay spent.
+- **F1023** — `write_util` with an unreadable `path` rendered as "selftest FAILED" with no
+  output. It now names the file, the allowed roots and the way through; an engine refusal no
+  longer reads "DECLINED by the user".
+- **F886** — `role_swap: cheap` on a routine whose own `tool_call` equals `main` swapped to the
+  model it was already on. It now falls through to the instance's tool-call default.
+- **F1004/F1005** — the dead `a2ui-decision.js` console module, its CSS and its module-only
+  browser test are gone; the agent surface is the route, and three prose sites say so.
+- **F1006** — `reminders.KINDS` and `HOLDING_KINDS` are the hook package's tuples, not copies
+  kept equal by assertion.
+- **F1010** — one dev-tool lookup (PATH, then beside the interpreter) behind every `uv` skip
+  marker and the quality gate.
+- **F879** — the last proven redundancies: one ISO-date check, and keyword knobs no caller
+  ever passed (`with_retries`, `new_webhook_trigger`, two `label=`).
+- Two converged boot migrations (child-run event names, pattern budget keys) are deleted.
+
 ## [0.696.0] — 2026-12-09
 
 ### An allow-forever over a secret is recorded with the rows it actually wrote
