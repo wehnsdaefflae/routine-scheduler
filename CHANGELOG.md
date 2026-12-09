@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.696.0] — 2026-12-09
+
+### An allow-forever over a secret is recorded with the rows it actually wrote
+
+The config-change log answered "nothing recorded it" for one whole class of operator decision.
+A `secret:` allow-forever moves no native config key — the grant lands as a `grants:` row
+through `record_grants`, which owns its own read-modify-write — so the record taken before that
+write saw an unchanged mapping and stored `fields: [], changes: {}`. `provenance()` then had no
+row to answer with, which is exactly the blindness the log was built to end.
+
+The record now comes after the rows land, and reads the written state back. `grants` was already
+in the field list, so no vocabulary changed: the field simply could never differ before.
+
+Two tests, red-first proven — the secret case the deny path's test never covered, and a mixed
+card that allows a machine and a secret at once, where a native key and a grant row must both
+be named in one record.
+
 ## [0.695.0] — 2026-12-09
 
 ### One builder per proposal: a re-click on "create it" no longer starts a second creation

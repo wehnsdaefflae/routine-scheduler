@@ -121,3 +121,35 @@ def test_a_torn_line_does_not_lose_the_history_around_it(tmp_path):
     with configlog.path(home).open("a", encoding="utf-8") as fh:
         fh.write('{"ts": "2026-12-08T00:00:00+00:00", "routine": "bina", "fie')
     assert [r["via"] for r in configlog.rows(home, "bina")] == ["kept"]
+
+
+def test_an_allow_forever_over_a_secret_is_recorded_with_its_rows(tmp_path):
+    """A `secret:` allow-forever moves no native config key, so the record has to be taken AFTER
+    `record_grants` lands the row: taken before it the field list computed empty and the row read
+    `fields: [], changes: {}`, so provenance() answered "nothing recorded it" for exactly the
+    decisions it exists to attribute.
+    """
+    from rsched.web.grants_apply import apply_forever
+    home, rd = _home(tmp_path)
+    apply_forever(None, rd, ["secret:FAU_USER"], "allow_forever")
+    row = configlog.provenance(home, "bina", "grants")
+    assert row is not None
+    assert row["fields"] == ["grants"]
+    assert row["changes"]["grants"] == {"from": None, "to": {"secret:FAU_USER": True}}
+    assert row["via"] == "grant apply"
+    assert "allow_forever secret:FAU_USER" in row["message"]
+
+
+def test_a_native_key_and_a_grant_row_are_both_named_in_one_decision(tmp_path):
+    """One card can allow a machine and a secret together: the machine moves a native key and
+    the secret lands a row, so both names belong in the same record or the reader learns half
+    of what the operator did.
+    """
+    from rsched.web.grants_apply import apply_forever
+    home, rd = _home(tmp_path)
+    apply_forever(None, rd, ["machine:gpu-box", "secret:FAU_USER"], "allow_forever")
+    row = configlog.provenance(home, "bina", "grants")
+    assert row is not None
+    assert row["fields"] == ["grants", "machines"]
+    assert row["changes"]["machines"] == {"from": None, "to": ["gpu-box"]}
+    assert row["changes"]["grants"]["to"] == {"secret:FAU_USER": True}
