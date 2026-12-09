@@ -1,15 +1,12 @@
-// Decisions inbox: everything open across routines — blocking questions, deferred ones,
-// standing proposals, and the self-audit report's open decisions (meta badge) — in ONE
-// answering surface, grouped by CLASS and priority (blocking > closing > meta > proposals > settled;
-// asks about to hit their timeout are flagged "expiring" and sort first). Keyboard-first: the
-// first pending item autofocuses, Enter submits, ↑/↓ move, 1–9 pick an option. Toolbar: filter
-// by kind or routine, sort by priority/age/routine (non-priority sorts render flat).
+// Decisions: what waits on you across routines — blocking questions, deferred ones, standing
+// proposals, the self-audit report's open decisions — in ONE answering surface, grouped by CLASS
+// and priority. Keyboard-first: the first pending item autofocuses, Enter submits, ↑/↓ move, 1–9
+// pick an option. Filter and sort wait behind one menu; what you ANSWERED is its own view
+// (#/questions?view=answered), one folded row per decision, so the inbox shows only asks.
 //
-// The categories themselves — the groups, the filter chips, the ordering and what counts as
-// urgent — live in views/questions-taxonomy.js. PROPOSALS (R2425) are the group nothing is
-// waiting on, so they render below the ones that are and carry NO urgency affordance: no
-// expiring chip, no deadline sort, and an absolute `asked` stamp with no relative age, because
-// a proposal that has sat three weeks is not late.
+// The categories — groups, filter chips, ordering, urgency — live in views/questions-taxonomy.js.
+// PROPOSALS (R2425) wait on nothing: below the rest, with no urgency affordance and an absolute
+// `asked` stamp, because a proposal that has sat three weeks is not late.
 
 import { replaceHash } from "/static/router.js";
 import { api } from "/static/api.js";
@@ -24,16 +21,15 @@ import { attentionBlock } from "/static/components/attention-block.js";
 import { answeredChips, lifecycleControls, proofNote }
   from "/static/components/decision-lifecycle.js";
 import { summaryLine } from "/static/md.js";
-import { fmtAbs } from "/static/format.js";
+import { fmtAbs, waitPhrase } from "/static/format.js";
 import { act, chip, el, emptyState, groupHead, skeleton, when } from "/static/util.js";
+import { moreMenu } from "/static/components/moremenu.js";
 import { TERMINAL } from "/static/states.js";
 import { FILTERS, GROUPS, QTYPE_CHIPS, SORTS, counted, disposed, expiringSoon, isBlocking,
-  kindOf, sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
+  kindOf, proofState, sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
 
-// F621: a decision born as a REPORT — a routine routed work to another routine and the call
-// is the operator's. The chip names the report and who acts once he answers, because that is
-// what makes the card answerable without opening anything: the question text alone does not
-// say that something is already queued on it.
+// F621: a decision born as a REPORT — the chip names the report and who acts once he answers,
+// which the question text alone does not say.
 const reportChip = (q) => (q.type === "report"
   ? chip(`report ${q.report || ""}${q.report_target ? ` → ${q.report_target}` : " → triage"}`,
          "partial")
@@ -54,25 +50,31 @@ export async function render(view, query = {}) {
   const kbdHint = el("div", { class: "kbd-hint", hidden: true },
     el("kbd", {}, "↵"), " answer · ", el("kbd", {}, "↑"), el("kbd", {}, "↓"), " move · ",
     el("kbd", {}, "1"), "–", el("kbd", {}, "9"), " pick option");
+  const countLine = el("div", { class: "sub q-count" });   // the page's answer: does anything wait on me?
+  const menu = moreMenu("Filter and sort decisions", [], { face: "Filter" });
   view.append(el("div", { class: "page-head" },
-    el("div", {},
-      el("h1", {}, "Decisions"),
-      el("div", { class: "sub" }, "answers the routines need from you — one inbox, blocking first")),
-    kbdHint));
+    el("div", {}, el("h1", {}, "Decisions"), countLine), el("div", { class: "row" }, kbdHint, menu)));
 
-  // filter + routine live in the URL (#/questions?filter=…&routine=…) so a routine
-  // page's "answer" link can deep-link straight to its own open decisions
-  const state = { filter: query.filter || "all", routine: query.routine || "",
-                  sort: "priority", items: [], snap: null };
+  // filter + routine + view live in the URL (#/questions?filter=…&routine=…&view=answered) so a
+  // routine page's "answer" link can deep-link straight to its own open decisions
+  const state = { filter: query.filter || "all", routine: query.routine || "", sort: "priority",
+                  answered: query.view === "answered", items: [], snap: null };
   const take = (snapshot) => { state.snap = snapshot; state.items = snapshot.items; };
   const syncURL = () => replaceHash("#/questions", {
     ...(state.filter !== "all" ? { filter: state.filter } : {}),
-    ...(state.routine ? { routine: state.routine } : {}) });
+    ...(state.routine ? { routine: state.routine } : {}),
+    ...(state.answered ? { view: "answered" } : {}) });
+  // History: answered and owing you nothing (Unproven, Settled) but for a NEGATIVE proof, the one
+  // alarm. Its rows fold (which you opened survives a repaint); a card answered on THIS visit stays
+  // where it was, unfolded, its receipt under the hand that answered — the next visit files it.
+  const history = (q) => disposed(q) && !counted(q) && proofState(q) !== "negative";
+  const opened = new Set();
+  const answeredHere = new Set();
 
   const filterChips = new Map();
   const chipRow = el("div", { class: "row", style: "gap:6px" });
   for (const [key, label] of FILTERS) {
-    const b = el("button", { class: "btn small" }, label);
+    const b = el("button", { class: "btn small" }, `${label} `, el("span", { class: "msg-tab-n" }));
     b.onclick = () => { state.filter = key; syncURL(); renderList(); };
     filterChips.set(key, b);
     chipRow.append(b);
@@ -82,7 +84,7 @@ export async function render(view, query = {}) {
   const sortSel = el("select", { class: "small" });
   for (const [key, label] of SORTS) sortSel.append(el("option", { value: key }, `sort: ${label}`));
   sortSel.onchange = () => { state.sort = sortSel.value; renderList(); };
-  view.append(el("div", { class: "row mt toolbar", style: "gap:10px" }, chipRow, routineSel, sortSel));
+  menu.pop.append(chipRow, el("div", { class: "row", style: "gap:8px" }, routineSel, sortSel));
 
   // F328: creations a SCHEDULED run proposed — it had no user in the loop, so it queued
   // instead of creating. Above the decisions because nothing happens until one is clicked.
@@ -125,11 +127,15 @@ export async function render(view, query = {}) {
     // check. `All` and the chip in force always show, so the filter you are in stays visible.
     for (const [key, b] of filterChips) {
       const n = counts[key] || 0;
-      b.textContent = `${FILTERS.find(([k]) => k === key)[1]} · ${n}`;
+      b.lastChild.textContent = String(n);
       b.classList.toggle("primary", state.filter === key);
       b.hidden = key !== "all" && key !== state.filter && n === 0;
     }
-    kbdHint.hidden = !open.some((q) => !disposed(q));
+    kbdHint.hidden = state.answered || !open.some((q) => !disposed(q));
+    countLine.replaceChildren(state.answered ? "What you answered, and what became of it."
+      : open.length ? el("span", { class: "word summons" }, waitPhrase(open.length))
+        : "Nothing waits on you.");
+    menu.note.textContent = state.filter !== "all" || state.routine ? "filtered" : "";
     const routines = [...new Set(state.items.map((q) => q.routine))].sort();
     routineSel.replaceChildren(el("option", { value: "" }, "all routines"),
       ...routines.map((r) => el("option", { value: r }, r)));
@@ -140,20 +146,20 @@ export async function render(view, query = {}) {
     syncToolbar();
     inputs.length = 0;
     list.replaceChildren();
-    const qs = visible();
+    const all = visible();
+    const past = all.filter(history);
+    const qs = state.answered ? past : all.filter((q) => !history(q) || answeredHere.has(q.qid));
+    if (state.answered) list.append(el("a", { class: "q-back", href: "#/questions" }, "‹ What waits on you"));
+    else if (past.length) {
+      const unproven = past.filter((q) => GROUPS.find(([n]) => n === "Unproven")[2](q)).length;
+      list.append(el("a", { class: "q-history-link", href: "#/questions?view=answered" },
+        `${past.length} answered ›`,
+        unproven ? el("span", { class: "word warn" }, `${unproven} not shown to have landed yet`) : null));
+    }
     if (!qs.length) {
-      list.append(state.items.length
-        ? emptyState("◌", "Nothing matches this filter", "Widen the filter above — there are open items elsewhere.")
-        : emptyState("✓", "No decisions to make right now",
-            "The routines are self-sufficient. Blocking decisions hold a run's work up until you answer; closing and meta ones shape the next run; proposals wait for you, with no clock on them."));
+      if (state.filter !== "all" || state.routine) list.append(emptyState("◌", "Nothing matches this filter", "Widen the filter — there are items elsewhere."));
       return;
     }
-    // Nothing open, but settled rows to show: say so at the top rather than leaving the reader
-    // to scroll a page of answered proposals looking for one that is not.
-    // one line, not a block: the receipts below are the page, and none of them needs you
-    if (state.filter !== "snoozed" && !qs.some(counted))
-      list.append(el("div", { class: "q-clear" }, el("span", { class: "q-clear-mark" }, "✓"),
-        "Nothing waits on you — everything below is answered."));
     if (state.sort === "priority") {
       let i = 0;
       for (const [noun, explain, match, waits] of GROUPS) {
@@ -165,7 +171,7 @@ export async function render(view, query = {}) {
     } else {
       qs.forEach((q, i) => list.append(item(q, i)));
     }
-    const more = state.filter !== "snoozed"
+    const more = state.answered
       && settledMore(state.snap, (snap) => { take(snap); renderList(); });
     if (more) list.append(more);
     if (focus) focusAt(0);
@@ -182,8 +188,9 @@ export async function render(view, query = {}) {
   // INSTANCE) and the honesty gate that verifies every key actually landed.
   const proposal = (q, opts) => configProposal(q, {
     ...opts,
-    onApplied: () => {
-      state.items = state.items.filter((x) => x.qid !== q.qid);
+    onApplied: () => {   // applied is answered: the receipt stays where the hand was
+      answeredHere.add(q.qid);
+      q.answered = true;
       syncToolbar();
     },
   });
@@ -196,27 +203,21 @@ export async function render(view, query = {}) {
       // became of it, the revise affordance, and a config proposal answering did not apply. The
       // meta row and the question's rendering are built HERE, because the open card below builds
       // the same row and a second construction of it is a second place for the chips to drift.
+      const [fate, ...more] = answeredChips(q);
       return settledCard(q, {
-        proposal,
-        meta: el("div", { class: "q-meta" },
-          q.meta ? chip("meta", "meta") : null,
-          QTYPE_CHIPS[q.type] ? chip(...QTYPE_CHIPS[q.type]) : null,
-          reportChip(q),
-          // What the answer WAS and what became of it — a decline in place of the answered chip
-          // (R2197), a proof verdict beside it (D220); composed in decision-lifecycle.js.
-          ...answeredChips(q),
-          sourceLink(q),
+        proposal, opened, open: !history(q) || answeredHere.has(q.qid),   // still yours: unfolded
+        line: [el("span", { class: "q-line-text" }, summaryLine(q.question, "(no question)")),
+          el("span", { class: "word quiet" }, fate.textContent.replaceAll(" · ", ", ")),
+          el("span", { class: "faint small" }, when(q.consumed || q.asked, { mode: "rel" }))],
+        meta: el("div", { class: "q-meta" }, q.meta ? chip("meta", "meta") : null,
+          QTYPE_CHIPS[q.type] ? chip(...QTYPE_CHIPS[q.type]) : null, reportChip(q), ...more, sourceLink(q),
           q.asked ? el("span", {}, "asked ", when(q.asked)) : null,
           q.consumed ? el("span", { class: "faint small" }, "read ", when(q.consumed)) : null),
-        question: el("details", { class: "q-settled" },
-          el("summary", { class: "q-text prose" },
-            summaryLine(q.question, "(no question)")),
-          questionText(q)),
+        question: questionText(q),
       });
     }
     const runBits = q.run_id ? [
-      el("a", { class: "btn small", href: `#/run/${q.run_id}` }, "view run"),
-      q.run_state ? chip(q.run_state, q.run_state) : null,
+      el("a", { href: `#/run/${q.run_id}` }, "view run"),
       q.run_state && TERMINAL.has(q.run_state)
         ? el("span", { class: "faint small" }, "run already ended — the answer feeds the next one") : null,
     ] : [];
@@ -226,6 +227,7 @@ export async function render(view, query = {}) {
     // form owns. `panel`/`controls`/`form` are declared below and reached at CLICK time.
     const lifecycle = lifecycleControls(q, {
       settle: (label, note, cls = "partial") => {
+        answeredHere.add(q.qid);
         panel.classList.remove("warn");
         controls.replaceChildren(el("div", { class: "flow-note" },
           chip(label, cls), el("span", {}, note)));
@@ -279,20 +281,18 @@ export async function render(view, query = {}) {
       onSuccess: (text) => {
         panel.classList.remove("warn");
         controls.replaceChildren(el("div", { class: "flow-note" },
-          chip(firedRunId ? "answered · run started" : "answered · queued", "ok"),
+          chip(firedRunId ? "answered, run started" : "answered, queued", "ok"),
           el("span", {}, `“${text}” → inbox → consumed by the ${q.mode === "blocking" ? "waiting run"
             : firedRunId ? "run starting now" : "next run"}`)));
         // R2189: a card with an UNAPPLIED `config_patch` STAYS, keeping its `approve & apply`
         // button — answering never applies a patch. Marking `q.answered` routes the next paint
         // to the settled receipt, which mounts the proposal too (`settledConfig`).
+        answeredHere.add(q.qid);
+        Object.assign(q, { answered: true, answer: text });
         if (q.config_patch && !q.meta && !q.config_patch_applied) {
-          q.answered = true;
-          q.answer = text;
           controls.append(el("div", { class: "small faint mt" },
             "the proposed config change was NOT applied — answering never applies it; "
             + "use “approve & apply” above while it is still offered"));
-        } else {
-          state.items = state.items.filter((x) => x.qid !== q.qid);
         }
         syncToolbar();
         // A repaint while the answer was in flight rebuilt `inputs` without this box — and
@@ -316,17 +316,17 @@ export async function render(view, query = {}) {
     if (configBar) configSlot.append(configBar);
     const panel = el("div", { class: `panel question-item${isBlocking(q) ? " warn" : ""}` },
       el("div", { class: "q-meta" },
-        expiringSoon(q) ? chip("expiring", "failed") : null,
+        expiringSoon(q) ? el("span", { class: "word err" }, "expiring") : null,
         q.meta ? chip("meta", "meta") : null,
         QTYPE_CHIPS[q.type] ? chip(...QTYPE_CHIPS[q.type]) : null,
         reportChip(q),
-        chip(q.mode, q.mode),
-        q.snoozed ? chip("snoozed", "meta") : null,
+        isBlocking(q) ? el("span", { class: "word summons q-blocking" }, "Blocking") : null,
+        q.snoozed ? el("span", { class: "word quiet" }, "snoozed") : null,
         sourceLink(q),
         // Where a PROPOSAL differs from an ask (R2425): `when()`'s self-refreshing age ("3w
         // ago") reads as lateness, and nothing waits on a proposal — it shows its filing date.
         q.asked
-          ? (waitsOnYou(q) ? el("span", {}, "asked ", when(q.asked))
+          ? (waitsOnYou(q) ? el("span", { class: "faint" }, when(q.asked, { mode: "rel" }))
               : el("span", { class: "faint small",
                              title: "filed by a run that has ended — nothing consumes this "
                                     + "answer until you decide, or until the routine runs again" },
@@ -352,14 +352,9 @@ export async function render(view, query = {}) {
 
   wantSettled(SETTLED_PAGE);   // the one reader that shows history asks for it (F810)
   await load();
-  // A READER of the shared questions store (questions-store.js), which owns the bus listener
-  // and coalesces every surface's refresh into one fetch — this view used to fetch on EVERY
-  // bus event, several GETs a second while a run worked, each rebuilding every card.
-  //
-  // The rebuild (renderList → list.replaceChildren) also yanks focus out of the answer field
-  // you are typing into: on mobile it dismisses the keyboard and drops the caret, so the answer
-  // never lands. Defer the repaint while an answer control in this list holds focus, and flush
-  // the deferred one once focus leaves.
+  // A READER of the shared questions store (questions-store.js), which owns the bus listener and
+  // coalesces refreshes. A repaint would yank focus out of an answer being typed (on a phone it
+  // drops the keyboard), so it waits while an answer control here holds focus.
   let deferred = null;
   const typingHere = () => {
     const a = document.activeElement;

@@ -200,7 +200,7 @@ def test_messages_note_is_a_plain_inbox_message(ui, ui_page, make_routine):
     box = ui_page.locator(".msg-composer textarea")
     box.wait_for()
     box.fill("focus on the daemon logging")
-    ui_page.locator("button", has_text="queue for the next run").click()
+    ui_page.locator("button", has_text="Queue for next run").click()
     expect(ui_page.locator(".msg-item", has_text="focus on the daemon logging")
            ).to_be_visible()
     ui_page.goto(f"{ui.url}/#/messages?status=all&type=all")

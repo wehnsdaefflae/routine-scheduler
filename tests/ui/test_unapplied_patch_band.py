@@ -75,7 +75,7 @@ def test_an_answered_record_with_no_patch_verdict_stays_in_settled(ui, ui_page):
     the whole settled history, exactly as the unproven band refuses to."""
     _answered(ui, "q-prefield", "Raise the turn budget to 600?")
 
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     expect(ui_page.locator(HEADS, has_text="Settled")).to_have_count(1)
     expect(ui_page.locator(HEADS, has_text="Unapplied")).to_have_count(0)
 
@@ -84,7 +84,7 @@ def test_an_applied_patch_is_not_in_the_band(ui, ui_page):
     """The other control: the patch IS live, so there is nothing owed and nothing to dismiss."""
     _answered(ui, "q-applied", "Raise the turn budget to 600?", config_patch_applied=True)
 
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     # The PRESENT heading first: an absence asserted against a page that has not rendered yet
     # passes with the defect in place (docs/testing.md). Here the next line would still have
     # caught it, so this is the convention practised rather than a defect repaired.

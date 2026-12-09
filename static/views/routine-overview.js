@@ -1,101 +1,53 @@
-// Routine overview hero — the "informative first screen". It reads fields the detail payload
-// already carries (status, last run, recent-run heartbeat, spend, open decisions), plus the one
-// thing it cannot know about itself: the LANE it fires in, which is instance state.
+// A routine's state as sentences under its name — running, idle, off or done; when it fires
+// next; how its last run went; the lane it fires with — and its month's spend for the Settings
+// tab. Words, not tiles: silence means fine, so only a failed or stopped run or a live one wears
+// a colour (quiet.css `.word`).
 
 import { api } from "/static/api.js";
-import { heartbeat } from "/static/components/heartbeat.js";
-import { fmtDur, fmtNum, fmtUsd } from "/static/format.js";
-import { chip, el, when } from "/static/util.js";
+import { fmtNum, fmtUsd } from "/static/format.js";
+import { el, when } from "/static/util.js";
 
-function tile(label, ...body) {
-  return el("div", { class: "hero-tile" },
-    el("div", { class: "hero-label" }, label),
-    ...body.filter(Boolean));
-}
+const QUIET = new Set(["finished", "ok"]);
 
-// The LANE this routine fires in — REPORTED here, never edited here. A lane decides the ORDER
-// several routines fire in and belongs to no single one of them, so it is instance state the
-// Routines page owns (docs/lanes-tags.md). Editing it here would put a control over OTHER
-// routines' firing among controls that are otherwise all this routine's own config — the blur
-// that lets a TIMING decision silently change what a routine may reach, with nothing on either
-// page to say so.
-//
-// Membership comes from MEMBERSHIP in /api/lanes, never from the detail payload's
-// `lane_managed` — that field answers a different question ("does a SCHEDULED lane drive this
-// routine's fires?", D71) and is null for a member of an unscheduled lane. Reading it as
-// membership rendered a persisted assignment as "none" after a reload, so users assigned it
-// again and reported data loss (F388, R499/R500).
-function laneTile(slug) {
-  const name = el("div", { class: "hero-strong muted" }, "…");
-  const sub = el("div", { class: "hero-sub" }, "");
-  (async () => {
-    try {
-      const data = await api("/api/lanes");
-      const mine = (data.lanes || [])
-        .find((l) => (l.members || []).some((m) => m.slug === slug));
-      if (!mine) {
-        name.replaceChildren("none");
-        sub.replaceChildren("fires on its own cron · lanes are set on the ",
-          el("a", { class: "hero-link", href: "#/routines" }, "Routines page"));
-        return;
-      }
-      name.className = "hero-strong";
-      name.replaceChildren(el("a", { class: "hero-link", href: "#/routines",
-        title: "lanes are edited on the Routines page" }, mine.name));
-      sub.replaceChildren(mine.cron
-        ? "fires via the lane's chain — its own cron is suppressed"
-        : "the lane has no schedule, so its own cron applies");
-    } catch { name.replaceChildren("unavailable"); }
-  })();
-  const node = tile("lane", name, sub);
-  node.setAttribute("data-hero-lane", "");   // filled async — a stable hook to wait on
+/** The lane sentence, filled once the lanes are read (`data-status-lane="read"` then); empty for
+ *  a routine in no lane. It READS the lane and links to the Routines page, which edits lanes. */
+function laneSentence(slug) {
+  const node = el("span", { "data-status-lane": "" });
+  api("/api/lanes").then((data) => {
+    const mine = (data.lanes || []).find((l) => (l.members || []).some((m) => m.slug === slug));
+    if (!mine) return;
+    const lane = el("a", { href: "#/routines", title: "lanes are edited on the Routines page" }, mine.name);
+    node.replaceChildren(...(mine.cron ? [" Fires in the lane ", lane, "'s chain; its own cron is suppressed."]
+      : [" In the lane ", lane, ", which has no schedule, so its own cron applies."]));
+  }).catch(() => {}).finally(() => { node.dataset.statusLane = "read"; });
   return node;
 }
 
-// The hero: a compact instrument band an operator reads before touching any config.
-export function routineHero(d, slug) {
-  const tiles = [];
-
-  const stateName = d.active_state || (d.enabled ? "idle" : "disabled");
-  tiles.push(tile("status",
-    el("div", { class: "hero-strong row", style: "gap:8px;align-items:center" },
-      chip(stateName, stateName),
-      d.active_run ? el("a", { class: "hero-link", href: `#/run/${d.active_run}` }, "watch live →") : null),
-    el("div", { class: "hero-sub" }, d.enabled
-      ? (d.next_fire ? el("span", {}, "next ", when(d.next_fire, { mode: "rel" }))
-                     : (d.schedule_desc || "manual only"))
-      : "scheduler off")));
-
-  tiles.push(laneTile(slug));
-
-  const lr = d.last_run;
-  tiles.push(tile("last run",
-    lr ? el("a", { class: "hero-strong hero-link row", style: "gap:6px;align-items:center",
-                   href: `#/run/${lr.run_id}` }, chip(lr.state, lr.state), when(lr.ts, { mode: "rel" }))
-       : el("div", { class: "hero-strong muted" }, "never run"),
-    lr ? el("div", { class: "hero-sub" },
-          [lr.turns != null ? `${lr.turns} turns` : null,
-           lr.elapsed_s != null ? fmtDur(lr.elapsed_s) : null,
-           lr.usage ? `${fmtNum((lr.usage.in || 0) + (lr.usage.out || 0))} tok` : null,
-           lr.usage && lr.usage.cost ? fmtUsd(lr.usage.cost) : null].filter(Boolean).join(" · "))
-       : null));
-
-  if ((d.recent_runs || []).length)
-    tiles.push(tile("recent runs", el("div", { class: "hero-hb" }, heartbeat(d.recent_runs))));
-
-  if (d.spend && d.spend.current) {
-    const c = d.spend.current;
-    tiles.push(tile(`spend · ${d.spend.month || "month"}`,
-      el("div", { class: "hero-strong" }, fmtUsd(c.cost || 0)),
-      el("div", { class: "hero-sub" }, `${fmtNum(c.tokens || 0)} tok · ${c.runs || 0} runs`)));
+/** The status sentences for routine detail `d`; repainted on every head refresh. */
+export function routineStatus(d, slug) {
+  const parts = [];
+  const live = Boolean(d.active_run);
+  if (live) parts.push(el("a", { class: "word live", href: `#/run/${d.active_run}` }, "Running now."));
+  else if (d.retired) parts.push("Done: its finish line is reached.");
+  else parts.push(d.enabled ? "Idle." : "Off.");
+  if (d.enabled && !d.retired) {
+    if (d.next_fire) parts.push(" Next run ", when(d.next_fire, { mode: "rel" }), ".");
+    else if (!live) parts.push(" Runs when you start it.");
   }
+  const lr = d.last_run;
+  if (lr && !live) {
+    const word = QUIET.has(lr.state) ? "finished"
+      : el("span", { class: `word ${lr.state === "failed" ? "err" : "warn"}` }, lr.state);
+    parts.push(" Last run ", el("a", { href: `#/run/${lr.run_id}` }, word), " ",
+      when(lr.ts, { mode: "rel" }), ".");
+  } else if (!lr) parts.push(" Never run.");
+  return el("p", { class: "status-line" }, ...parts, laneSentence(slug));
+}
 
-  const openQ = d.open_questions || (d.questions || []).filter((q) => !q.answered).length;
-  if (openQ)
-    tiles.push(tile("decisions",
-      el("a", { class: "hero-strong hero-link", href: `#/questions?routine=${encodeURIComponent(slug)}` },
-        chip(`${openQ} waiting`, "waiting_user")),
-      el("div", { class: "hero-sub" }, "needs your answer")));
-
-  return el("div", { class: "routine-hero" }, ...tiles);
+/** This month's spend, for the Settings tab; null before the first priced run. */
+export function spendLine(d) {
+  const c = d.spend?.current;
+  if (!c) return null;
+  return el("p", { class: "muted" }, `This month (${d.spend.month || "so far"}): `
+    + `${fmtUsd(c.cost || 0)}, ${fmtNum(c.tokens || 0)} tokens over ${c.runs || 0} runs.`);
 }

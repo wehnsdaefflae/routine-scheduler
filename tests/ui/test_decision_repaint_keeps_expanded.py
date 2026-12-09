@@ -39,11 +39,11 @@ def test_an_opened_receipt_survives_an_unrelated_bus_event(ui, ui_page):
     (inbox / "answer-q-stay-open.json").write_text(json.dumps(
         {"qid": "q-stay-open", "text": "ok", "source": "web", "ts": "t"}), encoding="utf-8")
 
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     card = ui_page.locator(".question-item.answered", has_text="A merge queue for main")
     expect(card).to_have_count(1)
-    card.locator("details.q-settled > summary").click()
-    expect(card.locator("details.q-settled")).to_have_attribute("open", "")
+    card.locator(":scope > summary.q-line").click()
+    expect(card).to_have_attribute("open", "")
 
     # two ticks across the store's own 3 s window: the leading read and the trailing one
     ui_page.evaluate(BUS_TICK)
@@ -53,7 +53,7 @@ def test_an_opened_receipt_survives_an_unrelated_bus_event(ui, ui_page):
 
     card = ui_page.locator(".question-item.answered", has_text="A merge queue for main")
     expect(card).to_have_count(1)
-    expect(card.locator("details.q-settled")).to_have_attribute("open", "")
+    expect(card).to_have_attribute("open", "")
     expect(card.get_by_text("Claim 8")).to_be_visible()
 
 

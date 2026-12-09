@@ -52,7 +52,7 @@ def test_a_change_is_marked_where_it_sits_and_accepted_with_one_button(ui, ui_pa
     """Change one value: its field says so, its closed group's head says so, the accept bar
     counts it — and nothing is written until the bar's one button is pressed. After the accept
     the file holds the value and every mark is gone."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     expect(_accept_bar(ui_page)).to_be_hidden()          # nothing pending on arrival
 
     limits = _open_group(ui_page, "Limits & reach", more=True)
@@ -86,7 +86,7 @@ def test_a_change_is_marked_where_it_sits_and_accepted_with_one_button(ui, ui_pa
 
 def test_revert_and_discard_put_the_saved_value_back(ui, ui_page):
     """Every change can be taken back where it sits — all of them at once from the bar."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_group(ui_page, "Identity & recipe")
     name = ui_page.locator("[data-name]")
     before = name.input_value()
@@ -110,7 +110,7 @@ def test_a_proposal_opens_the_settings_with_its_message_and_its_values(ui, ui_pa
     and nothing applied. Discarding the proposal puts the saved values back."""
     path = _seed_draft(ui, {"keep_runs": (45, "a daily routine keeps six weeks")},
                        reason="the recipe reads mail every day")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     banner = ui_page.locator("[data-draft-banner]")
     expect(banner).to_be_visible()
     expect(banner.locator(".db-message")).to_have_text(DRAFT)
@@ -135,7 +135,7 @@ def test_a_proposal_opens_the_settings_with_its_message_and_its_values(ui, ui_pa
 
 def test_accepting_a_proposal_applies_it_and_clears_it(ui, ui_page):
     path = _seed_draft(ui, {"keep_runs": (45, "six weeks"), "tags": (["mail"], "filter by it")})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     expect(_accept_bar(ui_page).locator("[data-accept-count]")).to_have_text("2 changes")
     _accept_bar(ui_page).locator("[data-accept]").click()
     until(lambda: stored_config(ui).get("tags") == ["mail"], what="the accepted proposal")
@@ -149,7 +149,7 @@ def test_an_override_names_the_patterns_value_and_goes_back_in_one_click(ui, ui_
     override with the pattern's own value beside it; "use the pattern's value" puts that value
     in the draft — a change like any other, applied by the accept."""
     configure(ui, pattern="daily-operator")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     bar = ui_page.locator("[data-pattern-bar]")
     expect(bar.locator(".pb-title")).to_have_text("Daily operator")
     overrides = int(bar.locator("[data-overrides]").get_attribute("data-overrides"))
@@ -180,7 +180,7 @@ def test_save_as_new_pattern_is_offered_only_for_values_no_pattern_carries(ui, u
     in the library and nothing is pending (a pattern is saved from what the routine
     holds). Saving one makes the routine follow it — and a routine that IS its pattern offers
     no copy of it."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     save = ui_page.locator("[data-save-pattern]")
     expect(save).to_be_enabled()                          # these values are no pattern yet
 
@@ -222,7 +222,7 @@ def test_save_as_new_pattern_is_offered_only_for_values_no_pattern_carries(ui, u
 def test_following_another_pattern_only_proposes_its_values(ui, ui_page):
     """"Follow another pattern" writes nothing to the routine: it lays the pattern's differing
     values over the page as a proposal. The pattern switch rides the same one accept."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.locator("[data-follow-pattern]").click()
     picker = ui_page.locator("[data-pattern-picker]")
     choice = picker.locator('.pb-choice[data-pattern="watcher"]')
@@ -254,7 +254,7 @@ def test_recommend_works_in_the_background_and_lands_as_a_proposal(ui, ui_page, 
 
     monkeypatch.setattr(recommend, "choose", lambda server, **kw: "")
     monkeypatch.setattr(recommend, "recommend", slow_recommend)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.locator("[data-recommend]").click()
     expect(ui_page.locator("[data-recommend-busy]")).to_be_visible()
     expect(ui_page.locator("[data-recommend]")).to_be_disabled()
@@ -279,7 +279,7 @@ def test_recommend_works_in_the_background_and_lands_as_a_proposal(ui, ui_page, 
 def test_the_pattern_leads_the_settings_and_says_when_it_is_gone(ui, ui_page):
     """No pattern, a pattern, a deleted pattern: the bar says which, above every group."""
     configure(ui, pattern="gone-pattern")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     bar = ui_page.locator("[data-pattern-bar]")
     expect(bar.locator(".pb-title")).to_have_text("its pattern was deleted")
     expect(bar).to_contain_text("no longer in the library")

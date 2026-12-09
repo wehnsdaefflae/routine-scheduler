@@ -19,7 +19,7 @@ def _blank(page, role):
 
 def test_each_role_states_the_default_its_own_resolver_applies(ui, ui_page):
     """The fixture's system model is `m`; the routine names none of the four roles."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_models(ui_page)
 
     # main and tool_call DO fall back to the server's system model (for_model_chain)
@@ -45,7 +45,7 @@ def test_the_tool_calls_blank_names_the_fleet_default_once_the_instance_sets_one
     ui.server_cfg.models["cheap"] = ModelConfig(name="cheap", endpoint=first.endpoint,
                                                 model="vendor/cheap")
     ui.server_cfg.system_tool_call_model = "cheap"
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_models(ui_page)
 
     expect(_blank(ui_page, "tool_call")).to_have_text("— tool-call default (cheap) —")
@@ -57,7 +57,7 @@ def test_the_tool_calls_blank_names_the_fleet_default_once_the_instance_sets_one
 
 def test_the_supervisors_blank_names_the_routines_own_main(ui, ui_page):
     configure(ui, models={"main": "m"})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_models(ui_page)
     expect(_blank(ui_page, "supervisor")).to_have_text("— main (m) —")
 
@@ -68,7 +68,7 @@ def test_changing_main_repaints_the_supervisors_blank_before_any_accept(ui, ui_p
     first = ui.server_cfg.models["m"]
     ui.server_cfg.models["other"] = ModelConfig(name="other", endpoint=first.endpoint,
                                                 model=first.model)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_models(ui_page)
     expect(_blank(ui_page, "supervisor")).to_have_text("— main (m) —")
 

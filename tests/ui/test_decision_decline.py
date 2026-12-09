@@ -33,17 +33,18 @@ def test_one_click_declines_and_the_card_says_declined(ui, ui_page):
     assert answer["source"] == "web" and answer["reason"] == ""
     assert answer["text"].split()[0].strip(".,") == "declined"
 
-    # and the page, reloaded from the API, renders a REFUSAL rather than an answer
+    # and the answered view, reloaded from the API, renders a REFUSAL rather than an answer
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     ui_page.reload()
     settled = ui_page.locator(".question-item.answered")
     expect(settled).to_be_visible()
-    expect(settled.locator(".chip.failed")).to_contain_text("declined")
-    expect(settled.locator(".chip.ok")).to_have_count(0)        # not "answered · queued"
-    # The receipt's question is behind a fold — click it open before reading it. The direct
-    # child div, because the SUMMARY carries `q-text` as well (two matches = strict-mode red).
-    body = settled.locator("details.q-settled > div.q-text")
+    line = settled.locator("summary.q-line")
+    expect(line).to_contain_text("declined")
+    expect(line).not_to_contain_text("queued")                 # not "answered, queued"
+    # the receipt is ONE folded row: its question unfolds with it
+    body = settled.locator(":scope > div.q-text")
     expect(body).to_be_hidden()
-    settled.locator("details.q-settled summary").click()
+    line.click()
     expect(body).to_contain_text("rebuild the exporter")
 
 
@@ -60,9 +61,10 @@ def test_whatever_is_typed_in_the_answer_box_rides_along_as_the_reason(ui, ui_pa
     answer = _answer_file(ui, "q-dec2")
     assert answer["reason"] == "the first one is unused"
     assert "the first one is unused" in answer["text"]
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     ui_page.reload()
-    expect(ui_page.locator(".question-item.answered .chip.failed")).to_contain_text(
-        "the first one is unused")
+    expect(ui_page.locator(".question-item.answered summary.q-line")).to_contain_text(
+        "declined: the first one is unused")
 
 
 def test_an_access_request_card_has_no_decline_button_at_all(ui, ui_page):

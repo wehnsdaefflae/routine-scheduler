@@ -29,15 +29,16 @@ def test_empty_chips_hide_and_the_hint_follows_what_is_open(ui, ui_page):
     ui.seed_question("uir", "q-open", "Rename fau's two ladder keys?", asked="20260714-070000")
 
     ui_page.goto(f"{ui.url}/#/questions")
-    expect(ui_page.get_by_role("button", name="All · 1")).to_be_visible()
     expect(ui_page.locator(".kbd-hint")).to_be_visible()
-    expect(ui_page.get_by_role("button", name="Blocking · 0")).to_have_count(0)
-    expect(ui_page.get_by_role("button", name="Snoozed · 0")).to_have_count(0)
+    ui_page.get_by_label("Filter and sort decisions").click()
+    expect(ui_page.get_by_role("button", name="All 1")).to_be_visible()
+    expect(ui_page.get_by_role("button", name="Blocking 0")).to_have_count(0)
+    expect(ui_page.get_by_role("button", name="Snoozed 0")).to_have_count(0)
 
     inbox = ui.routine_dir("uir") / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
     (inbox / "answer-q-open.json").write_text(json.dumps(
         {"qid": "q-open", "text": "yes", "source": "web", "ts": "t"}), encoding="utf-8")
     ui_page.reload()
-    expect(ui_page.locator(".q-clear", has_text="Nothing waits on you")).to_have_count(1)
+    expect(ui_page.locator(".q-count")).to_have_text("Nothing waits on you.")
     expect(ui_page.locator(".kbd-hint")).to_be_hidden()

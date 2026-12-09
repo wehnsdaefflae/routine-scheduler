@@ -959,7 +959,7 @@ two readings over the same series (one parse, already made for the spend line):
 
 * **per routine**, on its card beside the spend line — tokens this month, and this month's rate
   carried to month end (`token_pace` in the card payload);
-* **for the whole instance**, as a chip in the page header — `GET /api/routines-token-pace`,
+* **for the whole instance**, as a chip at the head of Stats — `GET /api/routines-token-pace`,
   because a subscription's window is spent by every routine at once and no single card can show
   that.
 

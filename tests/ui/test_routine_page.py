@@ -1,5 +1,5 @@
 """Routine detail page: the four MESSAGE folders (D74), the routine's OWN secrets (D103),
-the sections side-TOC (like Settings), the settings groups and their one accept, and the
+the Activity | Settings tabs, the settings groups and their one accept, and the
 filesystem-root directory picker (browse the server FS, pick a real path — no more free-text
 textarea)."""
 
@@ -23,7 +23,7 @@ def test_messages_inbox_compose_edit_withdraw(ui, ui_page):
     box = ui_page.locator('textarea[data-persist="nextrun-msg-uir"]')
     expect(box).to_be_visible()
     box.fill("re-check the freelance portals after the login fix")
-    ui_page.get_by_role("button", name="queue for the next run").click()
+    ui_page.get_by_role("button", name="Queue for next run").click()
     expect(visible_toast(ui_page)).to_contain_text("next run reads it")
 
     inbox = ui.routine_dir("uir") / "inbox"
@@ -70,9 +70,9 @@ def test_messages_folders_and_outbox_retract(ui, ui_page, make_routine):
 
     ui_page.goto(f"{ui.url}#/routine/uir")
     ui_page.wait_for_selector("h2:has-text('Messages')")
-    expect(ui_page.locator(".msg-tabs .tag", has_text="outbox · 1")).to_be_visible()
+    expect(ui_page.locator(".msg-tab", has_text="Outbox 1")).to_be_visible()
 
-    ui_page.locator(".msg-tabs .tag", has_text="read · 1").click()
+    ui_page.locator(".msg-tab", has_text="Read 1").click()
     read_card = ui_page.locator(".msg-item.read", has_text="old note")
     expect(read_card).to_be_visible()
     expect(read_card.locator("a", has_text="consumed by run")).to_have_attribute(
@@ -82,20 +82,20 @@ def test_messages_folders_and_outbox_retract(ui, ui_page, make_routine):
     # fed to the native DOM append stringifies to a literal "null" (regression, 2026-08-12)
     assert "null" not in read_card.inner_text()
 
-    ui_page.locator(".msg-tabs .tag", has_text="received · 1").click()
+    ui_page.locator(".msg-tab", has_text="Received 1").click()
     received = ui_page.locator(".msg-item.received", has_text="landed hand-off")
     expect(received).to_contain_text("→ peer")
     expect(received.locator("a", has_text="picked up")).to_be_visible()
     assert "null" not in received.inner_text()                    # detail is empty here
 
-    ui_page.locator(".msg-tabs .tag", has_text="outbox · 1").click()
+    ui_page.locator(".msg-tab", has_text="Outbox 1").click()
     out = ui_page.locator(".msg-item.outbox", has_text="pending hand-off")
     expect(out).to_contain_text("please fix it")
     out.locator("button", has_text="retract").click()
     ui_page.locator(".modal-overlay button", has_text="retract").click()
     expect(visible_toast(ui_page)).to_contain_text("retracted")
     expect(ui_page.locator(".msg-item.outbox")).to_have_count(0)
-    expect(ui_page.locator(".msg-tabs .tag", has_text="outbox · 0")).to_be_visible()
+    expect(ui_page.locator(".msg-tab", has_text="Outbox 0")).to_be_visible()
     assert not (peer / "inbox" / f"msg-rep-{rid}.json").exists()
     rows = {r["id"]: r for r in reports.read_reports(reports.reports_path(ui.routines))}
     assert rows[rid]["retracted"]["ts"]
@@ -161,29 +161,27 @@ def test_an_own_secret_is_set_and_removed_once_per_press(ui, ui_page):
     expect(visible_toast(ui_page)).to_contain_text("ONCE_ONLY removed")
 
 
-def test_sections_side_toc(ui, ui_page):
-    """The routine page grows an "On this page" index in the navigation rail listing its <h2>
-    sections — the same mountToc index Settings gets (routine.js's recipe file tree is a
-    within-section nav and no longer suppresses it). Asserted at a laptop width, which is where
-    a 13 000px page most needs it and where the old right-margin rail had nothing."""
+def test_activity_and_settings_tabs(ui, ui_page):
+    """The page opens on ACTIVITY — what to tell the next run, its runs, its messages — and keeps
+    everything the routine IS on the Settings tab, one click away and deep-linkable; the rail's
+    "On this page" index lists the Settings sections, and shows only with that tab."""
     ui_page.set_viewport_size({"width": 1425, "height": 950})
     ui_page.goto(f"{ui.url}#/routine/uir")
+    expect(ui_page.locator('textarea[data-persist="nextrun-msg-uir"]')).to_be_visible()
+    expect(ui_page.locator(".rgroup").first).to_be_hidden()
+    expect(ui_page.locator(".side-toc")).to_be_hidden()
+    ui_page.get_by_role("tab", name=re.compile("^Settings")).click()
+    expect(ui_page.locator(".rgroup").first).to_be_visible()
+    expect(ui_page.locator(".side-toc")).to_contain_text("Budgets")
+    assert ui_page.url.endswith("?tab=settings")
+    # every config section is the shared settingsSection primitive (heading, panel, description)
     unfold(ui_page)
-    ui_page.wait_for_selector("h2:has-text('Filesystem roots')")
-    toc = ui_page.locator(".side-toc")
-    expect(toc).to_be_visible()
-    expect(toc).to_contain_text("Filesystem roots")
-    expect(toc).to_contain_text("Budgets")
-
-    # D57 phase 2: every config section is now built from the shared settingsSection primitive
-    # (heading + .panel + a per-control description) — the SAME primitive the conversation
-    # composer uses, so a setting reads and looks identical wherever it appears. The <h2>s the
-    # TOC rides are still emitted (asserted above); confirm the primitive's presentation is in
-    # use: the sections render inside panels, and the per-control copy renders as a description.
-    expect(ui_page.locator(".panel").first).to_be_visible()
     budgets = ui_page.locator("h2:has-text('Budgets')").locator(
         "xpath=following-sibling::div[contains(@class,'panel')][1]")
     expect(budgets.locator(".muted.small").first).to_contain_text("per-run ceilings")
+
+    ui_page.reload()
+    expect(ui_page.locator(".rgroup").first).to_be_visible()   # the tab survives a reload
 
 
 def test_description_editor_is_multiline(ui, ui_page):
@@ -342,7 +340,7 @@ def test_weekly_schedule_day_set_roundtrips(ui, ui_page, make_routine):
     toggles — checking Mon+Wed+Fri saves a day-list cron and reads back as the same
     checked set (server round-trip, not client state)."""
     make_routine(slug="wkly")
-    ui_page.goto(f"{ui.url}#/routine/wkly")
+    ui_page.goto(f"{ui.url}#/routine/wkly?tab=settings")
     ui_page.wait_for_selector("h2:has-text('Schedule')")
     freq = ui_page.locator("select", has=ui_page.locator('option[value="weekly"]')).first
     freq.select_option("weekly")
@@ -354,7 +352,7 @@ def test_weekly_schedule_day_set_roundtrips(ui, ui_page, make_routine):
     ui_page.locator(".accept-bar [data-accept]").click()
     expect(visible_toast(ui_page)).to_contain_text("accepted")
 
-    ui_page.goto(f"{ui.url}#/routine/wkly")
+    ui_page.goto(f"{ui.url}#/routine/wkly?tab=settings")
     ui_page.wait_for_selector(".day-chip input")
     chips = ui_page.locator(".day-chip input")
     for i in range(7):
@@ -368,7 +366,7 @@ def test_every_settings_section_sits_in_a_named_group(ui, ui_page):
     """Every section the settings emit belongs to one of the seven groups — a heading outside
     them is a control nobody looks for. The rarely needed ones sit in a group's "more" menu,
     which is still inside the group."""
-    ui_page.goto(f"{ui.url}#/routine/uir")
+    ui_page.goto(f"{ui.url}#/routine/uir?tab=settings")
     ui_page.wait_for_selector(".rgroup")
     titles = ui_page.locator(".rgroup-title").all_inner_texts()
     assert [t.strip().lower() for t in titles] == [
@@ -425,7 +423,8 @@ def test_archiving_a_publisher_names_what_it_leaves_behind(ui, ui_page, make_rou
 
     ui_page.goto(f"{ui.url}#/routine/hubpub")
     ui_page.wait_for_selector("h1:has-text('hubpub')")
-    ui_page.get_by_role("button", name="archive").click()
+    ui_page.get_by_label("more for this routine").click()
+    ui_page.get_by_role("button", name="Archive this routine").click()
     ui_page.locator(".modal-overlay").get_by_role(
         "button", name="archive", exact=True).click()
 
@@ -452,7 +451,8 @@ def test_archiving_names_every_surface_it_leaves_behind(ui, ui_page):
     ui_page.route("**/api/routines/uir/archive", lambda route: route.fulfill(
         json={"ok": True, "external_residue": residue, "lanes_left": []}))
     ui_page.goto(f"{ui.url}#/routine/uir")
-    ui_page.get_by_role("button", name="archive").click()
+    ui_page.get_by_label("more for this routine").click()
+    ui_page.get_by_role("button", name="Archive this routine").click()
     ui_page.locator(".modal-overlay").get_by_role("button", name="archive", exact=True).click()
     toast = visible_toast(ui_page)
     expect(toast).to_contain_text("status page")

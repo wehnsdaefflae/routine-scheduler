@@ -185,6 +185,6 @@ textarea.a2-input { min-height: 6rem; resize: vertical; }
   min-width: 3ch;
   text-align: right;
   color: var(--ink-2);
-  font-family: var(--f-mono);
+  font-family: var(--f-display);
   font-size: var(--t-xs);
 }

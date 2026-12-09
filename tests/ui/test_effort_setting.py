@@ -6,7 +6,16 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from .helpers import accept, configure, start_conversation, stored_config, unfold, until
+from .helpers import (
+    RUN_MENU,
+    accept,
+    configure,
+    open_menu,
+    start_conversation,
+    stored_config,
+    unfold,
+    until,
+)
 
 
 def _levels(select) -> list[str]:
@@ -15,7 +24,7 @@ def _levels(select) -> list[str]:
 
 def test_the_routine_page_offers_each_role_an_effort_beside_its_model(ui, ui_page):
     configure(ui, models={"main": "m"})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     main = ui_page.locator('select[data-effort-role="main"]')
     expect(main).to_be_visible()
@@ -34,7 +43,7 @@ def test_the_routine_page_offers_each_role_an_effort_beside_its_model(ui, ui_pag
 
 def test_an_effort_is_accepted_into_efforts_and_leaves_the_models_alone(ui, ui_page):
     configure(ui, models={"main": "m"})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     ui_page.locator('select[data-effort-role="main"]').select_option("xhigh")
     ui_page.locator('select[data-effort-role="tool_call"]').select_option("low")
@@ -55,7 +64,7 @@ def test_an_effort_is_accepted_into_efforts_and_leaves_the_models_alone(ui, ui_p
 
 def test_a_cleared_effort_returns_the_role_to_the_provider_default(ui, ui_page):
     configure(ui, models={"main": "m"}, efforts={"main": "high"})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     picker = ui_page.locator('select[data-effort-role="main"]')
     expect(picker).to_have_value("high")
@@ -99,7 +108,8 @@ def test_the_conversation_header_changes_effort_without_a_model_change(ui, ui_pa
 def test_a_live_run_is_switched_to_another_effort_not_another_model(ui, ui_page):
     ui.seed_run("uir", "20261014-120000", "running")
     ui_page.goto(f"{ui.url}/#/run/uir:20261014-120000")
-    ui_page.locator("details", has_text="switch model / effort").locator("summary").click()
+    open_menu(ui_page, RUN_MENU)       # the switch rides the run's ⋯ menu
+    ui_page.locator(".more-pop details", has_text="switch model / effort").locator("summary").click()
     picker = ui_page.locator('select[data-effort-role="main"]')
     expect(picker).to_be_visible()
     expect(picker.locator("option").first).to_have_text("effort: keep")

@@ -46,6 +46,8 @@ def test_every_other_stylesheet_adds_no_colour_and_no_type_of_its_own():
                 continue
             assert not COLOUR_LITERAL.search(body), (
                 f"{name} {sel} spells a colour instead of a token: {body.strip()}")
+            if sel == "@font-face":
+                continue   # a face declaration names the family the --f-* tokens refer to
             for prop, value in re.findall(r"(?<![\w-])(font-family|font)\s*:\s*([^;]+)", body):
                 assert value.strip() == "inherit" or "var(--f-" in value, (
                     f"{name} {sel} spells its own {prop}: {value.strip()}")

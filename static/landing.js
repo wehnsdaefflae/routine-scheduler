@@ -6,6 +6,9 @@
 /** Open every <details> on the way to `node`: inside a closed fold it has no box, so a scroll
  *  to it lands nowhere. */
 export function openFolds(node) {
+  // a pane under another tab (components/pagetabs.js) shows itself first
+  const pane = node.closest("[data-tab-pane]");
+  if (pane?.hidden) pane.dispatchEvent(new CustomEvent("tab-show"));
   for (let d = node.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
 }
 

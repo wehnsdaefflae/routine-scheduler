@@ -5,6 +5,7 @@ scheduler running as a startup task — one process serves everything.
 from __future__ import annotations
 
 import logging
+import mimetypes
 import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -231,6 +232,9 @@ def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = Tru
     # never sees a websocket scope.
     slowsample.install(app)
 
+    # the console's self-hosted faces (static/fonts/): the engine image's mime table has no
+    # entry for them, and a font served as text/plain is one a strict browser refuses
+    mimetypes.add_type("font/woff2", ".woff2")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     # VENDORED third-party browser code (vendor/SOURCES.md pins every file by sha256), on its
     # own path and NOT under /static: nothing the console loads in its own origin lives here.

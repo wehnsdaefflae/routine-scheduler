@@ -39,8 +39,8 @@ def test_a_standing_proposal_gets_its_own_group_under_the_ones_that_wait(ui, ui_
 
 
 def test_the_proposals_group_renders_above_settled(ui, ui_page):
-    """Settled stays the bottom of the page: a proposal is still OPEN, so it cannot sort below
-    what is already answered."""
+    """A proposal is still OPEN, so it stays on the main view; what is already answered is
+    Settled, in the answered view the page links to."""
     ui.seed_run("uir", "20260714-070000", "finished")
     ui.seed_question("uir", "q-prop", "Rename fau's two ladder keys?", asked="20260714-070000")
     ui.seed_question("uir", "q-done", "Already decided?", asked="20260714-070000")
@@ -51,9 +51,11 @@ def test_the_proposals_group_renders_above_settled(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     heads = ui_page.locator(HEADS)
-    expect(heads).to_have_count(2)
+    expect(heads).to_have_count(1)
     expect(heads.nth(0)).to_contain_text("Proposals")
-    expect(heads.nth(1)).to_contain_text("Settled")
+    ui_page.locator(".q-history-link").click()
+    expect(heads).to_have_count(1)
+    expect(heads.nth(0)).to_contain_text("Settled")
 
 
 def test_a_proposal_card_shows_no_urgency_affordance(ui, ui_page):
@@ -84,7 +86,7 @@ def test_a_waiting_deferred_card_still_shows_its_age(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     card = ui_page.locator(".question-item", has_text="exporter")
-    expect(card).to_contain_text("asked")
+    expect(card).to_contain_text("ago")
     expect(card.locator("[data-when]")).to_have_count(1)
 
 
@@ -131,8 +133,9 @@ def test_proposals_have_their_own_filter_chip(ui, ui_page):
     ui.seed_question("uir", "q-prop", "Rename fau's two ladder keys?", asked="20260714-070000")
 
     ui_page.goto(f"{ui.url}/#/questions")
-    expect(ui_page.get_by_role("button", name="Closing · 1")).to_be_visible()
-    chip = ui_page.get_by_role("button", name="Proposals · 1")
+    ui_page.get_by_label("Filter and sort decisions").click()   # the chips ride the menu
+    expect(ui_page.get_by_role("button", name="Closing 1")).to_be_visible()
+    chip = ui_page.get_by_role("button", name="Proposals 1")
     expect(chip).to_be_visible()
     chip.click()
     expect(ui_page.locator(".question-item")).to_have_count(1)

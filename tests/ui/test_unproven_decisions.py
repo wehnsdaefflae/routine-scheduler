@@ -1,4 +1,5 @@
-"""The Decisions page holds an ANSWERED-BUT-UNPROVEN decision, in a band of its own (D220/F795)."""
+"""The Decisions page holds an ANSWERED-BUT-UNPROVEN decision, in a band of its own (D220/F795),
+in the answered view (`?view=answered`); a NEGATIVE proof, its one alarm, stays on the main view."""
 
 from playwright.sync_api import expect
 
@@ -33,7 +34,7 @@ def test_an_answered_but_unproven_decision_stays_on_the_page_in_its_own_band(ui,
                      extra={"proof": _proof("in_progress")})
     _answer(ui, "uir", "q-unproven")
 
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     heads = ui_page.locator(HEADS)
     expect(heads).to_have_count(1)
     expect(heads.nth(0)).to_contain_text("Unproven")
@@ -56,7 +57,7 @@ def test_a_positive_proof_sends_the_row_to_settled(ui, ui_page):
                      extra={"proof": _proof("positive")})
     _answer(ui, "uir", "q-proven")
 
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     heads = ui_page.locator(HEADS)
     expect(heads).to_have_count(1)
     expect(heads.nth(0)).to_contain_text("Settled")
@@ -94,6 +95,11 @@ def test_an_unproven_band_row_is_not_counted_as_work_owed(ui, ui_page):
     _answer(ui, "uir", "q-unproven")
 
     ui_page.goto(f"{ui.url}/#/questions")
+    link = ui_page.locator(".q-history-link")
+    expect(link).to_contain_text("1 answered")
+    expect(link).to_contain_text("1 not shown to have landed yet")
+    expect(ui_page.locator(".question-item")).to_have_count(0)
+    link.click()
     expect(ui_page.locator(HEADS).nth(0)).to_contain_text("Unproven")
     # the group's own count carries the settled (muted) modifier, not the waiting-on-a-person one
     expect(ui_page.locator(".q-group-count.settled")).to_have_count(1)
@@ -108,7 +114,7 @@ def test_a_decision_with_no_proof_behaves_exactly_as_before(ui, ui_page):
     ui.seed_question("uir", "q-plain", "Already decided?", asked="20260714-070000")
     _answer(ui, "uir", "q-plain", text="yes")
 
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     heads = ui_page.locator(HEADS)
     expect(heads).to_have_count(1)
     expect(heads.nth(0)).to_contain_text("Settled")

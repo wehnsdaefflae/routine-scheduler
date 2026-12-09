@@ -1,9 +1,7 @@
-// Routine detail — a PRODUCTION page: the overview (status, lane, last run, spend, decisions),
-// the runs and the routine's messages — then its SETTINGS, one form led by its pattern and saved
-// by one accept (views/routine-config.js), with the recipe and its state folded in beside them.
-// How the routine's changes have done (verdicts, model fit, recipe health) is DEVELOPMENT
-// information and lives at #/changes/<slug>; this page carries one line pointing there, under its
-// name (components/dev-line.js).
+// Routine detail — a PRODUCTION page in two tabs. ACTIVITY: what to tell the next run, what waits
+// on you, the runs and the routine's messages. SETTINGS: one form led by its pattern and saved by
+// one accept (views/routine-config.js), the recipe and its state, the setup check, the month's
+// spend, and one line to the routine's DEVELOPMENT view at #/changes/<slug> (dev-line.js).
 
 import { api } from "/static/api.js";
 import { renderSettings } from "/static/views/routine-config.js";
@@ -12,12 +10,15 @@ import { loadSettings } from "/static/components/settings-form.js";
 import { landOn } from "/static/components/settings-field.js";
 import { mountMessages } from "/static/views/routine-messages.js";
 import { mountJobs } from "/static/components/jobs-panel.js";
-import { routineHero } from "/static/views/routine-overview.js";
+import { routineStatus, spendLine } from "/static/views/routine-overview.js";
+import { moreMenu } from "/static/components/moremenu.js";
+import { pageTabs } from "/static/components/pagetabs.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { devLine } from "/static/components/dev-line.js";
 import { outcomeLine, summaryLine } from "/static/md.js";
-import { fmtDur, fmtTokens } from "/static/format.js";
+import { fmtDur, fmtTokens, waitPhrase } from "/static/format.js";
 import { chip, el, emptyState, skeleton, toast, toastError, when } from "/static/util.js";
+import { WORKING as RUNNING } from "/static/states.js";
 
 export async function render(view, slug, query = {}) {
   view.append(skeleton(["35%", "100%", "70%"]));
@@ -32,66 +33,71 @@ export async function render(view, slug, query = {}) {
   view.replaceChildren();
   const llmReady = st.llm_ready !== false;
 
-  // Three reasons a routine is not running, and they are not interchangeable: it is between
-  // runs, it reached its FINISH LINE and is done, or you switched it off. Repainted on every
-  // head refresh.
-  const stateChip = (x) => (x.active_state ? chip(x.active_state, x.active_state)
-    : x.retired ? chip("finished", "finished")
-    : x.enabled ? chip("idle", "idle") : chip("disabled", "disabled"));
-  const runChip = (x) => stateChip(x);
-  const chipHost = el("span", {}, runChip(d));
+  // The page's one job is the next run: what to tell it, when it comes, how the last went.
+  // Everything a routine IS — its settings, recipe, setup check, spend and development line —
+  // is the Settings tab, one click away and deep-linkable (?tab=settings, ?section=…, ?file=…).
+  const statusHost = el("div", {}, routineStatus(d, slug));
   const titleH1 = el("h1", {}, d.name || slug);
-  // Run now takes an optional BRIEF: one line the run started by hand answers for, instead of
-  // its recipe's Done when (engine/brief.py). Empty is an ordinary run of the recipe.
-  const briefIn = el("input", { type: "text", class: "run-brief tight", maxlength: "300",
-    placeholder: "one job for this run (optional)", "data-run-brief": "", "data-nopersist": true,
-    title: "a one-line brief for the run you start now — it answers for this instead of its "
-      + "recipe's Done when; leave it empty for an ordinary run",
-    onkeydown: (e) => { if (e.key === "Enter" && !runBtn.disabled) { e.preventDefault(); runNow(); } } });
-  const runBtn = el("button", { class: "btn primary", disabled: !llmReady, "data-run-now": "",
-    title: llmReady ? "" : "connect an LLM endpoint in Settings first", onclick: () => runNow() },
-    "▶ run now");
-  // the one line about development: the way to this routine's changes, model fit and recipe
-  // health, and the summons tone when its newest change regressed
-  const dev = devLine(slug);
+  const menu = moreMenu("more for this routine",
+    [el("button", { class: "btn small danger", onclick: archive }, "Archive this routine")]);
   view.append(el("div", { class: "page-head" },
-    el("div", {},
-      titleH1, dev.node),
-    el("div", { class: "row" }, chipHost,
-      ...(d.active_run
-        ? [el("a", { class: "btn primary", href: `#/run/${d.active_run}` }, "◉ watch live")]
-        : [briefIn, runBtn]),
-      el("button", { class: "btn danger", onclick: archive }, "archive"))));
+    el("div", {}, titleH1, statusHost),
+    el("div", { class: "row" },
+      d.active_run ? el("a", { class: "btn primary", href: `#/run/${d.active_run}` }, "◉ watch live") : null,
+      menu)));
   if (d.problems?.length) {
     view.append(el("div", { class: "panel err", style: "margin-top:14px" },
       d.problems.map((p) => el("div", { style: "color:var(--err)" }, `⚠ ${p}`))));
   }
+  const tabs = pageTabs(view, [["activity", "Activity"], ["settings", "Settings"]],
+    query.tab || (query.section || query.file ? "settings" : "activity"), { indexed: "settings" });
+  const [activity, settingsPane] = tabs.panes;
 
-  // --- overview hero: the informative first screen (status · last run · spend · decisions) ---
-  view.append(routineHero(d, slug));
+  // ONE message box: "Queue for next run" files it in the inbox (the next run reads it at
+  // boot); "Run now" starts a run, and with words in the box that run does that ONE job instead
+  // of its recipe's Done when (engine/brief.py). Its folders — inbox, outbox, read, received —
+  // are the Messages section below the runs.
+  const composerHost = el("div", { class: "nextrun" });
+  const runBtn = el("button", { class: "btn", disabled: !llmReady || Boolean(d.active_run),
+    "data-run-now": "", onclick: () => runNow(),
+    title: llmReady ? "start a run now — with words in the box, the run does that one job instead "
+      + "of its recipe's" : "connect an LLM endpoint in Settings first" }, "▶ Run now");
+  activity.append(composerHost);
 
-  // --- setup check: what the panels below ADD UP TO. Above the fold and above the hero's
-  // detail, because a routine that cannot do its job should say so before it says anything
-  // else. Rendered async and silent when there is nothing outstanding.
-  // ONE fetch feeds both readers of the surface: the strip here, and the ability cards
-  // below, which hang each resolved need under the ability that owns it.
-  // Each strip row also offers the act that closes it, addressing a `sec-*` anchor that
-  // renderSettings puts on the page further down — so the strip is mounted first and aims at
-  // sections that appear after it. The offers are pressed by a reader, long after this render
-  // finishes; a strip mounted into a page whose settings never render would find nothing to
-  // land on and say so on the button instead. The act is a change to the draft below, while the
-  // strip describes what the routine HOLDS — so it is repainted when the change is accepted.
-  // `repaintSetup` hands that repaint to the one module that knows an accept landed.
+  // -- setup check, its development line and spend: the Settings tab's head. The strip's
+  // count rides the tab; a row that FAILS the routine is said on the Activity tab as well, and a
+  // development line that summons (a regression) moves up under the status line.
+  const dev = devLine(slug, { onSummons: (loud) => {
+    if (loud) statusHost.after(dev.node); else settingsPane.prepend(dev.node);
+  } });
   const setupHost = el("div", {});
-  view.append(setupHost);
-  d.surface = await setupCheck(setupHost, slug);
+  const blocker = el("div", {});
+  activity.prepend(blocker);
+  settingsPane.append(dev.node, spendLine(d) || "", setupHost);
+  const showSetup = (surface) => {
+    // the tab counts what stops or interrupts the routine; a note waits in the strip itself
+    const rows = (surface?.nodes || surface?.rows || []).filter((n) => ["blocks", "interrupts"].includes(n.severity));
+    tabs.count("settings", rows.length);
+    const fails = rows.filter((n) => n.severity === "blocks");
+    blocker.replaceChildren(...(fails.length ? [el("div", { class: "panel err", style: "margin-bottom:12px" },
+      `This routine cannot run: ${fails.map((n) => n.label || n.id).join("; ")}. `,
+      el("a", { href: `#/routine/${slug}?tab=settings` }, "Fix it in Settings"))] : []));
+    return surface;
+  };
+  d.surface = showSetup(await setupCheck(setupHost, slug));
 
   async function runNow() {
+    const brief = (messagesPane?.box?.value || "").trim();
+    if (brief.length > 300) {
+      toast("A job for one run is one line of at most 300 characters — queue a longer note for "
+        + "the next run instead.", 6000, { error: true });
+      return;
+    }
     runBtn.disabled = true;
-    const brief = briefIn.value.trim();
     try {
       const r = await api(`/api/routines/${slug}/run`,
         { method: "POST", ...(brief ? { body: { brief } } : {}) });
+      messagesPane?.clear();
       location.hash = `#/run/${r.run_id}`;
     } catch (err) { toastError(err); runBtn.disabled = false; }
   }
@@ -99,11 +105,8 @@ export async function render(view, slug, query = {}) {
     if (!(await confirmDialog(`Archive "${slug}"? It leaves the scheduler (dir moves to .archive).`, { confirmLabel: "archive" }))) return;
     try {
       const r = await api(`/api/routines/${slug}/archive`, { method: "POST" });
-      // Archiving cleans up what it owns and CANNOT touch what the routine published
-      // elsewhere — a steward card outlived its routine three times in two weeks because
-      // this moment passed in silence (R1658, bina). Say what is still out there and who
-      // can remove it, while the person who just archived it is still looking. ONE toast:
-      // there is one #toast, and a toast per surface overwrote all but the last.
+      // Archiving cannot touch what the routine published elsewhere (R1658): say what is still
+      // out there and who can remove it, in ONE toast — there is one #toast.
       const residue = (r.external_residue || []).map((item) =>
         `Still on the ${item.surface}: ${item.locator}. `
         + `Archiving cannot remove it — ask ${item.owner} to retire it.`);
@@ -112,67 +115,51 @@ export async function render(view, slug, query = {}) {
     } catch (err) { toastError(err); }
   }
 
-  // -- decisions (actionable — kept in the overview zone, never folded into a config group) --
-  if (d.questions?.length) {
-    const openCount = d.questions.filter((q) => !q.answered).length;
-    view.append(el("h2", {}, `Decisions · ${openCount}`),
-      el("div", { class: "panel warn" }, d.questions.map((q) =>
-        el("div", { class: "row spread", style: "padding:5px 0" },
-          // A row with an "answer" button beside it, so this is a PREVIEW: the first line
-          // only, the way a run summary previews on the dashboard. A question long enough to
-          // carry a table is read where it is answered; a block body cannot sit in a row.
-          el("span", { class: "prose", title: q.question },
-            q.answered ? "✓ " : "❓ ",
-            summaryLine(q.question, "(no question)")),
-          q.answered
-            // Answered and waiting for the routine's next run: that waits on a MACHINE, so it
-            // is not the summons colour. Coral is only ever "this needs a person".
-            ? chip("answered — queued for next run", "idle")
-            : el("a", { class: "btn small primary",
-                        href: `#/questions?routine=${encodeURIComponent(slug)}` },
-                 "answer")))));
+  // -- decisions still OPEN for this routine; an answered one lives in Decisions › answered --
+  const open = (d.questions || []).filter((q) => !q.answered);
+  if (open.length) {
+    activity.append(el("h2", {}, el("span", { class: "word summons" }, waitPhrase(open.length))),
+      el("div", { "data-open-decisions": "" }, open.map((q) => el("div", { class: "row spread", style: "padding:5px 0" },
+        // a PREVIEW: the first line only; a question is read where it is answered
+        el("span", { class: "prose", title: q.question }, summaryLine(q.question, "(no question)")),
+        el("a", { class: "btn small primary", href: `#/questions?routine=${encodeURIComponent(slug)}` },
+          "answer")))));
   }
 
   // -- jobs: a routine whose job layer is on keeps its standing work as JOBS
-  // (components/jobs-panel.js) — what each one is, what the last run did for it, and the
-  // operator's pause / resume / done. Overview zone: it is state, not a setting.
+  // (components/jobs-panel.js). Activity, not Settings: it is state.
   let jobsPane = null;
   if (d.jobs_enabled) {
-    view.append(el("h2", { id: "sec-jobs" }, "Jobs"));
+    activity.append(el("h2", { id: "sec-jobs" }, "Jobs"));
     const jobsHost = el("div", {});
-    view.append(jobsHost);
+    activity.append(jobsHost);
     jobsPane = mountJobs(jobsHost, slug, { active: Boolean(d.active_run) });
   }
 
-  // -- runs (recent activity — kept in the overview zone) --------------------------
-  view.append(el("h2", {}, "Runs"));
+  activity.append(el("h2", {}, "Runs"));
   const runsBox = el("div", { class: "runs-box" });
-  view.append(runsBox);
+  activity.append(runsBox);
   runsTable(runsBox, d);
 
-  // -- messages (D74): the four folders — inbox (write/edit/withdraw until a run drains
-  // it; this is where a "note for the next run" lives), outbox (retractable hand-offs),
-  // read + received (history).
-  let messagesPane = null;
-  {
-    view.append(el("h2", {}, "Messages"));
-    const msgHost = el("div", {});
-    view.append(msgHost);
-    messagesPane = mountMessages(msgHost, slug);
-  }
+  // -- messages (D74): the four folders; the box above writes the inbox
+  activity.append(el("h2", {}, "Messages"));
+  const msgHost = el("div", {});
+  activity.append(msgHost);
+  const messagesPane = mountMessages(msgHost, slug, { composerHost, actions: [runBtn] });
 
   // -- settings: one form over every setting, led by the routine's pattern, saved by one
   // accept. The recipe and its state fold in beside them.
   if (settings.error) {
-    view.append(el("h2", { id: "sec-settings" }, "Settings"),
+    settingsPane.append(el("h2", { id: "sec-settings" }, "Settings"),
       el("div", { class: "panel err" }, `the settings could not be read: ${settings.error}`));
     return () => { dev.dispose(); messagesPane?.destroy(); };
   }
-  const cfg = renderSettings(view, d, settings, {
-    slug, titleH1, chipHost, runChip, recipeFile: query.file || "",
+  const cfg = renderSettings(settingsPane, d, settings, {
+    slug, titleH1, chipHost: statusHost, runChip: (x) => routineStatus(x, slug),
+    recipeFile: query.file || "",
     // The strip is a READER of the surface; the settings are what move it. So the settings
     // side re-reads once per accept and hands the answer here, where the strip lives.
-    repaintSetup: (surface) => setupCheck(setupHost, slug, surface),
+    repaintSetup: async (surface) => showSetup(await setupCheck(setupHost, slug, surface)),
   });
   // `?section=<id>` lands the reader on one section, opening the folds on the way: the
   // Decisions page sends a finish line the calendar reached to its Goal settings.
@@ -284,34 +271,27 @@ function runsTable(runsBox, d) {
   const gated = all.some((r) => r.gate);
   const expanded = runsBox.dataset.expanded === "1";
   const shown = expanded ? all : all.slice(0, RUNS_PREVIEW);
-  // `inline` marks the cells that share ONE line when the table stacks on a phone (base.css):
-  // when · state · turns · duration · tokens, and the summary below them with the width it
-  // needs. Unstacked they are ordinary columns and the class does nothing.
+  // A row is WHEN and WHAT it did; a word appears only for a run that did not finish. Turns,
+  // duration and tokens ride the date's tooltip and the run page.
+  const facts = (r) => [turnCell(r) != null ? `${turnCell(r)} turns` : null,
+    r.elapsed_s != null ? fmtDur(r.elapsed_s) : null, fmtTokens(r.usage)].filter(Boolean).join(", ");
   const rows = shown.map((r) => el("tr", {},
-    el("td", { class: "inline" }, el("a", { href: `#/run/${r.run_id}` }, when(r.ts))),
-    el("td", { class: "inline" }, chip(r.state, r.state)),
-    // `data-label` is the stacked cell's header (base.css): the gate chip ("skipped") would
-    // otherwise sit on the same phone line as the state chip ("finished") with nothing saying
-    // which is which — the same reason the turns cell carries one.
+    el("td", { class: "inline", style: "white-space:nowrap" },
+      el("a", { href: `#/run/${r.run_id}`, title: facts(r) }, when(r.ts, { mode: "rel" }))),
+    el("td", { class: "inline" }, r.state === "finished" || r.state === "ok" ? null
+      : el("span", { class: `word ${r.state === "failed" ? "err" : RUNNING.has(r.state) ? "live" : "warn"}` }, r.state)),
     gated ? el("td", { class: "inline", "data-label": "gate" }, gateCell(r)) : null,
-    el("td", { class: "num inline", "data-label": "turns" }, turnCell(r)),
-    el("td", { class: "num muted inline" }, r.elapsed_s != null ? fmtDur(r.elapsed_s) : "—"),
-    el("td", { class: "muted inline", style: "white-space:nowrap" }, fmtTokens(r.usage)),
-    // The summary is MODEL PROSE, and four surfaces show this one field — so ONE helper
-    // reduces it (md.outcomeLine): the Work part, else the first non-empty line, rendered.
-    // Spelled out per surface it drifted, and `**One application went out…**` reached this
-    // cell with its asterisks.
-    el("td", { class: "muted prose", style: "max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" },
+    // The summary is MODEL PROSE, reduced by ONE helper (md.outcomeLine) on every surface.
+    el("td", { class: "prose", style: "max-width:640px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" },
       outcomeLine(r.summary))));
-  const heads = ["when", "state", ...(gated ? ["gate"] : []),
-    "turns", "duration", "tokens", "summary"];
-  runsBox.append(el("div", { class: "panel", style: "padding:0" },
+  const heads = ["When", "", ...(gated ? ["Gate"] : []), "What it did"];
+  runsBox.append(el("div", {},
     gated ? gateTally(all) : null,
     el("div", { class: "tablewrap" },
-      el("table", { class: "list stack" },
+      el("table", { class: "list stack runs-list" },
         el("thead", {}, el("tr", {}, heads.map((h) => el("th", {}, h)))),
         el("tbody", {}, rows.length ? rows
-          : el("tr", {}, el("td", { class: "muted", colspan: heads.length }, "no runs yet — fire one with ▶ run now")))))));
+          : el("tr", {}, el("td", { class: "muted", colspan: heads.length }, "No runs yet — start one with Run now.")))))));
   if (all.length > RUNS_PREVIEW) {
     runsBox.append(el("div", { class: "row", style: "justify-content:center;padding:6px 0" },
       el("button", { class: "btn small", onclick: () => {

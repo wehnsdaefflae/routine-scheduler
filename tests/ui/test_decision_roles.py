@@ -35,7 +35,7 @@ def _open_models(page) -> None:
 
 
 def test_no_decision_models_means_no_decision_rows(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_models(ui_page)
     expect(ui_page.locator('select[data-model-role="main"]')).to_be_visible()
     expect(ui_page.locator('select[data-model-role="decision"]')).to_have_count(0)
@@ -45,7 +45,7 @@ def test_a_routine_picks_its_decision_models(ui, ui_page):
     _with_decision_models(ui)
     configure(ui, models={"main": "m"})
     path = ui.routine_dir("uir") / "routine.yaml"
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_models(ui_page)
     text = ui_page.locator('select[data-model-role="decision"]')
     media = ui_page.locator('select[data-model-role="decision_media"]')

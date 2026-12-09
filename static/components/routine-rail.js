@@ -1,37 +1,17 @@
-// The run page's ROUTINE RAIL: every routine beside the run you are reading, each expandable to
-// its previous runs.
+// The run page's OTHER RUNS menu: every routine beside the run you are reading, each expandable
+// to its previous runs (F619) — the counterpart of the conversation list beside a chat, folded
+// into one menu in the run's head so the transcript has the page's width.
 //
-// OPERATOR ORDER (F619, 2026-10-04): *"i want a list of all routines next to a routine run page
-// just like there's a list of all conversations next to a conversation. the only difference is
-// that the routines can be expanded to the previous runs"*.
-//
-// Its OWN module, not growth in views/run.js (583 lines) or views/conversations.js (569): both
-// are frozen at their ratchet ceilings (CLAUDE.md Standards, tests/size_ratchet.json), and
-// "which routines there are and what they ran" is one responsibility. components/runrail.js
-// mounts it, so the run view itself is untouched — the shape 0.382.0 used for ladder-settings.js.
-//
-// WHAT IT MIRRORS. views/conversations.js's LEFT rail: a `details.run-rail left` host wired by
-// the shared wireRunRail (static/resizable.js), a dense one-line-per-item list, the item being
-// read marked. Two differences, both straight out of the order:
-//
-//   * a routine EXPANDS to its previous runs — the one part a conversation has no counterpart
-//     for. The routine being read arrives OPEN, because its own runs are why the rail is there;
-//     every other row opens on click and reads ITS runs only then, so arriving on a run page
-//     costs ONE request however many routines the instance has.
-//   * no composer and no tag filter: this is navigation beside a run, not the Routines page,
-//     which is where a routine is managed.
-//
-// A run whose slug is NOT a routine (a conversation's run, a detached task's) gets no rail at
-// all — the host is dropped and `.run-view:not(:has(> .run-rail.left))` (static/rail.css) hands
-// the column back, rather than leaving an empty 218px of routines beside a chat.
-//
-// No poller: a routine list does not change while a reader looks at one run, and a rail that
-// polled would be one more thing to stop when the view goes (the F324-era leak).
+// The routine being read arrives OPEN, because its own runs are why the menu is there; every
+// other row opens on click and reads ITS runs only then, so arriving on a run page costs ONE
+// request however many routines the instance has. A run whose slug is NOT a routine (a
+// conversation's run, a detached task's) gets no menu at all. No poller: a routine list does not
+// change while a reader looks at one run.
 
 import { api } from "/static/api.js";
 import { fmtAbs } from "/static/format.js";
+import { moreMenu } from "/static/components/moremenu.js";
 import { el } from "/static/util.js";
-import { wireRunRail } from "/static/resizable.js";
 
 //: how far back a row expands. The rail answers "what did this routine do before this run",
 //: which is a reading list, not an archive — the routine's own page carries the full index.
@@ -43,32 +23,15 @@ function dot(state) {
                       "aria-label": `state: ${state}` });
 }
 
-/**
- * Build the routine rail into `view` and fill it.
- *
- * `view` is the run view's container: the host is PREPENDED, because the grid's first column is
- * whatever comes first in the DOM and this is the LEFT rail (views.css) — the same DOM order
- * views/conversations.js mounts (list, main, artifacts).
- */
-export function createRoutineRail(view, { runId }) {
+/** Append the menu to `navHost` (the run page's head) and fill it; `{ host, ready }`. */
+export function createRoutineRail(navHost, { runId }) {
   const slug = String(runId).split(":")[0];
   const list = el("div", { class: "rr-list" });
-  const host = el("details", { class: "run-rail left", open: true },
-    el("summary", { class: "small" }, "routines"),
-    el("div", { class: "pane-body" }, list));
-  view.prepend(host);
-  // Wired at MOUNT, not after the read: wireRunRail decides the phone tier's closed state as it
-  // wires (static/resizable.js), and a rail that wired itself one fetch later would open over
-  // the run on a phone for exactly as long as that fetch took.
-  wireRunRail(host, "left");
-
-  /** Drop the rail AND the grip wireRunRail inserted beside it — the grip is its sibling, so a
-   *  removed host would otherwise leave a handle for a rail that is not there. */
-  function drop() {
-    const grip = view.querySelector(":scope > .sb-grip.runrail-l");
-    if (grip) grip.remove();
-    host.remove();
-  }
+  const host = moreMenu("every routine and its previous runs", [list], { face: "Other runs" });
+  host.classList.add("rr-menu");
+  host.hidden = true;                   // shown once the read says this is a routine's run
+  navHost.append(host);
+  const drop = () => host.remove();
 
   /** One previous run: where it lands, when it ran, and what became of it. */
   function runRow(r) {
@@ -131,6 +94,7 @@ export function createRoutineRail(view, { runId }) {
       return;
     }
     list.replaceChildren(...routines.map(node));
+    host.hidden = false;
   })();
 
   return { host, ready };

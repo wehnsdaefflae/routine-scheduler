@@ -12,17 +12,18 @@
 import { api, apiUpload } from "/static/api.js";
 import { clampedBody } from "/static/md.js";
 import { confirmDialog } from "/static/components/dialog.js";
-import { el, tagChip, toast, toastError, when } from "/static/util.js";
+import { el, toast, toastError, when } from "/static/util.js";
 import { filePicker } from "/static/components/filepicker.js";
 import { forgetField } from "/static/formpersist.js";
 import { attachmentRow, revokeBlobs } from "/static/components/obs-attachments.js";
 import { refHref } from "/static/components/reflinks.js";
 
+// [folder, its tab's label, what it holds — the tab's tooltip]
 const FOLDERS = [
-  ["inbox", "waiting for the next run — drained at boot (or a live run's next turn boundary); write, edit or withdraw freely until then"],
-  ["outbox", "reports this routine addressed to another routine, not yet picked up — retractable until the recipient's run drains them"],
-  ["read", "already consumed by this routine's runs, newest first — history, not a work queue"],
-  ["received", "reports this routine filed that the recipient's run has picked up"],
+  ["inbox", "Inbox", "waiting for the next run — drained at boot (or a live run's next turn boundary); write, edit or withdraw freely until then"],
+  ["outbox", "Outbox", "reports this routine addressed to another routine, not yet picked up — retractable until the recipient's run drains them"],
+  ["read", "Read", "already consumed by this routine's runs, newest first — history, not a work queue"],
+  ["received", "Received", "reports this routine filed that the recipient's run has picked up"],
 ];
 
 const EMPTY = {
@@ -35,11 +36,13 @@ const EMPTY = {
 const msgId = (m) => String(m.file || "").replace(/\.json$/, "");
 const fromLabel = (m) => (/^web(-|$)/.test(m.from || "") ? "you" : m.from || "user");
 
-export function mountMessages(host, slug) {
+/** `composerHost`, when given, holds the inbox's message box (else the inbox folder does), with
+ *  `actions` beside its send button. Returns `{ reload, destroy, box, clear }`. */
+export function mountMessages(host, slug, { composerHost = null, actions = [] } = {}) {
+  const pane = {};
   const tabs = el("div", { class: "msg-tabs" });
-  const hint = el("div", { class: "set-desc muted small", style: "margin:4px 0 2px" });
   const body = el("div", {});
-  host.append(el("div", { class: "panel" }, tabs, hint, body));
+  host.append(tabs, body);
   let data = { inbox: [], outbox: [], read: [], received: [] };
   let folder = "inbox";
   // Every attachment thumbnail holds its decoded bytes until its object URL is revoked, and
@@ -62,15 +65,13 @@ export function mountMessages(host, slug) {
 
   function render() {
     revokeBlobs(blobs);          // the rows about to be replaced held these
-    tabs.replaceChildren(...FOLDERS.map(([name]) =>
-      tagChip(`${name} · ${(data[name] || []).length}`, {
-        active: folder === name,
-        onClick: () => { folder = name; render(); },
-      })));
-    hint.textContent = FOLDERS.find(([name]) => name === folder)[1];
+    tabs.replaceChildren(...FOLDERS.map(([name, label, hint]) =>
+      el("button", { type: "button", class: "msg-tab", title: hint,
+        "aria-pressed": String(folder === name), onclick: () => { folder = name; render(); } },
+        label, " ", el("span", { class: "msg-tab-n" }, String((data[name] || []).length)))));
     const rows = data[folder] || [];
     body.replaceChildren();
-    if (folder === "inbox") body.append(composer());
+    if (folder === "inbox" && !composerHost) body.append(composer());
     if (!rows.length) {
       body.append(el("div", { class: "msg-empty" }, EMPTY[folder]));
       return;
@@ -85,13 +86,14 @@ export function mountMessages(host, slug) {
     // three lines when empty, growing with what is typed: a 220px blank box was the tallest
     // thing on the page and said nothing
     const box = el("textarea", { rows: 3, "data-persist": `nextrun-msg-${slug}`,
-      placeholder: "a message the routine reads at the start of its next run — a priority, "
-        + "a correction, something to do or check" });
+      placeholder: "Tell the next run something — a priority, a correction, something to do "
+        + "or check" });
+    pane.box = box;
     box.addEventListener("input", () => {
       box.style.height = "auto";
       box.style.height = `${Math.min(box.scrollHeight + 2, 480)}px`;
     });
-    const send = el("button", { class: "btn primary mt" }, "queue for the next run");
+    const send = el("button", { class: "btn primary" }, "Queue for next run");
     // D275: files ride along, exactly as they do on a conversation message and the run
     // page's injection — the same picker (chips, paste-to-attach for a dragged-in
     // screenshot) and the same multipart endpoint. A file WITHOUT words is a real message
@@ -118,11 +120,7 @@ export function mountMessages(host, slug) {
       finally { send.disabled = false; }
     };
     return el("div", { class: "msg-composer" },
-      box, el("div", { class: "row mt" }, send, picker),
-      el("div", { class: "flow-note" },
-        el("span", {}, "queue"), el("span", { class: "arrow" }, "→"),
-        el("span", {}, "inbox"), el("span", { class: "arrow" }, "→"),
-        el("span", {}, "drained at the start of the next run")));
+      box, el("div", { class: "row mt" }, picker, el("span", { style: "flex:1" }), send, ...actions));
   }
 
   function inboxCard(m) {
@@ -165,7 +163,7 @@ export function mountMessages(host, slug) {
       el("span", { class: "msg-src" }, fromLabel(m)),
       m.report ? el("a", { class: "ref-link", href: refHref(m.report),
         title: "the delivered report behind this message" }, m.report) : null,
-      m.ts ? when(m.ts) : null,
+      m.ts ? when(m.ts, { mode: "rel" }) : null,
       el("span", { class: "msg-ops" }, ...[more, edit, drop].filter(Boolean)));
     card.append(head(), text);
     // What the user attached (D275): images as thumbnails, everything else as an open chip,
@@ -193,7 +191,7 @@ export function mountMessages(host, slug) {
       card.append(el("div", { class: "msg-head" },
         el("span", { class: "msg-src" }, fromLabel(m)),
         m.report ? el("a", { class: "ref-link", href: refHref(m.report) }, m.report) : null,
-        m.ts ? when(m.ts) : null,
+        m.ts ? when(m.ts, { mode: "rel" }) : null,
         m.run_ts ? el("a", { href: `#/run/${slug}:${m.run_ts}`,
           title: "the run that consumed it" }, "consumed by run ↗") : null,
         more ? el("span", { class: "msg-ops" }, more) : null),
@@ -205,7 +203,7 @@ export function mountMessages(host, slug) {
     const head = el("div", { class: "msg-head" },
       el("span", { class: "msg-src" }, `→ ${m.to || "?"}`),
       m.report ? el("a", { class: "ref-link", href: refHref(m.report) }, m.report) : null,
-      m.ts ? when(m.ts) : null);
+      m.ts ? when(m.ts, { mode: "rel" }) : null);
     if (folder === "outbox") {
       const retract = el("button", { class: "btn small ghost",
         title: "withdraw the pending delivery — the recipient never sees it; the ledger "
@@ -226,7 +224,7 @@ export function mountMessages(host, slug) {
     } else if (m.delivered) {
       head.append(el("a", { href: `#/run/${m.delivered.run_id}`,
         title: "the recipient's run that picked it up" }, "picked up ↗"));
-      if (m.delivered.ts) head.append(when(m.delivered.ts));
+      if (m.delivered.ts) head.append(when(m.delivered.ts, { mode: "rel" }));
     }
     card.append(head);
     if (m.title) card.append(el("div", { class: "msg-title" }, m.title));
@@ -235,5 +233,8 @@ export function mountMessages(host, slug) {
   }
 
   load();
-  return { reload: load, destroy: () => revokeBlobs(blobs) };
+  if (composerHost) composerHost.append(composer());
+  Object.assign(pane, { reload: load, destroy: () => revokeBlobs(blobs),
+    clear: () => { if (pane.box) { pane.box.value = ""; forgetField(pane.box); } } });
+  return pane;
 }

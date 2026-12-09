@@ -44,9 +44,14 @@ def test_a_finished_run_shows_every_file_it_produced_as_a_row(ui, ui_page):
     assert card.get_attribute("data-deliverables") == str(len(ROWS))
     expect(card).to_contain_text("artifacts/report.md")
     expect(card).to_contain_text("2.0 KB")
-    expect(card).to_contain_text("handed back by a child run")
-    # and it is a foldable rail section like every other
+    # how a file was made rides its row's tooltip; only a WARNING is said on the row itself
+    expect(card.locator('[data-dlv-kind="handback"]')).to_have_attribute(
+        "title", re.compile("handed back by a child run"))
+    expect(card.locator('[data-dlv-kind="handback"]')).not_to_contain_text("handed back")
+    # and it is a foldable rail section like every other, leading the rail
     expect(ui_page.locator('.run-rail .rail-cap[data-rail="deliverables"]')).to_be_visible()
+    first = ui_page.locator(".run-rail .rail-cap").first
+    expect(first).to_have_attribute("data-rail", "deliverables")
 
 
 def test_a_file_written_outside_the_routines_folder_says_so_on_the_page(ui, ui_page):

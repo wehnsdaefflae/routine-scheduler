@@ -164,8 +164,8 @@ page saves every kept change at once — or discards them all.
 each judged by a run, by you or by a date, with the distance the latest run reported — and,
 read-only, what one finished run delivers: the recipe's `## Done when` lines with the verdicts of
 the last ten runs, changed through *Revise recipe*. What acts at once are the controls that are
-actions rather than settings: *Run now* (with an optional one-line brief that tells that run what
-it is for), arming a one-shot run, the **Recipe** file-tree (its `main.md` and every stage file)
+actions rather than settings: *Run now* (the routine page's message box doubles as a one-line
+brief that tells that run what it is for), arming a one-shot run, the **Recipe** file-tree (its `main.md` and every stage file)
 and the routine's own secrets. The page also carries the LEDGER and all runs with their
 cost/turns/tokens/duration. The overview sorts and filters on those run stats — card grid or
 detail table, both carrying a **heartbeat strip**: the last ~15 runs as colored bars

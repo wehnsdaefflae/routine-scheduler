@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from .helpers import start_conversation
+from .helpers import open_rail, start_conversation
 
 SCRIPT = '"""profile-dir — size a directory tree.\n\nusage:\n  profile-dir <path>\n"""\n'
 
@@ -40,4 +40,5 @@ def test_a_conversation_run_page_names_its_scripts(ui, ui_page):
     _keep_script(conv_dir)
     ui.seed_run(slug, "20261105-090000", "finished", summary="done", home=ui.conversations)
     ui_page.goto(f"{ui.url}/#/run/{slug}:20261105-090000")
+    open_rail(ui_page, "scripts")
     expect(ui_page.locator(".run-rail [data-run-script='profile_dir']")).to_be_visible()

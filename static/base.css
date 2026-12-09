@@ -3,31 +3,23 @@
  * The console of a crew that works while you sleep. It answers two questions and nothing else
  * matters as much: WHAT NEEDS ME, and WHAT HAPPENED WHILE I WAS AWAY.
  *
- * COLOUR IS STATE, NOT DECORATION, and the whole palette turns on one distinction: the two kinds
- * of urgency here are not the same kind and must never look alike.
- *   SIGNAL  (cyan)   — the machine is doing this right now: a live run, an open stream, the
- *                      daemon link, progress. It is also the interactive colour, because acting
- *                      is what you do with a machine that is running.
- *   SUMMONS (coral)  — this is waiting on a PERSON: an open decision, a gate, a blocking ask,
- *                      the badge that says how many. Nothing that is merely alive wears it.
- *   IRIS    (violet) — structure: lanes, the library, meta routines. Organisation,
- *                      not urgency.
- * A single accent used to carry the brand, every heading, every link AND every warning, so "this
- * is a heading" and "answer me" were the same colour and neither could shout.
+ * COLOUR IS STATE, NOT DECORATION, and only three states wear it. Everything else — headings,
+ * links, buttons, structure, a run that finished as it should — is ink, so a colour on the page
+ * is always worth reading:
+ *   LIVE    (teal)   — the machine is doing this right now: a running run, an open stream.
+ *   SUMMONS (coral)  — this is waiting on a PERSON: an open decision, a blocking ask, the badge
+ *                      that says how many. Nothing that is merely alive wears it.
+ *   ERR     (red)    — it failed. WARN (amber) is the one muted caution beside it.
+ * `--signal` (the interactive colour) and `--iris` (structure) are inks, not accents; there is
+ * no brand colour.
  *
- * TYPE TELLS YOU WHO WROTE THE WORDS. Three system faces, no webfonts and no external assets —
- * that constraint is absolute here and the roles are chosen to survive it.
- *   DISPLAY (system-ui)   — the console's own voice: headings, nav, buttons, labels.
- *   MACHINE (mono)        — anything a system emitted: ids, timestamps, counts, slugs, paths,
- *                           tokens, cost, code. If a counter produced it, it is mono.
- *   PROSE   (reading sans) — anything a MIND wrote: run summaries, a transcript's narration, a
- *                           question, a chat message, recipe prose. NO serif type anywhere in
- *                           this console (operator, 2026-10-12): the role is carried by size,
- *                           measure and leading, not by a contrasting face.
+ * TYPE: ONE family, self-hosted (fonts.css, never fetched from elsewhere). Atkinson Hyperlegible
+ * Next sets everything a person reads — headings, labels, state words, prose; its Mono sibling
+ * sets only what someone copies: code, paths, ids. Words are in sentence case: no tracked capitals
+ * and no strings of middle dots. A heading is told from a label by size and weight alone.
  *
  * Dark is the default because this console is read at night and lived in. Light is a real theme,
- * not an afterthought, and the toggle is three-state (auto / light / dark) with dark as the
- * shipped default so nobody's console changes under them.
+ * not an afterthought; the theme is a three-state choice (auto / light / dark) in Settings.
  *
  * View-specific styling lives in views.css and builds only on the tokens and primitives here.
  */
@@ -50,43 +42,43 @@
 :root[data-theme="auto"] { color-scheme: light dark; }   /* an explicit choice to follow the machine */
 
 :root {
-  /* ground: a cool blue-graphite, never black — black has no depth to build plates on */
-  --deck:    light-dark(#f4f6f9, #0d1218);
-  --deck-2:  light-dark(#eef1f6, #101820);
-  --plate:   light-dark(#ffffff, #151e29);
-  --plate-2: light-dark(#f7f9fc, #1b2634);
-  --plate-3: light-dark(#eef2f7, #223044);
-  --rule:    light-dark(#dde3ec, #223044);
-  --rule-2:  light-dark(#c3cddb, #2e405a);
+  /* ground: NIGHT, one quiet graphite; plates sit barely above it so a list reads as rows */
+  --deck:    light-dark(#f6f7f9, #101419);
+  --deck-2:  light-dark(#f0f2f5, #13181e);
+  --plate:   light-dark(#ffffff, #151a21);
+  --plate-2: light-dark(#f8f9fb, #1a2028);
+  --plate-3: light-dark(#eceff3, #212831);
+  --rule:    light-dark(#e1e4e8, #232a33);
+  --rule-2:  light-dark(#c9ced6, #313944);
 
-  --ink:   light-dark(#16202c, #e3e9f0);
-  --ink-2: light-dark(#4d5f74, #94a5b8);
-  /* The third ink carries the whole label vocabulary — .faint, .lbl, the crumbs, the ribbon's
-     ticks, every filter-bar caption — at 10.5px and 11.5px, i.e. never large text. Its light
-     half was #62758a, which is 4.38:1 on --deck and 4.19:1 on --deck-2: below AA on the two
-     grounds it actually sits on (it only cleared 4.5 on a white --plate). Darkened to hold
-     ≥4.7:1 on both decks; the dark half is unchanged. */
-  --ink-3: light-dark(#5a6c80, #7a90a8);
+  --ink:   light-dark(#1a2029, #e4e7eb);
+  --ink-2: light-dark(#444e5a, #aab3bd);
+  /* PENCIL: every label, caption and timestamp; holds ≥4.9:1 on every ground in both themes */
+  --ink-3: light-dark(#5d6875, #8d97a3);
 
-  --signal:      light-dark(#0f9b8a, #3fd8c2);
-  --signal-2:    light-dark(#0b7f71, #7fe8d8);
-  --signal-dim:  light-dark(rgba(15, 155, 138, 0.11), rgba(63, 216, 194, 0.13));
-  --summons:     light-dark(#d64a1c, #ff7a4d);
-  --summons-2:   light-dark(#b93c13, #ff9a76);
-  --summons-dim: light-dark(rgba(214, 74, 28, 0.1), rgba(255, 122, 77, 0.13));
-  --iris:        light-dark(#6a55d0, #a99cf5);
-  --iris-dim:    light-dark(rgba(106, 85, 208, 0.1), rgba(169, 156, 245, 0.13));
+  --signal:      light-dark(#1a2029, #e4e7eb);
+  --signal-2:    light-dark(#000000, #ffffff);
+  --signal-dim:  light-dark(rgba(26, 32, 41, 0.07), rgba(228, 231, 235, 0.08));
+  --summons:     light-dark(#b03e17, #ff8a5c);
+  --summons-2:   light-dark(#a83a13, #ffa47f);
+  --summons-dim: light-dark(rgba(194, 70, 27, 0.1), rgba(255, 138, 92, 0.13));
+  /* LIVE: running now — the one state besides summons and err that wears a colour */
+  --live:        light-dark(#0a7468, #45d6c3);
+  --live-dim:    light-dark(rgba(10, 116, 104, 0.1), rgba(69, 214, 195, 0.12));
+  --iris:        light-dark(#444e5a, #aab3bd);
+  --iris-dim:    light-dark(rgba(26, 32, 41, 0.05), rgba(228, 231, 235, 0.06));
 
-  --ok:   light-dark(#197f4c, #57cc8b);
-  --warn: light-dark(#9a6a06, #f0b429);
-  --err:  light-dark(#c33326, #f2685c);
-  --ok-dim:   light-dark(rgba(25, 127, 76, 0.1), rgba(87, 204, 139, 0.12));
+  --ok:   light-dark(#444e5a, #aab3bd);
+  --warn: light-dark(#8a5f05, #f0b429);
+  --err:  light-dark(#b8322a, #f06a5e);
+  --ok-dim:   light-dark(rgba(26, 32, 41, 0.05), rgba(228, 231, 235, 0.06));
   --warn-dim: light-dark(rgba(154, 106, 6, 0.1), rgba(240, 180, 41, 0.12));
-  --err-dim:  light-dark(rgba(195, 51, 38, 0.1), rgba(242, 104, 92, 0.12));
+  --err-dim:  light-dark(rgba(184, 50, 42, 0.1), rgba(240, 106, 94, 0.12));
 
   /* IDENTITY, not state: the categorical palette of the Stats charts and of a routine's colour
-     in the week strip, ribbon and table swatches (components/charts.js). Fixed order, never
-     cycled — a seventh series folds into --series-other. Validated per theme against --plate,
+     in the week strip, ribbon and table swatches (components/charts.js), and the syntax colours
+     of code (views.css). Fixed order, never cycled — a seventh series folds into
+     --series-other. Validated per theme against --plate,
      --plate-2 and --deck (lightness band, chroma, adjacent CVD + normal-vision separation,
      ≥3:1 contrast): the hex literals these replaced were tuned for one dark plate and failed
      the normal-vision floor (pink↔violet) in both themes and contrast on white. */
@@ -103,17 +95,17 @@
   --hover-2:   light-dark(rgba(16, 32, 48, 0.08), rgba(255, 255, 255, 0.07));
   --scrim:     light-dark(rgba(30, 40, 52, 0.4), rgba(5, 8, 11, 0.78));
 
-  --f-display: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --f-mono: ui-monospace, "SF Mono", "SFMono-Regular", "Cascadia Mono", Menlo, Consolas,
-            "Liberation Mono", monospace;
-  --f-prose: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-display: "Atkinson Hyperlegible Next", system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo,
+            Consolas, "Liberation Mono", monospace;
+  --f-prose: var(--f-display);
 
-  --t-xs: 10.5px;
-  --t-s: 11.5px;
-  --t-m: 13px;
-  --t-l: 15px;
-  --t-xl: 19px;
-  --t-2xl: 26px;
+  --t-xs: 12px;
+  --t-s: 13px;
+  --t-m: 14px;
+  --t-l: 16px;
+  --t-xl: 21px;
+  --t-2xl: 28px;
 
   --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r1: 4px;  --r2: 7px;  --r3: 12px;
@@ -148,7 +140,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-a { color: var(--signal); text-decoration: none; }
+a { color: var(--signal); text-decoration: none; text-underline-offset: 3px; }
 a:hover { color: var(--signal-2); text-decoration: underline; text-underline-offset: 2px; }
 :focus-visible {
   outline: 2px solid var(--signal);
@@ -159,8 +151,7 @@ a:hover { color: var(--signal-2); text-decoration: underline; text-underline-off
 code, pre, .mono { font-family: var(--f-mono); font-variant-ligatures: none; }
 pre { overflow-x: auto; }
 .prose {
-  font-family: var(--f-prose); font-size: 14.5px; line-height: 1.62;
-  letter-spacing: 0.005em; color: var(--ink);
+  font-family: var(--f-prose); font-size: 14.5px; line-height: 1.62; color: var(--ink);
 }
 .muted { color: var(--ink-2); }
 .faint { color: var(--ink-3); }
@@ -172,8 +163,7 @@ h1 {
   letter-spacing: -0.022em; line-height: 1.15; margin: 0;
 }
 h2 {
-  font-family: var(--f-display); font-size: var(--t-s); font-weight: 600;
-  text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-2);
+  font-family: var(--f-display); font-size: var(--t-s); font-weight: 600; color: var(--ink-2);
   margin: var(--s6) 0 var(--s3); display: flex; align-items: center; gap: var(--s3);
   /* every jump to a section (the rail index, Library's counts, a setup-check fix link) lands
      clear of the sticky workbar and the ribbon above it */
@@ -185,8 +175,7 @@ h2::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
 h3 { font-size: var(--t-l); font-weight: 600; letter-spacing: -0.01em; margin: var(--s4) 0 var(--s2); }
 
 .kicker {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.18em; color: var(--ink-3); margin-bottom: var(--s1);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-bottom: var(--s1);
 }
 
 /* ── motion ─────────────────────────────────────────────────────────────────────────────── */
@@ -228,16 +217,15 @@ h3 { font-size: var(--t-l); font-weight: 600; letter-spacing: -0.01em; margin: v
 .brand { display: flex; align-items: center; gap: var(--s2); color: var(--ink); padding: 0 var(--s2) var(--s2); }
 .brand:hover { color: var(--ink); text-decoration: none; }
 .brand-mark { width: 20px; height: 20px; color: var(--signal); flex: 0 0 auto; }
-.brand-name { font-weight: 680; font-size: var(--t-l); letter-spacing: 0.04em; }
-.brand-ver {
-  font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3);
-  font-variant-numeric: tabular-nums; margin-left: auto;
-}
+.brand-name { font-weight: 680; font-size: var(--t-l); }
+.brand .lamp { margin-left: auto; }   /* the daemon lamp: release, build and zone on hover */
+.rail-foot:empty { display: none; }   /* the section index's anchor; nothing of its own */
+.nav-zone.dev .nav-group { position: absolute; width: 1px; height: 1px; overflow: hidden;
+  padding: 0; margin: -1px; clip-path: inset(50%); white-space: nowrap; }   /* screen readers only */
 
 .topbar nav { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 0; }
 .nav-group {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.18em; color: var(--ink-3); padding: var(--s4) var(--s2) var(--s1);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); padding: var(--s4) var(--s2) var(--s1);
 }
 .nav-group:first-child { padding-top: var(--s1); }
 .topbar nav a {
@@ -251,22 +239,16 @@ h3 { font-size: var(--t-l); font-weight: 600; letter-spacing: -0.01em; margin: v
 .topbar nav a svg { width: 15px; height: 15px; flex: 0 0 auto; opacity: 0.85; }
 .topbar nav a.active svg { color: var(--signal); opacity: 1; }
 
-/* DEVELOPMENT, apart from PRODUCTION (operator, 2026-10-08). Work and Fleet are the routines doing
-   their jobs; the Develop group — Changes, Stats, Library — is how the system is changing. The
-   distinction is ONE quiet band of IRIS, the palette's colour for structure: a tinted block of
-   the column holding the group, its label and its "you are here" mark in iris instead of signal.
-   No new row and no new word: the same band reads as a tinted run of icons on the narrow rail and
-   a tinted segment of the phone's bottom bar (the media queries below), so the split survives the
-   layouts that drop every label. */
+/* DEVELOPMENT, apart from PRODUCTION (operator, 2026-10-08). The routines doing their jobs above;
+   the Develop group — Changes, Stats, Library — is how the system is changing. The distinction is
+   ONE hairline rule above the group (beside it in the phone's bottom bar), no tint and no word on
+   screen: its label is for screen readers. The same rule survives the narrow rail and the bottom
+   bar (the media queries below), so the split holds in the layouts that drop every label. */
 .nav-zone { display: flex; flex-direction: column; gap: 1px; }
 .nav-zone.dev {
-  margin-top: var(--s3); padding-bottom: var(--s1); border-radius: var(--r2);
-  background: var(--iris-dim);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--iris) 18%, transparent);
+  margin-top: var(--s4); padding-top: var(--s3);
+  border-top: 1px solid var(--rule);
 }
-.nav-zone.dev .nav-group { color: var(--iris); padding-top: var(--s2); }
-.nav-zone.dev a.active { box-shadow: inset 2px 0 0 var(--iris); }
-.nav-zone.dev a.active svg { color: var(--iris); }
 
 /* `margin-top: auto` pins the foot to the bottom of the rail on a page with no section index:
    the destinations above it no longer grow to fill the column (the index takes that slack), so
@@ -275,21 +257,18 @@ h3 { font-size: var(--t-l); font-weight: 600; letter-spacing: -0.01em; margin: v
   display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
   padding: var(--s3) var(--s2) 0; border-top: 1px solid var(--rule); margin-top: auto;
 }
-.clock {
-  font-family: var(--f-mono); font-size: var(--t-s); color: var(--ink-3);
-  font-variant-numeric: tabular-nums; letter-spacing: 0.04em;
-}
+
 .lamp {
   width: 8px; height: 8px; border-radius: 50%; background: var(--err);
   box-shadow: 0 0 0 3px var(--err-dim); flex: 0 0 auto; transition: background 0.2s, box-shadow 0.2s;
 }
-.lamp.on { background: var(--signal); box-shadow: 0 0 0 3px var(--signal-dim); }
+.lamp.on { background: var(--ink-3); }
 /* A self-update restart is queued: the daemon keeps working and restarts at the next idle gap
    (restart.py), so the lamp goes amber and pulses rather than the process bouncing unannounced. */
 .lamp.restart-pending { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-dim); animation: pulse 1.4s infinite; }
 
 /* three-state theme toggle: auto follows the machine, the other two overrule it */
-.theme-toggle { display: inline-flex; border: 1px solid var(--rule-2); border-radius: var(--r2); overflow: hidden; margin-left: auto; }
+.theme-toggle { display: inline-flex; border: 1px solid var(--rule-2); border-radius: var(--r2); overflow: hidden; }
 .theme-toggle button {
   background: none; border: none; color: var(--ink-3); cursor: pointer;
   font: inherit; font-size: var(--t-xs); padding: 3px 7px; line-height: 1.4;
@@ -339,7 +318,7 @@ body.sb-dragging { cursor: col-resize; user-select: none; }
 /* location, once. The rail says which section you are in; this says where inside it. */
 .crumbs {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0;
-  font-family: var(--f-mono); font-size: var(--t-s); color: var(--ink-3);
+  font-family: var(--f-display); font-size: var(--t-s); color: var(--ink-3);
 }
 .crumbs a { color: var(--ink-2); }
 .crumbs a:hover { color: var(--signal); }
@@ -354,10 +333,10 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
 .page-head .sub { color: var(--ink-2); font-size: var(--t-m); max-width: 68ch; }
 
 /* ── the watch ribbon ───────────────────────────────────────────────────────────────────── */
-/* The signature, and the only thing on every page: one band of the last day and the next few
-   hours. Every run that happened, coloured by how it ended; every fire still to come, hollow;
-   a hairline at now. It is the product's heartbeat — a console for work that happens while you
-   are away should not make you navigate to find out whether anything did. */
+/* The glance at the top of Routines: one band of the last day and the next few hours. Every run
+   that happened, marked by how it ended; every fire still to come, hollow; a hairline at now.
+   It sits on the fleet page alone — on every other page it was chrome repeated, and the
+   operator hid it there. */
 
 .ribbon {
   position: relative; display: flex; align-items: stretch; gap: var(--s3);
@@ -365,19 +344,18 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   background: var(--deck-2);
 }
 .ribbon-label {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.16em; color: var(--ink-3); align-self: center; white-space: nowrap;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); align-self: center; white-space: nowrap;
 }
 .ribbon-track { position: relative; flex: 1; min-width: 0; height: 26px; }
 .ribbon-track svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .ribbon .rb-hour { stroke: var(--rule); stroke-width: 1; }
 .ribbon .rb-now { stroke: var(--signal); stroke-width: 1.5; }
-.ribbon .rb-tick { fill: var(--ink-3); font-family: var(--f-mono); font-size: 9px; letter-spacing: 0.08em; }
+.ribbon .rb-tick { fill: var(--ink-3); font-family: var(--f-display); font-size: 9px; }
 .ribbon .rb-run { rx: 1.5; }
 .ribbon .rb-run.ok { fill: var(--ok); }
 .ribbon .rb-run.partial, .ribbon .rb-run.aborted { fill: var(--warn); }
 .ribbon .rb-run.failed { fill: var(--err); }
-.ribbon .rb-run.live { fill: var(--signal); animation: pulse 1.6s infinite; }
+.ribbon .rb-run.live { fill: var(--live); animation: pulse 1.6s infinite; }
 .ribbon .rb-fire { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 2; }
 .ribbon a.rb-mark:hover rect { opacity: 0.65; }
 .ribbon-toggle {
@@ -414,7 +392,7 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
   pointer-events: none; color: var(--ink-3);
   border: 1px solid var(--rule-2); border-bottom-width: 2px; border-radius: var(--r1);
-  padding: 0 5px; font-family: var(--f-mono); font-size: 10px; background: var(--plate-3);
+  padding: 0 5px; font-family: var(--f-display); font-size: 10px; background: var(--plate-3);
 }
 .gs-pop {
   position: absolute; top: calc(100% + 8px); right: 0; width: min(560px, calc(100vw - 32px));
@@ -427,13 +405,12 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
 .gs-hit { display: flex; align-items: baseline; gap: var(--s2); padding: 6px var(--s2); border-radius: var(--r1); color: var(--ink-2); font-size: var(--t-s); line-height: 1.45; }
 .gs-hit:hover, .gs-hit.active { background: var(--plate-2); color: var(--ink); text-decoration: none; }
 .gs-kind {
-  flex: 0 0 auto; font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.1em; color: var(--ink-3); border: 1px solid var(--rule-2);
+  flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); border: 1px solid var(--rule-2);
   border-radius: var(--r1); padding: 1px 5px;
 }
 .gs-snip { flex: 1; min-width: 0; overflow: hidden; max-height: 3em; }
 .gs-snip mark { background: var(--signal-dim); color: var(--signal); font-weight: 600; }
-.gs-meta { flex: 0 0 auto; font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; }
+.gs-meta { flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; }
 .gs-empty, .gs-note { padding: var(--s3); color: var(--ink-3); font-size: var(--t-s); }
 .gs-note { border-top: 1px solid var(--rule); margin-top: var(--s1); }
 
@@ -456,7 +433,7 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
 
 .badge {
   background: var(--summons); color: var(--on-accent); border-radius: 20px; padding: 1px 6px;
-  font-family: var(--f-mono); font-size: var(--t-xs); font-weight: 700; line-height: 1.5;
+  font-family: var(--f-display); font-size: var(--t-xs); font-weight: 700; line-height: 1.5;
   margin-left: auto;
 }
 .chip {   /* a state reads as a word, not a shout: the console's own face, normal case */
@@ -466,7 +443,7 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   color: var(--ink-2); border: 1px solid var(--rule-2); white-space: nowrap;
 }
 .chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
-.chip.running, .chip.starting, .chip.queued { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 40%, transparent); background: var(--signal-dim); }
+.chip.running, .chip.starting, .chip.queued { color: var(--live); border-color: color-mix(in srgb, var(--live) 40%, transparent); background: var(--signal-dim); }
 .chip.running::before, .chip.starting::before, .chip.queued::before { animation: pulse 1.4s infinite; }
 .chip.waiting_user, .chip.blocking { color: var(--summons); border-color: color-mix(in srgb, var(--summons) 45%, transparent); background: var(--summons-dim); }
 .chip.waiting_user::before, .chip.blocking::before { animation: pulse 1.4s infinite; }
@@ -496,7 +473,7 @@ button.chip.lane-chip { cursor: pointer; }
 
 .tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .tag {
-  font-size: var(--t-s); letter-spacing: 0.01em; padding: 2px 10px; border-radius: 20px;
+  font-size: var(--t-s); padding: 2px 10px; border-radius: 20px;
   background: var(--plate-2); color: var(--ink-2); border: 1px solid var(--rule-2);
   white-space: nowrap; display: inline-flex; align-items: center;
 }
@@ -516,8 +493,7 @@ button.chip.lane-chip { cursor: pointer; }
   margin: var(--s3) 0 var(--s2);
 }
 .filterbar .lbl, .toolbar .lbl {
-  font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3);
-  text-transform: uppercase; letter-spacing: 0.16em; margin-right: 2px;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-right: 2px;
 }
 .filterbar select, .filterbar input, .toolbar select, .toolbar input {
   width: auto; min-width: 8ch; max-width: 100%;
@@ -545,7 +521,7 @@ button.chip.lane-chip { cursor: pointer; }
 
 /* ── timestamps ─────────────────────────────────────────────────────────────────────────── */
 
-.when { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.when { font-family: var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .when .abs { color: inherit; }
 .when .rel { color: var(--ink-3); margin-left: 7px; }
 .when.rel-first .abs { display: none; }
@@ -576,14 +552,13 @@ table.list td, table.list th {
 }
 table.list tr:last-child td { border-bottom: none; }
 table.list th {
-  font-family: var(--f-mono); color: var(--ink-3); font-weight: 500; font-size: var(--t-xs);
-  text-transform: uppercase; letter-spacing: 0.14em;
+  font-family: var(--f-display); color: var(--ink-3); font-weight: 500; font-size: var(--t-xs);
 }
 table.list tr:hover td { background: var(--hover); }
-table.list td.num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.list td.num { text-align: right; font-family: var(--f-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.list tr.attention td { background: var(--summons-dim); }
-table.list tr.live td { background: var(--signal-dim); }
-table.list tr.live td:first-child { box-shadow: inset 2px 0 0 0 var(--signal); }
+table.list tr.live td { background: var(--live-dim); }
+table.list tr.live td:first-child { box-shadow: inset 2px 0 0 0 var(--live); }
 table.list tr.lane-row td { cursor: pointer; font-weight: 600; background: var(--iris-dim); }
 table.list tr.lane-row:hover td { background: color-mix(in srgb, var(--iris) 16%, transparent); }
 table.list tr.lane-member td:first-child { padding-left: var(--s6); }
@@ -593,8 +568,7 @@ table.list tr.lane-member.drop-here td { box-shadow: inset 0 2px 0 var(--iris); 
    server happens to return it answers no question; three counted groups answer the one the
    reader came with. Not a <th>: the columns are unchanged, this names the rows below it. */
 table.list tr.subhead td {
-  font-family: var(--f-mono); color: var(--ink-3); font-size: var(--t-xs);
-  text-transform: uppercase; letter-spacing: 0.14em; background: var(--plate-2);
+  font-family: var(--f-display); color: var(--ink-3); font-size: var(--t-xs); background: var(--plate-2);
 }
 table.list tr.subhead:hover td { background: var(--plate-2); }
 table.list td.row-actions { white-space: nowrap; }
@@ -633,8 +607,7 @@ table.list td.row-actions .btn { margin-right: 6px; }
   table.list.stack td.num { text-align: left; white-space: normal; }
   table.list.stack td.row-actions { white-space: normal; margin-top: var(--s2); }
   table.list.stack td[data-label]::before {
-    content: attr(data-label) " "; font-family: var(--f-mono); font-size: var(--t-xs);
-    text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-3);
+    content: attr(data-label) " "; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
   }
   /* the member indent is the row's, not its first cell's, once the cells are lines */
   table.list.stack tr.lane-member td:first-child { padding-left: 0; }
@@ -717,8 +690,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--signal); }
 
 label.field, .field { display: block; margin-bottom: var(--s3); }
 label.field > span, .field > .lbl {
-  display: block; font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.14em; color: var(--ink-3); margin-bottom: var(--s1);
+  display: block; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-bottom: var(--s1);
 }
 /* A caution UNDER a control, in the console's own voice: the label above it is mono and
    uppercased, and a sentence set that way reads as another field name rather than as advice. */
@@ -737,7 +709,7 @@ label.field > span, .field > .lbl {
 /* The keyboard-shortcut legend a page prints beside its heading. The `kbd` element inside it
    is styled in views.css beside the Decisions page it was drawn for; the mobile block below
    hides the whole hint, since there is no keyboard to advertise. */
-.kbd-hint { font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); }
+.kbd-hint { font-family: var(--f-display); font-size: 11px; color: var(--ink-3); }
 
 /* ── waiting, empty, busy ───────────────────────────────────────────────────────────────── */
 
@@ -764,10 +736,10 @@ label.field > span, .field > .lbl {
   padding: var(--s3); margin: var(--s3) 0; background: var(--warn-dim);
   border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--r2);
 }
-.stream-status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-2); }
+.stream-status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-2); }
 .stream-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
-.stream-status.live { color: var(--signal); }
-.stream-status.live::before { background: var(--signal); animation: pulse 1.4s infinite; }
+.stream-status.live { color: var(--live); }
+.stream-status.live::before { background: var(--live); animation: pulse 1.4s infinite; }
 .stream-status.reconnecting { color: var(--warn); }
 .stream-status.reconnecting::before { background: var(--warn); animation: pulse 0.6s infinite; }
 .stream-status.ended { color: var(--ink-3); }
@@ -799,8 +771,7 @@ label.field > span, .field > .lbl {
 
 .q-group-head {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); margin: var(--s5) 0 var(--s2);
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.16em; color: var(--ink-2);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-2);
 }
 .q-group-head::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
 .q-group-count { color: var(--summons); font-weight: 700; }
@@ -816,7 +787,7 @@ label.field > span, .field > .lbl {
 }
 
 .ref-tag {
-  font-family: var(--f-mono); font-size: var(--t-s); color: var(--signal);
+  font-family: var(--f-display); font-size: var(--t-s); color: var(--signal);
   background: var(--signal-dim); border: 1px solid color-mix(in srgb, var(--signal) 32%, transparent);
   padding: 2px var(--s2); border-radius: var(--r1); white-space: nowrap;
 }
@@ -829,7 +800,7 @@ label.field > span, .field > .lbl {
   :root { --rail-w: var(--rail-w-narrow); }
   .topbar { align-items: center; padding: var(--s3) var(--s1); }
   .brand { flex-direction: column; gap: 2px; padding: 0 0 var(--s2); }
-  .brand-name, .brand-ver { display: none; }
+  .brand-name { display: none; }
   .nav-group { font-size: 0; padding: var(--s3) 0 var(--s1); }
   .nav-group::before { content: ""; display: block; height: 1px; background: var(--rule); }
   .topbar nav { align-items: stretch; }
@@ -838,11 +809,8 @@ label.field > span, .field > .lbl {
   .topbar nav a .badge { position: absolute; margin: -14px 0 0 14px; font-size: 9px; padding: 0 4px; }
   .topbar nav a { position: relative; }
   .rail-foot { flex-direction: column; gap: var(--s2); padding-top: var(--s2); }
-  .clock, .theme-toggle button:not([aria-pressed="true"]) { display: none; }
-  .theme-toggle { margin: 0; }
-  /* no words here: the tinted run of icons IS the Develop group, so its label line goes. The
-     column shrinks to its 18px icons here (`.topbar` centres its children), so the band reaches
-     out past them on both sides — wide enough to read as a block, not a sliver behind a glyph */
+  /* no words here: the rule above the run of icons IS the Develop group. The column shrinks to
+     its 18px icons (`.topbar` centres its children), so the rule reaches past them both sides */
   .nav-zone.dev { margin: var(--s3) -14px 0; padding: var(--s1) 0; }
   .nav-zone.dev .nav-group { display: none; }
 }
@@ -860,10 +828,10 @@ label.field > span, .field > .lbl {
   .topbar nav a { flex: 1; padding: var(--s2) 0; }
   .topbar nav a.active { background: none; box-shadow: none; color: var(--signal); }
   .nav-group { display: none; }
-  /* the Develop group is a tinted SEGMENT of the one row — its three icons keep the width every
+  /* the Develop group is a ruled-off SEGMENT of the one row — its three icons keep the width every
      other destination gets (3 × the `flex: 1` each link has) — never a row of its own */
-  .nav-zone.dev { flex-direction: row; flex: 3 1 0%; margin: 0; padding: 0; }
-  .topbar .nav-zone.dev a.active { box-shadow: none; color: var(--iris); }
+  .nav-zone.dev { flex-direction: row; flex: 3 1 0%; margin: 0; padding: 0;
+    border-top: 0; border-left: 1px solid var(--rule); }
   .workspace { margin-left: 0; padding-bottom: 62px; }
   .workbar { padding: var(--s2) var(--s3); }
   .ribbon, .notice-banner { padding-left: var(--s3); padding-right: var(--s3); }
@@ -959,8 +927,7 @@ label.field > span, .field > .lbl {
   /* the destinations keep their natural height; the index takes the slack under them */
   .topbar nav { flex: 0 0 auto; }
   .side-toc-cap {
-    flex: 0 0 auto; font-family: var(--f-mono); font-size: var(--t-xs);
-    text-transform: uppercase; letter-spacing: 0.18em; color: var(--ink-3);
+    flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
     padding: 0 var(--s2) var(--s1);
   }
   /* `flex: 0 0 auto` is load-bearing, not tidiness: a flex item with `overflow: hidden` has an
@@ -1021,7 +988,7 @@ label.field > span, .field > .lbl {
    scrolls inside whatever the screens above it leave. */
 #llm-tasks {
   display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2);
-  font-family: var(--f-mono); flex: 0 1 auto; min-height: 0;
+  font-family: var(--f-display); flex: 0 1 auto; min-height: 0;
 }
 
 .lt-pill {
@@ -1037,7 +1004,7 @@ label.field > span, .field > .lbl {
   border-color: color-mix(in srgb, var(--signal) 40%, transparent);
 }
 .lt-pill.active .lt-bolt { animation: pulse 1.4s infinite; }
-.lt-pill-n { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.lt-pill-n { font-variant-numeric: tabular-nums; }
 /* IDLE, the dock is its bolt alone at every width: a 100px pill sat over the bottom-right of
    every page (a select, a section head, a row's last control); with work in flight it wears the
    count again, which is when it is worth the space. */
@@ -1056,7 +1023,7 @@ label.field > span, .field > .lbl {
   position: sticky; top: 0; background: var(--plate); border-bottom: 1px solid var(--rule);
 }
 .lt-title {
-  font-family: var(--f-display); font-weight: 600; letter-spacing: 0.02em; color: var(--ink);
+  font-family: var(--f-display); font-weight: 600; color: var(--ink);
 }
 .lt-head-n { color: var(--ink-3); font-size: var(--t-xs); margin-left: auto; }
 .lt-close {
@@ -1098,18 +1065,18 @@ label.field > span, .field > .lbl {
 }
 .screen-dock.sd-collapsed .sd-head { border-bottom: none; }
 .sd-title {
-  font-family: var(--f-display); font-weight: 600; letter-spacing: 0.02em;
+  font-family: var(--f-display); font-weight: 600;
   color: var(--ink); text-decoration: none; font-size: var(--t-s); flex: 0 0 auto;
 }
 .sd-title:hover { color: var(--signal); }
 /* which desktop: a name when one runs, a picker when several do */
 .sd-extra { display: flex; min-width: 0; }
 .sd-which {
-  font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sd-switch {
-  font-family: var(--f-mono); font-size: var(--t-xs); max-width: 150px; min-width: 0;
+  font-family: var(--f-display); font-size: var(--t-xs); max-width: 150px; min-width: 0;
   padding: 1px var(--s1); min-height: 0;
 }
 .sd-toggle {
@@ -1177,7 +1144,7 @@ label.field > span, .field > .lbl {
 .lt-proc-head .lt-dot { margin-top: 0; }
 .lt-caret { color: var(--ink-3); width: 10px; flex: 0 0 auto; }
 .lt-proc-label { color: var(--ink); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lt-proc-head.running .lt-proc-label { color: var(--signal); }
+.lt-proc-head.running .lt-proc-label { color: var(--live); }
 .lt-proc-count { color: var(--ink-3); font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
 .lt-proc-children { padding: 2px var(--s1) var(--s1) 14px; border-top: 1px solid var(--rule); }
 

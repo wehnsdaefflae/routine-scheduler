@@ -6,7 +6,7 @@ import json
 
 from playwright.sync_api import expect
 
-from .helpers import hold_requests
+from .helpers import RUN_MENU, hold_requests, open_menu
 
 
 def test_run_view_supervise_button_asks_a_live_run_for_a_rung(ui, ui_page):
@@ -73,6 +73,7 @@ def test_rewind_comes_back_to_life_after_a_refused_rewind(ui, ui_page):
                       body=json.dumps({"detail": "turn 9 is past the transcript"})))
 
     ui_page.goto(f"{ui.url}/#/run/uirw:20260716-091500")
+    open_menu(ui_page, RUN_MENU)       # rewind and undo ride the run's ⋯ menu
     rewind = ui_page.get_by_role("button", name="⟲ rewind")
     expect(rewind).to_be_visible()
     rewind.click()
@@ -93,6 +94,7 @@ def test_a_terminal_run_offers_rewind_and_not_supervise(ui, ui_page):
     ui.seed_run("uit", "20260716-090000", "failed", summary="died on overflow")
 
     ui_page.goto(f"{ui.url}/#/run/uit:20260716-090000")
+    open_menu(ui_page, RUN_MENU)       # rewind and undo ride the run's ⋯ menu
     expect(ui_page.get_by_role("button", name="⟲ rewind")).to_be_visible()
     expect(ui_page.get_by_role("button", name="👁 supervise")).to_be_hidden()
 
@@ -103,6 +105,7 @@ def test_a_terminal_run_offers_undo_beside_rewind(ui, ui_page):
     ui.seed_run("uiu", "20260716-093000", "finished", summary="wrote a report")
 
     ui_page.goto(f"{ui.url}/#/run/uiu:20260716-093000")
+    open_menu(ui_page, RUN_MENU)       # rewind and undo ride the run's ⋯ menu
     expect(ui_page.get_by_role("button", name="⤺ undo")).to_be_visible()
     expect(ui_page.get_by_role("button", name="⟲ rewind")).to_be_visible()
 
@@ -121,6 +124,7 @@ def test_undo_shows_the_servers_own_refusal_instead_of_a_grey_button(ui, ui_page
                            '"commits": [], "protected": [], "blocked_by": []}'))
 
     ui_page.goto(f"{ui.url}/#/run/uiu:20260716-094000")
+    open_menu(ui_page, RUN_MENU)       # rewind and undo ride the run's ⋯ menu
     undo = ui_page.get_by_role("button", name="⤺ undo")
     expect(undo).to_be_visible()
     undo.click()
@@ -145,6 +149,7 @@ def test_undo_names_the_files_and_the_kept_state_before_it_asks(ui, ui_page):
                            '"blocked_by": []}'))
 
     ui_page.goto(f"{ui.url}/#/run/uiu:20260716-095000")
+    open_menu(ui_page, RUN_MENU)       # rewind and undo ride the run's ⋯ menu
     ui_page.get_by_role("button", name="⤺ undo").click()
     panel = ui_page.locator(".modal-overlay .panel")
     expect(panel).to_have_count(1)

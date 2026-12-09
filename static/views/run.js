@@ -18,6 +18,7 @@ import { createPhaseGraph } from "/static/components/phasegraph.js";
 import { createRunAccounting } from "/static/components/run-accounting.js";
 import { mountRunJob } from "/static/components/runjob.js";
 import { createModelSwitch } from "/static/components/runswitch.js";
+import { moreMenu } from "/static/components/moremenu.js";
 import * as runsup from "/static/components/runsupervise.js";
 import { renderLadder } from "/static/components/ladderstrip.js";
 import { attentionBlock } from "/static/components/attention-block.js";
@@ -40,12 +41,17 @@ export async function render(view, runId, query = {}) {
   // running, and a callback reading a `let` still in its temporal dead zone throws forever.
   let curState = "";
 
-  const stateChip = chip("connecting", "loading");
-  const usageSpan = el("span", { class: "muted small" });
-  const durSpan = el("span", { class: "muted small" });
-  const modelSpan = el("span", { class: "muted small" });
+  // The head says what the run IS (state word, how long); the levers a reader reaches for
+  // rarely — rewind, undo, model and effort, deliberation, follow, the token and model readout —
+  // are its "⋯" menu, and the routine list is the "Other runs" menu beside it.
+  const stateChip = el("span", { class: "word run-state" }, "connecting");
+  const usageSpan = el("span", {});
+  const durSpan = el("span", { class: "muted" });
+  const modelSpan = el("span", {});
   const stream = streamStatus();
   const controls = el("div", { class: "row" });
+  const navHost = el("span", {});
+  const more = moreMenu("more for this run", [], { face: "⋯" });
   // The kicker names a home that is NOT a routine (the topbar's crumbs already say routine);
   // the title link is retargeted once the run detail names its home (boot below).
   const kickerEl = el("div", { class: "kicker", hidden: true });
@@ -60,9 +66,9 @@ export async function render(view, runId, query = {}) {
   col.append(el("div", { class: "page-head" },
     el("div", {},
       kickerEl,
-      el("h1", {}, titleLink, ` · run ${fmtAbs(ts)}`)),
-    controls));
-  col.append(el("div", { class: "runbar" }, stateChip, stream.node, usageSpan, durSpan, modelSpan));
+      el("h1", {}, titleLink, `, run of ${fmtAbs(ts)}`),
+      el("div", { class: "runbar" }, stateChip, stream.node, durSpan)),
+    el("div", { class: "row" }, controls, navHost, more)));
   // A run started by hand with a BRIEF answers for that one line instead of its recipe's Done
   // when — so the brief is what this run was FOR; it leads the page. Filled at boot.
   const briefLine = el("div", { class: "run-brief-line", "data-run-brief": "", hidden: true });
@@ -102,7 +108,7 @@ export async function render(view, runId, query = {}) {
   // Side rail: what the run produced, where it is, and what it answered for — its sections,
   // their order and the two run-keyed pollers live in components/runrail.js.
   const { rail, artBody, graphBody, goalBody, subRunTree, fileActivity, turnHref, showScripts } =
-    createRunRail(view, { runId, isLive: runLive });
+    createRunRail(view, { runId, isLive: runLive, navHost });
   // phasegraph, artifacts, scripts are HOME-scoped — mounted once the run detail names its home
   let phaseGraph = null;
   let artifacts = null;
@@ -122,26 +128,12 @@ export async function render(view, runId, query = {}) {
   const waitingBox = el("div", { class: "mt" });
   col.append(waitingBox);
 
-  // ONE input, ONE send — where the message goes is an EXPLICIT, visible mode, never
-  // guessed from button placement: a live run injects (picked up at the next turn
-  // boundary); a terminal run continues THIS run in place (rehydrated, as often as you
-  // like). Queuing a message for the routine's NEXT run moved to the routine details page
-  // (F233) — the end-of-run input is only ever for continuing the run you are looking at.
-  // The message destination is implied by run state, not chosen: a terminal run's input
-  // ALWAYS continues THIS run (converse), a live run's input injects into it (inject).
-  // The old mode <select> was single-option and disabled once F233 removed the next-run
-  // queue mode — a dead affordance — so it is gone (F237); the placeholder says where the
-  // message goes.
-  // A STABLE persist key (F215): the placeholder mutates with mode/recipe state, and
-  // formpersist falls back to the placeholder as its key — so without an explicit
-  // data-persist a typed draft saved under one placeholder never restores once the
-  // placeholder changes. Keying it to "run-msg" makes the draft survive a refresh.
-  // No inline flex: the `.composer` stylesheet rules govern its width (base: fill the row;
-  // ≤860px: its own full-width line) — an inline flex would beat the media rule and re-squish
-  // it inline on narrow screens, which is exactly the F238 regression this avoids.
-  // ALWAYS a textarea (user order 2026-08-15, F346): a message field is multi-line prose,
-  // never a one-line slot — Ctrl+Enter sends, Enter breaks the line (same keys as the
-  // conversation composer, so the two send boxes feel like one control).
+  // ONE input, ONE send, pinned to the foot of the page. Where it goes follows the run's state,
+  // never a choice: a live run's input is INJECTED at its next turn boundary; a terminal run's
+  // CONTINUES this run in place (a message for the routine's NEXT run is the routine page's,
+  // F233). A textarea (F346: Ctrl+Enter sends) with a stable persist key (F215: the placeholder
+  // changes with the state, and a draft keyed by it would never restore); no inline flex, so the
+  // `.composer` rules can give it its own line on a phone (F238).
   const msgInput = el("textarea", { rows: 2, placeholder: "message…",
     "data-persist": "run-msg" });
   const sendBtn = el("button", { class: "btn primary" }, "send");
@@ -180,16 +172,15 @@ export async function render(view, runId, query = {}) {
   setModes(false);
   const ref = referChip(msgInput, { className: "composer-ref mt" });
   const setRef = ref.setRef;
-  // Own class (composer) so the mobile stylesheet can break the text input onto its own
-  // full-width line (F238) instead of squishing it inline with the buttons.
-  col.append(ref.node, el("div", { class: "row mt composer" }, msgInput, sendBtn, picker, recipeLbl));
+  col.append(el("div", { class: "run-composer" },
+    ref.node, el("div", { class: "row composer" }, msgInput, sendBtn, picker, recipeLbl)));
 
   // Auto-scroll ("follow"): on by default; the user can toggle it, and scrolling up pauses it.
   let autoscroll = true;
   const followChk = el("input", { type: "checkbox", checked: true });
   followChk.onchange = () => { autoscroll = followChk.checked; if (autoscroll) scrollDown(); };
-  col.append(el("label", { class: "row mt small", style: "gap:6px;color:var(--ink-2)" },
-    followChk, el("span", {}, "auto-scroll to the newest message")));
+  const followLbl = el("label", { class: "row small", style: "gap:6px" },
+    followChk, el("span", {}, "Follow the newest message"));
 
   let paused = false;
   const pauseBtn = el("button", { class: "btn small" }, "⏸ pause");
@@ -208,11 +199,10 @@ export async function render(view, runId, query = {}) {
   const rewindBtn = runsup.createRewindButton(runId, remountSoon);
   const [undoBtn, superviseBtn] = [runsup.createUndoButton, runsup.createSuperviseButton]
     .map((make) => make(runId));
-  controls.append(pauseBtn, abortBtn, resumeBtn, rewindBtn, undoBtn, superviseBtn);
+  controls.append(pauseBtn, abortBtn, resumeBtn, superviseBtn);
 
   // Live model + effort mid-run switch (applies at the next turn; the engine re-resolves both).
   const { node: switchBox, setModel } = createModelSwitch(runId, modelSpan);
-  controls.append(switchBox);
 
   // Mid-run deliberation re-level (run-scoped, like the model switch: the durable value
   // stays on the routine page). Applied at the next turn boundary via control.json.
@@ -230,7 +220,8 @@ export async function render(view, runId, query = {}) {
     },
   });
   delibBox.append(el("div", { class: "mt" }, delib.node));
-  controls.append(delibBox);
+  more.pop.append(el("div", { class: "row" }, rewindBtn, undoBtn), switchBox, delibBox, followLbl,
+    el("div", { class: "run-details muted small" }, modelSpan, el("div", {}, "Tokens ", usageSpan)));
 
   // ---- transcript sources: main run = resilient tail; a sub-run = paged fetch + poll ----------
   const subs = new Map();          // n -> label
@@ -308,8 +299,9 @@ export async function render(view, runId, query = {}) {
   // ---- state + controls -----------------------------------------------------------------------
   function setState(state) {
     curState = state;
-    stateChip.textContent = state;
-    stateChip.className = `chip ${state}`;
+    stateChip.textContent = state;   // silence for a finished run; colour only for live, asking, failed
+    stateChip.className = `word run-state ${WORKING.has(state) ? "live" : state === "waiting_user" ? "summons"
+      : state === "failed" ? "err" : state === "finished" ? "" : "warn"}`;
     const terminal = TERMINAL.has(state);
     pauseBtn.disabled = abortBtn.disabled = terminal;
     pauseBtn.hidden = abortBtn.hidden = terminal;   // controls for a live run

@@ -18,7 +18,7 @@
  * clean when the reader itself calls it mixed is the one way this surface can mislead. A flagged
  * trend is ERR, like every other flag on this view. */
 .cost-panel { margin-bottom: 6px; }
-.cost-figure { font-family: var(--f-mono); font-size: var(--t-l); }
+.cost-figure { font-family: var(--f-display); font-size: var(--t-l); }
 .cost-integrity { margin-bottom: 10px; }
 .cost-mixed { color: var(--warn); font-size: var(--t-xs); white-space: nowrap; }
 .cost-flagged { color: var(--err); margin-top: 6px; }
@@ -27,8 +27,8 @@
 /* The MOMENT TEST on a change (components/change-moment.js): a repeated failure the change
  * removed is OK, one it brought in is ERR, an aim the runs before never repeated is WARN, and
  * what persists is quiet. A window that reached across a neighbouring change wears WARN. */
-.chg-moment { display: inline-flex; flex-wrap: wrap; gap: 6px; font-family: var(--f-mono); font-size: var(--t-xs); }
-.mo-mark { font-family: var(--f-mono); font-size: var(--t-xs); white-space: nowrap; }
+.chg-moment { display: inline-flex; flex-wrap: wrap; gap: 6px; font-family: var(--f-display); font-size: var(--t-xs); }
+.mo-mark { font-family: var(--f-display); font-size: var(--t-xs); white-space: nowrap; }
 .mo-mark.mo-fixed { color: var(--ok); }
 .mo-mark.mo-introduced { color: var(--err); }
 .mo-mark.mo-unfounded, .mo-confounded { color: var(--warn); }

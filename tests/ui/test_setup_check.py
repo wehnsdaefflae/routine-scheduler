@@ -28,7 +28,7 @@ def _hold_util(ui, slug: str, name: str, *, secrets: str = "(none)", fs: str = "
 
 def test_a_ready_routine_shows_no_strip(ui_page, ui):
     """A panel that is always there is a panel nobody reads."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.wait_for_selector("[data-routine-hero], h1")
     ui_page.wait_for_timeout(400)
     assert ui_page.locator("[data-setup-check]").count() == 0
@@ -38,7 +38,7 @@ def test_a_blocking_gap_is_named_above_the_panels(ui_page, ui):
     """The case the whole surface exists for: a util whose private store no grant covers, which
     was previously discoverable only by the run failing."""
     _hold_util(ui, "uir", "sig", fs="rw /srv/sig-sessions")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     strip = ui_page.locator("[data-setup-check]")
     strip.wait_for(state="visible")
     assert "tone-blocks" in (strip.get_attribute("class") or "")
@@ -63,7 +63,7 @@ def test_a_note_renders_without_making_the_strip_look_broken(ui_page, ui):
     cfg["capabilities"] = {"actions": ["write_recipe"], "utils": [], "util_tags": []}
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     strip = ui_page.locator("[data-setup-check]")
     strip.wait_for(state="visible")
     # A note is neither a failure nor a summons: no band, and the rows are FOLDED. Two healthy
@@ -103,7 +103,7 @@ def test_a_resolved_need_appears_inside_the_ability_that_owns_it(ui_page, ui):
     cfg["capabilities"] = {"actions": [], "utils": ["discord:send"], "util_tags": []}
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     card = ui_page.locator('.ability[data-ability="messaging-discord"]')
     card.wait_for(state="visible")
@@ -120,7 +120,7 @@ def test_an_ability_that_is_off_is_a_catalogue_row_not_an_alarm(ui_page, ui):
     """An unheld ability has nothing outstanding, so it gets no requirement stack and no state
     dots. Rendering its requirements as unmet painted the page red for things that were merely
     not switched on — which said the opposite of the truth."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     row = ui_page.locator('.avail-row[data-ability="shell"]')
     row.wait_for(state="visible")
@@ -159,7 +159,7 @@ def test_a_card_verdict_is_a_badge_in_its_state_colour(ui_page, ui):
     cfg["capabilities"] = {"actions": [], "utils": [], "util_tags": []}
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     fails = ui_page.locator('.ability[data-ability="needs-shell"] .pill')
     asks = ui_page.locator('.ability[data-ability="wants-machine"] .pill')
@@ -173,7 +173,7 @@ def test_a_card_verdict_is_a_badge_in_its_state_colour(ui_page, ui):
                               " return {color: c.color, radius: c.borderRadius, font: c.fontFamily}; }")
         assert style["color"] == _token_colour(ui_page, token), (token, style)
         assert style["radius"].startswith("20px"), f"the verdict is not a badge: {style}"
-        assert "mono" in style["font"], f"a verdict is a state word, set mono: {style}"
+        assert "mono" not in style["font"].lower(), f"a verdict is a word, not code: {style}"
     dot = ui_page.locator('.ability[data-ability="wants-machine"] .ab-row.st-interrupts .dot').first
     assert dot.evaluate("e => getComputedStyle(e).backgroundColor") == _token_colour(ui_page, "summons")
 
@@ -182,7 +182,7 @@ def test_a_toggle_states_both_sides_and_when_to_hold_it(ui, ui_page):
     """Operator, 2026-08-30: the descriptions "don't provide actionable information" and "the
     control element is a toggle?! how are you supposed to know what 'on' means?!".
     """
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     ui_page.wait_for_selector("h2:has-text('Permissions & capabilities')")
 
@@ -211,7 +211,7 @@ def test_a_toggle_states_both_sides_and_when_to_hold_it(ui, ui_page):
 def test_a_rule_toggle_states_both_sides_too(ui, ui_page):
     """Same three fields on the rules panel — a rule's on/off difference is the one thing the
     principle prose never states, because it is written as if it always applies."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     ui_page.wait_for_selector("h2:has-text('General rules')")
     effect = _effect(ui.server_cfg.rules_home, "ask-policy")
@@ -226,7 +226,7 @@ def test_a_rule_toggle_states_both_sides_too(ui, ui_page):
 def test_no_effect_row_overflows_the_box_it_is_in(ui, ui_page):
     """The layout half of the same order — "ugly AND broken" (operator, 2026-08-30)."""
     ui_page.set_viewport_size({"width": 1400, "height": 1000})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     ui_page.wait_for_selector("h2:has-text('General rules')")
     ui_page.wait_for_selector(".effect-side")
@@ -265,7 +265,7 @@ def test_cards_keep_real_columns_on_a_phone_viewport(ui, ui_page):
     the wrong column:
     """
     ui_page.set_viewport_size({"width": 390, "height": 844})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     ui_page.wait_for_selector("h2:has-text('Permissions & capabilities')")
 

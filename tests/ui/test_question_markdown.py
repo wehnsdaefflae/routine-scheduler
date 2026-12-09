@@ -64,7 +64,7 @@ def test_the_routine_page_strip_previews_one_line_and_does_not_break_the_row(ui,
     _seed(ui)
     ui_page.set_viewport_size({"width": 1400, "height": 1000})
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    row = ui_page.locator(".panel.warn .row.spread").first
+    row = ui_page.locator("[data-open-decisions] .row.spread").first
     expect(row).to_be_visible()
     text = row.inner_text()
     assert "Straight answer" in text                # the first line

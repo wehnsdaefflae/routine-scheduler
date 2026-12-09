@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.707.0] — 2026-12-09
+
+### Fewer things on every screen
+
+0.706.0 packed the console tighter; denser is not calmer. This release REMOVES from each default
+view what is not the next decision, and every control it moves stays one click away.
+
+- **Colour is three states only**: waiting on you (`--summons`), failed (`--err`), running now
+  (the new `--live`). The cyan brand accent is gone; finished, idle and ok are silence. Code keeps
+  its syntax hues, borrowed from the series palette.
+- **One typeface**: Atkinson Hyperlegible Next and Mono, served from `static/fonts/` (OFL,
+  sha256-pinned in `SOURCES.md`, `font/woff2` registered in `web/app.py`) so ids like R2884 and
+  F1026 never blur. Sentence case everywhere; no tracked caps; mono only for code and paths.
+- **Sidebar**: no group labels (Develop is set apart by a rule); the version and server time zone
+  are the daemon lamp's tooltip (and Help's head), the theme choice is Settings › Appearance, the
+  clock is gone, and the 24-hour ribbon lives only on Routines.
+- **Decisions** opens on one sentence ("Nothing waits on you." or "2 wait on you") and a Filter
+  menu; everything answered is a separate view (`?view=answered`) of one-line rows — the question,
+  what became of it, its age — that unfold to the answer and `revise`. Undelivered, Unapplied and
+  a negative proof stay on the main view, unfolded, as does a card answered on this visit. An open
+  card's meta says only `Blocking` in colour; "answered · queued" reads "answered, queued".
+- **Routines**: state chips, sort, card view and lanes are the `⋯` menu; the token pill moved to
+  Stats; a row is name, next, last run (age, plus a word only if it did not finish, plus "N wait
+  on you") and history, its tools showing on hover or focus; the attention marks and produced
+  files are the card view's; the week schedule starts folded.
+- **Routine page**: a status sentence under the name; Activity | Settings tabs
+  (`components/pagetabs.js`, `?tab=settings`; a fix link or `?section=` opens the tab); ONE
+  message box with "Queue for next run" and "Run now" (its line is the run's brief); runs are
+  when + what it did; messages are rows. Settings holds the setup check, spend and dev line (a
+  regression brings the line up under the status) and the rail's section index; Archive is in
+  `⋯`. The tile hero is gone.
+- **Run page**: the routine tree is the head's "Other runs" menu, so the transcript has the
+  width; rewind, undo, model, deliberation, follow and the token/model readout are `⋯`; the rail
+  leads with what the run made, everything else folded; the composer is pinned to the foot.
+- A `⋯` menu stays open under a dialog one of its controls opened, so the dialog hands focus back.
+- A clamped message body now really clamps (a later `display: block` had undone it).
+
 ## [0.706.0] — 2026-12-09
 
 ### A calmer console, read off the operator's own traces

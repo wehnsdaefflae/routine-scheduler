@@ -12,6 +12,8 @@ import json
 
 from playwright.sync_api import expect
 
+from .helpers import open_rail
+
 #: One transcript producing one claim of EACH verdict: a file claim with its recorded pair
 #: (supported), a second file claim with no pair of its own (unsupported), and an image claim on
 #: a channel these records do not observe (uncovered). The last turn's observation also records a
@@ -58,6 +60,7 @@ def test_the_run_view_shows_each_claim_with_its_verdict_beside_the_transcript(ui
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "claims")
 
     panel = ui_page.locator("[data-claim-audit]")
     expect(panel).to_have_count(1)
@@ -85,6 +88,7 @@ def test_the_counts_read_without_opening_anything_and_the_limit_is_stated(ui, ui
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "claims")
 
     counts = ui_page.locator("[data-claim-audit] .clm-counts")
     expect(counts).to_be_visible()
@@ -110,6 +114,7 @@ def test_a_run_that_claimed_nothing_says_so_instead_of_rendering_an_empty_box(ui
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "claims")
 
     panel = ui_page.locator("[data-claim-audit]")
     expect(panel).to_be_visible()
@@ -175,6 +180,7 @@ def test_the_panel_is_captured_for_a_person_to_look_at(ui, ui_page):
     for label, width in (("desktop", 1425), ("phone", 390)):
         ui_page.set_viewport_size({"width": width, "height": 900})
         ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+        open_rail(ui_page, "claims")
         expect(ui_page.locator("[data-claim-audit]")).to_be_visible()
         rail = ui_page.locator(".run-rail:not(.left)")
         path = out / f"claim-audit-{label}.png"

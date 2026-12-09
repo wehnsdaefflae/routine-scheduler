@@ -62,7 +62,7 @@ def test_a_draft_picker_offers_no_live_run_controls(ui, ui_page):
     cfg["rules"] = ["ask-policy"]
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     ui.seed_run("uir", "20260714-070000", "running")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     panel = ui_page.locator("#sec-general-rules + .panel")
     bound = panel.locator('.rule-bound[data-rule="ask-policy"] input[type="checkbox"]')
@@ -84,7 +84,7 @@ def test_the_rules_section_promises_a_run_in_flight_nothing(ui, ui_page):
     path = ui.routines / "uir" / "routine.yaml"
     before = yaml.safe_load(path.read_text(encoding="utf-8")).get("rules")
     ui.seed_run("uir", "20260714-070000", "running")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.wait_for_selector(".rgroup-head")
     ui_page.evaluate("() => { for (const d of document.querySelectorAll('details.rgroup')) "
                      "d.open = true; }")

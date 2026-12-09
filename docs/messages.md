@@ -177,7 +177,10 @@ message belongs to the transcript record.
 ## The page surfaces
 
 - **Routine page → Messages** (`static/views/routine-messages.js`): the four folders as
-  tabs with counts, the inbox composer ("queue for the next run") with its ATTACHMENT picker
+  tabs with counts, each message a row whose edit / withdraw / retract show on hover or focus;
+  the inbox composer is the ONE message box at the head of the Activity tab — "Queue for next
+  run" files it in the inbox, "Run now" starts a run that does the box's one line as its brief
+  instead of the recipe's Done when — with its ATTACHMENT picker
   (D275 — the same `components/filepicker.js` the chat composer uses: chips, and
   paste-to-attach so a copied screenshot becomes a file), per-message edit / withdraw, outbox
   retract (confirm dialog), run links on read/received rows. Live-refreshed on the routine's

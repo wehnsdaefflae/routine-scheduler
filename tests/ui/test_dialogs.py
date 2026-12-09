@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import open_conversation_setup, picker_ready
+from .helpers import open_conversation_setup, open_menu, picker_ready
 
 RUN = "20260715-150000"
 
@@ -93,6 +93,7 @@ def test_the_lane_editor_is_a_keyboard_dialog(ui, ui_page):
     focus never given back. They now ride dialog.js's openModal — but keep their refusal to
     close on a stray scrim click, which would discard a half-made lane."""
     ui_page.goto(f"{ui.url}/#/routines")
+    open_menu(ui_page)                                   # "＋ new lane" rides the ⋯ menu
     add = ui_page.get_by_role("button", name="＋ new lane")
     add.click()
     dlg = ui_page.get_by_role("dialog", name="New lane")

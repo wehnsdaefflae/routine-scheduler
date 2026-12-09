@@ -29,17 +29,15 @@ def test_toc_hidden_on_the_icon_rail(ui, ui_page):
     expect(ui_page.locator(".side-toc")).to_be_hidden()
 
 
-def test_the_rail_foot_stays_at_the_foot_without_an_index(ui, ui_page):
-    """The destinations stopped growing to fill the rail when the index took that slack, so the
-    clock and the theme control are held down by `margin-top: auto` instead. A page with no
-    index (fewer than two sections) is where losing it shows."""
+def test_the_rail_holds_destinations_and_nothing_else(ui, ui_page):
+    """The clock and the theme control left the rail: the version and the timezone are the
+    daemon lamp's tooltip, the theme is a Settings choice. The foot that held them takes no
+    room, so the destinations are the rail's whole content."""
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/help")
-    ui_page.wait_for_selector(".topbar .rail-foot")
-    gap = ui_page.evaluate(
-        "() => window.innerHeight"
-        " - document.querySelector('.topbar .rail-foot').getBoundingClientRect().bottom")
-    assert gap < 40, f"the rail's foot floated {gap:.0f}px above the bottom of the rail"
+    ui_page.wait_for_selector("#nav a")
+    expect(ui_page.locator(".topbar .rail-foot")).to_be_hidden()
+    expect(ui_page.locator(".topbar .theme-toggle")).to_have_count(0)
 
 
 def test_toc_links_and_settings_chips_are_reached_from_the_keyboard(ui, ui_page):

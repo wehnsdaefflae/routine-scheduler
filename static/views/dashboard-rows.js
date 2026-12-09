@@ -18,13 +18,9 @@ import { heartbeat } from "/static/components/heartbeat.js";
 import { laneControls, laneProgress, openLaneEditor } from "/static/components/lanemanage.js";
 import { producedCompact } from "/static/components/rundeliverables.js";
 import { outcomeLine } from "/static/md.js";
-import { fmtCost, fmtDur, fmtNum } from "/static/format.js";
+import { fmtCost, fmtDur, fmtNum, waitPhrase } from "/static/format.js";
 import { asButton, chip, el, storage, tagChip, toast, toastError, when } from "/static/util.js";
 import { WORKING as RUNNING } from "/static/states.js";
-// Re-exported so the page imports its header chip from the module it already imports: the chip
-// itself lives in components/tokenpace.js (dashboard.js is AT the house size bar, and growth
-// there is never baselined).
-export { tokenPaceChip } from "/static/components/tokenpace.js";
 
 const LANES_OPEN_KEY = "rsched_dash_lanes_open";
 
@@ -166,7 +162,7 @@ export function routineRows(ctx) {
           `⏱ ${schedText(c) || c.schedule_desc || "Manual"}`),
         c.next_fire ? el("span", { title: "next scheduled fire" }, "next ", when(c.next_fire, { mode: "rel" })) : null,
         c.open_questions ? el("a", { href: "#/questions", class: "chip blocking",
-          title: "open questions waiting for you" }, `${c.open_questions} open question${c.open_questions > 1 ? "s" : ""}`) : null,
+          title: "open questions waiting for you" }, waitPhrase(c.open_questions)) : null,
         c.decision_backlog ? el("a", { href: "#/questions", class: "chip failed",
           title: "this routine is starving on deferred decisions — answer some" }, "decision backlog") : null),
       spendLine(c.spend, c.token_pace),
@@ -188,16 +184,38 @@ export function routineRows(ctx) {
         last ? el("a", { class: "btn small", href: `#/run/${last.run_id}` }, "last run") : null));
   }
 
-  // ---- the detail table: same data, one row per routine, headers sort, five columns (operator ask):
-  // state folds into the history strip (newest bar = last outcome, hover for detail; live/
-  // attention row styling and the dimmed disabled row carry the rest), schedule+next stack in
-  // one cell, the last run stacks its ts over the turns·duration·tokens·cost line, and open
-  // questions ride the routine cell as a chip. Every dropped header's sort key stays
-  // reachable in the filter bar's sort select.
+  // ---- the detail table: one line per routine, its one job "does anything need me?" -------------
+  // Silence means fine: a finished last run says only WHEN; a word appears only for what needs
+  // the operator (failed, stopped, running now, decisions waiting). Turns, tokens, attention and
+  // produced files live on the run page, the schedule sentence in the next-fire tooltip, and a
+  // routine's description on its own page. Every dropped header's sort key stays in the ⋯ menu.
   const COLS = [
-    ["routine", "name"], ["history", null], ["schedule · next", "next"],
-    ["last run", "activity"], ["", null],
+    ["Routine", "name"], ["Next", "next"], ["Last run", "activity"], ["History", null], ["", null],
   ];
+  const QUIET = new Set(["finished", "ok"]);
+  function nextCell(c) {
+    const sched = schedText(c) || c.schedule_desc || "Manual";
+    if (c.retired) {
+      return el("span", { title: "its finish line is reached — this routine is done and no longer "
+                               + "fires. Change its finish line (its Goal settings) to bring it back." }, "Done");
+    }
+    if (!c.enabled) return el("span", { title: "paused — nothing fires until resumed" }, "Off");
+    return el("span", { title: sched }, c.next_fire ? when(c.next_fire, { mode: "rel" }) : sched);
+  }
+  function lastCell(c) {
+    const last = c.last_run;
+    const waiting = c.open_questions
+      ? el("a", { class: "word summons", href: "#/questions", title: "open questions waiting for you" },
+        waitPhrase(c.open_questions)) : null;
+    if (c.active_run) {
+      return [el("a", { class: "word live", href: `#/run/${c.active_run}` }, "running now"), waiting];
+    }
+    if (!last) return [el("span", { class: "faint" }, "Never"), waiting];
+    return [el("a", { href: `#/run/${last.run_id}` }, when(last.ts, { mode: "rel" })),
+      QUIET.has(last.state) ? null
+        : el("span", { class: `word ${last.state === "failed" ? "err" : "warn"}` }, last.state),
+      waiting];
+  }
   function table(shown) {
     const head = el("tr", {}, COLS.map(([label, key]) => el("th",
       key ? { style: "cursor:pointer", title: "sort by this column (click again to reverse)",
@@ -209,41 +227,16 @@ export function routineRows(ctx) {
     // (upper half = before it, lower half = after). The editor's ↑/↓ stays for precision.
     let dragFrom = null;
     const rowFor = (c, extraCls = "", lane = null) => {
-      const last = c.last_run;
       const rowCls = [RUNNING.has(c.active_state) ? "live" : "",
         c.active_state === "waiting_user" ? "attention" : "",
         c.enabled && !c.retired ? "" : "disabled-row", extraCls]
         .filter(Boolean).join(" ");
-      const stats = statsLine(last);
       const tr = el("tr", { class: rowCls },
         el("td", {}, swatch(c.slug), el("a", { href: `#/routine/${c.slug}` }, c.name || c.slug),
-          c.open_questions ? el("a", { href: "#/questions", class: "chip blocking",
-            title: "open questions waiting for you" }, `${c.open_questions} open ?`) : null,
-          c.description ? el("div", { class: "faint small", style: "max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, c.description) : null,
           laneChip(c.slug)),
-        el("td", { class: "hb-cell" }, c.recent_runs?.length
-          ? heartbeat(c.recent_runs) : el("span", { class: "faint" }, "—")),
-        el("td", { class: "muted small" },
-          el("div", schedText(c)
-            ? { title: "lane-driven — the lane's schedule fires this routine; its own cron is suppressed" }
-            : {},
-            // an always-visible marker: the row dim alone was too subtle. FINISHED and OFF are
-            // different answers to "why is nothing happening" — one is the job being over.
-            c.retired
-              ? el("span", { class: "chip finished", style: "margin-right:6px",
-                  title: "its finish line is reached — this routine is done and no longer "
-                       + "fires. Change its finish line (its Goal settings) to bring it back." },
-                "done")
-              : c.enabled ? null : el("span", { class: "chip disabled", style: "margin-right:6px",
-                  title: "paused — nothing fires until resumed" }, "off"),
-            schedText(c) || c.schedule_desc || "manual"),
-          c.next_fire ? el("div", { class: "faint" }, "next ", when(c.next_fire, { mode: "rel" })) : null),
-        el("td", {}, last
-          ? [el("a", { href: `#/run/${last.run_id}` }, when(last.ts)),
-             stats ? el("div", { class: "faint small",
-               title: "last run: turns · duration · tokens · cost" }, stats) : null,
-             attentionCompact(last.attention), producedCompact(last)]   // both registers (D304)
-          : el("span", { class: "faint" }, "never")),
+        el("td", { class: "muted" }, nextCell(c)),
+        el("td", { class: "last-cell" }, lastCell(c)),
+        el("td", { class: "hb-cell" }, c.recent_runs?.length ? heartbeat(c.recent_runs) : null),
         el("td", { class: "row-actions" },
           c.active_run
             ? el("a", { class: "btn small", href: `#/run/${c.active_run}`, title: "watch the live run" }, "◉")
@@ -331,10 +324,10 @@ export function routineRows(ctx) {
               lane.paused ? el("span", { class: "muted small", "data-lane-paused": "",
                 style: "margin-left:8px" }, "⏸ paused") : null,
               el("span", { class: "faint small", style: "margin-left:8px" },
-                `${members.length} routine${members.length === 1 ? "" : "s"} · fire order`
-                + (lane.cron ? ` · ${lane.paused ? "paused" : lane.schedule_desc}` : "")),
+                `${members.length} routine${members.length === 1 ? "" : "s"}`
+                + (lane.cron && !lane.paused ? `, ${lane.schedule_desc}` : "")),
               progress ? el("span", { style: "margin-left:8px" }, progress) : null),
-            el("span", { class: "row", style: "gap:6px" }, ...controls)))));
+            el("span", { class: "row lane-actions", style: "gap:6px" }, ...controls)))));
       if (open) for (const m of members) rows.push(rowFor(m, "lane-member", lane));
     }
     const inLane = new Set(ctx.lanesOrdered().flatMap((l) => l.members));

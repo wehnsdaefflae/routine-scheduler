@@ -74,8 +74,9 @@ function deliverableRows(rows, runId) {
   for (const row of list) {
     const kind = String(row.kind || "");
     const note = kind in KINDS ? KINDS[kind] : kind;
+    // the size beside the name; how it was made rides the tooltip, unless it is a WARNING
     const ops = el("span", { class: "dlv-meta" },
-      [sizeLabel(row.size), note].filter(Boolean).join(" · "));
+      [sizeLabel(row.size), kind === "outside" ? note : ""].filter(Boolean).join(", "));
     // LRM sentinels, as the files card uses: the path renders rtl so a long one truncates LEFT,
     // where the filename end is the informative part.
     box.append(el("div", { class: `dlv-row${kind === "outside" ? " dlv-outside" : ""}`,
@@ -121,7 +122,7 @@ export function mountDeliverables(rail, { runId, isLive, host }) {
     const rows = deliverableRows(detail.deliverables, runId);
     if (!rows) return;                 // nothing produced yet — and so still no caption
     body.replaceChildren(rows);
-    if (!added) { rail.add("deliverables", body); added = true; }
+    if (!added) { rail.add("deliverables", body); rail.lead("deliverables"); added = true; }
   }
 
   // ONE read AFTER the run has ended, which is the read that finds anything at all: the list is

@@ -29,13 +29,13 @@ def test_a_stale_list_does_not_reopen_an_answered_question(ui, ui_page):
     until(lambda: held_lists, what="the in-flight list read", page=ui_page)
 
     card.get_by_role("button", name="1 · red").click()
-    expect(card.locator(".chip.ok")).to_contain_text("answered")
+    expect(card).to_contain_text("answered")
 
     release(ui_page, LIST, held_lists)       # the stale reply arrives AFTER the answer
     ui_page.wait_for_timeout(600)
 
     # The settled state stands, and no fresh answer control is offered for it.
-    expect(card.locator(".chip.ok")).to_contain_text("answered")
+    expect(card).to_contain_text("answered")
     assert card.get_by_role("button", name="1 · red").count() == 0, \
         "the stale list rebuilt an enabled answer button over the settled card"
 
@@ -49,7 +49,7 @@ def test_a_fresh_list_read_still_speaks_for_the_server(ui, ui_page):
     card = ui_page.locator(".question-item")
     expect(card).to_be_visible()
     card.get_by_role("button", name="1 · red").click()
-    expect(card.locator(".chip.ok")).to_contain_text("answered")
+    expect(card).to_contain_text("answered")
 
     marked = ui_page.evaluate("""async () => {
       const m = await import('/static/questions-store.js');
@@ -94,7 +94,7 @@ def test_an_intermediate_reply_is_not_marked_answered(ui, ui_page):
       return q ? Boolean(q.answered) : null;
     }""")
     if answered is None:                 # no debug hook: read the page's own settled chip
-        answered = ui_page.locator(".question-item .chip.ok").count() > 0
+        answered = ui_page.locator(".question-item.answered").count() > 0
     assert answered is not True, "an intermediate reply marked a still-open question answered"
     # The card itself still asks (scoped to the page's card: this test mounted a second form
     # of its own, so an unscoped selector matches both).

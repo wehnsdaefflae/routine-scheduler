@@ -11,6 +11,7 @@
      `dark light` keeps dark the expressed default so nothing flashes for the shipped dark theme. -->
 <meta name="color-scheme" content="dark light">
 <title>rsched · ops console</title>
+<link rel="stylesheet" href="/static/fonts.css">  <!-- the two typefaces (static/fonts/SOURCES.md) -->
 <link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/views.css">
 <!-- The run rail's cards (static/rail.css). Its own file because views.css and base.css are both
@@ -59,11 +60,14 @@
      file, same reason: base.css and views.css are both frozen at their ratchet ceilings.
      Loaded last, so a frame rule wins a specificity tie. -->
 <link rel="stylesheet" href="/static/live.css">
+<!-- The quiet layer: what each screen keeps out of sight, and the words that replace badges
+     (static/quiet.css). Its own file because base.css and views.css sit at their ceilings. -->
+<link rel="stylesheet" href="/static/quiet.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='none' stroke='%233fd8c2' stroke-width='8'/><circle cx='50' cy='16' r='9' fill='%233fd8c2'/></svg>">
 <!-- PWA install (home screen) — the prerequisite for Web Push on iOS Safari, which delivers
      pushes only to a console installed to the home screen. See static/manifest.webmanifest. -->
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#0d1218">
+<meta name="theme-color" content="#101419">
 <!-- Chrome deprecates the apple-only spelling and asks for the standard one beside it; the apple
      one stays for iOS, whose status-bar style below depends on it. -->
 <meta name="mobile-web-app-capable" content="yes">
@@ -94,10 +98,9 @@
       <line x1="50" y1="50" x2="72" y2="34" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>
     </svg>
     <span class="brand-name">rsched</span>
-    <span class="brand-ver" id="app-version" title="release · commit of the running checkout"></span>
+    <span id="daemon-dot" class="lamp" title="daemon link"></span>
   </a>
   <nav id="nav" aria-label="sections">
-    <span class="nav-group">Work</span>
     <a href="#/conversations" data-nav="conversations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg>Conversations</a>
     <!-- An INBOX TRAY, not a question mark: Decisions and Help both drew a circled "?" with a
          dot, and below 1180px the rail drops its labels — so the bottom bar offered two
@@ -105,7 +108,7 @@
          indistinguishable from the documentation. -->
     <a href="#/questions" data-nav="questions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.5h5l1.5 2.5h5l1.5-2.5h5"/><path d="M6.2 4.6 3 13.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4.5L17.8 4.6A2 2 0 0 0 15.9 3.3H8.1a2 2 0 0 0-1.9 1.3Z"/></svg>Decisions<span id="q-badge" class="badge" hidden></span></a>
     <a href="#/messages" data-nav="messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>Messages</a>
-    <span class="nav-group">Fleet</span>
+    <span class="nav-group" aria-hidden="true"></span>
     <a href="#/routines" data-nav="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="15" width="7" height="5" rx="1.5"/><rect x="14" y="15" width="7" height="5" rx="1.5"/></svg>Routines</a>
     <a href="#/browser" data-nav="browser" id="nav-browser" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6.2" cy="6.5" r=".8" fill="currentColor" stroke="none"/><circle cx="8.8" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg>Browser</a>
     <!-- The agent desktops: one computer per routine, shown and taken over at #/desktops. Hidden
@@ -114,9 +117,9 @@
     <a href="#/desktops" data-nav="desktops" id="nav-desktops" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></svg>Desktops</a>
     <!-- DEVELOPMENT, apart from the production groups above (operator, 2026-10-08): whether the
          system's changes helped (Changes), what it costs (Stats), and what routines are built
-         from (Library). One quiet IRIS band — structure, not urgency — that survives every
-         layout: a tinted block of the column on the wide rail, a tinted run of icons on the
-         narrow one, a tinted segment of the phone's bottom bar (base.css, .nav-zone.dev).
+         from (Library). Set apart by a hairline rule — structure, not urgency — in every layout:
+         above the group on the wide and narrow rails, beside it in the phone's bottom bar
+         (base.css, .nav-zone.dev). Its label is for screen readers; the rule says it to eyes.
          The Changes glyph is two states joined both ways: a before and an after, compared. -->
     <div class="nav-zone dev" role="group" aria-labelledby="nav-dev-label">
       <span class="nav-group" id="nav-dev-label">Develop</span>
@@ -130,18 +133,14 @@
       <a href="#/stats" data-nav="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats<span id="blocked-badge" class="badge" hidden></span></a>
       <a href="#/library" data-nav="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M13 4h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13Z"/></svg>Library</a>
     </div>
-    <span class="nav-group">System</span>
+    <span class="nav-group" aria-hidden="true"></span>
     <!-- SLIDERS, not a gear: the cog was a 3.2px hub with eight straight spokes, and the rail
          scales every nav glyph to 18px, at which the spokes lose their teeth and it reads as
-         the brightness icon the theme toggle uses. -->
+         a brightness icon. -->
     <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17.5 7H20M4 12h2.5M11 12h9M4 17h7M15.5 17H20"/><circle cx="15" cy="7" r="2.1"/><circle cx="8.5" cy="12" r="2.1"/><circle cx="13" cy="17" r="2.1"/></svg>Settings</a>
     <a href="#/help" data-nav="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2A2.6 2.6 0 1 1 12 12.4v1.1"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></svg>Help</a>
   </nav>
-  <div class="rail-foot">
-    <span id="daemon-dot" class="lamp" title="daemon link"></span>
-    <span class="clock" id="clock" aria-label="local time"></span>
-    <div class="theme-toggle" id="theme-toggle" role="group" aria-label="colour theme"></div>
-  </div>
+  <div class="rail-foot"></div>
 </header>
 
 <div class="workspace">
@@ -159,7 +158,6 @@
     <div id="global-search" class="gsearch"></div>
   </div>
   <!-- The watch ribbon: the last day and the next few hours, on every page. -->
-  <div id="ribbon"></div>
   <main id="view"></main>
 </div>
 

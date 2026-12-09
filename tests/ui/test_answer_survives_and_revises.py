@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from rsched.engine import inbox
 from rsched.paths import read_json
 
-from .helpers import until
+from .helpers import answered_row, until
 
 
 def _seed(ui, qid):
@@ -38,10 +38,9 @@ def test_an_answer_a_run_has_read_is_still_on_the_page(ui, ui_page):
     pairs = _consume(ui)
     assert [p["answer"] for p in pairs] == ["1. i opened the tailgate port"]
 
-    # the boundary the operator fell off: reload AFTER the run took the answer
-    ui_page.reload()
-    settled = ui_page.locator(".question-item.answered").first
-    expect(settled).to_be_visible()
+    # the boundary the operator fell off: come back AFTER the run took the answer
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    settled = answered_row(ui_page)
     expect(settled).to_contain_text("i opened the tailgate port")
     expect(settled).to_contain_text("acted on")
     expect(settled.get_by_role("button", name="revise")).to_be_visible()
@@ -60,9 +59,8 @@ def test_revising_a_read_answer_re_queues_it_for_the_next_run(ui, ui_page):
           what="the answer file")
     _consume(ui)
 
-    ui_page.reload()
-    settled = ui_page.locator(".question-item.answered").first
-    expect(settled).to_be_visible()
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    settled = answered_row(ui_page)
     settled.get_by_role("button", name="revise").click()
     box = settled.locator("textarea.answer-input")
     expect(box).to_be_visible()

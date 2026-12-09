@@ -23,7 +23,7 @@ def _gate(page):
 def test_the_gate_is_visible_off_and_says_how_it_works(ui, ui_page):
     """Discoverable while off, in the group that opens on arrival — and it names the file a
     custom check lives in, which is the file the daemon actually runs."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     expect(panel).to_contain_text("scripts/admit.py")
     expect(panel.locator("[data-gate-enabled]")).not_to_be_checked()
@@ -33,7 +33,7 @@ def test_the_gate_is_visible_off_and_says_how_it_works(ui, ui_page):
 
 
 def test_adding_a_check_switches_the_gate_on_and_the_accept_saves_it(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("weekdays")
     check = panel.locator('[data-gate-check="weekdays"]')
@@ -63,7 +63,7 @@ def test_adding_a_check_switches_the_gate_on_and_the_accept_saves_it(ui, ui_page
 def test_the_gate_is_tested_as_shown_without_starting_a_run(ui, ui_page):
     """The test asks the checks on the page — not the saved gate — through the admission path
     a fire takes. It says what a fire now would do; no run starts."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("weekdays")
     days = panel.locator('[data-gate-check="weekdays"] .gate-param input')
@@ -94,7 +94,7 @@ def test_the_component_chips_are_colour_coded_by_what_they_would_do(ui, ui_page)
     """The operator's order: "i obviously want the chips of all the component the complete gate
     consists of to be color coded. green for 'would fire' red for 'wouldn't fire'."
     """
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("weekdays")
     _stub_test_result(ui_page, [
@@ -143,7 +143,7 @@ def test_a_chip_states_colour_survives_the_narrow_rail(ui, ui_page):
     the operator reads this surface on his phone, and the ladderstrip defect was invisible
     until it was rendered at the width it is used at."""
     ui_page.set_viewport_size({"width": 400, "height": 900})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("weekdays")
     _stub_test_result(ui_page, [
@@ -178,7 +178,7 @@ def _hue(css_colour: str) -> str:
 def test_the_timeout_rides_the_same_accept(ui, ui_page):
     """A gate that needs longer than 30s is the reason the field exists; it must survive the
     accept rather than silently reverting to the default."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("max_quiet")
     quiet = panel.locator('[data-gate-check="max_quiet"] .gate-param input')
@@ -196,7 +196,7 @@ def test_the_timeout_rides_the_same_accept(ui, ui_page):
 def test_the_routines_own_predicate_is_edited_in_place(ui, ui_page):
     """`script` is the routine's own admission check. Its file is scripts/admit.py, edited below
     its row and saved at once — a file of the routine, not a setting."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("script")
     row = panel.locator('[data-gate-check="script"]')
@@ -222,7 +222,7 @@ def _a_gate_to_test(page):
 def test_a_double_clicked_gate_test_asks_the_checks_once(ui, ui_page):
     """A check can be a mailbox login, a page fetch or the routine's own script — the button
     rests while its test is out, so a double-click asks them once."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _a_gate_to_test(ui_page)
     held = hold_requests(ui_page, GATE_TEST)
     panel.locator("[data-gate-test]").dblclick()
@@ -235,7 +235,7 @@ def test_a_double_clicked_gate_test_asks_the_checks_once(ui, ui_page):
 def test_only_the_newest_gate_test_paints_its_verdict(ui, ui_page):
     """Edit the gate while a slow test is out and test again: the old test, landing last,
     must not put the old gate's verdict under the new one."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _a_gate_to_test(ui_page)
     held = hold_requests(ui_page, GATE_TEST)
     panel.locator("[data-gate-test]").click()
@@ -259,7 +259,7 @@ def test_the_predicate_is_saved_once_and_a_queued_write_is_named(ui, ui_page):
     """A double press wrote scripts/admit.py twice. And while a run is active the PUT is QUEUED
     to the run's end (D78-A) — the note still said "saved", so a gate test the reader then ran
     asked the script as it was before the edit."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("script")
     row = panel.locator('[data-gate-check="script"]')
@@ -286,7 +286,7 @@ def test_the_predicate_is_saved_once_and_a_queued_write_is_named(ui, ui_page):
 def test_run_written_gates_can_be_switched_off_and_the_switch_rides_the_accept(ui, ui_page):
     """On by default (rsched/gatecompose.py); unticked, the routine's own checks are asked on
     every fire and no run is asked to write the next fire's."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)
     panel.locator("[data-gate-add]").select_option("max_quiet")
     quiet = panel.locator('[data-gate-check="max_quiet"] .gate-param input')

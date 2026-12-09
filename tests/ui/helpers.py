@@ -36,10 +36,64 @@ def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> No
 
 
 def unfold(page) -> None:
-    """Open every routine-page settings group and each group's "more" menu."""
-    page.wait_for_selector(".rgroup-head")
+    """Show the routine page's Settings tab, then open every settings group and each group's
+    "more" menu."""
+    settings_tab(page)
     page.evaluate("() => { for (const d of document.querySelectorAll("
                   "'details.rgroup, details.rmore')) d.open = true; }")
+
+
+#: The Routines page's `⋯` menu: its state filter, sort, card view and the lane toolbar.
+ROUTINES_MENU = "filters, sort, view and lanes"
+
+
+def open_menu(page, label: str = ROUTINES_MENU) -> None:
+    """Open the page's `⋯` menu named `label` (components/moremenu.js), as a reader does: the
+    controls it holds are hidden until then."""
+    menu = page.locator(f'details.more-menu:has(> summary[aria-label="{label}"])')
+    menu.wait_for(state="attached")
+    if not menu.evaluate("e => e.open"):
+        menu.locator(":scope > summary").click()
+
+
+#: The run page's `⋯` menu: rewind and undo, the model switch, follow, and the run's details.
+RUN_MENU = "more for this run"
+
+
+def open_rail(page, *names: str) -> None:
+    """Unfold the run rail's sections `names` (components/rail.js) as a reader does: only what
+    the run made and its goal arrive open. A section added late is waited for first."""
+    for name in names:
+        cap = page.locator(f'.rail-cap[data-rail="{name}"]')
+        cap.wait_for()
+        if "closed" in (cap.get_attribute("class") or "").split():
+            cap.click()
+
+
+def answered_row(page, text: str | None = None):
+    """A row of the Decisions page's answered view (`?view=answered`), unfolded: a settled
+    decision is a one-line summary (components/settled-card.js) until the reader opens it."""
+    rows = page.locator(".question-item.answered")
+    row = rows.filter(has_text=text).first if text else rows.first
+    expect(row).to_be_visible()
+    if not row.evaluate("e => e.open"):
+        row.locator(":scope > summary").click()
+    return row
+
+
+def open_week(page) -> None:
+    """Unfold the Routines page's week schedule, as a reader does: it arrives folded."""
+    panel = page.locator("details.weekpanel")
+    panel.wait_for(state="attached")
+    if not panel.evaluate("e => e.open"):
+        panel.locator(":scope > summary").click()
+
+
+def settings_tab(page) -> None:
+    """Show the routine page's Settings tab (components/pagetabs.js), as a fix link does."""
+    page.wait_for_selector(".rgroup-head", state="attached")
+    page.evaluate("() => document.querySelector('[data-tab-pane=\"settings\"]')"
+                  "?.dispatchEvent(new CustomEvent('tab-show'))")
 
 
 def open_playbooks(page) -> None:
@@ -69,7 +123,7 @@ def picker_ready(picker):
 def open_section(ui, page, section: str):
     """The fixture routine's page with `#<section>` — a section that sits in its group's
     "more" — unfolded; returns the section's panel."""
-    page.goto(f"{ui.url}/#/routine/uir")
+    page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     page.wait_for_selector(f"#{section}", state="attached")
     page.evaluate(f"() => document.getElementById('{section}').closest('details').open = true")
     return page.locator(f"#{section} + .panel")

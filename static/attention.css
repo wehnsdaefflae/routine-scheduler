@@ -24,10 +24,8 @@
 }
 
 .att-label {
-  font-family: var(--f-mono);
+  font-family: var(--f-display);
   font-size: 11.5px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--ink-2);
 }
 

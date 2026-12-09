@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import start_conversation, until, watch_requests
+from .helpers import open_rail, start_conversation, until, watch_requests
 
 QUIET_MS = 4500      # > the tree poll (3 s) and the activity feed's (4 s)
 STATUS_QUIET_MS = 6500   # three of the restart watch's 2 s polls, against at most one lamp read
@@ -25,6 +25,7 @@ def test_run_view_stops_its_task_tree_poll(ui, ui_page):
     """The finding this file exists for: a LIVE run's tree poller must die with the view."""
     ui.seed_run("uir", "20260714-070000", "running")
     ui_page.goto(f"{ui.url}/#/run/uir:20260714-070000")
+    open_rail(ui_page, "children")
     # the rail's tasks card is up, so the poller is armed
     expect(ui_page.locator(".subruntree")).to_be_visible()
     ui_page.wait_for_timeout(3500)          # let at least one poll round happen while mounted
@@ -41,6 +42,7 @@ def test_leaving_a_run_silences_every_run_scoped_request(ui, ui_page):
     still be asked for — tree, files, plan, transcript or events."""
     ui.seed_run("uir", "20260714-070000", "running")
     ui_page.goto(f"{ui.url}/#/run/uir:20260714-070000")
+    open_rail(ui_page, "children")
     expect(ui_page.locator(".subruntree")).to_be_visible()
     _leave(ui_page)
 

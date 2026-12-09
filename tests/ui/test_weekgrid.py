@@ -8,9 +8,15 @@ leave, and along the own row to reschedule.
 import re
 from datetime import datetime
 
+import pytest
 from playwright.sync_api import expect
 
 from .helpers import lane_members, until
+
+
+@pytest.fixture(autouse=True)
+def _week_unfolded(ui_page):   # the week schedule arrives folded; every test here reads it
+    ui_page.add_init_script("localStorage.setItem('rsched_dash_week', 'open')")
 
 # ---- pointer-gesture helpers (weekgrid-drag.js) ------------------------------------------
 
@@ -46,16 +52,13 @@ def test_now_cursor_advances_on_its_own(ui, ui_page):
     # morning hour). Keeping the real DATE means the browser's day columns and now-cursor still
     # align with the server's fire computation (fires land in the 7-day window from today's
     # midnight, day-0 is still TODAY); pinning the HOUR to the morning means the +2h fast-forward
-    # below can never cross local midnight. The old `install()` froze at the real wall-clock time,
-    # so any run started ~22:00–00:00 local wrapped past midnight — the week strip re-anchors day-0
-    # to the new day and the now-cursor jumps to the left edge, reding this "moves right" assertion
-    # (F241: self-audit's own 01:00 nightly gate hit it deterministically).
+    # below can never cross local midnight (F241: a real wall-clock install near midnight wrapped
+    # day-0 and failed this assertion).
     morning = datetime.now().astimezone().replace(hour=8, minute=0, second=0, microsecond=0)
     ui_page.clock.install(time=morning)
     ui_page.goto(f"{ui.url}/#/routines")
 
-    # the week panel is open by default; its now-cursor renders once a scheduled routine is in view.
-    # An SVG <line> has no box, so Playwright treats it as "hidden" — wait for ATTACHED, not visible.
+    # the now-cursor: an SVG <line> has no box, so Playwright calls it hidden — wait for ATTACHED
     now = ui_page.locator("line.wg-now")
     now.first.wait_for(state="attached")
     x_before = float(now.first.get_attribute("x1"))

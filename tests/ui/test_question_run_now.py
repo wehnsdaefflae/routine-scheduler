@@ -26,7 +26,7 @@ def test_plain_answer_files_and_fires_nothing(ui, ui_page):
     expect(card.locator("[data-answer-run-now]")).to_have_text("answer & run now")
     card.locator("textarea.answer-input").fill("later is fine")
     card.get_by_role("button", name="answer", exact=True).click()
-    expect(card).to_contain_text("answered · queued")
+    expect(card).to_contain_text("answered, queued")
     filed = ui.routines / "uir" / "inbox" / "answer-q-20260912-120000-1.json"
     until(filed.exists, what="the answer file")
     answer = read_json(filed)
@@ -41,16 +41,16 @@ def test_answer_and_run_now_fires_one_manual_run(ui, ui_page):
     expect(card).to_be_visible()
     card.locator("textarea.answer-input").fill("Do it")
     card.locator("[data-answer-run-now]").click()
-    expect(card).to_contain_text("answered · run started")
+    expect(card).to_contain_text("answered, run started")
     filed = ui.routines / "uir" / "inbox" / "answer-q-20260912-120000-2.json"
     until(filed.exists, what="the answer file")
     answer = read_json(filed)
     assert answer["text"] == "Do it"
     assert ui.runner.fired == [("uir", "manual")]
     assert answer["ran_now"]
-    ui_page.reload()
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     expect(ui_page.locator(".question-item").first).to_contain_text(
-        "answered · run started")
+        "answered, run started")
 
 
 def test_answer_run_now_does_not_claim_a_refused_start(ui, ui_page, monkeypatch):
@@ -64,14 +64,14 @@ def test_answer_run_now_does_not_claim_a_refused_start(ui, ui_page, monkeypatch)
     card = ui_page.locator(".question-item").first
     card.locator("textarea.answer-input").fill("Save this answer")
     card.locator("[data-answer-run-now]").click()
-    expect(card).to_contain_text("answered · queued")
+    expect(card).to_contain_text("answered, queued")
     expect(card).not_to_contain_text("run started")
     answer = read_json(ui.routines / "uir" / "inbox" / "answer-q-refused-start.json")
     assert answer["text"] == "Save this answer"
     assert "ran_now" not in answer
     assert ui.runner.fired == []
-    ui_page.reload()
-    expect(ui_page.locator(".question-item").first).to_contain_text("answered · queued")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    expect(ui_page.locator(".question-item").first).to_contain_text("answered, queued")
 
 
 def test_answer_and_run_now_carries_an_optional_brief(ui, ui_page):
@@ -88,4 +88,4 @@ def test_answer_and_run_now_carries_an_optional_brief(ui, ui_page):
     body = sent.value.post_data_json
     assert body["run_now"] is True
     assert body["brief"] == "only draft the reply to the grant office"
-    expect(card).to_contain_text("answered · run started")
+    expect(card).to_contain_text("answered, run started")

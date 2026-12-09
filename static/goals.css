@@ -20,7 +20,6 @@
 .goals-final {
   color: var(--ink-2);
   font-size: var(--t-s);
-  letter-spacing: 0.02em;
   padding-bottom: var(--s1);
   border-bottom: 1px solid var(--rule);
 }
@@ -48,7 +47,7 @@
 
 .goal-id {
   flex: none;
-  font-family: var(--f-mono);
+  font-family: var(--f-display);
   font-size: var(--t-xs);
   color: var(--ink-3);
 }

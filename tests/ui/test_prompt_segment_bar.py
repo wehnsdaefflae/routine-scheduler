@@ -11,7 +11,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import watch_requests
+from .helpers import open_rail, watch_requests
 
 #: In the composer's own prompt order, with `observations` dominant — the shape a long run has.
 SEGMENTS = {"harness": 7000, "capabilities": 2400, "digest": 600,
@@ -36,6 +36,7 @@ def test_a_measured_run_shows_its_prompt_broken_down_by_segment(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "prompt")
 
     bar = ui_page.locator("[data-prompt-segments]")
     expect(bar).to_have_count(1)
@@ -135,6 +136,7 @@ def test_clicking_a_grown_segment_shows_what_was_sent(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "prompt")
     opener = ui_page.locator('[data-prompt-segments] button[data-segment="history"]')
     expect(opener).to_have_count(1)
     opener.click()
@@ -162,6 +164,7 @@ def test_clicking_an_always_on_section_shows_the_text_captured_at_boot(ui, ui_pa
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "prompt")
     opener = ui_page.locator('[data-prompt-segments] button[data-segment="harness"]')
     expect(opener).to_have_count(1)
     opener.click()
@@ -182,6 +185,7 @@ def test_a_section_with_no_capture_says_the_text_was_never_stored(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "prompt")
     ui_page.locator('[data-prompt-segments] button[data-segment="digest"]').click()
     panel = ui_page.locator(".modal-overlay .panel")
     expect(panel).to_have_count(1)
@@ -199,6 +203,7 @@ def test_leaving_the_run_closes_an_open_segment_panel(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{ts}")
+    open_rail(ui_page, "prompt")
     ui_page.locator('[data-prompt-segments] button[data-segment="harness"]').click()
     expect(ui_page.locator(".modal-overlay")).to_have_count(1)
     ui_page.evaluate("location.hash = '#/help'")

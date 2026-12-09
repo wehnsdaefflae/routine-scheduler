@@ -1,4 +1,5 @@
-"""The run page's ROUTINE RAIL (components/routine-rail.js) — the conversation list's counterpart."""
+"""The run page's OTHER RUNS menu (components/routine-rail.js) — every routine beside the run,
+each expandable to its previous runs, in a menu in the run's head."""
 
 from __future__ import annotations
 
@@ -15,7 +16,12 @@ PHONE = {"width": 390, "height": 844}
 
 
 def _rail(page):
-    return page.locator(".run-view > .run-rail.left")
+    """The menu's list, opened: the menu is folded until the reader asks for it."""
+    menu = page.locator(".run-main .rr-menu")
+    expect(menu).to_be_visible()
+    if not menu.evaluate("e => e.open"):
+        menu.locator(":scope > summary").click()
+    return menu.locator(".rr-list")
 
 
 def test_the_run_page_lists_every_routine_beside_the_run(ui, ui_page, make_routine):
@@ -36,9 +42,8 @@ def test_the_run_page_lists_every_routine_beside_the_run(ui, ui_page, make_routi
     expect(rail.locator("[data-routine='zzz'] a.rr-open"))\
         .to_have_attribute("href", "#/routine/zzz")
 
-    # a column to the LEFT of the run, which is what "next to" means
-    rail_box, main_box = rail.bounding_box(), ui_page.locator(".run-main").bounding_box()
-    assert rail_box["x"] + rail_box["width"] <= main_box["x"] + 1, (rail_box, main_box)
+    # a menu, not a column: the transcript keeps the page's width
+    expect(ui_page.locator(".run-view > .run-rail.left")).to_have_count(0)
 
 
 def test_the_routine_being_read_arrives_expanded_to_its_previous_runs(ui, ui_page):
@@ -101,19 +106,13 @@ def test_another_routine_expands_on_click_and_only_then_reads_its_runs(ui, ui_pa
     assert any("routine=zzz" in u for u in seen), f"zzz's runs were not read on expanding: {seen}"
 
 
-def test_the_rail_is_a_column_while_one_fits_and_stays_out_of_the_way_on_a_phone(ui, ui_page):
+def test_the_menu_is_folded_until_asked_for_at_every_width(ui, ui_page):
+    """The routine list never opens over the run by itself — not beside it, not on a phone."""
     ui.seed_run("uir", TS, "finished", summary="done")
-
-    ui_page.set_viewport_size(WIDE)
-    ui_page.goto(f"{ui.url}/#/run/uir:{TS}")
-    expect(_rail(ui_page)).to_be_visible()
-    expect(ui_page.locator(".run-view > .sb-grip.runrail-l")).to_be_visible()
-
-    # the phone tier: it stacks in the flow with no grip, and CLOSED — the rail contract
-    # static/resizable.js holds for every rail, decided at mount, so the view is re-entered
-    ui_page.set_viewport_size(PHONE)
-    ui_page.reload()
-    rail = _rail(ui_page)
-    expect(rail).to_be_visible()
-    assert rail.evaluate("e => e.open") is False, "the routine list opens over the run on a phone"
-    expect(ui_page.locator(".run-view > .sb-grip.runrail-l")).to_be_hidden()
+    for size in (WIDE, PHONE):
+        ui_page.set_viewport_size(size)
+        ui_page.goto(f"{ui.url}/#/run/uir:{TS}")
+        menu = ui_page.locator(".run-main .rr-menu")
+        expect(menu).to_be_visible()
+        assert menu.evaluate("e => e.open") is False, size
+        expect(menu.locator(".rr-list")).to_be_hidden()

@@ -1,23 +1,17 @@
 // The RUN PAGE'S RAIL: which sections it has, in which order, and what fills them. The second
 // grid column beside the main column from 760px up (resizable, hideable — its grip is the
 // sibling wireRunRail inserts), an ordinary collapsible block below the main column on a phone.
+// The rail itself is the SHARED component the conversation view renders (R341), so every section
+// is individually collapsible and remembered per browser.
 //
-// R341 (user steer on R339 + R340: "don't we reuse the same code?"): the rail itself is the
-// SHARED component the conversation view renders, so every section is individually collapsible
-// and remembered per browser. This module is the run view's own composition of it — split out of
-// views/run.js when F646 added the jobs section, because that file is at its size ceiling and
-// "which sections the rail has" is one responsibility a reader should be able to see whole.
+// WHAT THE RUN PRODUCED leads and is open — what the engine collected at the close-out, then the
+// artifacts, and what it answered for (the goal); everything else (files touched, phases,
+// children, the prompt breakdown, the claim audit, scripts) arrives folded, one click away. Sections a run may not
+// have are added LAZILY by their owners: `deliverables`, `prompt`, `claims`, `scripts`,
+// `oversight` (components/ladderstrip.js) and `jobs` (components/runjob.js).
 //
-// WHAT THE RUN PRODUCED leads (artifacts, files), then where the run IS (phases, children), then
-// the goal — this run's own accounting of what it answered for — last. Each section's collapsed
-// state is remembered per browser, so a reader who wants the goal first keeps it open and
-// everything else shut. Two further sections are added LAZILY by their own owners, only for a
-// run that has one: `oversight` (components/ladderstrip.js) and `jobs` (components/runjob.js).
-//
-// The run page has a SECOND rail since F619 (operator, 2026-10-04): the routine list on the
-// LEFT, every routine expandable to its previous runs — the counterpart of the conversation list
-// beside a chat. It is `components/routine-rail.js`, mounted from here with everything else the
-// run page's rails are, and it drops itself for a run whose slug is no routine's.
+// The routine list (F619) is the OTHER RUNS menu in the run's head (components/routine-rail.js),
+// mounted from here with everything else that navigates from a run.
 
 import { mountClaimAudit } from "/static/components/claimaudit.js";
 import { createFileActivity } from "/static/components/fileactivity.js";
@@ -40,17 +34,14 @@ import { wireRunRail } from "/static/resizable.js";
  * Returns the rail itself (for `add` / `toggle`), the bodies the caller fills, and the two
  * pollers it must refresh and stop.
  */
-export function createRunRail(view, { runId, isLive }) {
-  // F619, the operator's order of 2026-10-04: the routine list beside the run, the counterpart
-  // of the conversation list beside a chat. It is the LEFT rail and prepends its own host, so it
-  // is mounted here — "which rails the run page has" is this module's responsibility, and
-  // views/run.js (583 lines) is frozen at its ratchet ceiling.
-  const routineRail = createRoutineRail(view, { runId });
+export function createRunRail(view, { runId, isLive, navHost }) {
+  const routineRail = createRoutineRail(navHost, { runId });
   const railHost = el("details", { class: "run-rail", open: true },
-    el("summary", { class: "small" }, "phases & artifacts"));
+    el("summary", { class: "small" }, "What this run made"));
   view.append(railHost);
   wireRunRail(railHost, "right");
-  const rail = createRail(railHost);
+  const rail = createRail(railHost, { closedByDefault:
+    ["files", "phases", "children", "prompt", "claims", "scripts"] });
   // D193: the rail's cards are NAVIGATION, not just a readout — a phase node and a sub-run row
   // each land on the turn they name. One delegated listener on the whole view serves both, and
   // the view's container is discarded on navigation, so nothing here outlives the page.

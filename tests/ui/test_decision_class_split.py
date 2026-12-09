@@ -79,12 +79,13 @@ def test_the_filter_chips_count_the_same_two_buckets(ui, ui_page):
                      asked="20260714-080000", extra={"class": "closing"})
 
     ui_page.goto(f"{ui.url}/#/questions")
-    blocking = ui_page.locator(".toolbar button", has_text="Blocking")
-    closing = ui_page.locator(".toolbar button", has_text="Closing")
+    ui_page.get_by_label("Filter and sort decisions").click()   # the chips ride the menu
+    blocking = ui_page.locator(".more-pop button", has_text="Blocking")
+    closing = ui_page.locator(".more-pop button", has_text="Closing")
     expect(blocking).to_have_count(1)
     expect(closing).to_have_count(1)
-    expect(blocking).to_contain_text("· 1")
-    expect(closing).to_contain_text("· 1")
+    expect(blocking).to_contain_text("1")
+    expect(closing).to_contain_text("1")
     # and the chip really filters: picking Closing leaves the one closing band
     closing.click()
     heads = ui_page.locator(HEADS)

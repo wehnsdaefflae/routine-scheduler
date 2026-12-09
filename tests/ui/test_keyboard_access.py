@@ -5,11 +5,12 @@ from __future__ import annotations
 import yaml
 from playwright.sync_api import expect
 
-from .helpers import start_conversation, until
+from .helpers import open_menu, start_conversation, until
 
 
 def test_a_filter_chip_toggles_from_the_keyboard(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
+    open_menu(ui_page)   # the chips ride the page's ⋯ menu
     chip = ui_page.locator(".filterbar .tag", has_text="failed")
     expect(chip).to_have_attribute("role", "button")
     expect(chip).to_have_attribute("aria-pressed", "false")

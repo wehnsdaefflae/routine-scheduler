@@ -20,7 +20,7 @@ def _group(page, title):
 def test_only_the_leading_groups_are_open_on_arrival(ui, ui_page):
     """The page opens on WHEN IT FIRES and WHEN IT IS FINISHED and folds the rest. Every other
     group is one click and reads its own hint line while folded, so the fold is an index."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.wait_for_selector(".rgroup-head")
     assert _titles_open(ui_page) == LEAD
     expect(_group(ui_page, "Models").locator(".rgroup-hint")).to_contain_text("model")
@@ -31,7 +31,7 @@ def test_only_the_leading_groups_are_open_on_arrival(ui, ui_page):
 def test_a_more_menu_says_what_it_holds(ui, ui_page):
     """The rarely needed sections fold behind their group's "more", whose summary is a digest
     of what is inside — the reason to open it or not — kept current with the draft."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     limits = _group(ui_page, "Limits & reach")
     limits.locator("summary.rgroup-head").click()
     more = limits.locator("details.rmore")
@@ -50,7 +50,7 @@ def test_an_opened_group_is_still_open_after_a_reload(ui, ui_page):
     """The default is a starting point, not a policy: an operator who lives in one group opens
     it once. The stored list is the whole answer, so closing everything is remembered too —
     'no choice yet' and 'nothing open' are different states."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.wait_for_selector(".rgroup-head")
     _group(ui_page, "Models").locator("summary.rgroup-head").click()
     expect(ui_page.locator("#sec-models")).to_be_visible()
@@ -87,7 +87,7 @@ def test_a_setup_fix_link_unfolds_the_group_it_points_into(ui, ui_page):
     cfg["capabilities"] = {"actions": [], "utils": ["sig"], "util_tags": []}
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     offer = ui_page.locator(
         '[data-setup-check] .setup-row[data-entity="fs-write:/srv/sig-sessions"] button.fix-link')
     offer.wait_for(state="visible")
@@ -102,7 +102,7 @@ def test_the_side_index_opens_the_fold_a_section_sits_in(ui, ui_page):
     """The "On this page" index lists every section, folded or not; following it into a closed
     group opens the fold, or the reader lands on a heading with nothing under it."""
     ui_page.set_viewport_size({"width": 1425, "height": 950})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.wait_for_selector(".rgroup-head")
     expect(ui_page.locator("#sec-machines")).to_be_hidden()
     ui_page.locator(".side-toc .toc-link", has_text="Machines").click()

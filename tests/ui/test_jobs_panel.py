@@ -54,7 +54,7 @@ def test_a_routine_without_the_job_layer_shows_no_jobs_section(ui, ui_page):
 
 
 def test_the_jobs_dial_saves_the_setting(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     ui_page.wait_for_selector(".rgroup-head")
     ui_page.evaluate("() => { for (const d of document.querySelectorAll('details.rgroup')) "
                      "if (d.dataset.group === 'Abilities') d.open = true; }")

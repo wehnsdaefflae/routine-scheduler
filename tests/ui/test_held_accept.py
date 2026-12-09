@@ -33,7 +33,7 @@ def _change_retention(page, value="12"):
 def test_the_refused_accept_tells_the_operator_when_it_can_be_retried(ui, ui_page):
     """The click gets an answer a reader can act on: a run is active, and WHEN it is over."""
     _running(ui)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)
     _change_retention(ui_page)
     ui_page.locator(".accept-bar [data-accept]").click()
@@ -60,7 +60,7 @@ def test_the_held_refusal_is_a_state_and_never_speaks_in_the_error_channel(ui, u
     18 seconds.
     """
     _running(ui)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)
     _change_retention(ui_page)
     ui_page.locator(".accept-bar [data-accept]").click()
@@ -87,7 +87,7 @@ def test_the_held_accept_is_visible_on_the_page_so_he_need_not_click_again(ui, u
     """D178's words: 'persist the attempt as a visible pending accept with the run's expected
     end, so you can see it is waiting and need not click again'. Read as a sentence."""
     _running(ui)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)
     _change_retention(ui_page)
     ui_page.locator(".accept-bar [data-accept]").click()
@@ -105,7 +105,7 @@ def test_three_clicks_in_one_second_leave_one_waiting_accept(ui, ui_page):
     """The measured harm, driven through the real button: three presses, one record, one
     sentence on the page."""
     _running(ui)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_limits(ui_page)
     _change_retention(ui_page)
     accept = ui_page.locator(".accept-bar [data-accept]")

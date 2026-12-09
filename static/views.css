@@ -30,7 +30,7 @@
   position: relative; overflow: hidden;
 }
 .card .title { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
-.card .title a { font-weight: 700; font-size: var(--t-l); color: var(--ink); letter-spacing: 0.01em; }
+.card .title a { font-weight: 700; font-size: var(--t-l); color: var(--ink); }
 .card .title a:hover { color: var(--signal); }
 .card .desc { color: var(--ink-2); font-size: 13.5px; font-family: var(--f-prose); line-height: 1.5; }
 .card .meta { color: var(--ink-2); font-size: var(--t-s); display: flex; gap: 8px 16px; flex-wrap: wrap; }
@@ -48,17 +48,17 @@
 .heartbeat { display: block; width: 147px; max-width: 100%; height: 24px; }
 .heartbeat .hb-ok { fill: var(--ok); } .heartbeat .hb-partial { fill: var(--warn); }
 .heartbeat .hb-failed { fill: var(--err); } .heartbeat .hb-aborted { fill: var(--ink-3); }
-.heartbeat .hb-active { fill: var(--signal); } .heartbeat .hb-empty { fill: var(--rule); }
+.heartbeat .hb-active { fill: var(--live); } .heartbeat .hb-empty { fill: var(--rule); }
 .heartbeat a.hb-bar:hover rect:last-child { opacity: 0.7; }
 td.hb-cell { min-width: 155px; }
 /* stacked (base.css `table.list.stack`, ≤860px) the row is a flex card and a 155px floor on one
    line is a column rule with no column to keep */
 @media (max-width: 860px) { table.list.stack td.hb-cell { min-width: 0; } }
 /* live: the left edge breathes signal while a run is in flight */
-.card.live { border-color: color-mix(in srgb, var(--signal) 38%, transparent); }
+.card.live { border-color: color-mix(in srgb, var(--live) 38%, transparent); }
 .card.live::before {
   content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--signal);
-  box-shadow: 0 0 12px 1px var(--signal-dim); animation: pulse 1.6s infinite;
+  box-shadow: 0 0 12px 1px var(--live-dim); animation: pulse 1.6s infinite;
 }
 /* blocked on a person: SUMMONS, and the only card that is allowed to shout. It must not read
    as the same colour as a live run beside it — a run that is working needs nothing from you. */
@@ -76,7 +76,7 @@ td.hb-cell { min-width: 155px; }
 /* ---------- dashboard: the week strip ---------- */
 .weekpanel { margin: 12px 0 2px; padding: 8px 14px 10px; }
 .weekpanel summary {
-  cursor: pointer; font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em;
+  cursor: pointer; font-size: 10px;
   color: var(--ink-3); user-select: none;
 }
 .weekpanel summary:hover { color: var(--ink-2); }
@@ -117,7 +117,7 @@ td.hb-cell { min-width: 155px; }
 .weekgrid svg.wg { display: block; }
 .weekgrid .wg-grid { stroke: var(--rule); }
 .weekgrid .wg-today { fill: var(--signal-dim); }
-.weekgrid .wg-day { fill: var(--ink-3); font-size: 10px; letter-spacing: 0.12em; }
+.weekgrid .wg-day { fill: var(--ink-3); font-size: 10px; }
 .weekgrid .wg-rowbg { fill: transparent; }
 .weekgrid .wg-row:hover .wg-rowbg { fill: var(--hover); }
 .weekgrid .wg-bar { transition: opacity 0.15s; touch-action: none; }
@@ -158,9 +158,9 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .stat.click { cursor: pointer; transition: border-color 0.12s; }
 .stat.click:hover { border-color: var(--ink-3); }
 .stat .v { font-weight: 700; font-size: 23px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stat .l { font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-3); margin-top: 5px; }
+.stat .l { font-size: 10px; color: var(--ink-3); margin-top: 5px; }
 .stat .s { font-size: 11px; color: var(--ink-2); font-family: var(--f-display); margin-top: 3px; }
-.stat.live .v { color: var(--signal); } .stat.warn .v { color: var(--warn); }
+.stat.live .v { color: var(--live); } .stat.warn .v { color: var(--warn); }
 .stat.err .v { color: var(--err); }
 /* `amber` is the tone activityfeed.js asks for: worth a look, nothing wrong — which is warn
    in this palette. Cyan would have read as "this is running". */
@@ -197,7 +197,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .turn { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--plate); }
 .turn .say { padding: 11px 14px; display: flex; gap: 9px; align-items: flex-start; flex-wrap: wrap; }
 .turn .say .turnmeta { display: flex; flex-direction: column; gap: 1px; flex: none; }
-.turn .say .n { color: var(--signal); font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.06em; white-space: nowrap; }
+.turn .say .n { color: var(--signal); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
 .turn .say .ts { color: var(--ink-3); font-size: var(--t-xs); white-space: nowrap; }
 .turn .say .saytext { flex: 1; min-width: 200px; font-family: var(--f-prose); font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
 /* a captured note (the turn-free `note` field, engine-filed to state/notes.md) */
@@ -331,7 +331,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .subtranscript { margin: 10px 0 4px 12px; padding-left: 12px; border-left: 2px solid var(--rule-2); }
 .subtranscript .transcript { gap: 8px; }
 .finish-banner { padding: 14px 16px; border-radius: var(--r2); white-space: pre-wrap; font-size: 14.5px; line-height: 1.6; font-family: var(--f-prose); overflow-wrap: anywhere; }
-.finish-banner strong { font-family: var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; font-size: 12px; }
+.finish-banner strong { font-family: var(--f-display); font-size: 12px; }
 .finish-banner.ok { background: var(--ok-dim); border: 1px solid color-mix(in srgb, var(--ok) 38%, transparent); }
 .finish-banner.partial, .finish-banner.aborted { background: var(--warn-dim); border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent); }
 .finish-banner.failed { background: var(--err-dim); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
@@ -342,7 +342,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
    reads as a story chaptered by the routine's own stages */
 .phase-divider {
   display: flex; align-items: center; gap: 9px; margin: 4px 0 -3px; color: var(--signal);
-  font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase;
+  font-size: var(--t-xs); font-weight: 600;
 }
 .phase-divider::before, .phase-divider::after { content: ""; height: 1px; background: var(--rule-2); flex: 1; }
 /* "refer to" — the messenger reply analog: a hover ↩ on any message primes the composer
@@ -371,7 +371,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 /* Markdown is what the agent WROTE, so it reads in the prose voice; its code spans,
    fences and tables stay machine. */
 .md { font-family: var(--f-prose); font-size: 14.5px; line-height: 1.62; overflow-wrap: anywhere; }
-.md pre, .md code, .md table.list { font-family: var(--f-mono); }
+.md pre, .md code { font-family: var(--f-mono); }
 .md p { margin: 0 0 7px; }
 .md > :last-child { margin-bottom: 0; }
 .md h3, .md h4, .md h5 { margin: 10px 0 5px; font-size: var(--t-m); }
@@ -406,8 +406,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .md table.list th { white-space: nowrap; }
 
 details.raw summary {
-  cursor: pointer; color: var(--ink-3); font-size: 10px; padding: 3px 14px;
-  text-transform: uppercase; letter-spacing: 0.1em; list-style: none;
+  cursor: pointer; color: var(--ink-3); font-size: 10px; padding: 3px 14px; list-style: none;
 }
 details.raw summary::before { content: "{} "; }
 details.raw pre { margin: 0; padding: 10px 14px; overflow-x: auto; background: var(--deck); font-size: 11px; }
@@ -424,7 +423,7 @@ details.raw pre { margin: 0; padding: 10px 14px; overflow-x: auto; background: v
 .question-item .q-meta { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-2); }
 .kbd-hint kbd {
   border: 1px solid var(--rule-2); border-bottom-width: 2px; border-radius: var(--r1);
-  padding: 0 5px; font-family: var(--f-mono); font-size: 10px; background: var(--plate-3);
+  padding: 0 5px; font-family: var(--f-display); font-size: 10px; background: var(--plate-3);
 }
 
 /* ---------- audit ---------- */
@@ -470,22 +469,21 @@ details.raw pre { margin: 0; padding: 10px 14px; overflow-x: auto; background: v
   color: transparent; caret-color: var(--ink); white-space: pre; resize: vertical;
 }
 .code-editor textarea.code::selection { background: var(--signal-dim); color: transparent; }
-.tok-kw { color: var(--signal); }
-.tok-str { color: var(--ok); }
+/* CODE is the one place hue is not state: its syntax borrows the series identity palette. */
+.tok-kw { color: var(--series-1); }
+.tok-str { color: var(--series-3); }
 .tok-com { color: var(--ink-3); }
-.tok-num, .tok-const { color: var(--iris); }
+.tok-num, .tok-const { color: var(--series-5); }
 .tok-dec { color: var(--warn); }
-.tok-def { color: var(--signal); }
+.tok-def { color: var(--series-1); }
 /* JSON display (the action json fold on every message element): a key must read as the label
    it is, and the structural punctuation must recede so a 40-line action is scannable. The rest
    of the classes are shared with the Python highlighter above. */
-.tok-key { color: var(--signal); }
+.tok-key { color: var(--series-1); }
 .tok-punc { color: var(--ink-3); }
 /* A JSON literal is not a number, and in an action fold the difference carries meaning — `300`
-   is a timeout, `true` is a switch. They shared --iris (inherited from the Python palette, where
-   .tok-num and .tok-const legitimately read alike) until the 2026-09-30 render check showed
-   `300`, `true` and `null` in one colour. Looked at, not asserted: the class-level tests all
-   passed over it. */
+   is a timeout, `true` is a switch — so a literal wears its own colour (the Python palette lets
+   .tok-num and .tok-const read alike). */
 pre.hl-json .tok-const { color: var(--warn); }
 
 .save-errors {
@@ -527,8 +525,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   max-height: calc(100vh - 150px); overflow-y: auto; overscroll-behavior: contain;
 }
 .help-index-cap {
-  flex: 0 0 auto; font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.18em; color: var(--ink-3); padding: 0 8px 4px;
+  flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); padding: 0 8px 4px;
 }
 /* `flex: 0 0 auto` is load-bearing: a flex item with `overflow: hidden` has an automatic
    minimum size of ZERO, so in a height-capped column the entries shrink away to nothing
@@ -580,7 +577,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 .conv-hover-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
 .conv-hover-tags .tag { font-size: 9.5px; padding: 1px 6px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ink-3); }
-.dot.running, .dot.starting, .dot.queued { background: var(--signal); animation: pulse 1.2s infinite; }
+.dot.running, .dot.starting, .dot.queued { background: var(--live); animation: pulse 1.2s infinite; }
 /* the .chip vocabulary's: waiting on a PERSON is summons, paused is warn — one amber for both
    was the retired palette's, and made a conversation that needs you read as one that idles */
 .dot.waiting_user { background: var(--summons); }
@@ -781,11 +778,11 @@ pre.hl-json .tok-const { color: var(--warn); }
              border-radius: 8px; cursor: zoom-in; object-fit: contain; }
 
 .stat-section { margin: 22px 0; }
-.stat-section h2 { font-size: 14px; color: var(--ink); margin: 0 0 10px; letter-spacing: 0.01em; }
+.stat-section h2 { font-size: 14px; color: var(--ink); margin: 0 0 10px; }
 
 .stat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .stat-table th, .stat-table td { padding: 7px 11px; text-align: left; border-bottom: 1px solid var(--rule); }
-.stat-table thead th { color: var(--ink-2); text-transform: uppercase; font-size: var(--t-xs); letter-spacing: 0.04em; background: var(--plate-2); }
+.stat-table thead th { color: var(--ink-2); font-size: var(--t-xs); background: var(--plate-2); }
 /* nowrap: a spend cell broke as `7.11M ·` / `$0.00` with a lone separator on the second
    line, in a table whose whole job is comparable numbers */
 .stat-table td.num, .stat-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -821,13 +818,13 @@ pre.hl-json .tok-const { color: var(--warn); }
 .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip-finished { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 38%, transparent); }
 .chip-failed, .chip-aborted { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
-.chip-running { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 38%, transparent); }
+.chip-running { color: var(--live); border-color: color-mix(in srgb, var(--live) 38%, transparent); }
 
 /* ---------- phase graph (run rail + conversation artifact rail) ---------- */
 /* F296/R341: every rail cap doubles as its section's collapse toggle. Unscoped from
    .conv-view when the run view started rendering the SAME rail component. */
 .rail-cap {
-  font-size: 10px; color: var(--ink-3); letter-spacing: 0.14em; text-transform: uppercase;
+  font-size: 10px; color: var(--ink-3);
   margin: 10px 0 4px; cursor: pointer; user-select: none;
 }
 .rail-cap::before { content: "▾ "; color: var(--ink-3); }
@@ -874,8 +871,7 @@ pre.hl-json .tok-const { color: var(--warn); }
    routine is still doing — is the machine working. The note is the run's own words: prose. */
 .acct { display: flex; flex-direction: column; gap: 6px; font-family: var(--f-display); }
 .acct-cap {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.14em; color: var(--ink-3); margin-top: 4px;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-top: 4px;
 }
 .acct-row { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; align-items: baseline; }
 .acct-mark { text-align: center; color: var(--ink-3); font-size: 12px; }
@@ -883,9 +879,9 @@ pre.hl-json .tok-const { color: var(--warn); }
 .acct-row.v-unmet .acct-mark { color: var(--err); }
 .acct-row.v-distance .acct-mark { color: var(--signal); }
 .acct-line { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; font-size: 12.5px; }
-.acct-id { font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); }
+.acct-id { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
 .acct-text { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.acct-verdict { font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); }
+.acct-verdict { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
 .acct-note {
   font-size: 13px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; margin-top: 1px;
 }
@@ -910,8 +906,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   font-size: 11px; padding: 0 2px; line-height: 1;
 }
 .file-row .file-act:hover { color: var(--ink); }
-.filelist .rail-sub { margin-top: 6px; padding: 0 4px; letter-spacing: .04em;
-  text-transform: uppercase; font-size: 9.5px; }
+.filelist .rail-sub { margin-top: 6px; padding: 0 4px; font-size: 9.5px; }
 
 /* the recursive sub-run tree: sequential subtasks (→) + parallel subruns (⇉), each with a
    per-node turn-budget meter (amber ≥85%, red over) and its children nested */
@@ -934,7 +929,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 .sr-bar.warn { background: var(--warn); }        /* >=85% of the allotment */
 .sr-bar.over { background: var(--err); }         /* past it */
 .sr-turns { flex: none; width: 40px; text-align: right; }
-.sr-s-running > .sr-icon { color: var(--signal); }
+.sr-s-running > .sr-icon { color: var(--live); }
 .sr-s-ok > .sr-icon { color: var(--ok); }
 .sr-s-failed > .sr-icon { color: var(--err); }
 .sr-s-aborted > .sr-icon { color: var(--warn); }
@@ -1078,7 +1073,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 .recipe-nav { display: flex; flex-direction: column; gap: 10px; font-family: var(--f-display); }
 .rn-group { display: flex; flex-direction: column; gap: 1px; }
-.rn-grouphead { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+.rn-grouphead { font-size: 10px;
   color: var(--ink-3); margin-bottom: 3px; }
 .rn-file { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
   background: none; border: 0; color: var(--ink); font: inherit; font-size: 12.5px;
@@ -1111,12 +1106,12 @@ pre.hl-json .tok-const { color: var(--warn); }
 .cmd-suggest code { color: var(--signal); white-space: nowrap; }
 .cmd-suggest .cs-hint { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmd-help { background: var(--plate); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 12px 10px; margin-bottom: 8px; max-height: 300px; overflow: auto; }
-.cmd-help .cmd-cap { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-2); margin: 8px 0 4px; }
+.cmd-help .cmd-cap { font-size: var(--t-xs); color: var(--ink-2); margin: 8px 0 4px; }
 .cmd-help .cmd-row { display: flex; gap: 10px; padding: 2px 0; font-size: 12px; align-items: baseline; }
 .cmd-help code { color: var(--signal); white-space: nowrap; }
 .msg.user.cmd .msg-body { font-family: var(--f-mono); font-size: 12px; }
 .ev.cmd-result { border-left: 2px solid var(--rule); padding-left: 10px; margin: 6px 0 10px; }
-.ev.cmd-result pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 320px; overflow: auto; font-family: var(--f-mono); }
+.ev.cmd-result pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 320px; overflow: auto; font-family: var(--f-display); }
 .ev.cmd-result.err pre { color: var(--err); }
 
 /* filesystem-root picker (components/dirpicker.js) + the root list (components/fsroots.js) */
@@ -1142,32 +1137,9 @@ pre.hl-json .tok-const { color: var(--warn); }
   border: 1px solid var(--rule); border-radius: 6px; padding: 3px 9px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; max-width: 560px; }
 
-/* ── routine page: overview hero + collapsible config groups ───────────────────────────
-   The hero is an instrument cluster an operator reads before touching any config; the
-   groups fold the ~15 config sections into labeled, scannable, collapsible units so the
-   page is an overview first with every detail one fold away. */
-.routine-hero {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(188px, 1fr));
-  gap: 10px; margin: 16px 0 4px;
-}
-.hero-tile {
-  position: relative; background: var(--plate-2); border: 1px solid var(--rule);
-  border-radius: 8px; padding: 11px 13px 12px 16px; display: flex; flex-direction: column;
-  gap: 5px; min-width: 0;
-}
-.hero-tile::before {   /* a hairline gauge tick down the tile's edge — the instrument cue */
-  content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px;
-  background: linear-gradient(var(--signal), var(--rule-2)); border-radius: 0 2px 2px 0;
-  opacity: 0.55;
-}
-.hero-label {
-  font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.22em; color: var(--ink-3);
-}
-.hero-strong { font-size: var(--t-l); font-weight: 600; color: var(--ink); min-width: 0; }
-.hero-sub { font-size: 11px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
-.hero-link { color: var(--signal); }
-.hero-tile .heartbeat { width: 100%; max-width: 156px; height: 26px; }
-
+/* ── routine page: collapsible config groups ────────────────────────────────────────────
+   The groups fold the ~15 config sections into labeled, scannable, collapsible units, so the
+   Settings tab is an overview first with every detail one fold away. */
 .rgroups { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
 .rgroup {
   border: 1px solid var(--rule); border-radius: 9px; background: var(--deck-2);
@@ -1186,13 +1158,13 @@ pre.hl-json .tok-const { color: var(--warn); }
 .rgroup[open] .rgroup-head::before { transform: rotate(90deg); }
 .rgroup-head:hover { background: var(--signal-dim); }
 .rgroup-title {
-  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em;
+  font-size: 12px; font-weight: 700;
   color: var(--signal);
 }
 .rgroup-hint { font-size: 11px; color: var(--ink-3); }
 .rgroup-body { padding: 0 16px 16px; border-top: 1px solid var(--rule); }
 /* the section h2s are now secondary labels inside their group's summary */
-.rgroup-body h2 { font-size: 10px; letter-spacing: 0.18em; margin: 22px 0 10px; opacity: 0.9; }
+.rgroup-body h2 { font-size: 10px; margin: 22px 0 10px; opacity: 0.9; }
 .rgroup-body h2:first-child { margin-top: 16px; }
 
 /* A group's "more" menu: the rarely needed sections, folded under a one-line digest of what is
@@ -1208,8 +1180,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 .rmore[open] > .rmore-head::before { content: "▾"; }
 .rmore-head:hover { background: var(--hover); }
 .rmore-word {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.16em; color: var(--signal); flex: none;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--signal); flex: none;
 }
 .rmore-digest {
   font-size: var(--t-s); color: var(--ink-3); min-width: 0; flex: 1 1 auto;
@@ -1221,7 +1192,7 @@ pre.hl-json .tok-const { color: var(--warn); }
    departs from the pattern is IRIS. Both ride the head, so a closed fold still says it. */
 .sf-counts { display: inline-flex; gap: 6px; margin-left: auto; flex: none; align-self: center; }
 .sf-count {
-  font-family: var(--f-mono); font-size: var(--t-xs); letter-spacing: 0.06em; padding: 1px 8px;
+  font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 8px;
   border-radius: 20px; border: 1px solid; white-space: nowrap;
 }
 .sf-count.change {
@@ -1236,7 +1207,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 /* ---- library-doc expander (permissions & practice-module rows, F178) ------------------ */
 .doc-expand-btn {
   background: none; border: 0; padding: 0; margin-top: 3px; cursor: pointer;
-  font: 500 11px var(--f-mono); color: var(--ink-3); text-decoration: underline dotted;
+  font: 500 11px var(--f-display); color: var(--ink-3); text-decoration: underline dotted;
   white-space: nowrap;      /* an auto column let it wrap to "▸ full / description" */
 }
 .doc-expand-btn:hover { color: var(--signal); }
@@ -1248,27 +1219,26 @@ pre.hl-json .tok-const { color: var(--warn); }
 .doc-expand-body code { color: var(--ink); }
 
 /* ---- routine page: the four message folders (D74) -------------------------------------- */
-.msg-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.msg-tabs { display: flex; gap: var(--s4); flex-wrap: wrap; }
+.msg-tab { background: none; border: 0; padding: 2px 0; font: inherit; color: var(--ink-3); cursor: pointer; }
+.msg-tab:hover, .msg-tab[aria-pressed="true"] { color: var(--ink); }
+.msg-tab-n { color: var(--ink-3); }
+.msg-tab[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 6px; }
 .msg-composer { margin: 8px 0 12px; }
 .msg-composer textarea { width: 100%; }
-.msg-empty { color: var(--ink-3); font-size: 12px; font-family: var(--f-display); padding: 10px 2px; }
-.msg-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.msg-item {
-  border: 1px solid var(--rule); border-left: 3px solid var(--rule-2); border-radius: 8px;
-  background: var(--plate); padding: 9px 12px; transition: border-color 0.12s;
-}
-.msg-item:hover { border-color: var(--rule-2); }
-.msg-item.inbox { border-left-color: var(--signal); }          /* waiting — the live queue */
-.msg-item.outbox { border-left-color: var(--iris); }        /* pending hand-off */
-.msg-item.read, .msg-item.received { opacity: 0.92; }         /* consumed — history */
-.msg-head { display: flex; gap: 8px 12px; align-items: baseline; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-2); }
-.msg-head .msg-src { font-weight: 600; color: var(--ink); }
+.msg-empty { color: var(--ink-3); padding: 10px 2px; }
+/* a message is a row between hairlines: who, when, its first lines; what it can do on hover */
+.msg-list { display: flex; flex-direction: column; margin-top: 8px; }
+.msg-item { border-bottom: 1px solid var(--rule); padding: 10px 2px; }
+.msg-head { display: flex; gap: 8px 12px; align-items: baseline; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-3); }
+.msg-head .msg-src { color: var(--ink-2); }
 .msg-head .msg-ops { margin-left: auto; display: flex; gap: 6px; }
 /* the body is rendered through mdInline, which turns the message's own newlines into <br>:
    `pre-wrap` on top of that doubled every blank line */
-.msg-text { display: block; margin-top: 6px; font-family: var(--f-prose); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
-.msg-title { margin-top: 6px; font-weight: 600; font-size: var(--t-m); font-family: var(--f-display); }
-.msg-item .msg-detail { margin-top: 3px; color: var(--ink-2); font-family: var(--f-prose); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-text:not(.clamped) { display: block; }   /* a clamped body keeps .clamped's line box */
+.msg-text { margin-top: 4px; font-family: var(--f-prose); font-size: var(--t-m); line-height: 1.55; overflow-wrap: anywhere; max-width: 88ch; }
+.msg-title { margin-top: 4px; font-size: var(--t-m); }
+.msg-item .msg-detail { margin-top: 3px; color: var(--ink-2); font-family: var(--f-prose); font-size: var(--t-m); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* A filter bar's rarely-used half, folded into the bar itself: the summary sits in the flex
    row like a chip, and its chips drop below when opened. */
@@ -1320,7 +1290,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .setup-row:first-of-type { border-top: 0; }
 .setup-sev {
-  font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding-top: 2px;
+  font-size: 10px; padding-top: 2px;
 }
 .sev-blocks .setup-sev { color: var(--err); }
 .sev-interrupts .setup-sev { color: var(--summons); }
@@ -1390,7 +1360,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
    the markup and nowhere on screen. Coloured by the CARD's state class, which speaks the
    surface's vocabulary; the count on the uncovered card is no state at all. */
 .pill {
-  font-family: var(--f-mono); font-size: var(--t-xs); letter-spacing: 0.06em; padding: 1px 8px;
+  font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 8px;
   border-radius: 20px; border: 1px solid var(--rule-2); white-space: nowrap;
   color: var(--ink-2); background: var(--plate-2);
 }
@@ -1420,7 +1390,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .ab-row.st-blocks .dot { background: var(--err); }
 .ab-row.st-note .dot { background: var(--iris); }
 .ab-row .kind {
-  font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3);
+  font-size: 10px; color: var(--ink-3);
   padding-top: 3px;
 }
 .ab-row .ent { min-width: 0; }            /* let the grid shrink it instead of the select */
@@ -1482,7 +1452,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .rule-name { color: var(--ink); white-space: nowrap; }
 .rule-group { margin-top: 12px; }
 .rule-group-name {
-  font-size: var(--t-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3);
+  font-size: var(--t-xs); color: var(--ink-3);
   margin-bottom: 5px;
 }
 @media (max-width: 620px) {
@@ -1521,7 +1491,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 
 /* --- effective surface: one heading per provenance group (the doc or util behind the rows) --- */
 .surface-group-head {
-  font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3);
+  font-size: 11px; color: var(--ink-3);
   margin: 16px 0 6px; font-weight: 600;
 }
 
@@ -1545,7 +1515,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .effect-side.active { color: var(--ink); }
 .effect-tag {
-  font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em;
+  font-size: 10px;
   padding-top: 2px; opacity: 0.7;
 }
 .effect-side.active .effect-tag { color: var(--signal); opacity: 1; font-weight: 600; }
@@ -1569,8 +1539,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
   font-size: var(--t-s); color: var(--ink-2); min-width: 0;
 }
 .sf-mark {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.1em; padding: 1px 7px; border-radius: 20px; border: 1px solid; flex: none;
+  font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 7px; border-radius: 20px; border: 1px solid; flex: none;
 }
 .sf-note-change .sf-mark {
   color: var(--summons); background: var(--summons-dim);
@@ -1605,8 +1574,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .pb-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pb-kicker {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.18em; color: var(--iris);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--iris);
 }
 .pb-title { font-size: var(--t-xl); font-weight: 620; letter-spacing: -0.01em; color: var(--ink); }
 .pb-summary { max-width: 72ch; }
@@ -1660,7 +1628,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .db-message { font-size: var(--t-l); font-weight: 650; color: var(--summons); }
 .db-reason { font-size: 14.5px; }
-.db-meta { font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); }
+.db-meta { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
 .db-how { color: var(--ink-2); max-width: 72ch; }
 
 /* The ONE accept, at the foot of the viewport while the draft holds changes. It clears the LLM
@@ -1679,7 +1647,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
   box-shadow: 0 0 0 1px var(--summons-dim), 0 0 34px -12px var(--summons), var(--lift-2);
 }
 .ab-text { font-size: var(--t-m); color: var(--ink-2); min-width: 0; }
-.ab-count { color: var(--summons); font-weight: 700; font-family: var(--f-mono); }
+.ab-count { color: var(--summons); font-weight: 700; font-family: var(--f-display); }
 .ab-acts { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 @media (max-width: 860px) {
   .accept-bar {
@@ -1703,8 +1671,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .fl-date { width: auto; flex: none; }
 .fl-status { display: inline-flex; align-items: center; gap: 6px; }
 .fl-reached {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--ok); background: var(--ok-dim); padding: 2px 8px;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ok); background: var(--ok-dim); padding: 2px 8px;
   border-radius: 20px; border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
 }
 .fl-remove { margin-left: auto; }
@@ -1728,13 +1695,13 @@ summary.setup-head::-webkit-details-marker { display: none; }
   align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule);
 }
 .dw-row:last-child { border-bottom: none; }
-.dw-id { font-family: var(--f-mono); font-size: var(--t-s); color: var(--signal); }
+.dw-id { font-family: var(--f-display); font-size: var(--t-s); color: var(--signal); }
 .dw-text { font-size: 14.5px; }
-.dw-stage { font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); }
+.dw-stage { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
 .dw-strip { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
 .dw-cell {
   width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 4px;
-  font-family: var(--f-mono); font-size: 11px; color: var(--ink-3);
+  font-family: var(--f-display); font-size: 11px; color: var(--ink-3);
   border: 1px solid var(--rule-2); background: var(--plate-2);
 }
 .dw-cell:hover { text-decoration: none; border-color: var(--ink-3); }
@@ -1759,8 +1726,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .gate-param { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .gate-param > span:first-child {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.12em; color: var(--ink-3);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
 }
 .gate-param > .faint { line-height: 1.4; }
 .gate-param input[type="checkbox"] { align-self: flex-start; }
@@ -1773,18 +1739,18 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .gate-verdict.gate-skip { color: var(--ink-2); }
 .gate-verdict.gate-error { color: var(--err); }
 .gate-check-result { color: var(--ink-2); }
-/* A tested gate's components, colour-coded: green would fire the run, red would not, amber
-   would fire but only because the check could not tell, grey was never asked (the gate stopped
-   at an earlier component). The border + tint carry the state as well as the ink, so the chips
-   stay distinguishable at rail width and for a red-green reader. */
+/* A tested gate's components, by the operator's order: green (--live) would fire the run, red
+   would not, amber would fire only because the check could not tell, grey was never asked (the
+   gate stopped earlier). Border + tint carry the state as well as the ink, so the chips stay
+   distinguishable at rail width and for a red-green reader. */
 .gate-chip {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
   padding: 4px 8px; margin-top: 4px; border: 1px solid var(--rule);
   border-radius: var(--r2); border-left-width: 3px;
 }
 .gate-chip-work {
-  color: var(--ok); background: var(--ok-dim);
-  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+  color: var(--live); background: var(--live-dim);
+  border-color: color-mix(in srgb, var(--live) 35%, transparent);
 }
 .gate-chip-idle {
   color: var(--err); background: var(--err-dim);
@@ -1853,8 +1819,7 @@ input.run-brief { width: 260px; max-width: 100%; }
   border-radius: var(--r2);
 }
 .run-brief-line .rb-label {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.14em; color: var(--ink-3);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3);
 }
 .run-brief-line .rb-text { font-size: 15px; color: var(--ink); }
 @media (max-width: 860px) {
@@ -1901,7 +1866,7 @@ a.chip:hover { text-decoration: none; border-color: currentColor; }
 .dim-marks { display: inline-flex; gap: 3px; vertical-align: middle; }
 .dim-mark {
   display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r1);
-  font-family: var(--f-mono); font-size: var(--t-xs); line-height: 1;
+  font-family: var(--f-display); font-size: var(--t-xs); line-height: 1;
   color: var(--ink-3); border: 1px solid var(--rule-2);
 }
 .dim-mark.better { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-dim); }
@@ -1910,8 +1875,8 @@ a.chip:hover { text-decoration: none; border-color: currentColor; }
 
 /* a change's row: what changed in mono, the engines inside its windows as a faint note under it,
    and the whole row a disclosure onto the signals it was judged on */
-.chg-what { font-family: var(--f-mono); font-size: var(--t-s); color: var(--ink); }
-.chg-engines { font-family: var(--f-mono); font-size: var(--t-xs); margin-top: 2px; }
+.chg-what { font-family: var(--f-display); font-size: var(--t-s); color: var(--ink); }
+.chg-engines { font-family: var(--f-display); font-size: var(--t-xs); margin-top: 2px; }
 table.list tr.chg-row { cursor: pointer; }
 .chg-toggle { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .chg-toggle .tri { color: var(--iris); font-size: 10px; }
@@ -1921,7 +1886,7 @@ table.list tr.chg-detail > td, table.list tr.chg-detail:hover > td {
 table.list.sig-table { width: auto; min-width: min(560px, 100%); }
 table.list.sig-table td, table.list.sig-table th { padding: 3px var(--s3); font-size: var(--t-s); }
 table.list.sig-table tr:hover td { background: transparent; }
-.sig-mark { font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); }
+.sig-mark { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
 .sig-mark.better { color: var(--ok); }
 .sig-mark.worse { color: var(--err); }
 
@@ -1935,12 +1900,12 @@ table.list.sig-table tr:hover td { background: transparent; }
 .v-together { display: flex; margin-top: 3px; }
 @media (max-width: 860px) { .v-line { white-space: normal; flex-wrap: wrap; } }
 .rebuilt-mark {
-  font-family: var(--f-mono); font-size: var(--t-xs); color: var(--ink-3); cursor: help;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); cursor: help;
   white-space: nowrap; margin-left: 4px;
 }
 .v-line .rebuilt-mark { margin-left: 0; }
 .chip.v-archived { opacity: 0.72; border-style: dashed; }
-button.chip { cursor: pointer; font-family: var(--f-mono); }
+button.chip { cursor: pointer; font-family: var(--f-display); }
 button.chip:hover { border-color: currentColor; }
 .dev-view table.list tr.quiet td { color: var(--ink-3); }
 .dev-view table.list tr.folded, .dev-view table.list tr.collapsed { display: none !important; }
@@ -1952,7 +1917,7 @@ table.list tr.chg-group td { color: var(--ink-2); font-size: var(--t-s); }
 .chg-group .chg-toggle { white-space: normal; flex-wrap: wrap; }
 table.list tr.in-group > td:first-child { box-shadow: inset 2px 0 0 var(--rule-2); }
 .chg-rules-toggle {
-  font: inherit; font-family: var(--f-mono); font-size: var(--t-s); color: var(--signal);
+  font: inherit; font-family: var(--f-display); font-size: var(--t-s); color: var(--signal);
   background: none; border: none; padding: 0; cursor: pointer;
 }
 .chg-rules-toggle::after { content: " ▸"; font-size: 9px; color: var(--iris); }
@@ -1974,10 +1939,9 @@ table.list tr.in-group > td:first-child { box-shadow: inset 2px 0 0 var(--rule-2
   margin-bottom: 2px;
 }
 .spark-label {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.12em; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.spark-value { font-family: var(--f-mono); font-size: var(--t-s); color: var(--ink); white-space: nowrap; }
+.spark-value { font-family: var(--f-display); font-size: var(--t-s); color: var(--ink); white-space: nowrap; }
 .spark { display: block; width: 100%; height: auto; overflow: visible; }
 .spark-line { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .spark-dot { fill: var(--ink-2); }
@@ -2006,8 +1970,7 @@ table.list tr.in-group > td:first-child { box-shadow: inset 2px 0 0 var(--rule-2
 }
 .dev-line:hover { color: var(--ink-2); text-decoration: none; }
 .dev-line .dev-tag {
-  font-family: var(--f-mono); font-size: var(--t-xs); text-transform: uppercase;
-  letter-spacing: 0.14em; color: var(--iris);
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--iris);
 }
 .dev-line .dev-sep { color: var(--rule-2); }
 .dev-line.summons .dev-tag, .dev-line .dev-flag { color: var(--summons); }

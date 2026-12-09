@@ -1,6 +1,8 @@
 """The attention classes on the ROUTINES page (D304): the compact register of the same seven
-classes, in the server's order, with the detail on the hover — in the table the page OPENS on as
-well as on the card, and absent entirely for a routine whose last run held nothing for him.
+classes, in the server's order, with the detail on the hover — on the CARD register (the `⋯`
+menu's card view), and absent entirely for a routine whose last run held nothing for him. The
+table the page opens on is the quiet register: a row's last run is its age, a word only when it
+did not finish, and how many decisions wait on him; its classes are one click away.
 """
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ import re
 from playwright.sync_api import expect
 
 from rsched.paths import atomic_write_json
+
+from .helpers import open_menu
 
 
 def _run_with_attention(ui, slug: str, ts: str) -> None:
@@ -31,18 +35,20 @@ def _run_with_attention(ui, slug: str, ts: str) -> None:
 
 
 def _cards(page) -> None:
-    """Switch to the card register. The page opens on the TABLE (`viewMode` starts as "list"),
-    which is why the strip has to be in both and why a test naming only the card would pass
-    against a surface he never sees.
-    """
+    """Switch to the card register through the page's `⋯` menu; the page opens on the TABLE."""
+    open_menu(page)
     page.get_by_role("button", name="card view").click()
     expect(page.locator(".card").first).to_be_visible()
 
 
-def test_the_table_the_page_opens_on_carries_his_classes_in_order(ui, ui_page):
+def test_the_table_row_stays_quiet_and_the_cards_carry_his_classes_in_order(ui, ui_page):
     _run_with_attention(ui, "uir", "20261101-160000")
     ui_page.goto(f"{ui.url}/#/routines")
+    row = ui_page.locator("table.list tbody tr", has_text="Test uir")
+    expect(row).to_contain_text("ago")                       # present first …
+    expect(row.locator("[data-attention-compact]")).to_have_count(0)   # … then quiet
 
+    _cards(ui_page)
     strip = ui_page.locator("[data-attention-compact]")
     expect(strip).to_have_count(1)
     marks = strip.locator(".att-mark").evaluate_all("ms => ms.map(m => m.dataset.attClass)")
@@ -66,6 +72,7 @@ def test_a_mark_carries_its_own_content_in_the_hover(ui, ui_page):
     """
     _run_with_attention(ui, "uir", "20261101-160000")
     ui_page.goto(f"{ui.url}/#/routines")
+    _cards(ui_page)
 
     goal = ui_page.locator('.att-mark[data-att-class="d"]')
     expect(goal).to_have_count(1)
@@ -80,6 +87,7 @@ def test_a_mark_opens_on_a_click_where_there_is_no_hover(ui, ui_page):
     _run_with_attention(ui, "uir", "20261101-160000")
     ui_page.set_viewport_size({"width": 390, "height": 900})
     ui_page.goto(f"{ui.url}/#/routines")
+    _cards(ui_page)
 
     goal = ui_page.locator('.att-mark[data-att-class="d"]').first
     expect(goal).to_be_visible()
@@ -112,6 +120,7 @@ def test_no_mark_is_cut_off_at_phone_width(ui, ui_page):
     """
     _run_with_attention(ui, "uir", "20261101-160000")
     ui_page.goto(f"{ui.url}/#/routines")
+    _cards(ui_page)
     ui_page.wait_for_selector("[data-attention-compact]")
     ui_page.set_viewport_size({"width": 390, "height": 900})
 
@@ -126,6 +135,7 @@ def test_a_routine_with_nothing_for_him_draws_no_strip(ui, ui_page):
     """
     ui.seed_run("uir", "20261101-160000", "finished", summary="nothing of note")
     ui_page.goto(f"{ui.url}/#/routines")
+    _cards(ui_page)
 
-    expect(ui_page.get_by_role("link", name="Test uir", exact=True)).to_be_visible()
+    expect(ui_page.locator(".card", has_text="Test uir")).to_be_visible()
     expect(ui_page.locator("[data-attention-compact]")).to_have_count(0)

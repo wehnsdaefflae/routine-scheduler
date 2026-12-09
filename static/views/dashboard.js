@@ -1,16 +1,13 @@
-// Dashboard: routine bays with status lamp, next fire, last outcome + its cost/turns/
-// tokens/duration, open questions, run-now. A running routine pulses; one blocked on a
-// question is visually loud. Meta routines are tucked away by default; tags, states and
-// free text filter; every stat sorts; a table view sits one toggle away.
-//
-// It is also the lane-management surface (docs/lanes-tags.md): LANES are rows in the table,
-// because a lane is a firing order over routines and belongs beside them. A routine is in at
-// most one.
+// Routines: the fleet, one line per routine — when it fires next, how its last run went, what
+// waits on you. Also the lane-management surface (docs/lanes-tags.md): LANES are rows in the
+// table, because a lane is a firing order over routines; a routine is in at most one.
 
 import { api } from "/static/api.js";
-import { routineRows, tokenPaceChip } from "/static/views/dashboard-rows.js";
+import { routineRows } from "/static/views/dashboard-rows.js";
 import { SORTS, STATE_BUCKETS, ordered, visible } from "/static/views/dashboard-filters.js";
 import { lanesToolbar } from "/static/components/lanemanage.js";
+import { moreMenu } from "/static/components/moremenu.js";
+import { mountRibbon } from "/static/components/ribbon.js";
 import { cronToFriendly, specAtInstant } from "/static/components/schedule.js";
 import { weekGrid } from "/static/components/weekgrid.js";
 import { el, emptyState, skeleton, storage, tagChip, toast, toastError } from "/static/util.js";
@@ -21,19 +18,27 @@ const DIR_KEY = "rsched_dash_dir";
 const WEEK_KEY = "rsched_dash_week";
 
 export async function render(view) {
-  const pauseBtn = el("button", { class: "btn small", hidden: true,
+  const pauseBtn = el("button", { class: "btn small ghost", hidden: true,
     title: "pause active routines after their current turn and stop automatic starts — “run now” stays available",
     onclick: async () => {
       pauseBtn.disabled = true;
       try { await api("/api/settings/pause", { method: "POST" }); toast("scheduling paused"); await load(); }
       catch (err) { toastError(err); }
       pauseBtn.disabled = false;
-    } }, "⏸ pause scheduling");
+    } }, "Pause scheduling");
+  // The page's one job is "does anything need me?": the table. What a screen rarely needs —
+  // state filters, sort, the card view, lane management — waits behind the ⋯ menu.
+  const filterBar = el("div", { class: "filterbar" });
+  const lanesBar = el("div", {});
+  const menu = moreMenu("filters, sort, view and lanes", [filterBar, lanesBar]);
+  const searchIn = el("input", { type: "search", class: "find", placeholder: "Find a routine",
+    "aria-label": "find a routine by name, tag or description" });
+  searchIn.oninput = () => { search = searchIn.value.trim().toLowerCase(); renderBody(); };
   view.append(
     el("div", { class: "page-head" },
-      el("div", {},
-        el("h1", {}, "Routines")),
-      el("div", { class: "row" }, tokenPaceChip(), pauseBtn)));
+      el("div", {}, el("h1", {}, "Routines")),
+      el("div", { class: "row" }, pauseBtn, menu)),
+    searchIn);
   const banner = el("div", {});
   // Week-strip drag ops (weekgrid-drag.js): every drop PATCHes, then reloads so the strip
   // redraws from truth. Lane-membership PATCHes always carry the FULL member record list —
@@ -83,23 +88,19 @@ export async function render(view) {
     },
   };
   const week = weekGrid(dragHandlers);
-  const weekPanel = el("details", { class: "panel weekpanel",
-    ...(storage.get(WEEK_KEY) !== "closed" ? { open: true } : {}) },
-    el("summary", {}, "this week"), week.node);
+  const weekPanel = el("details", { class: "weekpanel",
+    ...(storage.get(WEEK_KEY) === "open" ? { open: true } : {}) },   // folded until asked for
+    el("summary", {}, "This week's schedule"), week.node);
   weekPanel.addEventListener("toggle", () => storage.set(WEEK_KEY, weekPanel.open ? "open" : "closed"));
-  const filterBar = el("div", { class: "filterbar" });
-  // D80: this page IS the lane-management surface — the bar carries "＋ new lane" + the
+  // D80: this page IS the lane-management surface — the ⋯ menu carries "＋ new lane" + the
   // instance default; per-lane controls sit on the lane rows below. Rebuilt only when the
-  // lanes payload changes (its select must survive live refreshes, the F229 rule); the
-  // editors are overlays for the same reason.
-  const lanesBar = el("div", { class: "panel mt", style: "padding:8px 12px" });
+  // lanes payload changes (its select must survive live refreshes, the F229 rule).
   const body = el("div", { class: "mt" });
-  // BOTH stream readings now live on the MESSAGES page (components/messages-panels.js): the
-  // hook panel on the operator's 2026-11-23 order, and the cross-routine activity feed — every
-  // run, filterable, the whole of the former Log page — on his 2026-11-26 one ("activity
-  // should better be on the messages subpage"). What is about the ROUTINES stays here: the
-  // week strip, the lanes and the bays.
-  view.append(banner, weekPanel, filterBar, lanesBar, body);
+  // The timeline: the last 24 hours as a glance band, the week's schedule beneath it.
+  const ribbonHost = el("div", {});
+  const unmountRibbon = mountRibbon(ribbonHost);
+  // The hook panel and the activity feed live on the Messages page (messages-panels.js).
+  view.append(banner, el("section", { class: "timeline" }, ribbonHost, weekPanel), body);
   body.append(skeleton(), skeleton(), skeleton());
 
   let cards = [], llmReady = true, firesBySlug = new Map(), oneShotsBySlug = new Map();
@@ -133,7 +134,8 @@ export async function render(view) {
     if (!cards.length) return;
     // Tag chips retired (user order 2026-08-12: they ate a whole row; the search field
     // still matches tags — visible()'s haystack includes them).
-    filterBar.append(el("span", { class: "lbl" }, "state"));
+    menu.note.textContent = states.size ? "filtered" : "";
+    filterBar.append(el("span", { class: "lbl" }, "Show only"));
     for (const s of Object.keys(STATE_BUCKETS)) {
       const stateChip = tagChip(s, {
         active: states.has(s),
@@ -151,9 +153,6 @@ export async function render(view) {
       Object.entries(SORTS).map(([k, [label]]) => el("option", { value: k }, `sort: ${label}`)));
     sortSel.value = sortKey;
     sortSel.onchange = () => { sortKey = sortSel.value; storage.set(SORT_KEY, sortKey); renderBody(); };
-    const searchIn = el("input", { type: "search", placeholder: "search…", value: search,
-      style: "width:130px;margin-left:6px" });
-    searchIn.oninput = () => { search = searchIn.value.trim().toLowerCase(); renderBody(); };
     const toggle = el("button", { class: "btn ghost small", style: "margin-left:6px",
       title: "switch between the card grid and a sortable detail table",
       // renderFilterBar too: the toggle's own label must flip immediately (it used to stay
@@ -161,7 +160,7 @@ export async function render(view) {
       // down the search input — the F229 focus concern only guards LIVE refreshes.
       onclick: () => { viewMode = viewMode === "cards" ? "list" : "cards"; storage.set(VIEW_KEY, viewMode); renderFilterBar(); renderBody(); } },
       viewMode === "cards" ? "☰ list view" : "▦ card view");
-    filterBar.append(sortSel, searchIn, toggle);
+    filterBar.append(sortSel, toggle);
     if (states.size) filterBar.append(el("button", { class: "btn ghost small",
       onclick: () => { states.clear(); renderFilterBar(); renderBody(); },
     }, "clear"));
@@ -312,11 +311,8 @@ export async function render(view) {
         }
         catch (err) { toastError(err); e.target.disabled = false; }
       } }, "▶ resume scheduling")));
-    // F229: build the filter bar ONCE. It holds the search <input> and sort <select>;
-    // replaceChildren() on every live bus refresh (~every 600ms while ≥1 routine runs)
-    // destroyed a user's focus and half-typed search text. Tag chips retired 2026-08-12
-    // (user order) — the bar's content no longer varies with data, so once is enough;
-    // state-chip toggles rebuild it themselves.
+    // F229: build the filter bar ONCE — a rebuild on every live refresh would take a focused
+    // control from under the user; state-chip toggles rebuild it themselves.
     if (lastTagSig === null) {
       lastTagSig = "built";
       renderFilterBar();
@@ -363,5 +359,6 @@ export async function render(view) {
   return () => {
     window.removeEventListener("rsched-bus", onBus);
     clearTimeout(pending);
+    unmountRibbon();
   };
 }

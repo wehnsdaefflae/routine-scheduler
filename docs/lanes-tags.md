@@ -112,8 +112,8 @@ contract says who shares each store.
 
 ## Where each is edited
 
-A lane is edited on the Routines page: its row carries run-now, pause and edit; the toolbar
-above the list creates lanes and holds the instance-wide failure default. From a conversation the
+A lane is edited on the Routines page: its row carries run-now, pause and edit; the page's `⋯`
+menu creates lanes and holds the instance-wide failure default. From a conversation the
 same store is reached by the `manage_lane` action, which covers the temporal axis and nothing
 else — no verb there touches a routine's settings, its roots or a store. That kind is
 conversation-INITIATED rather than conversation-only (F328): every depth-0 run is offered it,

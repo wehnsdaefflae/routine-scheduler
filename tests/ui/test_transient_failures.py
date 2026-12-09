@@ -28,7 +28,7 @@ def _fails_once(page, pattern):
 
 def test_a_failed_doc_read_is_asked_again_on_the_next_open(ui, ui_page):
     _fails_once(ui_page, re.compile(r"/api/library/permissions/[^/?]+$"))
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     unfold(ui_page)
     card = ui_page.locator('#sec-permissions + .panel .ability[data-ability="util-authoring"]')
     toggle = card.get_by_role("button", name="full description")
@@ -45,11 +45,11 @@ def test_a_failed_doc_read_is_asked_again_on_the_next_open(ui, ui_page):
 
 def test_a_failed_gate_vocabulary_read_is_asked_again_on_the_next_visit(ui, ui_page):
     _fails_once(ui_page, re.compile(r"/api/gate/kinds$"))
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     gate = ui_page.locator("#sec-run-gate + .panel")
     expect(gate).to_contain_text("could not load the gate's check vocabulary")
 
     ui_page.evaluate("location.hash = '#/help'")        # leave, in-page: the module stays
     ui_page.wait_for_selector("#view h1")
-    ui_page.evaluate("location.hash = '#/routine/uir'")
+    ui_page.evaluate("location.hash = '#/routine/uir?tab=settings'")
     expect(ui_page.locator("#sec-run-gate + .panel [data-gate-add]")).to_be_visible()

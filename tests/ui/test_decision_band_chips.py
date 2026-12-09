@@ -16,6 +16,7 @@ import yaml
 from playwright.sync_api import expect
 
 PATCH = {"budgets": {"max_turns": 600}}
+FILTER = "Filter and sort decisions"   # the toolbar's menu (components/moremenu.js)
 _SPEC = {"a: ship it": {"predicate": "release_names_item", "reads": "state/shipped.jsonl",
                         "category": "routine_act", "state": "in_progress"}}
 
@@ -51,10 +52,11 @@ def test_the_unapplied_band_is_counted_and_filterable(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     expect(ui_page.locator(".q-group-head", has_text="Unapplied")).to_have_count(1)
-    chip = ui_page.get_by_role("button", name="Unapplied · 1")
+    ui_page.get_by_label(FILTER).click()
+    chip = ui_page.get_by_role("button", name="Unapplied 1")
     expect(chip).to_be_visible()
     expect(chip).to_be_enabled()
-    expect(ui_page.get_by_role("button", name="All · 1")).to_be_visible()
+    expect(ui_page.get_by_role("button", name="All 1")).to_be_visible()
 
     chip.click()
     # the card first: an absence asserted on a page that has not rendered is free
@@ -69,9 +71,10 @@ def test_the_undelivered_band_is_counted_and_filterable(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     expect(ui_page.locator(".q-group-head", has_text="Undelivered")).to_have_count(1)
-    chip = ui_page.get_by_role("button", name="Undelivered · 1")
+    ui_page.get_by_label(FILTER).click()
+    chip = ui_page.get_by_role("button", name="Undelivered 1")
     expect(chip).to_be_enabled()
-    expect(ui_page.get_by_role("button", name="All · 1")).to_be_visible()
+    expect(ui_page.get_by_role("button", name="All 1")).to_be_visible()
 
     chip.click()
     expect(ui_page.locator(".question-item", has_text="How often should the sweep run?")
@@ -89,10 +92,14 @@ def test_an_unproven_row_is_not_counted_among_what_waits(ui, ui_page):
     _answer(ui, "q-chip-unproven", text="a: ship it")
 
     ui_page.goto(f"{ui.url}/#/questions")
+    # it is history: counted beside the way to the answered view, not among what waits
+    expect(ui_page.locator(".q-history-link")).to_contain_text("1 not shown to have landed yet")
+    expect(ui_page.locator(".q-count")).to_have_text("Nothing waits on you.")
+    ui_page.get_by_label(FILTER).click()
+    expect(ui_page.get_by_role("button", name="Unproven 0")).to_have_count(0)   # hidden at 0
+    expect(ui_page.get_by_role("button", name="All 0")).to_be_visible()
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     expect(ui_page.locator(".q-group-head", has_text="Unproven")).to_have_count(1)
-    expect(ui_page.get_by_role("button", name="Unproven · 0")).to_have_count(0)   # hidden at 0
-    expect(ui_page.get_by_role("button", name="All · 0")).to_be_visible()
-    expect(ui_page.locator(".q-clear", has_text="Nothing waits on you")).to_have_count(1)
 
 
 def test_an_unapplied_row_is_not_told_that_nothing_waits(ui, ui_page):
@@ -106,4 +113,5 @@ def test_an_unapplied_row_is_not_told_that_nothing_waits(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     expect(ui_page.locator(".q-group-head", has_text="Unapplied")).to_have_count(1)
-    expect(ui_page.locator(".q-clear", has_text="Nothing waits on you")).to_have_count(0)
+    expect(ui_page.locator(".q-count")).not_to_contain_text("Nothing waits on you")
+    expect(ui_page.locator(".q-count")).to_have_text("1 waits on you")

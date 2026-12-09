@@ -6,9 +6,10 @@
 //
 //   DEVELOPMENT · 3 measured changes · latest ▲ IMPROVED
 //
-// A quiet link, in the iris of the rail's Develop group. When the newest change REGRESSED, or
+// A quiet link, in the ink of the rail's Develop group. When the newest change REGRESSED, or
 // recipe health flags the newest recipe change, it wears SUMMONS instead: there a person should
-// look. Read from GET /api/changes/<slug>/summary — small enough to re-read when this routine's
+// look, and `onSummons` tells the page so it can bring the line forward.
+// Read from GET /api/changes/<slug>/summary — small enough to re-read when this routine's
 // run finishes (views/routine.js does, from its own bus handler); only the newest read paints,
 // and none after `dispose`.
 
@@ -18,7 +19,7 @@ import { el } from "/static/util.js";
 
 const sep = () => el("span", { class: "dev-sep", "aria-hidden": "true" }, "·");
 
-export function devLine(slug) {
+export function devLine(slug, { onSummons = null } = {}) {
   const tag = () => el("span", { class: "dev-tag" }, "development");
   const node = el("a", { class: "dev-line", href: `#/changes/${encodeURIComponent(slug)}`,
                          "data-dev-line": "",
@@ -32,7 +33,9 @@ export function devLine(slug) {
     catch { return; /* the bare link still leads to the development view */ }
     if (!alive || mine !== seq) return;
     const regressed = s.latest === "regressed";
-    node.classList.toggle("summons", regressed || Boolean(s.recipe_regression));
+    const loud = regressed || Boolean(s.recipe_regression);
+    node.classList.toggle("summons", loud);
+    onSummons?.(loud);
     const parts = [tag(), sep(), s.changes
       ? el("span", {}, el("span", { class: "mono" }, String(s.changes)),
         ` measured change${s.changes === 1 ? "" : "s"}`)

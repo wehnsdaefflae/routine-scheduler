@@ -30,7 +30,7 @@ def _counts(url):
 # own mount fetches must all be out before the watch starts, or a slow box reds this for the
 # wrong reason.
 VIEWS = [
-    ("#/questions", ".q-group-head, .empty"),
+    ("#/questions", ".q-group-head, .empty, .q-count"),
     ("#/routines", "table.list, .grid, .empty"),
     ("#/conversations", ".conv-new textarea"),
     ("#/help", "#view h1"),
@@ -62,7 +62,7 @@ def test_a_finished_run_reads_the_routine_detail_once(ui, ui_page):
     move, and it read the routine's detail TWICE for it, a moment apart: once for the header
     chip and the next fire, once more for the runs table. One read serves both."""
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    ui_page.wait_for_selector(".rgroup-head")
+    ui_page.wait_for_selector(".rgroup-head", state="attached")
     ui_page.wait_for_timeout(1500)          # the page's own mount reads are out
 
     seen: list[str] = []

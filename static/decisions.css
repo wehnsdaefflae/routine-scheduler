@@ -1,9 +1,14 @@
-/* The Decisions page's quiet states: the settled receipts and the all-clear line.
+/* The Decisions page: open asks as cards, everything answered as folded rows.
 
-   An OPEN card is a panel — it asks for something. A SETTLED receipt is a row in a ledger: no
-   plate, no shadow, a hairline between rows. The receipts are most of the page's height, and
-   drawing each as its own raised card made decisions already taken look as loud as the ones
-   still waiting. Loaded after views.css, whose `.question-item` rules these narrow. */
+   An OPEN card is a panel — it asks for something — and its question reads at body size in a
+   column of at most 72 characters. An ANSWERED decision is a row: its first line, what became
+   of it, its age; the fold holds the rest. Loaded after views.css, whose `.question-item` rules
+   these narrow. */
+
+.question-item:not(.answered) .q-text { font-size: var(--t-l); line-height: 1.6; max-width: 72ch; }
+.question-item .q-meta { gap: 4px 12px; }
+.q-meta .q-blocking { order: 9; margin-left: auto; }
+.word.quiet { color: var(--ink-3); }
 
 .question-item.answered {
   background: transparent;
@@ -13,16 +18,30 @@
   box-shadow: none;
   margin-top: 0;
   opacity: 1;
-  padding: 12px 2px;
+  padding: 0;
 }
-
-/* the question folds to its first line, set at reading size rather than the open card's */
-.question-item.answered .q-settled > summary.q-text {
+.question-item.answered > summary.q-line {
+  align-items: baseline;
+  cursor: pointer;
+  display: flex;
+  gap: 4px 14px;
+  list-style: none;
+  padding: 11px 2px;
+}
+.question-item.answered > summary.q-line::-webkit-details-marker { display: none; }
+.question-item.answered > summary.q-line:hover .q-line-text { color: var(--signal-2); }
+.q-line-text {
   color: var(--ink);
-  font-size: 14px;
-  margin: 6px 0 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.question-item.answered .q-settled[open] > summary.q-text { margin-bottom: 6px; }
+.question-item.answered[open] .q-line-text { white-space: normal; }
+.question-item.answered[open] { padding-bottom: var(--s4); }
+.question-item.answered > .q-meta, .question-item.answered > .q-text { margin: 0 2px var(--s2); }
+.question-item.answered > .q-text { max-width: 72ch; }
 .question-item.answered > .mt { margin-top: 4px; }
 
 /* What you said and the revise control share ONE line: the receipt and the withdrawn note are
@@ -48,14 +67,8 @@
 }
 .question-item.answered .a2-surface .row .btn:not(:disabled):hover { color: var(--signal); }
 
-/* the all-clear: one line where a dashed block used to stand above the receipts */
-.q-clear {
-  align-items: center;
-  background: var(--ok-dim);
-  border-radius: var(--r2);
-  color: var(--ink-2);
-  display: flex;
-  gap: 10px;
-  padding: 9px 14px;
-}
-.q-clear-mark { color: var(--ok); font-weight: 700; }
+.q-count { margin-top: 2px; }
+
+/* the way into the answered view, and back */
+.q-history-link, .q-back { display: inline-block; margin: var(--s4) 0 var(--s2); }
+.q-history-link .word { margin-left: var(--s3); }

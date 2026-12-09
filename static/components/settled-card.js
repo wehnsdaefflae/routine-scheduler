@@ -55,16 +55,19 @@ import { SurfaceStore } from "/static/a2ui/surface.js";
 //: id they shared is the integrity error the store is right to raise.
 let cards = 0;
 
-/** The receipt card for an answered decision `q`, as a panel node.
+/** The receipt for an answered decision `q`: ONE folded row — `line` (the question's first
+ * line, what became of the answer, its age) — whose fold holds the rest.
  *
  * `meta` is the card's meta row, built by the caller (the open card builds the same row, and a
  * second construction of it is a second place for the chips to drift).
- * `body` is the question's rendered prose, likewise the caller's: the page owns how a question
- * is rendered, including its markdown and its summary line.
+ * `question` is the question's rendered prose, likewise the caller's: the page owns how a
+ * question is rendered, including its markdown.
+ * `open` unfolds a receipt that still needs the operator (Undelivered, Unapplied); `opened` is
+ * the page's set of qids the operator unfolded, so a repaint keeps them open.
  * `proposal` is the config-bridge factory (`components/configproposal.js`, wrapped by the view
  * so an applied patch drops the row from its own list).
  */
-export function settledCard(q, { meta, question, proposal }) {
+export function settledCard(q, { line, meta, question, proposal, open = false, opened = null }) {
   const body = el("div", {});
   const settledNote = () => (q.settled
     ? "→ read by the run that asked"
@@ -171,7 +174,10 @@ export function settledCard(q, { meta, question, proposal }) {
   } else {
     receipt(q.answer, settledNote());
   }
-  const node = el("div", { class: "panel question-item answered" });
+  const node = el("details", { class: "panel question-item answered",
+                                ...(open || opened?.has(q.qid) ? { open: true } : {}) },
+    el("summary", { class: "q-line" }, ...line));
+  node.addEventListener("toggle", () => opened?.[node.open ? "add" : "delete"](q.qid));
   //: The console's teardown convention (`node.teardown`): release the store subscription and
   //: the lent slot. The store and the renderer are this card's ALONE, so dropping the card drops
   //: the only subscriber either way and the slot table holds a WeakRef. It is set because a host
@@ -192,10 +198,8 @@ export function settledCard(q, { meta, question, proposal }) {
 
   node.append(
     meta,
-    // A settled card is a RECEIPT: what was asked, what you said, and the chance to revise.
-    // Rendering the whole proposal body — rationale, prior art, sketch, an impact table — above
-    // the answer made the page eleven thousand pixels of decisions already taken. The first
-    // line leads; the rest is one click, and nothing is dropped.
+    // A settled card is a RECEIPT: what was asked, what you said, and the chance to revise —
+    // folded behind its first line, so decisions already taken never outweigh the ones waiting.
     question,
     el("div", { class: "mt" }, body),
     ...(settledBar ? [settledConfig] : []));

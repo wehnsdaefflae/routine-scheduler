@@ -41,12 +41,14 @@ ALLOWLIST: dict[str, frozenset[str]] = {
         "handback-card",     # tests/ui/test_handback_card.py — the card wears `ev subrun`
         "held-accept",       # components/held-accept.js:12
         "hist",              # tests/ui/test_flows.py:259 (`.file-row.hist`)
+        "inbox",             # tests/ui/test_routine_page.py:30 (`.msg-item.inbox`)
         "ladder-set",        # tests/ui/test_ladder_settings.py:51
         "oneshot-at",        # tests/ui/test_schedule_once.py:48
         "oneshot-reason",    # tests/ui/test_schedule_once.py:49
         "oneshot-row",       # tests/ui/test_schedule_once.py:29
         "operator-flag",     # tests/ui/test_refusal_flag.py:163
         "runs-box",          # tests/ui/test_routine_page.py:270
+        "tab-pane",          # components/pagetabs.js — `[data-tab-pane]` shows or hides it
         "triggers-body",     # tests/ui/test_triggers.py:55
     }),
     # A bare flex/grid/table wrapper: its children are styled, it holds them in a row or a
@@ -54,7 +56,7 @@ ALLOWLIST: dict[str, frozenset[str]] = {
     # conv-*/pane-* check this module supersedes — it holds the styled `.conv-head-row` pair.
     "a plain container whose children carry the styling": frozenset({
         "ab-what", "acct-main", "chart-plot", "col", "conv-head", "dw-main", "fl-add", "hb-row",
-        "hero-hb", "oneshot-body", "pat-list", "rem-body", "rem-head", "rem-main", "rem-picker",
+        "oneshot-body", "pat-list", "rem-body", "rem-head", "rem-main", "rem-picker",
         "rn-node", "sr-node", "surface-table",
     }),
     # The element already wears a styled token that gives it its look (`muted`, `pill`, `chip

@@ -26,7 +26,7 @@ def test_a_double_clicked_option_sends_one_answer(ui, ui_page):
     expect(card.get_by_role("button", name="2 · blue")).to_be_disabled()   # all of it waits
 
     release(ui_page, ANSWER, held)
-    expect(card.locator(".chip.ok")).to_contain_text("answered")
+    expect(card).to_contain_text("answered")
 
 
 def test_enter_pressed_twice_sends_one_answer(ui, ui_page):

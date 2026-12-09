@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
+from .helpers import answered_row
+
 
 def test_the_page_renders_each_decision_exactly_once(ui, ui_page):
     """The operator-facing half. No fold, no second rendering, no summary offering one — and
@@ -82,8 +84,8 @@ def test_the_settled_receipt_still_renders(ui, ui_page):
     answered = ui.routine_dir("uir") / "inbox" / "answer-q-a2p-5.json"
     answered.parent.mkdir(parents=True, exist_ok=True)
     answered.write_text('{"qid": "q-a2p-5", "text": "it was"}', encoding="utf-8")
-    ui_page.goto(f"{ui.url}/#/questions")
-    card = ui_page.locator(".question-item.answered")
-    expect(card).to_have_count(1)
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    expect(ui_page.locator(".question-item.answered")).to_have_count(1)
+    card = answered_row(ui_page)
     expect(card).to_contain_text("it was")
     expect(card.get_by_role("button", name="revise")).to_have_count(1)

@@ -48,7 +48,7 @@ def test_a_routine_with_no_capabilities_block_reads_its_defaults(ui, ui_page):
     so its runs read the last run and its local reminder store is on. The dials must say THAT,
     not the all-off value the panel falls back to when a key is missing — and the reminder
     approval, which matters only at `global`, is not offered at all."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     expect(_routine_dial(ui_page, "runs")).to_have_value("last")
     expect(_routine_dial(ui_page, "reminders")).to_have_value("local")
@@ -63,7 +63,7 @@ def test_the_dials_show_what_the_routine_holds(ui, ui_page):
     configure(ui, capabilities={"actions": ["write_util", "revise_util"], "utils": [],
                                 "confirm": "creations", "runs": "all", "reminders": "global",
                                 "remind_confirm": "creations"})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     expect(_routine_dial(ui_page, "runs")).to_have_value("all")
     expect(_routine_dial(ui_page, "reminders")).to_have_value("global")
@@ -77,7 +77,7 @@ def test_a_dial_change_rides_the_one_accept(ui, ui_page):
     """A change is a DRAFT like every other control's: marked on the field, counted by the
     accept bar, written by its one button — and only the field the dials belong to moves."""
     path = ui.routine_dir("uir") / "routine.yaml"
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     _routine_dial(ui_page, "runs").select_option("all")
     _routine_dial(ui_page, "reminders").select_option("global")
@@ -110,7 +110,7 @@ def test_the_reminder_approval_is_revealed_only_at_global(ui, ui_page):
     """`remind_confirm` decides who approves a write to the LIBRARY's reminders, which only a
     routine at `global` can make: below that it is a dial with nothing to govern. Hiding it
     changes nothing it holds — stepping back down to local and up again finds it as left."""
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     reminders, remind = _routine_dial(ui_page, "reminders"), _routine_dial(ui_page, "remind_confirm")
     expect(remind).to_be_hidden()
@@ -138,7 +138,7 @@ def test_the_config_approval_dial_shows_and_saves_what_it_governs(ui, ui_page):
     a server setting with no dial is a value a save writes back unseen: the panel sends the
     whole mapping. Turning it up must reach routine.yaml through the page's one accept."""
     path = ui.routine_dir("uir") / "routine.yaml"
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     dial = _routine_dial(ui_page, "config_confirm")
     expect(dial).to_be_visible()
@@ -167,7 +167,7 @@ def test_the_two_approval_rows_say_which_approval_each_one_is(ui, ui_page):
     config one — and a reader scans the kind column, not the help text inside a select that the
     card truncates. So the two rows must not both read `approval`.
     """
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     _routine_dial(ui_page, "reminders").select_option("global")   # reveals the reminder dial
     expect(_routine_dial(ui_page, "remind_confirm")).to_be_visible()
@@ -179,7 +179,7 @@ def test_the_two_approval_rows_say_which_approval_each_one_is(ui, ui_page):
 
 
 def test_changing_a_dial_back_leaves_nothing_to_accept(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     _open_abilities(ui_page)
     _routine_dial(ui_page, "runs").select_option("all")
     expect(ui_page.locator(".accept-bar")).to_be_visible()

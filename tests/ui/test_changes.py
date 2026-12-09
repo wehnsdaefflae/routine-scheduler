@@ -47,15 +47,10 @@ def _group_of(page, nav: str) -> str:
                      return a.closest('.nav-zone.dev') ? 'dev' : 'prod'; }""", nav)
 
 
-def _bg(page, selector: str) -> str:
-    return page.evaluate(f"() => getComputedStyle(document.querySelector({selector!r})).backgroundColor")
-
-
 @pytest.mark.parametrize("theme", ["dark", "light"])
 def test_the_rail_sets_development_apart_in_both_themes(ui, ui_page, theme):
-    """Changes, Stats and Library ride one iris band labelled Develop; Work and Fleet stay
-    plain. The band is a tint of its own on either theme's rail, and the page you are on inside
-    it is marked in iris, not the signal the production destinations use."""
+    """Changes, Stats and Library ride one group named Develop for screen readers and set apart
+    on screen by ONE hairline rule above it — no tint, no word — on either theme's rail."""
     ui_page.add_init_script(f"localStorage.setItem('rsched_theme', {theme!r})")
     ui_page.set_viewport_size(WIDE)
     ui_page.goto(f"{ui.url}/#/changes")
@@ -64,31 +59,31 @@ def test_the_rail_sets_development_apart_in_both_themes(ui, ui_page, theme):
     expect(zone.locator("a[data-nav]")).to_have_count(3)
     assert [_group_of(ui_page, n) for n in DEV] == ["dev"] * 3
     for nav in ("conversations", "questions", "messages", "dashboard", "settings", "help"):
-        assert _group_of(ui_page, nav) == "prod", f"{nav} rides the Develop band"
+        assert _group_of(ui_page, nav) == "prod", f"{nav} rides the Develop group"
 
-    assert _bg(ui_page, ".nav-zone.dev") not in (_bg(ui_page, ".topbar"), "rgba(0, 0, 0, 0)")
     marks = ui_page.evaluate("""() => {
-      const probe = document.createElement('span'); probe.style.color = 'var(--iris)';
-      document.body.append(probe); const iris = getComputedStyle(probe).color; probe.remove();
-      const label = getComputedStyle(document.querySelector('.nav-zone.dev .nav-group')).color;
-      const active = document.querySelector('.nav-zone.dev a.active');
-      return { iris, label, nav: active?.dataset.nav,
-               shadow: getComputedStyle(active).boxShadow };
+      const z = getComputedStyle(document.querySelector('.nav-zone.dev'));
+      const label = document.querySelector('.nav-zone.dev .nav-group').getBoundingClientRect();
+      return { rule: z.borderTopWidth, style: z.borderTopStyle, bg: z.backgroundColor,
+               labelArea: label.width * label.height,
+               nav: document.querySelector('.nav-zone.dev a.active')?.dataset.nav };
     }""")
+    assert marks["rule"] == "1px" and marks["style"] == "solid", marks
+    assert marks["bg"] == "rgba(0, 0, 0, 0)", marks           # no tint
+    assert marks["labelArea"] <= 1, marks                     # no word on screen
     assert marks["nav"] == "changes"
-    assert marks["label"] == marks["iris"], marks
-    assert marks["iris"] in marks["shadow"], marks
 
 
 def test_the_band_survives_the_icon_rail_and_the_bottom_bar(ui, ui_page):
     """Below 1180px the labels go and below 860px the rail is one row of icons: the Develop
-    band stays a tinted run of them — never a row of its own — and the bar still fits."""
+    group stays a ruled-off run of them — never a row of its own — and the bar still fits."""
     ui_page.set_viewport_size({"width": 1000, "height": 900})
     ui_page.goto(f"{ui.url}/#/stats")
     zone = ui_page.locator(".nav-zone.dev")
     expect(zone).to_be_visible()
     expect(zone.locator(".nav-group")).to_be_hidden()
-    assert _bg(ui_page, ".nav-zone.dev") != _bg(ui_page, ".topbar")
+    assert ui_page.evaluate(
+        "() => getComputedStyle(document.querySelector('.nav-zone.dev')).borderTopWidth") == "1px"
 
     ui_page.set_viewport_size(PHONE)
     ui_page.goto(f"{ui.url}/#/stats")
@@ -98,8 +93,8 @@ def test_the_band_survives_the_icon_rail_and_the_bottom_bar(ui, ui_page):
     assert len(set(rows)) == 1, f"the bottom bar broke into rows: {rows}"
     box = zone.bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= PHONE["width"] + 1
-    assert _bg(ui_page, ".nav-zone.dev") != "rgba(0, 0, 0, 0)"
-    # the page you are on is marked in the band's colour there too
+    assert ui_page.evaluate(   # the rule turns to stand beside the group in one row
+        "() => getComputedStyle(document.querySelector('.nav-zone.dev')).borderLeftWidth") == "1px"
     active = ui_page.locator(".nav-zone.dev a.active")
     expect(active).to_have_attribute("data-nav", "stats")
 
@@ -182,11 +177,11 @@ def test_a_routines_development_view(ui, ui_page, make_routine):
 
 
 def test_the_routine_page_points_to_development_in_one_line(ui, ui_page, make_routine):
-    """The production page keeps one quiet line — the count and the newest verdict — and no
-    Recipe health of its own."""
+    """The production page keeps one quiet line — the count and the newest verdict — at the head
+    of its Settings tab, and no Recipe health of its own."""
     seed_changes(ui, make_routine)
-    ui_page.goto(f"{ui.url}/#/routine/uir")
-    line = ui_page.locator(".page-head [data-dev-line]")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    line = ui_page.locator('[data-tab-pane="settings"] [data-dev-line]')
     expect(line).to_contain_text("2 measured changes")
     expect(line.locator('[data-verdict="measuring"]')).to_be_visible()
     expect(line).to_have_attribute("href", "#/changes/uir")
@@ -203,7 +198,8 @@ def test_a_regression_summons_from_the_routine_page(ui, ui_page, theme):
     seed_regression(ui)
     ui_page.add_init_script(f"localStorage.setItem('rsched_theme', {theme!r})")
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    line = ui_page.locator("[data-dev-line]")
+    line = ui_page.locator(".page-head [data-dev-line]")   # a summons is on the page you land on
+    expect(line).to_be_visible()
     expect(line).to_contain_text("1 measured change")
     expect(line).to_have_class("dev-line summons")
     chip = line.locator('[data-verdict="regressed"]')

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
+from .helpers import open_menu
+
 
 def _seed_last_run(ui):
     """A finished run, so the fixture routine has a last-run state to filter on."""
@@ -52,6 +54,7 @@ def test_a_state_chip_filters_the_table(ui, ui_page):
     ui_page.wait_for_selector("table.list")
     assert _names(ui_page)
 
+    open_menu(ui_page)   # the chips ride the page's ⋯ menu
     ui_page.locator(".filterbar .tag", has_text="failed").click()
     expect(ui_page.locator(".empty")).to_be_visible()
 

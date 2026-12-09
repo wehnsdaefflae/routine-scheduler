@@ -51,8 +51,8 @@ def test_global_chrome_is_positioned_by_the_stylesheet(ui, ui_page, monkeypatch,
 
 def test_the_llm_dock_wears_the_design_system(ui, ui_page):
     """The symptom the missing block actually produced: a bare UA <button> under the last card.
-    A styled pill is round, mono (everything the dock renders was emitted by a counter) and sits
-    on a plate — none of which a browser gives a button for free."""
+    A styled pill is round, set in the console's own face and sits on a plate — none of which a
+    browser gives a button for free."""
     ui_page.set_viewport_size({"width": 1400, "height": 900})
     ui_page.goto(f"{ui.url}/#/routines")
     pill = ui_page.locator(".lt-pill")
@@ -60,7 +60,7 @@ def test_the_llm_dock_wears_the_design_system(ui, ui_page):
     style = pill.evaluate("e => { const c = getComputedStyle(e);"
                           " return {r: c.borderRadius, f: c.fontFamily, bg: c.backgroundColor}; }")
     assert style["r"].startswith("20px"), f"pill is not round: {style['r']}"
-    assert "mono" in style["f"], f"pill is not mono: {style['f']}"
+    assert "Atkinson Hyperlegible Next" in style["f"], f"pill is a bare UA face: {style['f']}"
     assert style["bg"] not in ("rgba(0, 0, 0, 0)", "transparent"), "pill has no plate under it"
 
 
@@ -162,7 +162,7 @@ def test_open_docks_never_cover_each_other(ui, ui_page, monkeypatch, width, heig
                 f"{a} / {b}")
 
 
-# ---- the watch ribbon: the sentence every page carries ---------------------------------------
+# ---- the 24-hour ribbon at the head of the Routines page ------------------------------------
 
 def test_the_ribbon_summary_counts_are_ways_in(ui, ui_page):
     """"1 failed" rode every page as plain text, so the only route to the run it counted was a

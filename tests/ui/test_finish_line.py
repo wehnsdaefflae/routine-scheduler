@@ -37,7 +37,7 @@ def _section(page, anchor):
 
 
 def test_no_finish_line_says_what_one_would_do(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-goal")
     expect(panel.locator(".fl-empty")).to_contain_text(
         "This routine runs until you switch it off.")
@@ -46,7 +46,7 @@ def test_no_finish_line_says_what_one_would_do(ui, ui_page):
 
 
 def test_an_outcome_the_run_proves_is_a_setting_like_any_other(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-goal")
     panel.locator('[data-add-outcome="run"]').click()
     row = panel.locator(".fl-row").first
@@ -72,7 +72,7 @@ def test_only_you_judge_an_outcome_of_yours_and_the_date_stops_it_either_way(ui,
     atomic_write_json(ui.routines / "uir" / "state" / "finish-line.json", {
         "outcomes": [{"id": "g1", "text": "I am happy with the landing page", "judge": "you",
                       "status": "open"}], "until": ""})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-goal")
     row = panel.locator('.fl-row[data-outcome="g1"]')
     expect(row.locator(".fl-then")).to_contain_text("Reached when: you judge it reached")
@@ -89,7 +89,7 @@ def test_only_you_judge_an_outcome_of_yours_and_the_date_stops_it_either_way(ui,
 
 
 def test_a_date_outcome_needs_its_date(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-goal")
     panel.locator('[data-add-outcome="date"]').click()
     row = panel.locator(".fl-row").first
@@ -112,7 +112,7 @@ def test_the_latest_distance_links_to_the_run_that_reported_it(ui, ui_page):
                       "distance": "two sections still missing their figures",
                       "distance_run": "uir:20260714-070000",
                       "distance_ts": "2026-07-14T07:10:00+00:00"}], "until": ""})
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     report = _section(ui_page, "sec-goal").locator('[data-distance="g1"]')
     expect(report).to_contain_text("two sections still missing their figures")
     expect(report.locator("a")).to_have_attribute("href", "#/run/uir:20260714-070000")
@@ -129,7 +129,7 @@ def test_what_a_finished_run_delivers_is_read_only_with_the_last_verdicts(ui, ui
         status["accounting"] = [f"d1 {d1}", "d2 not due: nothing was decided"]
         atomic_write_json(run / "status.json", status)
 
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-done-when")
     d1 = panel.locator('.dw-row[data-done="d1"]')
     expect(d1).to_contain_text("every due source was read, or recorded as unreadable")
@@ -190,10 +190,10 @@ def test_revise_recipe_lands_on_the_runs_message_box_ready_to_edit_the_recipe(ui
 
 
 def test_run_now_takes_an_optional_brief(ui, ui_page):
-    """The routine page's Run now offers one optional line: the run started by hand answers for
-    it instead of its recipe's Done when. Left empty, it is an ordinary run."""
+    """The routine page's one message box doubles as Run now's brief: the run started by hand
+    answers for its line instead of its recipe's Done when. Left empty, it is an ordinary run."""
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    brief = ui_page.locator("[data-run-brief]")
+    brief = ui_page.locator('textarea[data-persist="nextrun-msg-uir"]')
     expect(brief).to_be_visible()
     brief.fill("check only the new grant call")
     with ui_page.expect_request(lambda r: r.method == "POST"
@@ -255,7 +255,7 @@ def test_a_date_outcome_is_judged_on_the_schedulers_day_not_the_viewers(ui, ui_p
     ui_page.clock.set_fixed_time("2026-07-15T12:00:00Z")
     _seed_date_outcome(ui, "2026-07-16")
     _serve_day(ui_page, "2026-07-15")                 # the scheduler is still on the 15th
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-goal")
     row = panel.locator('.fl-row[data-outcome="g1"]')
     expect(row).to_have_count(1)                      # present before anything about it
@@ -271,7 +271,7 @@ def test_a_date_outcome_the_schedulers_day_has_reached_says_so(ui, ui_page):
     ui_page.clock.set_fixed_time("2026-07-16T06:00:00Z")
     _seed_date_outcome(ui, "2026-07-16")
     _serve_day(ui_page, "2026-07-16")
-    ui_page.goto(f"{ui.url}/#/routine/uir")
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _section(ui_page, "sec-goal")
     row = panel.locator('.fl-row[data-outcome="g1"]')
     expect(row).to_have_count(1)

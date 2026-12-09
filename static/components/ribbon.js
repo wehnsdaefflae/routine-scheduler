@@ -1,9 +1,8 @@
-// The watch ribbon — the one thing on every page.
+// The watch ribbon — the 24-hour glance at the top of the Routines page.
 //
-// This console exists because work happens while nobody is watching it, so the question it should
-// never make you navigate to answer is "did anything happen?". The ribbon is a single band of the
-// last 24 hours and the next 6: every run that ran, coloured by how it ended, and every fire still
-// to come, hollow. A hairline marks now.
+// Work happens while nobody is watching, so the fleet page opens on "did anything happen?". The
+// ribbon is a single band of the last 24 hours and the next 6: every run that ran, marked by how
+// it ended, and every fire still to come, hollow. A hairline marks now.
 //
 // It is deliberately not the week strip. The week strip on the Routines page is a SCHEDULING tool
 // — one row per routine or fire lane, drag a bar to move a fire. This is a GLANCE: a single band
@@ -66,7 +65,7 @@ export function mountRibbon(host) {
   let collapsed = storage.get(COLLAPSE_KEY) === "1";
   let timer = null, last = 0, pending = false;
 
-  const label = el("span", { class: "ribbon-label" }, "watch");
+  const label = el("span", { class: "ribbon-label" }, "Last 24 hours");
   const summary = el("span", { class: "ribbon-summary" }, "");
   const track = el("div", { class: "ribbon-track" });
   const toggle = el("button", {

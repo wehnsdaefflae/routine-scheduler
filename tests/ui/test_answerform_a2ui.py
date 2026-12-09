@@ -48,7 +48,7 @@ def test_the_decisions_card_draws_its_answer_form_as_an_a2ui_surface(ui, ui_page
             lambda r: r.method == "POST" and r.url.endswith("/api/questions/q-af1/answer")) as sent:
         options.first.click()
     assert sent.value.post_data_json.get("text") == "through A2UI", sent.value.post_data_json
-    expect(card.locator(".chip.ok")).to_contain_text("answered")
+    expect(card).to_contain_text("answered")
 
 
 def test_the_renderers_repaint_leaves_the_hosts_own_answer_field_alone(ui, ui_page):
@@ -84,7 +84,7 @@ def test_the_renderers_repaint_leaves_the_hosts_own_answer_field_alone(ui, ui_pa
         "render it through the protocol")
     expect(card.get_by_role("button", name="1 · through A2UI")).to_be_disabled()
     release(ui_page, ANSWER, held)
-    expect(card.locator(".chip.ok")).to_contain_text("answered")
+    expect(card).to_contain_text("answered")
 
 
 @pytest.mark.renders_errors

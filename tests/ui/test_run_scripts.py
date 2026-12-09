@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import watch_requests
+from .helpers import open_rail, watch_requests
 
 TS = "20261101-090000"
 
@@ -29,6 +29,7 @@ def test_the_run_page_names_the_routines_scripts(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{TS}")
+    open_rail(ui_page, "scripts")
     cap = ui_page.locator('.run-rail .rail-cap[data-rail="scripts"]')
     expect(cap).to_be_visible()
     outcome = ui_page.locator("[data-run-script='outcome']")
@@ -50,6 +51,7 @@ def test_each_script_is_its_own_block_from_the_stylesheet(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{TS}")
+    open_rail(ui_page, "scripts")
     expect(ui_page.locator("[data-run-script='tidy_up']")).to_be_visible()
     # the FIRST block has nothing above it to separate from, the second carries the hairline
     assert ui_page.evaluate(
@@ -90,6 +92,7 @@ def test_the_section_is_captured_for_a_person_to_look_at(ui, ui_page):
     for label, width in (("desktop", 1425), ("phone", 390)):
         ui_page.set_viewport_size({"width": width, "height": 900})
         ui_page.goto(f"{ui.url}/#/run/uir:{TS}")
+        open_rail(ui_page, "scripts")
         expect(ui_page.locator("[data-run-script='outcome']")).to_be_visible()
         # the whole rail, not the card alone: a section is wrong in CONTEXT, not in isolation.
         # `.run-rail` alone matches TWO elements — the left rail (`.run-rail.left`, the routine
@@ -160,6 +163,7 @@ def test_the_scripts_read_does_not_poll(ui, ui_page):
     ui.seed_run("uir", TS, "running", summary="")
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/uir:{TS}")
+    open_rail(ui_page, "scripts")
     expect(ui_page.locator("[data-run-script='outcome']")).to_be_visible()
 
     after = watch_requests(ui_page, re.compile("/api/"))

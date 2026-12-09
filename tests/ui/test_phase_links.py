@@ -9,6 +9,8 @@ import re
 
 from playwright.sync_api import expect
 
+from .helpers import open_rail
+
 SLUG = "uir"
 FLASH = re.compile(r"\bref-flash\b")   # static/landing.js lights what a journey landed on
 
@@ -48,6 +50,7 @@ def test_a_phase_node_is_a_link_that_lands_on_the_turn_the_phase_begins_at(ui, u
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/{SLUG}:{ts}")
+    open_rail(ui_page, "phases")
 
     node = ui_page.locator("a.pg-node", has_text="act")
     expect(node).to_be_visible()
@@ -74,6 +77,7 @@ def test_a_phase_with_no_recorded_turn_is_not_a_link(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/{SLUG}:{ts}")
+    open_rail(ui_page, "phases")
 
     expect(ui_page.locator("a.pg-node", has_text="gather")).to_be_visible()
     expect(ui_page.locator(".pg-node", has_text="never")).to_be_visible()
@@ -100,6 +104,7 @@ def test_a_sub_run_row_links_to_the_turn_that_started_it(ui, ui_page):
 
     ui_page.set_viewport_size({"width": 1425, "height": 900})
     ui_page.goto(f"{ui.url}/#/run/{SLUG}:{ts}")
+    open_rail(ui_page, "children")
 
     row = ui_page.locator("a.sr-row", has_text="crawl")
     expect(row).to_be_visible()

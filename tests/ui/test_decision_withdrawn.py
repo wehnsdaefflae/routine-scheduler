@@ -3,6 +3,8 @@
 import pytest
 from playwright.sync_api import expect
 
+from .helpers import answered_row
+
 pytestmark = pytest.mark.ui
 
 
@@ -25,16 +27,17 @@ def test_a_retracted_card_shows_the_reason_in_place_of_an_answer_box(ui, ui_page
     _withdraw(ui, ui_page, "q-wd1", "retract",
               {"reason": "the log line it rested on was my own test fixture"})
     ui_page.reload()
+    expect(ui_page.locator(".question-item")).to_have_count(0)     # gone from what waits …
 
-    settled = ui_page.locator(".question-item.answered")
-    expect(settled).to_be_visible()
-    expect(settled.locator(".chip.partial")).to_contain_text("retracted by the routine")
-    expect(settled.locator(".chip.partial")).to_contain_text("my own test fixture")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")            # … and kept as history
+    settled = answered_row(ui_page)
+    expect(settled.locator("summary")).to_contain_text("retracted by the routine")
+    expect(settled.locator("summary")).to_contain_text("my own test fixture")
     # no answer was ever given, so nothing may offer to amend one — and the open card's
     # answer box must be gone, or the page invites an answer to a question that is not there
     expect(settled.get_by_role("button", name="revise")).to_have_count(0)
     expect(ui_page.locator('textarea[data-persist="answer-q-wd1"]')).to_have_count(0)
-    expect(settled.locator(".chip.ok")).to_have_count(0)        # not "answered · queued"
+    expect(settled.locator(".chip.ok")).to_have_count(0)        # not "answered, queued"
 
 
 def test_a_superseded_card_names_the_question_that_is_live_now(ui, ui_page):
@@ -54,20 +57,20 @@ def test_a_superseded_card_names_the_question_that_is_live_now(ui, ui_page):
     expect(open_card).to_have_count(1)
     expect(open_card).to_contain_text("Raise the budget to 450?")
     # and the folded one reads as history, naming its carrier
-    folded = ui_page.locator(".question-item.answered")
-    expect(folded.locator(".chip.partial")).to_contain_text("superseded by q-new")
-    expect(folded).to_contain_text("q-new")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    folded = answered_row(ui_page)
+    expect(folded.locator("summary")).to_contain_text("superseded by q-new")
 
 
 def test_a_withdrawn_card_is_not_counted_among_what_waits_on_the_operator(ui, ui_page):
-    """The toolbar's counts and the page's own "does anything need me?" answer: a withdrawn
-    card is history, so All reads 0 and the "nothing waits on you" note appears."""
+    """The page's own "does anything need me?" answer: a withdrawn card is history, so the count
+    sentence says nothing waits and the card is one of the answered."""
     ui.seed_question("uir", "q-wd3", "An ordinary question?")
     ui_page.goto(f"{ui.url}/#/questions")
-    expect(ui_page.get_by_role("button", name="All · 1")).to_be_visible()
+    expect(ui_page.locator(".q-count")).to_have_text("1 waits on you")
 
     _withdraw(ui, ui_page, "q-wd3", "retract", {"reason": "premise gone"})
     ui_page.reload()
 
-    expect(ui_page.get_by_role("button", name="All · 0")).to_be_visible()
-    expect(ui_page.locator(".question-item.answered")).to_be_visible()
+    expect(ui_page.locator(".q-count")).to_have_text("Nothing waits on you.")
+    expect(ui_page.locator(".q-history-link")).to_contain_text("1 answered")

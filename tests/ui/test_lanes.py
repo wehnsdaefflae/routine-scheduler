@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 from rsched import lane_runs, lanes
 
-from .helpers import TOKEN, lane_members, until
+from .helpers import TOKEN, lane_members, open_menu, until
 
 
 def _detail(ui, ui_page, slug: str) -> dict:
@@ -18,46 +18,45 @@ def _detail(ui, ui_page, slug: str) -> dict:
     return r.json()
 
 
-def test_routine_page_hero_reports_the_lane_without_offering_to_change_it(ui, ui_page):
-    """The hero READS this routine's lane and links to where lanes are edited. A lane orders
-    several routines and belongs to no single one of them, so it is instance state the Routines
-    page owns; a picker here would sit among controls that are otherwise all this routine's own
-    config, which is how a timing decision turns into a permissions change by side effect."""
+def test_routine_page_reads_the_lane_without_offering_to_change_it(ui, ui_page):
+    """The status line READS this routine's lane and links to where lanes are edited. A lane
+    orders several routines and belongs to no single one of them, so it is instance state the
+    Routines page owns; a picker here would turn a timing decision into a permissions change by
+    side effect. A routine in no lane says nothing about lanes at all."""
     lanes.create(ui.routines, name="Nightly", members=[])
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    tile = ui_page.locator("[data-hero-lane]")
-    expect(tile).to_be_visible()
-    expect(tile.locator(".hero-strong")).to_have_text("none")
-    expect(tile.locator("select")).to_have_count(0)
-    expect(tile.locator("a.hero-link")).to_have_attribute("href", "#/routines")
+    lane = ui_page.locator('[data-status-lane="read"]')
+    expect(lane).to_have_text("")
+    expect(ui_page.locator(".status-line select")).to_have_count(0)
     assert lanes.load(ui.routines)["lanes"][0]["members"] == []   # reading it joined nothing
 
 
-def test_hero_lane_tile_names_an_unscheduled_lane(ui, ui_page):
-    """F388 (R499/R500): the tile reads MEMBERSHIP from /api/lanes, never the detail payload's
+def test_status_line_names_an_unscheduled_lane(ui, ui_page):
+    """F388 (R499/R500): the sentence reads MEMBERSHIP from /api/lanes, never the detail payload's
     `lane_managed` flag — that answers a different question ("does a SCHEDULED lane drive this
     routine's fires?", D71) and is null here. Reading it as membership rendered a persisted
-    assignment as "none", so the user assigned the lane again and reported data loss."""
+    assignment as no lane, so the user assigned the lane again and reported data loss."""
     lanes.create(ui.routines, name="Unscheduled", members=[{"slug": "uir"}])
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    tile = ui_page.locator("[data-hero-lane]")
-    expect(tile.locator(".hero-strong")).to_have_text("Unscheduled")
-    expect(tile.locator(".hero-sub")).to_contain_text("its own cron applies")
-    expect(tile.locator("a.hero-link")).to_have_attribute("href", "#/routines")
+    lane = ui_page.locator('[data-status-lane="read"]')
+    expect(lane.locator("a")).to_have_text("Unscheduled")
+    expect(lane).to_contain_text("its own cron applies")
+    expect(lane.locator("a")).to_have_attribute("href", "#/routines")
 
 
-def test_hero_lane_tile_says_a_scheduled_lane_drives_the_fires(ui, ui_page):
-    """The same tile for a SCHEDULED lane (D71): the chain fires the members in order, so this
-    routine's own cron is suppressed and the sub-line says which of the two is in charge."""
+def test_status_line_says_a_scheduled_lane_drives_the_fires(ui, ui_page):
+    """For a SCHEDULED lane (D71) the chain fires the members in order, so this routine's own
+    cron is suppressed and the sentence says which of the two is in charge."""
     lanes.create(ui.routines, name="Nightly", members=[{"slug": "uir"}], cron="0 3 * * *")
     ui_page.goto(f"{ui.url}/#/routine/uir")
-    tile = ui_page.locator("[data-hero-lane]")
-    expect(tile.locator(".hero-strong")).to_have_text("Nightly")
-    expect(tile.locator(".hero-sub")).to_contain_text("fires via the lane's chain")
+    lane = ui_page.locator('[data-status-lane="read"]')
+    expect(lane.locator("a")).to_have_text("Nightly")
+    expect(lane).to_contain_text("its own cron is suppressed")
 
 
 def test_routines_page_lane_crud(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
+    open_menu(ui_page)
     ui_page.wait_for_selector("[data-lane-new]")
 
     # create: the toolbar's "+ new lane" opens the overlay form
@@ -104,6 +103,7 @@ def test_routines_page_lane_crud(ui, ui_page):
 
     # change the instance default → persists (it is set once and lives behind a fold, so the
     # bar above the routine list is "＋ new lane" and nothing else at rest)
+    open_menu(ui_page)
     ui_page.locator("[data-lane-defaults] summary").click()
     ui_page.locator("[data-lanes-default]").select_option("continue")
     expect(ui_page.locator("#toast:not([hidden])")).to_contain_text("continue")

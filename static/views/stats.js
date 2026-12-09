@@ -5,6 +5,7 @@
 // each card is a metric × grouping × range × form over the per-run records, persisted in
 // localStorage — SVG, dependency-free (components/charts.js).
 
+import { tokenPaceChip } from "/static/components/tokenpace.js";
 import { api } from "/static/api.js";
 import { GROUPS, METRICS, RANGES, chartNode, colorMap, hideTip } from "/static/components/charts.js";
 import { fmtDur, fmtInt, fmtNum, fmtUsd } from "/static/format.js";
@@ -199,7 +200,8 @@ export async function render(view) {
       el("div", { class: "kicker dev" }, "development"),
       el("h1", {}, "Stats"),
       el("div", { class: "sub" }, "time, tokens & cost across every routine, conversation & endpoint")),
-    el("div", { class: "row" }, el("button", { class: "btn small", onclick: () => load() }, "↻ refresh"))));
+    el("div", { class: "row" }, tokenPaceChip(),
+      el("button", { class: "btn small", onclick: () => load() }, "↻ refresh"))));
 
   const body = el("div", {});
   body.append(skeleton());

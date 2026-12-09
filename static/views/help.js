@@ -9,13 +9,19 @@
 // everything else alphabetically), so the order is defined in ONE place and this view does not
 // carry a second copy of it.
 
+import { api } from "/static/api.js";
 import { navigate } from "/static/router.js";
 import { el } from "/static/util.js";
 
 export async function render(view, sub, query = {}) {
+  // The running release lives here (and on the daemon lamp's tooltip), not on every page's rail.
+  const release = el("div", { class: "sub" });
+  api("/api/status").then((s) => {
+    if (s?.version) release.textContent = `rsched ${s.version}${s.build ? `, build ${s.build}` : ""}`;
+  }).catch(() => {});
   view.append(el("div", { class: "page-head" },
     el("div", {},
-      el("h1", {}, "Help"))));
+      el("h1", {}, "Help"), release)));
 
   let index = null;
   let fetchError = "";   // a network/server failure is NOT "still being generated"

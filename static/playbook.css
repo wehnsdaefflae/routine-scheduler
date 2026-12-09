@@ -30,8 +30,6 @@
   flex: 0 0 auto;
   font-size: var(--t-s);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -191,8 +189,6 @@
   margin-bottom: var(--s2);
   font-size: var(--t-s);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -225,7 +221,7 @@
   gap: var(--s1);
   align-items: center;
   font-size: var(--t-m);
-  font-family: var(--f-mono);
+  font-family: var(--f-display);
   color: var(--ink);
 }
 

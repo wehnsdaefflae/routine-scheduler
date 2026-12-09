@@ -46,23 +46,15 @@ def test_css_styles_both_rail_positions():
         assert not _selects(rules, gone), f"stale CSS for the removed grid: {gone}"
 
 
-def test_the_run_view_has_a_left_column_for_its_routine_rail():
-    """F619 (operator, 2026-10-04): the run page carries the conversation list's counterpart —
-    the routine list in a LEFT rail. views.css scopes its left-column rules to `.conv-view` and
-    is frozen at its ratchet ceiling, so the run view's own column is defined in `rail.css`
-    (loaded after it). Without those rules a third grid child is auto-placed into a second ROW,
-    which is the layout falling over — and that is invisible to a test that only reads the JS.
-    """
+def test_the_run_views_routine_list_is_a_menu_not_a_column():
+    """F619's routine list beside a run is the OTHER RUNS menu in the run's head, so the
+    transcript keeps the page's width: no left run-rail is mounted for a run, and rail.css
+    carries no left grid column for the run view."""
     src = (STATIC / "components" / "routine-rail.js").read_text(encoding="utf-8")
-    assert 'class: "run-rail left"' in src, "the routine list must ride a left run-rail"
+    assert "moreMenu(" in src and '"Other runs"' in src, "the routine list rides a menu"
+    assert "run-rail left" not in src, "the run page mounts no left rail"
     rules = _rules((STATIC / "rail.css").read_text(encoding="utf-8"))
-    assert _selects(rules, ".run-view > .run-rail.left"), \
-        "the run view's left rail must be styled where it is mounted"
-    # the column itself, and the grip that resizes it — both conditional on the rail being there
-    assert ".run-view:has(> .run-rail.left)" in rules, \
-        "the run view needs a left grid column, only when the rail is mounted"
-    assert _selects(rules, ".run-view > .sb-grip.runrail-l"), \
-        "the left rail's grip must have a place in the run view's grid"
+    assert ".run-view:has(> .run-rail.left)" not in rules, "no left column is left behind"
 
 
 def test_rails_persist_at_mid_widths():

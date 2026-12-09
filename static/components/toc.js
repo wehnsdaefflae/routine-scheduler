@@ -10,7 +10,8 @@
 //
 // Below 1181px the rail is a 68px icon strip and below 861px a bottom bar — no room for words
 // either way, so base.css hides it there and the page is read top-to-bottom. Skipped on views
-// that carry their own page-level rail.
+// that carry their own page-level rail. On a TABBED page it indexes the one pane marked
+// `data-toc` (the routine page's Settings) and shows only while that pane does.
 
 import { asButton, el } from "/static/util.js";
 import { openFolds } from "/static/landing.js";
@@ -20,7 +21,10 @@ export function mountToc(box) {
   // .recipe-navcol is a WITHIN-section file tree, not a page rail, so it doesn't disqualify
   // the page from a sections TOC (the routine page is long and wants one, like Settings).
   if (box.querySelector(".run-rail")) return null;
-  const heads = [...box.querySelectorAll("h2")].filter((h) => (h.textContent || "").trim());
+  const panes = [...box.querySelectorAll("[data-tab-pane]")];
+  const scope = panes.length ? panes.find((p) => "toc" in p.dataset) : box;
+  if (!scope) return null;
+  const heads = [...scope.querySelectorAll("h2")].filter((h) => (h.textContent || "").trim());
   if (heads.length < 2) return null;   // nothing worth a TOC
 
   const links = heads.map((h, i) => {
@@ -50,6 +54,10 @@ export function mountToc(box) {
   // whose rail is missing has bigger problems than a missing index.
   const rail = document.querySelector(".topbar");
   rail.insertBefore(nav, rail.querySelector(".rail-foot"));
+  const sync = () => { nav.hidden = scope.hidden; };
+  const tabWatch = new MutationObserver(sync);
+  sync();
+  tabWatch.observe(scope, { attributes: true, attributeFilter: ["hidden"] });
 
   // Highlight whichever section is currently in view.
   const byId = new Map(links.map((a) => [a.dataset.tocFor, a]));
@@ -63,5 +71,5 @@ export function mountToc(box) {
   }, { rootMargin: "-80px 0px -70% 0px", threshold: 0 });
   heads.forEach((h) => obs.observe(h));
 
-  return () => { obs.disconnect(); nav.remove(); };
+  return () => { obs.disconnect(); tabWatch.disconnect(); nav.remove(); };
 }

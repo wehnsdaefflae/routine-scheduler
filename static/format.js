@@ -87,3 +87,9 @@ export function fmtUsd(c) {
   c = c || 0;
   return "$" + c.toFixed(c && c < 1 ? 4 : 2);
 }
+
+/** "1 waits on you" / "3 wait on you": how many decisions wait on the operator, one phrase
+ *  everywhere the count is said (Decisions, the Routines table, a routine's Activity). */
+export function waitPhrase(n) {
+  return `${n} ${n === 1 ? "waits" : "wait"} on you`;
+}

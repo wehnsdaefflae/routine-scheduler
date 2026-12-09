@@ -27,7 +27,7 @@
 }
 
 /* Elapsed time ticks while the task runs — a number that moves, so it reads as live. */
-.bg-task-elapsed { font-family: var(--f-mono); }
+.bg-task-elapsed { font-family: var(--f-display); }
 
 /* Whether the result reached this conversation. Awaiting delivery is a GAP the reader has to
    notice (the run ended, the hand-back has not landed), so it wears the warning colour;

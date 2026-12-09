@@ -18,10 +18,14 @@ import { el, storage } from "/static/util.js";
 
 const KEY = (name) => `rail:${name}`;
 
-export function createRail(container, { sections = [] } = {}) {
+export function createRail(container, { sections = [], closedByDefault = [] } = {}) {
   const caps = new Map();      // name → {cap, bodies}
 
-  const isClosed = (name) => storage.get(KEY(name)) === "closed";
+  // the reader's own fold wins; a section they never folded starts as the page chose
+  const isClosed = (name) => {
+    const kept = storage.get(KEY(name));
+    return kept ? kept === "closed" : closedByDefault.includes(name);
+  };
 
   function apply(name) {
     const rec = caps.get(name);
@@ -59,5 +63,12 @@ export function createRail(container, { sections = [] } = {}) {
   }
 
   for (const s of sections) add(s.name, ...(s.bodies || [el("div", {})]));
-  return { add, toggle, has: (name) => caps.has(name) };
+  /** Move a section to the head of the rail — for one added late that should lead. */
+  function lead(name) {
+    const rec = caps.get(name);
+    const first = container.querySelector(":scope > .rail-cap");
+    if (rec && first && first !== rec.cap) first.before(rec.cap, ...rec.bodies);
+  }
+
+  return { add, toggle, lead, has: (name) => caps.has(name) };
 }

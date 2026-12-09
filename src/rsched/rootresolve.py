@@ -13,10 +13,10 @@ Two consequences shape this module, and both are measurements rather than prefer
   distinct paths, and the whole cost attributable to the repeats was 2 ms. The expensive paths
   are each resolved ONCE; what is slow is the single resolution, not a redundant one.
 * **The cost RECURS, so a process-lifetime cache would have to lie to help.** The kernel's fuse
-  attribute cache expires (these mounts carry no attribute-timeout option), so the same path is
-  slow again after an idle minute. Caching the resolution for the life of the process would
-  hide a root that was re-pointed underneath it — and stamping the path to check is a cold
-  `lstat` on the same network mount, which is the cost being avoided.
+  attribute cache and the mount's own directory cache both expire, however long the mount sets
+  them, so the same path is slow again once its entry lapses. Caching the resolution for the life
+  of the process would hide a root that was re-pointed underneath it — and stamping the path to
+  check is a cold `lstat` on the same network mount, which is the cost being avoided.
 
 What is left is the one thing that changes nothing about WHAT is resolved: resolve the roots
 CONCURRENTLY. A resolution is a syscall sequence that releases the GIL, so threads overlap the

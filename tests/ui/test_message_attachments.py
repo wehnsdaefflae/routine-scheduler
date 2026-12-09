@@ -34,7 +34,7 @@ def test_a_queued_message_carries_its_attachment_and_shows_it_back(ui, ui_page, 
     ui_page.locator(".msg-composer input[type=file]").set_input_files(
         [_png(tmp_path), str(notes)])
     expect(ui_page.locator(".msg-composer .attach-chip")).to_have_count(2)
-    ui_page.get_by_role("button", name="queue for the next run").click()
+    ui_page.get_by_role("button", name="Queue for next run").click()
     expect(visible_toast(ui_page)).to_contain_text("next run reads it")
 
     # the record the next run will drain: the rels ride it (that is what drives the engine's
@@ -68,7 +68,7 @@ def test_an_attachment_is_a_message_even_with_nothing_typed(ui, ui_page, tmp_pat
     ui_page.goto(f"{ui.url}#/routine/uir")
     ui_page.wait_for_selector("h2:has-text('Messages')")
     ui_page.locator(".msg-composer input[type=file]").set_input_files([_png(tmp_path)])
-    ui_page.get_by_role("button", name="queue for the next run").click()
+    ui_page.get_by_role("button", name="Queue for next run").click()
     expect(visible_toast(ui_page)).to_contain_text("next run reads it")
 
     msgs = list((ui.routine_dir("uir") / "inbox").glob("msg-*.json"))

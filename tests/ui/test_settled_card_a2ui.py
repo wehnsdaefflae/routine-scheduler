@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 
 from rsched.engine import inbox
 
-from .helpers import hold_requests, release, until
+from .helpers import answered_row, hold_requests, release, until
 
 QID = "q-20261202-090000-1"
 REVISE = re.compile(rf"/api/questions/{QID}/revise$")
@@ -28,10 +28,8 @@ def _answered(ui, ui_page):
     until((ui.routines / "uir" / "inbox" / f"answer-{QID}.json").exists, what="the answer file")
     inbox.collect_deferred_answers(
         ui.routines / "uir", ui.routines / "uir" / "runs" / "20261202-090500" / "consumed")
-    ui_page.reload()
-    settled = ui_page.locator(".question-item.answered").first
-    expect(settled).to_be_visible()
-    return settled
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    return answered_row(ui_page)
 
 
 def test_the_settled_receipt_is_drawn_by_the_protocols_renderer(ui, ui_page):
@@ -117,9 +115,8 @@ def test_a_withdrawn_receipt_draws_its_reason_and_no_revise_control(ui, ui_page)
     surface rather than on the card's prose."""
     ui.seed_question("uir", "q-20261202-090000-2", "A question its routine took back",
                      extra={"withdrawn": True, "retracted": {"at": "20261202-090100"}})
-    ui_page.goto(f"{ui.url}/#/questions")
-    settled = ui_page.locator(".question-item.answered").first
-    expect(settled).to_be_visible()
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    settled = answered_row(ui_page)
     surface = settled.locator(".a2-surface")
     expect(surface).to_have_count(1)
     expect(surface).to_contain_text("retracted by the routine that asked")

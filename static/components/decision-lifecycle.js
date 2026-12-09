@@ -141,7 +141,7 @@ function snoozeControl(q, { refresh }) {
 }
 
 /** The settled card's verdict chip: a declined decision says DECLINED, in red, instead of
- *  "answered · queued" — a refusal that reads as an answer is the thing R2197 set out to fix.
+ *  "answered, queued" — a refusal that reads as an answer is the thing R2197 set out to fix.
  *  Returns null for an ordinary answer, so the host keeps its own chip.
  *
  *  Reads the `decision` VALUE and no separate flag: that one key is what the API row carries
@@ -149,7 +149,7 @@ function snoozeControl(q, { refresh }) {
  *  from the durable archive), so the chip cannot appear on one path and vanish on the other. */
 export function declinedChip(q) {
   return q.decision === DECLINED
-    ? chip(`declined${q.reason ? ` · ${q.reason}` : ""}`, "failed")
+    ? chip(`declined${q.reason ? `: ${q.reason}` : ""}`, "failed")
     : null;
 }
 
@@ -197,7 +197,7 @@ export function proofNote(q) {
 export const withdrawnRow = (q) => Boolean(q?.withdrawn);
 
 /** The withdrawal's verdict chip: WHO took the card back and why, in place of every chip an
- *  answer would have worn — there is no answer, and "answered · acted on" over a question
+ *  answer would have worn — there is no answer, and "answered, acted on" over a question
  *  nobody ever answered is the misreading this verb exists to end.
  *
  *  A supersession names the live card, because the operator's question about a folded row is
@@ -208,7 +208,7 @@ export function withdrawnChip(q) {
   const label = fold.by
     ? `superseded by ${fold.by} — the routine that asked replaced this card`
     : "retracted by the routine that asked";
-  return chip(`${label}${why ? ` · ${why}` : ""}`, "partial");
+  return chip(`${label}${why ? `: ${why}` : ""}`, "partial");
 }
 
 /** Every chip an ANSWERED card's meta row carries: what the answer WAS, and what became of it.
@@ -221,12 +221,12 @@ export function withdrawnChip(q) {
  *  thing this page shouts about a decision already made). */
 export function answeredChips(q) {
   // F943: a card its own routine took back has no answer — every chip below would describe
-  // one, from "answered · acted on" to a pickup promising a run will read it.
+  // one, from "answered, acted on" to a pickup promising a run will read it.
   if (withdrawnRow(q)) return [withdrawnChip(q)];
   const via = q.answer_source && q.answer_source !== "web" ? ` via ${q.answer_source}` : "";
   const fate = q.settled_by === "operator" ? "settled unread" : q.settled ? "acted on"
     : q.ran_now ? "run started" : "queued";
-  return [declinedChip(q) || chip(`answered${via} · ${fate}`, "ok"), proofChip(q),
+  return [declinedChip(q) || chip(`answered${via}, ${fate}`, "ok"), proofChip(q),
           pickupChip(q), ...deliverControls(q), ...patchControls(q)];
 }
 

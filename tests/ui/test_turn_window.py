@@ -1,8 +1,10 @@
-"""The runs table says which WINDOW a resumed run's turn count was budgeted against."""
+"""The runs list says which WINDOW a resumed run's turn count was budgeted against, in the
+run date's tooltip beside its duration and volume."""
 
 from __future__ import annotations
 
 import json
+import re
 
 from playwright.sync_api import expect
 
@@ -26,8 +28,8 @@ def test_a_resumed_runs_turn_count_names_its_window(ui, ui_page):
     _resume(ui, "uir", "20260923-043003", turn=348, base_turn=169, max_turns=200,
             turns_left=21)
     ui_page.goto(f"{ui.url}#/routine/uir")
-    cell = ui_page.locator(".runs-box tbody tr").first.locator("td").nth(2)
-    expect(cell).to_have_text("348 (window 179/200, resumed at 169)")
+    when = ui_page.locator(".runs-box tbody tr").first.locator("td").first.locator("a")
+    expect(when).to_have_attribute("title", re.compile(r"^348 \(window 179/200, resumed at 169\) turns"))
 
 
 def test_a_run_that_never_resumed_still_reads_as_one_number(ui, ui_page):
@@ -35,5 +37,5 @@ def test_a_run_that_never_resumed_still_reads_as_one_number(ui, ui_page):
     they were, or the explanation becomes the noise."""
     ui.seed_run("uir", "20260924-010000", "finished", summary="one leg")
     ui_page.goto(f"{ui.url}#/routine/uir")
-    cell = ui_page.locator(".runs-box tbody tr").first.locator("td").nth(2)
-    expect(cell).to_have_text("2")
+    when = ui_page.locator(".runs-box tbody tr").first.locator("td").first.locator("a")
+    expect(when).to_have_attribute("title", re.compile(r"^2 turns"))

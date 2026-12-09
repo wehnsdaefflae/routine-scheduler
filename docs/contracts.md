@@ -1022,7 +1022,7 @@ by a test, by the engine, or by a past incident.
   Never put a config-shaped or expensive endpoint
   (`/api/schedule/week`, `/api/stats`, 300 runs) on that path — one config-shaped endpoint
   refetched every 600 ms under five active runs queued every daemon request behind it for
-  20-50 s. The watch ribbon splits its two halves for exactly this reason: run
+  20-50 s. The Routines page's 24-hour ribbon splits its two halves for exactly this reason: run
   events repaint its rectangles from `/api/runs`, while `/api/schedule/week` rides its own 120 s
   timer and is repainted from cache in between. When the console is slow, `/api/debug/slow` and
   `docker logs rsched | grep "slow request"` say which path, before anyone guesses — and each of
@@ -1214,7 +1214,8 @@ by a test, by the engine, or by a past incident.
   tab he has no reason to open is the silence the band was built to end. He ruled for it knowing
   the count rises by every answered patch-carrying row still reading `false`. **UNPROVEN is not
   counted**: he declined it in the same ruling — the work it authorized may be moving and
-  nothing is owed from him, so it stays a state on the page (`test_unapplied_badge.py` pins both
+  nothing is owed from him, so it stays a state on the page — the answered view's own section,
+  its count said beside the link to that view (`test_unapplied_badge.py` pins both
   the inclusion and that exclusion). The predicate is `=== false` STRICTLY:
   an ABSENT field means nobody recorded a verdict (every such record on this instance predates
   the field), exactly as the unproven band refuses to re-open the pre-proof history. A band

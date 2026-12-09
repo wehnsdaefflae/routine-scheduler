@@ -7,7 +7,7 @@ import json
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
-from .helpers import TOKEN, until
+from .helpers import TOKEN, open_rail, until
 
 PROBE = ("<!doctype html><title>probe</title><body><p id=out>pending</p><script>"
          "let v; try { v = localStorage.getItem('rsched_token') || 'no token'; }"
@@ -61,6 +61,7 @@ def test_a_page_the_run_wrote_opened_from_the_files_card_runs_sandboxed(ui, ui_p
     art.mkdir(exist_ok=True)
     (art / "probe.html").write_text(PROBE, encoding="utf-8")
     ui_page.goto(f"{ui.url}/#/run/uir:20260715-140000")
+    open_rail(ui_page, "files")
     row = ui_page.locator(".file-row", has_text="probe.html")
     expect(row).to_be_visible()
 

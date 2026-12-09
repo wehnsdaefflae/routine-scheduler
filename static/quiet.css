@@ -1,0 +1,80 @@
+/* The QUIET layer: what each screen keeps out of sight, and the few words that replace badges.
+   Its own stylesheet because base.css and views.css sit at their size ceilings. Silence means
+   fine — colour here marks only the three states that need the operator: waiting on you
+   (--summons), failed (--err), running now (--live). */
+
+/* ⋯ — the controls a screen keeps but rarely needs (components/moremenu.js) */
+.more-menu { position: relative; display: inline-block; }
+.more-menu > summary {
+  list-style: none; cursor: pointer; padding: 2px 10px; border-radius: var(--r2);
+  color: var(--ink-2); font-size: var(--t-l); line-height: 1.5;
+}
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-menu > summary:hover, .more-menu[open] > summary { background: var(--hover-2); color: var(--ink); }
+.more-note { font-size: var(--t-s); color: var(--ink-3); margin-right: 6px; }
+.more-note:empty { display: none; }
+.more-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  width: max-content; min-width: 260px; max-width: min(620px, 92vw);
+  display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4);
+  background: var(--plate); border: 1px solid var(--rule-2); border-radius: var(--r3);
+  box-shadow: var(--lift-2);
+}
+.more-pop .filterbar { flex-wrap: wrap; margin: 0; }
+
+/* A state said as a word, never as a badge */
+.word { font-size: var(--t-s); margin-left: var(--s2); white-space: nowrap; }
+.word.summons { color: var(--summons); font-weight: 600; }
+.word.err { color: var(--err); }
+.word.warn { color: var(--warn); }
+.word.live { color: var(--live); margin-left: 0; }
+
+/* Routines: find, the timeline, and a table whose row tools show on hover or focus */
+.find { display: block; width: 100%; max-width: 360px; margin: var(--s2) 0 var(--s4); }
+.timeline { margin-bottom: var(--s5); }
+.timeline .weekpanel { margin-top: var(--s3); }
+.timeline .weekpanel > summary { font-size: var(--t-s); color: var(--ink-3); cursor: pointer; }
+td.last-cell { white-space: nowrap; }
+@media (hover: hover) {
+  table.list tr:not(:hover):not(:focus-within) .row-actions > *,
+  table.list .lane-row:not(:hover):not(:focus-within) .lane-actions { opacity: 0; }
+}
+.timeline .ribbon { padding: var(--s2) 0; background: none; }
+
+/* A page's tabs (components/pagetabs.js): words on a hairline, the shown one underlined in ink */
+.page-tabs { display: flex; gap: var(--s5); margin: var(--s4) 0 var(--s4); border-bottom: 1px solid var(--rule); }
+.page-tab {
+  background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  padding: var(--s2) 0; font: inherit; font-size: var(--t-l); color: var(--ink-3); cursor: pointer;
+}
+.page-tab:hover { color: var(--ink); }
+.page-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tab-count { margin-left: 6px; font-size: var(--t-s); color: var(--summons); }
+
+/* The routine page: its state as sentences, and the one box that talks to the next run */
+.status-line { margin: var(--s1) 0 0; color: var(--ink-2); font-size: var(--t-l); max-width: 72ch; }
+.status-line .word { margin-left: 0; font-size: inherit; }
+.nextrun { margin-bottom: var(--s5); }
+.nextrun .msg-composer textarea { font-size: var(--t-l); line-height: 1.5; }
+table.runs-list td { border-bottom: 1px solid var(--rule); }
+table.runs-list th { background: none; }
+@media (hover: hover) {
+  .msg-item:not(:hover):not(:focus-within) .msg-ops { opacity: 0; }
+}
+
+/* The run page: one column of transcript under a head that says what the run is; the composer
+   pinned to the foot of the viewport; other runs and the rarely-used levers behind menus */
+.run-state { margin-left: 0; font-size: var(--t-l); }
+.runbar { font-size: var(--t-l); color: var(--ink-2); }
+.run-composer {
+  position: sticky; bottom: 0; z-index: 5; margin-top: var(--s4); padding: var(--s3) 0 var(--s4);
+  background: var(--deck); border-top: 1px solid var(--rule);
+}
+.rr-menu .more-pop { width: 340px; max-height: min(70vh, 640px); overflow-y: auto; }
+.rr-menu > summary { font-size: var(--t-m); }
+.run-details { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--rule); padding-top: var(--s3); }
+.run-rail .rail-cap { text-transform: capitalize; }   /* one-word captions: sentence case */
+/* on a phone the tab bar is fixed to the foot, so the composer pins above it (base.css: 58px) */
+@media (max-width: 860px) {
+  .run-composer { bottom: calc(58px + max(4px, env(safe-area-inset-bottom))); }
+}

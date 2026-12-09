@@ -27,8 +27,6 @@
   margin: var(--s2) 0 var(--s1);
   font-size: var(--t-s);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 

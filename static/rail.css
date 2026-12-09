@@ -117,54 +117,10 @@
 }
 
 
-/* ---------- the ROUTINE rail (components/routine-rail.js): F619 -----------------------------
- *
- * OPERATOR ORDER (2026-10-04): *"i want a list of all routines next to a routine run page just
- * like there's a list of all conversations next to a conversation. the only difference is that
- * the routines can be expanded to the previous runs"*.
- *
- * The LAYOUT half lives here rather than beside its sibling rules in views.css for the reason
- * this stylesheet exists at all: views.css is 2024 lines, frozen at its ratchet ceiling, and the
- * left-column rules it does carry are scoped to `.conv-view` — the run view's grid has only the
- * one right-hand column (views.css:1012). A third grid child with nowhere to go is auto-placed
- * into a second ROW, which is the whole layout falling over, so the run view's own left column is
- * defined here, mirroring the conversation view's two tiers exactly.
- *
- * `:has(> .run-rail.left)` on every one of them, because the rail is CONDITIONAL: a run whose
- * slug is no routine's (a conversation's run, a detached task's) drops the host, and a grid that
- * kept the column would leave 218px of nothing beside the transcript.
+/* ---------- the OTHER RUNS menu (components/routine-rail.js): F619 ---------------------------
+ * Every routine beside the run, each expandable to its previous runs, in a menu in the run's
+ * head (quiet.css `.rr-menu` sizes its pop-over).
  */
-
-/* ── from 760px: the routine list spans the row above the run, as the conversation index does ── */
-@media (min-width: 760px) {
-  .run-view > .run-rail.left { grid-column: 1 / -1; position: static; max-height: none; }
-  /* the right rail's hidden rule drops EVERY `.run-view > .run-rail` (views.css:1029); the left
-     one is a different rail with its own grip and must survive its sibling being folded away */
-  :root.sb-hidden-runrail-r .run-view > .run-rail.left { display: block; }
-}
-
-/* ── from 1100px: it becomes the LEFT column with its own grip, like the conversation index ─── */
-@media (min-width: 1100px) {
-  .run-view:has(> .run-rail.left) {
-    grid-template-columns: var(--runrail-l-w) minmax(0, 1fr) var(--runrail-r-w);
-  }
-  .run-view > .run-rail.left {
-    grid-column: auto; position: sticky; max-height: calc(100vh - 190px);
-  }
-  .run-view > .sb-grip.runrail-l {
-    display: block; position: absolute; top: 0; bottom: 0;
-    left: var(--runrail-l-w); margin-left: calc(var(--s4) / 2 - 4px);
-  }
-  :root.sb-hidden-runrail-l .run-view > .run-rail.left { display: none; }
-  /* each fold gives its column back to the run — the four cases, in the order views.css states
-     them for the conversation view. More specific than the shared rules they override. */
-  :root.sb-hidden-runrail-l .run-view:has(> .run-rail.left) {
-    grid-template-columns: minmax(0, 1fr) var(--runrail-r-w); }
-  :root.sb-hidden-runrail-r .run-view:has(> .run-rail.left) {
-    grid-template-columns: var(--runrail-l-w) minmax(0, 1fr); }
-  :root.sb-hidden-runrail-l.sb-hidden-runrail-r .run-view:has(> .run-rail.left) {
-    grid-template-columns: minmax(0, 1fr); }
-}
 
 /* The list itself: one line per routine, the dense idiom `.conv-list` uses (views.css:572) —
  * a reader scanning for a routine reads names, not cards.
@@ -294,7 +250,7 @@
 .clm-verdict[data-verdict="uncovered"] { color: var(--ink-3); }
 .clm-quote { color: var(--ink-2); font-style: italic; }
 .clm-reason { color: var(--ink-3); }
-.clm-evidence { color: var(--ink-2); font-family: var(--f-mono); }
+.clm-evidence { color: var(--ink-2); font-family: var(--f-display); }
 
 /* The rejection chronology: read from the records alone, so prose cannot remove a row. Kept in
  * the records' own order, numbered, under its own heading. */

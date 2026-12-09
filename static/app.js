@@ -1,6 +1,6 @@
 // Entry: hash router (path + query), location indicators (active nav + breadcrumb), the setup +
-// self-improvement + build-skew banners, the rail's clock and theme, the watch ribbon, and the
-// global live stream (badges + daemon lamp).
+// self-improvement + build-skew banners, the rail and its daemon lamp, and the global live
+// stream (badges + lamp).
 
 import { api, liveStream } from "/static/api.js";
 import { parseHash } from "/static/router.js";
@@ -16,7 +16,6 @@ import { initBrowserDock } from "/static/components/browserdock.js";
 import { initDesktopDock } from "/static/components/desktopdock.js";
 import { initSearchBox } from "/static/components/searchbox.js";
 import { mountToc } from "/static/components/toc.js";
-import { mountRibbon } from "/static/components/ribbon.js";
 import { renderSkewBanner } from "/static/components/skewbanner.js";
 import { wireSidebar } from "/static/resizable.js";
 
@@ -199,11 +198,13 @@ function renderMetaBanner(metaRoutines) {
   banner.hidden = false;
 }
 
-function renderVersion(s) {    // the build tag by the brand; the commit stamp in its tooltip
-  const node = document.getElementById("app-version");
-  if (!node || !s.version) return;
-  node.textContent = `v${s.version}`;
-  node.title = s.build ? `v${s.version} · ${s.build}` : `v${s.version}`;
+// The daemon lamp by the brand says, on hover, what the rail used to spell out: the link, the
+// running release and build (Help shows the same), and the server's time zone.
+function lampTitle(s, link) {
+  const lines = [link];
+  if (s?.version) lines.push(`rsched ${s.version}${s.build ? ` (${s.build})` : ""}`);
+  if (s?.server_tz) lines.push(`server time zone ${s.server_tz}`);
+  return lines.join("\n");
 }
 
 // ONE status path: the boot render and the 30s poll are the same call, and it returns the
@@ -216,25 +217,22 @@ function renderVersion(s) {    // the build tag by the brand; the commit stamp i
 // it under every UI test's js_errors collector. (Navigation gating moved into the views
 // themselves — dashboard.js / routine.js read `llm_ready` and disable their own run controls.)
 async function refreshStatus() {
-  const clock = document.getElementById("clock");
   const dot = document.getElementById("daemon-dot");
   try {
     const s = await api("/api/status");
     renderMetaBanner(s.meta_routines);
     renderSkewBanner(s);
-    renderVersion(s);
-    if (clock && s.server_tz) clock.title = `server tz: ${s.server_tz}`;
     dot.classList.add("on");
     // A pending self-update restart no longer blocks work — it waits for a quiet gap (restart.py) —
     // so the lamp turns amber to say one is queued, rather than the daemon bouncing unannounced.
     dot.classList.toggle("restart-pending", !!s.restart_requested);
-    dot.title = s.restart_requested
-      ? "daemon connected — restart pending (applies at the next idle moment)"
-      : "daemon link";
+    dot.title = lampTitle(s, s.restart_requested
+      ? "Connected — a restart is pending and applies at the next idle moment"
+      : "Connected to the daemon");
     return s;
   } catch {
     dot.classList.remove("on", "restart-pending");
-    dot.title = "daemon link — no connection";
+    dot.title = "No connection to the daemon";
     return null;
   }
 }
@@ -285,45 +283,6 @@ function globalStream() {
   connect();
 }
 
-// ---- the rail's clock ------------------------------------------------------------------------
-function startClock() {
-  const node = document.getElementById("clock");
-  const p2 = (n) => String(n).padStart(2, "0");
-  const tick = () => {
-    const d = new Date();
-    node.textContent = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
-  };
-  tick();
-  setInterval(tick, 1000);
-}
-
-// ---- theme: auto / light / dark ---------------------------------------------------------------
-// Dark is the shipped default, so a console nobody has touched looks exactly as it did. `auto`
-// is an explicit CHOICE to follow the machine, not the absence of one — which is why the stored
-// value is written for all three and the inline script in index.html applies it before paint.
-const THEME_KEY = "rsched_theme";
-const THEMES = [["auto", "follow this device's light or dark setting"],
-                ["light", "always light"], ["dark", "always dark"]];
-
-function initTheme() {
-  const host = document.getElementById("theme-toggle");
-  if (!host) return;
-  const current = () => document.documentElement.dataset.theme || "dark";
-  const paint = () => {
-    host.replaceChildren(...THEMES.map(([name, why]) => {
-      const b = el("button", { type: "button", title: why,
-                               "aria-pressed": String(current() === name) }, name);
-      b.onclick = () => {
-        document.documentElement.dataset.theme = name;
-        storage.set(THEME_KEY, name);
-        paint();
-      };
-      return b;
-    }));
-  };
-  paint();
-}
-
 // ---- resizable + hideable navigation rail (operator request 2026-09-04) ----------------------
 // The main nav is one of four sidebars sharing resizable.js. A grip on its right border (between
 // the rail and the workspace) resizes it on drag and hides/shows it on click — both persisted. It
@@ -344,11 +303,7 @@ function initRailResize() {
 window.addEventListener("hashchange", route);
 
 (async function boot() {
-  startClock();
-  initTheme();
   initRailResize();
-  const ribbonHost = document.getElementById("ribbon");
-  if (ribbonHost) mountRibbon(ribbonHost);
   initNotifications(); startPresence();   // D280: a push is held while he is at the console
   initTaskManager();
   // The read-only screen previews (and their nav links) — each appears only when this instance

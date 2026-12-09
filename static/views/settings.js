@@ -18,6 +18,7 @@ import { renderNotifications } from "/static/views/settings-notify.js";
 import { renderSecrets } from "/static/views/settings-secrets.js";
 import { renderServer, renderServerConfig } from "/static/views/settings-server.js";
 import { renderSource } from "/static/views/settings-source.js";
+import { themeChoice } from "/static/components/theme-choice.js";
 
 export async function render(view, query = {}) {
   view.append(el("div", { class: "page-head" },
@@ -63,7 +64,7 @@ export async function render(view, query = {}) {
           fill: (v) => renderSource(v) },
       ] },
     { label: "This instance",
-      blurb: "The secret store, this server process, and how the console reaches you.",
+      blurb: "The secret store, this server process, how the console reaches you, and how it looks in this browser.",
       sections: [
         { id: "secrets", nav: "Secrets", title: "Secrets",
           fill: (v) => renderSecrets(v) },
@@ -72,6 +73,8 @@ export async function render(view, query = {}) {
           fill: (v) => Promise.all([renderServerConfig(v), renderServer(v)].filter(Boolean)) },
         { id: "notifications", nav: "Notifications", title: "Notifications",
           fill: (v) => { v.append(renderNotifications()); } },
+        { id: "appearance", nav: "Appearance", title: "Appearance",
+          fill: (v) => { v.append(themeChoice()); } },
       ] },
   ];
 

@@ -6,6 +6,8 @@ import re
 
 from playwright.sync_api import expect
 
+from .helpers import open_week
+
 
 def test_dashboard_renders(ui, ui_page):
     ui.seed_run("uir", "20260714-070000", "finished", summary="all done")
@@ -30,6 +32,7 @@ def test_week_panel_shows_avg_runtime(ui, ui_page):
     ui.seed_run("uir", "20260713-070000", "finished", elapsed_s=1800)
     ui.seed_run("uir", "20260714-070000", "finished", elapsed_s=1800)
     ui_page.goto(f"{ui.url}/#/routines")
+    open_week(ui_page)
     # uir's Monday cron puts it in the week grid; fires are bars, identity is the name column
     expect(ui_page.locator(".weekpanel svg.wg")).to_be_visible()
     bar = ui_page.locator(".weekpanel .wg-bar").first
@@ -48,6 +51,7 @@ def test_week_panel_avg_is_5_run_moving_average(ui, ui_page):
     for day in ("10", "11", "12", "13", "14"):
         ui.seed_run("uir", f"202607{day}-070000", "finished", elapsed_s=1800)
     ui_page.goto(f"{ui.url}/#/routines")
+    open_week(ui_page)
     expect(ui_page.locator(".weekpanel svg.wg")).to_be_visible()
     bar = ui_page.locator(".weekpanel .wg-bar").first
     expect(bar).to_be_visible()
@@ -97,4 +101,6 @@ def test_daemon_lamp_shows_restart_pending(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/routines")
     dot = ui_page.locator("#daemon-dot")
     expect(dot).to_have_class(re.compile(r"restart-pending"))
-    expect(dot).to_have_attribute("title", re.compile("restart pending"))
+    expect(dot).to_have_attribute("title", re.compile("a restart is pending"))
+    # the lamp's tooltip also names the build and the server's time zone, which left the rail
+    expect(dot).to_have_attribute("title", re.compile(r"rsched \d+\.\d+\.\d+.*\n.*time zone"))

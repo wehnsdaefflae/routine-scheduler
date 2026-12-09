@@ -1,4 +1,4 @@
-"""The Decisions page shows the settled archive as a WINDOW and says so (F810)."""
+"""The Decisions page shows the settled archive, in its answered view, as a WINDOW and says so (F810)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def test_the_settled_band_is_a_window_with_a_way_to_widen_it(ui, ui_page, make_r
     _archive(ui, "uir", 20, 2)
     _archive(ui, "uir2", 10, 3)          # 30 settled in all; the per-dir cap is 25
     lists = watch_requests(ui_page, re.compile(r"/api/questions\?settled=\d+$"))
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
 
     cards = ui_page.locator(".question-item.answered")
     expect(cards).to_have_count(25)
@@ -44,7 +44,7 @@ def test_the_settled_band_is_a_window_with_a_way_to_widen_it(ui, ui_page, make_r
 
 def test_leaving_the_page_releases_the_window(ui, ui_page):
     _archive(ui, "uir", 3, 2)
-    ui_page.goto(f"{ui.url}/#/questions")
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
     expect(ui_page.locator(".question-item.answered")).to_have_count(3)
 
     ui_page.goto(f"{ui.url}/#/help")
