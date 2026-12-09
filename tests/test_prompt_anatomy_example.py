@@ -144,11 +144,11 @@ def test_the_quoted_schema_is_the_projection_byte_for_byte():
         "§5.1 now quotes the reminder standing instruction — render the dump with "
         "schema_for_kinds(..., reminders=True) and update this test's expectation")
     expected = json.dumps(schema_for_kinds(kinds, reminders=False), indent=1,
-                          ensure_ascii=True)
+                          ensure_ascii=False)
     assert raw.strip() == expected.strip(), (
         "docs/prompt-anatomy.md §5.1's ACTION SCHEMA block is not the projection for its own "
         "`kind` enum. Re-render it: json.dumps(schema_for_kinds(<enum>, reminders=False), "
-        "indent=1, ensure_ascii=True)")
+        "indent=1, ensure_ascii=False)")
 
 
 def test_every_kind_in_the_example_has_its_bullet_or_is_the_known_exception():

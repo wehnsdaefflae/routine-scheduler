@@ -285,7 +285,7 @@ def test_nothing_new_was_added_to_the_action_schema(make_routine):
     from rsched.engine.actions import KIND_FIELDS
 
     assert KIND_FIELDS["finish"] == (("status", "summary"),
-                                     ("accounting", "reply_to", "final"))
+                                     ("accounting", "reply_to", "final", "attention"))
 
 
 def test_the_proposal_is_filed_from_the_close_out_every_ending_shares(make_routine, tmp_path):
