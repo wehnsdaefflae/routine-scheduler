@@ -263,15 +263,13 @@ export async function render(view, query = {}) {
 
     header.replaceChildren();
     body.replaceChildren();
-    if (!data.exists) {
-      body.append(emptyState("◌", "The self-audit routine isn't set up yet",
-        "Once it's created (it ships with the install, under the meta tag) and has run, its findings and decisions appear here — together with any bug report a run files."));
-      return;
-    }
-
-    // report header: the current window, the summary, the last run
+    // report header: the current window, the summary, the last run. Without a self-audit routine
+    // there is none — but every routine's summary is still served, and still listed below.
     const r = data.report;
-    if (r) {
+    if (!data.exists) {
+      header.append(emptyState("◌", "The self-audit routine isn't set up yet",
+        "Once it's created (it ships with the install, under the meta tag) and has run, its findings and decisions appear here beside your routines' summaries — together with any bug report a run files."));
+    } else if (r) {
       // Every other block on this page announces itself with a rule header; this one did not,
       // so the page opened on an unlabelled mono vitals line followed by seven lines of serif
       // in nobody's named voice. It is the last self-audit pass — say so, and let it fold the

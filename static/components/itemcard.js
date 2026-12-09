@@ -12,6 +12,7 @@ import { md, mdInline } from "/static/md.js";
 import { chip, el, when } from "/static/util.js";
 import { refLink } from "/static/components/reflinks.js";
 import { itemAge } from "/static/components/item-age.js";
+import { producedSection } from "/static/components/rundeliverables.js";
 
 const STATUS_TONE = {
   open: "waiting_user", in_progress: "partial", addressed: "ok",
@@ -218,6 +219,7 @@ export function itemCard(item, { queued, onSave, onWithdraw, answered, onRead } 
     head,
     archiveNote,
     detailBlock(item),
+    isSummary ? producedSection(item.deliverables, item.id) : null,
     (item.evidence || []).length ? el("div", { class: "row mt", style: "gap:6px" },
       el("span", { class: "faint small" }, "evidence"),
       ...item.evidence.map((e) => el("span", { class: "ref-tag" }, String(e)))) : null,

@@ -44,8 +44,30 @@ export function sizeLabel(size) {
   return `${v.toFixed(1)} GB`;
 }
 
+/**
+ * Open one deliverable of `runId` in a new tab. Fetched WITH the auth header and handed over as a
+ * blob URL (an <a href> cannot carry Authorization). A refusal is said in `ops`, where the click
+ * happened, never as a dead tab: a path outside the routine's served roots answers 400, and the
+ * run's own util may have moved a file between the paint and the click.
+ */
+async function openDeliverable(runId, path, ops) {
+  try {
+    const { url, type } = await apiBlobUrl(
+      `/api/runs/${runId}/file?path=${encodeURIComponent(path)}`);
+    const name = path.split("/").pop();
+    const tab = newTabHref(url, type, name);
+    const a = el("a", { href: tab.href, target: "_blank" });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => { URL.revokeObjectURL(url); tab?.revoke(); }, 60_000);
+  } catch (err) {
+    const prev = ops.textContent;
+    ops.textContent = err.status === 400 ? "outside served scope" : "unavailable";
+    setTimeout(() => { ops.textContent = prev; }, 4000);
+  }
+}
+
 /** The card's rows, or null when the run produced nothing — and so still no caption. */
-function deliverableRows(rows, open) {
+function deliverableRows(rows, runId) {
   const list = (rows || []).filter((r) => r && r.path);
   if (!list.length) return null;
   const box = el("div", { class: "deliverables", "data-deliverables": String(list.length) });
@@ -61,7 +83,7 @@ function deliverableRows(rows, open) {
       el("span", { class: "dlv-path" }, "\u200e" + row.path + "\u200e"),
       ops,
       el("button", { class: "dlv-open", title: "open in a new tab",
-                     onclick: () => open(row.path, ops) }, "\u29c9")));
+                     onclick: () => openDeliverable(runId, row.path, ops) }, "\u29c9")));
   }
   return box;
 }
@@ -87,25 +109,6 @@ export function mountDeliverables(rail, { runId, isLive, host }) {
   let finalRead = false;   // the one read taken after the run ended (see poll)
   const POLL_MS = 3000;
 
-  async function grab(path, ops) {
-    try {
-      const { url, type } = await apiBlobUrl(
-        `/api/runs/${runId}/file?path=${encodeURIComponent(path)}`);
-      const name = path.split("/").pop();
-      const tab = newTabHref(url, type, name);
-      const a = el("a", { href: tab.href, target: "_blank" });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => { URL.revokeObjectURL(url); tab?.revoke(); }, 60_000);
-    } catch (err) {
-      // A deliverable the console will not serve is a real case, not a bug: a path outside the
-      // routine's granted read roots answers 400, and the run's own util may have moved a file
-      // between the paint and the click. Said where the click happened, never as a dead tab.
-      const prev = ops.textContent;
-      ops.textContent = err.status === 400 ? "outside served scope" : "unavailable";
-      setTimeout(() => { ops.textContent = prev; }, 4000);
-    }
-  }
-
   async function refresh() {
     // BEFORE the request, not after it: the only thing that stops this poller is its own node
     // leaving the document, so a connectivity check on the ANSWER has already asked for a run
@@ -115,7 +118,7 @@ export function mountDeliverables(rail, { runId, isLive, host }) {
     try { detail = await api(`/api/runs/${runId}`); }
     catch { return; }                  // transient: keep what is painted rather than blanking it
     if (stopped || !body.isConnected) return;
-    const rows = deliverableRows(detail.deliverables, grab);
+    const rows = deliverableRows(detail.deliverables, runId);
     if (!rows) return;                 // nothing produced yet — and so still no caption
     body.replaceChildren(rows);
     if (!added) { rail.add("deliverables", body); added = true; }
@@ -146,4 +149,33 @@ export function mountDeliverables(rail, { runId, isLive, host }) {
     if (timer) clearTimeout(timer);
     timer = null;
   } };
+}
+
+/**
+ * What a FINISHED run produced, on a surface that already holds its record — the Messages page's
+ * summary card. The same rows as the rail's card under a `produced` caption; null when nothing.
+ */
+export function producedSection(rows, runId) {
+  const box = deliverableRows(rows, runId);
+  return box ? el("div", { class: "mt" }, el("div", { class: "faint small" }, "produced"), box) : null;
+}
+
+/** The COMPACT register for a routine's last-run cell: up to three names, each opening its file,
+ * and the rest counted on a link to the run page, where the whole list is. Null when nothing. */
+export function producedCompact(run) {
+  const list = (run?.deliverables || []).filter((r) => r && r.path);
+  if (!list.length) return null;
+  const SHOWN = 3;
+  const line = el("div", { class: "faint small", "data-deliverables": String(list.length) },
+    "produced ");
+  list.slice(0, SHOWN).forEach((row, i) => {
+    const name = el("button", { class: "dlv-name", title: `${row.path} · ${sizeLabel(row.size)}`,
+                                onclick: () => openDeliverable(run.run_id, row.path, name) },
+      row.path.split("/").pop());
+    line.append(i ? " · " : "", name);
+  });
+  if (list.length > SHOWN) {
+    line.append(" · ", el("a", { href: `#/run/${run.run_id}` }, `+${list.length - SHOWN} more`));
+  }
+  return line;
 }

@@ -48,13 +48,11 @@ class RunInfo:
     updated: str = ""
     model: str = ""              # the engine's resolved "<endpoint>/<model>" for this run
     elapsed_s: int | None = None   # active wall-clock (final write = the run's duration)
-    # A conversation REPLY's own `final` declaration (the finish action's field, written to
-    # status.json by run_context.write_status): True = this reply delivered what was asked and
-    # the conversation is done, False = it handed back with goals still open, None = never
-    # declared (every routine run, and a conversation reply that predates the field). A resumed
-    # leg rewrites status.json from its own context, so what stands here is always the NEWEST
-    # reply's declaration, never an older one's.
+    # A conversation REPLY's own `final` (the finish action's field): True = delivered and done,
+    # False = handed back with goals open, None = never declared (every routine run). A resumed
+    # leg rewrites status.json, so what stands here is always the NEWEST reply's declaration.
     final: bool | None = None
+    deliverables: list[dict] = field(default_factory=list)   # engine/deliverables.collect
     # What a PERSON asked of this run, as status.json carries it (engine/goals.py): one record
     # per goal — `id`, `text`, the `quote` it came from, `status`, and a met goal's `evidence`
     # with any `disputed` objection. Read here beside `final` because the two answer one
@@ -161,7 +159,8 @@ def read_run(run_dir: Path, slug: str) -> RunInfo:
 
 def _copy_run(info: RunInfo) -> RunInfo:
     return replace(info, usage=dict(info.usage), question=copy.deepcopy(info.question),
-                   goals=copy.deepcopy(info.goals), budgets=dict(info.budgets))
+                   goals=copy.deepcopy(info.goals), budgets=dict(info.budgets),
+                   deliverables=copy.deepcopy(info.deliverables))
 
 
 def _read_run_fresh(run_dir: Path, slug: str) -> RunInfo:
@@ -183,6 +182,8 @@ def _read_run_fresh(run_dir: Path, slug: str) -> RunInfo:
         info.goals = [r for r in g if isinstance(r, dict)] if isinstance(g, list) else []
         b = st.get("budgets")
         info.budgets = b if isinstance(b, dict) else {}
+        d = st.get("deliverables")
+        info.deliverables = [r for r in d if isinstance(r, dict)] if isinstance(d, list) else []
         if st.get("elapsed_s") is not None:
             info.elapsed_s = int(st["elapsed_s"])
     result = run_dir / "result.md"

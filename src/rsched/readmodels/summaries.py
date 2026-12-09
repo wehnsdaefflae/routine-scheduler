@@ -113,6 +113,8 @@ def build(server: ServerConfig) -> list[dict]:
             # what the run itself concluded, so the card can say more than "it ran"
             "outcome": last.outcome or "",
             "run_state": last.state,
+            # what it produced, as links on the card (engine/deliverables.py collected them)
+            "deliverables": last.deliverables,
             "updated": last.updated or last.ts,
         }))
     rows.sort(key=lambda pair: pair[0], reverse=True)

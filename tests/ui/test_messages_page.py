@@ -241,8 +241,12 @@ def test_messages_without_a_report_still_lists_the_archive(ui, ui_page, make_rou
 
 
 def test_messages_empty_state_without_the_self_audit_routine(ui, ui_page):
+    """No self-audit routine is a note in the header, never the whole page: the routines' own
+    summaries are still served, and still listed."""
+    ui.seed_run("uir", "20261101-160000", "finished", summary="the digest went out")
     ui_page.goto(f"{ui.url}/#/messages?status=all&type=all")
-    expect(ui_page.locator(".empty .t")).to_contain_text("isn't set up yet")
+    expect(ui_page.locator(".empty .t", has_text="isn't set up yet")).to_be_visible()
+    expect(ui_page.locator('[id="ref-uir:20261101-160000"]')).to_be_visible()
 
 
 def test_messages_defaults_to_the_summaries(ui, ui_page, make_routine):

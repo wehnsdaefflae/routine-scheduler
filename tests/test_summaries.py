@@ -125,3 +125,23 @@ def test_concurrent_mark_read_clicks_all_land(tmp_path):
         assert hammer(lambda tag: summaries.mark_read(
             home, f"r{tag}:20260905-080000", read=True)) == []
         assert len(summaries._read_map(home)) == 6
+
+
+def test_a_summary_and_a_routine_card_carry_what_the_run_produced(api_client, make_routine):
+    """D259: the engine-collected deliverables reach the Messages item and the routine card's
+    last run, read from status.json — and a run that produced nothing carries an empty list."""
+    from rsched.paths import atomic_write_json, read_json
+
+    c, _tmp = api_client
+    d = make_routine(slug="maker")
+    run = _run(d, TS, summary="the digest is written")
+    rows = [{"path": "artifacts/digest.md", "size": 1400, "kind": "artifact"}]
+    atomic_write_json(run / "status.json", {**read_json(run / "status.json"), "deliverables": rows})
+    _run(make_routine(slug="idle"), TS, summary="nothing to write today")
+
+    items = {i["id"]: i for i in c.get("/api/items?type=summary").json()["items"]}
+    assert items[f"maker:{TS}"]["deliverables"] == rows
+    assert items[f"idle:{TS}"]["deliverables"] == []
+    cards = {r["slug"]: r for r in c.get("/api/routines").json()}
+    assert cards["maker"]["last_run"]["deliverables"] == rows
+    assert cards["idle"]["last_run"]["deliverables"] == []

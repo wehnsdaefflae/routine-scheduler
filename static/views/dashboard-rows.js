@@ -16,6 +16,7 @@ import { attentionCompact } from "/static/components/attention-compact.js";
 import { slugColor } from "/static/components/charts.js";
 import { heartbeat } from "/static/components/heartbeat.js";
 import { laneControls, laneProgress, openLaneEditor } from "/static/components/lanemanage.js";
+import { producedCompact } from "/static/components/rundeliverables.js";
 import { outcomeLine } from "/static/md.js";
 import { fmtCost, fmtDur, fmtNum } from "/static/format.js";
 import { asButton, chip, el, storage, tagChip, toast, toastError, when } from "/static/util.js";
@@ -174,7 +175,7 @@ export function routineRows(ctx) {
       last ? el("div", { class: "lastrun" },
           el("div", { class: "lr-line" }, when(last.ts), chip(last.state, last.state),
             stats ? el("span", { class: "muted small", title: "last run: turns · duration · tokens · cost" }, stats) : null),
-          attentionCompact(last.attention),
+          attentionCompact(last.attention), producedCompact(last),
           el("div", { class: "lr-sum", title: last.summary || "" },
             outcomeLine(last.summary, "(no summary)")))
         : el("div", { class: "lastrun" }, el("div", { class: "lr-sum faint" }, "never ran")),
@@ -187,8 +188,7 @@ export function routineRows(ctx) {
         last ? el("a", { class: "btn small", href: `#/run/${last.run_id}` }, "last run") : null));
   }
 
-  // ---- the detail table: same data, one row per routine, headers sort ------------------------
-  // Compressed to five columns (operator ask — the twelve-column layout outgrew the screen):
+  // ---- the detail table: same data, one row per routine, headers sort, five columns (operator ask):
   // state folds into the history strip (newest bar = last outcome, hover for detail; live/
   // attention row styling and the dimmed disabled row carry the rest), schedule+next stack in
   // one cell, the last run stacks its ts over the turns·duration·tokens·cost line, and open
@@ -242,7 +242,7 @@ export function routineRows(ctx) {
           ? [el("a", { href: `#/run/${last.run_id}` }, when(last.ts)),
              stats ? el("div", { class: "faint small",
                title: "last run: turns · duration · tokens · cost" }, stats) : null,
-             attentionCompact(last.attention)]   // the DEFAULT register, too (D304)
+             attentionCompact(last.attention), producedCompact(last)]   // both registers (D304)
           : el("span", { class: "faint" }, "never")),
         el("td", { class: "row-actions" },
           c.active_run
