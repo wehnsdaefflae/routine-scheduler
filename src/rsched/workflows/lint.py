@@ -22,7 +22,7 @@ import frontmatter
 import yaml
 
 from ..ids import is_slug
-from . import recipelint
+from . import patternchecks, recipelint
 from .library import permissions_dir, rules_dir, workflows_dir
 from .taskcontract import pattern_problems
 
@@ -59,6 +59,7 @@ def lint_workflow_py(source: str, *, filename: str, rule_slugs: list[str]) -> li
     if not meta.get("phases"):
         problems.append(f"{filename}: missing PHASES (the cross-run progression)")
     problems += pattern_problems(source, meta, filename)
+    problems += patternchecks.problems(meta.get("checks"), filename)
     problems += _tools_problems(meta, filename)
     # A workflow's PROSE is what create_routine materializes into a new routine's recipe, so
     # the standing order has to hold here or every routine built from it inherits the breach.

@@ -19,7 +19,7 @@ import re
 
 from ..endpoints.subcall import subcall
 from ..ids import is_slug
-from . import taskcontract
+from . import patternchecks, taskcontract
 from .pipeline_prompts import CONTEXT, MAIN_RULES, OUTLINE_TAIL, SELF_CONTAINED, STAGE_RULES
 
 # Pipeline budgets: each completion carries ONE artifact (the outline, main, or a single
@@ -117,7 +117,8 @@ def _budget(ref, want: int) -> int:
 
 
 def _pipeline(resolve, raw: str, instruction: str, *, pins: list[str],
-              done_when: list[str], never: list[str], slug: str, outcome=None) -> dict:
+              done_when: list[str], never: list[str], slug: str, outcome=None,
+              checks: list[dict] | None = None) -> dict:
     """Outline → main → one call per stage. Raises on any hard failure (the caller falls
     back to materialize).
 
@@ -243,5 +244,6 @@ def _pipeline(resolve, raw: str, instruction: str, *, pins: list[str],
     missing = [p for p in pins if p not in main and not any(p in b for b in stages.values())]
     if missing:
         raise ValueError(f"decompose dropped pinned deliverable(s): {missing}")
-
+    if checks:
+        stages = patternchecks.attach(stages, outline, checks)
     return {"main": main, "stages": stages, "degraded": False}

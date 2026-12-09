@@ -28,12 +28,13 @@ def parse_py(source: str) -> dict:
     """Statically parse a Python-workflow file (no execution). Returns a meta dict: the META keys
     plus `phases` (from PHASES), `action_imports` (the names on the `from routine.actions import`
     line) and `has_main`. Raises SyntaxError on invalid Python, ValueError if META is missing
-    or META / PHASES / DONE_WHEN is not a plain literal.
+    or META / PHASES / DONE_WHEN / CHECKS is not a plain literal.
     """
     tree = ast.parse(source)                      # SyntaxError on malformed Python
     meta: object = None
     phases = None
     done_when = None
+    checks = None
     funcs: list[str] = []
     action_imports: list[str] = []
     for node in tree.body:
@@ -50,6 +51,8 @@ def parse_py(source: str) -> dict:
                     phases = _literal(node.value, name)
                 elif name == "DONE_WHEN":
                     done_when = _literal(node.value, name)
+                elif name == "CHECKS":
+                    checks = _literal(node.value, name)
     if not isinstance(meta, dict):
         # ValueError on purpose (not TypeError): callers (lint, generate) catch ValueError
         # as "not a valid pattern file" — changing the type would break that contract.
@@ -57,6 +60,7 @@ def parse_py(source: str) -> dict:
     out = dict(meta)
     out["phases"] = phases
     out["done_when"] = [str(x) for x in done_when] if isinstance(done_when, list) else []
+    out["checks"] = checks                       # raw: `patternchecks.problems` judges it
     out["action_imports"] = action_imports
     out["has_main"] = "main" in funcs
     return out

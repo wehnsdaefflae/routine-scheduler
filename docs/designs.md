@@ -304,36 +304,6 @@ unchanged — which is pinned as a test rather than hidden.
 
 ---
 
-## Stage exit checks: deterministic sensors before the LLM verifier (decided 2026-10-08, in conversation)
-
-Carries "stage exit checks" and item 2 of "adopt the list".
-
-**Problem.** A `met` claim is checked only by an LLM reading a transcript tail (fail-open) and the
-"producing stage never entered" proxy. Stage inputs/outputs exist only as free prose
-(workflows/pipeline.py), and recipes write checks in prose ("state/signal.json dated TODAY is the
-proof it ran").
-
-**SHIPPED 0.676.0 — the ENGINE half, whole.** `engine/exitchecks.py` with all three declared
-check kinds (`written_this_run` off the run's own file record, children included; `state` with
-`equals: today` against the run's date; `script` through the run's ordinary jailed script path),
-read from a stage module's `outputs:` frontmatter with the library's lenient parser, and wired
-into `finishgate.check_finish` as its OWN ladder rung (`checks_failed`, declared in
-`engine/finish_rungs.py`) immediately before `verifier.refuted`, sharing the one-challenge-per-line
-ledger. `binding: true` turns a re-asserted `met` into `unmet (check failed)`. The run gate's one
-rule is enforced and tested: a check refutes only when it KNOWS the output is missing. 22 guards,
-11 proven red-first. Documented in `docs/contracts.md` beside the verifier.
-
-**What REMAINS.** (1) Patterns gain an optional `CHECKS` literal the lint validates, and
-materialization (`workflows/adapt.py`) carries it into the generated stage frontmatter — so a new
-routine is born with its checks rather than having them hand-added. (2) ADOPTION by a real
-recipe: no stage module in the fleet declares `outputs:` yet, so the layer is live and inert, and
-the recipes it would serve are outside scheduler-builder's writable roots — each routine adds the
-block when it next revises that stage (llmsectest-weekday was the entry's first candidate).
-(3) The MEASUREMENT the entry asks for — false `met`s caught and verifier calls saved — is only
-answerable after (2), since nothing can fire until a stage declares something.
-
----
-
 ## Offline replay of the engine's gates over archived transcripts (decided 2026-10-08, in conversation)
 
 **Shape.** A library util (or a self-audit stage) that replays exit checks, reminder regexes, rule
@@ -356,40 +326,3 @@ state file held or what a script would have exited; making them decidable means 
 their inputs at run time, which is a change to what a run RECORDS and so a decision rather than a
 build. (4) Whether this becomes a self-audit stage as well as a CLI, which the entry left open.
 
----
-
-## A generic pattern: autoresearch-a-method (decided 2026-10-08, in conversation)
-
-**Problem.** claudini (romovpa/claudini) hill-climbs code against a fixed evaluator with an outer
-loop around Claude Code. The same shape fits many jobs here — not only LLM attack research: any
-METHOD with a measurable score (a prompt, a heuristic, a scheduler policy, a trading or betting
-model on a backtest, SQL or build performance, a model's hyperparameters).
-
-**Shape.** A library workflow pattern `autoresearch-a-method`: one run = one iteration; the
-schedule replaces `/loop`, LEDGER and `.memory/` replace AGENT_LOG. Stages: orient · collect
-(script: poll machine tickets / results) · score (script: leaderboard over a TRAIN and a held-out
-VALIDATION split; flags train↑ with validation flat = reward hacking) · audit (script: AST/static
-checks for the method's forbidden moves — overriding the evaluator, seed fishing, reading results)
-· design (the one judgment stage; optional parallel `spawn` of 2–3 variants) · implement
-(`write_file` + `then_script` audit and smoke test) · submit (machine queue) · record. DONE_WHEN
-d1–d4 (every ticket collected or running; each collected version scored on both splits; one new
-version audited, smoke-tested, committed and submitted; the ledger names the idea and what to try
-next). The finish line is run-judged ("beats the best baseline's validation score by X") plus an
-`until`. NEVER: tune on the validation split; change the evaluator. A reminder holds any
-submission naming the validation split; the run gate skips a fire when no ticket finished.
-
-**First increment.** The pattern file (lint-green), one worked example in docs/examples.md, and a
-first routine on predator's GPU for the GPT-2 demo track (its 6 GB only fits that).
-
-**SHIPPED 0.680.0: the pattern file and the worked example.**
-`library-seed/workflows/autoresearch-a-method.py` carries the stages, DONE_WHEN d1-d4, the
-two-split discipline with the reward-hacking flag, the frozen evaluator and the forbidden-move
-check, plus the gate skip while every ticket runs; `docs/examples.md` §5 is the worked example.
-
-**What REMAINS.** (1) The first ROUTINE on predator's GPU — only the operator creates a routine,
-so the pattern is lint-green and has never been exercised by a real fire. (2) Three parts of the
-Shape have no field in a pattern file and are therefore STATED rather than enforced, and they
-bind only once a routine exists: the run-judged finish line and its margin X, the `## Never`
-lines, and the reminder that holds a submission naming the held-out split. (3) Open for the
-operator: that margin, whether the reminder is a library doc or routine-local, and whether this
-workflow ever gets a settings pattern.

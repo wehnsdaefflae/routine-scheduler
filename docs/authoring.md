@@ -178,6 +178,14 @@ Rules of the form:
   OUTCOME contract by id (`outcome:` in routine.yaml, docs/rules-permissions.md "The outcome
   row") — a recipe of process lines only can be met in full by a run that produced nothing for
   its principal, and `rsched validate` fails it.
+- **`CHECKS`** (optional) is a list of the stage exit checks a routine built from the pattern is
+  BORN with (`workflows/patternchecks.py`): `{"path": "state/gate.json", "check":
+  "written_this_run"}`, or a `state` check with its `key` (and `equals`, `binding`). Each path is
+  pinned through decomposition, and each check lands in the `outputs:` frontmatter of the
+  generated stage whose outline says it PRODUCES that path; a check no stage claims is left out
+  rather than guessed onto one. Only paths every routine of the kind writes belong here — a
+  pattern's other files are named per task. `script` checks are refused: a routine has no
+  scripts of its own at birth. `rsched lint` judges the literal.
 - There is deliberately **no end-of-routine literal**. Whether a ROUTINE ever finishes for good
   is its operator's FINISH LINE (`state/finish-line.json`, `engine/finishline.py`), set on the
   routine page or proposed at creation — never a pattern's claim. A pattern for a job with an

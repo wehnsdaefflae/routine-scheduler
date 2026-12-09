@@ -21,6 +21,7 @@ from pathlib import Path
 import frontmatter
 
 from ..config.outcome import OutcomeConfig
+from . import patternchecks
 from .library import head_commit, read_workflow
 from .pipeline import _pipeline
 
@@ -93,12 +94,16 @@ def decompose(server, slug: str, instruction: str, *,
     # path today; the mechanism stays because the failure it guards is generator behaviour,
     # not one pattern's quirk.
     pins = [meta["pin"]] if isinstance(meta.get("pin"), str) else list(meta.get("pin") or [])
+    # The pattern's CHECKS name paths the recipe must keep, so each is pinned like a deliverable
+    # and lands on the stage that produces it (workflows/patternchecks.py).
+    checks = [] if patternchecks.problems(meta.get("checks"), slug) else meta.get("checks") or []
+    pins += [p for p in patternchecks.paths(checks) if p not in pins]
     try:
         from ..endpoints import EndpointRegistry
 
         return _pipeline(EndpointRegistry(server).for_system, raw, instruction,
                          pins=pins, done_when=list(done_when or []), never=list(never or []),
-                         slug=slug, outcome=outcome)
+                         slug=slug, outcome=outcome, checks=checks)
     except Exception as exc:
         # a stageless recipe is a real quality drop — the fallback must never be silent
         log.warning("decompose(%s) pipeline failed — materializing the whole pattern as "
