@@ -1322,7 +1322,9 @@ by a test, by the engine, or by a past incident.
   "unreachable code". Precision over recall: a symbol the scan cannot prove lonely is left alone.
 - Prefer a fitting, well-maintained package over hand-rolled plumbing (pydantic validates config,
   tenacity retries, python-frontmatter parses frontmatter, websockets relays the browser screen). The bar is net
-  reduction AND net clarity — `paths.atomic_write` and `schema_guard` stay bespoke on purpose.
+  reduction AND net clarity — `paths.atomic_write` and `schema_guard` stay bespoke on purpose, and
+  so does `paths.file_lock`: it YIELDS False on timeout so a commit proceeds best-effort, where
+  `filelock` raises — wrapping it back costs the lines it would save (evaluated for D257).
 - Cross-process files are written atomic (tmp+rename) via `paths.atomic_write` — never ad-hoc, and
   through its typed pairs where one fits: `atomic_write_json`/`read_json`, and
   `atomic_write_yaml`/`read_yaml`. Those two carry the dump options (`sort_keys=False` keeps the

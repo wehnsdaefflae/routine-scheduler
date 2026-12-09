@@ -62,10 +62,11 @@ every run recorded earlier stays as abortable as it was. The `try: import psutil
 refused on its merits: the abort path is the one place where "I cannot tell if that pid is the
 process I think it is" must be trustworthy rather than hedged.
 
-**What REMAINS — three independent lines, none of them started:**
-- `filelock` is an EVALUATION, not an adoption: replace `paths.file_lock` (which raises on
-  timeout) only for a net reduction in code and a gain in clarity, else record why not here and
-  delete the line.
+**`filelock` is NOT adopted** — evaluated: `paths.file_lock` yields False on timeout (a commit
+proceeds best-effort) where `filelock` raises, so the wrapper that restores that costs the lines it
+would save, on the daemon's import path. The reason lives in docs/contracts.md § Standards.
+
+**What REMAINS — two independent lines, neither started:**
 - `regex` for match-time limits on reminder patterns, so one catastrophic pattern cannot stall a
   hold check. The reminder store is the caller; the bound is the design question.
 - Debian trixie for the three images, at the next image refresh (bookworm is in LTS).
