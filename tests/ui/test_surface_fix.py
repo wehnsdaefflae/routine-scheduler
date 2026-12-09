@@ -735,21 +735,21 @@ def test_a_fix_with_nowhere_to_land_disables_itself(ui, ui_page):
     row = _row(ui_page, ui, "permission:needs-shell")
     ui_page.wait_for_selector(ABILITY)
 
-    # take the whole destination away — heading and panel, so nothing the fix could name remains
-    ui_page.evaluate("""() => {
+    control = row.locator(CONTROL)
+    control.scroll_into_view_if_needed()
+    # Take the destination (heading AND panel) away and press in ONE task, read off that node: a
+    # re-render between separate calls can restore the section or swap in a fresh button.
+    seen = control.evaluate("""(button) => {
       const h = document.getElementById('sec-permissions');
       h?.nextElementSibling?.remove();
       h?.remove();
+      const start = window.scrollY;
+      button.click();
+      return {start, now: window.scrollY, disabled: button.disabled, title: button.title};
     }""")
-
-    control = row.locator(CONTROL)
-    control.scroll_into_view_if_needed()
-    start = ui_page.evaluate("() => window.scrollY")
-    if control.is_enabled():
-        control.click()
-
-    expect(control).to_be_disabled()
-    assert ui_page.evaluate("() => window.scrollY") == start, "the page moved to nothing"
+    assert seen["disabled"], "a control whose destination is gone stayed pressable"
+    later = ui_page.evaluate("() => window.scrollY")
+    assert seen["now"] == seen["start"] == later, "the page moved to nothing"
     assert ui_page.evaluate(ANY_FLASH) == 0, "something flashed for a destination that is gone"
-    assert "not on this page" in (control.get_attribute("title") or "").lower(), (
-        f"a disabled offer has to say why: {control.get_attribute('title')!r}")
+    assert "not on this page" in seen["title"].lower(), (
+        f"a disabled offer has to say why: {seen['title']!r}")
