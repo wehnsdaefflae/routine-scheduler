@@ -7,7 +7,7 @@
 #
 # The base is pinned by digest, its tag kept for the reader — the engine Dockerfile says why and
 # deploy/DOCKER.md how to bump it.
-FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
+FROM debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 
 # bash with pipefail for every RUN, as in the other two images: nothing here pipes today, and
 # the first step that does is judged by every command in its pipe, not by the last one alone.

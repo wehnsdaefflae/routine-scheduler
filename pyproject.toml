@@ -25,11 +25,14 @@ dependencies = [
     # `websockets` is the same case and was the ONE undeclared member of it: api_screen_view
     # imports it for the noVNC relay and arrives at it via uvicorn[standard]'s extra.
     "websockets>=13",
+    # psutil gives the abort fallback pid liveness with the process create-time, so a reused
+    # pid cannot read as the process we meant to abort.
+    "psutil>=6",
     # Declared and locked AHEAD of its first importer, deliberately: a rebuild syncs from
     # uv.lock, so engine code importing a package the served image lacks would break the
-    # daemon's imports on a hot path. psutil gives the abort fallback pid liveness with the
-    # process create-time, so a reused pid cannot read as the process we meant to abort.
-    "psutil>=6",
+    # daemon's imports on a hot path. regex gives a reminder pattern a match-time limit, so one
+    # catastrophic pattern cannot stall a hold check.
+    "regex>=2024.11",
 ]
 
 [project.scripts]

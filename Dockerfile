@@ -4,7 +4,7 @@
 # migrates as a tarball of those directories. Rebuild the image on any dependency/tooling change.
 #
 # EVERY IMAGE THIS BUILD READS IS PINNED BY DIGEST, its tag kept beside it for the reader. A tag
-# moves — `python:3.12-slim-bookworm` is re-pushed for every Debian point release and Python
+# moves — `python:3.12-slim-trixie` is re-pushed for every Debian point release and Python
 # patch — so a rebuild took whatever had been pushed that day, and two builds of one commit could
 # differ with nothing in the repository to say why: the drift the uv pin below was made against,
 # one layer further down. Each digest names the image INDEX (every platform), so a build still
@@ -17,8 +17,8 @@
 # Node 24 LTS: the official node image's own install, copied out below. Its binary is the
 # nodejs.org release build, whose GPG-signed checksum that image verified when it was built, and
 # the digest pins those exact bytes — no third-party apt repository and no `curl | bash`
-# installer. The binary needs glibc >= 2.28 and libstdc++, both in this base (Debian 12: 2.36).
-FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6 AS node-dist
+# installer. The binary needs glibc >= 2.28 and libstdc++, both in this base (Debian 13: 2.41).
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node-dist
 # uv — runs the daemon and each util's inline-dependency script. PINNED, because `:latest`
 # made the resolver that runs this whole system whatever was newest on the day of the last
 # rebuild: a `uv run` or lock-resolution change would then arrive with no diff in the
@@ -26,30 +26,7 @@ FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35
 # — 0.12.13 in the container against 0.11.28 on the host. Bump it deliberately, like any
 # other dependency, and rebuild.
 FROM ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c3778cf7b1b5fd3d3096ce9e1226c97e1e6 AS uv-dist
-# virtiofsd — serves a run's granted roots into its micro-VM guest (D170's root sharing). It runs
-# where the hypervisor runs, in this container, never on the host: it is a userspace vhost-user
-# backend that hands cloud-hypervisor a unix socket, and virtio-fs is a GUEST kernel driver, so
-# the host needs KVM and nothing else. BUILT here because Debian packages it only from trixie on,
-# and trixie's binary needs a newer glibc than this bookworm base (GLIBC_2.39 against 2.36). The
-# crates.io release is verified against its pinned sha256 (the checksum the crates.io index
-# records) and built against its own Cargo.lock (`--locked`), so the build takes no dependency
-# the release did not ship. Bump the version and the checksum together. `-j 4` because this host
-# is memory-tight beside a live daemon, and one rustc per core is gigabytes it does not have.
-FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS virtiofsd-build
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-ARG VIRTIOFSD_VERSION=1.15.0
-ARG VIRTIOFSD_SHA256=aeac41b813d490bb11941595b0ba09e49b8884dbe0d47f5df2fd891c8e0ecace
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl ca-certificates pkg-config libseccomp-dev libcap-ng-dev \
-    && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL -o /tmp/virtiofsd.crate \
-        "https://static.crates.io/crates/virtiofsd/virtiofsd-${VIRTIOFSD_VERSION}.crate" \
-    && echo "${VIRTIOFSD_SHA256}  /tmp/virtiofsd.crate" | sha256sum -c - \
-    && mkdir /src && tar -xzf /tmp/virtiofsd.crate -C /src --strip-components=1 \
-    && cargo build --release --locked -j 4 --manifest-path /src/Cargo.toml \
-    && install -m 0755 /src/target/release/virtiofsd /virtiofsd
-
-FROM python:3.12-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # The claude CLI's version, pinned here beside the image pins and bumped the same deliberate way
 # (the RUN that installs it says why). The value is what the running container reports today, so
@@ -89,11 +66,13 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #     platform) needs a compiler right there, and without one the util fails at its FIRST run
 #     with a build error no routine can act on. The full chain, not just gcc: a compiled dep
 #     that needs g++ or a Makefile is exactly the case a partial toolchain still fails.
-#   libseccomp2/libcap-ng0 — virtiofsd's two shared libraries (its build stage says why it is
-#     here); the base carries both today, named so that stays true
+#   virtiofsd — serves a run's granted roots into its micro-VM guest (D170's root sharing). It
+#     runs where the hypervisor runs, in this container, never on the host: it is a userspace
+#     vhost-user backend handing cloud-hypervisor a unix socket, and virtio-fs is a GUEST kernel
+#     driver, so the host needs KVM and nothing else. Debian's package, the same one the desktop
+#     sidecar serves its shares with — one virtiofsd across the deployment
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        git curl ca-certificates gnupg sshfs rsync build-essential \
-        libseccomp2 libcap-ng0 \
+        git curl ca-certificates gnupg sshfs rsync build-essential virtiofsd \
     # GitHub CLI apt repo
     && mkdir -p -m 755 /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
@@ -140,11 +119,10 @@ RUN base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download
     && chmod +x /usr/local/bin/cloud-hypervisor /usr/local/bin/ch-remote \
     && cloud-hypervisor --version
 
-# virtiofsd, from its build stage (the `virtiofsd-build` FROM above says why it is built), on PATH
-# beside the hypervisor it serves. Running it is what proves this image's libraries satisfy it:
-# otherwise a missing one surfaces at the first shared root, inside a run.
-COPY --from=virtiofsd-build /virtiofsd /usr/local/bin/virtiofsd
-RUN virtiofsd --version
+# virtiofsd on PATH beside the hypervisor it serves (Debian installs it under /usr/libexec).
+# Running it is what proves the package works here: otherwise a defect surfaces at the first
+# shared root, inside a run.
+RUN ln -s /usr/libexec/virtiofsd /usr/local/bin/virtiofsd && virtiofsd --version
 
 # Node 24 LTS (the `node-dist` stage) for what still runs on Node in this container:
 #   the claude CLI — `@anthropic-ai/claude-code` is a NATIVE binary now, placed by its npm

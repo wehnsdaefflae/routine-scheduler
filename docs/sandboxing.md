@@ -238,8 +238,8 @@ there is nothing to inject.
 hypervisor runs: a userspace vhost-user backend that hands `cloud-hypervisor` a unix socket and
 serves paths as the container sees them, exactly as the desktop sidecar's shares do. virtio-fs
 and 9p are GUEST kernel drivers, so the host needs KVM and nothing else — its module list says
-nothing about either. The image builds it from the pinned crates.io release (the `Dockerfile`
-stage says why it is built rather than installed) and puts it on `PATH`.
+nothing about either. The image installs Debian's package (trixie's, the desktop sidecar's own)
+and puts it on `PATH`.
 
 Nothing new is declared and nothing can be forgotten: the profile is read from the same
 `UtilNeeds` the dispatch already resolves transitively over `calls:`, so a util that declares

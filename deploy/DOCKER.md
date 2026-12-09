@@ -460,16 +460,16 @@ any tracked file that gives a compose command a selection of its own.
 Every image is built here — `Dockerfile` (the engine), `deploy/Dockerfile.chrome`,
 `deploy/Dockerfile.tor` and `deploy/Dockerfile.desktop` — and none is pulled as is. **Every image
 any of them reads is pinned by digest, its tag kept beside it** (resolved 2026-10-01; the full
-digests live in the files):
+digests live in the files; Debian 13 `trixie` since 2026-12-09):
 
 | Pin | What it is | Used for |
 | --- | --- | --- |
-| `python:3.12-slim-bookworm@sha256:392307d2…` | Python 3.12.14 on Debian 12 | the engine's base |
-| `node:24-bookworm-slim@sha256:0e0ff40c…` | Node 24.21.0, npm 11.19.0 | the engine copies `node`, npm, npx, corepack and the headers out of it |
+| `python:3.12-slim-trixie@sha256:5b5fe805…` | Python 3.12.16 on Debian 13 | the engine's base |
+| `node:24-trixie-slim@sha256:83079001…` | Node 24.23.0, npm 11.21.3 | the engine copies `node`, npm, npx, corepack and the headers out of it |
 | `ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65…` | uv 0.12.13 | the engine copies `uv` and `uvx` out of it |
-| `debian:bookworm-slim@sha256:3783cc01…` | Debian 12 | the `chrome` and `tor` bases |
+| `debian:trixie-slim@sha256:a29215f6…` | Debian 13 | the `chrome` and `tor` bases, and the desktop sidecar |
 
-A tag moves — `python:3.12-slim-bookworm` is re-pushed for every Debian point release and Python
+A tag moves — `python:3.12-slim-trixie` is re-pushed for every Debian point release and Python
 patch — so a rebuild used to start from whatever had been pushed that day, and two builds of one
 commit could differ with nothing in the repository to say why. A digest makes the base a diff.
 Docker reads only the digest when both are given; the tag records what it was resolved from. Each
@@ -512,7 +512,7 @@ Not Playwright: its Python wheel carries its own Node driver. Node 24 is maintai
 ### Bumping a digest
 
 ```bash
-docker buildx imagetools inspect node:24-bookworm-slim | sed -n 's/^Digest: *//p'
+docker buildx imagetools inspect node:24-trixie-slim | sed -n 's/^Digest: *//p'
 ```
 
 That prints the INDEX digest — the one to pin. The per-platform digests listed under `Manifests:`
@@ -528,7 +528,8 @@ done
 
 A MAJOR move changes the tag as well, and each one has a second place that moves with it: Python
 with `.python-version` (`tests/test_policy.py` holds the two together), Node with `NODE_MAJOR`,
-Debian (`bookworm` → `trixie`) in every Dockerfile that names it.
+Debian (`trixie` → its successor) in every Dockerfile that names it — the desktop GUEST stage
+is its own release (docs/desktop-sessions.md) and moves on its own.
 
 ### Rebuilding
 
@@ -801,7 +802,7 @@ then `docker compose up -d rsched`), which kills live runs — `rsched drain` fi
 a process with the daemon's groups: `docker exec rsched gosu mark sh -c 'id; test -r /dev/kvm -a
 -w /dev/kvm && echo kvm ok'`. The image itself carries the rest of the guest path —
 `cloud-hypervisor` and `ch-remote` (pinned static releases) and `virtiofsd`, which serves a run's
-roots into a guest and is built from its pinned crates.io release (the `Dockerfile` says why). A
+roots into a guest and is Debian's own package, the one the desktop sidecar runs. A
 guest kernel and root filesystem are NOT in it. The host needs KVM and nothing else: virtio-fs is
 a guest driver, and `virtiofsd` belongs beside the hypervisor, in the container.
 
