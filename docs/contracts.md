@@ -482,7 +482,8 @@ entry for what you are about to touch.
   The MOMENT and the PAYLOAD are coupled: `pre-action` can only HOLD (a chosen action is only
   reachable by stopping it), the free moments can only REMIND. A hold — from either layer —
   goes through ONE seam (`engine/hold.py`): the canonical string is computed once, sources are
-  asked in precedence order (reminder before rule: specific before general), the model is
+  asked in precedence order (reminder, rule, then PROVENANCE — the first outbound action after a
+  util declaring `ingests:` brought outside content in, `engine/provenance.py`), the model is
   stopped ONCE per action, and the per-run ledger is keyed `(source, key)` — a reminder's id, a rule hold's canon — so the two layers
   cannot spend each other's single allowed hold. `hold.is_hold(obs)` is the predicate the
   fabrication guard and the allow-once spend both read. EVERY once-only guard (that ledger,

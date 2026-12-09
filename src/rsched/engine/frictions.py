@@ -44,7 +44,8 @@ from .transcript import _open_bytes
 #: fabrication rung defers with no key at all — `no_action` below stands in for it.
 RUNGS = finish_rungs.RUNG_KEYS
 #: Kinds whose non-zero exit or error is not a failure of the run's harness (module docstring).
-NOT_COUNTED = frozenset({"shell", "finish", "reminder_hold", "assist_hold"})
+NOT_COUNTED = frozenset({"shell", "finish", "reminder_hold", "assist_hold",
+                         "provenance_hold"})
 
 
 def _observation(payload: dict) -> str | None:

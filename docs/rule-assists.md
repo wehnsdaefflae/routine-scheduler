@@ -178,11 +178,18 @@ picks what it is once per: a reminder its id (once per caution per run, whatever
 string), the rule layer the action string (its assists fire once each anyway).
 
 **One interruption per action.** However many sources match, the model is stopped once —
-the anti-livelock reasoning applies to the pair, not to each layer — so precedence resolves
+the anti-livelock reasoning applies to every source together, not to each layer — so precedence resolves
 it rather than queueing a second hold behind the first. Precedence is
 specific-before-general: a reminder is evidence THIS routine gathered about THIS action, a
 rule is a standing principle that applies to everyone, so when both fire the run hears the one
 it learned itself.
+
+**A third source: provenance** (`engine/provenance.py`, D259). Once a util whose header
+declares `ingests:` has brought outside content into the run, the FIRST outbound action — a
+sending verb, a reserved channel, a `shell` — is held once per guard scope, naming where the
+content came from. It is asked last (specific before general, and it knows nothing about the
+action but its direction), its ledger key is one key for the whole scope, and its label is
+tallied under `provenance/outbound` beside the assists' own.
 
 `hold.is_hold(obs)` is the predicate two counters depend on: a held action grounds no finish
 (live and rebuilt on resume) and spends no allow-once grant. It was a string literal tested in

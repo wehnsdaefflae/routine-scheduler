@@ -2028,6 +2028,8 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
 - **Utils** are self-contained PEP 723 scripts: a docstring header (`<name> — summary`, `usage:`,
   `calls:` (sibling utils exec'd via `gu` — drives transitive secret/net resolution), `tags:`,
   `secrets: NAME,…`, `net: outbound|none`, `fs: roots|none|rw <path>|ro <path>`,
+  `ingests: web|mail|chat|news|docs` (optional — its output carries content from OUTSIDE, which
+  arms the provenance hold on the run's next outbound action, `rsched/ingests.py`),
   `informational-exits: 2` (optional — a documented non-zero exit that is an ANSWER, not a failure:
   the declared codes stop counting toward the repeat-failure detector that fires `fix-the-cause`,
   every other non-zero still counts. `engine/exitgate.py`, F711; a routine's own `scripts/` helper

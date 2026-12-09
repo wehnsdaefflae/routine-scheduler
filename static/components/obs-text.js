@@ -54,7 +54,7 @@ export function obsState(o) {
   //   the state and the sentence can never disagree about what the row is.
   const bg = backgroundState(o);
   if (bg) return bg;
-  if (o.kind === "reminder_hold" || o.kind === "assist_hold") return "held";
+  if (["reminder_hold", "assist_hold", "provenance_hold"].includes(o.kind)) return "held";
   if (o.missing || o.declined || o.rejected || o.callers) return "refused";
   // A write or edit that carried a script (engine/thenscript.py) LANDED — so what the row
   // means is what the script said about it. A change that did not land carries an error
@@ -221,6 +221,11 @@ export function observationText(o) {
       + "\nEmitting the same action again is not held by this RULE again (one hold per action "
       + "string per run — per reply, in a conversation); a consequence reminder matching the "
       + "same action is a separate hold and may still fire once.";
+  } else if (o.kind === "provenance_hold") {
+    const came = o.ingested || {};
+    text = `HELD — "${o.action}" did NOT run. It is the first action sent outward since `
+      + `${(came.sources || []).join(", ") || "outside"} content entered the run `
+      + `(${came.util || "?"}, turn ${came.turn ?? "?"}); emitting it again runs it.`;
   } else if (o.kind === "finish" && o.rejected) {
     // SIX rungs reach this observation and each hands the turn back for its own reason, so
     // each is named — a run deferred for its accounting is not a hallucinated completion,

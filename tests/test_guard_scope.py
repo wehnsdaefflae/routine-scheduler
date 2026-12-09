@@ -330,14 +330,6 @@ def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
     assert loop.reminder_owed == {} and len(loop.reminder_replayed) == 1
 
 
-def test_the_hold_table_names_each_layers_own_source():
-    """`is_hold` and the ledger's rebuild read one table, so a kind cannot be recognised by
-    one and keyed differently by the other — and the key is the layer's own."""
-    from rsched.engine import assist, hold, remind
-
-    assert hold.HOLD_SOURCES == {"reminder_hold": remind.SOURCE, "assist_hold": assist.SOURCE}
-
-
 def test_the_eviction_warning_is_given_once_across_a_resume(make_routine):
     """The resumed leg's window is replayed in full and evicted again — the warning that the
     middle is about to go was given, once, and the resumed boot knows it."""

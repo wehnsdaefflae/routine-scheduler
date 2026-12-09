@@ -25,6 +25,10 @@ from .. import assist_stats
 from ..reminders import LABELS
 from .remindfields import feedback_entries
 
+#: The hold kinds whose label routes here: a rule assist's, and outside content's provenance hold,
+#: whose `<rule>/<id>`-shaped key (engine/provenance.KEY) is tallied beside the assists'.
+LABELLED_HOLDS = ("assist_hold", "provenance_hold")
+
 
 def is_assist_key(rid: object) -> bool:
     """Is this id an ASSIST key rather than a reminder id? The shape decides: `<rule>/<id>`."""
@@ -47,8 +51,10 @@ def rebuild_owed(loop, events: list[dict]) -> None:
                 rid = str(entry.get("id") or "") if isinstance(entry, dict) else ""
                 if loop.assist_owed.get(rid, 0) >= 1:
                     loop.assist_owed[rid] -= 1
-        elif ev.get("type") == "observation" and payload.get("kind") == "assist_hold":
-            for key in payload.get("assists") or []:
+        elif ev.get("type") == "observation" and payload.get("kind") in LABELLED_HOLDS:
+            # a rule hold names the assists it spent; a provenance hold its one `key`
+            keys = payload.get("assists") or ([payload["key"]] if payload.get("key") else [])
+            for key in keys:
                 loop.assist_owed[str(key)] = loop.assist_owed.get(str(key), 0) + 1
     loop.assist_owed = {key: n for key, n in loop.assist_owed.items() if n > 0}
 

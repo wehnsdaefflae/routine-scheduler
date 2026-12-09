@@ -484,10 +484,10 @@ def test_a_clean_repo_is_its_own_undo_point(tmp_path):
 
 def test_is_hold_covers_every_hold_kind():
     """The predicate two counters depend on — a held action grounds no finish and spends no
-    allow-once grant — must know about EVERY source, including a future third."""
+    allow-once grant — must know about EVERY source, the provenance hold included."""
     from rsched.engine.hold import HOLD_KINDS, is_hold
 
-    assert {"reminder_hold", "assist_hold"} == HOLD_KINDS
+    assert {"reminder_hold", "assist_hold", "provenance_hold"} == HOLD_KINDS
     for kind in HOLD_KINDS:
         assert is_hold({"kind": kind}) is True
     assert is_hold({"kind": "util", "exit": 0}) is False

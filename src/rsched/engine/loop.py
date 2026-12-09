@@ -302,7 +302,7 @@ class EngineLoop:
         # Whether the rest of this reply still runs, and the actions that did NOT — stored on
         # this observation so a resumed leg replays the same words (engine/replyactions.py).
         obs = {**obs, **chain.stop_fields(self, obs)}
-        held = hold.is_hold(obs)
+        held = hold.after_dispatch(self, action, obs)   # held? and what entered (provenance)
         if donothing.grounds_a_finish(obs):
             donothing.record_grounding(self, action, obs)   # the count AND its kinds (D243)
             # F711: a DECLARED informational exit never counts (engine/exitgate.py)

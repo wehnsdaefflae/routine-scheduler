@@ -160,8 +160,8 @@ Long form: `docs/contracts.md` § Core contracts.
   never re-add prose asking a run to write it. `memory_*` are the only way into `.memory/`; the
   engine owns `INDEX.md`. The REVIEW LEG (`engine/reviewleg.py`) curates memory after a finish
   that gave a reason; never give it a counter trigger
-- `read_rule` is ungated; `write_rule` needs `rule-authoring` + its own `rule_confirm` dial. There
-  is deliberately no `remove_rule`. One hold seam for rules and reminders (`engine/hold.py`);
+- `read_rule` is ungated; `write_rule` needs `rule-authoring` + its own `rule_confirm` dial —
+  deliberately no `remove_rule`. One hold seam: reminders, rules, provenance (`engine/hold.py`);
   every once-only guard counts per GUARD SCOPE and is rebuilt on resume (`engine/guardscope.py`)
 - Captured util/script output is REDACTED of injected secrets; a renderer that raises costs one
   line, not the run (`engine/obs_floor.py`); a `background: true` call passes its gates on the

@@ -188,8 +188,8 @@ def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,
     loop._schema_contract_sent = False
     # Per-loop layers each initialise their OWN state (a resumed leg re-seeds the once-only
     # ledgers from the transcript — engine/guardscope.py).
-    from . import archival, assist, background, hold, loopshape, recall, remind
-    for layer in (hold, remind, assist, recall, archival, background, loopshape):
+    from . import archival, assist, background, hold, loopshape, provenance, recall, remind
+    for layer in (hold, remind, assist, provenance, recall, archival, background, loopshape):
         layer.configure(loop)
     # After archiving, the history-index reminder rides right after each compaction, then every
     # 10th turn — not every turn, which would be pure rent on the context.

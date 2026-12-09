@@ -1,8 +1,9 @@
 """The SCOPE a run's once-only guards answer for — defined here, once — and their rebuild
 when a leg resumes.
 
-Several guards promise to intervene at most ONCE: one hold per reminder and per rule-held
-action string (`loop.holds`, engine/hold.py), one fire per rule assist and one finish deferral
+Several guards promise to intervene at most ONCE: one hold per reminder, per rule-held
+action string and one provenance hold (`loop.holds`, engine/hold.py), with what outside content
+entered (`loop.ingested`, engine/provenance.py), one fire per rule assist and one finish deferral
 across all of them, with the repos found clean remembered beside them (engine/assist.py), one
 challenge per claimed line (`loop._challenged`, engine/finishgate.py), one label per reminder
 hold and one application of a re-driven finish's reminder payload (engine/remind.py, read back
@@ -65,9 +66,18 @@ def rebuild(loop, events: list[dict]) -> None:
     """Seed every once-only ledger from the events inside this leg's scope. Called by `boot`
     on a resumed leg, after `configure` built them empty — a fresh run has nothing to read.
     """
-    from . import assist, finishgate, hold, remind_ledger, resumedcounters, substitution, window
+    from . import (
+        assist,
+        finishgate,
+        hold,
+        provenance,
+        remind_ledger,
+        resumedcounters,
+        substitution,
+        window,
+    )
 
     scoped = in_scope(loop.ctx, events)
-    for layer in (hold, remind_ledger, assist, finishgate, window, substitution,
+    for layer in (hold, remind_ledger, assist, provenance, finishgate, window, substitution,
                   resumedcounters):
         layer.rebuild(loop, scoped)
