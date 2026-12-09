@@ -81,6 +81,10 @@ BLOCKED_EVENTS: dict[str, str] = {
     "lane_fire_paused": "a due lane fire was skipped because scheduling was paused — the "
                         "fire is gone, not deferred, and the next one is a full cron "
                         "interval away",
+    "fire_missed": "a due fire came while the daemon was down — skipped, never made up "
+                   "(D237); the routine next runs on its cron",
+    "lane_fire_missed": "a due lane fire came while the daemon was down — skipped, never "
+                        "made up (D237); the next one is a full cron interval away",
     "oneshot_skipped": "a one-shot came due while scheduling was paused or the daemon was "
                        "down — it was consumed unfired, never made up (D237)",
     "lane_chain_stopped": "a lane chain ended early, so its remaining members never ran",

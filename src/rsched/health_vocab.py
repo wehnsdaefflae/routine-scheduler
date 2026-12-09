@@ -243,6 +243,11 @@ and `routine_catchup_declined` are retired: older rows still in the stream are h
 reader keys on. oneshot_skipped is the same rule for a one-shot (`daemon/schedule_once`): due
 while paused or while the daemon was down, it is consumed unfired; `reason` says which.
 
+fire_missed: a routine's own fire came due while the daemon was DOWN (`daemon/firemiss.py`,
+F960) - read at boot from the fire table the previous process persisted. routine = the slug,
+run_id empty, `due` the missed time. Recorded, never made up (D237); a lane's own is
+`lane_fire_missed`.
+
 wizard_build_degraded: a new-routine build's stage-generation pipeline failed hard and
 the routine was scaffolded from the verbatim pattern (run_id empty — builds happen in
 the daemon, not a run; detail carries the failure cause, F197).
@@ -312,6 +317,7 @@ EVENTS: tuple[str, ...] = (
     "model_failover",
     "model_chain_exhausted",
     "fire_paused",
+    "fire_missed",
     "scheduler_tick_error",
     "migration_due_soon",
     "migration_expired",

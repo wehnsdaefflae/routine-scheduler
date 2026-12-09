@@ -35,6 +35,10 @@ of a dropped fire is the cron interval and not the pause. It is written by
 `daemon/pause_skip.py`, which writes the routine's own `fire_paused` the same way — and that
 event's paragraph in `src/rsched/health_vocab.py` holds the rule both halves obey: nothing makes
 a dropped fire up, so no catchup event exists for either of them.
+
+lane_fire_missed: a scheduled lane's fire came due while the daemon was DOWN - the lane analog
+of `fire_missed` (`daemon/firemiss.py`): routine = the lane id, run_id empty, `due` the missed
+time. Without it a restart-straddled fire was visible only as a missing heartbeat.
 """
 
 from __future__ import annotations
@@ -48,4 +52,5 @@ EVENTS: tuple[str, ...] = (
     "lane_chain_member_skipped",
     "lane_fire_refused",
     "lane_fire_paused",
+    "lane_fire_missed",
 )

@@ -940,8 +940,11 @@ by a test, by the engine, or by a past incident.
   watermark (a Tue/Thu lane had lost a week to a restart), and the pause-lift make-ups for lanes
   (D156) and routines (D183) — so do not rebuild any of them as an obvious improvement. What a
   skip leaves is a RECORD: `fire_paused` / `lane_fire_paused` carry the subject's cron and next
-  fire (`daemon/pause_skip.py`). A one-shot is a request, not a cron fire: one whose `fire_at`
-  passed while the daemon was down still fires on the first tick (docs/schedule-once.md).
+  fire (`daemon/pause_skip.py`), and a fire that came due while the daemon was DOWN is
+  `fire_missed` / `lane_fire_missed`, read at boot from the fire table the previous process
+  persisted (`daemon/firemiss.py`, `.control/fire-table.json`) — a record, never a make-up. A
+  one-shot due while the daemon was down or paused is consumed unfired (`oneshot_skipped`,
+  docs/schedule-once.md).
 - **Nothing starts a run but the schedule, a trigger the operator configured, or the
   operator's own click.** A routine reads its inbox when it next RUNS: a report from another
   routine waits (a fleet-wide report trigger fired six runs at once — a message

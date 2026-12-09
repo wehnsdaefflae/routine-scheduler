@@ -2325,7 +2325,10 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     subject's `cron` and `next_fire`, because the cost of a skip is the cron interval
     (`daemon/pause_skip.py`); the retired `fire_catchup`, `lane_fire_catchup`,
     `lane_catchup_declined` and `routine_catchup_declined` rows already in the stream are history
-    nothing keys on. A deleted lane takes its `lane-runs/<id>.lock` with it (F825).
+    nothing keys on. A fire that came due while the daemon was DOWN is recorded too —
+    `fire_missed` / `lane_fire_missed`, from the fire table the scheduler persists on change and
+    the next boot reads (`daemon/firemiss.py`, F960); without it a restart-straddled lane fire
+    showed only as a missing heartbeat. A deleted lane takes its `lane-runs/<id>.lock` with it (F825).
     The dashboard's week strip renders the same rule: `/api/schedule/week` withholds a
     suppressed member's cron fires (drawing them would show runs the daemon never fires) and
     ships the lane's own fire times instead; the strip draws a scheduled lane as ONE labelled

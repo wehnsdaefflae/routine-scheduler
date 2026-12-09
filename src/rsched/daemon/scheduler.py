@@ -3,7 +3,8 @@
 Every tick (5s) it checks due fires; every registry_rescan_s it rescans ~/routines IN A THREAD
 (edits to routine.yaml take effect without restarts; a cold scan resolves roots on network shares,
 seconds of it at boot, which on the loop held every request — 2026-11-21). NO catch-up (D237): a
-fire missed for any reason is skipped. A fire finding its routine running is skipped and logged
+fire missed for any reason is skipped — one missed while the daemon was DOWN is recorded
+(`firemiss`). A fire finding its routine running is skipped and logged
 (`overrun_skipped`); spooled webhook events become coalesced fires that QUEUE (triggers.py).
 """
 
@@ -20,7 +21,7 @@ from .. import lane_runs as lane_runs_store
 from ..config import ServerConfig
 from ..health_events import log_health_event
 from ..ids import now_iso
-from . import containerbirth, pause, pause_skip, reap_resume, restart, runner_reap
+from . import containerbirth, firemiss, pause, pause_skip, reap_resume, restart, runner_reap
 from .backup_watch import BackupWatch
 from .detached import DetachedManager
 from .events import EventBus
@@ -152,12 +153,10 @@ class Scheduler:
     def _log_loop_failure(self, what: str, exc: Exception) -> None:
         """One bad pass must never kill scheduling for good — at BOOT as much as in the loop.
 
-        An exception anywhere in a scheduling pass (a hand-edited lane tz reaching ZoneInfo, a
-        disk-full stat, an sshfs blip) used to unwind run_forever silently while the web UI kept
-        serving — the daemon looked alive with its heart stopped. The tick body has been guarded
-        since; the BOOT passes run before the loop starts and were not, which
-        is the same failure with a worse blast radius: nothing fires until someone restarts it.
-        Log it, flag it in the health stream, keep going — a later rescan recovers.
+        An exception in a scheduling pass (a hand-edited lane tz reaching ZoneInfo, a disk-full
+        stat, an sshfs blip) would otherwise unwind run_forever while the web UI kept serving —
+        the daemon alive with its heart stopped, at boot nothing firing until a restart. Log it,
+        flag it in the health stream, keep going — a later rescan recovers.
         """
         log.error("scheduler %s failed — continuing", what, exc_info=exc)
         try:
@@ -188,6 +187,7 @@ class Scheduler:
         that can raise is guarded (`_log_loop_failure`); nothing missed is made up (D237).
         """
         try:   # every home warmed in threads first: the reap below scans them ON the loop
+            firemiss.report_missed(self.server, _now())   # F960: what the downtime skipped
             await asyncio.to_thread(self.rescan)
             for home in (self.server.conversations_home, self.server.background_home):
                 await asyncio.to_thread(registry.scan, self.server, home)
@@ -257,8 +257,7 @@ class Scheduler:
                         firetimes.next_fire(lanes.schedulable(lane), now) or due)
                     if is_paused:
                         log.info("scheduling paused — skipped due lane fire of %r", lane_id)
-                        # The record lives in `pause_skip` beside the routine path: inlined here
-                        # the two DRIFTED, leaving a lane-less routine's skip with no record.
+                        # recorded in `pause_skip`, beside the routine path, so the two never drift
                         pause_skip.lane_fire_dropped(
                             self.server, lane, due, self.lane_next_fires[lane_id])
                         continue
@@ -279,6 +278,7 @@ class Scheduler:
                     else:
                         log.info("lane fire armed lane=%s members=%d", lane_id,
                                  len(rec.get("members") or []))
+                firemiss.persist(self.server, self.next_fires, self.lane_next_fires)
                 self._refresh_limits()
                 self._refresh_machine_queues()
                 # detached tasks — pause held per phase in the manager, not the guard below (F721)
