@@ -60,8 +60,9 @@ def after_compaction(loop, payload: dict) -> None:
     the caution each was traded for went with it. A background archival landing, a clamp or a
     window correction elides nothing new and re-arms nothing.
     """
-    if payload.get("elided_messages") and not payload.get("background"):
-        loop.holds = {(source, key) for source, key in loop.holds if source != "reminder"}
+    holds = getattr(loop, "holds", None)   # a loop that never configured the seam holds nothing
+    if holds and payload.get("elided_messages") and not payload.get("background"):
+        loop.holds = {(source, key) for source, key in holds if source != "reminder"}
 
 
 def hold_keys(obs: dict) -> list[str]:

@@ -64,11 +64,19 @@ def format_library(obs: dict, kind: str) -> str | None:  # noqa: PLR0911 — one
             return (f"OBSERVATION (write_util {obs['name']!r}): approval requested from the user "
                     f"({obs['qid']}). It is NOT active yet; continue with other work or wait.")
         if obs.get("declined"):
+            if obs.get("reason"):   # the engine refused it before any ask: say why, not "the user"
+                return f"OBSERVATION (write_util {obs['name']!r} REFUSED: {obs['reason']})."
             return (f"OBSERVATION (write_util {obs['name']!r} DECLINED by the user). "
                     "Do not retry it.")
         if obs.get("edit_failed"):
             return (f"OBSERVATION (write_util {obs['name']!r} edit mode: NOT applied — "
                     f"{obs.get('reason', '')})")
+        if obs.get("read_failed"):
+            # Not a selftest verdict: nothing was tested, because the source was never read.
+            return (f"OBSERVATION (write_util {obs['name']!r}: NOT applied — the `path` file could "
+                    f"not be read: {obs.get('reason', '')}. `path` is read under this run's "
+                    "readable roots only; copy the file into this routine's own directory or "
+                    "pass `content`. The selftest was not run.)")
         if obs.get("header_ok") is False:
             # A doc-standard rejection is NOT a selftest failure (R93) — name each fix.
             probs = "\n".join(f"- {p}" for p in (obs.get("problems") or []))
