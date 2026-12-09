@@ -13,6 +13,7 @@ from playwright.sync_api import expect
 
 from . import helpers
 from .helpers import confirm_modal, picker_ready, start_conversation, unfold, until, visible_toast
+from .helpers import open_conversation_setup as open_setup
 
 # ---- 1. Decisions answer flow ------------------------------------------------------------
 
@@ -541,7 +542,7 @@ def test_new_conversation_composer_sets_honeypot_role_on_create(ui, ui_page):
     CREATE request send a per-role `models` payload (not the single-`model` shorthand), so
     the refusal machinery has a honeypot from reply #1. Otherwise it was unreachable before
     the first reply."""
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_setup(ui, ui_page)
     ui_page.locator(".conv-new textarea").wait_for()
     # the uncensored (honeypot) picker exists and offers catalog models
     hp_select = ui_page.locator('select[title="uncensored model — where refused requests are delivered"]')
@@ -622,7 +623,7 @@ def test_composer_picks_rules_pre_start(ui, ui_page):
     holds."""
     import yaml
 
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_setup(ui, ui_page)
     section = ui_page.locator("h2", has_text="General rules")
     expect(section).to_be_visible()
     picker = ui_page.locator(".rulepicker")
@@ -739,7 +740,7 @@ def test_run_transcript_story_and_refer(ui, ui_page):
 
 
 def test_conversation_composer(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_setup(ui, ui_page)
     # D57/F244: the pre-start settings are exposed as titled sections (the same section
     # vocabulary the routine page uses), not buried in one opaque "capabilities & budgets"
     # disclosure. Each must be a visible <h2> on the composer before the conversation starts.
@@ -1311,13 +1312,12 @@ def test_a_failed_endpoints_read_leaves_the_rest_of_settings_standing(ui, ui_pag
 
 
 def test_new_conversation_composer_offers_caps_and_budgets(ui, ui_page):
-    """The composer exposes the SAME permission + budget controls as the conversation
-    header — a permission granted here (e.g. shell) and a budget set here govern reply #1,
-    which fires on create and would miss any post-hoc toggle. D57: they are titled sections
-    (Permissions & capabilities, Budgets), no longer buried in one ⚙ disclosure."""
+    """The composer exposes the SAME permission + budget controls as the conversation header
+    — a permission or budget set here governs reply #1, which fires on create and would miss a
+    post-hoc toggle. D57: they are titled sections (Permissions & capabilities, Budgets)."""
     import re
 
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_setup(ui, ui_page)
     expect(ui_page.get_by_role("heading", name="Permissions & capabilities",
                                exact=True)).to_be_visible()
     shell_row = ui_page.locator('.avail-row[data-ability="shell"]')
@@ -2002,7 +2002,7 @@ def test_new_conversation_composer_folder_access(ui, ui_page):
     create request, landing on the conversation's config before the engine boots."""
     data_dir = ui.tmp / "data"
     data_dir.mkdir(exist_ok=True)
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_setup(ui, ui_page)
     add = ui_page.get_by_role("button", name="+ add directory…").first   # the read+write editor
     add.wait_for()
     add.click()

@@ -151,6 +151,17 @@ def seed_gate(ui, slug: str = "uir", asks: int = 5) -> None:
             "checks": [{"id": "queue", "kind": "weekdays", "work": True, "reason": "a Monday"}]})
 
 
+def open_conversation_setup(ui, page) -> None:
+    """Open a new conversation's page with its pre-start settings EXPANDED, the way a person who
+    wants them does: the panel starts closed, and every control in it lives behind its summary."""
+    page.goto(f"{ui.url}/#/conversations")
+    setup = page.locator(".conv-setup")
+    expect(setup).to_have_count(1)
+    if setup.get_attribute("open") is None:
+        setup.locator("summary").first.click()
+    expect(setup).to_have_attribute("open", "")
+
+
 def start_conversation(ui, page, text: str) -> tuple[str, Path]:
     """Start a conversation from the composer with `text` as its first message, the way a
     person does (the composer posts and routes). Returns its slug and its directory, once the

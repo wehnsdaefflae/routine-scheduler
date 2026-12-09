@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import picker_ready, until
+from .helpers import open_conversation_setup, picker_ready, until
 
 
 def _hold_the_first_listing(page):
@@ -29,7 +29,7 @@ def test_the_opening_listing_does_not_overwrite_a_typed_path(ui, ui_page):
     (ui.tmp / "few").mkdir()
     typed = str(ui.tmp / "few")
 
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_conversation_setup(ui, ui_page)
     held = _hold_the_first_listing(ui_page)
     ui_page.get_by_role("button", name="+ add directory…").first.click()
 
@@ -58,7 +58,7 @@ def test_go_after_the_opening_listing_lands_browses_what_was_typed(ui, ui_page):
     (ui.tmp / "few" / "inner").mkdir(parents=True)
     typed = str(ui.tmp / "few")
 
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_conversation_setup(ui, ui_page)
     held = _hold_the_first_listing(ui_page)
     ui_page.get_by_role("button", name="+ add directory…").first.click()
 
@@ -82,7 +82,7 @@ def test_the_picker_still_fills_the_field_when_it_navigates_itself(ui, ui_page):
     path through the same write-back."""
     (ui.tmp / "outer" / "inner").mkdir(parents=True)
 
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_conversation_setup(ui, ui_page)
     ui_page.get_by_role("button", name="+ add directory…").first.click()
     dlg = ui_page.get_by_role("dialog", name=re.compile("folder"))
     picker_ready(dlg)

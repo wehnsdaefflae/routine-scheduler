@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import picker_ready
+from .helpers import open_conversation_setup, picker_ready
 
 RUN = "20260715-150000"
 
@@ -60,7 +60,7 @@ def test_tab_stays_inside_after_a_click_on_the_dialogs_own_text(ui, ui_page):
 
 
 def test_the_folder_picker_is_a_keyboard_dialog(ui, ui_page):
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_conversation_setup(ui, ui_page)
     add = ui_page.get_by_role("button", name="+ add directory…").first
     add.click()
     dlg = ui_page.get_by_role("dialog", name=re.compile("folder"))
@@ -75,7 +75,7 @@ def test_a_folder_row_is_reached_and_opened_by_keyboard(ui, ui_page):
     """The picker's rows were divs with click handlers — inside a dialog whose whole promise
     is the keyboard, a folder could be opened only with a mouse."""
     (ui.tmp / "pick" / "inner").mkdir(parents=True)
-    ui_page.goto(f"{ui.url}/#/conversations")
+    open_conversation_setup(ui, ui_page)
     ui_page.get_by_role("button", name="+ add directory…").first.click()
     dlg = ui_page.get_by_role("dialog", name=re.compile("folder"))
     picker_ready(dlg)
