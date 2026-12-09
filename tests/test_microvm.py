@@ -157,3 +157,11 @@ def test_a_tap_is_held_by_one_launcher_at_a_time(tmp_path, monkeypatch):
     monkeypatch.setattr(microvm_launch, "_HELD", [])
     spec = {"taps": ["rsvm0", "rsvm1"], "tap_locks": str(tmp_path / "locks")}
     assert [microvm_launch._claim_tap(spec) for _ in range(3)] == ["rsvm0", "rsvm1", None]
+
+
+def test_the_container_entrypoint_makes_the_work_root_the_launcher_uses():
+    """A bind mount under ~/.local/share leaves that directory root-owned in the container, so
+    the call-directory root cannot be made by the run user there: without the entrypoint making
+    it, every selected call fell back to the jail."""
+    entry = Path(__file__).resolve().parents[1] / "deploy" / "docker-entrypoint.sh"
+    assert f'"/home/mark/{microvm.WORK_ROOT}"' in entry.read_text(encoding="utf-8")

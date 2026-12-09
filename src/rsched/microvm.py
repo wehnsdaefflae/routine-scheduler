@@ -58,9 +58,14 @@ class Prepared(NamedTuple):
     ctl: Path
 
 
+#: Where call directories live, under HOME: outside every jail's view, since one carries the
+#: call's env. The container's entrypoint makes it, as a bind mount leaves its parent root's.
+WORK_ROOT = Path(".local/share/rsched-vm")
+
+
 def work_root() -> Path:
-    """Where call directories live: outside every jail's view, since one carries the call's env."""
-    root = Path.home() / ".local" / "share" / "rsched-vm"
+    """The call-directory root (`WORK_ROOT`), made on first use where its parent allows."""
+    root = Path.home() / WORK_ROOT
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     return root
 

@@ -23,6 +23,7 @@ for d in \
   "/home/mark/.local/share/routine-scheduler-libraries" \
   "/home/mark/.cache/ms-playwright" \
   "/home/mark/.local/state" \
+  "/home/mark/.local/share/rsched-vm" \
   "/home/mark/.cache/uv" ; do
   mkdir -p "$d"
   chown mark:mark "$d" 2>/dev/null || true
