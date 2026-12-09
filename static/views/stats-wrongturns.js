@@ -9,7 +9,8 @@
 // from two routines is one row.
 
 import { api } from "/static/api.js";
-import { el, emptyState, fmtInt } from "/static/util.js";
+import { fmtInt } from "/static/format.js";
+import { el, emptyState } from "/static/util.js";
 import { foldRows, routineHref, statSection } from "/static/views/stats-parts.js";
 
 const WINDOW_DAYS = 7;

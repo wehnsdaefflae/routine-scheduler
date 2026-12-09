@@ -18,7 +18,8 @@
 // server nothing, and it stops the moment no row is live.
 
 import { api } from "/static/api.js";
-import { chip, el, fmtDur, toDate, toast, toastError } from "/static/util.js";
+import { fmtDur, toDate } from "/static/format.js";
+import { chip, el, toast, toastError } from "/static/util.js";
 
 //: Task states that mean the job is still going — a row with one gets the cancel control and
 //: a ticking elapsed time. Mirrors the conversation view's own live/terminal vocabulary

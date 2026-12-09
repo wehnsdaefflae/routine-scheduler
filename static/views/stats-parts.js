@@ -3,7 +3,8 @@
 // the durable series (readmodels/stats.monthly_spend). Split from views/stats.js so neither
 // file grows past the size bar.
 
-import { el, fmtDur, fmtInt, fmtNum, fmtUsd } from "/static/util.js";
+import { fmtDur, fmtInt, fmtNum, fmtUsd } from "/static/format.js";
+import { el } from "/static/util.js";
 
 export const NBSP = " ";
 

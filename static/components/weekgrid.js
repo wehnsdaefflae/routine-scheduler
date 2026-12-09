@@ -34,7 +34,8 @@
 // those is a TIMING change and nothing else: moving a member between lanes leaves its config,
 // its stores and its permissions alone — those are its own.
 
-import { el, fmtDur, svgEl } from "/static/util.js";
+import { fmtDur } from "/static/format.js";
+import { el, svgEl } from "/static/util.js";
 import { slugColor } from "/static/components/charts.js";
 import { weekDrag } from "/static/components/weekgrid-drag.js";
 

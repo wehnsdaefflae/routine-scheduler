@@ -6,7 +6,8 @@
 // they become <mark> nodes via textContent only — no HTML rides the payload.
 
 import { api } from "/static/api.js";
-import { el, fmtAbs } from "/static/util.js";
+import { fmtAbs } from "/static/format.js";
+import { el } from "/static/util.js";
 
 const MARK_START = "\ue000";
 const MARK_END = "\ue001";

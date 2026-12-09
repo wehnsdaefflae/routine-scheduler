@@ -12,7 +12,8 @@
 // percentage would not (readmodels/token_pace.py says the same from the server's side).
 
 import { api } from "/static/api.js";
-import { el, fmtNum } from "/static/util.js";
+import { fmtNum } from "/static/format.js";
+import { el } from "/static/util.js";
 
 /** The chip, hidden until the reading arrives (and left hidden when there is nothing to say). */
 export function tokenPaceChip() {

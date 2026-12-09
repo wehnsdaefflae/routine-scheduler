@@ -24,7 +24,8 @@ import { attentionBlock } from "/static/components/attention-block.js";
 import { answeredChips, lifecycleControls, proofNote }
   from "/static/components/decision-lifecycle.js";
 import { summaryLine } from "/static/md.js";
-import { act, chip, el, emptyState, fmtAbs, groupHead, skeleton, when } from "/static/util.js";
+import { fmtAbs } from "/static/format.js";
+import { act, chip, el, emptyState, groupHead, skeleton, when } from "/static/util.js";
 import { TERMINAL } from "/static/states.js";
 import { FILTERS, GROUPS, QTYPE_CHIPS, SORTS, counted, disposed, expiringSoon, isBlocking,
   kindOf, sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
@@ -324,10 +325,8 @@ export async function render(view, query = {}) {
         chip(q.mode, q.mode),
         q.snoozed ? chip("snoozed", "meta") : null,
         sourceLink(q),
-        // The age affordance, and the one place a PROPOSAL differs from an ask (R2425):
-        // `when()` renders a self-refreshing relative age ("3w ago") beside the stamp, which
-        // on a standing proposal reads as lateness — nothing is waiting, so there is nothing
-        // to be late for. A proposal shows the date it was filed, flat.
+        // Where a PROPOSAL differs from an ask (R2425): `when()`'s self-refreshing age ("3w
+        // ago") reads as lateness, and nothing waits on a proposal — it shows its filing date.
         q.asked
           ? (waitsOnYou(q) ? el("span", {}, "asked ", when(q.asked))
               : el("span", { class: "faint small",

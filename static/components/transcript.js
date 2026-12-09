@@ -40,7 +40,8 @@ import { OVERSIGHT_TEXT, actionCancelledText, compactionText, headerText, stages
   from "/static/components/obs-records.js";
 import { obsState, observationText } from "/static/components/obs-text.js";
 import { turnUsage } from "/static/components/turn-model.js";
-import { el, fmtTime, fmtTokens } from "/static/util.js";
+import { fmtTime, fmtTokens } from "/static/format.js";
+import { el } from "/static/util.js";
 
 // WHAT THIS FILE OWNS, and what it does not. The transcript is the console's largest renderer
 // and it is over the house bar, so its vocabulary lives in modules beside it and this file
@@ -93,7 +94,6 @@ export function referButton(onRefer, label, snippet) {
     onclick: () => onRefer({ label,
       snippet: String(snippet || "").replace(/\s+/g, " ").trim().slice(0, 160) }) }, "↩");
 }
-
 
 export function createTranscript(container, opts = {}) {
   const root = el("div", { class: "transcript" });

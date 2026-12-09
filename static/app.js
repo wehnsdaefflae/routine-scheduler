@@ -6,7 +6,8 @@ import { api, liveStream } from "/static/api.js";
 import { parseHash } from "/static/router.js";
 import { installTracing } from "/static/trace.js";
 import { installFormPersistence } from "/static/formpersist.js";
-import { el, fmtAbs, skeleton, startTimeTicker, storage, toast, toastError } from "/static/util.js";
+import { fmtAbs } from "/static/format.js";
+import { el, skeleton, startTimeTicker, storage, toast, toastError } from "/static/util.js";
 import { initNotifications, startPresence } from "/static/notify.js";
 import { loadQuestions } from "/static/questions-store.js";
 import { initHeaderBadges } from "/static/components/header-badges.js";
@@ -143,9 +144,8 @@ function crumbsFor(path) {
         { label: slug || "run", href: slug ? `#/routine/${slug}` : null },
         { label: ts ? `run ${fmtAbs(ts)}` : "run" }];
     }
-    // A route with no case of its own names ITSELF, capitalised. The old default returned
-    // "Conversations", so #/browser — a route added later — announced the wrong page on every
-    // visit; a fallback that lies is worse than one that is merely plain.
+    // A route with no case of its own names ITSELF, capitalised: a fallback naming another
+    // page would announce the wrong page on every visit to a route added later.
     default: return [{ label: top.charAt(0).toUpperCase() + top.slice(1) }];
   }
 }

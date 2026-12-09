@@ -7,7 +7,8 @@
 
 import { api } from "/static/api.js";
 import { GROUPS, METRICS, RANGES, chartNode, colorMap, hideTip } from "/static/components/charts.js";
-import { el, emptyState, fmtDur, fmtInt, fmtNum, fmtUsd, skeleton, storage } from "/static/util.js";
+import { fmtDur, fmtInt, fmtNum, fmtUsd } from "/static/format.js";
+import { el, emptyState, skeleton, storage } from "/static/util.js";
 import { blockedSection } from "/static/views/stats-blocked.js";
 import { wrongTurnsSection } from "/static/views/stats-wrongturns.js";
 import { costRegressionsSection } from "/static/views/stats-costregress.js";

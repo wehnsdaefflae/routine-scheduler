@@ -25,7 +25,8 @@ import { finalOffer, playbookRow } from "/static/components/playbook-row.js";
 import { createChat, typedBody, userEcho } from "/static/components/chat.js";
 import { backgroundButton } from "/static/components/bg-start.js";
 import { adminToggle } from "/static/components/admintoggle.js";
-import { busy, chip, el, emptyState, relTime, toast, toastError } from "/static/util.js";
+import { relTime } from "/static/format.js";
+import { busy, chip, el, emptyState, toast, toastError } from "/static/util.js";
 import { wireRunRail } from "/static/resizable.js";
 import { followScroll } from "/static/follow.js";
 import { show as notifyShow } from "/static/notify.js";
@@ -105,7 +106,6 @@ export async function render(view, slug, _query = {}) {
   // separately from the one being read, and this file is at its size ceiling.
   const sideHost = createConversationList(sideBody, { view, onCurrent: () => slug });
   const loadList = sideHost.loadList;
-
 
   // ---- the center pane ------------------------------------------------------------------------
   const unmount = () => { for (const fn of cleanup.splice(0)) { try { fn(); } catch { /* gone */ } } };

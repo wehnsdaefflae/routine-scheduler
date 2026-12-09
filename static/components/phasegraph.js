@@ -19,7 +19,8 @@
 // go, so it stays a plain node rather than a link that dead-ends.
 
 import { api } from "/static/api.js";
-import { el, fmtCost, fmtDur, fmtNum } from "/static/util.js";
+import { fmtCost, fmtDur, fmtNum } from "/static/format.js";
+import { el } from "/static/util.js";
 
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 

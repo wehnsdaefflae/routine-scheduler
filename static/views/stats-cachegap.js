@@ -10,7 +10,8 @@
 // start, not free. It is what the cold re-write was BILLED above a cache read — never a saving
 // anyone has banked.
 
-import { el, fmtInt, fmtNum, fmtUsd } from "/static/util.js";
+import { fmtInt, fmtNum, fmtUsd } from "/static/format.js";
+import { el } from "/static/util.js";
 import { routineHref, statSection } from "/static/views/stats-parts.js";
 
 const pct = (share) => (share === null || share === undefined ? "—" : `${Math.round(share * 100)}%`);

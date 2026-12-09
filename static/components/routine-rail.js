@@ -29,7 +29,8 @@
 // polled would be one more thing to stop when the view goes (the F324-era leak).
 
 import { api } from "/static/api.js";
-import { el, fmtAbs } from "/static/util.js";
+import { fmtAbs } from "/static/format.js";
+import { el } from "/static/util.js";
 import { wireRunRail } from "/static/resizable.js";
 
 //: how far back a row expands. The rail answers "what did this routine do before this run",

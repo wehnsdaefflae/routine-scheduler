@@ -22,7 +22,8 @@
 import { api } from "/static/api.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { landOn } from "/static/components/settings-field.js";
-import { el, fmtNum, queuedToast, toast, toastError } from "/static/util.js";
+import { fmtNum } from "/static/format.js";
+import { el, queuedToast, toast, toastError } from "/static/util.js";
 
 export function mountHealth(box, slug, { onRecipeChanged = () => {}, land = "" } = {}) {
   let alive = true, seq = 0;   // only the newest read paints, and none after dispose

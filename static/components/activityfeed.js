@@ -23,7 +23,8 @@ import { outcomeLine } from "/static/md.js";
 import { loadQuestions, subscribeQuestions } from "/static/questions-store.js";
 import { liveTail } from "/static/stream.js";
 import { createTranscript } from "/static/components/transcript.js";
-import { chip, el, emptyState, fmtDur, fmtNum, skeleton, storage, toDate, when } from "/static/util.js";
+import { fmtDur, fmtNum, toDate } from "/static/format.js";
+import { chip, el, emptyState, skeleton, storage, when } from "/static/util.js";
 import { TERMINAL } from "/static/states.js";
 import { undelivered } from "/static/views/questions-taxonomy.js";
 

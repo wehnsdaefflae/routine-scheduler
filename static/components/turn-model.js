@@ -10,7 +10,8 @@
 // Lives in its own module because static/components/transcript.js sits at its size-ratchet
 // ceiling: the call site there is one line.
 
-import { el, fmtTokens } from "/static/util.js";
+import { fmtTokens } from "/static/format.js";
+import { el } from "/static/util.js";
 
 // "main → claude-proxy/claude-opus-5" when the role is known, the bare model when it is not,
 // and "" for a turn recorded BEFORE the field existed — every archived run predates it, and a

@@ -30,7 +30,8 @@
 // and never adds them.
 
 import { api } from "/static/api.js";
-import { el, emptyState, fmtInt } from "/static/util.js";
+import { fmtInt } from "/static/format.js";
+import { el, emptyState } from "/static/util.js";
 import { foldRows, statSection } from "/static/views/stats-parts.js";
 
 const WINDOW_DAYS = 7;          // the fold's own default: a week covers every routine's cadence

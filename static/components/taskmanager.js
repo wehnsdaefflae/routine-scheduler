@@ -10,7 +10,8 @@
 // is a pure mirror of the backend TaskCenter (the single source of truth).
 
 import { api } from "/static/api.js";
-import { el, fmtTokens, storage } from "/static/util.js";
+import { fmtTokens } from "/static/format.js";
+import { el, storage } from "/static/util.js";
 
 const KEY_OPEN = "llm-tasks-open";           // "1" = panel expanded, else collapsed to the pill
 const RECONCILE_MS = 10000;                  // backstop: catch dropped events + prune done items

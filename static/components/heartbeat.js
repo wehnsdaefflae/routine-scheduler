@@ -7,7 +7,8 @@
 // ts · outcome · turns · volume · notional $ · duration; click opens that run. Missing history
 // pads with faint stubs so every strip spans the same width across cards.
 
-import { fmtAbs, fmtDur, fmtNum, fmtUsd, svgEl } from "/static/util.js";
+import { fmtAbs, fmtDur, fmtNum, fmtUsd } from "/static/format.js";
+import { svgEl } from "/static/util.js";
 
 const SLOTS = 15, BAR_W = 7, GAP = 3, H = 24, MIN_H = 5, MAX_H = 20;
 const W = SLOTS * (BAR_W + GAP) - GAP;

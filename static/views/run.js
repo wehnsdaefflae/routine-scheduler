@@ -23,8 +23,8 @@ import { renderLadder } from "/static/components/ladderstrip.js";
 import { attentionBlock } from "/static/components/attention-block.js";
 import { waitingLabel } from "/static/components/waiting-label.js";
 import { createTranscript } from "/static/components/transcript.js";
-import { busy, chip, el, emptyState, fmtAbs, fmtDur, fmtTokens, skeleton, streamStatus,
-         toast, toastError, toDate } from "/static/util.js";
+import { fmtAbs, fmtDur, fmtTokens, toDate } from "/static/format.js";
+import { busy, chip, el, emptyState, skeleton, streamStatus, toast, toastError } from "/static/util.js";
 import { forgetField } from "/static/formpersist.js";
 import { followScroll } from "/static/follow.js";
 import { TERMINAL, WORKING } from "/static/states.js";

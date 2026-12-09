@@ -10,7 +10,8 @@
 // in the same words the setup surface's blocking row uses.
 
 import { api } from "/static/api.js";
-import { el, fmtNum, fmtUsd } from "/static/util.js";
+import { fmtNum, fmtUsd } from "/static/format.js";
+import { el } from "/static/util.js";
 
 const th = (label, title = "") => el("th", { title: title || null }, label);
 

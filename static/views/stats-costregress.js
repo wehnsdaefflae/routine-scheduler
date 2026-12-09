@@ -11,7 +11,8 @@
 // (#/changes/<slug>), whose Per-run cost panel says what was actually compared.
 
 import { api } from "/static/api.js";
-import { el, emptyState, fmtNum } from "/static/util.js";
+import { fmtNum } from "/static/format.js";
+import { el, emptyState } from "/static/util.js";
 import { foldRows, statSection } from "/static/views/stats-parts.js";
 
 const WINDOW_DAYS = 30;

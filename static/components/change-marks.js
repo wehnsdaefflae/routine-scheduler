@@ -11,7 +11,8 @@
 // should look (`summonsChip`). Every mark carries its word in a tooltip and a glyph beside its
 // colour, so no state is told by colour alone.
 
-import { el, fmtNum } from "/static/util.js";
+import { fmtNum } from "/static/format.js";
+import { el } from "/static/util.js";
 
 /** verdict → [chip class, glyph, what it means]. The words are change_effects.py's. */
 export const VERDICTS = {

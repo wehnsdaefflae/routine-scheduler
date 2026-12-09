@@ -16,7 +16,8 @@ import { routineHero } from "/static/views/routine-overview.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { devLine } from "/static/components/dev-line.js";
 import { outcomeLine, summaryLine } from "/static/md.js";
-import { chip, el, emptyState, fmtDur, fmtTokens, skeleton, toast, toastError, when } from "/static/util.js";
+import { fmtDur, fmtTokens } from "/static/format.js";
+import { chip, el, emptyState, skeleton, toast, toastError, when } from "/static/util.js";
 
 export async function render(view, slug, query = {}) {
   view.append(skeleton(["35%", "100%", "70%"]));

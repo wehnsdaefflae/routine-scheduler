@@ -6,7 +6,8 @@
 // changes), text wears text tokens only. A colour is handed out as a `var()` reference, so an
 // SVG fill and an inline swatch both follow a theme switch without a re-render.
 
-import { el, fmtNum, fmtUsd, svgEl } from "/static/util.js";
+import { fmtNum, fmtUsd } from "/static/format.js";
+import { el, svgEl } from "/static/util.js";
 
 // spelled out, not built from a template: tests/test_stylesheet_tokens.py checks every var()
 // a module asks for against the tokens base.css defines

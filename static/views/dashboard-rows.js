@@ -17,8 +17,8 @@ import { slugColor } from "/static/components/charts.js";
 import { heartbeat } from "/static/components/heartbeat.js";
 import { laneControls, laneProgress, openLaneEditor } from "/static/components/lanemanage.js";
 import { outcomeLine } from "/static/md.js";
-import { asButton, chip, el, fmtCost, fmtDur, fmtNum, storage, tagChip, toast, toastError,
-         when } from "/static/util.js";
+import { fmtCost, fmtDur, fmtNum } from "/static/format.js";
+import { asButton, chip, el, storage, tagChip, toast, toastError, when } from "/static/util.js";
 import { WORKING as RUNNING } from "/static/states.js";
 // Re-exported so the page imports its header chip from the module it already imports: the chip
 // itself lives in components/tokenpace.js (dashboard.js is AT the house size bar, and growth

@@ -8,7 +8,8 @@
 // question ("which util is unreliable, and what would isolating it cost?") rather than a
 // part of the tab's own composition.
 
-import { el, fmtInt } from "/static/util.js";
+import { fmtInt } from "/static/format.js";
+import { el } from "/static/util.js";
 import { foldRows, statSection } from "/static/views/stats-parts.js";
 
 // D170 phase 2 — the isolation profile a util's calls would select, as a chip. ONE profile

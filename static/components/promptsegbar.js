@@ -27,7 +27,8 @@
 
 import { api } from "/static/api.js";
 import { openModal } from "/static/components/dialog.js";
-import { el, fmtNum, svgEl } from "/static/util.js";
+import { fmtNum } from "/static/format.js";
+import { el, svgEl } from "/static/util.js";
 
 const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)",
                 "var(--series-4)", "var(--series-5)", "var(--series-6)"];

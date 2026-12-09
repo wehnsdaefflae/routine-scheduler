@@ -15,7 +15,8 @@
 // it is measuring. Nothing here re-derives a verdict the reader already reached.
 
 import { api } from "/static/api.js";
-import { el, fmtNum, fmtUsd } from "/static/util.js";
+import { fmtNum, fmtUsd } from "/static/format.js";
+import { el } from "/static/util.js";
 
 const num = (v) => (v == null ? "—" : fmtNum(v));
 const MIXED_WHY = "this window holds runs the 0.494.0 accounting defect understated — its "

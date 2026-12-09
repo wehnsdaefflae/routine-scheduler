@@ -12,7 +12,8 @@ import { api, apiBlobUrl } from "/static/api.js";
 import { newTabHref } from "/static/components/blobtab.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { md } from "/static/md.js";
-import { el, emptyState, relTime, toast } from "/static/util.js";
+import { relTime } from "/static/format.js";
+import { el, emptyState, toast } from "/static/util.js";
 
 const IMG = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp"]);
 const AUDIO = new Set(["mp3", "wav", "ogg", "m4a", "flac"]);

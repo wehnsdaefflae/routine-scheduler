@@ -15,7 +15,8 @@
 // new screen token).
 
 import { api } from "/static/api.js";
-import { act, chip, el, emptyState, fmtDur, skeleton, toast } from "/static/util.js";
+import { fmtDur } from "/static/format.js";
+import { act, chip, el, emptyState, skeleton, toast } from "/static/util.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { DESKTOP, grantPass, screenSrc } from "/static/components/screen.js";
 import { labelOf, loadDesktops, subscribeDesktops } from "/static/desktops-store.js";

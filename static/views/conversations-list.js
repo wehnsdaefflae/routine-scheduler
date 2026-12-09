@@ -14,7 +14,8 @@
 // edit and the branch family all want fresh rows), so the module hands its reload back rather
 // than owning when it happens.
 
-import { el, emptyState, relTime } from "/static/util.js";
+import { relTime } from "/static/format.js";
+import { el, emptyState } from "/static/util.js";
 import { api } from "/static/api.js";
 
 /**

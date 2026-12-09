@@ -4,7 +4,8 @@
 
 import { api } from "/static/api.js";
 import { heartbeat } from "/static/components/heartbeat.js";
-import { chip, el, fmtDur, fmtNum, fmtUsd, when } from "/static/util.js";
+import { fmtDur, fmtNum, fmtUsd } from "/static/format.js";
+import { chip, el, when } from "/static/util.js";
 
 function tile(label, ...body) {
   return el("div", { class: "hero-tile" },

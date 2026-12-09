@@ -39,27 +39,6 @@ own notes, kept so the trail can be followed.
 
 ---
 
-
-## Files over the size bar (≤ 350 lines)
-
-The bar is ENFORCED since 0.413.0 (F611): `tests/test_file_size.py` ratchets every one of the 107
-files already over it to its current length and stops the other 755 from crossing, so this entry
-is now about PAYING THE DEBT DOWN, not about noticing it. Measured 2026-10-11 on `c686aa48`:
-`engine/loop.py` (453), `engine/window.py` (402), `engine/inbox.py` (398), `static/util.js` (381)
-— each has grown since this entry was written, which is what an unenforced standard does.
-
-Split along responsibilities they already have — inbox's filing vs draining, util.js's formatting
-vs DOM helpers, window's eviction warning, loop's observe/turn-record helpers. Then run
-`python tests/test_file_size.py --update`: a shrink that leaves its ceiling untightened is
-permission to re-grow, which is why the gate reports one as a failure.
-
-The 20 worst are all test modules (`test_loop.py` 3268, `test_api.py` 3011, `ui/test_flows.py`
-2127) and `static/views.css` (2024).
-
-**First increment.** `engine/inbox.py`, the most imported.
-
----
-
 ## Dependencies and the base image's Debian release (decided 2026-11-05)
 
 The operator approved all four (2026-11-05), each building on its own:

@@ -15,7 +15,8 @@
 // is collapsed.
 
 import { api } from "/static/api.js";
-import { el, fmtAbs, storage, svgEl, toDate } from "/static/util.js";
+import { fmtAbs, toDate } from "/static/format.js";
+import { el, storage, svgEl } from "/static/util.js";
 import { slugColor } from "/static/components/charts.js";
 import { WORKING } from "/static/states.js";
 

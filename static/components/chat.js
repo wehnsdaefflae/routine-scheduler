@@ -41,7 +41,8 @@ import { handbackCard, isHandback } from "/static/components/handback-card.js";
 // its size-ratchet ceiling.
 import { branchFromHere, flagBtn, rewindBtn } from "/static/components/reply-controls.js";
 import { md, mdInline } from "/static/components/prose.js";   // b9: prose with its ids linked
-import { el, fmtTime, fmtTokens } from "/static/util.js";
+import { fmtTime, fmtTokens } from "/static/format.js";
+import { el } from "/static/util.js";
 
 const NEW_TOPIC = /^\s*\[new-topic\]\s*(.*)$/;
 const ATTACH_BLOCK = /\n?\n?\[attached files[^\]]*\]\n((?:- .*\n?)+)/;

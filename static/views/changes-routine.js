@@ -42,7 +42,8 @@ import { onRunFinished } from "/static/components/run-finished.js";
 import { fmt, sparkStrip } from "/static/components/sparkline.js";
 import { mountOutcome } from "/static/components/outcome-panel.js";
 import { mountHealth } from "/static/views/routine-health.js";
-import { asButton, el, emptyState, fmtNum, skeleton, toDate, when } from "/static/util.js";
+import { fmtNum, toDate } from "/static/format.js";
+import { asButton, el, emptyState, skeleton, when } from "/static/util.js";
 
 const th = (label, title = "", cls = "") => el("th", { title: title || null, class: cls || null }, label);
 const none = (text) => el("div", { class: "dev-none faint small" }, text);
