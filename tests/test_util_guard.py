@@ -7,9 +7,8 @@ import threading
 import time
 from types import SimpleNamespace
 
-import pytest
-
 from conftest import finish
+from helpers import needs_uv
 from rsched import bootstrap, libgit, utils_lib
 from rsched.endpoints.base import Completion
 from rsched.engine.authoring import recreate_denial
@@ -92,7 +91,7 @@ def test_denial_rides_the_schema_retry_cycle(tmp_path):
     assert problems and "DELETED" in problems[0]
 
 
-@pytest.mark.skipif(shutil.which("uv") is None, reason="uv required to run utils")
+@needs_uv
 def test_ask_then_recreate_flow(make_routine, scripted):
     """End-to-end: write_util on a deleted slug is corrected in-cycle (no turn), the model
     files a blocking access request for recreate:<slug>, the user allows it for this run,
@@ -197,7 +196,7 @@ def test_write_util_path_outside_roots_declines(make_routine):
     assert "outside the allowed roots" in res["reason"]
 
 
-@pytest.mark.skipif(shutil.which("uv") is None, reason="uv required to run utils")
+@needs_uv
 def test_write_util_path_installs_exact_bytes(make_routine):
     """F280 end-to-end: the library copy is byte-identical to the source file, and the
     normal header + selftest gate still ran."""

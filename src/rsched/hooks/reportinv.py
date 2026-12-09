@@ -19,6 +19,10 @@ the refusal stays where it belongs: on the write path, judging what a run files 
 The decisions that once compared the two stores here (the open-thread cap, the owed-reply hold)
 read the stream alone since the comparison was retired: they take `reports.read_reports`' rows
 like every other reader (`report_threads.open_threads` / `still_owed`).
+
+No production path calls `hook_of_row`: the backfill it carried is done. It stays as the
+projection's INVERSE, exercised by the tests alone — the round trip above, and the test seeder
+that files a report row the way the one writer does.
 """
 
 from __future__ import annotations

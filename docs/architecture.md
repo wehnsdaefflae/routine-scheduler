@@ -442,7 +442,8 @@ the limits (single-writer status.json preserved).
   HELD, or one the reserved turn REFUSED, read as performed, and a summary claiming a report
   that was held and never re-emitted passed the very guard that exists to catch narrated,
   unperformed work.
-- **A hook can PERFORM an action, not only talk** (`rsched/hooks/perform.py`), which is the
+- **A hook's payload may be an ACTION, not only prose** (`rsched/hooks/perform.py`) — a seam
+  built and tested, which nothing in production wires yet (see the end of this item). It is the
   Claude-Code half of the same ask. The operator ruled on 2026-10-26: *"Any action. This includes
   utils and therefore scripts."* He named the ACTION VOCABULARY, so the payload is built on the
   seam that already runs an authored action with no model turn — `control.run_user_command`'s
@@ -1359,15 +1360,14 @@ and the capabilities digest's catalog listing):
   `components/closing-asks.js` and `static/views/conversations.js` render through A2UI
   TRANSITIVELY, by importing `answerForm` and `questionPanel` from the converted form. The point of adopting it is element types the console's cards do not
   have — a filterable chip picker instead of a row of buttons, a validated long-text field, the
-  without-an-answer sentence in a modal — and the ANSWER still travels one route: the surface's
-  submit is an A2UI agent event that `static/components/a2ui-decision.js` posts to
-  `POST /api/questions/{qid}/answer`, so `answerfile.write` remains the only writer of the
-  inbox's answer shape. **One rendering per decision** (D325): that module began as a COMPARISON
-  folded under each card, which was worth having while the cards were hand-built; now that they
-  render through A2UI themselves it would show the operator the same decision twice, so the fold
-  is gone and the module's reader is the AGENT-facing one it was always also for — a routine
-  streaming its own ask through `GET /api/questions/{qid}/a2ui`, whose envelope
-  `web/a2ui_decision.py` composes unchanged.
+  without-an-answer sentence in a modal — and the ANSWER still travels one route: every gesture
+  is an A2UI agent event the console card's HOST routes (`components/answer-surface.js` — the
+  surface posts nothing) to `POST /api/questions/{qid}/answer`, so `answerfile.write` remains the
+  only writer of the inbox's answer shape. **One rendering per decision** (D325): a comparison
+  rendering once folded under each card; now that the cards render through A2UI themselves it
+  would show the operator the same decision twice, so it is gone. The AGENT-facing surface is
+  the ROUTE, `GET /api/questions/{qid}/a2ui`, whose envelope `web/a2ui_decision.py` composes —
+  no console module stands between an agent and it.
   `~/routines/.control/reports.jsonl` is the append-only REPORT ledger every routine writes
   through the ungated `report` action (`R<n>` id, routine, title, detail, an optional `target`
   when the reporter can name the owner, plus event rows folded onto it: `delivered`, stamped

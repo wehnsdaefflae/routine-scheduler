@@ -15,11 +15,6 @@
     "static/api.js": [
       "detailMessage"
     ],
-    "static/components/a2ui-decision.js": [
-      "a2uiDecision",
-      "answerBody",
-      "decisionEvents"
-    ],
     "static/components/bg-start.js": [
       "labelFor"
     ],

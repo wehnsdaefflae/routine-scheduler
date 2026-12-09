@@ -1,34 +1,32 @@
 """The ruff + mypy gates, run as tests — so the ONE gate the engine actually runs covers them."""
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from helpers import tool
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _gate(tool: str, *args: str) -> None:
-    # PATH first, then the bin directory of the interpreter RUNNING this test. `uv run` prepends
-    # the project env's bin, but an invocation by absolute interpreter does not — and the
-    # container sets no PATH at all, so `/opt/rsched-venv/bin` is off it. Every run launched as
-    # `/opt/rsched-venv/bin/python -m pytest` therefore found no tool; with a skip, all three
-    # gates passed by not existing. vulture has no other runner anywhere.
-    exe = shutil.which(tool) or shutil.which(tool, path=str(Path(sys.executable).parent))
+def _gate(name: str, *args: str) -> None:
+    # `helpers.tool` looks beside the running interpreter too: an absolute-interpreter run gets
+    # no venv bin on PATH, and with a skip all three gates once passed by not existing.
+    exe = tool(name)
     if exe is None:
         # NOT a skip. A skip reads as a pass in every consumer of this suite — the routine's
         # test gate, the terminal summary, the junit XML — and this file exists because a red
         # tree once sailed through four releases unseen. A machine without the dev tools has
         # no business committing from this repo.
-        pytest.fail(f"{tool} is not on PATH or beside {sys.executable} — the commit gate "
+        pytest.fail(f"{name} is not on PATH or beside {sys.executable} — the commit gate "
                     f"cannot run, and a gate that cannot run must not report success")
     proc = subprocess.run([exe, *args], cwd=REPO_ROOT, capture_output=True,
                           text=True, timeout=600, check=False)
     if proc.returncode != 0:
         tail = (proc.stdout + proc.stderr).strip()[-4000:]
-        pytest.fail(f"{tool} {' '.join(args)} failed (exit {proc.returncode}) — the commit gate "
+        pytest.fail(f"{name} {' '.join(args)} failed (exit {proc.returncode}) — the commit gate "
                     f"is RED on the FULL repo:\n{tail}")
 
 

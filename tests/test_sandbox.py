@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from helpers import needs_uv
 from rsched import landlock, sandbox, utils_run
 from rsched.captured_output import CapturedOutput
 
@@ -182,8 +183,7 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
     assert policy3.read_roots == (Path("/data"),)
 
 
-@pytest.mark.skipif(__import__("shutil").which("uv") is None,
-                    reason="uv required (run_util checks it before the sandbox)")
+@needs_uv
 def test_strict_refusal_reaches_util_observation(tmp_path, monkeypatch):
     """run_util turns a strict refusal into the util's error observation — the model sees
     an actionable message, the util never runs."""

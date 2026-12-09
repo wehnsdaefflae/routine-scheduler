@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import json
+import shutil
+import sys
 import time
 from concurrent.futures import CancelledError
 from pathlib import Path
 
+import pytest
 import yaml
 
 from rsched import reminders as reminder_store
@@ -17,6 +20,19 @@ from rsched.engine.run_context import RunContext
 from rsched.engine.transcript import Transcript, read_events
 from rsched.grantpolicy import GrantPolicy
 from rsched.reminders import Reminder
+
+# ---- tools ------------------------------------------------------------------------------
+
+
+def tool(name: str) -> str | None:
+    """A dev tool's path: PATH first, then beside the interpreter RUNNING the suite — an
+    absolute-interpreter run gets no venv bin on PATH, and the container sets none at all."""
+    return shutil.which(name) or shutil.which(name, path=str(Path(sys.executable).parent))
+
+
+#: The marker every util-running test carries: `run_util` shells out through `uv`.
+needs_uv = pytest.mark.skipif(tool("uv") is None, reason="uv required to run utils")
+
 
 # ---- test websockets --------------------------------------------------------------------
 

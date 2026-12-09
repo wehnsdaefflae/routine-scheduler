@@ -350,9 +350,8 @@ export async function render(view, query = {}) {
     // A2UI beside the card, as a COMPARISON — which was worth having while the cards themselves
     // were hand-built. They are not any more: since the D321 campaign the card's own answer form,
     // settled receipt and config proposal all render through A2UI, so the fold showed the
-    // operator each decision twice. The agent-facing path is untouched and still needed —
-    // `components/a2ui-decision.js` and `GET /api/questions/{qid}/a2ui` are how a routine streams
-    // its own ask as a surface, which is a different transport for the same shape.
+    // operator each decision twice. The agent-facing path is the ROUTE alone:
+    // `GET /api/questions/{qid}/a2ui` serves a routine's ask as a surface envelope.
     return panel;
   }
 

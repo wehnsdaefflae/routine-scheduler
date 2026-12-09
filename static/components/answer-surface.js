@@ -11,7 +11,7 @@
 // that ALREADY HOLDS the record and appends the node synchronously, in places with no qid to
 // fetch by: a closing ask on a finish banner, a quick strip inline in a transcript, a blocking
 // question published in a run's status. A page of decisions draws one form per card, and a fetch
-// per card is the thing `a2ui-decision.js` exists to avoid. So the shape is shared and the
+// per card is the thing a synchronous composer avoids. So the shape is shared and the
 // transport is not — and because the renderer cannot tell where an envelope came from, nothing in
 // the drawing path forks.
 //

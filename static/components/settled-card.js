@@ -172,12 +172,10 @@ export function settledCard(q, { meta, question, proposal }) {
     receipt(q.answer, settledNote());
   }
   const node = el("div", { class: "panel question-item answered" });
-  //: The console's teardown convention (`node.teardown`, as `components/a2ui-decision.js` sets
-  //: it): release the store subscription and the lent slot. The store and the renderer are this
-  //: card's ALONE, so dropping the card drops the only subscriber either way and the slot table
-  //: holds a WeakRef — which is why the page is not leaking today without calling this. It is
-  //: set because a host that re-renders a list in place should be able to, not because anything
-  //: currently does.
+  //: The console's teardown convention (`node.teardown`): release the store subscription and
+  //: the lent slot. The store and the renderer are this card's ALONE, so dropping the card drops
+  //: the only subscriber either way and the slot table holds a WeakRef. It is set because a host
+  //: that re-renders a list in place should be able to, not because anything currently does.
   node.teardown = () => { renderer?.destroy(); dropSlot(fieldSlot); };
 
   // R2778: the proposal's host is this WRAPPER, not the card body, so applying REPLACES the

@@ -51,15 +51,22 @@ def test_the_agent_facing_route_still_composes_a_renderable_surface(ui, ui_page)
                      options=["a — hand-written", "b — upstream SDK"],
                      default="a — hand-written")
     ui_page.goto(f"{ui.url}/#/questions")
-    # Mounted the way the agent-facing reader does it — through the module the fold's removal
-    # KEPT — rather than by a bare fetch, which would also be testing the token gate.
+    # The served envelope is drawn by the protocol's own renderer, exactly as a transport would
+    # feed it: the route is the agent surface, so no console module stands between the two.
     ui_page.evaluate(
         """async () => {
-             const mod = await import('/static/components/a2ui-decision.js');
+             const {api} = await import('/static/api.js');
+             const {SurfaceStore} = await import('/static/a2ui/surface.js');
+             const {mountSurface} = await import('/static/a2ui/render.js');
+             await import('/static/a2ui/widgets-layout.js');
+             await import('/static/a2ui/widgets-input.js');
+             const message = await api('/api/questions/q-a2p-2/a2ui');
+             const store = new SurfaceStore();
+             store.apply(message);
              const host = document.createElement('div');
              host.id = 'agent-path';
              document.body.append(host);
-             host.append(mod.a2uiDecision('q-a2p-2'));
+             mountSurface(host, store, message.createSurface.surfaceId);
            }""")
     mounted = ui_page.locator("#agent-path")
     # the richer vocabulary the protocol has and the console's own controls do not

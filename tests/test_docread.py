@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from helpers import run_context, server_config
+from helpers import needs_uv, run_context, server_config
 from rsched import sandbox, utils_lib, utils_run
 from rsched.engine import docread, fileops
 from rsched.engine.history import seen_paths
@@ -359,7 +359,7 @@ def test_the_engine_call_is_offline_and_hands_over_no_secret(tmp_path, monkeypat
 # ---- end to end: the real util, the real runner -----------------------------------------------
 
 
-@pytest.mark.skipif(shutil.which("uv") is None, reason="uv runs the util")
+@needs_uv
 def test_the_real_util_converts_a_pdf_through_the_engine(make_routine, tmp_path, monkeypatch):
     home = tmp_path / "libraries"
     utils_lib.ensure_library(home)

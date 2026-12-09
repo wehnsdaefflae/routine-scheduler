@@ -136,7 +136,7 @@ def targets(turn: Turn) -> list[tuple[str, str]]:
 
 
 def moments(turn: Turn) -> list[str]:
-    """Which special moments this turn WAS — usually none (`reminders.TURN_MOMENTS`)."""
+    """Which special moments this turn WAS — usually none (`hooks.TURN_MOMENTS`)."""
     out: list[str] = []
     if turn.first:
         out.append("first")

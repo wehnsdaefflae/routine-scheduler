@@ -60,31 +60,17 @@ from pathlib import Path
 from typing import Any
 
 from . import remind_dead, remind_mute
+from .hooks import DEFAULT_TRIGGER_KIND, HOLDING_KINDS, TRIGGER_KINDS
 from .paths import atomic_write_json, read_json
 
 LOCAL_FILE = "reminders.json"       # under <routine>/state/
 GLOBAL_DIR = "reminders"            # under libraries_home
 SCOPES = ("local", "global")
-#: What a reminder WATCHES — its trigger. `action` is the original and the default: the
-#: canonical one-line rendering of an action, tested BEFORE it runs, so a hold can still
-#: prevent the consequence. The others are moments nothing could watch before (D152, option C):
-#:
-#: - `result`   — the OBSERVATION that came back. Knowable only after the action ran, so it
-#:                never holds; the caution rides the observation at no turn cost.
-#: - `prose`    — the turn's own `say`. What the run SAID it was doing, which is where a
-#:                drift ("I will force push") is visible before the call that does it.
-#: - `turn:*`   — the special turns: `first` (the opening turn of a run), `finish`,
-#:                `question` (an ask_user), `answer` (a user reply arriving), `error` (an
-#:                observation reporting failure).
-#:
-#: A record whose kind is unreadable reads as `action`: the store must never be able to break
-#: a run, and `action` is the one kind every pre-change record meant.
-TURN_MOMENTS = ("first", "finish", "question", "answer", "error")
-KINDS = ("action", "result", "prose", *(f"turn:{m}" for m in TURN_MOMENTS))
-DEFAULT_KIND = "action"
-#: The kinds that are tested BEFORE the action runs and can therefore HOLD it. Every other
-#: kind describes something that has already happened, so it can only inform.
-HOLDING_KINDS = ("action",)
+#: What a reminder WATCHES — its trigger — and which of those can HOLD. The vocabulary is a
+#: hook concept the store uses, so it is the hook package's tuples under the names this store's
+#: callers know (`hooks.TRIGGER_KINDS`' docstring says what each kind tests).
+KINDS = TRIGGER_KINDS
+DEFAULT_KIND = DEFAULT_TRIGGER_KIND
 
 #: What the TARGET of a foreign hook may decide, met on every fire: `keep` (nothing decided),
 #: `mute` (run-scoped — `remind_mute`), `remove` (deleted AND remembered, see `set_for`).

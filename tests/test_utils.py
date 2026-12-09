@@ -5,9 +5,10 @@ import shutil
 
 import pytest
 
+from helpers import needs_uv
 from rsched import libgit, sandbox, utils_header, utils_lib, utils_run
 
-pytestmark = pytest.mark.skipif(shutil.which("uv") is None, reason="uv required to run utils")
+pytestmark = needs_uv
 
 OFF = sandbox.SandboxPolicy(mode="off")
 PERMISSIVE = sandbox.SandboxPolicy(mode="permissive")
@@ -494,9 +495,8 @@ def test_parse_header_net_and_calls():
     ho = utils_header.parse_header(opt)
     assert ho["secrets"] == ["DEMO_API_KEY", "EXTRA_TOKEN"]
     assert ho["optional_secrets"] == ["EXTRA_TOKEN"]
-    # an optional-marked secret is still caught if the code reads it but the header omits it,
-    # and is still injected — both proven by the child_env/header_problems suites; here we only
-    # assert the parse split.
+    # an optional-marked secret is still caught and injected (the child_env/header_problems
+    # suites prove both); here only the parse split is asserted.
     assert utils_header.parse_header(GOOD_UTIL)["optional_secrets"] == []
 
 

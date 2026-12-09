@@ -38,8 +38,8 @@ new addressees, then retiring the duplicated paths) are built on.
 
 The vocabularies below live HERE rather than in `reminders.py` for the same reason: a trigger
 and a disposition are hook concepts that the reminder store happens to use, not reminder
-concepts the rest of the system borrows. `rsched.reminders` imports them back under the names
-its own callers already know, so nothing downstream moved.
+concepts the rest of the system borrows. `rsched.reminders` imports them back (`KINDS` is
+`TRIGGER_KINDS` under the store's own name), so there is one tuple, not two kept equal.
 """
 
 from __future__ import annotations

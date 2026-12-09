@@ -1,14 +1,14 @@
 """A util candidate is selftested OUT of the live path and installed only on green (F584/D161)."""
 
-import shutil
 from types import SimpleNamespace
 
 import pytest
 
+from helpers import needs_uv
 from rsched import sandbox, utils_lib, utils_run, utils_stage
 from rsched.engine import authoring
 
-pytestmark = pytest.mark.skipif(shutil.which("uv") is None, reason="uv required to run utils")
+pytestmark = needs_uv
 
 OFF = sandbox.SandboxPolicy(mode="off")
 

@@ -2,7 +2,6 @@
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from helpers import tool
 from rsched import library_docs
 from rsched.daemon.gate_prepare import ADMIT
 from rsched.engine.actionschema import KINDS
@@ -181,7 +181,7 @@ UV_SELFTESTS = frozenset({"doc-read"})
 def _selftest_cmd(util: Path) -> list[str]:
     if util.parent.name not in UV_SELFTESTS:
         return [sys.executable, str(util), "--selftest"]
-    if uv := shutil.which("uv"):
+    if uv := tool("uv"):
         return [uv, "run", "--script", str(util), "--selftest"]
     pytest.skip(f"{util.parent.name}'s selftest needs its converter deps, installed by uv — "
                 "and uv is not on PATH")

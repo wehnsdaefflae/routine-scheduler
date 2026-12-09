@@ -95,13 +95,12 @@ def test_no_mechanism_invents_a_vocabulary_value(tmp_path, make_routine, scripte
 
 
 def test_the_declared_trigger_kinds_are_the_reminder_store_s_own(tmp_path):
-    """One vocabulary, not two spellings of one. The reminder store's KINDS and the hook
-    package's TRIGGER_KINDS are the same tuple — if they drift, a reminder written through its
-    own path records a trigger the hook store calls unknown, and the unification is nominal.
-    """
-    assert hooks.TRIGGER_KINDS == remstore.KINDS
-    assert hooks.HOLDING_KINDS == remstore.HOLDING_KINDS
-    assert hooks.TURN_MOMENTS == remstore.TURN_MOMENTS
+    """One vocabulary, not two spellings of one. The reminder store's KINDS IS the hook
+    package's TRIGGER_KINDS object — a second definition kept equal by assertion would let a
+    reminder record a trigger the hook store calls unknown the day the two drift."""
+    assert remstore.KINDS is hooks.TRIGGER_KINDS
+    assert remstore.HOLDING_KINDS is hooks.HOLDING_KINDS
+    assert remstore.DEFAULT_KIND == hooks.DEFAULT_TRIGGER_KIND
 
 
 # --- the store ------------------------------------------------------------------------------

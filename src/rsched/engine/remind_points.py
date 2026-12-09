@@ -20,12 +20,12 @@ because `remind.py` is at its size-ratchet ceiling.
 
 from __future__ import annotations
 
-from ..hooks import dispatch, points
-from ..reminders import HOLDING_KINDS, Reminder
+from ..hooks import HOLDING_KINDS, dispatch, points
+from ..reminders import Reminder
 
 
 # Trigger kind -> the PAYLOAD it delivers, in `points.PAYLOADS`' vocabulary: `hold` for a kind
-# that can stop an action, `remind` for every other (derived from `reminders.HOLDING_KINDS`, not
+# that can stop an action, `remind` for every other (derived from `hooks.HOLDING_KINDS`, not
 # a second list). Declared so the POINT can refuse a mismatch instead of a silent no-op.
 def payload_of(kind: str) -> str:
     """The payload a reminder of this trigger kind delivers at its point."""
