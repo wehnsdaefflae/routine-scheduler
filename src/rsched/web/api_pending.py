@@ -228,20 +228,15 @@ def materialize(request: Request, pid: str, body: Choice | None = None) -> dict:
         raise HTTPException(404, f"no pending creation {pid!r}")
     fields = rec.get("fields") or {}
     try:
-        if rec.get("kind") == "create_routine":
-            out = _materialize_routine(server, fields)
-        elif rec.get("kind") == "manage_lane":
-            out = _materialize_lane(server, fields)
-        elif rec.get("kind") == "goal-reached":
-            out = _materialize_goal_reached(request, rec)
-        elif rec.get("kind") == reviseroutine.KIND:
-            out = materialize_revise(server, rec)
-        elif rec.get("kind") == "unowned-report":
-            out = _decide_unowned(server, rec, body)
-        elif rec.get("kind") == owed_watch.OWED_KIND:      # web/api_owed_obligation.py
-            out = decide_obligation(server, rec, body)
-        else:
-            raise HTTPException(400, f"unknown proposal kind {rec.get('kind')!r}")
+        with pending.materializing(pid):
+            out = _dispatch(request, server, rec, fields, body)
+    except pending.AlreadyMaterializingError as exc:
+        # A click that looks dead is not a click that did nothing: creating a routine asks the
+        # system model for its description, which outlasts the browser's patience, so the
+        # operator sees a failed fetch while the build is still running. Every duplicate-proof
+        # below is already passed by then, so a re-click would build the proposal a second time.
+        raise HTTPException(409, "this proposal is already being created — it takes a minute, "
+                                 "and the page updates itself when it is done") from exc
     except ValueError as exc:
         # a bad slug or an unknown pattern: the proposal is wrong, not the click — keep it on
         # the page with a legible reason so the operator can discard it deliberately
@@ -253,6 +248,24 @@ def materialize(request: Request, pid: str, body: Choice | None = None) -> dict:
     pending.drop(server.routines_home, pid)
     told = pending.notify_proposer(server, rec, "approved and materialized")
     return {"ok": True, "id": pid, "notified": told, **out}
+
+
+def _dispatch(request: Request, server, rec: dict, fields: dict, body: Choice | None) -> dict:
+    """Build what this proposal's kind proposed — one materializer per kind, by the record."""
+    kind = rec.get("kind")
+    if kind == "create_routine":
+        return _materialize_routine(server, fields)
+    if kind == "manage_lane":
+        return _materialize_lane(server, fields)
+    if kind == "goal-reached":
+        return _materialize_goal_reached(request, rec)
+    if kind == reviseroutine.KIND:
+        return materialize_revise(server, rec)
+    if kind == "unowned-report":
+        return _decide_unowned(server, rec, body)
+    if kind == owed_watch.OWED_KIND:      # web/api_owed_obligation.py
+        return decide_obligation(server, rec, body)
+    raise HTTPException(400, f"unknown proposal kind {kind!r}")
 
 
 @router.post("/pending-creations/{pid}/discard")

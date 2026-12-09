@@ -36,7 +36,10 @@ reaches no one but the operator's own Decisions page. The approval IS the gate, 
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -159,6 +162,44 @@ def load_all(routines_home: Path) -> list[dict]:
 def load(routines_home: Path, pid: str) -> dict | None:
     rec = read_json(pending_dir(routines_home) / f"{pid}.json")
     return rec if isinstance(rec, dict) and rec.get("id") else None
+
+
+class AlreadyMaterializingError(RuntimeError):
+    """A second request to materialize a proposal the first request is still building."""
+
+    def __init__(self, pid: str) -> None:
+        super().__init__(pid)
+        self.pid = pid
+
+
+_in_flight: set[str] = set()
+_in_flight_lock = threading.Lock()
+
+
+@contextmanager
+def materializing(pid: str) -> Iterator[None]:
+    """Hold a proposal while it is being built, refusing a second builder of the same record.
+
+    `identity` keeps one standing proposal per ask; this keeps one BUILDER per standing
+    proposal, which is the same invariant over a request instead of over a queue. Materializing
+    a `create_routine` asks the system model to write the routine's description, and that call
+    may hold the request for minutes — far longer than a browser waits before reporting the
+    fetch as failed. The record is dropped only on success and the slug directory appears only
+    at the very end, so every duplicate-proof a materializer has already passed when the model
+    is reached: without this, each re-click of a button that looks dead starts another complete
+    creation of one proposal, racing the first through one `scaffold`.
+
+    In-process state, because the proposal store has one writer: the web layer of one daemon.
+    """
+    with _in_flight_lock:
+        if pid in _in_flight:
+            raise AlreadyMaterializingError(pid)
+        _in_flight.add(pid)
+    try:
+        yield
+    finally:
+        with _in_flight_lock:
+            _in_flight.discard(pid)
 
 
 def drop(routines_home: Path, pid: str) -> bool:

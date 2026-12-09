@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.695.0] — 2026-12-09
+
+### One builder per proposal: a re-click on "create it" no longer starts a second creation
+
+The operator clicked `create it` on a queued routine proposal and got
+`NetworkError when attempting to fetch resource.` 5.5 seconds later. He clicked again, and again.
+The server was working the whole time: the daemon's own slow sampler caught three concurrent
+POSTs of that one proposal at 371, 388 and 407 seconds, every one of them parked in
+`httpx._receive_response_headers` — waiting on the system model. The routine directory appeared
+six and a half minutes after the first click.
+
+Two things made one slow click into three builds. Materializing a `create_routine` asks the
+system model to write the routine's description inside the request, and that call allows 120
+seconds with one retry, so the request can legitimately outlive any browser's patience; the
+console sets no timeout of its own, so the toast is the browser giving up, not a server error.
+And the only duplicate-proof the materializer had — "a routine with this slug already exists" —
+is evaluated before the model call, while `scaffold` writes that directory last. Every re-click
+passed it and started a complete second creation, racing the first.
+
+`pending.materializing` is the missing invariant: `identity` already keeps one standing proposal
+per ask, and this keeps one BUILDER per standing proposal. A second POST for a record already
+being built answers 409 "this proposal is already being created — it takes a minute, and the page
+updates itself when it is done" instead of asking the model again. The hold is released on the
+failure path too, so a proposal that refuses still refuses on a retry rather than reporting a
+phantom builder.
+
 ## [0.694.0] — 2026-12-08
 
 ### A routine's config changes now record WHO authorized them
