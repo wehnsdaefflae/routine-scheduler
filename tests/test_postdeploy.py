@@ -25,7 +25,7 @@ NOW = datetime(2026, 10, 23, 3, 0, tzinfo=UTC)
 def _status(**over) -> dict:
     """An `/api/status` payload as `web/app.py` builds it, overridable per test."""
     return {"version": "0.444.0", "build": "ca142b06 2026-10-23", "disk_build": "ca142b06 2026-10-23",
-            "build_skew": False, "server_tz": "Europe/Berlin", "active_runs": 0, **over}
+            "build_skew": False, "server_tz": "Europe/Berlin", "active_runs": {}, **over}
 
 
 # ---- the deploy that did not relaunch: what is SERVED vs what we built --------------------
@@ -211,7 +211,8 @@ def test_the_instance_that_answered_is_printed_with_the_provenance_of_its_addres
     is not cleverness: it is printing WHICH box answered, and where the address came from,
     before any verdict.
     """
-    check = served_identity("http://127.0.0.1:8321", _status(active_runs=2), "config bind/port")
+    status = _status(active_runs={"routines/a": "a:1", "routines/b": "b:1"})
+    check = served_identity("http://127.0.0.1:8321", status, "config bind/port")
 
     assert check.verdict == PASS
     assert "http://127.0.0.1:8321" in check.detail and "config bind/port" in check.detail

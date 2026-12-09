@@ -19,6 +19,8 @@
 - **D266** — `rsched gate-replay` replays rule assists too, through the predicates' own code
   under the live guards, beside what each run's record says fired (`--rule` replays a candidate
   rule); `judge-evals sample` is the verifier half. The D259 and D266 entries are deleted.
+- **postdeploy** — the served-identity line counts the active runs: it printed the status
+  payload's run map as `{} run(s) active` after every deploy.
 - **Known limit: seven of thirteen assist predicates, and `state` and `script` exit checks, read
   the world as it stood and are reported `not replayed` rather than guessed.** In docs/limits.md.
 - **Known limit: `rsched gate-replay` is a command, not a self-audit stage.** In docs/limits.md.

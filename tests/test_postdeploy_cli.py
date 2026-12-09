@@ -21,7 +21,7 @@ def healthy(monkeypatch, cli_server):
                         lambda url, token: ({"version": version, "build": "ca142b06 2026-10-23",
                                              "disk_build": "ca142b06 2026-10-23",
                                              "build_skew": False, "server_tz": "Europe/Berlin",
-                                             "active_runs": 0}, ""))
+                                             "active_runs": {}}, ""))
     # `run_checks` imports `staleness` lazily, so the module attribute IS the seam.
     monkeypatch.setattr("rsched.daemon.backup_watch.staleness",
                         lambda: ("ok", "last complete snapshot 2026-10-23T01:12:00+00:00"))

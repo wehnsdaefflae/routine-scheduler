@@ -142,8 +142,8 @@ def served_identity(url: str, status: dict | None, source: str, why: str = "",
         return Check(CHECK_NAMES[0], NOTE,
                      f"{where} answered, but its payload carries no `version` — this is not an "
                      "rsched /api/status, so you may be talking to a different service")
-    tz = str(status.get("server_tz") or "?")
-    runs = status.get("active_runs")
+    tz, active = str(status.get("server_tz") or "?"), status.get("active_runs")  # {slug: run}
+    runs = len(active) if isinstance(active, dict) else None
     return Check(CHECK_NAMES[0], PASS,
                  f"{where} — rsched {version}, build {build or '(no git stamp)'}, tz {tz}"
                  + (f", {runs} run(s) active" if runs is not None else ""))
