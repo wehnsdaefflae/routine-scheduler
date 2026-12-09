@@ -160,7 +160,7 @@ def test_dow_range_reads_as_weekly_set():
 
 
 def test_describe():
-    assert describe("") == "Manual — runs only when you click Run now"
+    assert describe("") == "Manual"
     assert describe("0 7 * * 1") == "Every Monday at 07:00"
     assert describe("30 6 * * *") == "Every day at 06:30"
     assert describe("0 8 3 * *") == "Every month on day 3 at 08:00"

@@ -144,23 +144,21 @@ def test_the_page_name_is_not_repeated_over_every_phone_page(ui, ui_page):
     assert bar and bar["height"] <= 70, f"the workbar wraps to {bar['height']:.0f}px on a phone"
 
 
-def test_the_idle_llm_dock_is_a_glyph_on_a_phone(ui, ui_page):
-    """Idle, the dock is a 100px pill over the bottom-right corner of every page — it covered
-    the lane default-on-failure select, a routine's Setup check head, a chart's remove button.
-    Collapsed to its bolt it covers a margin; a dock with work in it wears its count again.
-    """
-    ui_page.set_viewport_size(DESKTOP)
-    ui_page.goto(f"{ui.url}/#/routines")
-    pill = ui_page.locator(".lt-pill")
-    expect(pill).to_be_visible()
-    wide = pill.bounding_box()["width"]
-
-    ui_page.set_viewport_size(PHONE)
-    ui_page.goto(f"{ui.url}/#/routines")
-    expect(pill).to_be_visible()
-    narrow = pill.bounding_box()["width"]
-    assert narrow < wide, f"the idle dock is no smaller on a phone ({narrow}px vs {wide}px)"
-    assert narrow <= 48, f"the idle dock is still a {narrow:.0f}px pill over the page"
+def test_the_idle_llm_dock_is_a_glyph_at_every_width(ui, ui_page):
+    """Idle, the dock was a 100px pill over the bottom-right corner of every page, covering a
+    select, a section head or a row's last control. Collapsed to its bolt at every width it covers
+    a margin; a dock with work in it wears its count again."""
+    for size in (DESKTOP, PHONE):
+        ui_page.set_viewport_size(size)
+        ui_page.goto(f"{ui.url}/#/routines")
+        pill = ui_page.locator(".lt-pill")
+        expect(pill).to_be_visible()
+        width = pill.bounding_box()["width"]
+        assert width <= 48, f"the idle dock is a {width:.0f}px pill at {size['width']}px"
+    ui_page.evaluate("""() => window.dispatchEvent(new CustomEvent("rsched-bus", { detail: {
+      event: "llm_task", status: "running", id: "t1", phase: "started", endpoint: "e",
+      model: "m", purpose: "probe" } }))""")
+    expect(ui_page.locator(".lt-pill.active .lt-pill-n")).to_have_text("1")
 
 
 def test_the_run_rail_does_not_come_before_the_run_on_a_phone(ui, ui_page):

@@ -82,9 +82,15 @@ export function mountMessages(host, slug) {
 
   // ---- inbox: the one writable queue ---------------------------------------------------
   function composer() {
-    const box = el("textarea", { class: "code", "data-persist": `nextrun-msg-${slug}`,
+    // three lines when empty, growing with what is typed: a 220px blank box was the tallest
+    // thing on the page and said nothing
+    const box = el("textarea", { rows: 3, "data-persist": `nextrun-msg-${slug}`,
       placeholder: "a message the routine reads at the start of its next run — a priority, "
         + "a correction, something to do or check" });
+    box.addEventListener("input", () => {
+      box.style.height = "auto";
+      box.style.height = `${Math.min(box.scrollHeight + 2, 480)}px`;
+    });
     const send = el("button", { class: "btn primary mt" }, "queue for the next run");
     // D275: files ride along, exactly as they do on a conversation message and the run
     // page's injection — the same picker (chips, paste-to-attach for a dragged-in

@@ -234,6 +234,7 @@ def test_the_composer_dials_govern_the_first_reply(ui, ui_page):
     the header would miss it."""
     ui_page.goto(f"{ui.url}/#/conversations")
     composer = ui_page.locator(".conv-setup")
+    composer.locator("summary").first.click()      # the pre-start settings start closed
     expect(_dial(composer, "reminders")).to_be_visible()
     _dial(composer, "reminders").select_option("local")
     _dial(composer, "runs").select_option("all")

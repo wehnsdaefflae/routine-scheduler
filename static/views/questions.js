@@ -50,13 +50,15 @@ const sourceLink = (q) => (q.conversation ? el("a", { href: `#/conversations/${q
   : el("a", { href: `#/routine/${q.routine}` }, q.routine));
 
 export async function render(view, query = {}) {
+  // the keys mean something only while a card is open to answer
+  const kbdHint = el("div", { class: "kbd-hint", hidden: true },
+    el("kbd", {}, "↵"), " answer · ", el("kbd", {}, "↑"), el("kbd", {}, "↓"), " move · ",
+    el("kbd", {}, "1"), "–", el("kbd", {}, "9"), " pick option");
   view.append(el("div", { class: "page-head" },
     el("div", {},
       el("h1", {}, "Decisions"),
       el("div", { class: "sub" }, "answers the routines need from you — one inbox, blocking first")),
-    el("div", { class: "kbd-hint" },
-      el("kbd", {}, "↵"), " answer · ", el("kbd", {}, "↑"), el("kbd", {}, "↓"), " move · ",
-      el("kbd", {}, "1"), "–", el("kbd", {}, "9"), " pick option")));
+    kbdHint));
 
   // filter + routine live in the URL (#/questions?filter=…&routine=…) so a routine
   // page's "answer" link can deep-link straight to its own open decisions
@@ -119,12 +121,15 @@ export async function render(view, query = {}) {
     const counts = { all: open.length,
                      snoozed: state.items.filter((q) => q.snoozed).length };
     for (const q of open) counts[kindOf(q)] = (counts[kindOf(q)] || 0) + 1;
+    // A chip with nothing behind it is HIDDEN, not greyed: nine zero chips read as nine things to
+    // check. `All` and the chip in force always show, so the filter you are in stays visible.
     for (const [key, b] of filterChips) {
       const n = counts[key] || 0;
       b.textContent = `${FILTERS.find(([k]) => k === key)[1]} · ${n}`;
       b.classList.toggle("primary", state.filter === key);
-      b.disabled = key !== "all" && n === 0;
+      b.hidden = key !== "all" && key !== state.filter && n === 0;
     }
+    kbdHint.hidden = !open.some((q) => !disposed(q));
     const routines = [...new Set(state.items.map((q) => q.routine))].sort();
     routineSel.replaceChildren(el("option", { value: "" }, "all routines"),
       ...routines.map((r) => el("option", { value: r }, r)));
@@ -145,9 +150,10 @@ export async function render(view, query = {}) {
     }
     // Nothing open, but settled rows to show: say so at the top rather than leaving the reader
     // to scroll a page of answered proposals looking for one that is not.
+    // one line, not a block: the receipts below are the page, and none of them needs you
     if (state.filter !== "snoozed" && !qs.some(counted))
-      list.append(emptyState("✓", "Nothing waits on you",
-        "Every decision here is answered. Blocking decisions hold a run's work up until you answer; closing and meta ones shape the next run; proposals wait for you, with no clock on them."));
+      list.append(el("div", { class: "q-clear" }, el("span", { class: "q-clear-mark" }, "✓"),
+        "Nothing waits on you — everything below is answered."));
     if (state.sort === "priority") {
       let i = 0;
       for (const [noun, explain, match, waits] of GROUPS) {
@@ -276,17 +282,9 @@ export async function render(view, query = {}) {
           chip(firedRunId ? "answered · run started" : "answered · queued", "ok"),
           el("span", {}, `“${text}” → inbox → consumed by the ${q.mode === "blocking" ? "waiting run"
             : firedRunId ? "run starting now" : "next run"}`)));
-        // R2189: a card carrying an UNAPPLIED `config_patch` STAYS on the page with its
-        // proposal and its `approve & apply` button (operator's ruling, 2026-10-05, option 3:
-        // "only the button; answering warns and keeps the patch available"). Answering never
-        // applies a patch, so dropping the card here destroyed the only control that could —
-        // reported twice, the second time on an option reading "Ja — Patch übernehmen".
-        //
-        // Keeping it listed is only half: the next repaint renders an answered card through
-        // the SETTLED-RECEIPT branch at the top of `item`, a different element tree, so the
-        // proposal has to be mounted THERE (it is — `settledConfig`). Marking `q.answered`
-        // here is what routes it to that branch, and it keeps the card out of the open groups
-        // while it waits for the button.
+        // R2189: a card with an UNAPPLIED `config_patch` STAYS, keeping its `approve & apply`
+        // button — answering never applies a patch. Marking `q.answered` routes the next paint
+        // to the settled receipt, which mounts the proposal too (`settledConfig`).
         if (q.config_patch && !q.meta && !q.config_patch_applied) {
           q.answered = true;
           q.answer = text;
@@ -341,7 +339,7 @@ export async function render(view, query = {}) {
               "continues without you ", when(q.expires, { mode: "rel" })) : null,
         ...runBits),
       attentionBlock(q.attention),   // D289: the asking run's classes lead the card's context
-      questionText(q, { clamp: true }),
+      questionText(q),
       q.default ? el("div", { class: "faint small mt",
         title: "what the routine does if this stays unanswered" },
         `↪ without an answer: ${q.default}`) : null,

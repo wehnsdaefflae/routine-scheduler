@@ -90,9 +90,9 @@ def test_an_unproven_row_is_not_counted_among_what_waits(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     expect(ui_page.locator(".q-group-head", has_text="Unproven")).to_have_count(1)
-    expect(ui_page.get_by_role("button", name="Unproven · 0")).to_be_disabled()
+    expect(ui_page.get_by_role("button", name="Unproven · 0")).to_have_count(0)   # hidden at 0
     expect(ui_page.get_by_role("button", name="All · 0")).to_be_visible()
-    expect(ui_page.locator(".empty", has_text="Nothing waits on you")).to_have_count(1)
+    expect(ui_page.locator(".q-clear", has_text="Nothing waits on you")).to_have_count(1)
 
 
 def test_an_unapplied_row_is_not_told_that_nothing_waits(ui, ui_page):
@@ -106,4 +106,4 @@ def test_an_unapplied_row_is_not_told_that_nothing_waits(ui, ui_page):
 
     ui_page.goto(f"{ui.url}/#/questions")
     expect(ui_page.locator(".q-group-head", has_text="Unapplied")).to_have_count(1)
-    expect(ui_page.locator(".empty", has_text="Nothing waits on you")).to_have_count(0)
+    expect(ui_page.locator(".q-clear", has_text="Nothing waits on you")).to_have_count(0)

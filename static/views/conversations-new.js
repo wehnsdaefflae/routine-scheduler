@@ -237,12 +237,11 @@ export function mountComposerOnly(main) {
   // BUDGETS, DELIBERATION, GENERAL RULES (5 bound cards + 25 available), CONNECTIONS,
   // PERMISSIONS (5 + 20) — thirty screens of configuration under a page whose one action is
   // at the top. All of it is still here, unchanged, behind one disclosure that says what
-  // starting without opening it means. The choice is remembered per browser, so somebody who
-  // always tunes the model opens it once — and where there is room to read them all at a
-  // glance (a desktop column) they start open, the way they always have.
-  const remembered = storage.get(SETUP_OPEN_KEY);
+  // starting without opening it means. It starts CLOSED at every width — the operator starts
+  // conversations on the defaults — and the choice is remembered per browser, so somebody who
+  // always tunes the model opens it once.
   const setup = el("details", { class: "panel conv-setup",
-    open: remembered ? remembered === "1" : window.matchMedia("(min-width: 861px)").matches },
+    open: storage.get(SETUP_OPEN_KEY) === "1" },
     el("summary", {},
       el("strong", {}, "Before you start"), " ",
       el("span", { class: "muted small" },

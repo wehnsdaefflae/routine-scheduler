@@ -459,10 +459,10 @@ main { max-width: var(--shell-max); width: 100%; margin: 0 auto; padding: var(--
   font-family: var(--f-mono); font-size: var(--t-xs); font-weight: 700; line-height: 1.5;
   margin-left: auto;
 }
-.chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--s2);
-  border-radius: 20px; font-family: var(--f-mono); font-size: var(--t-xs); font-weight: 500;
-  letter-spacing: 0.06em; text-transform: uppercase; background: var(--plate-2);
+.chip {   /* a state reads as a word, not a shout: the console's own face, normal case */
+  display: inline-flex; align-items: center; gap: 6px; padding: 1px var(--s2); line-height: 1.5;
+  border-radius: 20px; font-family: var(--f-display); font-size: var(--t-s); font-weight: 500;
+  background: var(--plate-2);
   color: var(--ink-2); border: 1px solid var(--rule-2); white-space: nowrap;
 }
 .chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
@@ -1038,6 +1038,11 @@ label.field > span, .field > .lbl {
 }
 .lt-pill.active .lt-bolt { animation: pulse 1.4s infinite; }
 .lt-pill-n { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+/* IDLE, the dock is its bolt alone at every width: a 100px pill sat over the bottom-right of
+   every page (a select, a section head, a row's last control); with work in flight it wears the
+   count again, which is when it is worth the space. */
+.lt-pill:not(.active) .lt-pill-n { display: none; }
+.lt-pill:not(.active) { padding: 6px var(--s2); gap: 4px; }
 
 /* the expanded panel is the same kind of object as the search popover, and takes its plate */
 .lt-panel {
@@ -1184,11 +1189,6 @@ label.field > span, .field > .lbl {
     right: var(--s3); bottom: calc(58px + max(4px, env(safe-area-inset-bottom)));
     max-height: calc(100dvh - 58px - max(4px, env(safe-area-inset-bottom)) - var(--s3));
   }
-  /* IDLE, the dock is a 100x34px dead zone over the bottom-right of every phone page — it sat
-     on the lane default-on-failure select, on a routine's Setup check head, on a chart's remove
-     button. Collapsed to its bolt it is ~30px and covers nothing that is not a margin; the
-     moment there is work it wears the count again, which is when it is worth the space. */
-  #llm-tasks .lt-pill:not(.active) .lt-pill-n { display: none; }
   #llm-tasks .lt-pill { padding: 6px var(--s2); gap: 4px; }
   /* the previews are a rail affordance and there is no rail here — and a thumbnail small
      enough to fit a phone shows nothing worth a live VNC connection. The nav links still reach

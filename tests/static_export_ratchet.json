@@ -47,10 +47,6 @@
       "forgetPatterns",
       "loadPatterns"
     ],
-    "static/components/question-body.js": [
-      "CLAMP_LINES",
-      "clampQuestionBody"
-    ],
     "static/components/root-check.js": [
       "ROOT_CHECK_LABELS"
     ],

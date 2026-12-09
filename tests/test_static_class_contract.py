@@ -46,7 +46,6 @@ ALLOWLIST: dict[str, frozenset[str]] = {
         "oneshot-reason",    # tests/ui/test_schedule_once.py:49
         "oneshot-row",       # tests/ui/test_schedule_once.py:29
         "operator-flag",     # tests/ui/test_refusal_flag.py:163
-        "q-settled",         # tests/ui/test_decision_decline.py:58
         "runs-box",          # tests/ui/test_routine_page.py:270
         "triggers-body",     # tests/ui/test_triggers.py:55
     }),

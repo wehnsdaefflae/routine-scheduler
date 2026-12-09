@@ -69,7 +69,7 @@ def _schedule_fields(info: registry.RoutineInfo, lane: dict | None, *,
 
     A member of a scheduled lane is fired by the lane (D71), so its own cron, empty or
     suppressed, names no time it runs at. Read from that cron, every lane member's page said
-    "Manual — runs only when you click Run now" beside a lane tile saying the lane fires it;
+    "Manual" beside a lane tile saying the lane fires it;
     a member that kept an old cron showed a daily time the scheduler never uses. `next_fire` is
     the lane's: the moment its chain starts, which a later member follows. A paused lane has
     none; neither has a member that is switched off or retired, which the chain skips.

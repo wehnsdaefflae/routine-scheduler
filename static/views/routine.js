@@ -296,7 +296,7 @@ function runsTable(runsBox, d) {
     gated ? el("td", { class: "inline", "data-label": "gate" }, gateCell(r)) : null,
     el("td", { class: "num inline", "data-label": "turns" }, turnCell(r)),
     el("td", { class: "num muted inline" }, r.elapsed_s != null ? fmtDur(r.elapsed_s) : "—"),
-    el("td", { class: "muted inline" }, fmtTokens(r.usage)),
+    el("td", { class: "muted inline", style: "white-space:nowrap" }, fmtTokens(r.usage)),
     // The summary is MODEL PROSE, and four surfaces show this one field — so ONE helper
     // reduces it (md.outcomeLine): the Work part, else the first non-empty line, rendered.
     // Spelled out per surface it drifted, and `**One application went out…**` reached this

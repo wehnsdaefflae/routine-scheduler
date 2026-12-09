@@ -212,7 +212,7 @@ def describe(cron: str) -> str:
     f = cron_to_friendly(cron)
     freq = f["frequency"]
     if freq == "manual":
-        return "Manual — runs only when you click Run now"
+        return "Manual"
     if freq == "hourly":
         return f"Every hour at :{f['minute']:02d}"
     if freq == "daily":

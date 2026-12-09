@@ -6,6 +6,7 @@ well as on the card, and absent entirely for a routine whose last run held nothi
 from __future__ import annotations
 
 import json
+import re
 
 from playwright.sync_api import expect
 
@@ -71,6 +72,21 @@ def test_a_mark_carries_its_own_content_in_the_hover(ui, ui_page):
     assert "digest-2026-w47.md" in (goal.get_attribute("title") or ""), \
         "the met goal's own evidence is not on the hover"
     expect(goal.locator(".att-mark-label")).to_have_text("goal")
+
+
+def test_a_mark_opens_on_a_click_where_there_is_no_hover(ui, ui_page):
+    """A mark holds two lines; the rest is a CLICK away, never only a hover, because a phone has
+    none — his rule that a row is never an identifier pointing at content."""
+    _run_with_attention(ui, "uir", "20261101-160000")
+    ui_page.set_viewport_size({"width": 390, "height": 900})
+    ui_page.goto(f"{ui.url}/#/routines")
+
+    goal = ui_page.locator('.att-mark[data-att-class="d"]').first
+    expect(goal).to_be_visible()
+    goal.click()
+    expect(goal).to_have_class(re.compile(r"\bopen\b"))
+    text = goal.locator(".att-mark-text")
+    assert text.evaluate("t => t.scrollHeight <= t.clientHeight + 1"), "an opened mark is still cut"
 
 
 def test_the_strip_sits_above_the_summary_on_the_card(ui, ui_page):

@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.706.0] — 2026-12-09
+
+### A calmer console, read off the operator's own traces
+
+Fifteen days of `.ui-traces/` (1,479 clicks, 608 navigations) say where the operator lives —
+Decisions, a run, the Routines table, a routine's page — and what costs him clicks there. Every
+change below removes weight, not a capability.
+
+- **Decisions: an open card shows its whole question.** `read all` was the page's most-clicked
+  control (103 clicks), half of them straight after another: he opens every card before
+  answering, so the twelve-line clamp (R3811) only added a click per card. `qbody.css` and
+  `clampQuestionBody` are gone; the contract is rewritten to say where height IS saved.
+- **Settled receipts are rows of one ledger**, not 42 raised cards (`static/decisions.css`): a
+  hairline between rows, the question folded to its first line at reading size, his answer and
+  `revise` on one line. The page with nothing open went from 9,622 px to 4,875 px.
+- **The toolbar shows what is there**: a filter chip with nothing behind it is hidden, not
+  greyed (`All` and the chip in force always show); the keyboard hint appears only while a card
+  is open to answer; the all-clear is one line (`.q-clear`), not a 240 px dashed block.
+- **Chips read as words**: the console's own face at normal case, not uppercase letter-spaced
+  mono — the loudest thing on every page was the state of things already settled.
+- **Routines table, last run**: the attention classes are one line each — a coloured label and
+  the run's own words, rendered as markdown (no more literal `**`), held to two lines with a
+  CLICK opening the rest (a phone has no hover). Five bordered boxes per cell are gone. A manual
+  routine's schedule reads `Manual` (`schedule.describe`), not a five-line sentence.
+- **Run page**: the `routine / <slug>` kicker that repeated the breadcrumb shows only for a
+  conversation or background home; a person's words, a question and an answer read in the
+  body's ink with the speaker's colour on a left rule — a long report set in cyan was hard to
+  read. The run's attention block renders its markdown too.
+- **Routine page**: the next-run composer is three lines that grow with what is typed (it was a
+  220 px blank box, the tallest thing on the page); a run's tokens stay on one line.
+- **The idle LLM dock is its bolt at every width** — the 100 px `⚡ LLM` pill covered the last
+  control of whatever sat bottom-right and was never clicked idle; with work in flight it wears
+  its count, as on a phone already.
+- **A new conversation's pre-start settings start closed** at every width (no click inside them
+  in fifteen days, three conversations started); opening them is still remembered.
+
 ## [0.705.0] — 2026-12-09
 
 ### A consequence reminder holds every action its condition matches

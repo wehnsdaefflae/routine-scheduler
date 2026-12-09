@@ -35,52 +35,52 @@
 
 .att-detail { grid-column: 2; margin-top: 2px; white-space: pre-wrap; }
 
-/* The COMPACT register, on a routine card (D304). The same classes in the space a card has:
- * one wrapping line of marks instead of a block, with the `detail` on the hover. It sits
- * above the last run's summary, so it is the first thing read in that corner of the card. */
+/* The COMPACT register, on a routine card and in the table's last-run cell (D304): one line
+ * per class — a coloured label and the run's own words, held to two lines, a click opening the
+ * rest. No box per mark: a cell of five bordered boxes outweighed the routine it described.
+ * The label's colour is the class's STATE: what needs him is summons, what went wrong is err,
+ * what was met is ok. */
 
 .att-compact {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  display: grid;
+  gap: 3px;
   margin: 6px 0 4px;
 }
 
 .att-mark {
-  display: inline-flex;
   align-items: baseline;
-  gap: 5px;
-  max-width: 100%;
-  padding: 1px 7px;
-  border-radius: var(--r1);
-  border: 1px solid color-mix(in srgb, var(--signal) 28%, transparent);
-  background: var(--signal-dim);
+  cursor: pointer;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 6.2em minmax(0, 1fr);
 }
 
 .att-mark-label {
-  font-family: var(--f-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-2);
+  color: var(--ink-3);
+  font-size: var(--t-s);
+  font-weight: 600;
   white-space: nowrap;
 }
+.att-mark[data-att-class="a"] .att-mark-label { color: var(--summons); }
+.att-mark[data-att-class="b"] .att-mark-label { color: var(--warn); }
+.att-mark[data-att-class="c"] .att-mark-label { color: var(--signal); }
+.att-mark[data-att-class="d"] .att-mark-label { color: var(--ok); }
+.att-mark[data-att-class="e"] .att-mark-label { color: var(--err); }
+.att-mark[data-att-class="f"] .att-mark-label { color: var(--iris); }
 
-/* The text WRAPS rather than truncating, and the reason is his own requirement: a row must
- * never be "content i need to know about being referenced only by an identifier". An ellipsis
- * moves the rest into the hover — and on a phone there IS no hover, so the content becomes
- * unreachable. Measured at 0.667.0 on a 390px viewport: the (e) mark held 346px of text in a
- * 319px box in both registers, i.e. the blocked class — the one most likely to need him — was
- * the one being cut. A mark is a line when it fits and two when it does not. */
-
+/* Two lines, then a click — never an ellipsis on one line, which put the blocked class (the one
+ * most likely to need him) out of reach at phone width. The clamp is vertical, so nothing is cut
+ * sideways and the whole text stays one click away on any device. */
 .att-mark-text {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--ink-2);
+  display: -webkit-box;
   font-family: var(--f-prose);
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
   min-width: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
-
-/* …which means the mark itself must be able to grow downward and keep its label on the first
- * line rather than centring it against a two-line text. */
-.att-mark { align-items: flex-start; }
-.att-mark-label { padding-top: 1px; }
+.att-mark.open .att-mark-text { -webkit-line-clamp: unset; color: var(--ink); }

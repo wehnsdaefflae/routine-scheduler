@@ -81,11 +81,9 @@ function healed(items, at) {
 
 // A bus event announces that SOMETHING moved in the daemon, never that THIS list did. Every
 // subscriber repaints by REPLACING its nodes, so a broadcast carrying the same list still
-// destroys what the reader had opened under the cursor: a fold expanded, a body un-clamped
-// with "read all", the place they had scrolled to. The operator reported it from the other
-// end — every few seconds the element he had expanded collapsed again by itself — and his own
-// session agrees: "read all" is the most-clicked control on the Decisions page, 33 clicks in
-// a day against 13 for "answer", 14 of them within 30 s of the click before.
+// destroys what the reader had opened under the cursor: a fold expanded, the place they had
+// scrolled to. The operator reported it from the other end — every few seconds the element he
+// had expanded collapsed again by itself.
 //
 // Identity is measured on what the readers DRAW, never on `at`, which moves on every read by
 // design. Only the BUS's repaint is gated: a reader that ASKED for a read is always painted,

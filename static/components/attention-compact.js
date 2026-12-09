@@ -24,6 +24,7 @@
 // him reads as it did before this existed. That is what makes the strip a lead and not a frame.
 
 import { el } from "/static/util.js";
+import { mdInline } from "/static/md.js";
 
 // The class ids, by the single letter the server sends. The words are WORDING and live with
 // the surface; the classification is the read model's.
@@ -37,14 +38,18 @@ const SHORT = {
   g: "dead end",
 };
 
-/** One class as a chip: his short label, the row's own text, `detail` in the title. */
+/** One class as a line: his short label, the row's own text (markdown, as the run wrote it),
+ *  `detail` in the title. The text is held to two lines and a CLICK opens the rest — a phone has
+ *  no hover, so the hover can never be the only way to the content. */
 function mark(r) {
   const times = r.occurrences > 1 ? ` ×${r.occurrences}` : "";
   const label = SHORT[r.class] || r.class;
-  return el("span", { class: "att-mark", "data-att-class": r.class,
-                      title: r.detail || r.text || label },
+  const node = el("span", { class: "att-mark", "data-att-class": r.class,
+                            title: r.detail || r.text || label },
     el("span", { class: "att-mark-label" }, label),
-    el("span", { class: "att-mark-text" }, `${r.text || ""}${times}`));
+    el("span", { class: "att-mark-text" }, mdInline(`${r.text || ""}${times}`)));
+  node.onclick = () => node.classList.toggle("open");
+  return node;
 }
 
 /** The card strip, or null when the run held nothing he needs to see. */

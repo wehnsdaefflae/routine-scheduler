@@ -290,9 +290,9 @@ table.list tr.disabled-row td { opacity: 0.55; }
   background: color-mix(in srgb, var(--warn-dim) 40%, var(--deck));
 }
 .ev { padding: 9px 13px; border-radius: var(--r2); font-size: 12px; overflow-wrap: anywhere; }
-.ev.injection { background: var(--signal-dim); color: var(--signal); border: 1px solid color-mix(in srgb, var(--signal) 38%, transparent); }
-.ev.question { background: var(--summons-dim); color: var(--summons); border: 1px solid color-mix(in srgb, var(--summons) 38%, transparent); }
-.ev.answer { background: var(--ok-dim); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 38%, transparent); }
+.ev.injection { background: transparent; color: var(--ink); border-left: 2px solid var(--signal); border-radius: 0 var(--r2) var(--r2) 0; }
+.ev.question { background: var(--summons-dim); color: var(--ink); border-left: 2px solid var(--summons); border-radius: 0 var(--r2) var(--r2) 0; }
+.ev.answer { background: transparent; color: var(--ink); border-left: 2px solid var(--ok); border-radius: 0 var(--r2) var(--r2) 0; }
 .ev.error { background: var(--err-dim); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
 /* a flagged refusal is inspection material, not a hard failure — same palette, dashed */
 .ev.refusal { background: var(--err-dim); color: var(--err); border: 1px dashed color-mix(in srgb, var(--err) 38%, transparent); }

@@ -16,6 +16,7 @@
 // block is a lead, not a frame.
 
 import { el } from "/static/util.js";
+import { mdInline } from "/static/md.js";
 
 // His labels, by class id. The server sends the id; the words live here because they are
 // WORDING, and the read model is the classification.
@@ -34,7 +35,7 @@ function row(r) {
   const times = r.occurrences > 1 ? ` ×${r.occurrences}` : "";
   return el("div", { class: "att-row", "data-att-class": r.class },
     el("span", { class: "att-label" }, `${r.class} ${LABELS[r.class] || r.class}`),
-    el("span", { class: "att-text" }, `${r.text || ""}${times}`),
+    el("span", { class: "att-text" }, mdInline(`${r.text || ""}${times}`)),
     r.detail ? el("div", { class: "att-detail faint small" }, r.detail) : null);
 }
 

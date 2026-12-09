@@ -46,9 +46,9 @@ export async function render(view, runId, query = {}) {
   const modelSpan = el("span", { class: "muted small" });
   const stream = streamStatus();
   const controls = el("div", { class: "row" });
-  // Home-aware breadcrumb: a conversation-home (or background) run must not link to a
-  // routine page that 404s — retargeted once the run detail names its home (boot below).
-  const kickerEl = el("div", { class: "kicker" }, `routine / ${slug}`);
+  // The kicker names a home that is NOT a routine (the topbar's crumbs already say routine);
+  // the title link is retargeted once the run detail names its home (boot below).
+  const kickerEl = el("div", { class: "kicker", hidden: true });
   const titleLink = el("a", { href: `#/routine/${slug}` }, slug);
   // The run view is a two-column layout wherever the viewport can hold a rail (views.css
   // `.run-view`): everything that reads top-to-bottom lives in the main column, the rail is
@@ -402,7 +402,7 @@ export async function render(view, runId, query = {}) {
   // conversation has neither (its spine is the plan it writes itself), so it has no goal section.
   let accounting = null;
   if (home === "conversation") {
-    kickerEl.textContent = `conversation / ${slug}`;
+    Object.assign(kickerEl, { textContent: `conversation / ${slug}`, hidden: false });
     titleLink.href = `#/conversations/${slug}`;
     phaseGraph = createPhaseGraph(graphBody, {
       graphUrl: `/api/conversations/${slug}/phasegraph`,
@@ -411,7 +411,7 @@ export async function render(view, runId, query = {}) {
     rail.toggle("goal", false);
   } else if (home === "background") {
     // a detached task has no page/routes of its own — results deliver to the owner
-    kickerEl.textContent = `background task / ${slug}`;
+    Object.assign(kickerEl, { textContent: `background task / ${slug}`, hidden: false });
     titleLink.removeAttribute("href");
     graphBody.append(el("div", { class: "faint small" },
       "detached background task — its result is delivered to the owning conversation"));

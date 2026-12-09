@@ -97,3 +97,10 @@
   background: color-mix(in srgb, var(--signal-dim) 40%, var(--deck));
   color: var(--ink);
 }
+
+/* A person's words, a run's question and the answer read in the body's own ink: a long report
+   set entirely in an accent colour is hard to read. The colour that says WHO stays — on the
+   event's left rule (views.css) and on its label here. */
+.ev.injection > .evlabel { color: var(--signal); }
+.ev.question .evlabel { color: var(--summons); }
+.ev.answer > .evlabel { color: var(--ok); }
