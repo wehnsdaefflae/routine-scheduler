@@ -50,7 +50,7 @@ def _static_is_dirty() -> bool:
 
     try:
         out = subprocess.run(["git", "status", "--porcelain", "--", "static"],
-                             cwd=Path(__file__).resolve().parents[1],
+                             cwd=ROOT,
                              capture_output=True, text=True, timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         return False
@@ -65,9 +65,8 @@ def pytest_terminal_summary(terminalreporter) -> None:
     w = terminalreporter
     w.write_sep("-", "the browser suite did not run")
     w.write_line('  -m ui   the browser suite      -m ""   everything, which ships a release')
-    # Both launch a Chromium per xdist worker, which is why they have a container of their own
-    # (compose `uitest`): run in the engine container, a browser suite shared the daemon's memory
-    # cgroup and the kernel's OOM killer took the DAEMON eight times in eight days.
+    # Both launch a Chromium per xdist worker, so they run in compose `uitest`: beside the daemon
+    # a browser suite shares its memory cgroup, and the OOM killer takes the DAEMON.
     w.write_line("  Both launch a browser per worker, so they run in the `uitest` container, in a")
     w.write_line("  memory cgroup of their own — never in the engine container, beside the daemon:")
     w.write_line("    docker compose exec uitest /opt/rsched-venv/bin/python -m pytest -q -m ui")
@@ -86,22 +85,29 @@ def pytest_xdist_auto_num_workers(config) -> int:
 
 #: The interpreter the engine image runs (`FROM python:3.12-…` in the Dockerfile), pinned for
 #: the host by `.python-version`; tests/test_policy.py keeps the two in step.
-PINNED_PYTHON = (Path(__file__).resolve().parents[1] / ".python-version").read_text(
-    encoding="utf-8").strip()
+ROOT = Path(__file__).resolve().parents[1]
+PINNED_PYTHON = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
 
 
-def _refuse_a_foreign_interpreter() -> None:
-    """A run on another minor version is no evidence about the engine, so it does not start."""
+def _refuse_foreign_evidence() -> None:
+    """A run on another minor version, or one importing `rsched` from ANOTHER checkout, is no
+    evidence about this tree, so it does not start. The venv's editable path pins the MAIN
+    checkout, so a worktree without `PYTHONPATH=<tree>/src` would test main and report it (F946).
+    """
     running = f"{sys.version_info.major}.{sys.version_info.minor}"
     if running != PINNED_PYTHON:
         pytest.exit(f"the tests run on Python {running}, the engine on {PINNED_PYTHON} "
                     "(.python-version): `uv sync` rebuilds the venv on the pinned version",
                     returncode=4)
+    loaded, src = Path(sys.modules["rsched"].__file__ or "").resolve(), ROOT / "src"
+    if not loaded.is_relative_to(src):
+        pytest.exit(f"`rsched` is imported from {loaded.parent}, not from this tree's {src}: "
+                    f"run with PYTHONPATH={src}", returncode=4)
 
 
 def pytest_configure(config) -> None:
     """Distribute by GROUP whenever the browser tests are in the selection."""
-    _refuse_a_foreign_interpreter()
+    _refuse_foreign_evidence()
     markexpr = (getattr(config.option, "markexpr", "") or "").replace("  ", " ")
     if memgate.should_wait(config):          # the controller waits; workers and stubs do not
         memgate.wait_for_config(config, markexpr)   # by what it starts, worker COUNT included
@@ -118,11 +124,9 @@ def pytest_configure(config) -> None:
 @pytest.fixture(autouse=True)
 def _hermetic_home(tmp_path, monkeypatch):
     """Tests must NEVER touch the real ~/routines: a bare ServerConfig() defaults its
-    routines_home to expand("~/routines"), and engine/daemon code logs health events under
-    routines_home/.control — so every pytest run used to append fixture noise (run_failed
-    for 'aborted', 'testr', 'wubad', ...) into the LIVE health-events.jsonl. Redirect all
-    "~" expansion in rsched.config (field defaults + HomePath validation, both of which
-    resolve `expand` at call time) into this test's tmp dir.
+    routines_home to expand("~/routines"), where engine/daemon code logs health events. Every
+    "~" expansion in rsched.config (field defaults + HomePath validation, both resolved at call
+    time) is redirected into this test's tmp dir.
     """
     from rsched import paths as _paths
     fake_home = tmp_path / "hermetic-home"
@@ -187,15 +191,11 @@ class ScriptedEndpoint:
                  timeout=600, temperature=None, cacheable=True):
         from rsched.engine import refusal as _refusal
         if schema is _refusal.CLASSIFY_SCHEMA:
-            # The refusal-clarification subcalls (engine/refusal.py) ride the same
-            # endpoint as the turns: answer them OUT-OF-BAND — "not a refusal" for the
-            # classifier, "no usable isolation" for the isolator — consuming no scripted
-            # reply and recording no call, so scripted turn sequences stay exactly as
-            # written. Classification now runs on the tool_call model for EVERY free-text
-            # reply and finish summary (operator 2026-08-22: detection is the harness's
-            # job, always available), so this path fires on ordinary turns too — bill it
-            # ZERO usage so it stays invisible to scripted-turn usage arithmetic.
-            # Refusal-behaviour tests use their own fakes.
+            # The refusal classifier (engine/refusal.py) rides the same endpoint on EVERY
+            # free-text reply and finish summary: answer it OUT-OF-BAND ("not a refusal"),
+            # consuming no scripted reply, recording no call and billing ZERO usage, so
+            # scripted turn sequences and their usage stay exactly as written. Refusal-
+            # behaviour tests use their own fakes.
             parsed = {"refusal": False}
             return Completion(text="", parsed=parsed, usage={"in": 0, "out": 0})
         system = messages[0]["content"] if messages else ""
