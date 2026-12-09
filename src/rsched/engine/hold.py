@@ -15,6 +15,11 @@ anti-livelock reasoning applies to the PAIR. Precedence is specific-before-gener
 "Already held" means within the GUARD SCOPE (engine/guardscope.py). A resumed leg rebuilds the
 ledger from the hold observations its transcript recorded: the kind names the source,
 `reminders` the ids a reminder hold spent, `action` the string a rule hold spent.
+
+**An elision re-arms every reminder.** A reminder's hold is spent on the premise that its
+caution stays in context; the compaction that drops the conversation's middle drops the caution
+too (F1026), so the next matching action meets it again. A rule hold is keyed on its action
+string and stays spent. The live loop and the rebuild read the same compaction predicate.
 """
 
 from __future__ import annotations
@@ -46,6 +51,17 @@ def rebuild(loop, events: list[dict]) -> None:
         if ev.get("type") == "observation" and is_hold(payload):
             source = HOLD_SOURCES[payload["kind"]]
             loop.holds.update((source, key) for key in hold_keys(payload))
+        elif ev.get("type") == "compaction":
+            after_compaction(loop, payload)
+
+
+def after_compaction(loop, payload: dict) -> None:
+    """Re-arm every spent REMINDER hold when a compaction ELIDED the middle of the context —
+    the caution each was traded for went with it. A background archival landing, a clamp or a
+    window correction elides nothing new and re-arms nothing.
+    """
+    if payload.get("elided_messages") and not payload.get("background"):
+        loop.holds = {(source, key) for source, key in loop.holds if source != "reminder"}
 
 
 def hold_keys(obs: dict) -> list[str]:

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from . import archival, boundary, enginenote, promptsegments
+from . import archival, boundary, enginenote, hold, promptsegments
 from .compaction import (
     KEEP_HEAD_MSGS,
     KEEP_TAIL_MSGS,
@@ -262,4 +262,5 @@ def _archive_if_needed(loop, endpoint, ref) -> None:
         ctx.transcript.event("compaction",
                              {**cinfo, **({"anticipated": anticipated} if anticipated else {}),
                               **({"economics": economics} if economics else {})})
+        hold.after_compaction(loop, cinfo)
 

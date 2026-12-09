@@ -444,6 +444,9 @@ Two rules keep the layer from eating the run:
   line per run) and for the same reason: a model and a gate that both refuse to yield would
   livelock a run into a dead budget. A RULE assist's pre-action hold keeps its per-string key:
   each assist already fires at most once per run (`assist._fire`), so it never had this defect.
+  The premise — "the caution is in the run's context" — ends when a compaction ELIDES the
+  middle of the conversation, so that compaction re-arms every spent reminder hold
+  (`hold.after_compaction`, read by the live loop and by a resumed leg's rebuild alike; F1026).
 - **One hold per action**, however many reminders match.
 
 "Per run" is the GUARD SCOPE every once-only guard shares (`engine/guardscope.py`): a routine's
