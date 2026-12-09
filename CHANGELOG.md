@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.700.0] — 2026-12-09
+
+### Live charts and graphs, born-with stage checks, and message claims judged per send
+
+- **D261** — a ```live fence is drawn by the renderer its body is for: a Vega-Lite spec as an
+  SVG chart (Vega 6.4.0, Vega-Lite 6.5.0, vega-embed 7.4.1), a JSON object with `elements` as a
+  laid-out graph (Cytoscape 3.35.0), anything else as Mermaid. All four bundles are vendored,
+  sha256-pinned and loaded only by the sandboxed frame; a JSON body that is neither gets the
+  error card naming both shapes. The artifacts panel's full view of a `.live.html` takes the
+  same live renderer. The `charts` prompt line names the three bodies and the `/vendor` paths.
+  The designs.md entry is deleted; Flint and a settings toggle for `charts` stay undecided.
+- **D265** — a pattern may declare `CHECKS`, the stage exit checks every routine built from it
+  is born with: each path is pinned through decomposition and each check lands in the
+  `outputs:` of the stage whose outline says it produces that path, never guessed onto
+  another. `rsched lint` judges the literal; `script` checks are refused, since a routine has no
+  scripts at birth. No shipped pattern declares one yet: adoption is each pattern's and each
+  routine's own.
+- **F904** — a claim that a message went out is judged per SEND attempt: only a `send`, `post`
+  or `push` call is evidence, so a `mail read` no longer supports "sent", and a send its
+  transport refused (failing exit, a printed usage, a JSON answer saying it did not go) decides
+  the claim as unsupported against the records. Over the 153 retained transcripts, message
+  claims moved from 199 supported / 295 uncovered to 13 / 478 / 3 unsupported. The claim list
+  stays uncapped and the audit memoized, on measurement: at most 43 rows and 0.07 s a run.
+- **autoresearch-a-method** — its designs.md entry is deleted: the first routine
+  (gpt2-probe-autoresearch) exists and has fired; its margin and reminder were the operator's.
+
 ## [0.699.0] — 2026-12-09
 
 ### The hook stream is parsed once, not once per reader per routine

@@ -259,7 +259,7 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
         parts.append(
             "Interactive diagrams and charts: write a self-contained HTML document as "
             "`artifacts/<name>.live.html`, or a ```live fenced block in a reply whose body is "
-            "Mermaid source, a Vega-Lite JSON spec or a graph `{\"elements\": [...]}` "
+            'Mermaid source, a Vega-Lite JSON spec or a graph `{"elements": [...]}` '
             "(Cytoscape), and the console renders it inline in a sandboxed frame (scripts yes, "
             "no access to the console or its token); a document loads the same renderers from "
             "/vendor/mermaid/mermaid.min.js, /vendor/vega/{vega,vega-lite,vega-embed}.min.js "
