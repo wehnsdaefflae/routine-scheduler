@@ -16,7 +16,7 @@ import { producedSection } from "/static/components/rundeliverables.js";
 
 const STATUS_TONE = {
   open: "waiting_user", in_progress: "partial", addressed: "ok",
-  settled: "ok", dropped: "idle", unknown: "",
+  settled: "ok", dropped: "idle", recurred: "failed", unknown: "",
 };
 const TYPE_LABEL = { finding: "finding", decision: "decision", report: "report",
                      summary: "summary" };
@@ -220,6 +220,10 @@ export function itemCard(item, { queued, onSave, onWithdraw, answered, onRead } 
     archiveNote,
     detailBlock(item),
     isSummary ? producedSection(item.deliverables, item.id) : null,
+    item.recurred ? el("div", { class: "faint small mt", "data-recurred": "" },
+      `came back: ${item.recurred.targets.join(", ")} still reads after ${item.recurred.change}`
+      + ` on ${item.recurred.routine} (its change contract: ${item.recurred.contract_verdict})`)
+      : null,
     (item.evidence || []).length ? el("div", { class: "row mt", style: "gap:6px" },
       el("span", { class: "faint small" }, "evidence"),
       ...item.evidence.map((e) => el("span", { class: "ref-tag" }, String(e)))) : null,

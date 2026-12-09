@@ -20,7 +20,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Collection
 
-LIVE = ("open", "in_progress")
+#: The statuses that are outstanding work; a `recurred` item is a closed one that came back.
+LIVE = ("open", "in_progress", "recurred")
 
 #: The owner of an UNADDRESSED report: self-audit's triage stream, where it waits to be routed.
 TRIAGE = "triage"

@@ -8,7 +8,8 @@
 
 import { el, tagChip } from "/static/util.js";
 
-export const ACTIVE = "open,in_progress";
+//: The live statuses `item_counts.LIVE` counts: a `recurred` item is a closed one that came back.
+export const ACTIVE = "open,in_progress,recurred";
 
 // `operator` is the one owner that is a person, and on this page that person is the reader.
 const OWNER_LABEL = { operator: "you" };

@@ -27,6 +27,11 @@ something no run records:
 - `health:<event>` — a health-event kind (health_vocab.EVENTS);
 - `signal:<name>` — one of the judged signals (readmodels/change_signals.py `SIGNALS`).
 
+A contract may also name the ledger ITEMS its change closes (`items: ["F123", …]`), so a
+finding's signature is a stored fact rather than a join through a release row: a closed item
+whose contract later reads the signature still present is `recurred`
+(`readmodels/item_recurrence.py`, docs/items.md).
+
 `problem` is the one validator, and it REFUSES rather than guesses. A target outside those three
 vocabularies is a typo its writer must see at the moment of writing, because a contract nothing
 can read scores `underexposed` for ever — indistinguishable from an honest claim still waiting
@@ -41,6 +46,7 @@ promised about this routine?" must not have to know which of them to ask.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from . import health_vocab
@@ -60,6 +66,8 @@ FIELDS = ("change", "component", "targets", "direction", "runs", "rollback")
 #: "the number I aimed at moved the way I said".
 DIRECTIONS = ("down", "up")
 TARGET_KINDS = ("friction", "health", "signal")
+#: A ledger item id a contract may say it closes: a finding, a decision or a report row.
+ITEM_ID = re.compile(r"[FDR][0-9]+")
 #: The run counts a contract may ask for. Below two there is no before/after to read at all; the
 #: ceiling is the fleet's own reading window (`change_fleet.WINDOW`) times four — a claim that
 #: needs more runs than a routine gets in a month is a claim nobody will ever score.
@@ -121,11 +129,16 @@ def problem(record: object) -> str:
             return bad
     if record["direction"] not in DIRECTIONS:
         return f"direction {record['direction']!r} must be one of {', '.join(DIRECTIONS)}"
+    items = record.get("items", [])
+    if not isinstance(items, list) or not all(
+            isinstance(i, str) and ITEM_ID.fullmatch(i) for i in items):
+        return "items must be a list of ledger ids such as F123, D45 or R678"
     return _wait_problem(record["runs"])
 
 
 def write_contract(routine_dir: str | Path, *, change: str, component: str,
-                   targets: list[str], direction: str, runs: int, rollback: str) -> dict:
+                   targets: list[str], direction: str, runs: int, rollback: str,
+                   items: list[str] | None = None) -> dict:
     """Append one contract to the routine's `state/changes.jsonl` and return the row written.
 
     Raises ValueError with `problem`'s sentence when the shape is wrong — the refusal is loud
@@ -135,7 +148,8 @@ def write_contract(routine_dir: str | Path, *, change: str, component: str,
     so a proposer that could not write it must not carry on believing it did.
     """
     record = {"ts": now_iso(), "change": change, "component": component, "targets": targets,
-              "direction": direction, "runs": runs, "rollback": rollback}
+              "direction": direction, "runs": runs, "rollback": rollback,
+              **({"items": items} if items else {})}
     if bad := problem(record):
         raise ValueError(f"not a change contract: {bad}")
     append_jsonl(contract_path(routine_dir), record)

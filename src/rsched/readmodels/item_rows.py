@@ -18,7 +18,7 @@ from .item_reports import refs
 
 #: The status vocabulary. `unknown` is the absence of a recorded status, not a state an
 #: item is put into.
-STATUSES = ("open", "in_progress", "addressed", "settled", "dropped", "unknown")
+STATUSES = ("open", "in_progress", "addressed", "settled", "dropped", "recurred", "unknown")
 
 TYPE_BY_PREFIX = {"F": "finding", "D": "decision", "R": "report"}
 

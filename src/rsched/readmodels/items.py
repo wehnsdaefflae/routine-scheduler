@@ -62,7 +62,7 @@ from ..hooks.store import hooks_path
 from ..item_records import read_records, records_path
 from ..paths import read_json
 from ..reports import read_reports, reports_path
-from . import decision_answers, memo
+from . import decision_answers, item_recurrence, memo
 from .item_counts import owner_of
 from .item_reports import event_stamp, report_row_item, resolved_carriers
 from .item_rows import TYPE_BY_PREFIX, archive_item, recorded_item, report_item
@@ -96,7 +96,7 @@ def source_paths(routine_dir: Path, routines_home: Path) -> list[Path]:
     return [audit / "report.json", audit / "changelog.jsonl",
             audit / "decisions-answered.json", routine_dir / "inbox",
             reports_path(routines_home), records_path(routines_home),
-            hooks_path(routines_home)]
+            hooks_path(routines_home), *item_recurrence.source_paths(routines_home)]
 
 
 # ---- source readers ---------------------------------------------------------------------
@@ -250,6 +250,7 @@ def _build(routine_dir: Path, routines_home: Path) -> dict:
         item_id = str(item_id).strip().upper()
         if item_id and item_id not in items and item_id[:1] in TYPE_BY_PREFIX:
             items[item_id] = archive_item(item_id, addressed.get(item_id, []), answered)
+    item_recurrence.apply(items, routines_home)   # a closed item its fix's contract says came back
 
     return {"items": sorted(items.values(), key=_sort_key, reverse=True)}
 

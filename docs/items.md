@@ -144,7 +144,7 @@ scratch from the routine's first runs (keyed by run id, arbitrary payloads), whi
 A **summary** uses the same vocabulary rather than a synonym: `open` while unread, `settled` once
 the operator has dismissed it. It is never `in_progress`, `addressed` or `dropped` — nobody works
 on a summary, they read it. Reusing the two words is what makes the page's existing
-`status=open,in_progress` default land exactly on the unread ones, reproducing the old Summary
+live-status default (`open,in_progress,recurred`) land exactly on the unread ones, reproducing the old Summary
 page's Unread-by-default behaviour with no new machinery; the card renders them as "unread" and
 "read", because those are the right words on a card and the wrong ones in a shared vocabulary.
 
@@ -153,7 +153,7 @@ seen}` — so a newer run resurfaces on its own and nothing has to go back and c
 That is also why exactly one summary per routine is listed: per-run rows would need a real
 per-run store, and 542 of them would drown the maintenance items they share a page with.
 
-`open` · `in_progress` · `addressed` · `settled` · `dropped` · `unknown`
+`open` · `in_progress` · `addressed` · `settled` · `dropped` · `recurred` · `unknown`
 
 `unknown` is not a state an item is *put* into — it is the absence of a recorded status.
 The self-audit routine emits a `status` on every finding it writes, from this vocabulary
@@ -178,6 +178,16 @@ Precedence, in order — the first rule that applies wins:
 4. **Archive-only with at least one linked changelog row** → `addressed`. The item has
    dropped out of the current report and a recorded code change names it.
 5. Otherwise → `unknown`.
+
+**`recurred` is applied AFTER the five rules, to a CLOSED item only** (`addressed` or `settled`),
+and only on a measurement: a change contract naming the item in its `items`
+(`rsched/changecontracts.py`, D262) whose targeted signature read, after the change, either
+REGRESSED or — a friction or health signature — still present with no movement
+(`readmodels/item_recurrence.py`). The report's `addressed` said the fix shipped; the contract,
+written by the fix's own proposer before the evidence, says whether it held. A contract still
+`underexposed`, and a signature that never occurred on either side, change nothing. The card says
+what came back, after which change, on which routine. A `recurred` item counts as live work
+(`item_counts.LIVE`) and is in the page's default filter.
 
 A status value outside the vocabulary is a data error and reads as `unknown`; the read model
 does not translate synonyms.

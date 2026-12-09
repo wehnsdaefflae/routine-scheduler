@@ -28,13 +28,14 @@ import { chip, el, emptyState, skeleton, tagChip, toast, toastError, when } from
 
 const TYPES = [["summary", "summaries"], ["finding", "findings"], ["decision", "decisions"],
                ["report", "reports"]];
-const STATUSES = ["open", "in_progress", "addressed", "settled", "dropped", "unknown"];
+const STATUSES = ["open", "in_progress", "addressed", "settled", "dropped", "recurred",
+  "unknown"];
 
 export async function render(view, query = {}) {
-  // Default to the ACTIVE backlog (open + in_progress) — a worklist first, an archive on
+  // Default to the ACTIVE backlog (open, in_progress, recurred) — a worklist first, an archive on
   // request: `?status=all` or any explicit status overrides (D75). A ?focus=<id> deep-link
   // exists to show THAT card, which may be archived, so it defaults to the whole set.
-  const defaultStatus = query.focus ? "" : "open,in_progress";
+  const defaultStatus = query.focus ? "" : ACTIVE;
   // …and to SUMMARIES, what replaced the Summary page (operator order 2026-09-05): landing
   // here answers "what did everything I run last tell me", with the backlog one chip away —
   // a deliberate reversal of D75, because the backlog is a producer's view and the summaries
