@@ -24,6 +24,7 @@ from ..config.outcome import OutcomeConfig
 from ..config.routine import RunGatePatch
 from ..paths import read_yaml
 from ..rootmodes import RootCheck
+from .api_hooks import without_triggers
 from .config_fields import (
     BudgetsPatch,
     clean_tags,
@@ -101,6 +102,7 @@ class RoutinePatch(BaseModel):
     oversight_turns: int | None = None
     keep_runs: int | None = None            # retention.keep_runs — how many run dirs to keep
     fs_read_roots: list[str] | None = None  # dirs the run may READ beyond its own
+    triggers_remove: list[str] | None = None  # trigger ids to DROP — never mints (api_hooks)
     fs_write_roots: list[str] | None = None  # dirs the run may WRITE (one covering the routine
 
 
@@ -283,9 +285,7 @@ def apply_updates(request: Request, info, updates: dict, *, message: str = "") -
     # The TUNING keys are not config: they land in tuning.yaml (recipe-classed), never in
     # routine.yaml (the user's sealed authority surface). Judged FIRST, so a tuning-only patch
     # returns without rewriting routine.yaml; in a mixed patch they are written only once every
-    # other field has passed. `deliberation` was the only one and had this inline; the ladder's
-    # two interval knobs are tuning for the same reason (a meta-routine may re-level them on
-    # measured evidence), so the handling is one set rather than a special case per key.
+    # other field has passed — one set, never a special case per key.
     tuning = {k: updates.pop(k) for k in TUNING_FIELDS if updates.get(k) is not None}
     if tuning:
         validate_tuning(tuning)
@@ -326,10 +326,10 @@ def apply_updates(request: Request, info, updates: dict, *, message: str = "") -
         repaired += apply_ladder(raw, updates)
     if "tags" in updates:
         raw["tags"] = clean_tags(updates.pop("tags"))
-    # Rules bind/unbind through the ONE canonical path (rules.apply_changes) — F392: a
-    # config_patch carrying `rules` applies through the generic PATCH. LAST of the appliers,
-    # because it is the one
-    # that writes: it refuses an unknown slug before writing, and nothing after it refuses.
+    if "triggers_remove" in updates:
+        raw["triggers"] = without_triggers(raw.get("triggers"), updates.pop("triggers_remove"))
+    # Rules bind/unbind through the ONE canonical path (rules.apply_changes, F392). LAST of the
+    # appliers, because it writes: it refuses an unknown slug first, and nothing after refuses.
     _apply_rules_field(_state(request).server.rules_home, info.cfg.dir, raw, updates)
     for key, val in updates.items():
         if isinstance(val, dict) and isinstance(raw.get(key), dict):

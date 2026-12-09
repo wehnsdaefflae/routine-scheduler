@@ -169,6 +169,21 @@ def reconciled_triggers(current: list[dict], target: object) -> list[dict]:
     return kept + [_new_trigger(row) for row in want]
 
 
+def without_triggers(current: object, ids: list[str]) -> list[dict]:
+    """`current` (routine.yaml's `triggers`) less the rows `ids` name — the removal a one-click
+    `config_patch` may carry as `triggers_remove`. It never mints: a run may PROPOSE dropping a
+    trigger (a leaked token) and the operator's click lands it, while creating one stays with
+    the settings accept, which shows the new URL. An id the routine does not hold is a 400
+    naming the ones it does, so a stale card can never read as applied.
+    """
+    rows = [t for t in current if isinstance(t, dict)] if isinstance(current, list) else []
+    held = [str(t.get("id")) for t in rows]
+    if missing := sorted(set(ids) - set(held)):
+        raise HTTPException(400, f"triggers_remove: {', '.join(missing)} is not among this "
+                                 f"routine's triggers ({', '.join(held) or 'it holds none'})")
+    return [t for t in rows if str(t.get("id")) not in ids]
+
+
 def _new_trigger(row: dict) -> dict:
     """The trigger a row the accepted list GAINS stands for: identity minted server-side (the
     id and the token that is the hook's only auth), configuration exactly as the row carries

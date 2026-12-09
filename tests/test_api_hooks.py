@@ -303,3 +303,25 @@ def test_trigger_edits_are_bearer_gated_and_wait_for_an_active_run(api_client, m
     _mk_active_run(tmp, "testr")
     assert _accept(c, [WEBHOOK]).status_code == 409
     assert _saved_triggers(tmp) == []
+
+
+def test_a_one_click_patch_removes_a_trigger_and_never_mints_one(api_client, make_routine):
+    """A run can propose dropping a trigger (a leaked token) as `triggers_remove`, and the
+    operator's click lands it through the routine PATCH: the named row goes, its URL stops
+    answering, the other row keeps its URL, and an id the routine does not hold is a 400 that
+    writes nothing. The field carries ids only, so no patch can create a trigger."""
+    c, tmp = api_client
+    make_routine(slug="testr")
+    _add_trigger(tmp, "testr", tid="t-leaked01", token=TOK)
+    _add_trigger(tmp, "testr", tid="t-kept0001", token="tok-" + "b" * 28)
+    bad = c.patch("/api/routines/testr", json={"triggers_remove": ["t-nothere1"]})
+    assert bad.status_code == 400 and "t-leaked01" in bad.text
+    assert [t["id"] for t in _saved_triggers(tmp)] == ["t-leaked01", "t-kept0001"]
+    r = c.patch("/api/routines/testr", json={"triggers_remove": ["t-leaked01"]})
+    assert r.status_code == 200 and r.json()["updated"] == ["triggers_remove"]
+    assert [t["id"] for t in _saved_triggers(tmp)] == ["t-kept0001"]
+    bare = TestClient(c.app)
+    assert bare.post(f"/api/webhooks/testr/{TOK}", content=b"x").status_code == 404
+    assert bare.post("/api/webhooks/testr/tok-" + "b" * 28, content=b"x").status_code == 202
+    assert c.patch("/api/routines/testr",
+                   json={"triggers_remove": [{"type": "webhook"}]}).status_code == 422

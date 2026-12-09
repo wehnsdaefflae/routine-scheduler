@@ -288,6 +288,8 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # from the mapping (`spec.get("frequency")`, by `schedule.friendly_to_cron` and the per-cadence
 # guard that asks `schedule.SPEC_KEYS`) rather than through the attribute, which vulture cannot
 # see. The sibling fields are not listed because the same names are attributes elsewhere.
+# `triggers_remove` is the fourth, on RoutinePatch: `apply_updates` pops it from the dumped dict
+# and hands it to `api_hooks.without_triggers`; without the field, the one-click removal 422s.
 ignore_names = ["model_config", "pytestmark", "should_exit", "pytest_*", "capture_output",
                 "stage", "child_main", "ladder_turn_interval", "oversight_turns", "do_GET",
-                "log_message", "frequency"]
+                "log_message", "frequency", "triggers_remove"]

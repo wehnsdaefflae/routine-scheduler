@@ -75,6 +75,8 @@ CLASSIFICATION: dict[str, tuple[str, str]] = {
                                   "util subprocess; an access-REQUEST decided mid-run does "
                                   "reach the run, a config edit does not")),
     "keep_runs": (NEXT_RUN, "retention is applied after a run, never during one"),
+    "triggers_remove": (NEXT_RUN, ("a trigger is read by the daemon's webhook route when an "
+                                   "event arrives, never by a run already going")),
     # The escalation ladder. `engine/ladder.ladder_settings` runs at every turn boundary, which
     # makes it LOOK live — but it reads `ctx.routine`, the config object composed at boot, so a
     # config edit mid-run never reaches the ladder of the run already going. Declaring these
@@ -118,7 +120,7 @@ ROUTINE_PATCH_FIELDS = frozenset({
     "enabled", "run_gate", "schedule", "budgets", "models", "efforts", "connections",
     "grants", "machines", "root_check", "name", "description", "tags", "pattern", "permissions",
     "capabilities", "rules", "shared_reminders", "improve", "chain_actions", "deliberation",
-    "keep_runs",
+    "keep_runs", "triggers_remove",
     "fs_read_roots", "fs_write_roots", "outcome",
     # the escalation ladder: its config block, and its two tuning knobs
     "ladder", "ladder_turn_interval", "oversight_turns",

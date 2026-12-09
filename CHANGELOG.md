@@ -20,6 +20,10 @@
 - **D257** — `filelock` was evaluated for `paths.file_lock` and is not adopted: the lock yields
   False on timeout so a commit proceeds best-effort, where `filelock` raises, and restoring that
   costs the lines it would save. The reason sits in contracts.md's bespoke list.
+- **R4039** — a one-click `config_patch` may REMOVE a trigger: `triggers_remove` carries trigger
+  ids, the operator's apply drops exactly those rows (an id the routine does not hold is a 400
+  that writes nothing), and no patch can create one, so minting a URL secret stays with the
+  settings accept. An order to drop a leaked webhook no longer has to wait for a manual edit.
 
 ## [0.698.0] — 2026-12-09
 
