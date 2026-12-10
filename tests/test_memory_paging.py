@@ -86,11 +86,14 @@ def test_a_short_note_and_the_index_are_unchanged(make_routine, tmp_path):
 
 
 def test_a_search_cannot_be_paged(make_routine, tmp_path):
-    """`args` is a search of past RUNS, which has no lines — a window field there would be
-    silently ignored, so it is refused with the reason."""
-    problems = validate_action({"say": "s", "kind": "memory_read",
-                                "args": ["gate", "red"], "start_line": 20})
-    assert any("no lines to page" in p for p in problems), problems
+    """A search answers with the lines that MATCHED, each carrying its number — there is no
+    window onto them, so a paging field passed with one would be silently ignored and is
+    refused with the reason. True of both searches: the past runs (`args` alone) and inside
+    one note (`args` with a `name`, engine/notegrep.py)."""
+    for action in ({"args": ["gate", "red"]}, {"name": "huge", "args": ["gate"]}):
+        problems = validate_action({"say": "s", "kind": "memory_read", "start_line": 20,
+                                    **action})
+        assert any("no window to page" in p for p in problems), problems
     assert validate_action({"say": "s", "kind": "memory_read",
                             "name": "huge", "start_line": 20}) == []
 

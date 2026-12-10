@@ -34,10 +34,11 @@ BRIEF_FIELD = {"util": "name", "websearch": "args", "code_search": "args",
 LIST_KINDS = ("read_file", "view_image")
 
 #: Where a kind's identity lives when `BRIEF_FIELD`'s single field is EMPTY — the same action
-#: addressing a different thing. A `memory_read` reads a note by `name` OR searches past runs
-#: by `args`, and only one of the two is ever set, so the fallback never competes with the
-#: primary field. (A BATCHED `ask_user` needs no entry: `brief_value` stands its batch in
-#: through `schema_questions.batch_brief`, and `canon` reads that below.)
+#: addressing a different thing. A `memory_read` reads a note by `name`, searches past runs by
+#: `args`, or searches INSIDE that note with both; `_identified` renders whichever are set, so
+#: the three addressings are three distinct strings. (A BATCHED `ask_user` needs no entry:
+#: `brief_value` stands its batch in through `schema_questions.batch_brief`, and `canon` reads
+#: that below.)
 SEARCH_FIELD = {"memory_read": "args"}
 #: The kinds that write in more than one FORM, whose consequences differ completely: `content`
 #: replaces the whole target, `anchor` edits it in place, `delete`/`path` are their own acts.
@@ -72,8 +73,9 @@ def _identified(action: dict, kind: str) -> str:
     """`<field>=<value>` for the field that identifies this action, or "" for a kind that has
     none set — the primary field first, then `SEARCH_FIELD`, then the batch brief.
 
-    A `memory_read` carrying BOTH `name` and `args` (which the engine refuses) renders both, so
-    the `action_line` specimen cannot contradict the refusal message filed beside it.
+    A `memory_read` carrying BOTH `name` and `args` renders both, because that pair is its own
+    read — the words found inside that one note (engine/notegrep.py) — and a specimen showing
+    only one of them would name a turn that did something else.
     """
     parts = []
     for field in (BRIEF_FIELD.get(kind, ""), SEARCH_FIELD.get(kind, "")):

@@ -8,7 +8,7 @@ library — that the engine owns the index.
 
 from __future__ import annotations
 
-from . import docread, notemeta, readwindow, runsearch, thenscript
+from . import docread, notegrep, notemeta, readwindow, runsearch, thenscript
 
 #: What every landed memory_write ends on: a write answered with the note's state invites the
 #: model to "find more to fix" next turn, so the note's lines are deliberately NOT echoed.
@@ -124,6 +124,8 @@ def format_files(obs: dict, kind: str) -> str | None:  # noqa: C901, PLR0911, PL
     if kind == "memory_read":
         if obs.get("search") is not None:
             return runsearch.render(obs)
+        if obs.get("grep") is not None:   # the words were searched INSIDE the named note
+            return notegrep.render(obs)
         if obs.get("missing"):
             topics = ", ".join(obs.get("topics") or []) or "(none yet)"
             return (f"OBSERVATION (memory_read): no note named {obs['name']!r}. "

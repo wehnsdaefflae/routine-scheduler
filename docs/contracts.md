@@ -452,7 +452,12 @@ entry for what you are about to touch.
   availability. A value the engine cannot render is LEFT OUT, never refused — the note is the payload, and the
   observation names what was recorded. `memory_read` with `args` (words) instead of a `name`
   SEARCHES the routine's PAST RUNS (`engine/runsearch.py`: SQLite FTS5 in `runs/.recall.sqlite`,
-  the searching run excluded, three hits from distinct runs). Which notes runs READ is counted per
+  the searching run excluded, three hits from distinct runs); with `args` AND a `name` it
+  searches INSIDE that note (`engine/notegrep.py`), answering with the matching lines and their
+  numbers, so a note too long to read whole is paged on from a match. Those three addressings
+  are the whole grammar: the only refused read is one naming neither field, and a paging field
+  passed with either search is named as ignored, since a search returns matched lines rather
+  than a window onto them. Which notes runs READ is counted per
   note in `.memory/.reads.json` (`engine/notereads.py`, engine-owned like INDEX.md) — a count that
   deletes nothing. **The REVIEW LEG** (`engine/reviewleg.py`, Hermes Agent's learning loop fitted
   to a scheduled run) is where curation into `.memory/` happens without the task paying: inside

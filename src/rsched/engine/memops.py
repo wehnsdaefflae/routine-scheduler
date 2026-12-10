@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from ..ids import is_slug
 from ..paths import atomic_write
-from . import notemeta, notereads, readwindow, runsearch
+from . import notegrep, notemeta, notereads, readwindow, runsearch
 from .authoring import anchor_edit
 from .run_context import RunContext, work_dir
 
@@ -80,30 +80,42 @@ def _note_page(name: str, path, action: dict, **extra) -> dict:
     return {"kind": "memory_read", "name": name, "lines": len(page), **out, **extra}
 
 def do_memory_read(action: dict, ctx: RunContext) -> dict:
-    """One note, the INDEX the digest points at, or — given `args` — a search of the routine's
-    past runs (engine/runsearch.py). A note read from the routine's own notebook is counted
-    (engine/notereads.py). Either is PAGED like a file read (`_note_page`).
+    """One note, the INDEX the digest points at, a search INSIDE one note, or — given `args`
+    alone — a search of the routine's past runs (engine/runsearch.py). A note read from the
+    routine's own notebook is counted (engine/notereads.py). A note is PAGED like a file read
+    (`_note_page`).
+
+    The three addressings are what the two fields MEAN together: `name` alone is the note,
+    `args` alone searches the runs, and both is "find these words in this note"
+    (engine/notegrep.py) — the shape runs reached for most often while it was refused, and the
+    one that keeps the paging fields usable on a note too long to read whole.
 
     The index is served here (under the names the digest's pointer prints,
     `notemeta.is_index_name`) because `read_file` refuses every `.memory/` path. Writing it
     stays refused: the engine owns the file.
     """
-    if action.get("args"):   # a SEARCH of the routine's past runs instead of a note
-        return runsearch.search(ctx.routine.dir, ctx.run_ts, " ".join(map(str, action["args"])))
-    name = action["name"]
+    terms = " ".join(map(str, action["args"])) if action.get("args") else ""
+    if terms and not action.get("name"):   # a SEARCH of the past runs instead of a note
+        return runsearch.search(ctx.routine.dir, ctx.run_ts, terms)
+    # past that branch a `name` is present: the grammar refuses a read addressing neither
+    # store (notemeta.read_problems), so every route below has a note to read or search
+    name = str(action["name"])
     mem_dir = work_dir(ctx) / ".memory"
     if notemeta.is_index_name(name):
         index = mem_dir / "INDEX.md"
         if not index.is_file():
             return {"kind": "memory_read", "name": name, "missing": True,
                     "topics": _memory_topics(mem_dir)}
-        return _note_page(name, index, action, index=True)
+        return (notegrep.find(name, index, terms) if terms
+                else _note_page(name, index, action, index=True))
     path = mem_dir / f"{name}.md"
     if not path.is_file():
         return {"kind": "memory_read", "name": name, "missing": True,
                 "topics": _memory_topics(mem_dir)}
     notereads.noted(ctx, mem_dir, name)
-    return _note_page(name, path, action)
+    # a search inside the note is a read OF that note: counted the same way, since what it
+    # measures is whether the notebook was consulted
+    return notegrep.find(name, path, terms) if terms else _note_page(name, path, action)
 
 def do_read_rule(action: dict, ctx: RunContext) -> dict:
     """Read a general RULE from the shared library — the only way a run sees rule prose.

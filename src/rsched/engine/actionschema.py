@@ -80,8 +80,8 @@ ACTION_SCHEMA: dict = {
             "type": "array", "items": {"type": "string"},
             "description": "util/websearch/code_search/script: command-line arguments passed "
                            "to the script (append '--json' for structured output) · "
-                           "memory_read: words to search your routine's past runs for, "
-                           "instead of a `name`",
+                           "memory_read: words to search your past runs for — with a "
+                           "`name`, inside that note",
         },
         "timeout_s": {
             "type": "integer", "minimum": 1, "maximum": 1800,
@@ -153,7 +153,7 @@ ACTION_SCHEMA: dict = {
         "start_char": {"type": "integer", "minimum": 0,
                        "description": "read_file/memory_read: begin this many chars into "
                                       "start_line — continues a line longer than one "
-                                      "observation, where its truncation marker says"},
+                                      "observation, where the marker says"},
         "max_lines": {"type": "integer", "minimum": 1,
                       "description": "read_file/memory_read: line cap, at most 500 (a file "
                                      "defaults to 200, a note to the whole of it)"},

@@ -175,17 +175,21 @@ INDEX_NAMES = frozenset({"index", "index.md"})
 def read_problems(action: dict, named: bool) -> list[str]:
     """What is wrong with a `memory_read` BEYOND the name's own slug rule.
 
-    Two sentences about two different mistakes: a read addresses EITHER a note or a past-run
-    search, and only the note has lines, so a window field with `args` is a field that would
-    be silently ignored. It lives here, beside the rest of the `.memory/` grammar, because
-    engine/actions.py is at its size ceiling (tests/size_ratchet.json).
+    Two sentences about two different mistakes. A read must ADDRESS something — a note by
+    `name`, the past runs by `args`, or (both) the words to find inside that note
+    (engine/notegrep.py) — so the only impossible read is one naming neither. And a SEARCH
+    returns matched lines rather than a window onto them, so a paging field passed with one is
+    a field that would be silently ignored. It lives here, beside the rest of the `.memory/`
+    grammar, because engine/actions.py is at its size ceiling (tests/size_ratchet.json).
     """
     problems = []
-    if named == bool(action.get("args")):
-        problems.append("memory_read: pass EITHER 'name' (a note) OR 'args' (search words)")
+    if not named and not action.get("args"):
+        problems.append("memory_read: pass 'name' (a note), 'args' (words to search your past "
+                        "runs for), or BOTH (those words inside that note)")
     if action.get("args") and (paging := {"start_line", "start_char", "max_lines"} & action.keys()):
-        problems.append("memory_read: a past-run SEARCH has no lines to page — "
-                        f"{sorted(paging)} page a note read by 'name'")
+        problems.append("memory_read: a SEARCH returns the lines that matched, with their "
+                        f"numbers — it has no window to page, so {sorted(paging)} would be "
+                        "ignored here; page a note read by 'name' alone")
     return problems
 
 def is_index_name(name: str) -> bool:

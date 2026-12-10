@@ -64,11 +64,14 @@ def test_no_match_teaches_the_query_and_any_word_is_the_fallback(tmp_path):
     assert runsearch.search(routine, "x", "zzz")["runs"] == 0
 
 
-def test_memory_read_takes_a_name_or_words_never_both():
+def test_memory_read_must_address_something_and_both_fields_address_one_note():
+    """`args` alone is this module's subject — a search of the past runs. The claim kept here
+    is that it stays that: naming a note TOO is a search inside the note (D337,
+    engine/notegrep.py), not a contradiction, and the only impossible read is one addressing
+    neither store."""
     base = {"say": "s", "kind": "memory_read"}
-    assert any("EITHER 'name'" in p for p in validate_action(base))
-    assert any("EITHER 'name'" in p for p in validate_action({**base, "name": "x",
-                                                                "args": ["y"]}))
+    assert any("pass 'name'" in p for p in validate_action(base))
+    assert not validate_action({**base, "name": "x", "args": ["y"]})
     assert not validate_action({**base, "name": "x"})
     assert not validate_action({**base, "args": ["y"]})
 
