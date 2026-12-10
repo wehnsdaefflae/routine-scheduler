@@ -129,6 +129,53 @@ def test_a_guest_that_never_started_the_call_falls_back_and_one_that_did_never_r
     assert len(seen) == 1 and res.exit_code == microvm_launch.LAUNCH_FAILED
 
 
+def _started(out: Jailed):
+    """A `go` whose launcher marks the guest as having STARTED the call, then returns `out`."""
+    def go(cmd):
+        if not cmd[1].endswith("microvm_launch.py"):
+            raise AssertionError("a started guest's call is never run a second time")
+        (Path(cmd[-1]) / "started").write_text("1")
+        return out
+    return go
+
+
+def test_a_guest_that_fails_inside_names_the_credential_stores_it_withheld(home, monkeypatch):
+    monkeypatch.setattr(sandboxprofile, "vm_available", lambda: "")
+    spec = {"ro": [str(home / ".claude"), str(home / ".config/gh"), str(home / ".local/bin")],
+            "rw": []}
+    res = microvm.run(_jailed(spec, "git", "push"), _started(_ok(128, "fatal: could not read "
+                                                                "Username for 'https://x'\n")),
+                      mode="permissive", profile=sandboxprofile.UNTRUSTED_INPUT,
+                      own_dir=home / "own", env={}, cwd=home / "own")
+    first, rest = res.stderr.split("\n", 1)
+    assert first.startswith("[isolation] this call ran in a micro-VM guest")
+    assert ".claude" in first and ".config/gh" in first   # the stores THIS call's jail listed
+    assert ".claude.json" not in first                    # and not the ones it never asked for
+    assert "could not read Username" in rest              # the tool's own complaint survives
+
+
+def test_a_failing_guest_that_withheld_nothing_says_so_rather_than_naming_a_store(home,
+                                                                                  monkeypatch):
+    monkeypatch.setattr(sandboxprofile, "vm_available", lambda: "")
+    spec = {"ro": [str(home / ".local/bin")], "rw": []}
+    res = microvm.run(_jailed(spec, "x"), _started(_ok(2, "boom\n")), mode="permissive",
+                      profile=sandboxprofile.UNTRUSTED_INPUT, own_dir=home / "own", env={},
+                      cwd=home / "own")
+    assert "ran in a micro-VM guest" in res.stderr
+    assert "no credential store was withheld" in res.stderr and ".claude" not in res.stderr
+
+
+def test_a_guest_call_that_succeeded_or_ran_out_of_time_gets_no_isolation_line(home, monkeypatch):
+    monkeypatch.setattr(sandboxprofile, "vm_available", lambda: "")
+    spec = {"ro": [str(home / ".claude"), str(home / ".local/bin")], "rw": []}
+    timed_out = Jailed(1, CapturedOutput("out"), CapturedOutput("slow"), True)
+    for out in (_ok(0), timed_out):
+        res = microvm.run(_jailed(spec, "git"), _started(out), mode="permissive",
+                          profile=sandboxprofile.UNTRUSTED_INPUT, own_dir=home / "own", env={},
+                          cwd=home / "own")
+        assert "[isolation]" not in res.stderr
+
+
 def test_the_guest_runner_writes_started_rc_and_done_around_the_call(tmp_path):
     (tmp_path / "call.json").write_text(json.dumps({
         "cmd": [sys.executable, "-c", "import sys; print('hi'); sys.exit(3)"],

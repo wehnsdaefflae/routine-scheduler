@@ -20,6 +20,12 @@ A FALLBACK IS SAID, NEVER SILENT (`sandboxprofile.decide`). Under `permissive` a
 get a guest runs in the jail with the reason on its stderr; under `strict` it is refused. After
 launch that holds only while the guest never STARTED the call (`microvm_launch.LAUNCH_FAILED`
 with no `started` file): a call that began is never run a second time.
+
+AND A GUEST THAT FAILED INSIDE SAYS SO TOO (`_attributed`). A booted guest used to be silent,
+so a command that failed in it for want of a login showed only its own complaint — `fatal:
+could not read Username` — with nothing naming the guest or the stores it withheld, and
+attribution cost a run an evening. A non-zero exit from a guest therefore carries one line of
+provenance naming this call's withheld stores (`withheld`).
 """
 
 from __future__ import annotations
@@ -189,6 +195,42 @@ def _noted(res, why: str | None):
                                               truncated=res.stderr.capture_truncated))
 
 
+def withheld(spec: dict) -> list[str]:
+    """The `HOME_CREDENTIALS` stores THIS call's jail listed and the guest did not share.
+
+    What `_candidates` silently drops, named. The guest enforces the jail's own Landlock spec,
+    so a store the jail granted and the guest never mounted is exactly the login a signed-in
+    CLI cannot find inside the guest. Attribution needs this call's stores rather than the whole
+    constant: a call that listed none lost none, and naming all three then would be a guess.
+    """
+    home = str(Path.home())
+    listed = [*(spec.get("ls") or ()), *(spec.get("ro") or ()), *(spec.get("rw") or ())]
+    paths = [os.path.normpath(str(p)) for p in listed]
+    return [c for c in HOME_CREDENTIALS if any(_within(p, f"{home}/{c}") for p in paths)]
+
+
+def _attributed(res, spec: dict):
+    """`res` with its guest provenance ahead of its stderr when the command FAILED in the guest.
+
+    A fallback is said out loud (`_noted`) and a guest that works needs no words, but a guest
+    that BOOTED and then failed inside said nothing at all — and the stores it withheld are the
+    whole reason a credentialed command fails there. Without this line the only visible symptom
+    is the tool's own complaint (`fatal: could not read Username`), nothing in the run names the
+    guest, and attributing one such failure cost a run an evening. So: only on a non-zero exit,
+    and never on a deadline, abort or cancel, where the isolation explains nothing.
+    """
+    if getattr(res, "returncode", 0) == 0 or any(
+            getattr(res, k, False) for k in ("timed_out", "aborted", "cancelled")):
+        return res
+    lost = withheld(spec)
+    note = ("[isolation] this call ran in a micro-VM guest, not the Landlock jail, and failed "
+            + (f"there: the guest withheld your credential stores ({', '.join(lost)}), so a "
+               f"signed-in tool inside it finds no login\n" if lost else
+               "inside it; no credential store was withheld from it\n"))
+    return replace(res, stderr=CapturedOutput(note + res.stderr,
+                                              truncated=res.stderr.capture_truncated))
+
+
 def run(cmd: list[str], go: Callable[[list[str]], object], *, mode: str, profile: str | None,
         own_dir: Path | None, env: dict, cwd: Path):
     """Run one jailed `cmd` through `go` (`utils_run.run_jailed` bound to this call), in a guest
@@ -217,6 +259,6 @@ def run(cmd: list[str], go: Callable[[list[str]], object], *, mode: str, profile
         if never_started and mode != "strict":
             why = str(getattr(res, "stderr", "")).strip().splitlines()
             return _noted(go(cmd), f"its guest did not start ({why[-1][:300] if why else ''})")
-        return res
+        return _attributed(res, _spec(cmd) or {})
     finally:
         shutil.rmtree(prepared.ctl, ignore_errors=True)

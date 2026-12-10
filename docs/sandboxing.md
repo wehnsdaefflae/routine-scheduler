@@ -257,6 +257,16 @@ weeks. The shape is the `sandbox:` trichotomy below (strict refuses, permissive 
 the reason rides the call's OWN stderr — the run reads it in the observation — rather than a
 daemon log nobody reads.
 
+A guest that BOOTED and then failed inside says so on the same channel
+(`microvm._attributed`). The fallback was announced while the working guest stayed silent, and
+that asymmetry made the one failure mode this design builds in — the withheld credential
+stores — unattributable from inside a run: a `git` call in a guest showed only `fatal: could
+not read Username`, nothing named the guest, and the blame landed on the `git` util instead.
+So a non-zero exit from a guest (never a deadline, an abort or a cancel, which isolation does
+not explain) carries one line of provenance ahead of the command's own stderr, naming the
+`HOME_CREDENTIALS` stores THIS call's jail listed and the guest did not share
+(`microvm.withheld`) — the whole constant would be a guess about a call that asked for none.
+
 #### The decision
 
 `config.yaml`'s `vm_isolation: strict|permissive|off` — the same trichotomy as `sandbox:`, so one
