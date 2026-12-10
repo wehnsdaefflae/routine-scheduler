@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.708.1] — 2026-12-10
+
+### `validate` no longer accuses every routine of a model name it cannot check
+
+Run from inside a routine's sandbox, `rsched validate` called **every routine in the fleet**
+PROBLEMS over model names this instance really serves — around thirty accusations shaped exactly
+like the one fatal defect the check exists to catch (a run that dies resolving a renamed model).
+The cause was a membership test against nothing: composing the model catalog needs `secrets.env`,
+which a jailed run deliberately cannot read, so the catalog came back empty and `name not in
+catalog` was true for everyone. The real cause was printed below the accusations as an aside.
+
+A check that cannot establish its fact now says so — once, at the top — and asserts nothing:
+`cmd_validate` reads whether the catalog was composed at all, prints one server-config line when
+it was not, and skips both the per-routine model assertion and the three checks that read the
+catalog and go silently vacuous without it (the fallback chain, the shared verifier, the unscored
+judge). The same command from an unjailed shell is unchanged and still does the real check. This
+is the pattern `postdeploy.model_chain_depth` already used for the same fact.
+
 ## [0.708.0] — 2026-12-10
 
 ### The release gate could no longer go green from inside a routine run

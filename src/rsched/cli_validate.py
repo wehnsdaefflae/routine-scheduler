@@ -51,12 +51,24 @@ def cmd_validate(args) -> int:
     from .verifier_model import shared_verifier_problem, unscored_judge_problem
     from .workflows.recipelint import recipe_errors, recipe_notes
 
+    # R4053: a membership test against an EMPTY catalog fails for EVERYONE. Composing the
+    # catalog needs `secrets.env`, which a run's sandbox deliberately cannot read (Errno 13), so
+    # `validate` run from inside a run called every routine in the fleet PROBLEMS over model
+    # names the instance serves — ~30 false accusations shaped exactly like the real fatal
+    # defect F643 exists to catch, with the cause printed below them as an aside. A check that
+    # cannot establish its fact SAYS SO instead of asserting the negative, which is what
+    # `postdeploy.model_chain_depth` already does with its `read` flag. Said once, at the top.
+    catalog_read = bool(getattr(server, "models", None))
+    if not catalog_read:
+        print("server config: the model catalog is empty or could not be read — model names "
+              "not checked (composing it needs secrets.env, which a sandboxed run cannot read; "
+              "run this from an unjailed shell for the real check)")
     for d in targets:
         cfg, problems = load_routine(d)
         # The STANDING roles: the loader cannot see the catalog, a stored name goes stale when
         # the catalog is renamed underneath it, and the write edge that checked it is long past
         # (F643 — two runs died at boot on a `Sonnet` that was valid when taken)
-        if cfg and (role_problem := roles_problem(server, cfg.models)):
+        if catalog_read and cfg and (role_problem := roles_problem(server, cfg.models)):
             problems.append(role_problem)
         # …and whether each role's chain can actually FAIL OVER (R2196, rsched/conformance.py):
         # a name that resolves still ends the run if it has no fallback, or if every member of
@@ -66,10 +78,15 @@ def cmd_validate(args) -> int:
         # one-provider instance has no other domain to reach), and a check that turned that
         # judgement into a failed command would be switched off inside a week. Making it fatal
         # is the operator's call, filed as a decision by the run that built this.
-        chains = chain_problems(server, cfg.models) if cfg else []
+        # All three read `server.models` and go SILENT when it is empty — so without the
+        # catalog they report a clean bill they never checked (postdeploy's own words: a chain
+        # check reporting zero problems because it saw zero models "reads exactly like a
+        # healthy fleet"). Skipped with the membership test, under the one line above.
+        chains = chain_problems(server, cfg.models) if cfg and catalog_read else []
         # …and whether its claim verifier is a second model at all (rsched/verifier_model.py)
-        judge = shared_verifier_problem(server, cfg.models) if cfg else None
-        unscored = unscored_judge_problem(server, cfg.models) if cfg else None   # D259
+        judge = shared_verifier_problem(server, cfg.models) if cfg and catalog_read else None
+        unscored = (unscored_judge_problem(server, cfg.models)      # D259
+                    if cfg and catalog_read else None)
         # Setup COHERENCE is a second, independent question from "is the file well-formed":
         # a routine can parse perfectly and still hold a rule that tells it to publish into a
         # directory it cannot write. Only a blocking row fails the command — an interrupt or a

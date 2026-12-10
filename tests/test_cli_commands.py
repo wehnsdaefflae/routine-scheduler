@@ -38,6 +38,27 @@ def test_validate_reports_ok_and_problems(cli_server, make_routine, capsys):
     assert "good: ok" in out                                # the healthy one still listed
 
 
+def test_validate_says_the_catalog_was_unreadable_rather_than_calling_every_role_stale(
+        cli_server, make_routine, capsys):
+    """A membership test against an EMPTY catalog fails for everyone, so a jailed `validate` —
+    which cannot read secrets.env and therefore composes no catalog — called every routine
+    PROBLEMS over model names the instance really serves; a check that cannot establish its fact
+    says so once at the top and asserts nothing per routine.
+    """
+    assert not cli_server.models                       # the fixture composes no catalog
+    d = make_routine(slug="named")
+    raw = yaml.safe_load((d / "routine.yaml").read_text(encoding="utf-8"))
+    raw["models"] = {"main": "Opus", "tool_call": "Sonnet"}
+    (d / "routine.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
+    declare_outcome(d)
+
+    assert cli.cmd_validate(_args(routine="named")) == 0
+    out = capsys.readouterr().out
+    assert "not in the model catalog" not in out       # the false accusation is gone
+    assert "model names not checked" in out             # and the reason is said once
+    assert "named: ok" in out
+
+
 # ---- abort ------------------------------------------------------------------------------
 
 
