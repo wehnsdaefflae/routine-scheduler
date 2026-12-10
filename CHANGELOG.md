@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.707.1] — 2026-12-10
+## [0.708.0] — 2026-12-10
 
 ### The release gate could no longer go green from inside a routine run
 
