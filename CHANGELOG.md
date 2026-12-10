@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.707.1] — 2026-12-10
+
+### The release gate could no longer go green from inside a routine run
+
+`tests/test_microvm_live.py` builds its routine directory with
+`tempfile.mkdtemp(dir=Path.home())`, deliberately outside the temp tree so the own-dir carve it
+checks is real. A routine run's own jail grants HOME's subtrees and never HOME itself, so that
+call raises `PermissionError` there — the fixture ERRORS, the fast stage reds, and the whole
+release gate fails for a reason that has nothing to do with the candidate under test. Every
+release armed from a routine run has been blocked since this test landed; a release armed from an
+unjailed shell was unaffected, which is why it went unnoticed.
+
+The fixture now skips with the reason when HOME cannot be written, exactly as it already did when
+HOME sat inside the temp tree. Where HOME is writable — the host, where this test is meant to
+boot a real guest — nothing changes and the test runs as before.
+
 ## [0.707.0] — 2026-12-09
 
 ### Fewer things on every screen

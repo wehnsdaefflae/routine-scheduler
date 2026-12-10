@@ -48,7 +48,10 @@ def own():
     undo the own-dir carve this test is about — on the host as much as in the guest."""
     if Path.home().resolve().is_relative_to(Path(tempfile.gettempdir()).resolve()):
         pytest.skip("HOME is inside the temp dir, so no routine dir can sit outside it")
-    path = Path(tempfile.mkdtemp(prefix="rsvm-live-", dir=Path.home()))
+    try:
+        path = Path(tempfile.mkdtemp(prefix="rsvm-live-", dir=Path.home()))
+    except OSError as exc:      # a routine run's own jail grants HOME's subtrees, never HOME
+        pytest.skip(f"HOME is not writable here ({exc}), so this fixture cannot be built")
     yield path
     shutil.rmtree(path, ignore_errors=True)
 
