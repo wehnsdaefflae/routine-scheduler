@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.708.1] — 2026-12-10
+## [0.709.0] — 2026-12-10
 
 ### `validate` no longer accuses every routine of a model name it cannot check
 
