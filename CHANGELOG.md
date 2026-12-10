@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.710.0] — 2026-12-10
+
+### `memory_read` can search INSIDE one note
+
+Passing both `name` and `args` was refused as a contradiction, and that refusal was the fleet's
+most-repeated SEMANTIC rejection: 92 instances from 24 routines over 51 days, two routines
+hitting it twice in one run. It taught nothing because what it taught was that the thing cannot
+be asked for — a mature note runs ~100 lines, and the paging fields exist precisely because
+notes outgrow one observation. The pair is now its own read (`engine/notegrep.py`): the matching
+lines WITH their line numbers, so the answer is a route into the note rather than a substitute
+for reading it. ALL the words first, then ANY of them with the broadening declared, capped at 40
+matches with the remainder counted. The grammar has three addressings and refuses only a read
+naming neither field; a paging field passed with either search is still named as ignored, since
+a search returns matched lines rather than a window. Searching a note counts as reading it. The
+always-on prompt contract SHRANK, 55605 to 55597 chars: the clause was paid for inside the same
+field family rather than by raising the ceiling.
+
+### A micro-VM guest that failed inside now names the stores it withheld
+
+A fallback out of the guest was always said out loud; a guest that BOOTED and then failed inside
+said nothing, so a command failing there for want of a login showed only its own complaint. One
+such failure cost a run thirty-plus turns of attribution and sent a report against an innocent
+util. A non-zero exit from a guest now carries one line of provenance — that the call ran in a
+guest rather than the jail, and which credential stores that guest withheld, naming only the
+stores this call's own jail listed (`microvm._attributed`). Nothing a deadline, abort or cancel
+produces gets the line, where isolation explains nothing. Observability only: what is withheld,
+every isolation decision and the Landlock spec are unchanged. NOT covered: the per-call decision
+still reaches no stats surface — `readmodels/util_stats.py` is at its size ceiling and its
+isolation block is a host-level reading, so that is its own increment.
+
 ## [0.709.0] — 2026-12-10
 
 ### `validate` no longer accuses every routine of a model name it cannot check
