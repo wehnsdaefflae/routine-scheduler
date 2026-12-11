@@ -137,6 +137,37 @@ def _memoized[T](key: str, paths: Sequence[Path], compute: Callable[[], T],
     return fresh
 
 
+def stat_memoized[T](scope: str, table: dict[str, tuple[tuple, T]], key: str, fp: tuple,
+                     compute: Callable[[], T]) -> T:
+    """`compute()`'s result for `key` in a CALLER-OWNED stat-validated table, single-flight.
+
+    The table and its copy discipline stay with the caller — the registry's four memos are
+    pruned by a whole-home walk that only it can do, and read by name in its tests. What this
+    adds is the miss protocol above: one compute per key, every concurrent miss waiting on it.
+    A waiter accepts the leader's entry only when the leader's fingerprint equals its own, so
+    a source that moved while the leader computed costs a second compute rather than serving a
+    value no stat vouches for.
+    """
+    hit = table.get(key)
+    if hit is not None and hit[0] == fp:
+        return hit[1]
+    with _lock:
+        flight = _flight(f"{scope}\x00{key}")
+    waited = not flight.acquire(blocking=False)
+    if waited:
+        flight.acquire()       # a leader holds this key: take its result, not a second compute
+    try:
+        if waited:
+            hit = table.get(key)
+            if hit is not None and hit[0] == fp:
+                return hit[1]
+        value = compute()
+        table[key] = (fp, value)
+    finally:
+        flight.release()
+    return value
+
+
 def tree_paths(root: Path, *patterns: str) -> list[Path]:
     """`root` itself plus every file under it matching `patterns` — the fingerprint list
     for a view derived from a whole DIRECTORY (a library's docs, a util tree). The root is

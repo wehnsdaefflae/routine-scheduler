@@ -1,6 +1,7 @@
 """Derived catalog, run index, cron math, retention."""
 
 import json
+import threading
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -245,6 +246,40 @@ def test_scan_memo_prunes_deleted_dirs(make_routine, tmp_path):
     assert "gone" not in registry.scan(server)
     assert str(d) not in registry._cfg_memo
     assert all(not k.startswith(str(d)) for k in registry._run_memo)
+
+
+def test_a_burst_of_cold_config_loads_loads_once(make_routine, monkeypatch):
+    """`load_config` is on every web REQUEST path, and its memo is cold after every restart.
+    Without single-flight each caller in a burst ran its own full load and they starved each
+    other under the GIL and the fs-root resolution: 17 concurrent cold `registry.scan()`s of
+    this instance's 33 routines cost 6.5 s EACH against 0.293 s for one alone, which is where
+    a restart's 340 s `/api/conversations` went (self-audit, 2026-12-11). The leader's load is
+    now every waiter's answer.
+    """
+    d = make_routine(slug="busy")
+    registry._cfg_memo.clear()
+    entered, release = threading.Event(), threading.Event()
+    loads: list[int] = []
+    real = registry.load_routine
+
+    def slow_load(path):
+        loads.append(1)
+        entered.set()
+        release.wait(5)
+        return real(path)
+
+    monkeypatch.setattr(registry, "load_routine", slow_load)
+    out: list[tuple] = []
+    threads = [threading.Thread(target=lambda: out.append(registry.load_config(d)))
+               for _ in range(6)]
+    for t in threads:
+        t.start()
+    assert entered.wait(5)     # the leader is inside load_routine; the rest queue on its key…
+    release.set()              # …and read its entry instead of loading again
+    for t in threads:
+        t.join(5)
+    assert loads == [1]
+    assert len(out) == 6 and all(cfg is not None and cfg.slug == "busy" for cfg, _ in out)
 
 
 def test_prune_survives_a_concurrent_insert(tmp_path):

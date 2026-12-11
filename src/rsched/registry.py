@@ -19,7 +19,7 @@ from .config import RoutineConfig, ServerConfig, load_routine
 from .engine.inbox import open_questions
 from .ids import is_slug
 from .paths import read_json
-from .readmodels.memo import fingerprint
+from .readmodels.memo import fingerprint, stat_memoized
 
 # THE run-state vocabulary (status.json `state`) — every consumer (live tail, clarify flow, detached
 # manager, retention) imports these rather than inlining its own tuple.
@@ -149,12 +149,8 @@ def _prune(memo: dict, home: Path, visited: set[str]) -> None:
 
 def read_run(run_dir: Path, slug: str) -> RunInfo:
     fp = fingerprint([run_dir / "status.json", run_dir / "result.md"])
-    hit = _run_memo.get(str(run_dir))
-    if hit is not None and hit[0] == fp:
-        return _copy_run(hit[1])
-    info = _read_run_fresh(run_dir, slug)
-    _run_memo[str(run_dir)] = (fp, info)
-    return _copy_run(info)
+    return _copy_run(stat_memoized("run", _run_memo, str(run_dir), fp,
+                                   lambda: _read_run_fresh(run_dir, slug)))
 
 
 def _copy_run(info: RunInfo) -> RunInfo:
@@ -283,11 +279,7 @@ def load_config(d: Path) -> tuple[RoutineConfig | None, list[str]]:
     # touching routine.yaml — and main.md's EXISTENCE is one of the problems it reports: a
     # recipe written after the first scan kept reading "no main.md" until something else moved.
     fp = fingerprint([d / "routine.yaml", d / "tuning.yaml", d / "main.md"])
-    hit = _cfg_memo.get(str(d))
-    if hit is None or hit[0] != fp:
-        hit = (fp, load_routine(d))
-        _cfg_memo[str(d)] = hit
-    cfg, problems = hit[1]
+    cfg, problems = stat_memoized("cfg", _cfg_memo, str(d), fp, lambda: load_routine(d))
     return (cfg.model_copy(deep=True) if cfg is not None else None), list(problems)
 
 
@@ -299,22 +291,16 @@ def _retired_from_goal(d: Path) -> bool:
 
     today = finishline.today()
     fp = (fingerprint([finishline.path(d)]), today)
-    hit = _retired_memo.get(str(d))
-    if hit is None or hit[0] != fp:
-        hit = (fp, finishline.goal_reached(d, today))
-        _retired_memo[str(d)] = hit
-    return hit[1]
+    return stat_memoized("retired", _retired_memo, str(d), fp,
+                         lambda: finishline.goal_reached(d, today))
 
 
 def _open_questions_memo(d: Path) -> list[dict]:
     # keyed on BOTH dirs: a new/rewritten question touches questions/pending, an answer
     # (which flips a question's `answered` flag) lands in inbox/ — either changes the result.
     fp = fingerprint([d / "questions" / "pending", d / "inbox"])
-    hit = _questions_memo.get(str(d))
-    if hit is None or hit[0] != fp:
-        hit = (fp, open_questions(d))
-        _questions_memo[str(d)] = hit
-    return copy.deepcopy(hit[1])
+    return copy.deepcopy(stat_memoized("questions", _questions_memo, str(d), fp,
+                                       lambda: open_questions(d)))
 
 
 HOME_KINDS = ("routines", "conversations", "background")

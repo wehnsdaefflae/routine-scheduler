@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.711.0] — 2026-12-11
+
+### A cold console cost every open tab a full catalog walk of its own
+
+The registry's four stat-validated memos are what keeps `/api/runs`, `/api/conversations` and
+`/api/questions` off a re-parse per request, and they are cold after every restart. They had no
+miss protocol: each concurrent caller for the same key ran the whole compute, so a burst did not
+share one walk, it multiplied it — under the GIL and the network attribute fetches that resolving
+a routine's fs roots costs. Measured on this instance, in a fresh process: ONE cold
+`registry.scan()` of 33 routines takes 0.293 s, but 17 of them concurrently take **6.5 s each**.
+That is where a restart's console went: 21 slow rows in the 3.5 minutes after 0.707.0 came up,
+`/api/conversations` worst at 340 s, `/api/questions` at 305, every one `mostly app` with
+`pre` 0.0 ms and up to 17 requests in flight — not queueing ahead of the handler, the handlers
+genuinely doing the same work 17 times. The self-sampler's stacks name one chain for all of it:
+`list_conversations` → `scan` → `_entry` → `load_config` → `load_routine` → `guarded_roots` →
+`resolve`.
+
+`readmodels/memo.py` has had the answer in its docstring since September — "misses are
+SINGLE-FLIGHT per key … a burst of identical requests therefore costs ONE compute" — written for
+exactly this symptom on the questions endpoint. It just was not reachable: its cache owns its own
+table, and the registry's memos cannot move into it, because a whole-home walk prunes them and
+the tests read them by name. So the miss protocol is now a function (`memo.stat_memoized`) over a
+caller-owned table, and all four registry memos take it. A waiter accepts the leader's entry only
+when its own fingerprint matches, so a source that moved mid-compute costs a second compute
+rather than serving a value no stat vouches for.
+
+After, on the same instance: 17 concurrent cold scans **1.83 s each** (3.6×), solo cold and warm
+unchanged. Collapsing the four hand-rolled blocks also took `registry.py` from 350 lines to 336 —
+it had been sitting exactly on the house bar.
+
 ## [0.710.0] — 2026-12-10
 
 ### `memory_read` can search INSIDE one note
