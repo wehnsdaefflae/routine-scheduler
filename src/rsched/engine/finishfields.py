@@ -25,9 +25,9 @@ ATTENTION_FIELD = {
         "class": {"type": "string", "enum": list(MARKED)},
         "text": {"type": "string"},
         "detail": {"type": "string"}}},
-    "description": "finish: OPTIONAL — what the operator must hear that no record shows: "
-                   "c = a message sent or received, f = a change of method or strategy, g = a "
-                   "confirmed dead end; `detail` is the content itself, never an id",
+    "description": "finish: OPTIONAL — what the operator must hear no record shows: "
+                   "c = a message sent/received, f = a method or strategy change, g = a "
+                   "confirmed dead end; `text` what happened, `detail` the content, not an id",
 }
 
 

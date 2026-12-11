@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 
 from rsched.engine.actions import validate_action
-from rsched.engine.finishfields import MAX_MARKS, normalize
+from rsched.engine.finishfields import ATTENTION_FIELD, MAX_MARKS, normalize
 from rsched.readmodels.attention import classify_run
 from scripted_endpoint import finish
 from scripted_run import _run, probe
@@ -47,3 +47,18 @@ def test_a_standing_finish_lands_its_marks_where_the_operator_reads(make_routine
     assert stored["attention"] == [{"class": "g", "id": "g1", **marks[0]}]
     rows = classify_run(run_dir)
     assert [(r["class"], r["text"]) for r in rows] == [("g", marks[0]["text"])]
+
+
+def test_the_field_teaches_every_sub_field_it_can_refuse_a_mark_for():
+    """A mark missing `text` is refused ("attention[1] needs its 'text'"), and for two months
+    the field's own description named only the OPTIONAL `detail` — so the contract a run reads
+    every turn taught the field that is allowed and not the one that is required. Two runs on
+    one day (self-audit and bina, 2026-12-10) each lost their finish turn to it. Whatever the
+    validator can reject a mark for, the description has to name."""
+    description = ATTENTION_FIELD["description"]
+    refused = validate_action(_finish([{"class": "c", "detail": "asked for June"}]))
+    assert any("needs its 'text'" in p for p in refused), refused
+    for field in ("text", "detail"):
+        assert f"`{field}`" in description, (
+            f"the validator refuses a mark over {field!r}, but `attention`'s description never "
+            f"names it: {description!r}")

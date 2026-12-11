@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.712.0] — 2026-12-11
+
+### The `attention` field taught the optional half of itself and refused finishes over the other
+
+A mark is `{class, text, detail}`. `text` is REQUIRED — a mark without it is refused with
+"attention[1] needs its 'text' — what happened" — and `detail` is optional. The field's own
+description, which every run reads on every turn, named only `detail`: *"`detail` is the content
+itself, never an id"*. So the contract documented the field that is allowed to be missing and
+said nothing about the one that cannot be, and a run composing its first `attention` had no way
+to know. Two did it on the same day and each lost its finish turn to the rejection —
+self-audit at 05:28 and bina at 07:19 on 2026-12-10, two different models, both correcting on
+the retry. The information existed: the design module behind the field is explicit that "every
+row carries `text` (the thing itself) and `detail` (the content he would otherwise have to go
+and find)". It had just never reached the wire.
+
+It reads `` `text` what happened, `detail` the content, not an id `` now — both fields, the id
+rule kept. The always-on contract SHRANK by one character doing it (55,597 → 55,596): the clause
+was paid for inside its own sentence rather than by raising the ceiling, trading four
+compressions ("must hear that no record shows" → "must hear no record shows", "sent or received"
+→ "sent/received", "a change of method or strategy" → "a method or strategy change", "never an
+id" → "not an id") for the words that teach the required field.
+
+And the class is held shut rather than this one instance: a test now asserts that whatever
+sub-field the validator can refuse a mark over, the description names — so the next required
+field added to a mark cannot ship untaught. `docs/prompt-anatomy.md` carries that description
+verbatim and moved with it.
+
 ## [0.711.0] — 2026-12-11
 
 ### A cold console cost every open tab a full catalog walk of its own
