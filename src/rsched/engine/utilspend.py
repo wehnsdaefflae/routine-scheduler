@@ -84,10 +84,12 @@ def run_and_book(ctx: object, run: Callable[..., tuple[int, str, str]], /,
     RUNNER needs no parameter of its own: it is at its size ceiling, and `_child_env` moved out of
     it (R2622) for exactly that reason.
 
-    `ctx.add_usage` is read with `getattr` and FAILS OPEN, for the reason `_extra_secrets` itself
-    does: this path runs for every util call and some callers hand in a CONTEXT STAND-IN carrying
-    only what their own subject needs. An unbooked reading costs one call's accounting; an
-    AttributeError here would kill the util call itself.
+    `ctx.add_usage` is read with `getattr` and FAILS OPEN: this path runs for every util call and
+    some callers hand in a CONTEXT STAND-IN carrying only what their own subject needs. An
+    unbooked reading costs one call's accounting; an AttributeError here would kill the util call
+    itself. That licence covers the RUN's own shape and stops there — a field the server CONFIG
+    declares is never hedged, because `ServerConfig` has them all by construction and a hedge
+    would answer for a config-shape fault instead of raising it (`exec_env._llm_env`).
     """
     with tempfile.TemporaryDirectory(prefix="rsched-spend-") as spend_dir:
         sink = Path(spend_dir) / "usage.jsonl"
