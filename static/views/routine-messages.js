@@ -100,6 +100,10 @@ export function mountMessages(host, slug, { composerHost = null, actions = [] } 
     // (the API makes the `[attached files]` block the body), so the guard below admits it.
     const { picker, files, clearFiles, wirePaste } = filePicker();
     wirePaste(box);
+    // The picked files are the PAGE's, not this composer's: "Run now" (views/routine.js) files
+    // them before it fires, so a run started with a screenshot beside its brief has the file on
+    // disk before it boots. Kept private, they were dropped on the floor by every run-now.
+    Object.assign(pane, { files, clearFiles });
     send.onclick = async () => {
       const text = box.value;
       const picked = files();

@@ -200,7 +200,9 @@ def boot(loop) -> None:
                        if isinstance(m.get("handback"), dict) else {}),
                     **({"report": True} if m.get("report") else {})})
         kickoff = {"role": "user", "content": kickoff_message(ctx) + loop.util_reminder}
-        attach_first_message_media(loop, kickoff)  # conversation: images the user attached
+        # the files the user's opening words carried — a conversation's first message, and the
+        # attachments on the messages whose text is in the MESSAGES section above (F1038)
+        attach_first_message_media(loop, kickoff, prose)
         loop.messages = [{"role": "system", "content": system}, kickoff]
         _ingest(loop, msgs, resuming=False)  # commands execute; prose is already in the prompt
     # Absorb messages that landed WHILE boot ran (rapid slash commands) so this leg handles
@@ -265,18 +267,29 @@ def _ingest(loop, msgs: list[dict], *, resuming: bool) -> None:
             loop.leg_prose = True
 
 
-def attach_first_message_media(loop, kickoff: dict) -> None:
-    """A conversation records its first message's attachments in state/pending-media.json;
-    auto-attach the image/PDF ones the main endpoint can show to the kickoff, then clear
-    the file (later replies carry attachments through the inbox instead).
+def attach_first_message_media(loop, kickoff: dict, msgs: list[dict] | None = None) -> None:
+    """Auto-attach the image/PDF files the user's OPENING words carried to the kickoff, so the
+    run's FIRST action can act on a file instead of spending a turn discovering it.
+
+    Two doors arrive here, and both are the user's first words to this run: a conversation
+    records its first message's attachments in state/pending-media.json, and a routine's
+    boot-drained inbox messages carry their rels on the record itself (engine/inbox.py) — a run
+    fired from the routine page with files picked beside the brief comes through the second.
+    The PATHS themselves already travel in the MESSAGES section, in the `[attached files]`
+    block the web layer appends to the message text, so what this adds is SIGHT. The mid-run
+    twin is control.inject_user_message; both turn rels into media through the one helper,
+    mediaops.media_from_paths, which skips whatever this model cannot be shown.
     """
     ctx = loop.ctx
     if ctx.depth > 0:
         return
     pend = ctx.routine.dir / "state" / "pending-media.json"
     data = read_json(pend)
-    rels = data.get("attachments") if isinstance(data, dict) else None
-    if rels and (media := mediaops.media_from_paths(ctx, [str(r) for r in rels])):
+    pending = data.get("attachments") if isinstance(data, dict) else None
+    rels = [str(r) for r in pending or []]
+    for m in msgs or []:
+        rels += [str(r) for r in m.get("attachments") or []]
+    if rels and (media := mediaops.media_from_paths(ctx, rels)):
         kickoff["media"] = media
     if pend.exists():
         try:

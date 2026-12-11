@@ -3,7 +3,7 @@
 // one accept (views/routine-config.js), the recipe and its state, the setup check, the month's
 // spend, and one line to the routine's DEVELOPMENT view at #/changes/<slug> (dev-line.js).
 
-import { api } from "/static/api.js";
+import { api, apiUpload } from "/static/api.js";
 import { renderSettings } from "/static/views/routine-config.js";
 import { setupCheck } from "/static/components/setupcheck.js";
 import { loadSettings } from "/static/components/settings-form.js";
@@ -95,6 +95,20 @@ export async function render(view, slug, query = {}) {
     }
     runBtn.disabled = true;
     try {
+      // Files picked beside the brief are FILED FIRST, through the same multipart endpoint
+      // "Queue for next run" uses, so they are on disk before the run boots and their paths
+      // (and the images themselves) reach its opening context — /run carries a brief only, and
+      // a file left for the inbox arrived mid-run, turns after the run needed it (F1038). An
+      // attachment with no words is a message in its own right (D275), so the brief is not
+      // repeated into it.
+      const picked = messagesPane?.files?.() || [];
+      if (picked.length) {
+        const fd = new FormData();
+        fd.append("text", "");
+        for (const f of picked) fd.append("files", f);
+        await apiUpload(`/api/routines/${slug}/messages`, fd);
+        messagesPane?.clearFiles?.();
+      }
       const r = await api(`/api/routines/${slug}/run`,
         { method: "POST", ...(brief ? { body: { brief } } : {}) });
       messagesPane?.clear();

@@ -123,8 +123,16 @@ results) and delivered reports alike, because the inbox file IS the delivery veh
   `MAX_ATTACHMENTS_PER_MESSAGE` per message and `MAX_ATTACHMENT_BYTES` each, 413 on either)
   into the ROUTINE dir's `attachments/` — the run's own working dir, so each recorded rel
   resolves for `read_file` and `view_image`. The rels ride the record under `attachments`,
-  which the drain already reads off any `msg-*` file to auto-attach images and PDFs, and the
-  text carries the readable `[attached files]` block. Nothing engine-side was needed.
+  which the drain reads off any `msg-*` file to auto-attach images and PDFs, and the
+  text carries the readable `[attached files]` block.
+
+  BOTH DRAINS auto-attach (F1038). The turn-boundary drain of a live run does it in
+  `engine/control.inject_user_message`; a FRESH run's boot drain does it in
+  `engine/boot.attach_first_message_media`, which puts the media on the kickoff — the same
+  helper that carries a conversation's first-message attachments, and the same one converter
+  (`engine/mediaops.media_from_paths`) in both. Until then only the mid-run path attached
+  anything, so a run FIRED with a file saw its paths in the opening prompt but could not see
+  the image itself until it spent a turn on `view_image`.
 
   **An attachment with no words is a message** (the D275 decision): dragging a screenshot in
   and saying nothing is the ordinary case, so `text` may be empty when files came with it and
@@ -185,6 +193,16 @@ message belongs to the transcript record.
   paste-to-attach so a copied screenshot becomes a file), per-message edit / withdraw, outbox
   retract (confirm dialog), run links on read/received rows. Live-refreshed on the routine's
   own run lifecycle events (a run drains the inbox at boot).
+
+  **Run now files the picked files first** (F1038). `POST /routines/{slug}/run` carries the
+  brief and nothing else, so the page uploads whatever the picker holds through the multipart
+  messages endpoint BEFORE it fires — awaited, so the files are on disk in time for the new
+  run's boot drain. The run therefore opens with their paths in its MESSAGES section (the
+  `[attached files]` block the endpoint appends to the message text) and with the
+  natively-viewable ones already attached to its kickoff
+  (`engine/boot.attach_first_message_media`), so its FIRST action can act on the file. Left
+  for the inbox instead, a file arrived only when a LIVE run reached its next turn boundary —
+  turns after a time-critical run needed it.
 
   An attached file is shown BACK on the queued message and on its consumed `read` row —
   images as thumbnails, anything else as an open chip (`components/obs-attachments.js`,
