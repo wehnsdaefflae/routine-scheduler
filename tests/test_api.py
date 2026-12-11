@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from helpers import seed_report
 from rsched import item_records, utils_run
-from rsched.config import load_server_config
+from rsched.config import ServerConfig, load_server_config
 from rsched.paths import atomic_write_json, read_json
 from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
 from run_builders import mk_run
@@ -149,10 +149,10 @@ def test_engine_injects_the_routine_token_for_the_reserved_name(monkeypatch):
 
     from rsched.engine.exec_env import _extra_secrets
     from rsched.utils_run import scoped_env
-
-    ctx = SimpleNamespace(server=SimpleNamespace(routine_token="routine-tok", machines={}),
-                          routine=SimpleNamespace(slug="apir", connections={}, machines=[]),
-                          granted_now=set(), grant_args={})
+    # A REAL ServerConfig: the injection reads are unhedged, and it has every field by birth.
+    srv = ServerConfig(routine_token="routine-tok")
+    rt = SimpleNamespace(slug="apir", connections={}, machines=[], models={})
+    ctx = SimpleNamespace(server=srv, routine=rt, granted_now=set(), grant_args={})
     assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == "routine-tok"
     ctx.server.routine_token = ""              # tier off → the name still cannot come from the store
     assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == ""

@@ -92,28 +92,26 @@ def _llm_env(ctx: RunContext) -> dict[str, str]:
     as extra_secrets. Only a util that DECLARES them receives them, which is what makes shipping
     a key here safe (endpoints/routine_env.py holds the design).
 
-    Read with `getattr`: `_extra_secrets` runs before EVERY util call, and some callers
-    (`mediaops`' vision fallback, the reserved-token path) pass context stand-ins without these
-    attributes. An optional env var must fail OPEN by contributing nothing, never raise.
+    NOT hedged with `hasattr`: `ServerConfig` declares `endpoints` and `decision_endpoints`
+    with defaults, so both always exist on a real config, and every production caller passes
+    the real ctx (`executor` twice, `mediaops`' vision fallback). A guard here would answer
+    `{}` for a config-shape fault instead of raising it — the policy `test_machines._ctx`
+    states for its own stand-in, which is what kept the guards alive until 2026-12-11.
     """
     from ..endpoints.routine_env import llm_env_for_routine
 
     models = getattr(ctx.routine, "models", None) or {}
-    if not hasattr(ctx.server, "endpoints"):
-        return {}
     return llm_env_for_routine(ctx.routine.slug, models, ctx.server)
 
 def _decision_env(ctx: RunContext) -> dict[str, str]:
     """The routine's effective DECISION catalog resolved to RSCHED_DECISIONS (catalog metadata +
     the role map + each endpoint's PROTOCOL) and RSCHED_DECISIONS_KEYS (keys for the role
     endpoints only), passed to run_util as extra_secrets; only a declaring util receives them.
-    The decision counterpart of `_llm_env`, read with `getattr`/`hasattr` for the same reason.
+    The decision counterpart of `_llm_env`, unhedged for the same reason.
     """
     from ..endpoints.routine_env import decision_env_for_routine
 
     models = getattr(ctx.routine, "models", None) or {}
-    if not hasattr(ctx.server, "decision_endpoints"):
-        return {}
     return decision_env_for_routine(ctx.routine.slug, models, ctx.server)
 
 def _extra_secrets(ctx: RunContext, util: str = "") -> dict[str, str]:

@@ -12,7 +12,7 @@ import pytest
 
 from helpers import server_for, util_library
 from rsched import machine_mounts, machines, secrets, utils_run
-from rsched.config import MachineConfig, RoutineConfig, load_server_config
+from rsched.config import MachineConfig, RoutineConfig, ServerConfig, load_server_config
 from rsched.engine import runtime
 from rsched.engine.exec_env import _extra_secrets, _machine_env
 from rsched.engine.runtime import run_routine
@@ -128,13 +128,13 @@ def test_ssh_agent_vars_always_stripped(tmp_path, monkeypatch):
 
 # --------------------------------------------------------------------- executor injection ----
 def _ctx(bound: list[str], catalog: dict) -> SimpleNamespace:
-    """ONE stand-in for all three injection reads, carrying what a real config always has — F868
-    put `models:`/`endpoints:` here, and a `getattr` guard would mask a config-shape fault."""
+    """ONE stand-in for all three injection reads. The server half is a REAL ServerConfig, not a
+    namespace: F868 put `models:`/`endpoints:` here and the reads are unhedged, so every declared
+    field has to be present — and a config object has them all by construction."""
     return SimpleNamespace(
         routine=SimpleNamespace(slug="mach", machines=bound, connections={}, models={}),
         granted_now=set(), grant_args={},
-        server=SimpleNamespace(machines=catalog, endpoints={}, models={}, routine_token="",
-                               system_model="", system_tool_call_model="", routines_home=Path("/-")))
+        server=ServerConfig(machines=catalog, routines_home=Path("/-")))
 
 
 def test_machine_env_resolves_bindings(monkeypatch):
