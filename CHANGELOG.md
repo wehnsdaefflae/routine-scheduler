@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.713.0] — 2026-12-11
+
+### A file picked beside a routine's brief now reaches the run its "Run now" starts
+
+Two defects wore one face. `POST /routines/{slug}/run` carries a 300-character brief and no
+upload, and the message composer kept its picked files private — so pressing Run now with a
+screenshot beside the brief DROPPED the file and cleared the picker. And `boot`'s auto-attach
+read only a conversation's `state/pending-media.json`, so even a file that was properly queued
+reached a fresh run as a path without SIGHT, unlike the mid-run drain, which has attached media
+since D275. Measured cost in the run that reported it: five turns of an 80-turn, time-critical
+45-minute budget spent working out what "This is my connection" referred to, for a ride leaving
+in 90 minutes, while the operator believed he had handed the file over. The paths themselves were
+never the defect — `attachment_note(rels)` has always put them in the message body, which boot
+renders into the MESSAGES section.
+
+No new mechanism: Run now files the pickings through the existing multipart messages endpoint
+first, awaited, so they are on disk before the run boots; the composer publishes its files to the
+page; and `boot.attach_first_message_media` now serves both doors — the conversation's pending
+file and a fresh boot's drained inbox messages — through the one converter both drains share. A
+run fired with a screenshot therefore opens with the path in its MESSAGES section and the image
+on its kickoff, so its first action can act on the file instead of discovering it. Two consequences
+worth knowing: it is now two HTTP requests, so a refused fire (409) leaves the file queued for
+the next run rather than rolling it back; and words-plus-a-file render twice, as the brief and as
+a message.
+
+### Two dead `hasattr` guards in the per-call env reads, and the eight incomplete test doubles that kept them alive
+
+`exec_env._llm_env` and `_decision_env` run before every util call and opened with a `hasattr`
+check on `ctx.server`, returning `{}` when the field was absent. `ServerConfig` declares both
+catalogs with defaults and all three production callers pass the real ctx, so those guards could
+only ever answer `{}` for a config-shape FAULT instead of raising it — shipping a run with no
+endpoints while looking exactly like an instance that has none. The repo had written the opposite
+policy years earlier, in `tests/test_machines.py`'s own stand-in docstring.
+
+What kept them alive was eight incomplete `SimpleNamespace` doubles across six modules, never
+production. Fixed as a class: `tests/util_call_ctx` now holds the one builder every util-call
+double uses — `_server(home, **over)`, a real `ServerConfig`. A hand-completed field list was
+tried first and still missed `decision_media_model`; a config object has every declared field by
+construction. The removal carries its own guards — a server missing either field now raises, and
+a second test pins why that is safe — and `docs/testing.md` gains the third stand-in rule.
+
 ## [0.712.0] — 2026-12-11
 
 ### The `attention` field taught the optional half of itself and refused finishes over the other
