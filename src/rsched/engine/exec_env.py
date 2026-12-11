@@ -96,7 +96,7 @@ def _llm_env(ctx: RunContext) -> dict[str, str]:
     with defaults, so both always exist on a real config, and every production caller passes
     the real ctx (`executor` twice, `mediaops`' vision fallback). A guard here would answer
     `{}` for a config-shape fault instead of raising it — the policy `test_machines._ctx`
-    states for its own stand-in, which is what kept the guards alive until 2026-12-11.
+    states for its own stand-in. What kept the guards alive was incomplete test doubles.
     """
     from ..endpoints.routine_env import llm_env_for_routine
 

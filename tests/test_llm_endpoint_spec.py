@@ -14,7 +14,7 @@ from rsched import secrets, utils_run
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints import routine_env
 from rsched.endpoints.base import Completion
-from rsched.engine.exec_env import _extra_secrets, _llm_env
+from rsched.engine.exec_env import _decision_env, _extra_secrets, _llm_env
 from rsched.engine.llmaction import do_list_models
 from rsched.engine.subruns import SubrunManager
 
@@ -179,6 +179,36 @@ def test_llm_env_is_resolved_from_the_routine_not_from_an_argument(monkeypatch):
     ctx = SimpleNamespace(routine=SimpleNamespace(slug="r", models={"main": "opus"}),
                           server=_server())
     assert json.loads(_llm_env(ctx)[routine_env.LLM_VAR])["routine"] == "r"
+
+
+def test_a_config_shape_fault_raises_rather_than_injecting_an_empty_catalog(monkeypatch):
+    """Neither injection read is hedged: a server missing `endpoints`/`decision_endpoints` is a
+    config-shape FAULT, and answering `{}` would ship a run with no endpoints while looking
+    like an instance that has none. The guards that used to do that were protecting incomplete
+    test doubles, never production — every caller passes the real ctx.
+    """
+    monkeypatch.setattr(secrets, "load_secrets", dict)
+    bare = SimpleNamespace(routine=SimpleNamespace(slug="r", models={}),
+                           server=SimpleNamespace())
+    with pytest.raises(AttributeError):
+        _llm_env(bare)
+    with pytest.raises(AttributeError):
+        _decision_env(bare)
+
+
+def test_a_real_config_carries_both_catalogs_so_no_guard_is_owed(monkeypatch):
+    """Why the removal is safe rather than merely tidy: `ServerConfig` DECLARES both fields with
+    defaults, so the attribute exists on every real config — including a default-constructed one
+    with nothing configured, which is the case a guard was imagined for.
+    """
+    from rsched.config import ServerConfig
+
+    monkeypatch.setattr(secrets, "load_secrets", dict)
+    plain = ServerConfig()
+    assert plain.endpoints == {} and plain.decision_endpoints == {}
+    ctx = SimpleNamespace(routine=SimpleNamespace(slug="r", models={}), server=plain)
+    assert routine_env.LLM_VAR in _llm_env(ctx)
+    assert routine_env.DECISIONS_VAR in _decision_env(ctx)
 
 
 # ------------------------------------------------------------------ the declared-only gate ---

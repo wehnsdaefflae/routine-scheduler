@@ -131,6 +131,17 @@ CLAUDE.md's Commands section is the short form.
   required field (`GrantPolicy`, 20 fields) matches any namespace at all. Its floors are on the
   scan's MACHINERY (`MIN_SCOPED`, `MIN_NAMESPACE_SITES`), not on its hits — zero hits is the
   healthy state, so a floor on hits would be a floor on the defect.
+  Its THIRD rule is the CONFIG half of the same lesson and F1040 is why: the engine's per-call
+  env reads (`engine/exec_env._llm_env`, `_decision_env`, `_machine_env`) run before every util
+  call and were hedged with `hasattr` on `ctx.server`, so a config-shape fault was answered with
+  an empty catalog instead of raised. What those guards protected turned out to be eight
+  incomplete `SimpleNamespace` stand-ins across six modules, never production — every caller
+  passes the real ctx. A field list written by hand drifts the moment a field is added (the
+  attempt that completed one still missed `decision_media_model`, which
+  `endpoints/routine_env.decision_roles` reads), so **a util-call stand-in's SERVER half is a
+  real `ServerConfig`**, which carries every declared field by construction. `tests/util_call_ctx`
+  builds it — `_server(home, **over)` — and every such double calls that rather than listing
+  fields of its own.
 - `deploy/merge-to-main.py` — the ONE merge path a green candidate takes to `main`, because the
   gate lock serializes the TEST runs and nothing serialized the MERGES. Three writers ship to
   this main (`self-audit`, `scheduler-builder`, the operator's sessions) and on 2026-11-21

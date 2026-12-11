@@ -223,8 +223,9 @@ time.sleep(60)
 
 def _util_ctx(home: Path, ticks: list):
     from types import SimpleNamespace
-    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off", vm_isolation="off",
-                                                 routine_token=""),
+
+    from util_call_ctx import _server
+    return SimpleNamespace(server=_server(home),
                            routine=SimpleNamespace(slug="demo", dir=home, fs_read_roots=[],
                                                    fs_write_roots=[], connections={},
                                                    machines=[]),

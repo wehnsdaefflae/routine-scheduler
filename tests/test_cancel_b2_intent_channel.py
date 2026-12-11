@@ -148,8 +148,8 @@ def _util_ctx(home: Path, run_dir: Path, turn: int, ticks: list):
     """Like test_abort_ends_command's `_util_ctx`, plus the two fields the cancel reader needs
     (`root_run_dir`, `turn`) — and `aborted` false, so nothing here can pass by being an abort.
     """
-    return SimpleNamespace(server=SimpleNamespace(libraries_home=home, sandbox="off", vm_isolation="off",
-                                                  routine_token=""),
+    from util_call_ctx import _server
+    return SimpleNamespace(server=_server(home),
                            routine=SimpleNamespace(slug="demo", dir=home, fs_read_roots=[],
                                                    fs_write_roots=[], connections={},
                                                    machines=[]),
