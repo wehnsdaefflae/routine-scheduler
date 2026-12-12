@@ -32,8 +32,9 @@ from datetime import datetime
 from pathlib import Path
 
 from ..config import ServerConfig
+from ..engine import overhead
 from ..recipes import recipe_log
-from . import health_reads, library_reads, memo
+from . import health_cautions, health_reads, memo, overhead_reading
 from .incarnations import live_runs
 from .stamps import instant
 from .usage_stream import fold_legs, reading, usage_runs
@@ -47,6 +48,10 @@ from .usage_stream import fold_legs, reading, usage_runs
 # Runs on each side of the newest recipe change; 5 ≈ a week of a daily routine. MEASURED: the
 # noise band hardly moves with the window (volume-ratio p95 2.48/2.51/2.59 at 3/5/7, turns
 # 1.82/1.79/1.83; false flags 7.5%/9.3%/8.4%) — a wider window buys no quiet.
+# PINNED equal to engine/overhead's WINDOW and MIN_RUNS (tests/test_overhead_window_pin.py):
+# that module folds this same stream into per-recipe-version medians for the same remedy, and
+# two windows over one stream is how a routine is told to revise for one reason while the
+# other reader sees nothing. Deliberately different is allowed; silently different is not.
 REGRESSION_WINDOW = 5
 # Below 3 runs a comparison is a coin flip. MEASURED, and load-bearing in a way nobody had
 # written down: at a window of 2 ONE failure is a fail-rate delta of 0.5, which clears
@@ -123,7 +128,11 @@ def _empty_bucket(version: dict, *, current: bool) -> dict:
     return {**version, "current": current, "runs": 0, "ok": 0, "partial": 0, "failed": 0,
             "aborted": 0, "fail_rate": None, "turns_median": 0, "volume_median": 0,
             "asks_deferred": 0, "inferred_runs": 0, "first_ts": "", "last_ts": "",
-            "_turns": [], "_volume": []}
+            # `overhead_median` is None, never 0: a bucket whose runs were unmeasured or too
+            # short to judge has NO reading, and 0 would read as a version that spent nothing
+            # on its own process — the best possible figure — instead of as silence.
+            "overhead_median": None, "overhead_runs": 0,
+            "_turns": [], "_volume": [], "_overhead": []}
 
 
 def _assign(rec: dict, dated: list[tuple[datetime | None, str]]) -> tuple[str | None, bool]:
@@ -220,6 +229,12 @@ def routine_health(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
     `corrected`, the legs whose run was resumed and finished ok (F637/F703). Conversations and
     other unversioned dirs degrade to a single `untracked` bucket — and still get a `trend`,
     which needs no versions at all.
+
+    Each bucket also carries `overhead_median` and `overhead_runs` — the PROCESS-OVERHEAD share
+    of that version's runs, admitted and folded by `overhead_reading`'s own rule — with
+    `overhead_threshold`, the fleet bar they are read against. The other two medians say what a
+    version cost; this one says whether it went to the task, which is the question a recipe
+    revision is meant to move, and the measure existed with no console surface at all.
     """
     by_version = _by_version(server, routine_dir, slug)
     return {"slug": slug,
@@ -228,7 +243,10 @@ def routine_health(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
             "regression": by_version["regression"],
             "trend": recent_trend(by_version["records"]),
             "endings": health_reads.budget_endings(server, slug),
-            "cautions": cautions(server, routine_dir),
+            "cautions": health_cautions.cautions(server, routine_dir),
+            # The fleet bar the per-version `overhead_median` is read against, SERVED rather
+            # than copied into the view: a threshold spelt twice is a threshold that moves once.
+            "overhead_threshold": overhead.THRESHOLD,
             "tracked": by_version["tracked"]}
 
 
@@ -280,6 +298,12 @@ def _by_version(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
         b[status if status in ("ok", "partial", "failed", "aborted") else "failed"] += 1
         b["_turns"].append(reading(rec.get("turns")) or 0)
         b["_volume"].extend(_readings([rec], "volume"))   # unmeasured OR malformed: no reading
+        # The PROCESS-OVERHEAD share of this run, admitted by the invariant's OWN rule
+        # (`overhead_reading.measured_share`) rather than by a second one of this module's: the
+        # question "did this recipe version spend its runs on the task?" is the same question
+        # the fleet bar asks, read per version instead of per routine.
+        if (share := overhead_reading.measured_share(rec)) is not None:
+            b["_overhead"].append(share)
         b["asks_deferred"] += int(rec.get("asks_deferred") or 0)
         b["inferred_runs"] += 1 if inferred else 0
         ts = str(rec.get("ts") or "")
@@ -291,6 +315,9 @@ def _by_version(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
         b["fail_rate"] = round(1 - b["ok"] / b["runs"], 3) if b["runs"] else None
         b["turns_median"] = _median(b.pop("_turns"))
         b["volume_median"] = _median(b.pop("_volume"))
+        shares = b.pop("_overhead")
+        b["overhead_runs"] = len(shares)
+        b["overhead_median"] = round(_median(shares), 3) if shares else None
 
     # regression: runs under the newest version vs the runs immediately before them
     regression: dict = {"evaluated": False, "flagged": False, "reasons": []}
@@ -309,42 +336,4 @@ def _by_version(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
             "regression": regression, "records": records, "tracked": bool(versions)}
 
 
-def cautions(server: ServerConfig, routine_dir: Path) -> dict:
-    """What the between-turn feed has actually been doing here: every reminder in force with
-    this routine's own tally, and every rule assist that has fired, with its own tally too.
 
-    These two stores are the feature's only evidence and they were WRITE-ONLY from the
-    console — engine-written JSON under `state/`, read by nothing a person opens. A caution
-    that fires on every run and is labelled `could_not` every time is a bad pattern, and
-    reviewing precision is the whole reason the tallies are kept; without a surface, the
-    review had to be done by reading files over ssh.
-
-    Degrades to empty rather than raising: this rides the health payload, and a routine whose
-    stores are missing or hand-broken is a routine with nothing to show, not a broken page.
-    """
-    from .. import assist_stats, remind_dead
-    from .. import reminders as reminders_mod
-    from ..hooks import reminderread
-    try:        # D152: LOCAL definitions served from the hook stream, tallies from the store
-        local, gstats = reminderread.read_local(server.routines_home, routine_dir)
-        shared = reminders_mod.load_global(server.reminders_home, gstats)
-    except OSError:
-        local, shared = [], []
-    # the four outcome labels beside `fires`, in the field names a reminder's tally keeps
-    # (D239): at the turn-costing `hold` rung a bare count cannot say what the turn bought
-    tallies = assist_stats.read(routine_dir)
-    known = {a.key: a for a in library_reads.assists(server.rules_home)}
-    rows = []
-    for key, stats in sorted(tallies.items(), key=lambda kv: (-kv[1]["fires"], kv[0])):
-        a, n = known.get(key), stats["fires"]
-        rows.append({"key": key, "fires": n, "stats": stats,
-                     "rule": a.rule if a else key.split(":")[0],
-                     "moment": a.moment if a else "",
-                     "payload": a.payload if a else "",
-                     "predicate": a.predicate if a else "",
-                     # A key with no live assist behind it is the interesting row, not a
-                     # corrupt one: the rule was revised or unbound and the tally outlived it.
-                     "retired": a is None})
-    return {"reminders": remind_dead.decorate(routine_dir, [*local, *shared]),  # D231 annotation
-            "labels": list(reminders_mod.LABELS),
-            "assists": rows}

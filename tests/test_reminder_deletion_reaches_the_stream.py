@@ -137,7 +137,7 @@ def test_the_health_view_serves_the_streams_definition_with_the_stored_tally(mak
     the tally stays the store's.
     """
     from rsched.config import ServerConfig
-    from rsched.readmodels import run_health
+    from rsched.readmodels import health_cautions
 
     d = make_routine(slug="served")
     (d / "state").mkdir(exist_ok=True)
@@ -152,7 +152,7 @@ def test_the_health_view_serves_the_streams_definition_with_the_stored_tally(mak
     hookstore.record_reminder(d.parent, record=current.as_record(), routine="served",
                               run_id="served:20260101-010101")
 
-    payload = run_health.cautions(ServerConfig(routines_home=d.parent), d)
+    payload = health_cautions.cautions(ServerConfig(routines_home=d.parent), d)
 
     row = next(r for r in payload["reminders"] if r["id"] == rid)
     assert row["regex"] == "^util:CURRENT", (

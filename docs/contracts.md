@@ -714,7 +714,11 @@ by a test, by the engine, or by a past incident.
   kept runs once). Over the bar it reaches three places: `process_overhead_high` on the
   blocked-work surface (`engine/overhead_alarm.py`, latched once a day in the stream itself), the
   `recipe:overhead` NOTE on the setup surface (remedy `revise_recipe`, also `rsched validate`'s
-  line), and ONE line beside the D200 ask in the FINISH block — never the harness contract.
+  line), and ONE line beside the D200 ask in the FINISH block — never the harness contract. A
+  FOURTH surface reads it whatever it says, because its question is a trend and not a verdict:
+  the health view's per-recipe-version table (`readmodels/run_health.py`) carries the median per
+  recipe version against that bar, which is where "did the revision buy its improvement?" is
+  answerable at all.
   `report`/`ask_user` and product data written to `state/` stay TASK on purpose: for some
   routines they ARE the product, and a classifier that learns one routine's file names is a
   second hand classification nobody re-runs.

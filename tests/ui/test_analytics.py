@@ -70,6 +70,60 @@ def test_recipe_health_buckets_regression_and_rollback(ui, ui_page):
     expect(ui_page.locator("tr", has_text="recipe: revert to pre-")).to_contain_text("current")
 
 
+def test_recipe_health_shows_the_process_overhead_median_per_version(ui, ui_page):
+    """R4095: every run records how much of itself went to its own process, and the console
+    rendered none of it. The version table carries that median beside the other two, with the
+    fleet bar as its reference — a version over the bar is MARKED, and a version nothing
+    measured says nothing rather than showing the best possible figure.
+    """
+    d = ui.routine_dir("uir")
+    _git(d, "init", "-q")
+    (d / "main.md").write_text("# recipe v1\n", encoding="utf-8")
+    _git(d, "add", "-A")
+    _git(d, "commit", "-qm", "scaffold", date="2026-07-01T10:00:00+00:00")
+    (d / "main.md").write_text("# recipe v2 (improver)\n", encoding="utf-8")
+    _git(d, "add", "-A")
+    v2 = _git(d, "commit", "-qm", "recipe: cut the bookkeeping",
+              date="2026-07-10T10:00:00+00:00")
+
+    def run(i: int, day: str, share: float | None, commit: str = "") -> dict:
+        rec = {"routine": "uir", "run_id": f"uir:{day}{i}-070000", "depth": 0, "status": "ok",
+               "turns": 8, "tokens": 4000, "ts": f"{day[:4]}-{day[4:6]}-{day[6:]}T0{i}:10:00+00:00"}
+        if commit:
+            rec["recipe_commit"] = commit
+        if share is not None:
+            process = round(share * 40)
+            rec["quality"] = {"overhead": {"task": 40 - process, "process": process,
+                                           "friction": 0, "by_rule": 0, "process_share": share}}
+        return rec
+
+    write_usage_stream(ui.routines, [
+        # v1 (date-mapped): unmeasured runs — the version has nothing to report
+        *[run(i, "20260702", None) for i in (1, 2, 3)],
+        # v2: a median of 0.55, well over the 0.27 bar
+        *[run(i, "20260711", s, v2) for i, s in enumerate((0.5, 0.6, 0.55), start=1)],
+    ])
+
+    ui_page.goto(f"{ui.url}/#/changes/uir")
+    head = ui_page.locator("table.list thead th", has_text="med. process")
+    expect(head).to_have_count(1)
+
+    current = ui_page.locator("tr", has_text="recipe: cut the bookkeeping")
+    expect(current).to_have_count(1)
+    cell = current.locator('td[data-label="med. process"]')
+    expect(cell).to_have_count(1)
+    expect(cell).to_have_text("55%")
+    over = cell.locator(".health-over")
+    expect(over).to_have_count(1)
+    expect(over).to_have_attribute("title", "median of 3 measured run(s) of this version · bar 27%")
+
+    unmeasured = ui_page.locator("tr", has_text="scaffold").locator(
+        'td[data-label="med. process"]')
+    expect(unmeasured).to_have_count(1)
+    expect(unmeasured).to_have_text("—")
+    expect(unmeasured.locator(".health-over")).to_have_count(0)
+
+
 def test_stats_utils_table(ui, ui_page):
     """The Stats tab answers the per-util questions: executed / ok / syntax errors /
     permission denials, first & last execution — and 'never' for an idle util."""

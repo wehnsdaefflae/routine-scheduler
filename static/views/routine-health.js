@@ -39,6 +39,24 @@ export function mountHealth(box, slug, { onRecipeChanged = () => {}, land = "" }
     if (!alive || mine !== seq) return;
     const parts = [];
     const day = (iso) => (iso ? String(iso).slice(0, 10) : "—");
+    // The PROCESS-OVERHEAD share of this version's runs against the fleet bar (engine/overhead
+    // THRESHOLD, served with the payload so the page never carries a second copy of it). The
+    // other two medians answer "what did this version cost"; this one answers "did it go to the
+    // task", which is the question a recipe revision is supposed to move — and it was readable
+    // nowhere on the console, only by a model in its own boot digest.
+    const overheadCell = (b, bar) => {
+      if (b.overhead_median == null) {
+        return el("td", { class: "num inline muted", "data-label": "med. process",
+          title: b.runs ? "no run of this version was measured, or every one was too short to judge"
+            : "" }, "—");
+      }
+      const pct = `${Math.round(100 * b.overhead_median)}%`;
+      const over = bar != null && b.overhead_median >= bar;
+      const ref = bar == null ? "" : ` · bar ${Math.round(100 * bar)}%`;
+      return el("td", { class: "num inline", "data-label": "med. process" },
+        el("span", { class: over ? "health-over" : "",
+          title: `median of ${b.overhead_runs} measured run(s) of this version${ref}` }, pct));
+    };
     const reg = h.regression || {};
     async function revert(commit, label) {
       if (!(await confirmDialog(
@@ -77,6 +95,7 @@ export function mountHealth(box, slug, { onRecipeChanged = () => {}, land = "" }
           b.inferred_runs ? el("span", { class: "muted small", title: "runs from before version stamping — attributed by date (can be off by one run around a change)" }, ` · ~${b.inferred_runs} date-mapped`) : ""),
         el("td", { class: "num inline", "data-label": "med. turns" }, b.runs ? fmtNum(b.turns_median) : "—"),
         el("td", { class: "num inline", "data-label": "med. volume" }, b.runs ? fmtNum(b.volume_median) : "—"),
+        overheadCell(b, h.overhead_threshold),
         el("td", { class: "num inline", "data-label": "asks", title: "decisions deferred to you during these runs" }, b.asks_deferred ? String(b.asks_deferred) : "—"),
         el("td", {}, b.current && versions.length > 1 && b.commit
           ? el("button", { class: "btn small", title: "restore the recipe files to their state just before this change",
@@ -84,7 +103,7 @@ export function mountHealth(box, slug, { onRecipeChanged = () => {}, land = "" }
           : "")));
       parts.push(el("div", { class: "tablewrap" },
         el("table", { class: "list stack" },
-          el("thead", {}, el("tr", {}, ["version", "change", "date", "runs", "outcomes", "med. turns", "med. volume", "asks", ""].map((x) => el("th", {}, x)))),
+          el("thead", {}, el("tr", {}, ["version", "change", "date", "runs", "outcomes", "med. turns", "med. volume", "med. process", "asks", ""].map((x) => el("th", {}, x)))),
           el("tbody", {}, ...rows))));
       if (versions.every((b) => !b.runs)) {
         parts.push(el("div", { class: "muted small mt" }, "no runs recorded in the usage stream yet — health fills in as runs finish"));

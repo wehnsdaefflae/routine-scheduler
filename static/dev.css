@@ -24,6 +24,13 @@
 .cost-flagged { color: var(--err); margin-top: 6px; }
 .cost-table td .cost-mixed { margin-left: 2px; }
 
+/* RECIPE HEALTH's process-overhead column (views/routine-health.js): a recipe version whose
+ * median run reached the fleet bar wears ERR, like every other flag on this view. Its own token
+ * rather than a bare state word: the two state classes that mean this (`bad`, `warn`) are named
+ * only by rules this table can never match, which is exactly the shape rule B of
+ * tests/test_static_class_contract.py exists to refuse. */
+.health-over { color: var(--err); }
+
 /* The MOMENT TEST on a change (components/change-moment.js): a repeated failure the change
  * removed is OK, one it brought in is ERR, an aim the runs before never repeated is WARN, and
  * what persists is quiet. A window that reached across a neighbouring change wears WARN. */

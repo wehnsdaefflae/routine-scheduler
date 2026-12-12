@@ -15,7 +15,10 @@ machinery; `rsched.registry` is the catalog/run-index sibling.
 Members: `surface` (the setup surface — what a routine still needs, joined from
 `surface_nodes`' row vocabulary plus `surface_needs`, `surface_schedule` and
 `surface_caps`), `remedies` (the same rows in words), `stats` (usage rollups),
-`run_health` (recipe-version and time-window regression flags),
+`run_health` (recipe-version and time-window regression flags, each version's medians —
+turns, volume and its PROCESS-OVERHEAD share, folded through `overhead_reading`'s own
+admission so one stream is not read two ways), `health_cautions` (the same payload's other
+half: the reminders in force and the rule assists that have fired, with their tallies),
 `util_stats` (per-util reliability), `statemap` (phase graph + per-phase instrument
 panel), `fileactivity` (per-file read/write counts), `claim_audit` (the execution
 claims a run's own prose makes, each judged against its recorded invocations and outcomes —

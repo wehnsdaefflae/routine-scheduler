@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.715.0] — 2026-12-12
+
+### The process-overhead measure every run records now has a surface a person can read
+
+P4 made process overhead a first-class measure — `engine/overhead.py` classifies every landed
+action, the share rides each run's usage row — and the console rendered NONE of it: `process_share`
+across `static/` matched only the English word in two comments. Of its four readers three are read
+by a model and the fourth is a verdict row, so nobody could see a routine drifting toward the bar,
+nor whether a recipe revision bought its improvement. That is a trend, which is a column's job:
+the health view's per-recipe-version table (`#/changes/<slug>`) now carries `med. process` beside
+median turns and volume, the fleet bar served with the payload (`overhead_threshold`, never a
+second copy in the view) and a version at or over it marked. A bucket with nothing to report
+carries `null`, not 0 — 0 is the best possible share and would render an unmeasured version as the
+healthiest one. The median folds through `overhead_reading`'s OWN admission, so a run too short to
+be evidence cannot drag a version over the bar. `run_health.py` was at its ceiling with ZERO slack,
+so the payload key was paid for by splitting the CAUTIONS reader into
+`readmodels/health_cautions.py` along its real seam — buckets-by-version and reminder tallies are
+read and changed separately — which also moved that reader's test out of a frozen test file.
+
+### Two read models fold one usage stream with two copies of the same window — now pinned
+
+`engine/overhead.WINDOW`/`MIN_RUNS` and `run_health.REGRESSION_WINDOW`/`MIN_RUNS` are the same two
+numbers from the same measurement, feeding one remedy (the regression banner's roll-back and the
+`recipe:overhead` row's `revise_recipe`), with nothing holding them equal. 0.507.1 is the proof the
+project already paid for this shape — five false `hook_stream_diverged` events in a day because one
+reader folded a stream and the other did not. `tests/test_overhead_window_pin.py` pins both
+constants, the idiom `wrongturn.WARN_STREAK` already uses for `loop.REPEAT_WARN`: deliberately
+different stays allowed, silently different does not. It also pins the disagreement that is REAL
+and stays — `run_health` date-maps a pre-stamp run and reports it `inferred` while
+`overhead_reading` compares `recipe_commit` for equality — so neither behaviour can turn into the
+other unsaid. One admission rule now serves both (`overhead_reading.measured_share`).
+
+### Measured, no rule changed: how often a ceiling, not a seam, chose a module's home
+
+47 CHANGELOG lines across 37 releases name a ceiling or slack as the reason code landed where it
+did, the size ratchet's own note records 32 re-tightenings, and ALL 64 over-bar files sit exactly
+at their ceiling today — plus 64 under-bar files within 20 lines of it, `health_vocab.py` at
+342/350 among them. That is the number the open judgement needs (may a vocabulary file's ceiling
+move with its enum?) and it is now measurable in one call rather than by hand.
+
 ## [0.714.0] — 2026-12-12
 
 ### An answer the person wrote now reaches every leg of the run it answered

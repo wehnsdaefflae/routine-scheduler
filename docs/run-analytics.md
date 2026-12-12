@@ -74,9 +74,16 @@ routine page — which keeps one line pointing there (see [the console](#in-the-
 
 `rsched/readmodels/run_health.py` buckets the routine's depth-0 usage records — its OWN, never an
 archived routine's that held the slug before it (`incarnations.live_runs`) — by recipe version:
-runs, ok/partial/failed/aborted, fail rate, median turns and tokens, and
+runs, ok/partial/failed/aborted, fail rate, median turns and tokens, the median PROCESS-OVERHEAD
+share of that version's runs (`overhead_median` / `overhead_runs`, read against the fleet bar the
+payload serves as `overhead_threshold` — see [Process overhead](#process-overhead-does-a-run-go-to-its-task)), and
 deferred-question churn (`asks_deferred` — decisions the runs threw over the wall: a
 deferred ask, or a blocking ask that timed out / was parked / died with an abort).
+
+The overhead median is folded through `overhead_reading`'s OWN admission, not a second rule of
+this read model's: an unmeasured run and a run too short to be evidence are left out, so a
+version with nothing to report carries `null` rather than a 0 — which is the BEST possible share
+and would render the unmeasured version as the healthiest one.
 
 Records that predate the stamp are attributed **by date** — the newest recipe commit not
 after the run — and shown as `date-mapped`: pre-stamp recipe edits were only committed at
@@ -764,6 +771,14 @@ Where the reading goes, over the bar:
 - **the run itself** — one `PROCESS OVERHEAD:` line in the boot digest's FINISH block, right
   after the D200 recipe-revision ask, asking that the revisions remove the bookkeeping
   (docs/prompt-anatomy.md). Never the harness contract: it is budget-capped and every routine's.
+
+And one surface reads the measure WHATEVER it says, because its question is a trend rather than a
+verdict: the health view's per-recipe-version table carries the median as its own column beside
+median turns and volume, with the bar as the reference and a version at or over it marked. Three
+of the readers above are read by a model, and the fourth is a verdict row — none of them answers
+"is this routine drifting toward the bar?" or "did my recipe revision buy its improvement?",
+which is a column's job (R4095; the rule that development information belongs on the routine's
+development view, operator, quoted at `static/views/routine-health.js`).
 
 ## What a run costs (`volume` and `notional_cost`)
 

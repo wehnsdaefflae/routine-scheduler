@@ -81,8 +81,8 @@ BY_RULE = "by_rule"
 #: runs UNDER ITS CURRENT RECIPE reaches this is dominated by its own process (calibration in the
 #: module docstring; the recipe window is readmodels/overhead_reading.py's).
 THRESHOLD = 0.27
-#: How many of a routine's newest measured depth-0 runs the invariant reads, and how many it
-#: needs before it judges at all — one long orientation run is not a routine's habit.
+#: Newest measured depth-0 runs read, and how many to judge at all — one long run is no habit.
+#: PINNED to run_health's window/floor (test_overhead_window_pin): one stream, one remedy.
 WINDOW = 5
 MIN_RUNS = 3
 #: How many LANDED ACTIONS a run needs before its share is evidence of anything. It was DERIVED

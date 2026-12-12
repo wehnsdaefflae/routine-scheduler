@@ -197,7 +197,7 @@ def decorate(routine_dir: Path, rows: list) -> list[dict]:
     """Those reminders as records, each carrying its annotation when it has one.
 
     The console's Recipe health section lists "every reminder in force" straight from the store
-    (`readmodels/run_health.cautions`), which is the one surface a person reviews a pattern on.
+    (`readmodels/health_cautions.cautions`), the one surface a person reviews a pattern on.
     Without this, a retired row would read there as live and the curator's reason — and the fact
     that a row was retired at all — would exist nowhere a person looks.
     """

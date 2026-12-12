@@ -359,7 +359,7 @@ label had nowhere to go:
   an int per key by a one-shot boot migration that kept the int as `fires` — the fires already
   counted are the denominator the labels are read against.
 - **the health read model and its table** carry the four columns beside `fires`
-  (`readmodels/run_health.cautions`, `static/views/routine-health.js`), the same columns a
+  (`readmodels/health_cautions.cautions`, `static/views/routine-health.js`), the same columns a
   reminder's row shows and reusing its classes.
 - **the `assist_hold` observation asks for the label** the way `reminder_hold` does
   (`engine/obs_hold.py`): the hold names the assist key to carry, the four labels and their

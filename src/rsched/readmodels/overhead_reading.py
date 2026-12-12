@@ -92,6 +92,30 @@ def _landed(rec: dict) -> int | None:
     return sum(c for c in counts if isinstance(c, int) and not isinstance(c, bool))
 
 
+def _too_short(landed: int | None) -> bool:
+    """A run too SHORT to be evidence — set aside, not counted as healthy and not recomputed.
+
+    Three of a short run's actions are process whatever it does, so the bar is unreachable from
+    below (see `overhead.MIN_ACTIONS`). An unknown total predates the counts and stays in.
+    ONE definition, because two readers apply it: this module's `reading` and the per-recipe-
+    version median the routine's development view renders beside its other medians.
+    """
+    return landed is not None and int(landed) < overhead.MIN_ACTIONS
+
+
+def measured_share(rec: dict) -> float | None:
+    """One usage record's admitted `process_share`, or None when it is no reading here.
+
+    The share this module judges a routine on, taken from ONE record instead of a window: the
+    recorded figure for a measured run long enough to be evidence, and None for an unmeasured
+    row or a run under `overhead.MIN_ACTIONS` landed actions. A second reader of this stream
+    computing its own share — a different admission, a recomputation from a transcript — is how
+    two readings of one routine's overhead come to disagree while both look right.
+    """
+    share = _share(rec)
+    return None if share is None or _too_short(_landed(rec)) else share
+
+
 def _measured(routines_home: Path) -> dict[str, list[dict]]:
     """`{routine: [run, …]}` — every measured depth-0 run, oldest first, with its recipe."""
     out: dict[str, list[dict]] = {}
@@ -139,11 +163,10 @@ def reading(routines_home: Path, slug: str, routine_dir: Path | None = None) -> 
                                     lambda: _measured(home))
     commit = current_recipe(routine_dir or home / slug)
     of_recipe = [r for r in measured.get(slug, []) if r["recipe_commit"] == commit]
-    # A run too SHORT to be evidence is set aside, not counted as healthy and not recomputed:
-    # three of its actions are process whatever it does, so the bar is unreachable from below
-    # (see `overhead.MIN_ACTIONS`). An unknown total predates the counts and stays in the window.
+    # A run too short to be evidence is set aside — `_too_short`, the one definition the
+    # per-recipe-version median on the development view applies too.
     def short(r: dict) -> bool:
-        return r.get("landed") is not None and int(r["landed"]) < overhead.MIN_ACTIONS
+        return _too_short(r.get("landed"))
 
     too_short = sum(1 for r in of_recipe if short(r))
     runs = [r for r in of_recipe if not short(r)][-overhead.WINDOW:]
