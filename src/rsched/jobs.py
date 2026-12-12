@@ -82,7 +82,9 @@ def normalize_setting(raw: object, levels: tuple[str, ...], label: str,
     if value in levels:
         out[SETTING_KEY] = value
         return []
-    return [f"{label}.{SETTING_KEY} must be {' or '.join(levels)}"]
+    # …naming what it GOT, which is the half the operator needed: he met this message on a
+    # draft carrying `all`, the run-history dial's own word, and it said only what is accepted.
+    return [f"{label}.{SETTING_KEY} must be {' or '.join(levels)}, not {given!r}"]
 
 
 def store_path(routine_dir: Path) -> Path:

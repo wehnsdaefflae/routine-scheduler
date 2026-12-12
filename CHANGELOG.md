@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.714.0] — 2026-12-12
+
+### An answer the person wrote now reaches every leg of the run it answered
+
+A deferred answer had ONE door into the prompt: boot consumes `inbox/answer-<qid>.json` and the
+digest it composes THAT leg renders the words. Neither half survives a later leg —
+`replay_messages` keeps `answer` events out of the prompt (rightly: a BLOCKING ask's text is
+already inside its `ask_user` observation and a mid-run one is already a `user_injection`), and
+the file is gone, so the recomposed digest has nothing to put there. The words were then in the
+transcript and in no prompt, which a run cannot tell from an answer that never came.
+
+MEASURED, and it cost the operator a message to his funder. `llmsectest-weekday:20261211-050003`
+raised a card asking to post its Monday update; he answered with a 528-character list of edits,
+and boot consumed it at 07:31:08. The leg that POSTED was a later resume: at 07:43:39 it read
+his one-line go-ahead, found no edits anywhere, and sent the draft on file to the funder's topic.
+
+`history.consumed_answers` reads those answers back off the transcript and a resumed boot
+prepends them to the pairs the digest already renders: same section, same renderer, nothing
+re-recorded, `replay_messages` untouched so a resumed prefix stays byte-identical. Only the
+boot-consumed kind is recovered, carrying its words alone — the verdicts that ride a live answer
+are not in the event, and `answerlines.suffixes` correctly renders none for a pair without them.
+
+### A config proposal whose target was deleted stops offering a button that cannot work
+
+`config_target` is resolved when the question is ASKED, so a card's target existed then — an
+invariant a later DELETION breaks, and nothing re-checked it. The card kept its `approve &
+apply`, the PATCH 404d with `no routine '<slug>'`, and one card was clicked SEVENTEEN times
+across ten hours with nothing saying the routine was gone. Addressed reports have had this fact
+since F738 as `unroutable`; a config proposal had none, and here the cost is a lie in a control.
+
+`web/decision_pickup.targets_gone` stamps `config_target_gone` on any row naming a target the
+home does not hold, off the same `registry.scan` `unroutable` reads. The band then takes the
+read-only shape a homeless proposal takes: the patch is still shown, and the copy says the
+target is gone instead of inviting a click.
+
+### A refused `capabilities` value names what it received
+
+`capabilities.jobs must be off or on` is what the operator met applying a routine's proposed
+settings. 0.693.0 made the filing judge refuse that value as the accept does; the message named
+only the accepted vocabulary, so which word was wrong — and that it was the run-history dial's —
+was his to work out. Every fixed-vocabulary refusal in `grants.normalize_capabilities` and
+`jobs.normalize_setting` now ends `, not <value>`.
+
 ## [0.713.0] — 2026-12-11
 
 ### A file picked beside a routine's brief now reaches the run its "Run now" starts

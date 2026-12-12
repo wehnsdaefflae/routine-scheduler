@@ -66,8 +66,18 @@ function surfaceOf(q) {
                     + "approve it here:" };
   }
   // The engine resolved and validated the target at ask time (engine/interact.py) against the
-  // ROUTINES home whoever asked, so a named target is always a routine; without one the
-  // proposal is the asker's own and patches the asker's own surface.
+  // ROUTINES home whoever asked, so a named target is a routine that existed THEN — and a
+  // DELETION since is what breaks that invariant. The server says so (`config_target_gone`,
+  // web/decision_pickup); here it takes the same read-only shape a homeless proposal takes,
+  // because a button whose PATCH can only 404 is worse than no button: it reads as an apply
+  // that keeps failing, and one such card was clicked 17 times.
+  if (q.config_target_gone) {
+    return { url: "", noun: "routine", target: q.config_target, elsewhere: true,
+             body: q.config_patch,
+             label: `proposed config change for ${q.config_target}, which this instance no `
+                    + "longer holds — there is nothing left to patch. Answer in text; the "
+                    + "change belongs to whatever replaced it, if anything did:" };
+  }
   const home = q.config_target ? "routines"
     : q.conversation ? "conversations" : q.background ? "" : "routines";
   // what the button patches is named by the surface it posts to, never by who asked: a

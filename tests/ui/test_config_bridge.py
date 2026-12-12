@@ -191,3 +191,22 @@ def test_answering_an_ordinary_question_still_clears_it(ui, ui_page):
     card.get_by_role("button", name="answer", exact=True).click()
     expect(card).to_contain_text("answered")
     expect(card.get_by_role("button", name="approve & apply")).to_have_count(0)
+
+
+def test_a_card_whose_target_is_gone_offers_no_button_and_says_why(ui, ui_page):
+    """The target is resolved when the question is ASKED, and a DELETION since leaves a control
+    whose PATCH can only 404 (`web/routines_common`: `no routine '<slug>'`). The operator met
+    exactly that: one card clicked 17 times across ten hours, every click the same error, and
+    nothing on the page saying the routine was gone. So the band takes the read-only shape a
+    homeless proposal takes, and the card says where the change went instead of offering to
+    apply it."""
+    ui.seed_question("uir", "q-20261211-024746-36-4", "Bind a rule to drawerrr?",
+                     extra={"config_patch": {"rules": ["ask-policy"]},
+                            "config_target": "drawerrr-irreversible-actions"})
+    ui_page.goto(f"{ui.url}/#/questions")
+    card = ui_page.locator(".question-item", has_text="Bind a rule to drawerrr").first
+    expect(card).to_be_visible()
+    expect(card).to_contain_text("no longer holds")
+    expect(card.get_by_role("button", name="approve & apply")).to_have_count(0)
+    # the patch itself is still shown: he has to be able to read what was proposed
+    expect(card).to_contain_text("ask-policy")

@@ -249,23 +249,23 @@ def normalize_capabilities(raw: object, *, label: str = "capabilities",
         out[key] = list(dict.fromkeys(v for v in vals if valid(v)))  # a switch, named once
     if requires:
         return out, problems
+    # Each refusal NAMES THE VALUE it got. "capabilities.jobs must be off or on" is what the
+    # operator met on a draft carrying the `runs` dial's own word, and it told him neither which
+    # word was wrong nor where it came from: a message stating only the vocabulary leaves its
+    # reader the diagnosis every time. The renderings themselves are unchanged — they are prose
+    # he reads, and unifying them would alter it for no gain.
     for dial, ladder in APPROVAL_DIALS.items():
         if dial in raw:
             if raw[dial] in ladder:
                 out[dial] = raw[dial]
             else:
                 problems.append(f"{label}.{dial} must be {', '.join(ladder[:-1])} "
-                                f"or {ladder[-1]}")
-    if "runs" in raw:
-        if raw["runs"] in RUN_HISTORY_LEVELS:
-            out["runs"] = raw["runs"]
-        else:
-            problems.append(f"{label}.runs must be {' or '.join(RUN_HISTORY_LEVELS)}")
-    if "reminders" in raw:
-        if raw["reminders"] in REMINDER_LEVELS:
-            out["reminders"] = raw["reminders"]
-        else:
-            problems.append(f"{label}.reminders must be {' or '.join(REMINDER_LEVELS)}")
+                                f"or {ladder[-1]}, not {raw[dial]!r}")
+    for key, levels in (("runs", RUN_HISTORY_LEVELS), ("reminders", REMINDER_LEVELS)):
+        if key in raw and raw[key] in levels:
+            out[key] = raw[key]
+        elif key in raw:
+            problems.append(f"{label}.{key} must be {' or '.join(levels)}, not {raw[key]!r}")
     # the job layer, whose own module owns its vocabulary and the YAML-boolean reading
     problems += normalize_job_setting(raw, JOB_LEVELS, label, out)
     return out, problems

@@ -144,9 +144,12 @@ def test_the_jobs_setting_reads_on_or_off_whatever_yaml_made_of_it(raw, want):
     assert problems == [] and effective_settings(caps)["jobs"] == want
 
 
-def test_a_bad_jobs_value_is_reported_and_reads_off():
+def test_a_bad_jobs_value_is_reported_with_the_value_and_reads_off():
+    """The refusal names what it GOT as well as what it takes. The operator met this message
+    on a draft carrying `all` — the run-history dial's word — and it told him only the
+    vocabulary, so the one fact that identifies the mistake was his to find."""
     caps, problems = normalize_capabilities({"jobs": "sometimes"})
-    assert problems == ["capabilities.jobs must be off or on"]
+    assert problems == ["capabilities.jobs must be off or on, not 'sometimes'"]
     assert effective_settings(caps)["jobs"] == "off"
 
 

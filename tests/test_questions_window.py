@@ -121,3 +121,28 @@ def test_the_window_is_bounded(client):
     over = decisions_window.SETTLED_MAX + 1
     assert c.get("/api/questions", params={"settled": over}).status_code == 422
     assert c.get("/api/questions", params={"settled": -1}).status_code == 422
+
+
+def test_a_proposal_for_a_deleted_routine_says_its_target_is_gone(client):
+    """A `config_target` is resolved when the question is ASKED, and a DELETION since leaves
+    the card offering `approve & apply` over a PATCH that can only 404 — one such card was
+    clicked 17 times in ten hours. The row now carries the fact, so the band renders read-only
+    instead of a control that cannot work (`web/decision_pickup.TARGET_GONE`).
+    """
+    c, tmp = client
+    _pending(tmp, "alpha", "q-live", config_patch={"budgets": {"max_turns": 90}},
+             config_target="beta")
+    _pending(tmp, "alpha", "q-dead", config_patch={"budgets": {"max_turns": 90}},
+             config_target="deleted-routine")
+    rows = {q["qid"]: q for q in _get(c)["items"]}
+    assert rows["q-dead"]["config_target_gone"] is True
+    assert "config_target_gone" not in rows["q-live"], "a live target must not be flagged"
+
+
+def test_a_proposal_for_the_asker_itself_is_never_flagged(client):
+    """A record with no `config_target` patches the asker's own surface, so there is no target
+    to have gone — and a row stamped by accident would hide a working button."""
+    c, tmp = client
+    _pending(tmp, "alpha", "q-own", config_patch={"budgets": {"max_turns": 90}})
+    row, = [q for q in _get(c)["items"] if q["qid"] == "q-own"]
+    assert "config_target_gone" not in row

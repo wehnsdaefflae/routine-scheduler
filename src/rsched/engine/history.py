@@ -109,6 +109,41 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
     return messages, last_turn, records
 
 
+def consumed_answers(events: list[dict]) -> list[dict]:
+    """The DEFERRED answers an earlier leg of this run already consumed — `[{qid, question,
+    answer}]`, in the order they arrived.
+
+    A deferred answer reaches the model exactly once: boot consumes the answer file, records the
+    `answer` event, and the digest it composes that leg renders the words
+    (`engine/composer.state_digest`). Neither half survives a later leg. The event is one of the
+    types `replay_messages` keeps out of the prompt — correctly, because a BLOCKING ask's answer
+    text is already inside its own `ask_user` observation and a mid-run one is already a
+    `user_injection`, so replaying those would say it twice — and the file is gone, so the
+    recomposed digest has nothing to put in that section. The words the person wrote are then in
+    the transcript and in no prompt, which reads to the run exactly like an answer that never
+    came: it acts on the go-ahead alone and does what the answer told it not to.
+
+    So a resumed leg's digest gets them back from here. Only the BOOT-consumed kind is
+    recovered (`source: "deferred"`, which is the only writer of it, plus the `question` the
+    section's `Q:` line needs); a pair carries its text and nothing else, because the verdicts
+    that ride a live answer — whether its `config_patch` is applied, whether it was a decline,
+    whether it settles a proof — are not in the event, and `answerlines.suffixes` correctly
+    renders none for a pair that does not carry them. An answer the model read and acted on is
+    repeated, which costs a few hundred characters and says something true; the alternative
+    loses an instruction.
+    """
+    out: list[dict] = []
+    for ev in events:
+        if ev.get("type") != "answer":
+            continue
+        p = ev.get("payload") or {}
+        if p.get("source") != "deferred" or not str(p.get("text") or ""):
+            continue
+        out.append({"qid": str(p.get("qid") or ""), "question": str(p.get("question") or "?"),
+                    "answer": str(p["text"])})
+    return out
+
+
 def orphaned_children(events: list[dict]) -> list[dict]:
     """Children that were RUNNING when the run was interrupted — a `child_start` (subtask or
     subrun) with no matching `child_end`. Children are threads in the parent process, so they do

@@ -291,8 +291,8 @@ export async function render(view, query = {}) {
         Object.assign(q, { answered: true, answer: text });
         if (q.config_patch && !q.meta && !q.config_patch_applied) {
           controls.append(el("div", { class: "small faint mt" },
-            "the proposed config change was NOT applied — answering never applies it; "
-            + "use “approve & apply” above while it is still offered"));
+            "the proposed config change was NOT applied — answering never applies it. "
+            + (q.config_target_gone ? "Its target is gone." : "Use “approve & apply” above.")));
         }
         syncToolbar();
         // A repaint while the answer was in flight rebuilt `inputs` without this box — and

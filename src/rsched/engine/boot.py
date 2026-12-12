@@ -103,6 +103,14 @@ def boot(loop) -> None:
         for qa in deferred_qa:
             ctx.transcript.event("answer", {"qid": qa.get("qid", ""), "text": qa["answer"],
                                             "source": "deferred", "question": qa["question"]})
+        # …and the ones an EARLIER leg of this run already consumed: their words reached the
+        # model through that leg's digest alone, which this one recomposes with the files gone
+        # (`history.consumed_answers`). Recovered, never re-recorded — the events are already
+        # on the transcript, and a second copy would make one answer read as two.
+        if resuming:
+            said = {qa.get("qid") for qa in deferred_qa}
+            deferred_qa = [qa for qa in history.consumed_answers(events)
+                           if qa["qid"] not in said] + deferred_qa
         digest = state_digest(ctx.routine.dir, deferred_qa, open_qs,
                               held_rules=rules.when_lines(ctx.server.rules_home,
                                                           list(ctx.routine.rules)),
