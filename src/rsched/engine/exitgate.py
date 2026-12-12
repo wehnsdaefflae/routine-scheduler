@@ -73,6 +73,34 @@ def _callee_source(ctx, action: dict) -> str:
         return ""
 
 
+def is_usage_refusal(ctx, obs: dict) -> bool:
+    """Is this observation a util's or script's own USAGE refusal — the call the tool rejected
+    while teaching the correct one (D340)?
+
+    Three things have to hold, and each excludes a real case:
+
+    * exit `USAGE_ERROR_EXIT`, from a `util` or `script` — the contract every util's own
+      docstring promises for invalid or missing arguments;
+    * the observation CARRIES the usage block (`executor` attaches the tool's declared call
+      form to a failed call). Without it the refusal teaches nothing, so re-emitting at once
+      would be a guess, not a correction;
+    * the code is not DECLARED informational by that tool. A gate's `--detach` answers "armed"
+      with exit 2 and still carries its usage block, and that is an ANSWER, not a refusal.
+
+    Never a judgement about whether the CALL was reasonable: a refusal is a refusal.
+    """
+    from ..utils_lib import USAGE_ERROR_EXIT  # lazily, as `_callee_source` imports its own
+
+    if str(obs.get("kind") or "") not in ("util", "script"):
+        return False
+    if int(obs.get("exit") or 0) != USAGE_ERROR_EXIT:
+        return False
+    if not str(obs.get("usage") or ""):
+        return False
+    action = {"kind": obs.get("kind"), "name": obs.get("name")}
+    return USAGE_ERROR_EXIT not in declared_informational(_callee_source(ctx, action))
+
+
 def failure_tally_key(ctx, action: dict, obs: dict) -> str:
     """The key this observation's failure is tallied under, or "" when it is not a failure to
     count.

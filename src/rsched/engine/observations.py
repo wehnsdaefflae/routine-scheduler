@@ -277,6 +277,12 @@ def _observation_body(obs: dict) -> str:  # noqa: PLR0911
         body = _run_body(obs)
         if obs.get("usage"):
             body += f"\n[usage] {obs['usage']}"
+            if obs.get("retry_free"):
+                # D340: the refusal taught the correct call, so the correction is not charged.
+                # Said out loud — an uncharged turn the run does not know about buys nothing.
+                body += ("\n[free retry] This was the tool's own USAGE REFUSAL, so it cost this "
+                         "run NO TURN: your next action lands on the same turn index. Correct "
+                         "the call from the usage above and emit it now.")
         # withheld secrets, by consent and by verb, said out loud (obs_secrets)
         body += obs_secrets.withheld_notes(obs)
         if obs.get("hint"):

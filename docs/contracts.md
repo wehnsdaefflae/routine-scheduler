@@ -64,7 +64,13 @@ entry for what you are about to touch.
   next turn. The chain STOPS at the first failure (`&&`), a hold, a cancel, an abort, a spent
   budget, the cap, or an element failing the four checks every action meets; what did not run is
   named back NOT EXECUTED **with the reason**, and a `finish`/`do_nothing` runs only as a reply's
-  FIRST action. A routine opts out with `chain_actions: false`. An adapter that kept only the call
+  FIRST action. A routine opts out with `chain_actions: false`. **One more thing lands inside an
+  already-counted turn: the retry a tool's own USAGE REFUSAL paid for** (D340, `engine/chain.py`'s
+  credit, spent in `loop._land`). A util or script that exits 2 with its usage block rejected the
+  call AND taught the correct one, so the correction is not charged — the observation says so
+  (`retry_free`), one credit per refusal, and a code the tool DECLARES informational
+  (`informational-exits:`, a detached gate answering "armed") is an answer rather than a refusal
+  and earns none. An adapter that kept only the call
   is how runs narrated edits that never happened (R2443-R2445) — never let a parser keep a later
   action over an earlier one, nor drop one without saying so. The CAUSE is removed at the wire: on the
   Anthropic `auto` route past actions are SENT as `tool_use` calls and observations as their

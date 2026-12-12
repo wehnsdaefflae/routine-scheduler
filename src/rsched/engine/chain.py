@@ -101,24 +101,66 @@ def take_turn(loop, action: dict, streak: int) -> str | None:
     return None
 
 
+def grant_retry_credit(loop, obs: dict) -> bool:
+    """A util's own USAGE REFUSAL does not cost the run a turn: grant the free retry (D340).
+
+    The tool rejected the call and handed back its usage block, so the run already knows the
+    correct spelling — and under the old accounting it paid a full turn to say it. The operator
+    ruled: *"the engine hands the usage block back and lets the run retry once inside the same
+    turn"*. So the refusal lands at turn N and the credit makes the NEXT landing turn N too,
+    which is the shape `_land(chained=True)` already has for a chained element.
+
+    ONE credit per refusal, never cumulative: a second refusal grants its own, and anything
+    else the run does spends it. A run cannot buy turns by calling a util wrongly on purpose —
+    the worst case is one free turn per refusal, which is the tax the ruling removes.
+    """
+    from . import exitgate
+
+    if not exitgate.is_usage_refusal(loop.ctx, obs):
+        return False
+    loop.ctx.retry_credit = 1
+    return True
+
+
+def spend_retry_credit(loop) -> bool:
+    """Is THIS landing the free retry a usage refusal paid for? Spends the credit if so.
+
+    Asked by `loop._land` for every action that is not already a chained element, so the
+    credit is consumed by the very next landing whatever it is — the corrected call, or
+    something else the run decided to do instead.
+    """
+    if int(getattr(loop.ctx, "retry_credit", 0) or 0) <= 0:
+        return False
+    loop.ctx.retry_credit = 0
+    return True
+
+
 def stop_fields(loop, obs: dict) -> dict:
     """The fields naming what did NOT run, for the observation being assembled right now.
 
     Asked by `loop._observe` once per executed action — where the `&&` decision is made and
     recorded. Returns `{}` while the chain goes on, `not_executed` rows + `chain_stopped` for a
     reply never chained (dial off, a finish, the reserved turn) or a chain that STOPS here.
+
+    Also where a usage refusal's free retry is granted (D340): this is the one seam every
+    executed action's observation passes through, so the credit is decided exactly once per
+    action without `loop._observe` having to ask a second question.
     """
+    # The credit is a FIELD of this observation as well as state, so the run is TOLD the retry
+    # is free (observations.py). An engine that quietly declines to charge changes nothing the
+    # run can act on: it would still spend the turn it believes it has already lost.
+    free = {"retry_free": True} if grant_retry_credit(loop, obs) else {}
     if loop.unexecuted:
-        return {"not_executed": [unexecuted_row(a) for a in loop.unexecuted],
+        return {**free, "not_executed": [unexecuted_row(a) for a in loop.unexecuted],
                 "chain_stopped": OFF_REASON if not enabled(loop) else RESERVED_REASON}
     if not loop.chain_queue:
-        return {}
+        return free
     reason = _stop_reason(loop, obs)
     if reason is None:
         _hold_grounding(loop)
-        return {}
+        return free
     loop.unexecuted, loop.chain_queue = loop.chain_queue, []
-    return {"not_executed": [unexecuted_row(a) for a in loop.unexecuted],
+    return {**free, "not_executed": [unexecuted_row(a) for a in loop.unexecuted],
             "chain_stopped": reason}
 
 

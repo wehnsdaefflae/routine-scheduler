@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.716.0] — 2026-12-12
+
+### A util's own usage refusal no longer costs the run a turn (D340)
+
+Measured tax, from self-audit's census: **112 calls across 87 transcripts and 20 utils** were
+refused by the util's own exit-2 usage line, and each cost the calling run a full turn — the run
+read the usage block, composed the corrected call, and spent a second turn on work it had already
+decided to do. The operator's ruling: *"A util's exit-2 usage refusal does not consume a turn:
+the engine hands the usage block back and lets the run retry once inside the same turn"*.
+
+A refusal already TEACHES the correct call, so charging for the correction bills the run for
+knowledge it was handed. The refusal lands at turn N and the next landing is turn N too — which
+is the shape `_land(chained=True)` has had since chaining shipped, so this adds no new turn
+concept. `engine/chain.grant_retry_credit` grants it where every executed action's observation
+already passes (`stop_fields`), `spend_retry_credit` is asked by `loop._land`, and the run is
+TOLD: `retry_free` rides the observation and the renderer prints `[free retry] … it cost this run
+NO TURN` beside the usage block it must act on. An uncharged turn a run does not know about buys
+nothing — it would still believe the turn was lost.
+
+Three things must hold, and each excludes a real case (`engine/exitgate.is_usage_refusal`):
+exit 2 from a `util` or `script`; the observation CARRIES the usage block (without it there is no
+correct call to emit, so re-emitting would be a guess); and the code is not DECLARED
+informational — a detached gate's `--detach` answers "armed" with exit 2 AND a usage block, and
+that is an ANSWER, not a refusal. One credit per refusal, never cumulative, so a run cannot buy
+turns by calling a util wrongly on purpose; anything the run does instead spends it.
+
+The `usage_error` count is unchanged: the tax it measured is what the credit removes.
+
+7 tests (`tests/test_usage_refusal_is_free.py`), 6 guards proven red-first — the spend itself,
+the declared-informational exclusion, the exit-2-only rule, the no-usage-block rule, the
+credit being ONE, and the words the run reads. `loop.py` stayed at 350/350: the wiring is one
+rewritten condition and a line-neutral docstring.
+
 ## [0.715.0] — 2026-12-12
 
 ### The process-overhead measure every run records now has a surface a person can read

@@ -234,11 +234,11 @@ class EngineLoop:
         """The accepted action becomes the turn: counted, recorded with its phase (and an alias
         spelling, kindaliases), its note filed, appended as the model's message, remembered.
 
-        A CHAINED element (engine/chain.py) lands inside the SAME turn: the counter does not
-        advance, the event names its element, and the reply's spend is booked on its first action.
+        Inside the SAME turn, the counter not advancing: a CHAINED element (its event names it,
+        spend on the reply's first), and the retry a USAGE REFUSAL paid for (chain.py, D340).
         """
         ctx = self.ctx
-        if not chained:
+        if not chained and not chain.spend_retry_credit(self):
             ctx.turn += 1
         # D317: the RECORD is screened for credentials, the action itself is not (commandscreen)
         ctx.transcript.event("assistant_action", commandscreen.screened_action(action),
