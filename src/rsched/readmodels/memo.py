@@ -2,8 +2,9 @@
 
 A derived view is recomputed only when any of its input files changed, judged by the
 same fingerprint the registry uses (inode + mtime_ns + size — atomic tmp+rename rewrites
-always change the inode, appends change size/mtime). Values are returned as DEEP COPIES
-so a cached result can never be mutated by one consumer under another's feet; the cache
+always change the inode, appends change size/mtime). Values are returned as PRIVATE COPIES
+so a cached result can never be mutated by one consumer under another's feet (`copy_value`
+below — `deepcopy`'s result for JSON data, reached without its per-node dispatch); the cache
 is process-local and bounded (LEAST-RECENTLY-USED evicted) — a pure cache, deletable state.
 
 Least-recently-USED, not oldest-inserted, and the difference is the whole point of the
@@ -35,6 +36,7 @@ import copy
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 _MAX_ENTRIES = 512
 
@@ -71,6 +73,47 @@ def memoized_shared[T](key: str, paths: Sequence[Path], compute: Callable[[], T]
     caller's contract: treat the result as IMMUTABLE.
     """
     return _memoized(key, paths, compute, share=True)
+
+
+def copy_value[T](value: T) -> T:
+    """A private copy of a cached value — `copy.deepcopy`'s result, reached the cheap way.
+
+    A read model is JSON data: dicts, lists, strings, numbers, bools and None. Those have no
+    `__deepcopy__`, no `__reduce_ex__` worth consulting and no class to reconstruct, yet
+    `copy.deepcopy` pays a dispatch, a memo write and a `_keep_alive` append for every one of
+    them — 777,912 calls to serve the item catalogue once. This walks the plain shapes directly
+    and hands anything else to `deepcopy` WITH THE SAME MEMO, so an exotic leaf is copied by the
+    protocol that knows it.
+
+    The memo is what makes the result indistinguishable rather than merely equal: a container
+    reached twice is copied once and aliased twice, exactly as `deepcopy` does it (284 of the
+    item payload's 44,217 containers are shared, changelog rows cited by several items), and a
+    cycle terminates instead of recursing forever. `deepcopy`'s `_keep_alive` is not needed
+    here: the memo is keyed by `id`, and every original stays reachable from `value` for the
+    whole walk, so no id can be reused under the copy.
+    """
+    return _copy(value, {})
+
+
+def _copy(v: Any, memo: dict[int, Any]) -> Any:
+    t = type(v)
+    if t is str or t is int or t is bool or t is float or v is None:
+        return v          # immutable: shared, never copied — what deepcopy does too
+    hit = memo.get(id(v))
+    if hit is not None:
+        return hit
+    if t is dict:
+        out_d: dict = {}
+        memo[id(v)] = out_d        # registered BEFORE descending, or a cycle never ends
+        for k, x in v.items():
+            out_d[k] = _copy(x, memo)
+        return out_d
+    if t is list:
+        out_l: list = []
+        memo[id(v)] = out_l        # registered before the generator runs, so a cycle ends
+        out_l.extend(_copy(x, memo) for x in v)
+        return out_l
+    return copy.deepcopy(v, memo)
 
 
 _MISS = object()
@@ -117,7 +160,7 @@ def _memoized[T](key: str, paths: Sequence[Path], compute: Callable[[], T],
         value = _take(key, fp)
         flight = _flight(key) if value is _MISS else None
     if flight is None:
-        return value if share else copy.deepcopy(value)  # type: ignore[return-value]
+        return value if share else copy_value(value)  # type: ignore[return-value]
     waited = not flight.acquire(blocking=False)
     if waited:
         flight.acquire()   # a leader is computing this key: take its result, not a second walk
@@ -127,9 +170,9 @@ def _memoized[T](key: str, paths: Sequence[Path], compute: Callable[[], T],
             with _lock:
                 value = _take(key, fp)
             if value is not _MISS:
-                return value if share else copy.deepcopy(value)  # type: ignore[return-value]
+                return value if share else copy_value(value)  # type: ignore[return-value]
         fresh = compute()
-        kept = fresh if share else copy.deepcopy(fresh)
+        kept = fresh if share else copy_value(fresh)
         with _lock:
             _store(key, fp, kept)
     finally:

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.721.0] — 2026-12-13
+
+### Changed
+
+- **A cached read model is copied for its caller without `deepcopy`'s per-node dispatch**
+  (F1049). Every memoized view is handed back as a private copy so one consumer can never
+  mutate it under another's feet — the items handler stamps the very rows it serves. That copy
+  was `copy.deepcopy`, which pays a dispatch, a memo write and a `_keep_alive` append per node:
+  serving the item catalogue once cost **777,912 deepcopy calls**, and profiling
+  `readmodels/items.build` found the copy to be its ENTIRE warm cost, nothing else above 1%.
+  `memo.copy_value` walks dicts, lists, strings, numbers, bools and None directly and hands
+  anything else to `deepcopy` **with the same memo**, so the result is indistinguishable rather
+  than merely equal: a container reached twice is copied once and aliased twice (284 of the
+  payload's 44,217 containers are shared — changelog rows cited by several items), a cycle
+  terminates, and an exotic leaf is still copied by the protocol that knows it.
+  `items.build` warm **134.9 ms → 76.5 ms**; `registry`'s per-routine open-questions read, on
+  the `/api/questions` path, **26 µs**. The win reaches all 16 copying callers, not one view.
+- The measurement that chose this: `api_items.py`'s per-request whole-index read, the candidate
+  for this release, measures **8.6 ms** against self-audit's 31 run dirs — a real but
+  insignificant cost, so it was left alone rather than spent a release on.
+
 ## [0.720.0] — 2026-12-13
 
 ### The Messages page stops reading every run to find each routine's newest message (F1049)

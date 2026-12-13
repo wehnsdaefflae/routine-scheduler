@@ -13,7 +13,6 @@ actually asks for one.
 
 from __future__ import annotations
 
-import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,7 +20,7 @@ from . import runindex
 from .config import RoutineConfig, ServerConfig, load_routine
 from .engine.inbox import open_questions
 from .ids import is_slug
-from .readmodels.memo import fingerprint, stat_memoized
+from .readmodels.memo import copy_value, fingerprint, stat_memoized
 from .runindex import (
     ACTIVE_STATES,
     TERMINAL_STATES,
@@ -247,8 +246,8 @@ def _open_questions_memo(d: Path) -> list[dict]:
     # keyed on BOTH dirs: a new/rewritten question touches questions/pending, an answer
     # (which flips a question's `answered` flag) lands in inbox/ — either changes the result.
     fp = fingerprint([d / "questions" / "pending", d / "inbox"])
-    return copy.deepcopy(stat_memoized("questions", _questions_memo, str(d), fp,
-                                       lambda: open_questions(d)))
+    return copy_value(stat_memoized("questions", _questions_memo, str(d), fp,
+                                    lambda: open_questions(d)))
 
 
 HOME_KINDS = ("routines", "conversations", "background")
