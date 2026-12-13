@@ -18,10 +18,17 @@ from pathlib import Path
 from . import runkind
 
 # The VALUE half, re-exported: callers import it from this module.
-from .config_values import capability_value, outcome_value, role_value
+from .config_values import (
+    capability_value,
+    grant_value,
+    outcome_value,
+    role_value,
+    schedule_value,
+)
 
-__all__ = ["capability_value", "live_fields", "outcome_value", "patch_nested", "patch_options",
-           "patch_shape", "patch_target", "resolve", "role_value", "server_shape"]
+__all__ = ["capability_value", "grant_value", "live_fields", "outcome_value", "patch_nested",
+           "patch_options", "patch_shape", "patch_target", "resolve", "role_value",
+           "schedule_value", "server_shape"]
 
 
 def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
@@ -37,6 +44,7 @@ def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple
     target, error = patch_target(ctx, cpatch, conversation=conversation)
     return target, (error or patch_shape(cpatch, target, conversation=conversation)
                     or patch_nested(cpatch) or outcome_value(cpatch)
+                    or schedule_value(cpatch) or grant_value(cpatch)
                     or role_value(ctx.server, cpatch)
                     or capability_value(ctx, cpatch, target))
 

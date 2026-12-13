@@ -9,8 +9,15 @@ import pytest
 from helpers import server_for, transcript_events
 from rsched.config.base import DECISION_ROLES, MODEL_KINDS, ROUTINE_MODEL_ROLES
 from rsched.config.outcome import MAX_MEASURES
-from rsched.engine.config_bridge import capability_value, outcome_value, role_value
+from rsched.engine.config_bridge import (
+    capability_value,
+    grant_value,
+    outcome_value,
+    role_value,
+    schedule_value,
+)
 from rsched.engine.runtime import run_routine
+from rsched.schedule import SPEC_KEYS
 from scripted_endpoint import finish
 
 TS = "20261106-020000"
@@ -91,6 +98,77 @@ def test_a_chat_role_is_never_judged_against_the_decision_catalog():
         assert role_value(CATALOG, {"models": {role: "jev"}}) != ""
     for role in DECISION_ROLES:
         assert role_value(CATALOG, {"models": {role: "Sonnet"}}) != ""
+
+
+# ------------------------------------------- the schedule and the grant rows (2026-12-12)
+
+
+def test_an_unknown_cadence_is_refused_at_filing_and_names_the_vocabulary():
+    """The 2026-12-12 case: a card proposing `every_n_minutes` answered the click `invalid
+    schedule: unknown frequency 'every_n_minutes'`."""
+    why = schedule_value({"schedule": {"friendly": {"frequency": "every_n_minutes",
+                                                    "minutes": 15}}})
+    assert "schedule" in why
+    for cadence in SPEC_KEYS:                        # the vocabulary, offered rather than hidden
+        assert cadence in why
+    assert "weekdays" in why and "0=Sunday" in why   # the key readers get wrong
+    assert "read and not take" in why
+
+
+def test_a_stray_cadence_key_and_a_bad_value_are_both_refused():
+    """The two refusal voices the apply has — the spec's 422 on a stray key, the translator's
+    400 on a value — both have to reach the writer at filing."""
+    stray = schedule_value({"schedule": {"friendly": {"frequency": "daily", "hour": 16}}})
+    assert "hour" in stray and "time" in stray
+    bad = schedule_value({"schedule": {"friendly": {"frequency": "daily", "time": "25:00"}}})
+    assert "25:00" in bad
+    assert schedule_value({"schedule": {"cron": "not a cron"}}) != ""
+    assert schedule_value({"schedule": {"friendly": {"frequency": "weekly", "time": "09:00",
+                                                     "weekdays": [9]}}}) != ""
+
+
+def test_a_true_grant_row_for_a_util_is_refused_at_filing():
+    """The 2026-12-12 case: `{"util:browser-session": true}` filed clean and the click answered
+    `a true row is only valid for secret:*` — twice, on two different cards."""
+    why = grant_value({"grants": {"util:browser-session": True, "util:mail:send": True}})
+    assert "util:browser-session" in why
+    assert "secret:" in why                          # which class a true row IS legal for
+    assert "permissions" in why                      # the shape that actually grants a util
+    assert "read and not take" in why
+
+
+def test_the_schedule_and_grant_checks_are_never_stricter_than_the_apply():
+    """THE standing property for both new fields. Each line is something the apply takes."""
+    for friendly in ({"frequency": "manual"}, {"frequency": "disabled"},
+                     {"frequency": "hourly", "minute": 0},
+                     {"frequency": "daily", "time": "09:00"},
+                     {"frequency": "weekly", "time": "09:00", "weekdays": [2, 4]},
+                     {"frequency": "monthly", "time": "09:00", "day": 1},
+                     {"frequency": "custom", "cron": "0 3 * * 1"}):
+        assert schedule_value({"schedule": {"friendly": friendly}}) == "", friendly
+    assert schedule_value({"schedule": {"cron": "0 3 * * 1", "tz": "Europe/Berlin"}}) == ""
+    assert schedule_value({"schedule": None}) == ""      # "not sent" is not a bad value
+    assert schedule_value({"budgets": {"max_turns": 9}}) == ""
+    assert schedule_value({}) == "" and schedule_value(None) == ""
+    # a DENIAL is legal for every class, and a true row for a secret is the one true row
+    assert grant_value({"grants": {"secret:FAU_USER": True}}) == ""
+    assert grant_value({"grants": {"util:mail:send": False, "machine:gpu-box": False}}) == ""
+    assert grant_value({"grants": {}}) == "" and grant_value({"grants": None}) == ""
+    assert grant_value({}) == "" and grant_value(None) == ""
+    # shape errors belong to the patch models; a non-mapping must not crash either check
+    assert schedule_value({"schedule": "daily"}) != ""   # judged, not crashed
+    assert grant_value({"grants": "yes"}) != ""
+
+
+def test_every_cadence_the_translator_knows_is_proposable():
+    """Anti-drift: the check asks `schedule.SPEC_KEYS` through the apply's own model, so a
+    cadence added to the translator is proposable the same day."""
+    for cadence, keys in SPEC_KEYS.items():
+        spec = {"frequency": cadence}
+        for key in keys:
+            spec[key] = {"minute": 0, "time": "09:00", "weekdays": [1], "day": 1,
+                         "cron": "0 3 * * 1"}[key]
+        assert schedule_value({"schedule": {"friendly": spec}}) == "", cadence
 
 
 # ------------------------------------------- a capability the floor would discard (2026-11-07)
@@ -188,3 +266,23 @@ def test_the_checks_are_wired_into_the_ask_so_no_record_is_filed(make_routine, s
                if e["type"] == "observation" and e["payload"].get("error"))
     assert "measures" in obs["payload"]["error"]
     assert str(MAX_MEASURES) in obs["payload"]["error"]
+
+
+def test_an_unfileable_cadence_never_reaches_the_decisions_page(make_routine, scripted):
+    """End to end for the 2026-12-12 case: the run is told while it can still fix the spec, and
+    no record is written. Unwired in `resolve`, every assertion above this still passes."""
+    d = make_routine(slug="cadencer")
+    scripted([
+        {"say": "propose a cadence", "kind": "ask_user", "mode": "deferred",
+         "question": "Run this every quarter hour?",
+         "config_patch": {"schedule": {"friendly": {"frequency": "every_n_minutes",
+                                                    "minutes": 15}}}},
+        finish(),
+    ])
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
+    assert status == "ok"
+    assert not list((d / "questions" / "pending").glob("*.json"))
+    obs = next(e for e in transcript_events(run_dir)
+               if e["type"] == "observation" and e["payload"].get("error"))
+    assert "every_n_minutes" in obs["payload"]["error"]
+    assert "hourly" in obs["payload"]["error"]        # the cadence he probably meant

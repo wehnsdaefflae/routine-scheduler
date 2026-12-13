@@ -97,6 +97,84 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
     return ""
 
 
+def schedule_value(patch: dict | None) -> str:
+    """Refuse a `schedule` VALUE the apply would refuse (`patch_nested` never looks inside).
+
+    A card proposing `{"friendly": {"frequency": "every_n_minutes"}}` filed clean, reached the
+    Decisions page and answered the click `invalid schedule: unknown frequency
+    'every_n_minutes'`. The cadence vocabulary is the one thing a writer cannot guess, so the
+    refusal names it.
+
+    No stricter than the apply, by construction: `SchedulePatch` is the model
+    `api_routine_patch` types the field with, and `friendly_to_cron` is the function
+    `patch_merge.friendly_cron` wraps — the same two judgements, in the same order. `null`
+    (leave the schedule alone) passes, and a `disabled` cadence carries no spec at all.
+    """
+    if not patch or patch.get("schedule") is None:
+        return ""
+    from pydantic import ValidationError
+
+    from .. import schedule
+    from ..web.schedule_spec import SchedulePatch
+
+    value = patch["schedule"]
+    why = ""
+    # The TRANSLATOR first, though the apply types the field before calling it: the refusal set
+    # is the same either way (the apply runs both), and this is the order that names the CADENCE
+    # rather than a stray key that is only stray because the cadence is unknown — `every_n_minutes`
+    # with its `minutes` read as "`minutes` is not a key of `manual`".
+    if isinstance(value, dict) and isinstance(value.get("friendly"), dict):
+        try:
+            schedule.friendly_to_cron(value["friendly"])
+        except (ValueError, TypeError) as exc:   # a field of the wrong type refuses here too
+            why = str(exc)
+    if not why:
+        try:
+            SchedulePatch.model_validate(value)
+        except ValidationError as exc:
+            why = _why(exc)
+    if not why:
+        return ""
+    cadences = ", ".join(sorted(schedule.SPEC_KEYS))
+    return (f"config_patch schedule: {why}. The apply would refuse the whole patch and the user "
+            f"would be left with a decision he can read and not take. A schedule is "
+            '{"schedule": {"friendly": {"frequency": "<cadence>", …}}} — cadences: '
+            f"{cadences} — or a five-field cron as "
+            '{"schedule": {"cron": "0 3 * * 1", "tz": "Europe/Berlin"}}. Each cadence reads '
+            "only its own keys (`hourly`: minute · `daily`: time · `weekly`: time + weekdays, a "
+            "LIST of 0-6 with 0=Sunday · `monthly`: time + day), and switching a routine off is "
+            'the top-level `enabled`, not a schedule key.')
+
+
+def grant_value(patch: dict | None) -> str:
+    """Refuse a `grants` VALUE the apply would refuse — an entity-id row that cannot be stored.
+
+    `{"grants": {"util:browser-session": true, "util:mail:send": true}}` filed clean and the
+    click answered `a true row is only valid for secret:*`. A TRUE row is
+    legal only for `secret:*`; every other class's allow-forever lives in its native
+    routine.yaml key, so a util a routine should hold is a PERMISSION that requires it, carried
+    in the same patch — the shape `capability_value` already teaches.
+
+    No stricter than the apply, by construction: `entities.normalize_grants` is the function
+    `api_routine_patch` wraps, and it 400s on exactly these problems. `patterns/acceptchecks.py`
+    judges the settings accept's `grants` through the same function; this is the config_patch
+    door, which had no value check at all.
+    """
+    if not patch or patch.get("grants") is None:
+        return ""
+    from ..entities import normalize_grants
+
+    _rows, problems = normalize_grants(patch["grants"])
+    if not problems:
+        return ""
+    return (f"config_patch grants: {'; '.join(problems)}. The apply would refuse the whole patch "
+            f"and the user would be left with a decision he can read and not take. `grants` "
+            'takes entity id → bool ({"secret:FAU_USER": true}), and a TRUE row only for '
+            "`secret:*`; a DENIAL (`false`) is legal for any class. To give a routine a util or "
+            'an action, carry the permission that requires it: {"permissions": [...], '
+            '"capabilities": {"utils": [...]}}.')
+
+
 def role_value(server, patch: dict | None) -> str:
     """Refuse a `models` role VALUE this instance cannot serve (`patch_nested` judges only
     the role NAMES).

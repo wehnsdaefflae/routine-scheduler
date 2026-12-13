@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.717.0] — 2026-12-13
+
+### A proposed `schedule` or `grants` value is judged where the card is FILED (F1047)
+
+Three of the seven UI error toasts on 2026-12-12 were failed APPLIES of config a run had
+proposed: twice `grants.util:browser-session: a true row is only valid for secret:*`, and once
+`invalid schedule: unknown frequency 'every_n_minutes'`. The card filed clean, reached the
+Decisions page wearing an apply button, and died under the operator's click — the exact failure
+`engine/config_values.py` exists to prevent ("a patch whose keys are all real otherwise reaches
+the Decisions page with an apply button that cannot work").
+
+The filing check judged the VALUES of three fields — `outcome`, `capabilities`, `models` — while
+`config_bridge.patch_nested` looks inside `budgets`/`models`/`efforts`/`capabilities` only. So a
+`schedule` or `grants` value was never judged by anything until the click. The settings-accept
+door has had both checks since R2884 (`patterns/acceptchecks.py` calls the accept's own
+validators); this is the same hazard at the config_patch door.
+
+`schedule_value` asks `schedule.friendly_to_cron` and then the apply's own `SchedulePatch`;
+`grant_value` asks `entities.normalize_grants`. Those are the functions the apply itself wraps,
+so neither check can be stricter than the click — the standing limit on every check in that
+module. The translator is asked FIRST although the apply types the field first: the refusal set
+is identical (the apply runs both), and that order names the unknown CADENCE instead of a stray
+key that is only stray because the cadence is unknown — `every_n_minutes` with its `minutes`
+otherwise reads as "`minutes` is not a key of `manual`".
+
+Each refusal carries what the writer needs to file it correctly: the cadence vocabulary from
+`schedule.SPEC_KEYS` (so a cadence added to the translator is proposable the same day), the
+`weekdays` list shape readers get wrong, and — for a util a routine should hold — the
+`permissions` + `capabilities` shape that actually grants one, since a TRUE `grants` row is
+legal for `secret:*` alone.
+
+6 tests (`tests/test_config_patch_values.py`), including the standing never-stricter property
+over all seven cadences and both grant polarities, and an end-to-end case proving an unfileable
+cadence writes no record at all — the assertion that fails if the checks are left unwired.
+
 ## [0.716.0] — 2026-12-12
 
 ### A util's own usage refusal no longer costs the run a turn (D340)
