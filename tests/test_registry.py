@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from helpers import tmp_server
-from rsched import firetimes, registry, retention
+from rsched import firetimes, registry, retention, runindex
 from rsched.config import load_routine
 from rsched.engine.transcript import read_events
 from rsched.paths import atomic_write_json
@@ -235,17 +235,24 @@ def test_scan_memo_sees_the_recipe_appear_and_vanish(make_routine, tmp_path):
 
 
 def test_scan_memo_prunes_deleted_dirs(make_routine, tmp_path):
+    """A routine's dir vanishing takes every memo entry behind it, the run memo included. The
+    run index is LAZY (F1049), so the scan alone leaves that memo empty and an assertion over it
+    would pass without proving anything: `.runs` is read first, which is what puts the entry
+    there to be pruned — and `runindex.prune` keys on the ROUTINE dir for exactly that reason,
+    so a scan can prune a vanished routine's runs without reading one.
+    """
     import shutil as sh
 
     d = make_routine(slug="gone")
-    _mk_run(d, "20260707-070000", "finished")
+    run = _mk_run(d, "20260707-070000", "finished")
     server = tmp_server(tmp_path, create=False)
-    registry.scan(server)
+    assert [r.ts for r in registry.scan(server)["gone"].runs] == ["20260707-070000"]
     assert str(d) in registry._cfg_memo
+    assert str(run) in runindex._run_memo, "reading .runs must memoize the run it read"
     sh.rmtree(d)
     assert "gone" not in registry.scan(server)
     assert str(d) not in registry._cfg_memo
-    assert all(not k.startswith(str(d)) for k in registry._run_memo)
+    assert all(not k.startswith(str(d)) for k in runindex._run_memo)
 
 
 def test_a_burst_of_cold_config_loads_loads_once(make_routine, monkeypatch):

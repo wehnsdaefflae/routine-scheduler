@@ -111,13 +111,13 @@ def test_the_engine_records_the_stamp_beside_the_pid(make_routine):
 def test_the_registry_carries_the_stamp_off_disk(tmp_path):
     """The CLI's abort reads the registry rather than the file, so the stamp has to survive that
     hop — otherwise `rsched abort` keeps signalling by id alone."""
-    from rsched import registry
+    from rsched import runindex  # the run index is its own module now
 
     run_dir = tmp_path / "routines" / "r1" / "runs" / "20261206-120000"
     run_dir.mkdir(parents=True)
     (run_dir / "status.json").write_text(
         '{"state": "running", "pid": 4242, "pid_started": 99.5}', encoding="utf-8")
-    info = registry._read_run_fresh(run_dir, "r1")
+    info = runindex._read_run_fresh(run_dir, "r1")
     assert info.pid == 4242
     assert info.pid_started == 99.5
 

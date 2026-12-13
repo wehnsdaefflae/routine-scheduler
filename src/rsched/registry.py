@@ -1,78 +1,44 @@
-"""Derived routine catalog + run index — the filesystem is the source of truth.
+"""The derived routine CATALOG — the filesystem is the source of truth.
 
-scan() reads ~/routines/*/routine.yaml (never executes anything); the run index is rebuilt
-from runs/ directories. No database, no cache files: a routine dropped into the directory
-appears on the next rescan, one deleted disappears. Parsing is memoized per file behind a
-stat() check (see the memo block below) — freshness is re-decided from the filesystem on
-every lookup, so the memo can never serve state the disk no longer holds.
+scan() reads ~/routines/*/routine.yaml (never executes anything). No database, no cache files:
+a routine dropped into the directory appears on the next rescan, one deleted disappears.
+Parsing is memoized per file behind a stat() check (see the memo block below) — freshness is
+re-decided from the filesystem on every lookup, so the memo can never serve state the disk no
+longer holds.
+
+A routine's RUNS are `runindex.py`'s subject, re-exported here (see `__all__`'s note) and read
+by `RoutineInfo.runs` on first access — a catalog entry costs no run read until something
+actually asks for one.
 """
 
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import pidident
+from . import runindex
 from .config import RoutineConfig, ServerConfig, load_routine
 from .engine.inbox import open_questions
 from .ids import is_slug
-from .paths import read_json
 from .readmodels.memo import fingerprint, stat_memoized
+from .runindex import (
+    ACTIVE_STATES,
+    TERMINAL_STATES,
+    RunInfo,
+    parse_run_ts,
+    read_run,
+    run_index,
+)
 
-# THE run-state vocabulary (status.json `state`) — every consumer (live tail, clarify flow, detached
-# manager, retention) imports these rather than inlining its own tuple.
-TERMINAL_STATES = ("finished", "failed", "aborted")   # past these a run never changes again
-ACTIVE_STATES = ("queued", "starting", "running", "waiting_user", "paused")
-
-
-@dataclass
-class RunInfo:
-    """One run as read off disk (`runs/<ts>/status.json`) — the registry never asks the
-    engine process; the filesystem is the interface.
-    """
-
-    run_id: str
-    ts: str
-    dir: Path
-    state: str = "unknown"       # running | waiting_user | paused | finished | failed | aborted
-    outcome: str | None = None   # finish outcome (ok|partial|failed|aborted) — partial is
-                                 # invisible in `state` (folded into finished); None while live
-    summary: str = ""
-    pid: int | None = None
-    pid_started: float | None = None   # which PROCESS that pid is (rsched/pidident.py)
-    turn: int = 0
-    usage: dict = field(default_factory=dict)
-    question: dict | None = None
-    updated: str = ""
-    model: str = ""              # the engine's resolved "<endpoint>/<model>" for this run
-    elapsed_s: int | None = None   # active wall-clock (final write = the run's duration)
-    # A conversation REPLY's own `final` (the finish action's field): True = delivered and done,
-    # False = handed back with goals open, None = never declared (every routine run). A resumed
-    # leg rewrites status.json, so what stands here is always the NEWEST reply's declaration.
-    final: bool | None = None
-    deliverables: list[dict] = field(default_factory=list)   # engine/deliverables.collect
-    # What a PERSON asked of this run, as status.json carries it (engine/goals.py): one record
-    # per goal — `id`, `text`, the `quote` it came from, `status`, and a met goal's `evidence`
-    # with any `disputed` objection. Read here beside `final` because the two answer one
-    # question together: what was asked, and whether the newest reply delivered it.
-    goals: list = field(default_factory=list)
-    # status.json's `budgets` block as written (engine/turnwindow.status_budgets): what makes
-    # `turn` legible — the resume base turn and the window's ceiling it is counted against.
-    budgets: dict = field(default_factory=dict)
-
-    @property
-    def base_turn(self) -> int:
-        """The turn a resume re-based this run's budget window at; 0 = never resumed."""
-        return int(self.budgets.get("base_turn") or 0)
-
-    @property
-    def max_turns(self) -> int:
-        """This run's per-WINDOW turn ceiling as the run itself recorded it; 0 = unrecorded
-        (a run finished before the field existed), which reads as "no window to show".
-        """
-        return int(self.budgets.get("max_turns") or 0)
+#: The run index lives in `runindex.py` — a different responsibility (see its docstring), and
+#: the split is what lets a catalog entry be built without reading a single run. It is
+#: re-exported HERE because `registry.<name>` is the spelling ~28 call sites already use, and
+#: moving the code is not a reason to move everyone's import: what changed is who OWNS the
+#: reading of a `runs/` tree, not where a caller asks for it.
+__all__ = ["ACTIVE_STATES", "TERMINAL_STATES", "RoutineInfo", "RunInfo", "all_homes",
+           "homes_fingerprint", "info", "load_config", "parse_run_ts", "read_run", "run_index",
+           "scan"]
 
 
 @dataclass
@@ -84,7 +50,6 @@ class RoutineInfo:
 
     cfg: RoutineConfig
     problems: list[str]
-    runs: list[RunInfo]                  # newest first
     open_questions: list[dict]
     # RETIRED: the routine reached its finish line, so it is finished for good
     # (engine/finishline.py). Derived, never written — the scheduler builds no fire table entry
@@ -92,6 +57,26 @@ class RoutineInfo:
     # from `cfg.enabled`, which stays the user's switch: a retired routine is DONE, a disabled one
     # was switched off. See engine/goalreached.py.
     retired: bool = False
+    #: The run index, read on FIRST ACCESS (`runs`) rather than when the entry is built.
+    #: F1049: every console page polls `/api/status`, which reads no run at all and still paid
+    #: for one — 732 run dirs on this instance, two stats and a deep copy each: 0.80 s of its
+    #: 1.35 s cold, and 0.106 s of its 0.196 s warm spent in `copy.deepcopy` alone. Multiply by
+    #: the pollers in flight under the GIL (the suite pins the amplification:
+    #: `test_a_burst_of_cold_config_loads_loads_once`) and that is the console's measured wait.
+    #: A caller that reads `.runs` pays exactly what it paid before, at the moment it asks.
+    _runs: list[RunInfo] | None = field(default=None, repr=False, compare=False)
+    #: `last_run`'s own cache, as a value AND a "was it read" flag: None is a real answer here
+    #: (a routine that has never run), so it cannot double as "not asked yet" without making
+    #: every ask re-read the dir.
+    _newest: RunInfo | None = field(default=None, repr=False, compare=False)
+    _newest_read: bool = field(default=False, repr=False, compare=False)
+
+    @property
+    def runs(self) -> list[RunInfo]:
+        """This routine's runs, newest first — read off disk the first time it is asked for."""
+        if self._runs is None:
+            self._runs = run_index(self.cfg.dir, self.cfg.slug)
+        return self._runs
 
     @property
     def slug(self) -> str:
@@ -112,7 +97,20 @@ class RoutineInfo:
 
     @property
     def last_run(self) -> RunInfo | None:
-        return self.runs[0] if self.runs else None
+        """The newest run — read on its own when nothing has asked for the whole index yet.
+
+        F1049: this is what most consumers of an entry want (the routine cards, the detached
+        manager, `/api/questions` asking whether a live run holds a blocking question), and
+        answering it used to cost the entire index — 732 run reads on this instance for 33
+        answers. Once `.runs` HAS been read, it answers from that list, so the two readings can
+        never disagree about which run is newest.
+        """
+        if self._runs is not None:
+            return self._runs[0] if self._runs else None
+        if not self._newest_read:
+            self._newest = runindex.newest_run(self.cfg.dir, self.cfg.slug)
+            self._newest_read = True
+        return self._newest
 
     @property
     def active_run(self) -> RunInfo | None:
@@ -127,7 +125,6 @@ class RoutineInfo:
 # and there is no invalidation protocol to get wrong. atomic_write renames a fresh tmp file
 # into place (new inode), so every cross-process rewrite is caught even inside one mtime tick.
 # Callers get COPIES, never the cached objects. scan() prunes entries for dirs gone from disk.
-_run_memo: dict[str, tuple[tuple, RunInfo]] = {}
 _cfg_memo: dict[str, tuple[tuple, tuple[RoutineConfig | None, list[str]]]] = {}
 _questions_memo: dict[str, tuple[tuple, list[dict]]] = {}
 _retired_memo: dict[str, tuple[tuple, bool]] = {}
@@ -145,58 +142,6 @@ def _prune(memo: dict, home: Path, visited: set[str]) -> None:
     prefix = f"{home}/"
     for key in [k for k in list(memo.keys()) if k.startswith(prefix) and k not in visited]:
         memo.pop(key, None)
-
-
-def read_run(run_dir: Path, slug: str) -> RunInfo:
-    fp = fingerprint([run_dir / "status.json", run_dir / "result.md"])
-    return _copy_run(stat_memoized("run", _run_memo, str(run_dir), fp,
-                                   lambda: _read_run_fresh(run_dir, slug)))
-
-
-def _copy_run(info: RunInfo) -> RunInfo:
-    return replace(info, usage=dict(info.usage), question=copy.deepcopy(info.question),
-                   goals=copy.deepcopy(info.goals), budgets=dict(info.budgets),
-                   deliverables=copy.deepcopy(info.deliverables))
-
-
-def _read_run_fresh(run_dir: Path, slug: str) -> RunInfo:
-    info = RunInfo(run_id=f"{slug}:{run_dir.name}", ts=run_dir.name, dir=run_dir)
-    st = read_json(run_dir / "status.json")
-    if isinstance(st, dict):
-        info.state = st.get("state", "unknown")
-        info.outcome = st.get("outcome")
-        info.pid = st.get("pid")
-        info.pid_started = pidident.recorded_start(st)
-        info.model = str(st.get("model") or "")
-        info.turn = int(st.get("turn") or 0)
-        info.usage = st.get("usage") or {}
-        info.question = st.get("question")
-        info.updated = st.get("updated", "")
-        f = st.get("final")
-        info.final = f if isinstance(f, bool) else None
-        g = st.get("goals")
-        info.goals = [r for r in g if isinstance(r, dict)] if isinstance(g, list) else []
-        b = st.get("budgets")
-        info.budgets = b if isinstance(b, dict) else {}
-        d = st.get("deliverables")
-        info.deliverables = [r for r in d if isinstance(r, dict)] if isinstance(d, list) else []
-        if st.get("elapsed_s") is not None:
-            info.elapsed_s = int(st["elapsed_s"])
-    result = run_dir / "result.md"
-    if result.exists():
-        try:
-            info.summary = result.read_text(encoding="utf-8").strip()
-        except OSError:
-            pass
-    return info
-
-
-def run_index(routine_dir: Path, slug: str) -> list[RunInfo]:
-    runs_dir = routine_dir / "runs"
-    if not runs_dir.is_dir():
-        return []
-    dirs = sorted((d for d in runs_dir.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True)
-    return [read_run(d, slug) for d in dirs]
 
 
 def scan(server: ServerConfig, home: Path | None = None) -> dict[str, RoutineInfo]:
@@ -219,8 +164,11 @@ def scan(server: ServerConfig, home: Path | None = None) -> dict[str, RoutineInf
     _prune(_cfg_memo, home, visited)
     _prune(_questions_memo, home, visited)
     _prune(_retired_memo, home, visited)
-    _prune(_run_memo, home,
-           {str(r.dir) for info in catalog.values() for r in info.runs})
+    # The run memo is keyed on run dirs, so it is pruned by the ROUTINE each one belongs to —
+    # `visited` is exactly that set, and asking it this way means a scan never has to read a
+    # run to prune one (F1049; `runindex.prune`). A live routine's own vanished run dirs are
+    # pruned by `runindex.run_index`, which already holds the listing that notices.
+    runindex.prune(home, visited)
     return catalog
 
 
@@ -263,7 +211,7 @@ def _entry(d: Path) -> RoutineInfo:
     if cfg is None:
         cfg = RoutineConfig(slug=d.name, dir=d, enabled=False)
         problems = [*problems, "unloadable routine.yaml — treated as disabled"]
-    return RoutineInfo(cfg=cfg, problems=problems, runs=run_index(d, cfg.slug),
+    return RoutineInfo(cfg=cfg, problems=problems,
                        open_questions=_open_questions_memo(d), retired=_retired_from_goal(d))
 
 
@@ -323,14 +271,3 @@ def homes_fingerprint(server: ServerConfig) -> str:
     """
     return " ".join(f"{kind}={path}"
                     for kind, path in zip(HOME_KINDS, all_homes(server), strict=True))
-
-
-def parse_run_ts(ts: str) -> datetime | None:
-    """Parse a run-ts back to an aware datetime. Run-ts is ALWAYS UTC (see ids.run_ts), so it
-    is read as UTC regardless of the routine's display tz — every comparison is by absolute
-    instant.
-    """
-    try:
-        return datetime.strptime(ts, "%Y%m%d-%H%M%S").replace(tzinfo=UTC)
-    except ValueError:
-        return None

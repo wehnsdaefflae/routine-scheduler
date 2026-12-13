@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.719.0] — 2026-12-13
+
+### The two endpoints every console page polls stop reading every run on disk (F1049)
+
+`/api/status` reads no run at all — it walks the catalog for `meta_routines`, a slug and an
+`enabled` per "meta"-tagged routine. It still paid for the whole run index of every routine,
+because `registry._entry` built one eagerly: two stats and a deep copy per run dir, 732 of them
+on this instance. Profiled in-process against the live routines home (33 routines): 1.352 s cold,
+0.196 s warm, of which the index was 0.800 s and 0.159 s — 0.106 s of the warm figure being
+nothing but `copy.deepcopy`.
+
+The run index is now `src/rsched/runindex.py`, a responsibility of its own (reading a `runs/`
+tree, against the catalog's reading of routine dirs), and `RoutineInfo.runs` fills on FIRST
+ACCESS. A caller that wants the runs pays exactly what it paid before, when it asks.
+
+Two readers that wanted ONE run stopped asking for all of them. `last_run`/`active_run` — the
+routine cards, the detached manager, and `/api/questions` asking each routine whether its live
+run holds a blocking question — now reads the newest run by NAME (`runindex.newest_run`), and a
+deferred decision's backlink to the run it was filed from reads that one run by its run-ts
+(`runindex.run_at`, which validates the ts before joining it onto a path) instead of building a
+ts→run map of the index.
+
+Measured after, same instance, same profile: `/api/status` warm 0.196 s → 0.040 s (410,915
+function calls → 74,764); the `/api/questions` routines-home walk cold 1.401 s → 0.676 s.
+
+What this does NOT fix, and F1049 stays open for it: the remaining cold cost is
+`registry.load_config`'s filesystem-root resolution, and the figures above were taken with the
+sshfs attribute cache warm — the slow-request samples that led here caught threads inside
+`realpath` on a network mount, which these numbers do not measure. The 2-3 s tier the finding
+also names (`/api/items`, `/api/credential-screen`, `/api/changes/<routine>`) is untouched.
+
 ## [0.718.0] — 2026-12-13
 
 ### A truncated report points at a route its reader can actually take (F1048)

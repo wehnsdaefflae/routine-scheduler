@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
-from .. import decline, patchreceipt, registry
+from .. import decline, patchreceipt, registry, runindex
 from ..engine import inbox
 from ..paths import read_json
 from ..readmodels import memo
@@ -166,7 +166,6 @@ def _all_questions_fresh(server, home_kind: str, home: Path) -> list[dict]:
     marker = {} if home_kind == "routine" else {home_kind: True}
     out: list[dict] = []
     for info in registry.scan(server, home).values():
-        runs = {r.ts: r for r in info.runs}
         seen: set[str] = set()
         active = info.active_run
         if active and active.question:
@@ -188,7 +187,9 @@ def _all_questions_fresh(server, home_kind: str, home: Path) -> list[dict]:
             # a deferred question's `asked` is the run_ts it was filed from — link back to
             # that run (with its live state) when the run dir still exists, so a stale
             # question is recognizable against what its run actually did.
-            run = runs.get(str(q.get("asked") or ""))
+            # ONE run read, by the ts the record carries — not a ts→run map of the whole index,
+            # which cost 732 run reads per home for a dozen lookups on this instance (F1049).
+            run = runindex.run_at(info.cfg.dir, info.slug, str(q.get("asked") or ""))
             if run:
                 item.setdefault("run_id", run.run_id)
                 item["run_state"] = run.state
