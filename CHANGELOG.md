@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.718.0] — 2026-12-13
+
+### A truncated report points at a route its reader can actually take (F1048)
+
+A delivered report is clipped at 4,000 characters and the note left behind named one place to
+read the rest: `.control/reports.jsonl`. That path is outside most routines' filesystem roots,
+so the recipient was handed a pointer it could not follow and the tail was lost to it — even
+though D177's split means the ledger row holds the detail whole.
+
+Measured: on 2026-12-12 `berlin-flat-hunt` reported that it could not open the clipped tail of
+R4104, which had been delivered to it. The same day a report filed by `self-audit` (R4110) was
+itself cut by 542 characters, losing its last item.
+
+The note now names `/api/items` first — a route any routine's own read-only token may GET, and
+which serves the full row — and keeps the file after it, for a reader whose roots do reach it.
+`tests/test_report_detail.py` pins the ordering as well as the presence: the reachable route
+must come before the file, so a future edit cannot quietly put the unreachable one back.
+
+The module's docstring already required the note to name only routes that EXIST. Existing is
+not the same as reachable, which is the half this adds.
+
 ## [0.717.0] — 2026-12-13
 
 ### A proposed `schedule` or `grants` value is judged where the card is FILED (F1047)

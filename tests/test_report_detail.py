@@ -71,6 +71,14 @@ def test_an_over_long_detail_says_it_was_cut_everywhere_it_lands(tmp_path):
     assert "Nothing needs re-filing" in rendered and "re-file it" not in rendered
     # the delivered marker names only a route that exists (`rsched items` never did)
     assert "rsched items" not in delivered["text"] and ".control/reports.jsonl" in delivered["text"]
+    # ...and it leads with one the RECIPIENT can take. A path outside the reader's fs roots is
+    # a pointer it cannot follow: berlin-flat-hunt could not open the clipped tail of a report
+    # delivered to it (R4108, 2026-12-12), so the tail was lost despite the row holding it.
+    # /api/items is readable with a routine's own token; the file is the fallback, named after.
+    text = delivered["text"]
+    assert "/api/items" in text, "the note must offer a route a routine token can take"
+    assert text.index("/api/items") < text.index(".control/reports.jsonl"), \
+        "the reachable route comes FIRST — the file is the fallback for roots that reach it"
 
     # a detail that fits is untouched and says nothing about truncation
     obs2 = handle_report(loop, {"target": "routine-improver", "title": "short", "detail": "d"})

@@ -64,11 +64,18 @@ DETAIL_MAX = 4000
 #: rest instead of telling the reader to go and ask the filer for text that no longer exists
 #: anywhere. It names only routes that exist: it once also offered `rsched items`, a CLI verb
 #: there has never been, and a reader with no route to the row asked the filer to re-send.
+#:
+#: EXISTING is not the same as REACHABLE, which is the second half of the same lesson. Naming
+#: only `.control/reports.jsonl` gave the recipient a pointer it could not follow: that path is
+#: outside most routines' filesystem roots, so the tail was lost to the reader even though the
+#: row held it. The route named FIRST is therefore the one any recipient can take — GET
+#: /api/items, which a routine's own read-only token may call — and the file follows it, for
+#: the reader whose roots do reach it.
 TRUNCATION_NOTE = ("\n\n[TRUNCATED: {dropped} more characters were cut here at the "
-                   "{cap}-character cap on a DELIVERED report. The ledger row {item_id} in "
-                   ".control/reports.jsonl holds this detail WHOLE — read the rest there (the "
-                   "Messages page shows it too) if it carries a question or a conclusion; the "
-                   "sender does not re-file it.]")
+                   "{cap}-character cap on a DELIVERED report. Row {item_id} holds this detail "
+                   "WHOLE — read it from the API route /api/items, which any routine token may "
+                   "GET (the Messages page shows the same row), or in .control/reports.jsonl "
+                   "where your roots reach that file; the sender does not re-file it.]")
 
 #: The id placeholder used while MEASURING a clip, before the row's real id is minted. Same
 #: width class as a real id, so the reserved width cannot come out short.
