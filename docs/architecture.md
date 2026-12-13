@@ -2991,6 +2991,16 @@ timer attached. It is bounded because it fires on a process already in trouble: 
 stall (`SAMPLE_COOLDOWN_S`, 30 s — the measured failure is shared, three pairs of unrelated
 endpoints finishing within 20 ms of each other, and every request waiting at that instant points
 at the one snapshot), a ring of `SAMPLE_KEEP` (20) files, `FRAMES_PER_THREAD` frames per thread,
+plus, since F1049, further readings of a request that is STILL waiting at a later threshold
+(`ESCALATE_S`, 8 s and 32 s): one reading at the 2 s floor described second two of waits this
+instance records at 32,990 ms and 44,300 ms, leaving 42 of those 44 seconds with no instrument
+on them, so a handler profile could not attribute them however deep it went. The cadence is
+`slowsnapshot.owed`, a pure function of how long the request has waited and the highest
+threshold it was already read at, and a follow-up carries `follows: <the earlier file>` so two
+stacks of one request join into a span rather than reading as two unrelated stalls. The
+escalation is deliberately NOT gated by the cooldown — the first reading starts that clock and
+the next rung falls well inside it — because the ladder bounds itself: at most one reading per
+threshold per request, still one file for every request waiting at that instant,
 and one watcher thread for the app that retires after `IDLE_TICKS` quiet ticks. What it exists
 for is the case contention cannot explain: 33 of 79 server-side slow rows had `in_flight = 0`
 and still took a median 2,700 ms (R3363), and that count can go no further by construction —

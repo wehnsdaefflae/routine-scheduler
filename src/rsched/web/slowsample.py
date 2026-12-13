@@ -50,14 +50,7 @@ WHAT BOUNDS IT, since it fires on a request that is already in trouble:
 - ONE thread for the whole app, started on demand and retired after `idle_ticks` quiet ticks, so
   a process that is never slow carries no thread and the test suite grows none per app.
 
-WHY NO NEW HEALTH EVENT: `health_vocab.EVENTS` is the registry, and its file is AT the 350-line
-bar — a new event's mandatory paragraph has nowhere to go, four surfaces would have to move
-together, and `readmodels/health_stream.BLOCKED_EVENTS` carries a written-out count pinned in two
-docs. None of that buys anything here: a snapshot is not blocked work and no fold counts it. The
-snapshot is written as a FILE under `.control/slow-samples/` and the EXISTING slow row points at
-it by name (`api_traces.record_slow_request`), because that row's `detail` is capped at 200
-characters and is parsed by regex downstream (`_ms`, `_in_flight`) — a thread dump cannot ride
-in it, and a pointer costs ~30 characters and breaks no reader.
+WHY THE SNAPSHOT IS A FILE and not a health event: `slowsnapshot`, which owns the artefact.
 """
 
 from __future__ import annotations
@@ -74,7 +67,7 @@ from fastapi import FastAPI
 
 from ..ids import now_iso
 from ..paths import atomic_write_json
-from . import api_debug, api_traces, reqphases
+from . import api_debug, api_traces, reqphases, slowsnapshot
 
 log = logging.getLogger("rsched.web")
 
@@ -84,13 +77,18 @@ log = logging.getLogger("rsched.web")
 SLOW_REQUEST_S = 2.0
 SLOW_KEEP = 50
 
-#: Where a snapshot lands, under `<routines_home>/.control/` beside the health stream.
-SAMPLES_DIR = "slow-samples"
+#: The LATER thresholds a request that is still in flight is read again at. One reading at the
+#: floor describes second two of a wait, and the waits this instance actually records run to
+#: 44.3 s — so the first reading says where the request was at two seconds and nothing about the
+#: remaining forty. These two bracket that measured shape: a reading at 8 s separates a slow
+#: handler from a long hold, and one at 32 s lands inside the stalls the operator feels.
+ESCALATE_S = (8.0, 32.0)
 
-#: The ring. Twenty stalls is more than any diagnosis has ever needed, and the whole point of
-#: writing to disk is that the evidence outlives the process — unlike the deque above, which dies
-#: with a daemon that restarts several times a week for its own releases.
-SAMPLE_KEEP = 20
+
+#: The artefact's own vocabulary, re-exported so every reader and test keeps one import surface
+#: while the snapshot's shape and its ring live in `slowsnapshot`.
+SAMPLES_DIR = slowsnapshot.SAMPLES_DIR
+SAMPLE_KEEP = slowsnapshot.SAMPLE_KEEP
 
 #: One sample per stall. The measured failure is SHARED: three pairs of unrelated endpoints
 #: finished within 20 ms of each other, so the threshold is crossed by many requests at once and
@@ -118,12 +116,17 @@ class SlowWatch:
 
     def __init__(self, app: FastAPI, *, cooldown_s: float = SAMPLE_COOLDOWN_S,
                  tick_s: float = TICK_S, keep: int = SAMPLE_KEEP,
-                 idle_ticks: int = IDLE_TICKS) -> None:
+                 idle_ticks: int = IDLE_TICKS,
+                 escalate_s: tuple[float, ...] = ESCALATE_S) -> None:
         self.app = app
         self.cooldown_s = cooldown_s
         self.tick_s = tick_s
         self.keep = keep
         self.idle_ticks = idle_ticks
+        self.escalate_s = tuple(sorted(escalate_s))
+        #: token → the longest wait this request has already been read at, so each threshold
+        #: produces one reading rather than one per tick.
+        self._escalated: dict[int, float] = {}
         self._lock = threading.Lock()
         self._live: dict[int, dict] = {}
         self._named: dict[int, str] = {}
@@ -160,6 +163,9 @@ class SlowWatch:
         """
         with self._lock:
             self._live.pop(token, None)
+            # Both per-request maps are dropped here: the register is the only thing that
+            # bounds them, so a request that finishes must leave nothing of itself behind.
+            self._escalated.pop(token, None)
             return self._named.pop(token, "")
 
     # ---- the watcher ---------------------------------------------------------------------
@@ -180,17 +186,39 @@ class SlowWatch:
         now = time.monotonic()
         with self._lock:
             live = dict(self._live)
-            due = {t: r for t, r in live.items()
-                   if now - r["started"] >= floor and t not in self._named}
-            if due and now - self._last >= self.cooldown_s:
+            # `is not None`, not truthiness: a 0.0 floor is a real threshold (see `_due_at`).
+            steps = {t: self._due_at(now, t, r, floor) for t, r in live.items()}
+            due = {t: live[t] for t, step in steps.items() if step is not None}
+            # The cooldown gates a stall's FIRST reading, which is what the measured pile-up
+            # needed: dozens of endpoints crossing the floor inside one second leave one
+            # snapshot. An ESCALATION is bounded by the ladder instead — at most one further
+            # reading per threshold per request, and still one file for the whole cohort — so
+            # it must not be gated by the same clock, or it could never fire at all: the first
+            # reading sets `_last`, and the next threshold arrives well inside the cooldown.
+            escalating = any(t in self._named for t in due)
+            if due and (escalating or now - self._last >= self.cooldown_s):
                 self._last = now
             else:
                 due = {}
         if due:
-            self._take(now, due, live)
+            self._take(now, due, live, {t: s for t, s in steps.items() if s is not None})
         return bool(live)
 
-    def _take(self, now: float, due: dict[int, dict], live: dict[int, dict]) -> None:
+    def _due_at(self, now: float, token: int, row: dict, floor: float) -> float | None:
+        """The threshold this request is newly over, or None when it owes no reading yet.
+
+        A FIRST reading at the floor is all a stall used to get, and on this instance that is
+        two seconds of a wait that has been measured at 44.3 s — so 42 of those seconds were
+        never instrumented at all, and no amount of profiling the handler could attribute them.
+        A request still in flight at a LATER threshold is therefore read again. The cadence
+        itself is `slowsnapshot.owed`; this adds only the clock and the register.
+        """
+        return slowsnapshot.owed(now - row["started"],
+                                 self._escalated.get(token, slowsnapshot.NEVER_READ),
+                                 (floor, *self.escalate_s))
+
+    def _take(self, now: float, due: dict[int, dict], live: dict[int, dict],
+              steps: dict[int, float] | None = None) -> None:
         """Walk the process off-loop, write ONE snapshot, and point every stalled request at it.
 
         The trigger named in the file is the OLDEST request still waiting: in the measured shape
@@ -206,8 +234,13 @@ class SlowWatch:
         if home is None:
             return
         row = min(due.values(), key=lambda r: r["started"])
-        body = self._body(now, row, live)
-        d = Path(home) / ".control" / SAMPLES_DIR
+        trigger = min(due, key=lambda t: due[t]["started"])
+        with self._lock:
+            follows = self._named.get(trigger, "")
+        body = slowsnapshot.body(now, row, live,
+                                 getattr(self.app.state, "slow_request_s", SLOW_REQUEST_S),
+                                 self.app.state, follows=follows)
+        d = Path(home) / ".control" / slowsnapshot.SAMPLES_DIR
         # Zero-padded, because `_prune` keeps the newest by SORTED NAME: unpadded, a storm of
         # ten stalls inside one second would sort `-10` before `-2` and prune the wrong file.
         name = f"{time.strftime('%Y%m%d-%H%M%S')}-{next(self._samples):03d}.json"
@@ -218,6 +251,14 @@ class SlowWatch:
             pointed = [t for t in live if t in self._live and t not in self._named]
             for t in pointed:
                 self._named[t] = name
+            # Each request read at this tick owes no further reading until the NEXT threshold.
+            # Recorded for every due request, including one already named: that is what makes a
+            # follow-up happen exactly once per threshold instead of on every tick after it.
+            for t in due:
+                if t in self._live:
+                    step = (steps or {}).get(t, now - due[t]["started"])
+                    self._escalated[t] = max(
+                        self._escalated.get(t, slowsnapshot.NEVER_READ), step)
         try:
             atomic_write_json(d / name, body)
         except OSError as exc:
@@ -228,35 +269,11 @@ class SlowWatch:
                     if self._named.get(t) == name:
                         del self._named[t]
             return
-        self._prune(d)
+        slowsnapshot.prune(d, self.keep)
         log.warning("slow self-sample %s: %s %s still in flight after %.1fs",
                     name, row["method"], row["path"], now - row["started"])
 
-    def _body(self, now: float, row: dict, live: dict[int, dict]) -> dict:
-        """The snapshot: the trigger, every request waiting, and both thread pools."""
-        waiting = sorted(({"method": r["method"], "path": r["path"],
-                           "elapsed_s": round(now - r["started"], 2)} for r in live.values()),
-                         key=lambda r: -float(r["elapsed_s"]))[:SLOW_KEEP]
-        return {"ts": now_iso(),
-                "why": "a request crossed the slow threshold and was STILL in flight",
-                "trigger": {"method": row["method"], "path": row["path"],
-                            "elapsed_s": round(now - row["started"], 2)},
-                "slow_request_s": float(getattr(self.app.state, "slow_request_s",
-                                                SLOW_REQUEST_S)),
-                "waiting": waiting,
-                # BOTH pools plus the stream gate, from the reader `/api/debug/threads` serves:
-                # the anyio limiter alone is the pool every `asyncio.to_thread` never touches.
-                "report": api_debug.thread_report(self.app.state)}
 
-    def _prune(self, d: Path) -> None:
-        """Keep the newest `keep` snapshots. The names sort chronologically by construction."""
-        try:
-            files = sorted(d.glob("*.json"))
-        except OSError:
-            return
-        for stale in files[:max(0, len(files) - self.keep)]:
-            with contextlib.suppress(OSError):
-                stale.unlink()
 
 
 # ---- the seams the middleware uses (fail open: everything here is on the request path) -------

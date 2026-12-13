@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.723.0] — 2026-12-13
+
+A request still stalled much later is READ AGAIN, so a long wait is not described by its
+second two.
+
+F1049, the instrumentation step its brief asked for first. The daemon's self-sampler took ONE
+reading per stall, at the 2 s floor: a request already pointed at a snapshot was never due
+again. The waits this instance records are 32,990 ms (`/api/status`) and 44,300 ms
+(`/api/questions`), both server-side with `app` time essentially the whole total — so 42 of
+those 44 seconds had no instrument on them at all, and no handler profile could attribute them
+however deep it went. Four releases of this campaign (0.719.0-0.722.0) removed real per-request
+cost on exactly the paths those samples named, and none of them could be shown to touch the
+headline figure, because nothing measured it.
+
+Now the thresholds escalate (`ESCALATE_S`, 8 s and 32 s, bracketing the two measured waits): a
+request still in flight at a later rung is read again, at most once per rung, and the follow-up
+carries `follows: <the earlier file>` so two stacks of one request join into a span instead of
+reading as two unrelated stalls. The cadence is `slowsnapshot.owed`, a pure function of how long
+the request waited and the highest rung it was already read at. The escalation is deliberately
+not gated by `SAMPLE_COOLDOWN_S` — the first reading starts that clock and 8 s falls well inside
+it, so the same gate that bounds a pile-up would make the ladder inert — and it bounds itself
+instead: one reading per rung per request, still one file for every request waiting at that
+instant, and both per-request maps dropped when the request completes.
+
+The snapshot's own shape, its directory and its bounded ring moved to `web/slowsnapshot.py`
+(the artefact; `slowsample.py` keeps the clock, the register and the write, which cannot be
+separated from the pointer bookkeeping it must not be split from). `SAMPLES_DIR` and
+`SAMPLE_KEEP` stay re-exported, so every reader and patch target keeps one import surface.
+
+This is a measurement, NOT a fix for the remaining seconds: what the ladder will attribute is
+unknown until the next long stall is sampled, and the 44.3 s and 32.99 s rows both fall inside
+self-audit's 00:30 window, which the existing single reading cannot confirm or refute.
+
 ## [0.722.0] — 2026-12-13
 
 ### Changed
