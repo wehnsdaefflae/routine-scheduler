@@ -26,7 +26,7 @@ never an automatic act.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from statistics import mean, median
+from statistics import fmean, median
 
 from .change_keys import version_key
 
@@ -139,10 +139,18 @@ def run_signals(rec: dict) -> dict[str, float | None]:
 
 
 def aggregate(runs: list[dict[str, float | None]], sig: Signal) -> float | None:
+    """One signal's reading over the runs given, or None when none of them carries it.
+
+    `fmean`, not `mean`: this is the fleet-wide fold's hottest call, and `mean` sums in exact
+    rationals to be correct for Fraction and Decimal inputs. Every value here is a float out of
+    `_num`, so that exactness buys nothing — and the two agree to within one ULP, orders of
+    magnitude below the smallest `threshold`/`floor` any Signal compares with, so no verdict
+    `compare` reaches can turn on the difference.
+    """
     values = [v for r in runs if (v := r.get(sig.name)) is not None]
     if not values:
         return None
-    return mean(values) if sig.how == "mean" else median(values)
+    return fmean(values) if sig.how == "mean" else median(values)
 
 
 def compare(before: float | None, after: float | None, sig: Signal) -> int:

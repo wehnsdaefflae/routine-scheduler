@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.722.0] — 2026-12-13
+
+### Changed
+
+- **The fleet-wide change fold reads a mean signal with `fmean`** (F1049). `aggregate` is the
+  fold's hottest call — 105,588 of them to build the model once, 50,384 reaching
+  `statistics.mean` for 1.5 s of a 2.5 s compute — and `mean` sums in exact rationals so it is
+  correct for `Fraction` and `Decimal` inputs. Every value here is a float out of `_num`, so
+  that exactness buys nothing: the two agree to within one ULP (measured worst relative
+  difference 2.2e-16 over 400 random samples), while the smallest threshold any `Signal`
+  compares with is 0.1, so no verdict can turn on the difference. A guard pins exactly that,
+  and reds if a future signal's threshold ever comes near float precision.
+  `change_effects.changes` cold **2.54 s → 2.13 s** over three interleaved A/B pairs against the
+  live store. `change_timeline`'s mean was left alone: it never appeared in the profile, and
+  changing it would be churn nothing measured.
+- The same measurement credits the release before it: 0.721.0's `memo.copy_value` took this
+  fold's cold compute from **4.95 s to 2.53 s** on its own, which was unforeseen — the item's
+  own instrumentation pointed at the run index, and the copy turned out to be the larger half.
+
 ## [0.721.0] — 2026-12-13
 
 ### Changed
