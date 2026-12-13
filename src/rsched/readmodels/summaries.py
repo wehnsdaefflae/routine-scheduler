@@ -29,11 +29,11 @@ page's Unread-by-default behaviour with no new machinery.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .. import registry
+from .. import registry, runindex
 from ..config import ServerConfig
 from ..paths import atomic_write_json, file_lock, read_json
 from .stamps import instant
@@ -67,18 +67,33 @@ def _update_map(routines_home: Path, edit: Callable[[dict], int]) -> int:
     return changed
 
 
-def latest_with_summary(info: registry.RoutineInfo) -> registry.RunInfo | None:
-    """The run whose finish message we surface: the newest run that actually carries a summary
-    (a still-running or summary-less run is not a "latest finish message"), falling back to the
-    newest run of any state so a fresh routine still shows a row.
+def first_with_summary(runs: Iterable[registry.RunInfo]) -> registry.RunInfo | None:
+    """THE policy, over any newest-first sequence of runs: the first that actually carries a
+    summary (a still-running or summary-less run is not a "latest finish message"), falling
+    back to the newest run of any state so a fresh routine still shows a row.
+
+    Taking an ITERABLE rather than a catalog entry is what lets the caller choose what the scan
+    costs: `latest_with_summary` hands it runs read lazily, newest first, so it stops at the
+    first that answers — normally the newest or the one behind it — while `web/playbook_offer`
+    hands it the runs it already holds. One policy either way; two spellings of it would be two
+    answers to "which run do we show" waiting to drift apart.
     """
-    runs = info.runs or []
-    if not runs:
-        return None
-    for r in runs:                       # info.runs is newest-first
-        if (r.summary or "").strip():
+    newest: registry.RunInfo | None = None
+    for r in runs:
+        if newest is None:
+            newest = r
+        if (getattr(r, "summary", "") or "").strip():
             return r
-    return runs[0]
+    return newest
+
+
+def latest_with_summary(info: registry.RoutineInfo) -> registry.RunInfo | None:
+    """`first_with_summary` over this routine's runs, READ AS THE SCAN GOES — so finding the
+    newest run with a finish message costs the one or two runs it takes, not the whole index.
+    Reading a run reads its `result.md`, and that prose is the larger half of what cataloguing
+    a `runs/` tree costs (F1049).
+    """
+    return first_with_summary(runindex.runs_newest_first(info.cfg.dir, info.slug))
 
 
 def _recency(run: registry.RunInfo) -> datetime:

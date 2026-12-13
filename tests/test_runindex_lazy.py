@@ -175,6 +175,68 @@ def test_run_at_refuses_a_ts_that_is_not_a_run_ts(make_routine):
         assert runindex.run_at(d, "hostile", junk) is None
 
 
+def test_runs_newest_first_reads_only_as_far_as_the_caller_goes(make_routine, monkeypatch):
+    """The Messages page scans from the newest until a run carries a finish summary and stops —
+    usually at the first or second. Reading a run reads its `result.md`, which is prose and the
+    larger half of what cataloguing a runs/ tree costs, so the reads are deferred to the yield.
+    """
+    d = make_routine(slug="lazyiter")
+    for ts in ("20260706-070000", "20260707-070000", "20260708-070000"):
+        _mk_run(d, ts)
+    runindex._run_memo.clear()
+    reads = _count_reads(monkeypatch)
+
+    it = runindex.runs_newest_first(d, "lazyiter")
+    assert reads == [], "listing the dir must read no run"
+    assert next(it).ts == "20260708-070000"
+    assert len(reads) == 1, "one yield, one read"
+    assert [r.ts for r in it] == ["20260707-070000", "20260706-070000"]
+    assert len(reads) == 3, "and consuming the rest costs exactly the rest"
+
+
+def test_runs_newest_first_is_empty_for_a_routine_that_never_ran(make_routine):
+    """No runs/ dir at all is an empty iteration, not an OSError — the same answer `run_index`
+    gives, because a fresh routine is ordinary and not a failure.
+    """
+    d = make_routine(slug="noruns")
+    assert list(runindex.runs_newest_first(d, "noruns")) == []
+
+
+def test_the_summary_row_stops_at_the_first_run_that_carries_one(make_routine, tmp_path,
+                                                                 monkeypatch):
+    """`summaries.build` is what `/api/items` serves and it wants one row per routine: the
+    newest run that actually has a finish message. It used to take the whole index per routine.
+    """
+    from rsched.readmodels import summaries
+
+    d = make_routine(slug="talks")
+    _mk_run(d, "20260706-070000", summary="the older one")
+    _mk_run(d, "20260707-070000", summary="what it last told you")
+    _mk_run(d, "20260708-070000", state="running")        # no finish message yet
+    server = tmp_server(tmp_path, create=False)
+    runindex._run_memo.clear()
+    reads = _count_reads(monkeypatch)
+
+    [row] = summaries.build(server)
+    assert row["id"] == "talks:20260707-070000" and row["detail"] == "what it last told you"
+    assert len(reads) == 2, "the running run, then the one with the summary — and no further"
+
+
+def test_the_summary_row_falls_back_to_the_newest_run_of_any_state(make_routine, tmp_path):
+    """A routine whose runs carry no summary at all still gets a row, dated by its newest run —
+    the fallback the lazy scan has to preserve, since it can only know it after the last yield.
+    """
+    from rsched.readmodels import summaries
+
+    d = make_routine(slug="silent")
+    _mk_run(d, "20260706-070000", state="failed")
+    _mk_run(d, "20260708-070000", state="failed")
+    server = tmp_server(tmp_path, create=False)
+
+    [row] = summaries.build(server)
+    assert row["id"] == "silent:20260708-070000"
+
+
 def test_the_runs_the_catalog_hands_out_are_copies(make_routine, tmp_path):
     """Unchanged contract: a consumer mutating what it got must not poison the next scan.
     The lazy read goes through the same `read_run`, which copies — a property returning the

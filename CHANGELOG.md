@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.720.0] — 2026-12-13
+
+### The Messages page stops reading every run to find each routine's newest message (F1049)
+
+`readmodels/summaries.build` serves `/api/items` with one row per routine: the newest run that
+actually carries a finish summary. It found that run by taking the routine's WHOLE run index and
+scanning it — and reading a run reads its `result.md`, which is prose and the larger half of what
+cataloguing a `runs/` tree costs. Profiled in-process against the live routines home (33
+routines, 732 run dirs): 1.943 s cold, of which 0.930 s was `result.md` reads alone.
+
+`runindex.runs_newest_first` yields a routine's runs newest first and reads each one AT ITS
+YIELD, so the scan stops where the answer is — normally the first run or the one behind it. The
+rule itself is now `summaries.first_with_summary`, over any newest-first iterable: the Messages
+page hands it the lazy read, and `web/playbook_offer` — which is handed one conversation's entry
+and reads other fields of those runs anyway — hands it the runs it already holds. One policy,
+not two spellings of "which run do we show".
+
+Measured after, same instance and profile: `summaries.build` 1.943 s → 0.368 s cold (5.3×) and
+0.208 s → 0.056 s warm, with per-run memo lookups falling from 831 to 132 — about two runs read
+per routine instead of all 732. Six guards proven red-first.
+
+This is the second half of 0.719.0's work and the same finding; what 0.719.0's entry names as
+NOT fixed is still not fixed — the remaining cold cost is `registry.load_config`'s
+filesystem-root resolution, measured with the sshfs attribute cache warm.
+
 ## [0.719.0] — 2026-12-13
 
 ### The two endpoints every console page polls stop reading every run on disk (F1049)

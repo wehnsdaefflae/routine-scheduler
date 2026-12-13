@@ -17,7 +17,7 @@ surface (a future digest, a notification) asks the same question of the same rea
 
 from __future__ import annotations
 
-from ..readmodels.summaries import latest_with_summary
+from ..readmodels.summaries import first_with_summary
 from ..registry import TERMINAL_STATES
 
 #: A conversation that spent at least this many turns did work worth generalizing. Turns are
@@ -64,7 +64,10 @@ def offer(info, *, bound_playbook: str | None) -> dict:
     conversation SEEDED from a playbook is offered the refinement (PUT) rather than a second
     near-duplicate (POST), which is what `mode` says.
     """
-    run = latest_with_summary(info)
+    # The same policy the Messages page applies, over the runs this caller already holds: it
+    # is handed ONE conversation's entry and reads other fields of those runs anyway, so there
+    # is nothing to defer here — only the rule to share (readmodels/summaries).
+    run = first_with_summary(getattr(info, "runs", None) or [])
     turns = int(getattr(run, "turn", 0) or 0) if run is not None else 0
     finished = bool(run is not None and (getattr(run, "summary", "") or "").strip())
     mode = "update" if bound_playbook else "save"

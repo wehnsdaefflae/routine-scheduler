@@ -18,6 +18,7 @@ the runs pays is unchanged; it simply pays when it asks.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -185,6 +186,28 @@ def newest_run(routine_dir: Path, slug: str) -> RunInfo | None:
     except OSError:
         return None
     return read_run(newest, slug) if newest is not None else None
+
+
+def runs_newest_first(routine_dir: Path, slug: str) -> Iterator[RunInfo]:
+    """One routine's runs, newest first, each READ as it is yielded.
+
+    For a caller that scans from the newest until something answers and then stops — the
+    Messages page wants each routine's newest run that actually carries a finish summary, which
+    is usually the first or second. Taking the whole index to find it read every run's
+    `status.json` AND `result.md`, and the summaries are the larger half of that: a `result.md`
+    is prose, where a `status.json` is a small record.
+
+    The listing is made once; only the reads are deferred. A caller that consumes the whole
+    iterator pays exactly what `run_index` costs, so there is no reason for both to walk.
+    """
+    runs_dir = routine_dir / "runs"
+    try:
+        dirs = sorted((d for d in runs_dir.iterdir() if d.is_dir()),
+                      key=lambda d: d.name, reverse=True)
+    except OSError:
+        return
+    for d in dirs:
+        yield read_run(d, slug)
 
 
 def run_at(routine_dir: Path, slug: str, ts: str) -> RunInfo | None:
