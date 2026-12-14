@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.723.1] — 2026-12-14
+## [0.724.0] — 2026-12-14
 
 The `ungated_write` marker's interpreter clause now needs the write verb to be CALLED. An
 uncalled one is a grep pattern, a string literal or a dict key, and cannot write whatever else
