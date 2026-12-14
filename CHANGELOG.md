@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.725.0] — 2026-12-14
+
+### `create_routine` creates a routine only when the USER approved THAT draft (R4101)
+
+A live routine — `berlin-flat-hunt`, enabled, cron `0 5 * * *` — was created with no approval
+option ever picked: the run read the free-text line "i don't see the account being created yet"
+as consent, and the same three-question batch also asked which e-mail ACCOUNT to use for portal
+signups, so the word was genuinely ambiguous. The confirm gate it passed asked ONE question —
+has the user spoken since the draft? — and impatience is speech.
+
+The operator's ruling: *"Require an explicit confirm token for create_routine's second call."*
+
+- The preview now returns a `confirm_token` derived from the draft's whole IDENTITY, and the
+  materializing call must present it as `confirm`. A DESIGN CHANGE rewrites the draft and so
+  rotates the token: an approval buys exactly the design it was given, even when the redraft
+  lands inside the same second (`created_at` alone has second resolution).
+- The token counts only when the USER's own words carry it. `engine/create_confirm.py` reads
+  the run's own TRANSCRIPT — engine-written, append-only across every leg of a conversation: a
+  `question` whose approving option carries the token, settled by an approving `answer` for that
+  qid; or any user utterance carrying it. An `assistant_action` is never evidence, because a gate
+  the caller satisfies by writing the right sentence gates nothing; the engine's own injected
+  prose (`source: engine`) is not the user speaking; an ask-back (`intermediate`) settles
+  nothing; and an unreadable transcript fails CLOSED.
+- The refusal teaches the right call: it names the draft's token and says whose answer must
+  carry it, so a held call can ASK rather than guess.
+- `create_confirm` also owns where the draft lives and the whole round-trip decision (first
+  draft · design change · the drafting reply itself · an approval that is not the user's), which
+  took `engine/create_routine.py` from 359 lines to 342 and back under the 350-line bar.
+
+12 guards, 8 of them proven red-first by neutering the code they guard. The always-on prompt
+contract rises 404 chars (harness +102, schema +302), paid down from 578 first; the reason is
+recorded in `tests/prompt_budget.json`.
+
 ## [0.724.0] — 2026-12-14
 
 The `ungated_write` marker's interpreter clause now needs the write verb to be CALLED. An

@@ -9,21 +9,25 @@ import shutil
 
 import yaml
 
-from create_routine_builders import ACTION, SEED, _ctx, _server
+from create_routine_builders import ACTION, SEED, _approve, _ctx, _server
 from helpers import PRODUCES
-from rsched.engine import create_routine
+from rsched.engine import create_confirm, create_routine
 from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import KINDS
 from rsched.engine.create_routine import DRAFT_RELPATH
 
 
-def _age_draft(ctx):
-    """Simulate a later conversation leg: a reply runs as its own engine process, so a pid
-    that differs from the current one is exactly what a real confirm call sees."""
+def _age_draft(ctx, action=None):
+    """A later conversation leg in which the user APPROVED this draft — what a real confirm call
+    sees: a pid differing from the current one (a reply is its own process), plus the user's own
+    pick of the go-ahead option on the transcript, which since R4101 is what consent is. Returns
+    the confirming action, carrying the draft's token.
+    """
     path = ctx.routine.dir / DRAFT_RELPATH
     draft = json.loads(path.read_text(encoding="utf-8"))
     draft["pid"] = os.getpid() + 1
     path.write_text(json.dumps(draft), encoding="utf-8")
+    return _approve(ctx, {"confirm_token": create_confirm.token_for(draft)}, action)
 
 
 def test_create_routine_registered_and_validated():
@@ -129,8 +133,8 @@ def test_generate_drafts_the_fitted_pattern_then_builds_on_it(tmp_path, monkeypa
 
     monkeypatch.setattr("rsched.workflows.generate.generate", fake_generate)
     create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
+    confirm = _age_draft(ctx, {**ACTION, "workflow": "generate"})
+    obs = create_routine.handle_create_routine(ctx, confirm)
     assert obs.get("created") and obs["workflow"] == "fitted-pattern"
     assert seen["instruction"] == ACTION["prompt"] and seen["hint"] == ACTION["name"]
     assert (server.routines_home / ACTION["target"] / "main.md").is_file()
@@ -147,8 +151,8 @@ def test_generate_failure_creates_nothing_and_never_falls_back(tmp_path, monkeyp
 
     monkeypatch.setattr("rsched.workflows.generate.generate", boom)
     create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
+    confirm = _age_draft(ctx, {**ACTION, "workflow": "generate"})
+    obs = create_routine.handle_create_routine(ctx, confirm)
     assert obs.get("rejected") and "never linted clean" in obs["reason"]
     assert not (server.routines_home / ACTION["target"]).exists()
     assert (ctx.routine.dir / DRAFT_RELPATH).is_file()      # the draft stands, re-askable
@@ -184,15 +188,16 @@ def test_same_leg_confirm_is_held(tmp_path):
     assert not (server.routines_home / ACTION["target"]).exists()
 
 
-def test_same_leg_confirm_materializes_once_the_user_has_answered(tmp_path):
-    """R1310: a BLOCKING ask_user is answered inside the drafting leg, so the user's own
-    "create it now" arrives without a new process. The pid alone read that as silence and
-    bounced them for a second, content-free "go"; the utterance count sees it."""
+def test_same_leg_confirm_materializes_once_the_user_has_approved(tmp_path):
+    """R1310 + R4101: a BLOCKING ask_user is answered inside the drafting leg, so the approval
+    arrives without a new process. The pid alone read that as silence; the utterance count alone
+    read ANY utterance as consent, which is how a routine nobody approved got built. What
+    materializes here is the user PICKING the go-ahead option carrying this draft's token."""
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
-    create_routine.handle_create_routine(ctx, dict(ACTION))
+    draft_obs = create_routine.handle_create_routine(ctx, dict(ACTION))
     ctx.user_replies += 1                       # the blocking ask came back answered
-    obs = create_routine.handle_create_routine(ctx, dict(ACTION))
+    obs = create_routine.handle_create_routine(ctx, _approve(ctx, draft_obs))
     assert obs.get("created") and not obs.get("held")
     assert (server.routines_home / ACTION["target"]).is_dir()
 
@@ -214,8 +219,8 @@ def test_confirm_from_later_leg_materializes(tmp_path):
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)                                       # the user answered; a new leg calls
-    obs = create_routine.handle_create_routine(ctx, dict(ACTION))
+    confirm = _age_draft(ctx)                             # the user approved; a new leg calls
+    obs = create_routine.handle_create_routine(ctx, confirm)
     assert obs.get("created") and obs["slug"] == "arxiv-reading-list"
     new_dir = server.routines_home / "arxiv-reading-list"
     assert new_dir.is_dir()
@@ -236,8 +241,7 @@ def test_a_created_routine_is_scheduled_in_the_servers_zone(tmp_path, monkeypatc
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)
-    assert create_routine.handle_create_routine(ctx, dict(ACTION)).get("created")
+    assert create_routine.handle_create_routine(ctx, _age_draft(ctx)).get("created")
     cfg = yaml.safe_load((server.routines_home / ACTION["target"] / "routine.yaml")
                          .read_text(encoding="utf-8"))
     assert cfg["schedule"]["tz"] == "America/New_York"
@@ -249,15 +253,15 @@ def test_changed_fields_redraft_instead_of_confirming(tmp_path):
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)
+    stale = _age_draft(ctx)
     changed = dict(ACTION, name="Arxiv digest")
-    obs = create_routine.handle_create_routine(ctx, changed)
+    obs = create_routine.handle_create_routine(ctx, {**changed, "confirm": stale["confirm"]})
     assert obs.get("draft") and obs.get("updated") and not obs.get("created")
     assert not (server.routines_home / ACTION["target"]).exists()
-    # …and the SAME changed fields from yet another leg now do confirm
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, changed)
-    assert obs.get("created")
+    # the approval of the OLD draft cannot confirm the new one, and the user approving the
+    # changed design can (test_create_confirm.py holds the token rotation itself)
+    assert obs["confirm_token"] != stale["confirm"]
+    assert create_routine.handle_create_routine(ctx, _age_draft(ctx, changed)).get("created")
 
 
 def test_create_routine_rejects_duplicate_slug(tmp_path):
@@ -292,8 +296,7 @@ def test_created_observation_names_rescan_cadence(tmp_path):
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, dict(ACTION))
+    obs = create_routine.handle_create_routine(ctx, _age_draft(ctx))
     assert obs.get("created") and obs["rescan_s"] == server.registry_rescan_s
     assert f"~{server.registry_rescan_s}s" in format_observation(obs)
 
@@ -306,13 +309,13 @@ def test_mid_build_oserror_is_teaching_error_and_leaves_no_dir(tmp_path, monkeyp
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)
+    confirm = _age_draft(ctx)
 
     def boom(*a, **k):
         raise FileNotFoundError("stages/orient-project-state.md vanished mid-build")
 
     monkeypatch.setattr(adapt, "decompose", boom)
-    obs = create_routine.handle_create_routine(ctx, dict(ACTION))
+    obs = create_routine.handle_create_routine(ctx, confirm)
     assert "materialization failed mid-build" in obs.get("error", "")
     assert not (server.routines_home / ACTION["target"]).exists()
 
@@ -326,8 +329,7 @@ def test_the_done_answer_becomes_the_recipe_s_done_when(tmp_path):
     ctx = _ctx(server, home="conversations_home")
     action = dict(ACTION, done_when=["the digest is published", "  ", "the link resolves"])
     create_routine.handle_create_routine(ctx, action)
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, action)
+    obs = create_routine.handle_create_routine(ctx, _age_draft(ctx, action))
     assert obs.get("created")
     lines = donewhen.read(server.routines_home / ACTION["target"])
     assert [x["text"] for x in lines][-3:-1] == ["the digest is published", "the link resolves"]
@@ -339,8 +341,7 @@ def test_the_never_answer_becomes_the_recipe_s_never_section(tmp_path):
     ctx = _ctx(server, home="conversations_home")
     action = dict(ACTION, never=["never mail the authors"])
     create_routine.handle_create_routine(ctx, action)
-    _age_draft(ctx)
-    assert create_routine.handle_create_routine(ctx, action).get("created")
+    assert create_routine.handle_create_routine(ctx, _age_draft(ctx, action)).get("created")
     main = (server.routines_home / ACTION["target"] / "main.md").read_text(encoding="utf-8")
     assert "## Never\n\n- never mail the authors\n" in main
 
@@ -355,8 +356,7 @@ def test_the_finish_line_is_proposed_on_the_new_routine_s_page(tmp_path):
     ctx = _ctx(server, home="conversations_home")
     action = dict(ACTION, finish_line=["you: the list feels complete", "until 2027-01-01"])
     create_routine.handle_create_routine(ctx, action)
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, action)
+    obs = create_routine.handle_create_routine(ctx, _age_draft(ctx, action))
     assert obs.get("created") and "finish_line" in obs["proposed"]
     rdir = server.routines_home / ACTION["target"]
     assert finishline.load(rdir) == {"outcomes": [], "until": ""}
@@ -374,8 +374,7 @@ def test_no_answers_seed_nothing(tmp_path):
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)
-    create_routine.handle_create_routine(ctx, dict(ACTION))
+    create_routine.handle_create_routine(ctx, _age_draft(ctx))
     rdir = server.routines_home / ACTION["target"]
     assert "## Never" not in (rdir / "main.md").read_text(encoding="utf-8")
     assert finishline.load(rdir) == {"outcomes": [], "until": ""}
@@ -393,8 +392,9 @@ def test_a_changed_answer_restarts_the_confirmation(tmp_path):
         server = _server(tmp_path / field)
         ctx = _ctx(server, home="conversations_home")
         create_routine.handle_create_routine(ctx, dict(ACTION, **{field: first}))
-        _age_draft(ctx)
-        obs = create_routine.handle_create_routine(ctx, dict(ACTION, **{field: second}))
+        confirm = _age_draft(ctx)
+        obs = create_routine.handle_create_routine(
+            ctx, dict(ACTION, **{field: second}, confirm=confirm["confirm"]))
         assert obs.get("draft") and obs.get("updated") and not obs.get("created"), field
 
 
@@ -425,8 +425,7 @@ def test_materialize_generates_a_comprehensive_description(tmp_path, monkeypatch
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
-    _age_draft(ctx)
-    obs = create_routine.handle_create_routine(ctx, dict(ACTION))
+    obs = create_routine.handle_create_routine(ctx, _age_draft(ctx))
     assert obs.get("created")
     cfg = yaml.safe_load(
         (server.routines_home / ACTION["target"] / "routine.yaml").read_text(encoding="utf-8"))

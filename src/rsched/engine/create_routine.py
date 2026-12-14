@@ -18,12 +18,10 @@ synchronous; the registry rescan picks the dir up.
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
-from ..ids import now_iso
-from ..paths import atomic_write_json, read_json
-from . import draftlint, outcome_words, reviseroutine
+from . import create_confirm, draftlint, outcome_words, reviseroutine
+from .create_confirm import DRAFT_RELPATH as DRAFT_RELPATH  # noqa: PLC0414 — re-exported: importers read it here
+from .create_confirm import draft_path as _draft_path
+from .create_confirm import load_draft as _load_draft
 from .run_context import RunContext
 from .runkind import is_root_conversation
 
@@ -39,22 +37,6 @@ GENERATE_SLUG = "generate"
 #: full-context system-model calls, plus its lint repair) is refused rather than started — a
 #: draft that tips the reply over its budget leaves neither the pattern nor the routine.
 GEN_FLOOR_TOKENS = 20_000
-
-#: Where a conversation's pending routine draft lives; ONE per conversation, a new slug replaces it.
-DRAFT_RELPATH = Path("state") / "routine-draft.json"
-
-
-def _draft_path(ctx: RunContext) -> Path:
-    return ctx.routine.dir / DRAFT_RELPATH
-
-
-def _load_draft(ctx: RunContext) -> dict | None:
-    path = _draft_path(ctx)
-    if not path.is_file():
-        return None
-    draft = read_json(path)
-    return draft if isinstance(draft, dict) and draft.get("slug") else None
-
 
 #: Patterns tagged `meta` are HARNESSES (e.g. `converse` assumes a present user), not buildable.
 META_TAG = "meta"
@@ -164,8 +146,11 @@ def _preview_obs(draft: dict, catalog: list[dict], *, updated: bool,
     exact next step; a same-leg confirm attempt is told why it was held.
     """
     instruction = draft["instruction"]
+    token = create_confirm.token_for(draft)
     obs = {"kind": "create_routine", "slug": draft["slug"], "name": draft["name"],
            "workflow": draft["workflow"], "draft": True, "updated": updated,
+           # R4101: the confirming call presents this, and the USER's own answer must carry it
+           "confirm_token": token,
            "instruction_chars": len(instruction),
            "instruction_preview": instruction[:600],
            # the choice is made against what the library actually holds
@@ -203,9 +188,10 @@ def _preview_obs(draft: dict, catalog: list[dict], *, updated: bool,
                     "not answer; their answers go in `setup`. Then finish the reply — or put "
                     "the go-ahead itself to "
                     "them as a BLOCKING ask_user, whose answer reaches you without ending the "
-                    "reply. Once the user has answered either way, call create_routine again "
+                    "reply. Once the user has APPROVED it, call create_routine again "
                     "with the SAME fields to materialize it; a call with changed fields updates "
-                    "the draft and restarts the confirmation.")}
+                    "the draft and restarts the confirmation. "
+                    + create_confirm.instruction(token))}
     if blocked_same_leg:
         obs["held"] = ("This reply already drafted the routine and the user has not answered "
                        "since. Show the draft and finish the reply — or put the go-ahead to "
@@ -334,20 +320,17 @@ def handle_create_routine(ctx: RunContext, action: dict) -> dict:
     if (elsewhere := _for_non_conversation(ctx, fields)) is not None:
         return elsewhere
 
-    draft = _load_draft(ctx)
-    if draft is None or any(draft.get(k) != v for k, v in fields.items()):
-        # First step, or a design change: (re)write the draft and ask for the round-trip.
-        record = {**fields, "pid": os.getpid(), "user_replies": ctx.user_replies,
-                  "created_at": now_iso()}
-        atomic_write_json(_draft_path(ctx), record)
-        return _preview_obs(record, catalog, updated=draft is not None,
-                            patterns=_settings_patterns(server, workflow_slug))
-    if draft.get("pid") == os.getpid() and ctx.user_replies <= draft["user_replies"]:
-        # Same reply that drafted it, and nobody has spoken since. Hold, teach.
-        return _preview_obs(draft, catalog, updated=False, blocked_same_leg=True,
-                            patterns=_settings_patterns(server, workflow_slug))
+    # The round-trip: a first draft, a design change, the drafting reply itself, or an approval
+    # that is not the USER's own — each is an observation, not a creation (R4101).
+    patterns = _settings_patterns(server, workflow_slug)
 
-    # Confirmed: identical fields, and the user has spoken since the preview.
+    def preview(record: dict, **kw) -> dict:
+        return _preview_obs(record, catalog, patterns=patterns, **kw)
+
+    if (pending := create_confirm.round_trip(ctx, _load_draft(ctx), fields, action,
+                                             preview=preview)) is not None:
+        return pending
+    # Confirmed: identical fields, and the user approved this draft by its token.
     return _materialize(ctx, slug=slug, name=name, instruction=instruction,
                         workflow_slug=workflow_slug, pattern=pattern, setup=setup,
                         done_when=done_when, finish_line=finish_line, never=never,

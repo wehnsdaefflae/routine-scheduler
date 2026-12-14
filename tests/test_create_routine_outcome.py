@@ -8,24 +8,29 @@ import os
 
 import yaml
 
-from create_routine_builders import ACTION, _ctx, _server
+from create_routine_builders import ACTION, _approve, _ctx, _server
 from helpers import PRODUCES
 from rsched.config.outcome import OutcomeConfig
 from rsched.endpoints.base import Completion
-from rsched.engine import create_routine, donewhen, outcome_words
+from rsched.engine import create_confirm, create_routine, donewhen, outcome_words
 from rsched.engine.create_routine import DRAFT_RELPATH
 from rsched.readmodels.surface_outcome import names_a_measure
 from rsched.workflows import pipeline
 
 
 def _confirmed(ctx, action: dict) -> dict:
-    """Draft, then confirm from a later leg (a reply runs as its own process)."""
+    """Draft, then confirm from a later leg in which the USER approved it (R4101).
+
+    A reply runs as its own process (the pid), and since R4101 the confirming call must also
+    present the draft's token with the user's own approval of it on the transcript.
+    """
     create_routine.handle_create_routine(ctx, action)
     path = ctx.routine.dir / DRAFT_RELPATH
     if path.is_file():
         draft = json.loads(path.read_text(encoding="utf-8"))
         draft["pid"] = os.getpid() + 1
         path.write_text(json.dumps(draft), encoding="utf-8")
+        action = _approve(ctx, {"confirm_token": create_confirm.token_for(draft)}, action)
     return create_routine.handle_create_routine(ctx, action)
 
 

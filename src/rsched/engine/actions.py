@@ -55,7 +55,7 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "schedule_run": (("target",), ("fire_at", "reason", "cancel", "id")),
     "create_routine": (("target", "name", "prompt"),
                        ("workflow", "pattern", "setup", "done_when", "finish_line", "never",
-                        "produces", "revises")),   # D198: `revises` = that recipe
+                        "produces", "revises", "confirm")),   # D198 revises · R4101 confirm
     "manage_lane": (("verb",), ("target", "name", "members", "on_failure", "cron", "paused")),
     "job": (("verb",), ("id", "title", "brief", "path", "state", "outcome", "summary",
                          "wake", "quiet_days", "accounting")),

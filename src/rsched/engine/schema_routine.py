@@ -44,6 +44,11 @@ ROUTINE_FIELDS: dict[str, dict] = {
                                 "PRODUCE, in the user's words — `principal: <who>` once, "
                                 "then per measure `<id> · <count|level> · <higher|lower> — "
                                 "<what it counts>`; its own scripts/outcome.py counts them"},
+    "confirm": {"type": "string",
+                "description": "create_routine: the draft's CONFIRM TOKEN, returned by the "
+                               "preview as `confirm_token` — the materializing call presents "
+                               "it, and it counts only once the USER's own answer carries it, "
+                               "so put it in the approving option of the go-ahead ask_user"},
     "revises": {"type": "boolean",
                 "description": "create_routine: REVISE the EXISTING routine `target` names "
                                "instead of creating one (recipe-authoring) — `prompt` is the "

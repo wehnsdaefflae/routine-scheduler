@@ -150,9 +150,11 @@ question is always asked this way, and its options are the catalog the draft obs
 covers every task and "none of these fit" must always be one of the choices; picking it makes \
 the confirming call draft that pattern and build on it. It is a TWO-STEP flow: the first call \
 stores a DRAFT and returns a preview — put its open points to the user as those decisions and \
-finish your reply, or put the go-ahead as a BLOCKING ask_user; after the user answers, either \
-way, call it again with the SAME fields to materialize (its own dir, held rules, git repo); a \
-changed field updates the draft instead. Tell the user it exists and that its page shows what is \
+finish your reply, or put the go-ahead as a BLOCKING ask_user; once they have APPROVED it, call \
+it again to materialize (its own dir, held rules, git repo); a \
+changed field updates the draft instead. Only their approval of THIS design counts: impatience \
+is not consent, nor is an answer meant for another card, nor your own words. Tell the user it \
+exists and that its page shows what is \
 specific to it as changes awaiting their accept. This is the ONLY way a routine is created. \
 WITHOUT a user in the loop (a scheduled run) the same call QUEUES a proposal on the Decisions \
 page instead — one call, then carry on; your next run learns from your inbox whether the user \
