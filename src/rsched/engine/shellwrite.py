@@ -57,8 +57,12 @@ _WRITE_SHAPES = (
     # An interpreter running an INLINE program (`-c`/`-e`, stdin `-`, or a heredoc) that
     # writes; the needle is a WRITE verb, not merely `open`, since `json.load(open(p))` reads.
     # `&` bounds the span up to the FLAG only — the program body after it may contain `&&`.
+    # The verb must be CALLED: an uncalled one is a grep pattern, a string literal or a dict
+    # key, and cannot write whatever else the program does. It matters beyond the noise because
+    # the health row latches on a run's FIRST write-shaped command, so a read matching here
+    # sends an auditor to a turn that wrote nothing while the real write sits later in the run.
     (r"\b(?:python3?|perl|ruby|node)\b[^|;&]*?(?:(?<![\w-])-[ce]\b|(?<![\w-])-\s|<<).*?"
-     r"(?:\b(?:write\w*|unlink|rmtree|makedirs|mkdir|rename|replace|dump)\b"
+     r"(?:\b(?:write\w*|unlink|rmtree|makedirs|mkdir|rename|replace|dump)\s*\("
      r"|open\([^),]*,\s*['\"][^'\"]*[wax])"),
 )
 _WRITE_RE = re.compile("|".join(_WRITE_SHAPES), re.DOTALL)

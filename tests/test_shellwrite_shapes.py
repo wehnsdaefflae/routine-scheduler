@@ -45,6 +45,16 @@ READS = [
     pytest.param('grep -n "def rm\\b" src/store.py; echo "=== cli rm impl ==="',
                  id="rm-in-a-grep-pattern"),
     pytest.param("tagfs --store /srv/data rm --help", id="rm-as-a-subcommands-help"),
+    # A write verb the inline program never CALLS cannot write: it is a string literal, a grep
+    # pattern or a dict key. Each is the minimal shape of a real fleet command whose run then
+    # carried its one `ungated_write` row against a turn that only read. A CALLED `str.replace`
+    # still flags and is not pinned here: telling it from `Path.replace` needs a parser.
+    pytest.param("python3 -c \"print('write-as-the-principal' in r)\"",
+                 id="write-verb-inside-a-string-literal"),
+    pytest.param("grep -E 'write_recipe|actions:' $r/routine.yaml | head -12",
+                 id="write-verb-inside-a-grep-pattern"),
+    pytest.param("python3 -c \"import json; print(json.load(open('f.json')).get('dump'))\"",
+                 id="write-verb-as-a-dict-key"),
 ]
 
 # Commands that MUST be marked. The `open`-family cases are the ones the dead anchor dropped.
@@ -79,6 +89,11 @@ WRITES = [
     pytest.param("find . -name '*.pyc' -exec rm -f {} +", id="find-exec-rm"),
     pytest.param("sudo chown mark:mark /srv/x", id="sudo-chown"),
     pytest.param("cp a.json b.json", id="cp-at-the-start"),
+    # The guard on requiring the verb to be CALLED: a call spelled with whitespace, or reached
+    # through a module, must still flag.
+    pytest.param("python3 -c \"import os; os.replace ('a', 'b')\"", id="call-with-a-space"),
+    pytest.param("python3 - <<'PY'\nimport pathlib\npathlib.Path('p').write_bytes(b'x')\nPY",
+                 id="write-bytes-through-a-module"),
 ]
 
 

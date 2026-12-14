@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.723.1] — 2026-12-14
+
+The `ungated_write` marker's interpreter clause now needs the write verb to be CALLED. An
+uncalled one is a grep pattern, a string literal or a dict key, and cannot write whatever else
+the program does. Measured over 2,175 fleet shell commands of December 2026: 37 matched on an
+uncalled verb alone.
+
+It matters beyond the noise because the health row latches once per run, on the FIRST
+write-shaped command. Five runs' rows named a reading turn while the real write came later —
+`config-optimizer:20261214-020018` 31 turns later, `routine-improver:20261214-020003` 11 — and
+the span the row carries exists so an auditor can judge it in one look.
+
+A called `str.replace` still flags: telling it from `Path.replace` needs a parser, and the
+marker stays conservative in one direction only.
+
 ## [0.723.0] — 2026-12-13
 
 A request still stalled much later is READ AGAIN, so a long wait is not described by its
