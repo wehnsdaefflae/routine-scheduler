@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.726.0] — 2026-12-14
+
+### A memory_write that CREATES its note says so, so the whole-note caution stops holding creations (D342)
+
+`memory_write` with `content` replaces a whole note and never appends — two routines lost mature
+notes that way, one of 418 lines, recovered only from git. The shared reminder guarding that can
+only match what `actionbrief.canon` renders, and `canon` is a pure function of the action, so it
+could not tell a first CREATION (where `content` can destroy nothing) from a replacement. Three
+consecutive censuses measured the cost: 13 → 19 → 26 holds with `would_have` flat at 3, so 23 of
+26 were labelled by the routines themselves as cases where the caution could not apply — about
+seven interrupts a day across the instance.
+
+The operator's decision: add the token, and leave his row's regex exactly as it is.
+
+- A creating write now renders `memory_write name=<n> mode=create`; `replace`, `edit`, `delete`
+  and `install` are unchanged. Measured against every live reminder in the fleet: of 271 rows,
+  exactly one changes what it matches — `rem-20261204-010313-1`, which keeps its regex and simply
+  stops matching creations.
+- **`canon` still never reads the disk**, which is what makes this safe. `hold.rearm` re-renders
+  an action AFTER it ran, when the note exists: a disk-reading rendering would arm one hold key
+  and clear another, so a SECOND whole-note write in the same run would go unheld — inverting the
+  protection. `canon` is also replayed over archived turns, where the file's existence has long
+  since changed.
+- So the fact is stamped ONCE at the judge seam (`engine/writeform.py`, the `kindaliases.Spelled`
+  precedent) and travels with that action, each element of a chain carrying its own. It is
+  recorded as an `assistant_action` EVENT key, never a payload key: what is recorded, replayed to
+  the model and sent back stays the action the model wrote.
+- `engine/eventmarks.py` is now the one seam `loop._land` asks for an action's event marks, so a
+  new mark is a row there rather than another call at the landing site.
+- Replay consumers that render archived turns (`gatereplay.turns`, `hold.rebuild`) restore the
+  mark, so one turn cannot render two different strings over time. `rulereplay` deliberately does
+  not: it compares a recorded turn against a fresh model action, and a stamp on one side only
+  would make every note creation read as a changed decision.
+
+10 guards, 7 proven red-first.
+
 ## [0.725.0] — 2026-12-14
 
 ### `create_routine` creates a routine only when the USER approved THAT draft (R4101)

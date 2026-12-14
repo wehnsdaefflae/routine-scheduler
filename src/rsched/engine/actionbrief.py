@@ -15,7 +15,7 @@ bare kind leaves a `^ask_user ` or `^memory_read ` pattern matching nothing at a
 
 from __future__ import annotations
 
-from . import schema_questions
+from . import schema_questions, writeform
 
 # The one field that best identifies a turn of each kind — the one-line "briefs" used by
 # turn records, compaction digests, and transcript replay.
@@ -48,7 +48,14 @@ MODAL_KINDS = ("memory_write", "write_util")
 
 def write_mode(action: dict) -> str:
     """The form a modal write takes: `delete`, `edit` (an anchor), `install` (a util from a
-    file), `replace` (whole content) — "" when it names none of them.
+    file), `create` (whole content, target absent), `replace` (whole content) — "" when it names
+    none of them.
+
+    `create` is the one form this function cannot DERIVE: whether the target exists is a fact
+    about the disk, and this is a pure function of the action (which `hold.rearm` and every
+    replay depend on — see `engine/writeform.py`). It is stamped once at the judge seam and read
+    back off the action here, so a caution about whole-note REPLACEMENT stops matching the
+    creations it could never apply to.
     """
     if action.get("delete"):
         return "delete"
@@ -56,7 +63,9 @@ def write_mode(action: dict) -> str:
         return "edit"
     if action.get("path") and action.get("kind") == "write_util":
         return "install"
-    return "replace" if action.get("content") is not None else ""
+    if action.get("content") is None:
+        return ""
+    return writeform.CREATE_MODE if getattr(action, writeform.CREATES_KEY, False) else "replace"
 
 
 def brief_value(action: dict) -> str:
@@ -110,7 +119,9 @@ def canon(action: dict) -> str:
                                       one (`SEARCH_FIELD`) is identified by THAT — rendering it
                                       as the bare kind made every pattern miss the turn
         memory_write name=n mode=edit a write with several FORMS (`MODAL_KINDS`) says which:
-                                      replace, edit, delete (write_util: install too)
+                                      replace, edit, delete, create (write_util: install too) —
+                                      `create` is stamped at the judge seam, never derived here
+                                      (engine/writeform.py)
         subruns                       a kind with no identifying field is just itself
 
     Untruncated on purpose: a truncated match target would change what a regex can see.

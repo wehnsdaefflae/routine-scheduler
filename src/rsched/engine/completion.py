@@ -25,6 +25,7 @@ from . import (
     schemamemo,
     turndebris,
     turntakeover,
+    writeform,
     wrongturn,
 )
 from .actions import normalize_action, validate_action
@@ -305,6 +306,9 @@ def judge(loop, action: dict) -> tuple[dict, list]:
     candidate = normalize_action(repaired)
     if (spelled := kindaliases.spelled_kind(repaired)) is not None:
         candidate = kindaliases.Spelled(candidate, spelled)   # the mark `loop._land` records
+    # D342: whether this write CREATES its target is read HERE, once — `canon` may not touch the
+    # disk, and the hold it renders for must match the one `hold.rearm` clears (engine/writeform)
+    candidate = writeform.stamp(candidate, loop.ctx)
     problems = (validate(candidate, ACTION_SCHEMA)
                 or validate_action(candidate, allowed_kinds=loop.allowed_tools,
                                    grants=loop.grants)

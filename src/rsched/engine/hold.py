@@ -30,6 +30,7 @@ string and stays spent. The live loop and the rebuild read the same compaction p
 
 from __future__ import annotations
 
+from . import writeform
 from .actionschema import canon
 
 #: Every observation kind that means "the action did not run", with the SOURCE whose ledger
@@ -77,7 +78,9 @@ def rebuild(loop, events: list[dict]) -> None:
     for ev in events:
         payload = ev.get("payload") or {}
         if ev.get("type") == "assistant_action":
-            action = payload
+            # with its MARKS restored (D342): `rearm` renders this action again, and a resumed
+            # leg that rendered it differently would leave the live leg's key uncleared
+            action = writeform.restored(ev)
         elif ev.get("type") == "observation" and is_hold(payload):
             source = HOLD_SOURCES[payload["kind"]]
             loop.holds.update((source, key) for key in hold_keys(payload))

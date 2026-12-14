@@ -30,9 +30,9 @@ from . import (
     chain,
     commandscreen,
     donothing,
+    eventmarks,
     finishstands,
     hold,
-    kindaliases,
     loopend,
     loopnudge,
     loopsetup,
@@ -245,7 +245,7 @@ class EngineLoop:
                              turn=ctx.turn, usage=usage,
                              **({"chained": self.chain_run} if chained else {}),
                              **({"phase": ctx.phase} if ctx.phase else {}),
-                             **kindaliases.event_mark(action))
+                             **eventmarks.of(action))
         sidefields.land(self, action)   # note filed, role swap applied: turn-free, best-effort
         self.messages.append({"role": "assistant",
                               "content": json.dumps(action, ensure_ascii=False)})

@@ -45,7 +45,7 @@ from dataclasses import dataclass
 
 from .. import reminders as store
 from ..readmodels import fileactivity
-from . import exitchecks
+from . import exitchecks, writeform
 from .actionschema import canon
 from .observations import format_observation, is_failure
 
@@ -108,7 +108,9 @@ def turns(events: list[dict]) -> list[Turn]:
             flush({})
             turn = ev.get("turn")
             index = int(turn) if isinstance(turn, int) else index + 1
-            action, arrived, reply = payload, reply, False
+            # with its MARKS restored (D342), so a replayed turn renders the string the live
+            # turn rendered and a pattern tuned on one cannot miss the other
+            action, arrived, reply = writeform.restored(ev), reply, False
         elif etype == "observation":
             flush(payload)
     flush({})
