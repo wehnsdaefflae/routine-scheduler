@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.727.1] — 2026-12-15
+## [0.728.0] — 2026-12-15
 
 ### The `proof` field says it is all-or-nothing, which is what it has always been refused by (F1054)
 
