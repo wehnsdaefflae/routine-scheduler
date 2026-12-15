@@ -35,6 +35,7 @@ from __future__ import annotations
 import copy
 import threading
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +65,24 @@ def fingerprint(paths: Sequence[Path]) -> tuple:
 
 def memoized[T](key: str, paths: Sequence[Path], compute: Callable[[], T]) -> T:
     """`compute()`'s result for `key`, reused while every path in `paths` is unchanged."""
-    return _memoized(key, paths, compute, share=False)
+    return _memoized(key, partial(fingerprint, paths), compute, share=False)
+
+
+def memoized_on[T](key: str, describe: Callable[[], tuple], compute: Callable[[], T]) -> T:
+    """Like `memoized`, but the caller DESCRIBES its sources instead of listing them.
+
+    For a view whose sources cannot be judged by stat alone. `decisions_read` has one: most of
+    its sources are per-run `status.json` files, which a live run rewrites every turn while
+    changing nothing the view derives — so a stat fingerprint invalidated the most-read model
+    in the console on nearly every request, and the single-flight queue then turned N
+    concurrent readers into N SERIAL recomputes (F1049, measured at 229x).
+
+    `describe` is called once per entry attempt and AGAIN after a wait, for the same reason a
+    waiter re-stats: the description that vouches for a value must describe the sources as
+    they were before THAT value's compute. It must be cheap, pure, and total — it runs on
+    every request to this key.
+    """
+    return _memoized(key, describe, compute, share=False)
 
 
 def memoized_shared[T](key: str, paths: Sequence[Path], compute: Callable[[], T]) -> T:
@@ -72,7 +90,7 @@ def memoized_shared[T](key: str, paths: Sequence[Path], compute: Callable[[], T]
     flat record lists where copying per request would cost what the memo saves. The
     caller's contract: treat the result as IMMUTABLE.
     """
-    return _memoized(key, paths, compute, share=True)
+    return _memoized(key, partial(fingerprint, paths), compute, share=True)
 
 
 def copy_value[T](value: T) -> T:
@@ -153,9 +171,9 @@ def _flight(key: str) -> threading.Lock:
     return flight
 
 
-def _memoized[T](key: str, paths: Sequence[Path], compute: Callable[[], T],
+def _memoized[T](key: str, describe: Callable[[], tuple], compute: Callable[[], T],
                  *, share: bool) -> T:
-    fp = fingerprint(paths)
+    fp = describe()
     with _lock:
         value = _take(key, fp)
         flight = _flight(key) if value is _MISS else None
@@ -166,7 +184,7 @@ def _memoized[T](key: str, paths: Sequence[Path], compute: Callable[[], T],
         flight.acquire()   # a leader is computing this key: take its result, not a second walk
     try:
         if waited:
-            fp = fingerprint(paths)   # time passed in the queue — re-describe the sources now
+            fp = describe()   # time passed in the queue — re-describe the sources now
             with _lock:
                 value = _take(key, fp)
             if value is not _MISS:

@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.731.0] — 2026-12-15
+
+### Fixed
+- **F1049 — the console's multi-minute stalls: the Decisions read model no longer invalidates
+  on a live run's own bookkeeping.** `web/decisions_read` fingerprints 907 sources per home and
+  **741 of them are per-run `status.json` files** — and a live run rewrites its own every turn.
+  Under a plain stat fingerprint the most-fetched read model in the console (the badge, the tab
+  notifier, the activity feed, the run view and the Decisions page, once per open tab, on every
+  bus event) was therefore invalid on nearly every request while anything ran, and
+  `readmodels/memo`'s single-flight queue made that far worse than a cache miss: each waiter
+  woke, re-stat'd, found the leader's entry already outrun, and recomputed `_all_questions_fresh`
+  (1.43 s on this instance, 534 rows over 1,146 answered files) — **in series**. Sixteen
+  concurrent readers with one source churning: **0.10 s → 23.02 s, a 229x convoy**, with 16
+  computes for 16 readers. Identical walls at 0.25 s and 0.05 s churn, which is the signature of
+  invalidation-per-cycle rather than contention: one writer touching one of 907 paths was enough.
+
+  The fix reads the two fields of `status.json` that can change the ANSWER — `state` and the
+  blocking `question` — instead of stat'ing the file, and keeps the plain stat fingerprint for
+  every other source. A turn's `turn`/`usage`/`elapsed_s`/`updated` churn no longer invalidates;
+  a blocking question appearing, being answered or replaced, and a run going terminal, all still
+  do. The projections are themselves stat-memoized per file, so a pass re-reads only what moved:
+  measured against the live instance, **8.8 ms against the plain pass's 6.7 ms** warm.
+
+  `readmodels/memo.memoized_on` is the new seam — a caller DESCRIBES its sources instead of
+  listing them. `memoized` and `memoized_shared` now spell their own description as
+  `partial(fingerprint, paths)`, so there is one miss protocol and the stat path is unchanged
+  for all 47 of its call sites.
+
+  9 guards in `tests/test_decisions_convoy.py`, 6 proven red-first. One of them
+  (`test_each_home_prunes_only_its_own_projections`) caught a real defect before it ever ran: the
+  projection table was keyed in common across the three homes, so the second home's pruning pass
+  deleted every entry the first had just made.
+
+  **This does not close F1049.** The daemon's reap still performs its close-out writes on the
+  event loop, which is where an earlier stack sample caught it; measured here at 0.28 ms median
+  for all four writes, so it cannot be the cause of a multi-minute stall and is left as a
+  separate, smaller finding.
+
 ## [0.730.0] — 2026-12-15
 
 ### Loading a routine's config resolves no filesystem root, so the console stops paying for an sshfs round trip (F1049)

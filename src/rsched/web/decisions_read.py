@@ -20,6 +20,7 @@ and a burst of identical misses computes once (`memo`'s single-flight).
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -34,6 +35,10 @@ from .decisions_ledger import _audit_decisions
 #: the life of the instance; the catalog holds the recent tail, the route sends only the
 #: window a reader asks for (`decisions_window`, F810), and the rest stays in `questions/answered/`.
 SETTLED_CAP = 25
+
+#: The per-run status file, named once: it is both a fingerprint SOURCE and the one source
+#: read for content rather than stat'd (`_answer_fingerprint`).
+STATUS_FILE = "status.json"
 
 
 def _mark_answered(routine_dir, item: dict) -> dict:
@@ -84,13 +89,17 @@ _HOME_ATTR = {"routine": "routines_home", "conversation": "conversations_home",
 
 
 def _all_questions(server, home_kind: str = "routine") -> list[dict]:
-    """Open questions of one home's catalog (`_all_questions_fresh`), reused while none of
-    the home's `_sources` changed. Callers get a copy — `open_decisions` marks snoozes on it
-    and the answer routes look records up in it — so the cached list is never touched.
+    """Open questions of one home's catalog (`_all_questions_fresh`), reused while nothing in
+    the home that can change the answer moved (`_answer_fingerprint` — stat for every source
+    but the per-run status files, whose two load-bearing fields are read instead). Callers get
+    a copy — `open_decisions` marks snoozes on it and the answer routes look records up in it
+    — so the cached list is never touched.
     """
     home: Path = getattr(server, _HOME_ATTR[home_kind])
-    return memo.memoized(f"decisions:{home_kind}:{home}", _sources(home),
-                         lambda: _all_questions_fresh(server, home_kind, home))
+    sources = _sources(home)
+    return memo.memoized_on(f"decisions:{home_kind}:{home}",
+                            partial(_answer_fingerprint, home, sources),
+                            lambda: _all_questions_fresh(server, home_kind, home))
 
 
 def file_backed_questions(server) -> list[dict]:
@@ -152,7 +161,57 @@ def _subdirs(home: Path) -> list[tuple[Path, list[Path]]]:
 def _status_files(runs: Path) -> list[Path]:
     if not runs.is_dir():
         return []
-    return [r / "status.json" for r in sorted(runs.iterdir()) if r.is_dir()]
+    return [r / STATUS_FILE for r in sorted(runs.iterdir()) if r.is_dir()]
+
+
+#: Per HOME, one run's `status.json` reduced to what can change the ANSWER, keyed by path and
+#: validated by that file's own stat — so a pass re-reads only the files that actually moved.
+#: Keyed by home because the homes are walked in turn and each prunes its own: one shared table
+#: let the second home's pass delete every entry the first had just made.
+_STATUS_ANSWER: dict[str, dict[str, tuple[tuple, tuple]]] = {}
+
+
+def _status_answer(path: Path) -> tuple:
+    """The part of one run's `status.json` that can change the open-question list: its `state`
+    and its blocking `question`. Everything else the file carries — `turn`, `usage`,
+    `elapsed_s`, `updated`, the measure blocks — is rewritten EVERY TURN of a live run and
+    cannot add, remove or alter a question. Unreadable (mid-write, truncated by a kill) reads
+    as nothing to say, never as a raise into every reader of the page.
+    """
+    st = read_json(path)
+    if not isinstance(st, dict):
+        return ()
+    q = st.get("question")
+    return (str(st.get("state", "unknown")),
+            json.dumps(q, sort_keys=True, default=str) if isinstance(q, dict) else None)
+
+
+def _answer_fingerprint(home: Path, sources: list[Path]) -> tuple:
+    """What vouches for a cached question list: the stat fingerprint of every source EXCEPT
+    the per-run `status.json` files, plus a content projection of those (`_status_answer`).
+
+    F1049's convoy. Most of a home's sources are run `status.json` files, and a LIVE run
+    rewrites its own every turn — so under a plain stat fingerprint the cache was invalid on
+    almost every request while anything ran. Each concurrent reader then took the single-flight
+    lock in turn, re-stat'd, rejected the leader's entry and recomputed: N readers cost N
+    serial computes of ~1.4 s, a cache performing two orders of magnitude worse than none.
+
+    Reading the two fields that matter instead of stat'ing the file keeps every invalidation
+    the page depends on (a blocking question appearing or being answered, a run going
+    terminal) and drops the ones it does not (a turn's bookkeeping). The projections are
+    themselves stat-memoized per file, so a pass re-reads only what moved — a few milliseconds
+    warm against the plain stat pass's own few, and well under a tenth of a second cold.
+    """
+    table = _STATUS_ANSWER.setdefault(str(home), {})
+    status = [p for p in sources if p.name == STATUS_FILE]
+    live = {str(p) for p in status}
+    if len(table) > len(live):
+        for gone in [k for k in table if k not in live]:
+            table.pop(gone, None)   # run dirs come and go with retention
+    return (memo.fingerprint([p for p in sources if p.name != STATUS_FILE]),
+            tuple(memo.stat_memoized(f"decisions:status:{home}", table, str(p),
+                                     memo.fingerprint([p]), partial(_status_answer, p))
+                  for p in status))
 
 
 def _all_questions_fresh(server, home_kind: str, home: Path) -> list[dict]:
