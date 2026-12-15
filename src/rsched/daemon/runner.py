@@ -370,7 +370,7 @@ class Runner:
             if run.holds_slot:
                 sem.release()
                 run.holds_slot = False
-            runner_reap.reap(self, run, cfg, stderr)
+            await runner_reap.reap_owning(self, run, cfg, stderr)
 
     @staticmethod
     async def _stop_tailer(tailer: asyncio.Task, run: ActiveRun) -> None:

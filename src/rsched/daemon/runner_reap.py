@@ -24,15 +24,15 @@ verdict uses the same classifier rather than a second one that could drift from 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from pathlib import Path
 
 from .. import registry, retention
 from ..config import RoutineConfig
-from ..health_events import log_health_event
 from ..ids import now_iso
-from ..paths import append_jsonl, atomic_write, atomic_write_json, read_json
+from ..paths import atomic_write_json
 from . import containerbirth, reap_resume
+from .closeout import aclose_out, close_out
 from .deathcause import classify_cause
 from .runner_state import (
     ActiveRun,
@@ -42,11 +42,42 @@ from .runner_state import (
     stranded_input,
 )
 
+#: `close_out` / `aclose_out` are re-exported from `closeout` (where the writes live, so the
+#: live reap can perform them off the loop and the boot reap inline): `runner_reap.close_out`
+#: is the name the scheduler's boot pass and the tests already call it by.
+
 log = logging.getLogger("rsched.daemon.runner_reap")
 
 
-def reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
-    runner.active.pop((run.home, run.slug), None)   # D247: keyed per home
+async def reap_owning(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
+    """Finalize one ended run, keeping ownership of it through a cancel.
+
+    AWAITED by the supervisor, because the close-out's writes belong off the loop. The reap is
+    the only caller that releases `runner.active` and that leak blocks the very restart that
+    would clear it, so a cancel landing inside it must not abandon it: shielded in a loop, as
+    the supervisor's own cancel branch does it.
+
+    The key is released in a `finally` — EVERY path releases it — and AFTER the close-out
+    rather than before: `active` is what `resume()` refuses on and what the restart drain
+    reads, and the suite waits for a run to leave it before reading `status.json`, so a key
+    dropped first would advertise a run as finished while its result.md was still being
+    written.
+    """
+    task = asyncio.create_task(reap(runner, run, cfg, stderr))
+    while not task.done():
+        with contextlib.suppress(asyncio.CancelledError):
+            await asyncio.shield(task)
+    task.result()
+
+
+async def reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
+    try:
+        await _reap(runner, run, cfg, stderr)
+    finally:
+        runner.active.pop((run.home, run.slug), None)   # D247: keyed per home
+
+
+async def _reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
     if run.cancelled and run.proc is None:
         return   # aborted while queued: status already closed out, nothing ran
     rc = run.proc.returncode if run.proc else None
@@ -58,11 +89,11 @@ def reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
         # peak near the host's RAM is the kernel-OOM signature.
         hwm = _last_vm_hwm_kb(run.run_dir)
         hwm_note = f"; peak memory VmHWM={hwm} kB" if hwm else ""
-        close_out(runner, run.run_dir, run.run_id,
+        await aclose_out(runner, run.run_dir, run.run_id,
                         f"engine exited rc={rc} without a finish "
                         f"({stderr.decode('utf-8', 'replace')[-400:].strip() or 'no stderr'}"
                         f"{hwm_note})",
-                        event="run_canceled" if run.user_cancel else "orphaned_run",
+                        user_cancel=run.user_cancel,
                         rc=rc, vm_hwm_kb=hwm,
                         cause=classify_cause(rc, user_cancel=run.user_cancel,
                                              vm_hwm_kb=hwm))
@@ -191,50 +222,6 @@ def apply_pending_edits(runner, cfg: RoutineConfig, slug: str) -> None:
         if not r.get("ok"):
             log.warning("pending edit (%s) failed for %s: %s",
                         r.get("kind"), slug, r.get("error"))
-
-
-def close_out(runner, run_dir: Path, run_id: str, message: str, *,
-               event: str = "orphaned_run", rc: int | None = None,
-               vm_hwm_kb: int | None = None, status: str = "failed",
-               cause: str | None = None) -> None:
-    """Append a synthetic finish to a dead run (single writer: the engine is gone).
-    `event` names the health-stream entry: orphaned_run for a crash/dead pid,
-    run_canceled when the death was a user-requested abort (F188) — same payload shape.
-
-    `rc` and `vm_hwm_kb` ride along as STRUCTURED health fields when the reap knows them
-    (F422): the two events differ by who asked for the death, not by how the process died,
-    so "was this a signal kill?" is only answerable from the exit status. An orphan
-    recovered at boot has no process left to report on and passes neither.
-
-    `cause` names WHY the process is gone and is the field F480 exists for. Left unset it is
-    derived from `rc` by `classify_cause`, which is right for every live-reap caller; the boot
-    reap passes it explicitly because it has no rc and must not let a derived default speak
-    for evidence it does not have.
-
-    `status` is the TERMINAL STATE to record, and it is not always `failed` (R1512/R1514).
-    A run the daemon itself killed by restarting did not fail — nothing about the routine or
-    its recipe went wrong — but it was written as `failed` at turn 0, so on 2026-09-14 five
-    routines showed a failure they did not cause and a sweep had to open each result.md to
-    tell an infrastructure event from a broken recipe. `aborted` already means "ended because
-    something outside the run said stop" everywhere else (registry.TERMINAL_STATES, the health
-    read model, the CLI exit map), so the honest close-out reuses it rather than inventing a
-    sixth state.
-    """
-    try:
-        append_jsonl(run_dir / "transcript.jsonl",
-                     {"ts": now_iso(), "type": "finish",
-                      "payload": {"status": status, "summary": message, "authored": False}})
-    except OSError:
-        pass
-    raw = read_json(run_dir / "status.json")
-    st: dict = raw if isinstance(raw, dict) else {"run_id": run_id}
-    st.update(state=status, updated=now_iso(), question=None)
-    atomic_write_json(run_dir / "status.json", st)
-    atomic_write(run_dir / "result.md", message + "\n")
-    log_health_event(runner.server.routines_home, event,
-                     routine=run_id.split(":", maxsplit=1)[0] if ":" in run_id else run_id,
-                     run_id=run_id, detail=message[:500], rc=rc, vm_hwm_kb=vm_hwm_kb,
-                     cause=cause if cause is not None else classify_cause(rc))
 
 
 def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],

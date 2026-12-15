@@ -229,9 +229,9 @@ async def test_the_engines_stderr_is_kept_as_a_bounded_tail(make_routine, tmp_pa
     seen: list[bytes] = []
     real = runner_reap.reap
 
-    def reap(runner, run, cfg, stderr):
+    async def reap(runner, run, cfg, stderr):
         seen.append(stderr)
-        return real(runner, run, cfg, stderr)
+        return await real(runner, run, cfg, stderr)
 
     monkeypatch.setattr(runner_reap, "reap", reap)
     runner = Runner(_server(tmp_path), EventBus())

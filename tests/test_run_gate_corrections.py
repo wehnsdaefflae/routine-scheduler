@@ -31,9 +31,9 @@ async def test_delayed_engine_handle_owned_and_reaped(setup_gate, monkeypatch, c
     events, reaps = [], []
     monkeypatch.setattr(runner.bus, "publish", events.append)
     real_reap = runner_reap.reap
-    def reap(*args):
+    async def reap(*args):
         reaps.append(1)
-        real_reap(*args)
+        await real_reap(*args)
     monkeypatch.setattr(runner_reap, "reap", reap)
     processes = []
     async def delayed(*args, **kwargs):

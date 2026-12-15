@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.732.0] — 2026-12-15
+
+### Changed
+- **F1049 — the daemon's event loop no longer performs a dead run's close-out writes.** The reap
+  runs inside the supervisor task, on the loop thread, and `close_out` appended a synthetic
+  finish to the transcript, rewrote `status.json`, wrote `result.md` and appended a health event
+  there: four `fsync`ing writes that every SSE stream, API request and scheduler tick waited
+  behind. `prune_runs` moved retention off the loop for exactly this reason.
+
+  Those writes move to the new `daemon/closeout.py`, which offers them two ways:
+  `close_out()` synchronously — the BOOT reap runs before any event loop exists, and the
+  scheduler tests call it directly — and `aclose_out()` through `asyncio.to_thread`, which is
+  what the live reap now awaits. One write sequence, two entry points.
+
+  `reap()` is a coroutine the supervisor awaits via `reap_owning()`, which shields it in a loop
+  the way the supervisor's own cancel branch does: the reap is the ONLY caller that releases
+  `runner.active`, and that leak blocks the very restart that would clear it, so a cancel
+  landing mid-reap must not abandon it. The key is now released in a `finally` AFTER the
+  close-out rather than before — load-bearing twice over, because `active` is what `resume()`
+  refuses on and what the restart drain reads, and 61 test sites wait for a run to leave
+  `active` and then read its `status.json`.
+
+  `runner_reap.py` crossed its 350-line bar, so the close-out family moved out along a
+  responsibility the file already had — the same split `deathcause.py` and `reap_resume.py` came
+  from. `close_out`/`aclose_out` are re-exported, because `runner_reap.close_out` is the name
+  the scheduler's boot pass and the tests already call it by.
+
+  Two test doubles wrapped `reap` with a SYNC signature and would have silently stopped running
+  the real thing; one was caught as a red with the active key leaking. Both now await it.
+
+  HONEST COST, measured before building and reported to the operator: those four writes take
+  **0.28 ms median** (0.40 ms worst of 25) on the local ext4 this routines home sits on, a
+  468 KB transcript append 0.05 ms — so they were never the cause of the multi-minute console
+  stalls 0.731.0 addresses, and this ships on the principle rather than the measurement.
+
+  5 guards in `tests/test_reap_off_the_loop.py`, 4 proven red-first.
+
 ## [0.731.0] — 2026-12-15
 
 ### Fixed
