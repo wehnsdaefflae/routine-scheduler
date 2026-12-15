@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.726.1] — 2026-12-15
+## [0.727.0] — 2026-12-15
 
 ### A revise leg that never took a turn costs the operator's approval nothing (F1053)
 
