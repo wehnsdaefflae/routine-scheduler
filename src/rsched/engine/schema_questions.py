@@ -56,9 +56,9 @@ BLOCKS_WORK_FIELD = {
 #: registry's one predicate is named, because a run choosing one reads this and nothing else.
 PROOF_FIELD = {
     "type": "object",
-    "description": "ask_user: OPTIONAL — per option, what shows its answer was CARRIED OUT: "
-                   '{"<option>": {"predicate": "<id>", "reads": "<what>", "category": '
-                   '"routine_act|operator_act"}}. The decision stays open until one holds; '
-                   "`config_patch_live` (your config_patch is live) is checked for you, other "
-                   "ids are yours to show",
+    "description": "ask_user: OPTIONAL, ALL options or none — what shows each answer was "
+                   'CARRIED OUT: {"<option>": {"predicate": "<id>", "reads": "<what>", '
+                   '"category": "routine_act|operator_act"}}. Partial, or missing a field, is '
+                   "REFUSED. Open until one holds; `config_patch_live` is checked for you, "
+                   "other ids yours to show",
 }

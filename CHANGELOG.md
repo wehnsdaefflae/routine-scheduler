@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.727.1] — 2026-12-15
+
+### The `proof` field says it is all-or-nothing, which is what it has always been refused by (F1054)
+
+A caller reads "OPTIONAL — per option, what shows its answer was CARRIED OUT" and takes it at its
+word: a map covering the options it can prove, omitting the one it cannot. `proofs.problems`
+refuses that — "option 'drop' has no proof — every option needs one at filing" — and the turn is
+lost to a rule the contract never stated. The field IS optional as a whole; what it is not is
+partial, and only the validator knew.
+
+Measured: `folder-reorg:20261214-171903` turn 33 and `config-optimizer:20261207-023829`, one turn
+each. The same class as F1037, where the `attention` field's description named the optional
+sub-field and never the required one.
+
+- The description now reads "OPTIONAL, ALL options or none" and says what is refused: "Partial,
+  or missing a field, is REFUSED".
+- PAID FOR INSIDE THE SAME SENTENCE, at exactly 304 characters against 304 — neither prompt
+  ceiling moves. "per option, what shows its answer" became "what shows each answer", "The
+  decision stays open" became "Open", and `config_patch_live` dropped its gloss, which the
+  answered-decision surfaces carry anyway. A first attempt spent 488 characters and reddened both
+  budget pins at 56,184 against 56,000; that candidate was restored, witnessed green and rebuilt.
+- A test reads the description and the refusal TOGETHER, asserting the partial map really is
+  refused and that the text names the rule and all three required fields. Pinning only the
+  behaviour is what let the two drift apart.
+- `docs/prompt-anatomy.md` §5.1 quotes the schema byte for byte and moved with it.
+- Nothing the validator accepts or refuses changes: this is the contract saying what it does.
+
 ## [0.727.0] — 2026-12-15
 
 ### A revise leg that never took a turn costs the operator's approval nothing (F1053)

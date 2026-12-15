@@ -6,7 +6,7 @@ import jsonschema
 
 from rsched import proofs
 from rsched.config import ServerConfig, load_routine
-from rsched.engine import askbatch
+from rsched.engine import askbatch, schema_questions
 from rsched.engine.actions import validate_action
 from rsched.engine.actionschema import ACTION_SCHEMA
 from rsched.engine.budgets_config import Budgets
@@ -122,6 +122,21 @@ def test_a_malformed_proof_is_refused_at_validation_naming_what_is_wrong():
                                 proof={"a": {"predicate": "x", "category": "someone"}}))
     assert any("reads" in p for p in thin)
     assert any("category 'someone'" in p for p in thin)
+
+
+def test_the_field_description_states_the_all_or_nothing_rule_it_is_refused_by():
+    """A caller reading "OPTIONAL" filed a map covering the options it could prove and lost the
+    turn to a refusal the contract could not have warned it about, twice in eight days. The
+    description and the validator are read together here so they cannot drift apart again: what
+    the refusal enforces, the text a caller sees has to say — and within the same character
+    budget, since this text rides every turn of every run."""
+    text = schema_questions.PROOF_FIELD["description"]
+    partial = validate_action(_ask(question="Keep Tuesday?", options=["keep", "drop"],
+                                   proof={"keep": PICKED["keep"]}))
+    assert partial, "a partial proof map is refused — the premise of this pin"
+    assert "ALL options or none" in text and "REFUSED" in text
+    for field in proofs.REQUIRED:
+        assert f'"{field}"' in text, f"the shape must name {field}, which the refusal demands"
 
 
 def test_config_patch_live_without_a_patch_is_refused():
