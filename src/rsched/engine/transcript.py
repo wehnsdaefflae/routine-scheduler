@@ -11,7 +11,7 @@ import gzip
 import io
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import IO
 
@@ -106,6 +106,29 @@ def _open_bytes(path: Path) -> io.BufferedIOBase:
     if not path.exists() and rotated.exists():
         return gzip.open(rotated, "rb")
     return path.open("rb")
+
+
+def stream_events(path: Path) -> Iterator[dict]:
+    """The transcript's events one at a time, from the start — a long transcript is never held
+    whole. The plain file or its rotated `.gz`; a torn or non-object line is skipped.
+
+    `read_events` is the OFFSET reader: it answers "what is new since byte N" and returns a list,
+    which is what a tailer and a render need. A caller that only COUNTS something — how many
+    legs acted, how many signatures a run left — needs neither the offset nor the list, and a
+    500 KB transcript held in memory to answer one integer is the cost this avoids.
+    """
+    try:
+        fh = _open_bytes(path)
+    except OSError:
+        return
+    with fh:
+        for raw in fh:
+            try:
+                ev = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(ev, dict):
+                yield ev
 
 
 def read_events(path: Path, offset: int = 0) -> tuple[list[dict], int]:

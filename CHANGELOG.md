@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.729.0] — 2026-12-15
+
+### A charge nothing gave back no longer retires an approval: the arming count is reconciled against the transcript (D343)
+
+F1053 (0.727.0) stopped charging a revise leg that never reached a model call. It is forward-only
+by construction — the refund runs as a leg ENDS — and the two cards the outage of 2026-12-14 had
+already emptied were past any ending: `folder-reorg` pc-20261213-172650-8819ef and
+`moltbook-heartbeat` pc-20261213-174951-619015 each sat at `arms: 3`, every `apply it` refused,
+with real approved lines on them (16 clicks on `apply it`, 6 on `approve & apply`).
+
+The operator's decision, option 1 of three: *"Reset both records to zero attempts so the two
+approvals become clickable again — the lines were approved, the legs that burned the attempts
+never read them, and F1053 now prevents a repeat"*.
+
+Reset by DERIVATION rather than by hand, because the evidence is already on disk. Each of the six
+legs ended "the model chain was exhausted after 0 rungs", and the transcript records that
+structurally: a leg's `finish` event carries `revise_leg`, and whether it reached the work is
+whether an `assistant_action` stands between it and the finish before it.
+
+- `revisearm.legs_that_reached_the_work` counts those legs from the run's own append-only
+  transcript; `_reconciled` writes the lower figure back once, so the record stops contradicting
+  the events it summarizes.
+- Asked ONLY from the cap. The blocker is read on every render of every revision card, and F1049
+  is this repository's standing lesson about seconds found on a request path — a card below the
+  cap pays nothing, which a guard pins by making the reader raise if it is called.
+- Fail CLOSED: a missing or rotated-away transcript keeps the charge. The cap is a safety rail,
+  and no evidence is not evidence of innocence. A count can only ever be corrected DOWN.
+- It also covers what F1053 cannot: a leg whose container is recreated under it never reaches the
+  refund, and now leaves no permanent charge either.
+- `transcript.stream_events` is the public streaming reader this needed — `read_events` is the
+  offset reader that returns a list, and a caller counting one integer should not hold a 500 KB
+  transcript to do it.
+
+6 guards (`tests/test_revise_arm_reconcile.py`), 5 proven red-first.
+
 ## [0.728.0] — 2026-12-15
 
 ### The `proof` field says it is all-or-nothing, which is what it has always been refused by (F1054)

@@ -75,14 +75,81 @@ def arms_spent(run_dir: Path) -> int:
     return int(armed(run_dir).get("arms") or 0)
 
 
+def legs_that_reached_the_work(run_dir: Path) -> int | None:
+    """How many revise legs of this run ACTED, read from the run's own transcript — or None
+    when there is no transcript to read it from.
+
+    The same question `took_no_turn` answers for a LIVE leg, asked of legs that are over. It is
+    answerable because the transcript is append-only and every leg writes into it: a leg's
+    `finish` event carries `revise_leg`, and whether that leg reached the work is whether an
+    `assistant_action` stands between it and the finish before it. Nothing here interprets
+    prose — an exhausted chain and a working leg are told apart by the presence of an action.
+
+    WHY THIS EXISTS BESIDE THE COUNTER. `settle` refunds a zero-turn leg as it ends, which is
+    the cheap path and the right one — but it only ever runs for a leg that reaches its own
+    ending. A leg whose container is recreated under it, or one that died before the refund
+    shipped at all, leaves the attempt charged with no second chance to give it back, and the
+    count on disk then says something the transcript contradicts. The transcript is the record;
+    the counter is a cache of it.
+    """
+    from .transcript import stream_events
+
+    path = Path(run_dir) / "transcript.jsonl"
+    if not path.exists() and not path.with_suffix(".jsonl.gz").exists():
+        return None
+    acted = reached = 0
+    for ev in stream_events(path):
+        kind = ev.get("type")
+        if kind == "assistant_action":
+            acted += 1
+        elif kind == "finish":
+            if (ev.get("payload") or {}).get("revise_leg") and acted:
+                reached += 1
+            acted = 0
+    return reached
+
+
+def _reconciled(run_dir: Path, spent: int) -> int:
+    """The charge the transcript supports, written back once when it is lower than the count.
+
+    Asked ONLY from the cap (`arm_blocker` below), never on an ordinary read: streaming a
+    transcript to answer a question a cheap integer already answers is how a console request
+    grows seconds (F1049), and a card below the cap is not refused whatever this would say.
+
+    Fail CLOSED on anything unreadable — a missing transcript, a short count, an OSError on the
+    write — because the cap is a safety rail: a card whose legs keep dying at the work must stop
+    being offered, and no evidence is not evidence of innocence.
+    """
+    reached = legs_that_reached_the_work(run_dir)
+    if reached is None or reached >= spent:
+        return spent
+    rec = armed(run_dir)
+    if not rec:
+        return spent
+    try:
+        atomic_write_json(record_path(run_dir), {**rec, "arms": reached})
+    except OSError:
+        log.warning("could not correct the revise arming count in %s", run_dir)
+        return spent
+    log.info("revise arming count in %s corrected from %d to %d (its transcript shows %d legs "
+             "reaching the work)", run_dir, spent, reached, reached)
+    return reached
+
+
 def arm_blocker(run_dir: Path) -> str:
     """Why this approval may NOT arm another leg, or "" when it may.
 
     Separated from the act for the reason `daemon/reap_resume.restart_resume_blocker` is: the
     sentence the card renders and the sentence the route refuses with are then the same one, so
     the operator never spends a click to discover a refusal.
+
+    At the cap the count is reconciled against the transcript before it refuses, because the cap
+    is the one place a wrong count costs the operator something: a charge nothing gave back
+    (`_reconciled`) retires an approval he made for a transport fact that never reached a model.
     """
     spent = arms_spent(run_dir)
+    if spent >= MAX_ARMS:
+        spent = _reconciled(run_dir, spent)
     if spent >= MAX_ARMS:
         return (f"this approval has already armed {spent} revise legs (cap {MAX_ARMS}) and none "
                 "of them finished the edit — something is failing before the leg can work. Make "
