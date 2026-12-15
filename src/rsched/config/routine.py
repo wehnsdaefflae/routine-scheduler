@@ -323,7 +323,8 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
 
     cfg.capabilities, cap_problems = normalize_capabilities(cfg.capabilities)
     problems += cap_problems
-    from ..entities import GUARDED_ROOT_REASON, guarded_roots, normalize_grants
+    from ..entities import GUARDED_ROOT_REASON, normalize_grants
+    from ..rootgrants import roots_naming_a_store  # the WRITTEN form; F1049 says why
 
     cfg.grants, grant_problems = normalize_grants(cfg.grants)
     problems += grant_problems
@@ -334,7 +335,7 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
     # edges refuse a NEW one (web/config_fields.validate_roots); this is how an existing one stops
     # being silent, on the routine page and in `rsched validate`.
     for key in ("fs_read_roots", "fs_write_roots"):
-        for root in guarded_roots(getattr(cfg, key)):
+        for root in roots_naming_a_store(getattr(cfg, key)):
             problems.append(f"{key}: {root} {GUARDED_ROOT_REASON}. Every run of this routine "
                             "has it mounted — narrow the grant to what the recipe needs.")
     from ..triggers import validate_triggers

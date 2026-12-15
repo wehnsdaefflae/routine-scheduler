@@ -199,7 +199,7 @@ def never_grantable_fs(path: str | Path) -> bool:
     compared as written AND as resolved, on both sides: a symlink to a store (or a store
     that is itself a symlink) is the store.
     """
-    return any(_touches_store(p) for p in _spellings(path))
+    return any(touches_store(p) for p in _spellings(path))
 
 
 #: The resolved guarded set, kept between calls as a one-entry `{key: spellings}` — one entry,
@@ -261,10 +261,10 @@ def _guarded_spellings() -> set[Path]:
     return cached
 
 
-def _touches_store(p: Path) -> bool:
-    # `g in p.parents` is what keeps the config DIRECTORY ungrantable after D169's narrowing —
-    # it contains these entries, so a grant on it still contains a store, while a sibling that
-    # holds no credential (config.yaml) passes clean.
+def touches_store(p: Path) -> bool:
+    # Public, resolving nothing, so the CALLER picks the spellings (`rootgrants` asks the written
+    # form alone). `g in p.parents` keeps the config DIRECTORY ungrantable after D169's narrowing
+    # — it contains these entries, while a sibling holding no credential (config.yaml) is clean.
     return any(p == g or p in g.parents or g in p.parents for g in _guarded_spellings())
 
 
@@ -277,7 +277,7 @@ def reaches_store_only_through_a_link(path: str | Path) -> bool:
     and keeps (config/routine.py — two live routines audit the server's own config as their
     job), while one that reaches it only through a link was approved as something else.
     """
-    return not _touches_store(expand(path)) and never_grantable_fs(path)
+    return not touches_store(expand(path)) and never_grantable_fs(path)
 
 
 #: Why a guarded root is refused, in the ONE wording every enforcer uses — the PATCH that
@@ -311,7 +311,7 @@ def guarded_roots(paths: object) -> list[str]:
         return []
     entries = [p for p in paths if isinstance(p, (str, Path))]
     return [str(entry) for entry, spellings in rootresolve.spellings_many(entries).items()
-            if any(_touches_store(spelling) for spelling in spellings)]
+            if any(touches_store(spelling) for spelling in spellings)]
 
 
 def is_resource(eid: str) -> bool:

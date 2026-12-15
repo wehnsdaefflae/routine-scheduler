@@ -17,6 +17,8 @@ returns the value to write. No HTTP, no file read — which is what lets both ca
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from . import entities
 from .paths import expand
 
@@ -66,6 +68,35 @@ def normalize_roots(key: str, values: object, *, current: list | None = None) ->
                    if not already_held_or_narrower(g, current)]:
         raise RootGrantError(f"{key}: {', '.join(guarded)} {entities.GUARDED_ROOT_REASON}")
     return roots
+
+
+def roots_naming_a_store(paths: object) -> list[str]:
+    """The entries of a folder-grant list that name a credential store IN THE FILE's OWN TEXT —
+    no filesystem resolution, so no caller of this pays a network round trip.
+
+    The loader's question (`config/routine.py`), which is ADVISORY: it reports a store already
+    in a routine.yaml and keeps the grant, because a root a routine has been running on for
+    months must not vanish from under its next run. Nothing is refused here, and the three doors
+    that DO refuse are unchanged — the PATCH edges (`normalize_roots` above), a settings pattern
+    (`patterns/apply`), and the jail assembler, which re-asks at the only moment the link case
+    can be answered (`sandbox.wrap`, `entities.reaches_store_only_through_a_link`).
+
+    WHY THE WRITTEN FORM IS THE RIGHT QUESTION HERE, measured (F1049). `guarded_roots` resolves
+    every CANDIDATE root — a `realpath` per path component — and on this instance three routines
+    hold roots under an sshfs mount, where a cold `lstat` of the mount point cost 6.4 s and a
+    full cold catalog pass 52.4 s against 9.1 ms warm; even with the mount warm, that resolution
+    was 60-74% of a cold `load_routine`. The daemon re-pays it on every memo invalidation (a
+    config write, a restart), ON the request thread, and `/api/status` and `/api/questions` —
+    which every console page polls — are what the operator reads as "the web UI is slow".
+    What the resolution buys the LOADER is the link-planted case: a root that names something
+    ordinary and points into a store. That case cannot be settled at load time anyway — the link
+    can be planted after the config is read, which is exactly why `sandbox.wrap` asks again as
+    it compiles the jail — so the advisory is about what the FILE says, and says it for free.
+    """
+    if not isinstance(paths, (list, tuple)):
+        return []
+    return [str(entry) for entry in paths if isinstance(entry, (str, Path))
+            and entities.touches_store(expand(entry))]
 
 
 def is_absolute(root: str) -> bool:

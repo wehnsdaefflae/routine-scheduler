@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.730.0] — 2026-12-15
+
+### Loading a routine's config resolves no filesystem root, so the console stops paying for an sshfs round trip (F1049)
+
+The operator's standing complaint that the web UI is slow, in numbers: `/api/questions` 44.3 s and
+`/api/status` 33.0 s of the SERVER's own app time. `self-audit` traced it to the daemon's own
+captured stack — `registry._entry` → `load_config` → `load_routine` → `entities.guarded_roots` →
+`rootresolve.spellings_many` → `Path.resolve` → `posixpath.realpath` — and measured a cold
+`registry.info` pass over 33 routines at **52.4 s against 9.1 ms warm**, with one `lstat` of the
+sshfs mount `/mnt/sshd_volume1` costing 6,396 ms on its own. Three routines hold roots under it.
+Measured again here with the mount warm, the resolution was still **60-74% of a cold
+`load_routine`**, and the daemon re-pays it on every memo invalidation — a config write, a
+restart.
+
+What the resolution bought that load was ONE advisory line: a credential store already listed as a
+folder grant, reported and kept. That question has a cheap form and an expensive form, and the
+loader was asking the expensive one.
+
+- `rootgrants.roots_naming_a_store` answers it from the config file's own TEXT — a root that names
+  a store openly — with no resolution at all. `entities.touches_store` is public for it (a rename;
+  it resolved nothing before either).
+- **Nothing that REFUSES changed.** The PATCH edges still resolve both spellings
+  (`normalize_roots`), as do a settings pattern and the jail assembler — and the case the written
+  form cannot see, a root pointing into a store through a link, was never the loader's to settle:
+  the link can be planted after the config is read, which is why `sandbox.wrap` asks again as it
+  compiles the jail. A guard pins that the advisory stays silent there and the jail still drops it.
+- Measured after: a cold catalog pass over the same 33 routines **0.66 s → 0.32 s** with the mount
+  warm; per-routine cold loads 37.7 → 16.6 ms, 34.5 → 11.6 ms, 47.3 → 12.2 ms. Cold, the whole
+  6.4 s mount round trip leaves the request path.
+
+HONEST LIMIT: the 44.3 s headline event itself has not been re-sampled, and no stall has produced
+an escalation sample since. What is fixed is the mechanism the daemon's own stack named, in the
+endpoint it named, at the right order of magnitude.
+
+5 guards (`tests/test_loader_store_advisory.py`), 4 proven red-first.
+
 ## [0.729.0] — 2026-12-15
 
 ### A charge nothing gave back no longer retires an approval: the arming count is reconciled against the transcript (D343)
