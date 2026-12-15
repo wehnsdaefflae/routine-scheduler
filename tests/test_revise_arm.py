@@ -170,6 +170,69 @@ def test_an_authored_finish_consumes_the_approval(make_routine, scripted):
     assert "was NOT applied" not in (run_dir / "result.md").read_text(encoding="utf-8")
 
 
+def test_a_leg_that_never_took_a_turn_costs_no_attempt(make_routine, scripted):
+    """The cap counts legs that died AT THE WORK. One provider outage otherwise spends every
+    attempt a card has in seconds, and the operator's approval is unclickable for a transport
+    fact that never reached a model call."""
+    d = make_routine(slug="freechain")
+    server = server_for(d)
+    scripted([_probe(), finish(summary="task done")])
+    _status, run_dir = run_routine(d, server, run_ts=TS)
+    card = _queued(server, "freechain", TS, ["main.md — drop step 4"])
+    _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
+    assert revisearm.arms_spent(run_dir) == 1
+
+    scripted([EndpointError("otari 502 Bad Gateway; chain exhausted")])
+    run_routine(d, server, run_ts=TS, resume_from=TS)
+
+    assert revisearm.arms_spent(run_dir) == 0
+    assert not revisearm.arm_blocker(run_dir)
+    # the refund keeps the record: his edited wording is held nowhere else once the leg is gone
+    assert revisearm.approved_lines(run_dir) == ["main.md — drop step 4"]
+    assert f"{revisearm.MAX_ARMS} of {revisearm.MAX_ARMS} attempts left" in (
+        run_dir / "result.md").read_text(encoding="utf-8")
+
+
+def test_a_leg_that_acted_and_did_not_finish_still_costs_its_attempt(make_routine, scripted):
+    """The other side of the same count: this leg reached the work and left the edit unmade, so
+    the attempt is spent and the card is three such legs from being retired."""
+    d = make_routine(slug="acted")
+    server = server_for(d)
+    scripted([_probe(), finish(summary="task done")])
+    _status, run_dir = run_routine(d, server, run_ts=TS)
+    card = _queued(server, "acted", TS, ["main.md — drop step 4"])
+    _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
+
+    scripted([{"say": "Reading it first.", "kind": "read_file", "path": "main.md"},
+              EndpointError("otari 502 Bad Gateway; chain exhausted")])
+    run_routine(d, server, run_ts=TS, resume_from=TS)
+
+    assert revisearm.arms_spent(run_dir) == 1
+    assert [row["id"] for row in pending.load_all(server.routines_home)] == [card["id"]]
+    assert f"{revisearm.MAX_ARMS - 1} of {revisearm.MAX_ARMS} attempts left" in (
+        run_dir / "result.md").read_text(encoding="utf-8")
+
+
+def test_the_cap_still_retires_a_card_whose_legs_die_at_the_work(make_routine, scripted):
+    """The refund does not become a loop: attempts that reach the work still accumulate, and the
+    third one blocks the card exactly as before."""
+    d = make_routine(slug="capped")
+    server = server_for(d)
+    scripted([_probe(), finish(summary="task done")])
+    _status, run_dir = run_routine(d, server, run_ts=TS)
+    card = _queued(server, "capped", TS, ["main.md — drop step 4"])
+
+    for n in range(revisearm.MAX_ARMS):
+        _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
+        assert revisearm.arms_spent(run_dir) == n + 1
+        scripted([{"say": "Reading it first.", "kind": "read_file", "path": "main.md"},
+                  EndpointError("otari 502 Bad Gateway; chain exhausted")])
+        run_routine(d, server, run_ts=TS, resume_from=TS)
+        assert revisearm.arms_spent(run_dir) == n + 1
+
+    assert str(revisearm.MAX_ARMS) in revisearm.arm_blocker(run_dir)
+
+
 def test_a_leg_that_spends_its_window_without_finishing_keeps_the_approval(make_routine,
                                                                           scripted):
     """Not only a dead chain: a leg the engine ends at its turn backstop never authored a

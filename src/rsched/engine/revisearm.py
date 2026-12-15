@@ -45,7 +45,9 @@ ARM_RECORD = "revise-arm.json"
 #: exhausted model chain is a transport fact — so a cap of one would throw his approval away for
 #: something that had nothing to do with it. But a card whose leg dies every time has to stop
 #: being offered rather than become a loop, so the count rides the record and is read back, the
-#: way the restart resumes' cap is (`daemon/reap_resume.RESTART_RESUMES`).
+#: way the restart resumes' cap is (`daemon/reap_resume.RESTART_RESUMES`). What it counts is legs
+#: that died AT THE WORK: one that never took a turn at all is refunded (`refund`), because a
+#: transport fact that reached no model call says nothing about whether the card can be worked.
 MAX_ARMS = 3
 
 
@@ -125,6 +127,36 @@ def disarm(run_dir: Path) -> None:
         log.warning("could not give back a refused revise arming in %s", run_dir)
 
 
+def refund(run_dir: Path) -> int:
+    """Give back an attempt a leg was armed for but never spent; returns the arms now spent.
+
+    Unlike `disarm`, the RECORD SURVIVES at zero. A refused resume never reached a leg, so the
+    operator's wording is still on the card he clicked; a leg that really armed has already
+    replaced the card's lines with his, and this record is then the only place they are held.
+    """
+    rec = armed(run_dir)
+    if not rec:
+        return 0
+    spent = max(arms_spent(run_dir) - 1, 0)
+    try:
+        atomic_write_json(record_path(run_dir), {**rec, "arms": spent})
+    except OSError:
+        log.warning("could not give back an unused revise arming in %s", run_dir)
+        return arms_spent(run_dir)
+    return spent
+
+
+def took_no_turn(ctx) -> bool:
+    """Did this leg end before the model acted even once?
+
+    `engine/boot.py` re-bases the turn budget at the resume point, so the leg's OWN count is
+    `ctx.turn - ctx.budget_base_turn` (`engine/turnwindow.py` says it out loud). Zero means no
+    action of the leg's ever ran: the chain was exhausted before the first call came back, and
+    the approved lines were never so much as read. A structured count, not matched prose.
+    """
+    return int(getattr(ctx, "turn", 0)) - int(getattr(ctx, "budget_base_turn", 0)) <= 0
+
+
 def _standing_note(rec: dict, left: int) -> str:
     """What the leg's own result says about an approval it did not use up."""
     pid = str(rec.get("proposal") or "the proposal")
@@ -159,7 +191,12 @@ def settle(ctx, *, authored: bool) -> str:
             pending.drop(ctx.server.routines_home, str(rec.get("proposal") or ""))
             record_path(ctx.run_dir).unlink(missing_ok=True)
             return ""
-        return _standing_note(rec, MAX_ARMS - arms_spent(ctx.run_dir))
+        # A leg that never took a turn is charged nothing: the cap exists to stop a card whose
+        # legs keep DYING AT THE WORK, and an exhausted chain never reached the work. One
+        # provider outage spent all three attempts on two cards in two seconds, which left the
+        # operator's approvals permanently unclickable for a transport fact.
+        spent = refund(ctx.run_dir) if took_no_turn(ctx) else arms_spent(ctx.run_dir)
+        return _standing_note(rec, MAX_ARMS - spent)
     except OSError:
         log.warning("could not settle the revise arming for %s", ctx.run_id)
         return ""

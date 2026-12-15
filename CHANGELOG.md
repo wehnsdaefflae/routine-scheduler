@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.726.1] — 2026-12-15
+
+### A revise leg that never took a turn costs the operator's approval nothing (F1053)
+
+Approving a recipe-revision card arms a leg, and `MAX_ARMS = 3` retires a card whose legs keep
+dying so that keeping the approval cannot become a loop. The count charged on ARMING, and only a
+refused resume gave it back, so an engine-ended leg spent an attempt it never used. The cap's own
+docstring said the opposite — "the first failure is never the operator's fault — an exhausted
+model chain is a transport fact" — and the arithmetic did not.
+
+One provider outage on 2026-12-14 emptied both cards the fleet had: `folder-reorg` and
+`moltbook-heartbeat` each armed three legs between 04:11 and 04:31, every one dead with "the model
+chain was exhausted after 0 rungs", zero model turns and zero actions. Both approvals are now
+permanently unclickable, which is the state the operator met by clicking `apply it` 16 times.
+Those were the only two arming records in the whole fleet: 2 of 2 at the cap, neither for a reason
+the cap is about.
+
+- `revisearm.settle` refunds the attempt when the leg took no turn. The discriminator is the
+  leg's own window count, `ctx.turn - ctx.budget_base_turn` (`engine/boot.py` re-bases it at the
+  resume point), so it is a structured fact rather than matched failure prose.
+- The refund KEEPS the record at zero, unlike `disarm`. A leg that really armed has already
+  replaced the card's lines with the operator's edited wording, and this record is then the only
+  place that text is held.
+- The leg's own result line now names the true remaining attempts, so what the operator reads and
+  what the route will do agree.
+- A leg that reached the work and left the edit unmade is charged exactly as before, and three
+  such legs still retire the card — pinned alongside the refund, so the fix cannot drift into
+  an unbounded retry.
+
 ## [0.726.0] — 2026-12-14
 
 ### A memory_write that CREATES its note says so, so the whole-note caution stops holding creations (D342)
