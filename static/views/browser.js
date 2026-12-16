@@ -17,8 +17,7 @@
 // session in is the reason the screen exists, and that needs a keyboard.
 
 import { api } from "/static/api.js";
-import { act, el, emptyState, skeleton, storage } from "/static/util.js";
-import { bridgeClipboard } from "/static/components/clipboard-bridge.js";
+import { el, emptyState, skeleton } from "/static/util.js";
 import { BROWSER, grantPass as grantScreenPass, screenSrc } from "/static/components/screen.js";
 
 // The browser's own bindings of the shared screen builder (components/screen.js) — the dock and
@@ -61,62 +60,18 @@ export async function render(view) {
       `${err.message} — the browser screen needs a pass from this console, and minting it failed.`));
     return;
   }
-  // The clipboard switch (D221). The operator chose the full two-way clipboard — "can you make
-  // the novnc browser share the clipboard with my host machine?" — and then asked for the
-  // control: "add a checkox if we want the clipboard to sync or not. under the novnc iframe".
-  //
-  // WHAT THE SWITCH CONTROLS is the clipboard BRIDGE and the permission it runs under (F831).
-  // x11vnc runs with no `-nosel`/`-noclipboard` (deploy/chrome-entrypoint.sh), so the RFB side
-  // relays the X CLIPBOARD selection both ways — but the noVNC page itself never touches this
-  // machine's clipboard (its clipboard is a manual side panel), so D221's permission alone
-  // synced nothing. components/clipboard-bridge.js makes the calls, on the FRAME's own
-  // `navigator.clipboard`: ON is the bridge plus the explicit `allow` grant it runs under, OFF
-  // is neither — and it is the missing BRIDGE that stops the sync, not the missing attribute.
-  //
-  // Default ON: that is the option he picked. The choice lives in this browser's own storage
-  // because it is a property of the machine he is sitting at, not of the instance — and
-  // `storage` (not a bare localStorage read, which once took the run view down) degrades to
-  // memory where site data is blocked.
-  const SYNC_KEY = "browser.clipboardSync";
-  const syncOn = () => storage.get(SYNC_KEY) !== "off";
-  const mountFrame = () => el("iframe", {
+  // No hand-built clipboard controls here (F1058). D221/F831 added a sync switch, a paste
+  // button and a bridge module — all duplicating what noVNC's own sidebar already carries: a
+  // clipboard panel that moves text over the RFB channel (x11vnc runs with no -nosel /
+  // -noclipboard), which no iframe Permissions-Policy governs. Verified on the served app
+  // 2026-12-16: no module of it calls `navigator.clipboard`, so the removed `allow` grant
+  // gated nothing noVNC does. The operator: "you can remove the copy paste mechanics for the
+  // novnc browser element. it turns out novnc already has this in its sidebar".
+  const frame = el("iframe", {
     src: frameSrc(), class: "browser-screen",
     // the point of this page is to TYPE into the session (signing in), so it is not sandboxed
     // down to a picture — the read-only mirror in the rail is the one that is
-    ...(syncOn() ? { allow: "clipboard-read; clipboard-write" } : {}),
   });
-  let frame = mountFrame();
-  let unbridge = syncOn() ? bridgeClipboard(frame) : () => {};
-  const syncBox = el("input", { type: "checkbox", "data-clipboard-sync": true,
-    ...(syncOn() ? { checked: true } : {}) });
-  // Permissions Policy is evaluated when a document LOADS, so changing `allow` on a live frame
-  // changes nothing: the frame is replaced. That reconnects the screen, which the label says.
-  syncBox.onchange = () => {
-    storage.set(SYNC_KEY, syncBox.checked ? "on" : "off");
-    unbridge();
-    const next = mountFrame();
-    unbridge = syncOn() ? bridgeClipboard(next) : () => {};
-    frame.replaceWith(next);
-    frame = next;
-  };
-  const syncRow = el("label", {
-    class: "row small faint mt", "data-clipboard-sync-label": true,
-    style: "gap:6px;align-items:center",
-    title: "share this machine's clipboard with the browser in the container, both ways: what "
-           + "what is copied in the container lands on this machine's clipboard, and the button "
-           + "beside this sends what you copied here into the container. Flipping it reconnects "
-           + "the screen, because a frame's clipboard permission is fixed when it loads. Off: "
-           + "neither direction is synced.",
-  }, syncBox, "sync clipboard with this machine");
-  // Host → guest is ON REQUEST (clipboard-bridge.js): reading the clipboard on every click put
-  // Chrome's "Paste" prompt over the screen and swallowed the click (2026-11-05).
-  const pasteBtn = el("button", { class: "btn small", type: "button", "data-clipboard-send": true,
-    title: "send this machine's clipboard into the container's clipboard — then press Ctrl-V "
-           + "in the screen. Your browser may ask to allow the paste." }, "paste my clipboard into the screen");
-  pasteBtn.onclick = () => act(pasteBtn, async () => {
-    if (!syncOn()) throw new Error("clipboard sync is off");
-    if (!(await unbridge.send?.())) throw new Error("nothing sent — the clipboard is empty or the screen is not connected yet");
-  }, "clipboard sent — press Ctrl-V in the screen");
   box.replaceChildren(
     el("div", { class: "row", style: "gap:8px;align-items:center" },
       el("span", { class: "faint small" }, "relayed through this console · ",
@@ -137,6 +92,5 @@ export async function render(view) {
           catch { btn.textContent = url; }           // no clipboard permission: show it to select
           setTimeout(() => { btn.textContent = "copy upstream address"; }, 2000);
         } }, "copy upstream address")),
-    el("div", { class: "mt browser-screen-wrap" }, frame),
-    el("div", { class: "row", style: "gap:12px;align-items:center" }, syncRow, pasteBtn));
+    el("div", { class: "mt browser-screen-wrap" }, frame));
 }
