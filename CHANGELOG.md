@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.734.0] — 2026-12-16
+
+### Removed
+- **F1058 — the browser view's hand-built clipboard mechanics; noVNC's own sidebar panel is the
+  clipboard.** The operator: *"you can remove the copy paste mechanics for the novnc browser
+  element. it turns out novnc already has this in its sidebar"*. D221/F831 had added a sync
+  switch, a paste button and a bridge module (`components/clipboard-bridge.js`) driving noVNC's
+  clipboard panel from the console — all duplicating that panel, which moves text over the RFB
+  channel (x11vnc runs with no `-nosel`/`-noclipboard`) and which no iframe Permissions-Policy
+  governs. Verified on the served noVNC 1.3.0 before the delete: no module of it calls
+  `navigator.clipboard`, so the removed conditional `allow="clipboard-read; clipboard-write"`
+  grant gated nothing noVNC does — the sidebar clipboard works with the grant gone. Removed with
+  the bridge: the checkbox and its `browser.clipboardSync` storage key, the paste button, and the
+  two browser test files that pinned the removed behaviour. `static/views/browser.js` 142 → 96
+  lines; `docs/browser-sessions.md` now describes the panel. The desktops' screens keep their own
+  grant — a different surface, out of scope for this ask.
+
 ## [0.733.0] — 2026-12-16
 
 ### Fixed
