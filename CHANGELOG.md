@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.733.0] — 2026-12-16
+
+### Fixed
+- **A narrow revise leg was taught capabilities the engine would refuse it.** An approved
+  recipe-revision card resumes its run as a leg holding six kinds (`engine/reviseleg.LEG_KINDS`),
+  and the capabilities section said so — and then named `shell` and `util-authoring` under "Held
+  permissions", rendered both conduct bodies in full (1,084 characters teaching how to run
+  ad-hoc host commands and author a util), and listed the bound remote machines with the `remote`
+  util as the way to reach them. Measured over the health stream: **22 schema refusals across 8
+  routines since 2026-11-10**, every one reaching for a kind the leg does not hold — `util` 9,
+  `shell` 6, `script` 6, `ask_user` 1 — each costing that leg one of its 12 turns.
+
+  `capabilities.reachable_permissions` applies the test the `cap_bits` list already states — the
+  grant intersected with the workflow's kinds, never the grant alone. A permission's own
+  `requires:` is the key (`grants.read_library_requires`): a doc requiring utils needs `util`
+  among the kinds, a doc requiring real action kinds needs one of them, and a doc whose
+  requirement is neither is KEPT — `recipe-authoring` requires `write_recipe`, which gates the
+  recipe path rather than a kind, and it is the one permission the leg holds for its purpose.
+  An unreadable permissions library narrows nothing. The machine list takes the same reach test:
+  it is offered only to a run that can call a util.
+
 ## [0.732.0] — 2026-12-15
 
 ### Changed

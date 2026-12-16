@@ -9,6 +9,8 @@ one call away (`util name=search` / `util name=list`, the library's `workflows/<
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+
 from .run_context import RunContext
 
 #: A held permission's note is cut at a CHARACTER budget, on a line boundary — a backstop; the
@@ -22,7 +24,41 @@ _THEN_SCRIPT = ("When the step right after a write_file or edit_file is running 
                 "lands and returns both results in ONE observation — skipped if the change fails")
 
 
-def _permission_notes(ctx: RunContext, g) -> str:
+def reachable_permissions(ctx: RunContext, active: Sequence[str],
+                          kinds: Iterable[str]) -> list[str]:
+    """The held permissions this run can actually EXERCISE, in their held order.
+
+    A permission is a switch over a MEANS — a doc's `requires:` names the action kinds and the
+    reserved utils holding it turns on — and a run is offered the kinds its workflow allows
+    (`engine/reviseleg.LEG_KINDS` narrows a revise leg to six). Naming a permission whose every
+    means the engine will refuse teaches a capability that does not exist here, so the same test
+    `cap_bits` applies — the grant ∩ the workflow's kinds, never the grant alone.
+
+    A doc naming NO reachable means is kept: `recipe-authoring` requires `write_recipe`, which
+    gates the recipe PATH rather than any kind, and it is the one permission a revise leg holds
+    for its whole purpose. An unreadable library keeps everything, so a missing doc narrows
+    nothing.
+    """
+    from ..grants import read_library_requires
+    from .actionschema import KINDS
+
+    try:
+        lib = read_library_requires(ctx.server.permissions_home)
+    except OSError:
+        return list(active)
+    out = []
+    for slug in active:
+        req = lib.get(slug) or {}
+        means = {a for a in (req.get("actions") or []) if a in KINDS}
+        if req.get("utils"):
+            means.add("util")
+        if means and not means & set(kinds):
+            continue
+        out.append(slug)
+    return out
+
+
+def _permission_notes(ctx: RunContext, active: list[str]) -> str:
     """Usage notes for the held permissions that carry one — the library permission's body,
     capped. This is the ONLY prose a permission contributes to the prompt (permissions are
     an enforcement surface, not standards); the general RULES carry the principles.
@@ -31,7 +67,7 @@ def _permission_notes(ctx: RunContext, g) -> str:
 
     home = ctx.server.permissions_home
     chunks = []
-    for slug in g.active:
+    for slug in active:
         raw = library_docs.read_doc(home, slug)
         if not raw:
             continue
@@ -237,10 +273,11 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
             cap_bits.append("read previous runs under runs/ "
                             + ("(the last run only)" if g.run_history == "last"
                                else "(all of them)"))
+        active = reachable_permissions(ctx, g.active, kinds)
         parts.append("Capabilities enabled (user-set, engine-enforced): "
                      + ("; ".join(cap_bits) if cap_bits else "(none beyond the base kinds)")
                      + ". Held permissions (conduct notes below): "
-                     + (", ".join(g.active) if g.active else "(none)") + ".")
+                     + (", ".join(active) if active else "(none)") + ".")
         if g.granted_now:
             # a once-grant (D65) is narrower than the run: one matching action spends it
             once = ctx.granted_once
@@ -248,7 +285,7 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
                          "not persist beyond this run): "
                          + ", ".join(e + " (one action only)" if e in once else e
                                      for e in sorted(g.granted_now)) + ".")
-        notes = _permission_notes(ctx, g)
+        notes = _permission_notes(ctx, active)
         if notes:
             parts.append(notes)
     if getattr(ctx.routine, "charts", False):
@@ -265,7 +302,9 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
             "/vendor/mermaid/mermaid.min.js, /vendor/vega/{vega,vega-lite,vega-embed}.min.js "
             "and /vendor/cytoscape/cytoscape.min.js.")
     parts.extend(_secret_notes(ctx))
-    if machines := _machine_notes(ctx):
+    # The machines are reached through the `remote` util, so a run that cannot call one is not
+    # told what it is bound to — the same reach test the permissions take.
+    if "util" in kinds and (machines := _machine_notes(ctx)):
         parts.append(machines)
     if {"child", "detach"} & set(kinds):
         try:
