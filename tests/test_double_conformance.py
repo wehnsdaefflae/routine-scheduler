@@ -180,6 +180,18 @@ def test_the_stand_in_scan_cannot_pass_vacuously() -> None:
         "made of — if it stops being discovered, this rule is checking the wrong tree")
 
 
+def test_the_surface_follows_a_split_classs_base() -> None:
+    """An impersonated class may be SPLIT, and what moved is still surface a double must carry. `RunContext` keeps its budget metering in `engine/run_metering.RunMetering` since F1063 step 3; read from the class body alone, that split made seven honest doubles (`ctx.tokens_remaining = …`, tests/gate_loops.py:32 and four more) read as F644 violations — a floor failing on correct code, pointing its reader at the production name."""
+    real = surface("ctx")
+    for moved in ("meter", "budget_spent", "budget_warning", "tokens_remaining",
+                  "turns_remaining"):
+        assert moved in real, (
+            f"`{moved}` lives on RunContext's base and is missing from its surface — the "
+            f"inheritance read (double_survey._inherited) broke, and every double carrying it "
+            f"would read as a violation")
+    assert "add_usage" in real, "…and the methods still on the class itself are not lost either"
+
+
 def test_an_exempt_recorder_is_never_read_by_production() -> None:
     """An exemption may cover BOOKKEEPING, never a name production code dispatches through."""
     # (convention name, attribute) → the exemption it would be using, e.g.

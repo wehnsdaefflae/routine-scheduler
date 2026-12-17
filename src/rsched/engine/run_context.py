@@ -15,11 +15,12 @@ from typing import TYPE_CHECKING, Any
 
 from ..config import RoutineConfig, ServerConfig
 from ..endpoints import EndpointRegistry
-from ..endpoints.usage import dollars_spent, fold_usage
+from ..endpoints.usage import fold_usage
 from ..ids import run_id as make_run_id
 from ..paths import read_json, resolve_rel
 from . import status_snapshot
 from .budgets_config import Budgets
+from .run_metering import RunMetering
 from .transcript import Transcript
 
 if TYPE_CHECKING:
@@ -68,7 +69,7 @@ def resolve_action_path(ctx: RunContext, rel: str, *, write: bool = False) -> Pa
 
 
 @dataclass
-class RunContext:
+class RunContext(RunMetering):
     """Everything one run carries: identity (routine, ts, dir), collaborators (registry,
     transcript), budgets, and live state mirrored to `status.json` (single writer: the
     engine process).
@@ -207,6 +208,33 @@ class RunContext:
     # User UTTERANCES this leg; NOT carried across legs — `create_routine` reads it to tell
     # whether the user has spoken since the draft.
     user_replies: int = 0
+    # What the routine configured for `main` before any role swap (D185), so `strong` climbs
+    # back. None = never recorded; "" is RECORDED (a routine declaring no `main`) — roleswap.
+    configured_main: str | None = None
+    # Whether the MAIN chain's wire enforces the action schema (engine/schemaindex.py) — one
+    # chain resolution per run, so the composer and loopsetup ask it once between them. None =
+    # not yet resolved, which is NOT the same answer as False.
+    wire_enforces_schema: bool | None = None
+    # One retry the chain grants a turn whose model call failed structurally (engine/chain.py):
+    # set to 1 where the failure is survivable, spent back to 0 by the retry it pays for.
+    retry_credit: int = 0
+    # The escalation ladder's own window state (engine/ladder.py), all four reseeded per rung:
+    # the turn the last rung fired (the interval counts from HERE, never from the run's start),
+    # the two pull-forward claims the worker makes, and the interval a supervisor asked for —
+    # which may only SHORTEN the configured one (readmodels/ladder.py renders the same numbers).
+    last_rung_turn: int = 0
+    escalation_requested: bool = False
+    outcome_claimed_met: bool = False
+    next_rung_in: int = 0
+    # The always-on prompt measured section by section (engine/promptsegments.py), carried into
+    # status.json for the console's prompt-anatomy strip.
+    prompt_segments: dict = field(default_factory=dict)
+    # Memory notes this run was POINTED AT (engine/notereads.py) — a pointer is offered once per
+    # note per run, where `notes_read` records the ones it actually opened.
+    notes_pointed: set[str] = field(default_factory=set)
+    # Earlier legs' turn windows, seeded at boot from the prior leg's counters
+    # (engine/history.py); `engine/turnwindow.py` renders the budget line from them. None = none.
+    prior_legs: list | None = None
     _started_mono: float = field(default_factory=time.monotonic)
     #: memo for `stage_coverage`, keyed on the stages entered so far (see there)
     _stage_coverage: dict = field(default_factory=dict)
@@ -282,10 +310,10 @@ class RunContext:
         in, under the lock.
         """
         if (parked := background_parking_key()) is not None:
-            with self._booking_lock():
-                fold_usage(self._parking().setdefault(parked, {}), usage)
+            with self._usage_lock:
+                fold_usage(self._deferred_usage.setdefault(parked, {}), usage)
             return
-        with self._booking_lock():
+        with self._usage_lock:
             fold_usage(self.usage, usage)
 
     def take_deferred_usage(self, key: str) -> dict:
@@ -293,23 +321,8 @@ class RunContext:
         collector to book. Empty for a call that spent no tokens (a `util`, a `read_file`),
         which is the common case and books nothing.
         """
-        with self._booking_lock():
-            return self._parking().pop(key, {})
-
-    # These accessors DEFAULT their attribute into existence: some callers build a RunContext
-    # via `RunContext.__new__` with only the fields they need, and booking must still work.
-
-    def _booking_lock(self) -> threading.Lock:
-        lock = getattr(self, "_usage_lock", None)
-        if lock is None:
-            lock = self._usage_lock = threading.Lock()
-        return lock
-
-    def _parking(self) -> dict:
-        parked = getattr(self, "_deferred_usage", None)
-        if parked is None:
-            parked = self._deferred_usage = {}
-        return parked
+        with self._usage_lock:
+            return self._deferred_usage.pop(key, {})
 
     def usage_total(self) -> dict:
         """This window's usage plus earlier legs' (usage_base) — what reporting shows.
@@ -351,48 +364,6 @@ class RunContext:
     def note_schema_forcefail(self) -> None:
         """Telemetry: a turn exhausted every schema attempt and force-failed."""
         self.schema_forcefails += 1
-
-    def meter(self) -> dict:
-        """A snapshot of live consumption per budgeted resource, in each limit's own unit —
-        the input to every ledger check. Consumption lives HERE (single writer), never in the
-        ledger. `turns` is window-scoped (a resume gets a fresh window via budget_base_turn);
-        `total_turns` is cumulative; `cost` is NOTIONAL $ (endpoints/usage.dollars_spent, F758).
-        """
-        return {
-            "turns": self.turn - self.budget_base_turn,
-            "total_turns": self.turn,
-            "wall_clock": self.elapsed_s() / 60.0,
-            "tokens": self.usage["in"] + self.usage["out"],
-            "cost": dollars_spent(self.usage),
-        }
-
-    def budget_spent(self) -> dict | None:
-        """The budget that stopped this run: `{resource, limit, message}`, or None."""
-        return self.budgets.ledger().spent(self.meter())
-
-    def budget_warning(self) -> str | None:
-        """The next budget warning this run has not been given yet — its cue to wind down
-        DELIBERATELY (record, then an authored finish) instead of meeting the spent budget
-        mid-work. None once every crossed line has been said.
-
-        A budget warning is an EVENT, not a state — repeating it makes the backstop a
-        countdown. Each line (85%, then 95%, per resource) is announced exactly once.
-        """
-        for line, text in self.budgets.ledger().warnings(self.meter()):
-            if line not in self._budget_warned:
-                self._budget_warned.add(line)
-                return text
-        return None
-
-    def tokens_remaining(self) -> int | None:
-        """Tokens left in the budget; None = unlimited."""
-        left = self.budgets.ledger().remaining("tokens", self.meter())
-        return None if left is None else int(left)
-
-    def turns_remaining(self) -> int | None:
-        """Turns left in this leg's budget window; None = unlimited."""
-        left = self.budgets.ledger().remaining("turns", self.meter())
-        return None if left is None else int(left)
 
     def child_budgets(self, *, overrides: dict | None = None) -> Budgets:
         """A subrun/subtask's budgets: each consumable resource is HALF the parent's remainder

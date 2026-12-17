@@ -57,8 +57,11 @@ class _Ctx:
         self.budgets = _Budgets()
         self.turn = turn
         self.depth = depth
+        self.goals = []          # the four declared RunContext fields the ladder reads (F1063)
         self.last_rung_turn = 0
-        self.goals = []          # a declared RunContext field the rung's dispatch reads (F1063)
+        self.escalation_requested = False
+        self.outcome_claimed_met = False
+        self.next_rung_in = 0
 
     def meter(self):
         return {"turns": self.turn, "max_turns": 100}

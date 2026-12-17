@@ -168,9 +168,7 @@ def test_the_contract_is_appended_once_and_carries_the_whole_projection():
 
 
 def test_no_registry_falls_back_to_the_full_contract():
-    """Every unreadable case answers False: a prompt that guessed wrong would leave a run with
-    neither a grammar nor a contract.
-    """
+    """Every unreadable case answers False: a prompt that guessed wrong would leave a run with neither a grammar nor a contract. A context whose registry resolves nothing is the live case; an object that is not a context at all is covered by the same blanket, which is why the predicate catches rather than probing field by field (F1063 declared `wire_enforces_schema`, so the probe has nothing left to ask)."""
     assert schemaindex.wire_enforces(_ctx_with(None)) is False
     assert schemaindex.wire_enforces(object()) is False
 

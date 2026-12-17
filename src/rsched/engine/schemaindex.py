@@ -78,22 +78,18 @@ def wire_enforces(ctx) -> bool:
     the full projection then, as an ENGINE NOTE.
 
     Defensive about the ANSWER, not about the context: an unresolvable role or any endpoint
-    error answers False, so the prompt falls back to carrying the whole contract. `registry` and
-    `routine` are required fields and are read straight (F1063); `wire_enforces_schema` is
-    attached at runtime and declared nowhere, so its own read stays a `getattr`.
+    error answers False, so the prompt falls back to carrying the whole contract. Every field it
+    reads is DECLARED on RunContext (F1063), so nothing here probes field by field — one blanket
+    covers the endpoint failures, which is what the fallback is actually for.
     """
-    cached = getattr(ctx, "wire_enforces_schema", None)
-    if cached is not None:
-        return cached          # one chain resolution per run: the composer and loopsetup both ask
     try:
+        if (cached := ctx.wire_enforces_schema) is not None:
+            return cached      # one chain resolution per run: the composer and loopsetup both ask
         answer = chain_carries(ctx.registry.for_model_chain(
             "main", ctx.routine.models, ctx.routine.efforts))
     except Exception:
         return False
-    try:
-        ctx.wire_enforces_schema = answer
-    except Exception:          # a frozen or slotted stand-in: answering is what matters
-        pass
+    ctx.wire_enforces_schema = answer
     return answer
 
 

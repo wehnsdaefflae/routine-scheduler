@@ -152,15 +152,43 @@ def _collaborator_surface() -> dict[str, frozenset[str]]:
     return {name: frozenset(attrs) for name, attrs in found.items()}
 
 
+def _class_in(path: Path, class_name: str) -> ast.ClassDef | None:
+    return next((n for n in ast.walk(parse_file(path))
+                 if isinstance(n, ast.ClassDef) and n.name == class_name), None)
+
+
+def _inherited(cls: ast.ClassDef, path: Path) -> set[str]:
+    """What `cls` inherits from a base declared beside it under `src/rsched`.
+
+    A class the suite impersonates may be SPLIT — `RunContext` carries its budget metering in
+    `engine/run_metering.RunMetering` since F1063 step 3 — and the methods that moved are still
+    part of the surface a double must be able to carry. Read from the class body alone, the
+    split made seven honest doubles (`ctx.tokens_remaining = …`) read as F644 violations, which
+    is a conformance floor failing on correct code: the direction this file's own prose gives
+    ("fix the PRODUCTION name if the double is right") would have been exactly wrong.
+    """
+    names: set[str] = set()
+    for base in cls.bases:
+        if (base_cls := base_name(base)) is None:
+            continue
+        for candidate in py_files(SRC):
+            if (found := _class_in(candidate, base_cls)) is not None:
+                names |= _declared(found) | self_assigned(found) | _inherited(found, candidate)
+                break
+    return names
+
+
 @cache
 def surface(name: str) -> frozenset[str]:
-    """The real attribute surface of the class `name` impersonates, read from its four places."""
+    """The real attribute surface of the class `name` impersonates, read from its four places
+    — its own body, what its methods assign to `self`, what production attaches from outside,
+    and what it INHERITS from a base beside it (`_inherited`).
+    """
     path, class_name = IMPERSONATED[name]
-    tree = parse_file(path)
-    cls = next((n for n in ast.walk(tree)
-                if isinstance(n, ast.ClassDef) and n.name == class_name), None)
+    cls = _class_in(path, class_name)
     assert cls is not None, f"{class_name} is no longer defined in {path} — fix this map"
-    return frozenset(_declared(cls) | self_assigned(cls) | _collaborator_surface()[name])
+    return frozenset(_declared(cls) | self_assigned(cls) | _inherited(cls, path)
+                     | _collaborator_surface()[name])
 
 
 def _kwargs(call: ast.Call) -> tuple[str, ...]:

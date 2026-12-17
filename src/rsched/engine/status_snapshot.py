@@ -47,7 +47,7 @@ def write(ctx: RunContext) -> None:
         "refusal_level": ctx.refusal_level, "takeover_left": ctx.takeover_left,
         # the recipe version that produced this run (null: unversioned dir)
         "recipe_commit": ctx.recipe_commit,
-        "utils": ctx.util_stats, "prompt_segments": getattr(ctx, "prompt_segments", {}),
+        "utils": ctx.util_stats, "prompt_segments": ctx.prompt_segments,
         "asks_deferred": ctx.asks_deferred,
         "claims_challenged": ctx.claims_challenged,
         "claims_disputed": ctx.claims_disputed,

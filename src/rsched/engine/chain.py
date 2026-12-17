@@ -129,7 +129,7 @@ def spend_retry_credit(loop) -> bool:
     credit is consumed by the very next landing whatever it is — the corrected call, or
     something else the run decided to do instead.
     """
-    if int(getattr(loop.ctx, "retry_credit", 0) or 0) <= 0:
+    if loop.ctx.retry_credit <= 0:
         return False
     loop.ctx.retry_credit = 0
     return True

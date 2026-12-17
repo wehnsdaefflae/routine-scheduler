@@ -19,7 +19,8 @@ def _notebook(tmp_path, *entries) -> SimpleNamespace:
 
 def _loop(tmp_path, *, turn=3, after=0):
     ctx = SimpleNamespace(turn=turn, run_dir=tmp_path / "run",
-                          routine=SimpleNamespace(dir=tmp_path), notes_read=set())
+                          routine=SimpleNamespace(dir=tmp_path), notes_read=set(),
+                          notes_pointed=set())   # a declared field since F1063 step 3
     return SimpleNamespace(ctx=ctx, _history_active=False, _recalled=set(), _recall_after=0,
                            _memrecalled=set(), _memrecall_after=after, _hist_rel="runs/x/history")
 
@@ -177,10 +178,11 @@ def test_a_note_nobody_pointed_at_is_absent_from_the_follow_reading(tmp_path):
 
 
 def test_a_run_that_was_never_pointed_at_anything_still_records(tmp_path):
-    """`notes_pointed` is an attribute the recall layer sets, not a declared context field, so
-    the close-out must survive a context that never grew one."""
+    """A run pointed at nothing still files its count. `notes_pointed` is a DECLARED field
+    since F1063 step 3 — empty, never absent — so the close-out reads it straight."""
     mem = _notebook(tmp_path, ("a-note.md", "about a thing"))
-    ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path), notes_read=set())
+    ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path), notes_read=set(),
+                          notes_pointed=set())
     notereads.record(ctx)
     assert notereads.pointer_follows(mem) == {"pointed": 0, "read": 0, "notes": 0}
     assert notereads.unread(mem, runs=0) == ["a-note"]

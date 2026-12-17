@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from ctx_builders import make_ctx
 from helpers import server_for, set_capabilities
 from rsched.engine.actions import (
     BACKGROUNDABLE_KINDS,
@@ -383,23 +384,14 @@ def test_the_parking_key_and_the_thread_name_are_one_constant():
     assert seen == [f"{BACKGROUND_THREAD_PREFIX}bg7"], seen
 
 
-def test_booking_works_on_a_context_built_without_the_dataclass_initialiser():
-    """The regression the release gate caught. A `RunContext` is not always built through its
-    dataclass initialiser — callers construct one with `RunContext.__new__` and set only the
-    fields they need (a direct dispatch, a unit test of accounting), so NO dataclass default
-    exists on it. Reading the lock attribute directly made `add_usage` — which every model call
-    reaches — raise `AttributeError` on every such context, which is how one line of parking
-    reddened `tests/test_loop.py::test_usage_accounting_cache_keys_and_resume_base`.
-    """
-    from rsched.engine.run_context import RunContext
-
-    ctx = RunContext.__new__(RunContext)      # no __init__, so no defaults at all
-    ctx.usage = {"in": 0, "out": 0}
+def test_booking_parks_a_background_threads_spend_rather_than_folding_it(tmp_path):
+    """D167's parking half, over a REAL context. This test was once about `RunContext.__new__` — a context built WITHOUT the dataclass initialiser, which made `add_usage` read a lock attribute that did not exist — and the engine answered it with two accessors that defaulted `_usage_lock` and `_deferred_usage` into existence on first use. F1063 step 3 deleted both: the idiom they served was a TEST idiom (nine sites, none in src/), `tests/ctx_builders.make_ctx` replaces it with a real context, and the dataclass's own defaults are what booking needs. What is pinned here is the behaviour, not the workaround."""
+    ctx = make_ctx(tmp_path)
     ctx.add_usage({"in": 7, "out": 3})
     assert ctx.usage == {"in": 7, "out": 3}, ctx.usage
 
-    # …and the parking half is just as total: a background thread booking onto that same
-    # bare context must park rather than raise.
+    # …and the parking half: a background thread booking onto that same context must PARK
+    # under its thread name rather than fold in, so the collector books it at the boundary.
     def park():
         ctx.add_usage({"in": 11, "out": 0})
 

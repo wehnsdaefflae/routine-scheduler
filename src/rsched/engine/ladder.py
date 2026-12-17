@@ -95,9 +95,9 @@ def pull_forward_reason(loop) -> str | None:
     off the run's flags.
     """
     repeat, claimed, requested = PULL_FORWARD
-    if getattr(loop.ctx, "escalation_requested", False):
+    if loop.ctx.escalation_requested:
         return requested
-    if getattr(loop.ctx, "outcome_claimed_met", False):
+    if loop.ctx.outcome_claimed_met:
         return claimed
     signals = getattr(loop, "repeat_failure_signal", None)
     return repeat if signals else None
@@ -115,11 +115,11 @@ def rung_is_due(loop, settings: dict) -> str | None:
     ctx = loop.ctx
     if ctx.depth + 1 > min(settings["rung_height"], ctx.budgets.max_child_depth):
         return None            # at the ladder's ceiling: the top rung answers to a person
-    since = ctx.turn - int(getattr(ctx, "last_rung_turn", 0))
+    since = ctx.turn - ctx.last_rung_turn
     if (reason := pull_forward_reason(loop)) is not None:
         return reason if oversight.worth_a_rung(since) else None
-    return "interval" if since >= int(getattr(ctx, "next_rung_in", 0)
-                                      or settings["turn_interval"]) else None
+    return "interval" if since >= (ctx.next_rung_in
+                                  or settings["turn_interval"]) else None
 
 
 def _supervisor_prompt(dispatch: dict, *, rung: int) -> str:
@@ -203,7 +203,7 @@ def escalate(loop, reason: str, settings: dict) -> None:
         # Checked BEFORE the interval is closed: a rung that cannot run costs nothing.
         ctx.transcript.event("oversight_skipped", {"rung": rung, "reason": missing})
         return
-    since = int(getattr(ctx, "last_rung_turn", 0))
+    since = ctx.last_rung_turn
     dispatch = oversight.build_dispatch(
         _transcript_path(ctx), goal=laddergoal.goal(loop), since_turn=since, turn=ctx.turn,
         stopping=laddergoal.stopping(loop), budget=_meter(ctx))

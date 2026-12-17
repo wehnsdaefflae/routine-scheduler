@@ -183,12 +183,25 @@ def test_the_ratchet_catches_the_shape_it_exists_for() -> None:
 
 
 def test_an_undeclared_runtime_attribute_is_not_counted() -> None:
-    """The other half of the contract: `getattr` is the only honest read of an attribute the
-    class never declares, so the scan must stay silent on one — otherwise the campaign's third
-    step would be forced to delete guards that are doing real work."""
-    attached = "def f(ctx):\n    return getattr(ctx, 'configured_main', '')\n"
+    """The other half of the contract: `getattr` is the only honest read of an attribute the class never declares, so the scan must stay silent on one — kept with a synthetic name because, since F1063 step 3, the real tree has none left for it to use."""
     declared = declared_surface()
-    assert "configured_main" not in declared, (
-        "`configured_main` is attached at engine/roleswap.py:123 and declared nowhere — if it "
-        "has since been declared, count it and lower the ceiling")
+    attached = "def f(ctx):\n    return getattr(ctx, 'not_a_declared_field', '')\n"
+    assert "not_a_declared_field" not in declared
     assert not guards_in(ast.parse(attached), "<attached>", declared)
+
+
+def test_the_declared_shape_is_the_shape_the_code_attaches() -> None:
+    """F1063 step 3's end state, and the stronger claim the ratchet can make now: every attribute production ATTACHES to a context (`ctx.<name> = …` anywhere in src/) is one the dataclass DECLARES. An undeclared one drifts the declared shape away from the real one — neither mypy nor a reader can see the whole of it — and it is what made the 45 guards of steps 1 and 2 look reasonable."""
+    from tests.double_survey import _collaborator_surface
+
+    attached = _collaborator_surface()["ctx"]
+    undeclared = sorted(attached - declared_surface())
+    assert not undeclared, (
+        f"{len(undeclared)} attribute(s) are attached to RunContext at runtime and declared "
+        f"nowhere: {undeclared}. Declare each on the dataclass with its default (that is what "
+        f"F1063 step 3 did for configured_main, wire_enforces_schema, retry_credit, the four "
+        f"ladder fields, prompt_segments, notes_pointed and prior_legs), or move it into a "
+        f"declared state object the context holds")
+    assert len(attached) >= 20, (
+        f"only {len(attached)} attached attribute(s) found — the scan went quiet, and a quiet "
+        f"scan reports a clean shape it never read")

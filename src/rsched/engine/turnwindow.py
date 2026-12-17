@@ -102,7 +102,7 @@ def budget_block(ctx) -> dict:
         wall_left_min=ledger.remaining("wall_clock", meter), spent=ledger.spent(meter),
         # the prior legs' windows, reseeded onto the ctx at boot (history.prior_legs); getattr
         # because a fresh run never sets it.
-        legs=getattr(ctx, "prior_legs", None))
+        legs=ctx.prior_legs)
 
 
 def finished_window(ctx, *, kind: str, status: str, spent: dict | None) -> dict:

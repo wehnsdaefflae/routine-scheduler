@@ -28,7 +28,7 @@ def _swap_loop(server, models: dict[str, str]):
     plus the server the instance default is read from."""
     events: list[dict] = []
     ctx = SimpleNamespace(
-        routine=SimpleNamespace(models=dict(models)), server=server,
+        routine=SimpleNamespace(models=dict(models)), server=server, configured_main=None,
         transcript=SimpleNamespace(event=lambda kind, payload: events.append(
             {"type": kind, **payload})))
     return SimpleNamespace(ctx=ctx, messages=[]), events

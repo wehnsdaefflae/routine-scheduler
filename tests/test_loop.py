@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from ctx_builders import make_ctx
 from helpers import set_capabilities
 from rsched.config import ServerConfig
 from rsched.endpoints.base import EndpointError
@@ -2289,22 +2290,16 @@ def test_unlimited_turn_budget_honors_minus_one():
     assert "turn budget exhausted" in ctx.budget_spent()["message"]
 
 
-def test_usage_accounting_cache_keys_and_resume_base():
+def test_usage_accounting_cache_keys_and_resume_base(tmp_path):
     """add_usage folds cache traffic in (kept out of "in" so token budgets keep meaning);
     usage_total() adds earlier legs' spend — budgets stay on the fresh window."""
     from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
 
-    ctx = RunContext.__new__(RunContext)
-    ctx._budget_warned = set()
+    # A REAL context (F1063 step 3 removed the two accessors that let `RunContext.__new__` book
+    # at all); only the budgets are pinned, because the ceiling is what this test is about.
+    ctx = make_ctx(tmp_path, turn=1)
     ctx.budgets = Budgets(max_turns=100, max_wall_clock_min=100, max_total_tokens=1000,
                           max_child_runs=4, max_child_depth=2, ask_timeout_min=5)
-    ctx.usage = {"in": 0, "out": 0}
-    ctx.usage_base = {}
-    ctx.turn = 1
-    ctx.budget_base_turn = 0
-    ctx._started_mono = __import__("time").monotonic()
-    ctx._suspended_s = 0.0
     ctx.add_usage({"in": 100, "out": 10, "cached_in": 9000, "cache_write": 400, "cost": 0.02})
     ctx.add_usage({"in": 50, "out": 5, "cached_in": 1000})
     assert ctx.usage == {"in": 150, "out": 15, "cached_in": 10000, "cache_write": 400,

@@ -75,7 +75,7 @@ def _resolve(ctx: RunContext) -> tuple[str | None, str]:
     """
     models = ctx.routine.models
     server = ctx.server
-    strong = getattr(ctx, "configured_main", None) or models.get("main") \
+    strong = ctx.configured_main or models.get("main") \
         or role_default_model(server, "main")[0]
     candidates = [c for c in (models.get("tool_call"), role_default_model(server, "tool_call")[0])
                   if c]
@@ -103,7 +103,7 @@ def _target(ctx: RunContext, want: str) -> str | None:
     """
     if want == "cheap":
         return cheap_model(ctx)
-    return getattr(ctx, "configured_main", None) or None
+    return ctx.configured_main or None
 
 
 def apply(loop, action: dict) -> None:
@@ -119,7 +119,7 @@ def apply(loop, action: dict) -> None:
         return
     ctx = loop.ctx
     models = ctx.routine.models
-    if not hasattr(ctx, "configured_main"):
+    if ctx.configured_main is None:      # recorded ONCE, and "" is a recorded value
         ctx.configured_main = models.get("main") or ""
     target = _target(ctx, want)
     if not target:

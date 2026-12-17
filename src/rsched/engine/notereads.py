@@ -50,14 +50,11 @@ def pointed(ctx, name: str) -> None:
     Kept per run beside the reads so the close-out can count both, because the question D260
     says to answer before widening that layer is not "how often does it fire" but "how often is
     its pointer FOLLOWED" — a layer whose pointers nobody reads is spending the run's attention,
-    which is the scarce thing the tail shares with every other free layer. Stored on the context
-    as an attribute rather than a declared field: `run_context` is at its size ceiling, and this
-    is one measurement's bookkeeping rather than part of a run's identity.
+    which is the scarce thing the tail shares with every other free layer. A DECLARED field on
+    RunContext since F1063 step 3 — it was an undeclared attribute only because run_context.py
+    was at its size ceiling, which the metering split (engine/run_metering.py) paid off.
     """
-    try:
-        ctx.notes_pointed.add(name)
-    except AttributeError:
-        ctx.notes_pointed = {name}
+    ctx.notes_pointed.add(name)
 
 
 def _load(mem_dir: Path) -> dict:
@@ -79,7 +76,7 @@ def record(ctx) -> None:
     try:
         data = _load(mem_dir)
         run = data["runs"] + 1
-        pointed_at = set(getattr(ctx, "notes_pointed", ()) or ())
+        pointed_at = set(ctx.notes_pointed)
         notes: dict = {}
         for name in _topics(mem_dir):
             row = data["notes"].get(name)

@@ -85,6 +85,6 @@ def note(loop) -> None:
     ctx = getattr(loop, "ctx", None)
     if ctx is None:
         return
-    sections = getattr(ctx, "prompt_segments", None) or {}
+    sections = ctx.prompt_segments
     ctx.prompt_segments = measure(loop, {k: v for k, v in sections.items()
                                          if k not in GROWN_SEGMENTS.values()})
