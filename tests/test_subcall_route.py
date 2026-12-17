@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar
 
 import pytest
 
+from ctx_builders import make_ctx
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.endpoints.subcall import EmptyReplyError, subcall
@@ -140,10 +140,8 @@ def test_the_distiller_names_silence_instead_of_failing_on_empty_json(monkeypatc
     assert len(ep.calls) == 1, "a silent model must not be asked again"
 
 
-def test_the_refusal_classifier_fails_open_on_a_silent_model(monkeypatch):
-    """A classifier that said nothing has not found a refusal, and the same fail-open answer
-    this path already gives a dead endpoint is the right one — what changes is that silence
-    reaches the handler at all instead of being parsed as "no refusal"."""
+def test_the_refusal_classifier_fails_open_on_a_silent_model(tmp_path):
+    """A classifier that said nothing has not found a refusal, and the same fail-open answer this path already gives a dead endpoint is the right one — what changes is that silence reaches the handler at all instead of being parsed as "no refusal", and that a reply which never came is not booked as one (F1063: the context is real, so `usage` is the engine's own fold rather than a stand-in's raising stub)."""
     from rsched.engine import refusal
 
     ep = _Recorder(Completion(text=""))
@@ -152,20 +150,11 @@ def test_the_refusal_classifier_fails_open_on_a_silent_model(monkeypatch):
         def for_model(self, role, models, efforts):
             return ep, _ref()
 
-    class _Routine:
-        models: ClassVar[dict] = {}
-        efforts: ClassVar[dict] = {}
-
-    class _Ctx:
-        registry = _Registry()
-        routine = _Routine()
-
-        def add_usage(self, usage):
-            raise AssertionError("a reply that never came must not be booked as one")
-
+    ctx = make_ctx(tmp_path, registry=_Registry())
     # Text that no marker confirms, so the classification path is the one under test.
-    assert refusal.is_refusal(_Ctx(), "Here is the analysis you asked for.") is False
+    assert refusal.is_refusal(ctx, "Here is the analysis you asked for.") is False
     assert len(ep.calls) == 1
+    assert ctx.usage == {"in": 0, "out": 0}, "a reply that never came must not be booked as one"
 
 
 def test_no_engine_subcall_site_can_accept_silence_by_omission():
