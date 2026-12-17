@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.735.0] — 2026-12-17
+
+### Removed
+- **F1059 — the one `except ImportError` in `src/`, guarding a hard dependency.**
+  `pidident.started_at` imported `psutil` inside the function behind
+  `except ImportError: return None`, marked `# pragma: no cover`, while `pyproject.toml:29`
+  declares `psutil>=6` and `tests/test_pid_identity.py` records that this exact fallback "was
+  refused on its merits". The hedge made a missing library and an unanswerable kernel the same
+  answer on the abort path, where telling them apart is the whole point. `psutil` now imports at
+  module scope; the test asserts the production path holds to the declaration, and its own
+  `pytest.importorskip("psutil")` — which would have SKIPPED the D257 suite on a host missing a
+  hard dependency — is gone with it. A repo-wide search leaves zero `except ImportError` in
+  `src/`. The module docstring's staging paragraph went too: it narrated a transition to
+  module-scope import that this change completes.
+- **F1060 — an unreachable branch in `paramsalvage.repair`, admitted in its own comment.**
+  `carrier()` returned a field name *because* `_SWALLOW` matched on its value; `repair()` then
+  re-ran the identical search on the identical string and branched on `split is None`, which
+  `# pragma: no cover - carrier() just matched` conceded could not happen. A private
+  `_carrier_match` now returns the field and its match together, `carrier()` is its name-only
+  wrapper for the health event, and the dead branch has nowhere to live. A new test pins the
+  two to one answer, because the name alone cannot say where the swallow begins.
+- **F1061 — a parameter none of its callers pass.** `readmodels/ladder._int` took
+  `default: int = 0`; its three call sites all take the default and nothing outside the module
+  imports it. It returns 0.
+
 ## [0.734.0] — 2026-12-16
 
 ### Removed

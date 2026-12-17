@@ -1,11 +1,5 @@
 """Is this pid still the PROCESS we recorded — or one the kernel handed out since?
 
-D257's first increment, the operator's own ordering: `psutil` was provisioned into
-`pyproject.toml` and `uv.lock` first and deliberately left unimported until the images carried
-it, because the abort path is reached by `web/api_run_control.py` and the daemon's runner, and
-an importer landing ahead of an image refresh would have broken the daemon's imports on a hot
-path. The image now carries it.
-
 THE GAP THIS CLOSES. `runner_state._pid_alive` answers "SOME process holds this id", which is
 the most `kill(pid, 0)` can say, and a recorded pid outlives its process: a run's
 `status.json` keeps the number after the engine is gone, and the kernel reuses ids. Two
@@ -43,6 +37,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import psutil
+
 #: How far two readings of ONE process's start time may differ and still be that process.
 #: `create_time()` is a tick count against a re-read boot instant, so a few ms of drift is
 #: ordinary; a REUSED pid's start time is later by however long the first process ran, which on
@@ -54,17 +50,13 @@ CREATE_TIME_TOLERANCE_S = 1.0
 def started_at(pid: int | None) -> float | None:
     """When `pid`'s process started, as a UNIX timestamp — None when it cannot be read.
 
-    `psutil` is the declared dependency for this (D257), and its absence is NOT hedged away:
-    the abort path is the one place where "I cannot tell whether that pid is the process I
-    think it is" must be answerable rather than guessed, so an environment without it gets
-    None — "unknown" — and the caller keeps the liveness-only behaviour instead of acting on a
-    half-answer.
+    `psutil` is a hard dependency, imported at module scope: an environment without it does
+    not import this package at all. None therefore means the KERNEL would not answer — no such
+    process, or no permission to ask — and never a missing library. The abort path is the one
+    place where "I cannot tell whether that pid is the process I think it is" must be
+    answerable rather than guessed, and a half-answer there would be worse than none.
     """
     if not pid:
-        return None
-    try:
-        import psutil
-    except ImportError:          # pragma: no cover - the lock declares it; see the docstring
         return None
     try:
         return float(psutil.Process(int(pid)).create_time())

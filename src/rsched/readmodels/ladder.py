@@ -31,16 +31,16 @@ NO_DIRECTIVE = "oversight_no_directive"
 FAILED = "oversight_failed"
 
 
-def _int(value: object, default: int = 0) -> int:
-    """A payload field as an int, or `default` — a transcript is data on disk, not a typed API,
-    and a record written by an older version may carry anything or nothing.
+def _int(value: object) -> int:
+    """A payload field as an int, or 0 — a transcript is data on disk, not a typed API, and a
+    record may carry anything or nothing.
     """
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        return default
+        return 0
     try:
         return int(value)
     except (TypeError, ValueError):
-        return default
+        return 0
 
 
 def ladder_state(run_dir: Path, *, turn: int = 0) -> dict | None:

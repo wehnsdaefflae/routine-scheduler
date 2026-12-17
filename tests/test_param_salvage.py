@@ -151,3 +151,19 @@ def test_the_event_is_in_the_documented_vocabulary():
     from rsched import health_vocab
 
     assert paramsalvage.EVENT in health_vocab.EVENTS
+def test_the_carrier_name_and_the_repair_agree_on_every_action():
+    """`carrier()` names the field for the health event and `repair()` cuts the carrier at the
+    swallow, and both have to mean the same field: the name alone cannot say WHERE the swallow
+    begins, so one search answers both and a repair can never disagree with what was recorded.
+    """
+    swallowing = {"say": "Finishing.", "kind": "finish", "status": "ok",
+                  "summary": SWALLOWED_SUMMARY}
+    assert paramsalvage.carrier(swallowing) == "summary"
+    fixed, salvaged = paramsalvage.repair(swallowing)
+    assert salvaged and fixed is not swallowing
+    for clean in ({"say": "Nothing wrong.", "kind": "finish", "summary": "plain prose"},
+                  {"say": "Quoting the shape.", "kind": "finish",
+                   "summary": "the model wrote </summary> and the reader ran on"},
+                  {"say": "No strings.", "kind": "wait", "n": 1}):
+        assert paramsalvage.carrier(clean) == ""
+        assert paramsalvage.repair(clean) == (clean, [])

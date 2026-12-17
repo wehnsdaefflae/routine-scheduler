@@ -22,8 +22,6 @@ import pytest
 
 from rsched import pidident
 
-psutil = pytest.importorskip("psutil", reason="D257 declares psutil; it is in uv.lock")
-
 
 def test_a_processs_start_time_is_read_as_the_kernel_keeps_it():
     """The stamp has to be the KERNEL's, not an artefact of the library — the whole reuse guard
@@ -184,9 +182,14 @@ def test_psutil_is_declared_rather_than_hedged_away():
     """The dependency is the decision's, not an optional extra: the abort path is the one place
     where "I cannot tell whether that pid is the process I think it is" must be answerable. A
     `try: import psutil` fallback in the production path was refused on its merits, so the
-    declaration is what keeps it reachable."""
-    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
-        encoding="utf-8")
+    declaration is what keeps it reachable -- and this asserts the production path actually
+    holds to that, because a fallback and a declaration read identically until one is looked at.
+    """
+    root = Path(__file__).resolve().parents[1]
+    pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
     assert "psutil>=6" in pyproject
-    lock = (Path(__file__).resolve().parents[1] / "uv.lock").read_text(encoding="utf-8")
+    lock = (root / "uv.lock").read_text(encoding="utf-8")
     assert 'name = "psutil"' in lock
+    source = (root / "src" / "rsched" / "pidident.py").read_text(encoding="utf-8")
+    assert "except ImportError" not in source
+    assert "\nimport psutil\n" in source

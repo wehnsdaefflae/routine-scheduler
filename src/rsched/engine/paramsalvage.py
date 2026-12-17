@@ -77,12 +77,24 @@ def _chain(rest: str) -> list[tuple[str, str]] | None:
     return pairs or None
 
 
+def _carrier_match(action: dict) -> tuple[str, re.Match[str]] | None:
+    """The field whose value swallowed the ones after it, with the match that found it.
+
+    One search, so a caller that needs WHERE the swallow begins never re-derives it from the
+    name and cannot disagree with this function about whether there is one.
+    """
+    for key, val in action.items():
+        if isinstance(val, str):
+            found = re.search(_SWALLOW.format(re.escape(key)), val)
+            if found is not None:
+                return key, found
+    return None
+
+
 def carrier(action: dict) -> str:
     """The field whose value swallowed the ones after it, or "" — the name the event records."""
-    for key, val in action.items():
-        if isinstance(val, str) and re.search(_SWALLOW.format(re.escape(key)), val):
-            return key
-    return ""
+    hit = _carrier_match(action)
+    return hit[0] if hit else ""
 
 
 def repair(action: dict) -> tuple[dict, list[str]]:
@@ -91,13 +103,11 @@ def repair(action: dict) -> tuple[dict, list[str]]:
     Returns the action ITSELF (same object, empty list) when nothing is wrong or any condition
     fails — the hot path allocates nothing.
     """
-    key = carrier(action)
-    if not key:
+    hit = _carrier_match(action)
+    if hit is None:
         return action, []
+    key, split = hit
     text = str(action[key])
-    split = re.search(_SWALLOW.format(re.escape(key)), text)
-    if split is None:                              # pragma: no cover - carrier() just matched
-        return action, []
     pairs = _chain(text[split.end():])
     if not pairs:
         return action, []
