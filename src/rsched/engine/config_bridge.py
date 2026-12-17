@@ -21,14 +21,16 @@ from . import runkind
 from .config_values import (
     capability_value,
     grant_value,
+    machine_value,
+    model_value,
     outcome_value,
     role_value,
     schedule_value,
 )
 
-__all__ = ["capability_value", "grant_value", "live_fields", "outcome_value", "patch_nested",
-           "patch_options", "patch_shape", "patch_target", "resolve", "role_value",
-           "schedule_value", "server_shape"]
+__all__ = ["capability_value", "grant_value", "live_fields", "machine_value", "model_value",
+           "outcome_value", "patch_nested", "patch_options", "patch_shape", "patch_target",
+           "resolve", "role_value", "schedule_value", "server_shape", "standing_problem"]
 
 
 def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
@@ -42,11 +44,24 @@ def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple
     if error := patch_options(cpatch, options):
         return "", error
     target, error = patch_target(ctx, cpatch, conversation=conversation)
-    return target, (error or patch_shape(cpatch, target, conversation=conversation)
-                    or patch_nested(cpatch) or outcome_value(cpatch)
-                    or schedule_value(cpatch) or grant_value(cpatch)
-                    or role_value(ctx.server, cpatch)
+    return target, (error or standing_problem(ctx.server, cpatch, target,
+                                              conversation=conversation)
                     or capability_value(ctx, cpatch, target))
+
+
+def standing_problem(server, cpatch: dict | None, target: str = "", *,
+                     conversation: bool = False) -> str:
+    """Why the apply would refuse this patch body, or "" — every filing check that needs only
+    the SERVER, not the asking run, so the Decisions page re-asks it of a STORED patch
+    (`web/decision_pickup.patches_unfit`): a record filed before a check existed, or a
+    vocabulary that moved since, would otherwise keep a button that can only fail.
+    """
+    target_conv = conversation and not target
+    return (patch_shape(cpatch, target, conversation=conversation)
+            or patch_nested(cpatch) or outcome_value(cpatch)
+            or schedule_value(cpatch) or grant_value(cpatch)
+            or role_value(server, cpatch) or machine_value(server, cpatch)
+            or model_value(cpatch, conversation=target_conv))
 
 
 def patch_options(patch: dict | None, options: list[str] | None) -> str:

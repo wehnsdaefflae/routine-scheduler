@@ -1,5 +1,6 @@
-"""The Decisions rows' READER stamp — `pickup` on every answer a run has not consumed yet, and
-`config_target_gone` on a proposal whose target the fleet no longer holds.
+"""The Decisions rows' READER stamp — `pickup` on every answer a run has not consumed yet,
+`config_target_gone` on a proposal whose target the fleet no longer holds, and
+`config_patch_unfit` on a proposal whose body the apply would refuse.
 
 What the states mean, and why `never` is stated only when known, is `readmodels/answer_pickup`
 (the one derivation; the daily owed-work sweep reads it too). This stamps it on the rows
@@ -9,7 +10,8 @@ into the memo would outlive the state it describes.
 
 from __future__ import annotations
 
-from .. import lanes, registry
+from .. import lanes, patchreceipt, registry, withdraw
+from ..engine import config_bridge
 from ..readmodels.answer_pickup import pickup_of
 
 #: A proposal's target is resolved and validated when the question is ASKED, so a card's
@@ -44,9 +46,41 @@ def targets_gone(server, items: list[dict]) -> list[dict]:
             for q in items]
 
 
+#: Why the apply would refuse a STORED patch, as the filing check words it. The checks run at
+#: ask time (`engine/config_bridge.resolve`), but a record filed before a check existed, or a
+#: vocabulary that moved since, still reaches the card — whose button then fails on every
+#: click with a 4xx the operator cannot act on. Re-asked on read, the card says why instead.
+PATCH_UNFIT = "config_patch_unfit"
+
+
+def patches_unfit(server, items: list[dict]) -> list[dict]:
+    """`items` with `config_patch_unfit: <why>` on every row whose patch still waits on a
+    ruling and whose body the apply would refuse — the same judgement the filing check makes
+    (`config_bridge.standing_problem`), so a card offers apply exactly when the click can work.
+
+    A row whose target is GONE is left to that stamp: there is nothing to judge a body against.
+    """
+    out = []
+    for q in items:
+        patch = q.get("config_patch")
+        if (not isinstance(patch, dict) or not patch or q.get("meta") or q.get(TARGET_GONE)
+                or q.get(withdraw.WITHDRAWN) or q.get(patchreceipt.APPLIED) is True
+                or q.get(patchreceipt.DISMISSED)):
+            out.append(q)
+            continue
+        target = str(q.get("config_target") or "")
+        body = {k: v for k, v in patch.items() if k != "routine"}
+        why = config_bridge.standing_problem(server, body, target,
+                                             conversation=bool(q.get("conversation")))
+        out.append({**q, PATCH_UNFIT: why} if why else q)
+    return out
+
+
 def annotate(state, items: list[dict]) -> list[dict]:
-    """`items` with a `pickup` on every answered row a run has not consumed yet."""
-    items = targets_gone(state.server, items)
+    """`items` with a `pickup` on every answered row a run has not consumed yet, and each
+    proposal's fitness stamps (`targets_gone`, `patches_unfit`).
+    """
+    items = patches_unfit(state.server, targets_gone(state.server, items))
     sched, runner = getattr(state, "scheduler", None), getattr(state, "runner", None)
     if sched is None or runner is None or not any(_in_flight(q) for q in items):
         return items

@@ -2204,7 +2204,9 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   (`questions-store.js` `wantSettled`): the newest 25, "showing the newest k of N" and a button for
   more, released when the page unmounts. A settled row whose `config_patch` nobody has applied or
   dismissed (`patchreceipt.unruled`) is sent at any age, after the window: it still waits on the
-  operator, and the Unapplied band and the badge read only what was sent. Every answer still in flight also carries its READER
+  operator, and the Unapplied band and the badge read only what was sent. Its two fitness stamps
+  (`config_target_gone`, `config_patch_unfit`) are projected with it, so a card that cannot be
+  applied never offers the button. Every answer still in flight also carries its READER
   (`web/decision_pickup.py`, 2026-11-09): `pickup` is `live` (a run drains it at its next turn),
   `scheduled` + `at` (the routine's own cron, its lane's, or an armed one-shot), `trigger`, or
   `never` + `why` — stated only when KNOWN, so a clock the scheduler has not computed yet leaves
@@ -2398,6 +2400,12 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   test file); `engine/config_bridge.patch_shape` refuses, on the turn the ask is filed,
   any key outside the surface the apply will PATCH — a conversation's own proposal (the record
   lands in a conversation) against `ConversationPatch`, everything else against `RoutinePatch`.
+  The VALUES follow (`engine/config_values.py`: schedule, grants, outcome, model roles, catalog
+  machines), and last the apply route's own request MODEL over the whole body (`model_value`),
+  so a field of the wrong type is refused too. Every check that needs only the server is
+  `config_bridge.standing_problem`, which the Decisions page re-asks of a STORED patch on read
+  (`web/decision_pickup.patches_unfit` → `config_patch_unfit: <why>`): a record filed before a
+  check existed renders read-only with its reason and keeps only "dismiss the patch".
   **A THIRD surface is the INSTANCE's own config** (operator, 2026-10-19), named by the patch
   as `{"server": {...}}` and applied by `PATCH /api/settings/server`
   (`web/settings/serverpatch.py`). Its vocabulary, `configflow.SERVER_PATCH_FIELDS`, is an

@@ -36,7 +36,7 @@ from datetime import UTC, datetime
 from .. import patchreceipt, withdraw
 from ..readmodels import stamps
 from ..readmodels.attention import attention_for_runs
-from .decision_pickup import annotate
+from . import decision_pickup
 from .decisions_read import _record_dir, open_decisions
 
 #: The most settled rows one read may ask for. The archive is capped per dir already
@@ -64,6 +64,10 @@ SETTLED_FIELDS = frozenset({
     # dismissed row would come back over the wire looking unruled — so the band the operator
     # just cleared would reappear on the next read of the page, which reads as "didn't work".
     patchreceipt.DISMISSED,
+    # Why a settled row's patch CANNOT be applied — its target is gone, or the apply would
+    # refuse its body. An unruled row is sent at any age so the operator can rule on it; cut
+    # here, its card would offer an apply that can only fail.
+    decision_pickup.TARGET_GONE, decision_pickup.PATCH_UNFIT,
 })
 
 _NEVER = datetime.min.replace(tzinfo=UTC)
@@ -130,5 +134,5 @@ def open_window(state, *, settled: int = 0, routine: str = "") -> dict:
     (`decision_pickup` — an answer nothing will read is the operator's again), each open row's
     asking-run attention rows, the window.
     """
-    items = annotate(state, open_decisions(state.server))
+    items = decision_pickup.annotate(state, open_decisions(state.server))
     return window(with_attention(state.server, items), settled=settled, routine=routine)

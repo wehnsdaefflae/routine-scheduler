@@ -207,3 +207,46 @@ def role_value(server, patch: dict | None) -> str:
                 f"decision he can read and not take. `list_models` names the catalog; here: "
                 f"{known}. A blank value clears the role to the instance default.")
     return ""
+
+
+def machine_value(server, patch: dict | None) -> str:
+    """Refuse a `machines` entry the catalog does not hold — the apply's own test
+    (`web/config_fields.validate_machines`), which 400s on exactly this.
+    """
+    names = (patch or {}).get("machines")
+    if not isinstance(names, list):
+        return ""
+    if unknown := sorted(n for n in names if isinstance(n, str) and n not in server.machines):
+        known = ", ".join(sorted(server.machines)) or "none configured"
+        return (f"config_patch machines: {', '.join(repr(n) for n in unknown)} "
+                f"{'is' if len(unknown) == 1 else 'are'} not a machine this instance has — the "
+                f"apply would refuse the whole patch. Machines here: {known}; a new one is "
+                "added in Settings → Machines before a routine can be bound to it.")
+    return ""
+
+
+def model_value(patch: dict | None, *, conversation: bool = False) -> str:
+    """Refuse a body the apply route's own MODEL would refuse — the last check, catching every
+    field type the named checks above do not read (`permissions` as a mapping, a string where
+    a list belongs).
+
+    No stricter than the apply, by construction: `RoutinePatch` / `ConversationPatch` ARE the
+    request models the two PATCH routes type their body with. The instance surface is
+    `server_shape`'s, so a `server` patch passes here.
+    """
+    from ..configflow import SERVER_KEY
+
+    if not patch or SERVER_KEY in patch:
+        return ""
+    from pydantic import ValidationError
+
+    from ..web.api_conversation_config import ConversationPatch
+    from ..web.api_routine_patch import RoutinePatch
+
+    model = ConversationPatch if conversation else RoutinePatch
+    try:
+        model.model_validate(patch)
+    except ValidationError as exc:
+        return (f"config_patch {_why(exc)} — the apply would refuse the whole patch and the "
+                "user would be left with a decision he can read and not take.")
+    return ""

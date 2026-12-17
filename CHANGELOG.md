@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.740.0] — 2026-12-17
+
+### Fixed
+- **A decision whose config change could never be applied still offered "approve & apply",
+  and every click failed.** Two causes. A card for a routine deleted since the ask is
+  stamped `config_target_gone`, but the settled projection (`decisions_window.SETTLED_FIELDS`)
+  cut the stamp, so once 0.736.0 sent old unruled rows again, they showed a button that could
+  only 404. And the filing check (`engine/config_bridge.resolve`) runs only when a routine
+  asks: a patch filed before a check existed, or in a vocabulary that moved since, kept a
+  button that 4xx'd. Measured on this instance, all 8 unapplied cards were one or the other:
+  3 for deleted routines, and 5 refused (an outdated weekly-schedule spelling, `permissions`
+  as a mapping, an unknown machine, and two `capabilities.write_util` grants that the apply
+  would have reported as success while dropping the key).
+- Settled rows now keep both stamps. The Decisions page re-asks every server-side filing
+  check of a STORED patch still waiting on a ruling (`config_bridge.standing_problem`, via
+  `web/decision_pickup.patches_unfit`) and stamps `config_patch_unfit: <why>`. The card
+  renders read-only with that reason, and "dismiss the patch" stays its exit.
+- The filing check gained the two refusals it lacked: a `machines` name off the catalog
+  (`config_values.machine_value`, the apply's own `validate_machines` test) and the apply
+  route's request MODEL over the whole body (`model_value`: `RoutinePatch` or
+  `ConversationPatch`), so a field of the wrong type is refused on the asking turn.
+
 ## [0.739.0] — 2026-12-17
 
 ### Fixed

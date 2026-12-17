@@ -78,6 +78,15 @@ function surfaceOf(q) {
                     + "longer holds — there is nothing left to patch. Answer in text; the "
                     + "change belongs to whatever replaced it, if anything did:" };
   }
+  // The server re-asks the filing check of the STORED body (`config_patch_unfit`,
+  // web/decision_pickup): a record filed before a check existed, or a vocabulary that moved
+  // since, would PATCH into a 4xx on every click. Read-only with the reason, like a gone target.
+  if (q.config_patch_unfit) {
+    return { url: "", noun: "routine", target: q.config_target || q.routine, elsewhere: false,
+             body: q.config_patch,
+             label: "proposed config change this instance would refuse, so there is nothing "
+                    + `to approve — ${q.config_patch_unfit} Answer in text, or dismiss it:` };
+  }
   const home = q.config_target ? "routines"
     : q.conversation ? "conversations" : q.background ? "" : "routines";
   // what the button patches is named by the surface it posts to, never by who asked: a
