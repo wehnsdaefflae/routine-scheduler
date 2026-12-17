@@ -2,7 +2,7 @@
 
 import pytest
 
-from rsched import decline
+from rsched import decline, patchreceipt
 from rsched.engine import inbox
 from rsched.paths import atomic_write_json, read_json
 from run_builders import mk_run
@@ -90,15 +90,19 @@ def test_decline_404s_an_unknown_record_and_409s_a_queued_answer(client):
     assert ans["text"] == "yes, do it" and "decision" not in ans
 
 
-def test_declining_a_patch_carrying_decision_records_it_as_not_applied(client):
-    """A declined proposal is the clearest case of a `config_patch` that was NOT applied, and
-    the record has to say so in the words the asking run already reads (R2778)."""
+def test_declining_a_patch_carrying_decision_dismisses_the_patch(client):
+    """A "no" to the decision is a "no" to its `config_patch`: recorded as DISMISSED, not
+    merely not-applied, or the declined row waits in the Unapplied band as if unruled."""
     c, tmp = client
     _pending(tmp, "q-n4", config_patch={"routine": "apir", "budgets": {"max_turns": 600}})
     assert c.post("/api/questions/q-n4/decline", json={}).status_code == 200
     ans = read_json(tmp / "routines" / "apir" / "inbox" / "answer-q-n4.json")
     assert ans["config_patch_applied"] is False
+    assert ans["config_patch_dismissed"] is True
+    assert ans["config_patch_note"] == patchreceipt.DISMISSED_NOTE
     assert ans["config_patch_target"] == "apir"
+    row = next(q for q in c.get("/api/questions").json()["items"] if q["qid"] == "q-n4")
+    assert not patchreceipt.unruled(row), row
 
 
 def test_a_blocking_record_can_be_declined_too(client):

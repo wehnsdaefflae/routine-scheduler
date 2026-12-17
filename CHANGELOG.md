@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.737.0] — 2026-12-17
+
+### Fixed
+- **Declining a decision that carried a config change left the change waiting in the Unapplied
+  band.** `POST /api/questions/{qid}/decline` recorded the patch only as
+  `config_patch_applied: false`, which is also what an answer nobody has ruled on reads. So a
+  declined card reappeared under Unapplied as if a second click were still owed. The asking run
+  was also told the `approve & apply` button was "still available" for a proposal the operator
+  had just refused. A decline now records the patch as DISMISSED (`patchreceipt.dismissal`),
+  as the card's own "dismiss the patch" control does. The run reads the DISMISSED line ("will
+  not be applied … do not re-propose it unchanged"), and the row never enters the band. No data
+  migration: the one declined row on this instance still unapplied was dismissed by hand
+  before this release.
+
 ## [0.736.0] — 2026-12-17
 
 ### Fixed

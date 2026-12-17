@@ -84,10 +84,10 @@ def _file_decline(request: Request, qid: str, body: Decline) -> tuple[dict, obje
     if answerfile.path(routine_dir, qid).exists():
         raise HTTPException(409, "an answer for this question is already queued")
     payload = decline.payload(qid, body.reason)
-    # A declined proposal is the clearest possible case of a `config_patch` that was NOT
-    # applied, and the record states it in the words the asking run already reads
-    # (rsched/patchreceipt.py) — declining never applies anything.
-    payload.update(patchreceipt.receipt(match, applied=False))
+    # A "no" to the decision is a "no" to the `config_patch` it carried: recorded as DISMISSED
+    # (rsched/patchreceipt.py), so the asking run reads a ruling and the row never waits in the
+    # Unapplied band as if nobody had decided on it.
+    payload.update(patchreceipt.dismissal(match))
     answerfile.write(routine_dir, qid, payload)
     # A report-born decision routed work to another routine; that routine has no way to learn
     # an answer filed into someone else's inbox, and a refusal is exactly what it must not miss
