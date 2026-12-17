@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.740.0] — 2026-12-17
+## [0.741.0] — 2026-12-17
 
 ### Fixed
 - **A decision whose config change could never be applied still offered "approve & apply",
