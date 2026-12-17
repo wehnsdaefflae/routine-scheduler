@@ -209,8 +209,7 @@ def _log_chain_exhausted(loop, chain, failed_ref, exc: EndpointError) -> None:
         failed_ref.name or failed_ref.model))
     log_health_event(
         ctx.server.routines_home, "model_chain_exhausted",
-        routine=getattr(ctx.routine, "slug", "") or "",
-        run_id=getattr(ctx, "run_id", "") or "",
+        routine=ctx.routine.slug, run_id=ctx.run_id,
         detail=(f"every model in {head.name or head.model}'s fallback chain failed or is "
                 f"cooling; last was {failed_ref.name or failed_ref.model}: {str(exc)[:200]}"),
         model=head.name or head.model,
@@ -299,8 +298,7 @@ def _log_failover(loop, chain, failed_ref, new_ref, exc: EndpointError) -> None:
     ctx = loop.ctx
     log_health_event(
         ctx.server.routines_home, "model_failover",
-        routine=getattr(ctx.routine, "slug", "") or "",
-        run_id=getattr(ctx, "run_id", "") or "",
+        routine=ctx.routine.slug, run_id=ctx.run_id,
         detail=(f"{failed_ref.name or failed_ref.model} failed hard, serving from "
                 f"{new_ref.name or new_ref.model} instead: {str(exc)[:200]}"),
         model=head.name or head.model,

@@ -91,7 +91,7 @@ def _note_if_killed(ctx: RunContext, kind: str, name: str, code: int) -> dict:
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss or None
     log_health_event(
         ctx.server.routines_home, "util_killed",
-        routine=getattr(ctx.routine, "slug", "") or "", run_id=getattr(ctx, "run_id", "") or "",
+        routine=ctx.routine.slug, run_id=ctx.run_id,
         detail=f"{kind} {name} was killed by signal {-code} (run turn {ctx.turn})",
         kind=kind, util=name, signal=-code,
         children_vm_hwm_kb=peak)

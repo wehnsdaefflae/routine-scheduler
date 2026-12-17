@@ -95,7 +95,7 @@ def answer(loop, action: dict, problems: list) -> list:
             return problems
         memo = _memo(loop)
         key = (str(action.get("kind") or ""), brief_value(action), refusal)
-        turn = int(getattr(loop.ctx, "turn", 0) or 0) + 1   # the turn being composed
+        turn = loop.ctx.turn + 1                     # the turn being composed
         seen = memo.get(key)
         if seen is None:
             memo[key] = {"turn": turn, "attempts": 1}

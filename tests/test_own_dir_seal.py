@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from ctx_builders import make_ctx
 from helpers import run_context, server_config
 from rsched import ownseal, sandbox
 from rsched.engine.executor import dispatch
@@ -78,6 +79,16 @@ def test_recipe_authoring_lifts_the_recipe_half_and_nothing_else(tmp_path):
         assert str(own / recipe) in rw, f"{recipe} is sealed from a routine that may write it"
     for never in (".memory", "runs", "routine.yaml", "LEDGER.md", ".ledger"):
         assert str(own / never) not in rw
+
+
+def test_the_permission_is_read_off_the_runs_own_grants(tmp_path):
+    """The seam between the jail and the run: `sandbox.policy_for` asks `recipe_unlocked_for` for the flag every assertion above passes by hand, and nothing covered it — found by F1063's red-first pass, which neutered the predicate to `False` and saw no test move. It answers False for a context whose grants are None (the run-less and synthetic policies), so a missing policy seals the recipe rather than opening it."""
+    assert ownseal.recipe_unlocked_for(make_ctx(tmp_path)) is False, (
+        "no grant policy at all must SEAL the recipe, never unlock it")
+    locked = make_ctx(tmp_path, grants=GrantPolicy())
+    assert ownseal.recipe_unlocked_for(locked) is False
+    unlocked = make_ctx(tmp_path, grants=GrantPolicy(recipe_unlocked=True))
+    assert ownseal.recipe_unlocked_for(unlocked) is True
 
 
 def test_the_sealed_names_are_the_gates_own_constants(tmp_path):

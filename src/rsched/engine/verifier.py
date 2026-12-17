@@ -210,7 +210,7 @@ def refuted(loop, claims: list[dict], summary: str) -> list[dict]:
     # sends the whole finish to the judge — the judge is one call over all the claims, so a
     # partial skip saves nothing and loses its view of the rest.
     screen = _screen(ctx, claims, summary, tail(loop))
-    slug = getattr(getattr(ctx, "routine", None), "slug", "")
+    slug = ctx.routine.slug
     if claim_screen.may_skip_judge(slug, [screen.get(str(c["id"])) for c in claims]):
         log.info("finish: the claim screen answered for the prose judge (%s, %d claim(s))",
                  slug, len(claims))

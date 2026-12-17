@@ -151,15 +151,15 @@ def record_ungated_write(ctx: RunContext, command: str) -> None:
     written costs an audit row and never a turn.
     """
     home = Path(ctx.server.routines_home)
-    run_id = str(getattr(ctx, "run_id", "") or "")
+    run_id = ctx.run_id
     if already_filed(home, run_id):
         return
     from ..health_events import log_health_event
 
     log_health_event(
         home, "ungated_write",
-        routine=getattr(ctx.routine, "slug", "") or "", run_id=run_id,
-        detail=f"turn {getattr(ctx, 'turn', 0)}: shell command whose shape may have written, "
+        routine=ctx.routine.slug, run_id=run_id,
+        detail=f"turn {ctx.turn}: shell command whose shape may have written, "
                f"seen by no file-action gate — wrote-shaped on `{writing_span(command)}` "
                f"— {command[:200]}",
-        turn=getattr(ctx, "turn", 0) or None)
+        turn=ctx.turn or None)

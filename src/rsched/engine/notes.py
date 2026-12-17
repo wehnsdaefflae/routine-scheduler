@@ -75,7 +75,7 @@ def append_line(ctx, text: str, *, source: str) -> None:
     Shared by both writers — `capture` and a `run-end` hook (`engine/assist.py`) — so the file
     keeps ONE shape the tail can parse. Never raises.
     """
-    stamp = f"[{ctx.run_ts} · turn {ctx.turn} · {getattr(ctx, 'phase', None) or '—'} · {source}]"
+    stamp = f"[{ctx.run_ts} · turn {ctx.turn} · {ctx.phase or '—'} · {source}]"
     from .run_context import work_dir
 
     # an open TASK's notes go to its own workspace (engine/jobops.py), where its next

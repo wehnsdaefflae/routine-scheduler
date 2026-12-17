@@ -180,7 +180,7 @@ def at_boundary(loop) -> None:
     since the LAST boundary. The leg's first boundary only seeds it: what the user said before
     that is the leg's task, not an intervention in it.
     """
-    replies = int(getattr(loop.ctx, "user_replies", 0) or 0)
+    replies = loop.ctx.user_replies
     if loop.assist_user_replies is None:
         loop.assist_user_replies = replies
     if loop.assists:

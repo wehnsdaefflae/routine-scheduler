@@ -2,21 +2,18 @@
 
 from types import SimpleNamespace
 
+from ctx_builders import make_ctx
+from helpers import transcript_events
 from rsched.engine import actions, kindsurface, roleswap, sidefields
 from rsched.engine.actionschema import ACTION_SCHEMA
 
 
-def _loop(models: dict[str, str]):
-    """A loop stand-in with the two things the applier touches: the models mapping and the
-    message list `enginenote` appends to. Deliberately NOT a RunContext — the applier must
-    stay narrow enough to work on exactly these two.
-    """
-    events: list[dict] = []
-    ctx = SimpleNamespace(
-        routine=SimpleNamespace(models=dict(models)),
-        transcript=SimpleNamespace(event=lambda kind, payload: events.append(
-            {"type": kind, **payload})))
-    return SimpleNamespace(ctx=ctx, messages=[]), events
+def _loop(models: dict[str, str], tmp_path):
+    """A loop over a REAL context (F1063), carrying the two things the applier touches: the
+    routine's models mapping and the message list `enginenote` appends to. The events list is
+    read off the context's own transcript rather than from a recording stub."""
+    ctx = make_ctx(tmp_path, models=models)
+    return SimpleNamespace(ctx=ctx, messages=[]), ctx
 
 
 # ---- 1. the field reaches the engine
@@ -66,51 +63,51 @@ def test_a_value_that_is_not_a_position_is_corrected_not_executed():
 # ---- 3. the swap itself
 
 
-def test_cheap_serves_main_from_the_routines_tool_call_model():
+def test_cheap_serves_main_from_the_routines_tool_call_model(tmp_path):
     """The mechanism is the one `switches.apply_model_switch` uses for the operator's console
     switch: assign `routine.models['main']`. `endpoints.for_model` re-resolves the role every
     turn, so the model, its window and its effort all self-correct at the next completion.
     """
-    loop, _events = _loop({"main": "opus", "tool_call": "haiku"})
+    loop, _events = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
     assert loop.ctx.routine.models["main"] == "haiku"
 
 
-def test_strong_climbs_back_to_the_model_the_routine_configured():
+def test_strong_climbs_back_to_the_model_the_routine_configured(tmp_path):
     """The climb-back is the half a naive implementation loses: `models['main']` is the thing
     being mutated, so the run must remember where it came from before the first swap.
     """
-    loop, _events = _loop({"main": "opus", "tool_call": "haiku"})
+    loop, _events = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "strong"})
     assert loop.ctx.routine.models["main"] == "opus"
 
 
-def test_swapping_to_where_you_already_are_says_nothing():
+def test_swapping_to_where_you_already_are_says_nothing(tmp_path):
     """A repeated swap is not an error — a run re-asserting `cheap` across several mechanical
     turns is exactly the intended use — but it must not append a note every time, or a long
     cheap stretch pays for the feature in prompt tokens.
     """
-    loop, _events = _loop({"main": "opus", "tool_call": "haiku"})
+    loop, _events = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
     for _ in range(4):
         sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
     assert loop.ctx.routine.models["main"] == "haiku"
     assert len(loop.messages) == 1, "a repeated swap re-announced itself"
 
 
-def test_an_action_without_the_field_changes_nothing():
-    loop, _events = _loop({"main": "opus", "tool_call": "haiku"})
+def test_an_action_without_the_field_changes_nothing(tmp_path):
+    loop, _events = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait"})
     assert loop.ctx.routine.models["main"] == "opus"
     assert loop.messages == []
 
 
-def test_a_routine_with_no_cheap_model_is_told_instead_of_silently_served():
+def test_a_routine_with_no_cheap_model_is_told_instead_of_silently_served(tmp_path):
     """`for_model` falls back to the server's system model for an unset role — which is not
     necessarily cheaper and is not what the run asked for. Serving that silently would teach
     the run that swapping works when it did not, so the run is told and the model is unchanged.
     """
-    loop, _events = _loop({"main": "opus"})
+    loop, _events = _loop({"main": "opus"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
     assert loop.ctx.routine.models["main"] == "opus"
     assert "could not be served" in loop.messages[-1]["content"]
@@ -128,8 +125,8 @@ def test_a_routine_with_no_cheap_model_is_told_instead_of_silently_served():
 # while firing on both.
 
 
-def test_an_equal_pair_is_told_its_pair_is_equal_not_that_the_role_is_unset():
-    loop, _events = _loop({"main": "opus", "tool_call": "opus"})
+def test_an_equal_pair_is_told_its_pair_is_equal_not_that_the_role_is_unset(tmp_path):
+    loop, _events = _loop({"main": "opus", "tool_call": "opus"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
     note = loop.messages[-1]["content"]
     assert loop.ctx.routine.models["main"] == "opus"
@@ -139,15 +136,13 @@ def test_an_equal_pair_is_told_its_pair_is_equal_not_that_the_role_is_unset():
     assert "configures no tool_call model" not in note
 
 
-def test_the_two_causes_are_distinguishable_at_the_source():
+def test_the_two_causes_are_distinguishable_at_the_source(tmp_path):
     """The reason is resolved by one function, so a future note cannot drift from it: the
     applier asks `cheap_unservable` which cause fired rather than re-deriving it inline.
     """
-    equal = SimpleNamespace(routine=SimpleNamespace(models={"main": "opus",
-                                                           "tool_call": "opus"}))
-    unset = SimpleNamespace(routine=SimpleNamespace(models={"main": "opus"}))
-    servable = SimpleNamespace(routine=SimpleNamespace(models={"main": "opus",
-                                                               "tool_call": "haiku"}))
+    equal = make_ctx(tmp_path, models={"main": "opus", "tool_call": "opus"})
+    unset = make_ctx(tmp_path, models={"main": "opus"})
+    servable = make_ctx(tmp_path, models={"main": "opus", "tool_call": "haiku"})
     assert roleswap.cheap_unservable(equal) == roleswap.SAME
     assert roleswap.cheap_unservable(unset) == roleswap.UNSET
     assert roleswap.cheap_unservable(servable) == ""
@@ -176,32 +171,33 @@ def test_a_degenerate_pair_falls_through_to_the_instance_cheap_model():
 # ---- 4. the run is told, and so is the transcript
 
 
-def test_the_swap_is_announced_as_an_engine_note_and_recorded():
+def test_the_swap_is_announced_as_an_engine_note_and_recorded(tmp_path):
     """Auditability was a condition of the operator's choice. The swap reaches the model as an
     appended ENGINE NOTE (the prompt is immutable under the caching contract) and the same
     string is recorded, so a resumed leg replays what the model actually read.
     """
-    loop, events = _loop({"main": "opus", "tool_call": "haiku"})
+    loop, ctx = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
 
     assert loop.messages[-1]["role"] == "user"
     assert loop.messages[-1]["content"].startswith("ENGINE NOTE: ")
     assert "haiku" in loop.messages[-1]["content"]
-    recorded = [e for e in events if e["type"] == "user_injection"]
+    recorded = [e["payload"] for e in transcript_events(ctx.run_dir)
+                if e["type"] == "user_injection"]
     assert recorded and recorded[-1]["source"] == "engine"
     assert recorded[-1]["text"] in loop.messages[-1]["content"]
 
 
-def test_the_note_tells_the_run_how_to_get_back():
+def test_the_note_tells_the_run_how_to_get_back(tmp_path):
     """A run that cannot find its way back stays cheap for the rest of the run — the failure
     mode that makes the whole feature a net loss.
     """
-    loop, _events = _loop({"main": "opus", "tool_call": "haiku"})
+    loop, _events = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
     sidefields.land(loop, {"say": "x", "kind": "wait", "role_swap": "cheap"})
     assert "role_swap=strong" in loop.messages[-1]["content"]
 
 
-def test_the_note_is_filed_by_the_same_landing_call():
+def test_the_note_is_filed_by_the_same_landing_call(tmp_path):
     """`sidefields.land` replaced `notes.capture` at loop._land, so the note channel must still
     work — a side field's landing is one seam now, and a regression here is silent.
     """
@@ -211,7 +207,7 @@ def test_the_note_is_filed_by_the_same_landing_call():
     original = notes_mod.capture
     try:
         notes_mod.capture = lambda ctx, action: seen.append((ctx, action))
-        loop, _events = _loop({"main": "opus", "tool_call": "haiku"})
+        loop, _events = _loop({"main": "opus", "tool_call": "haiku"}, tmp_path)
         sidefields.land(loop, {"say": "x", "kind": "wait", "note": "keep me"})
     finally:
         notes_mod.capture = original

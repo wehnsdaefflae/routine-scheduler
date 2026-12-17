@@ -99,18 +99,17 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
     """
     try:
         home = Path(ctx.server.routines_home)
-        run_id = str(getattr(ctx, "run_id", "") or "")
+        run_id = ctx.run_id
         if _already_filed(home, run_id, reason, turn):
             return
         from ..health_events import log_health_event
 
-        efforts = getattr(ctx.routine, "efforts", None) or {}
         log_health_event(
             home, EVENT,
-            routine=getattr(ctx.routine, "slug", "") or "", run_id=run_id,
+            routine=ctx.routine.slug, run_id=run_id,
             detail=f"turn {turn}: {detail}" if detail else f"turn {turn}: {reason}",
             reason=reason, turn=turn, streak=streak, action_line=specimen(action),
-            model=getattr(ctx, "main_model", "") or None,
-            effort=efforts.get("main") or None)
+            model=ctx.main_model or None,
+            effort=ctx.routine.efforts.get("main") or None)
     except Exception:
         return

@@ -10,9 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from helpers import server_for, util_library
+from ctx_builders import make_ctx
+from helpers import server_config, server_for, util_library
 from rsched import machine_mounts, machines, secrets, utils_run
-from rsched.config import MachineConfig, RoutineConfig, ServerConfig, load_server_config
+from rsched.config import MachineConfig, RoutineConfig, load_server_config
 from rsched.engine import runtime
 from rsched.engine.exec_env import _extra_secrets, _machine_env
 from rsched.engine.runtime import run_routine
@@ -127,29 +128,28 @@ def test_ssh_agent_vars_always_stripped(tmp_path, monkeypatch):
 
 
 # --------------------------------------------------------------------- executor injection ----
-def _ctx(bound: list[str], catalog: dict) -> SimpleNamespace:
-    """ONE stand-in for all three injection reads. The server half is a REAL ServerConfig, not a
-    namespace: F868 put `models:`/`endpoints:` here and the reads are unhedged, so every declared
-    field has to be present — and a config object has them all by construction."""
-    return SimpleNamespace(
-        routine=SimpleNamespace(slug="mach", machines=bound, connections={}, models={}),
-        granted_now=set(), grant_args={},
-        server=ServerConfig(machines=catalog, routines_home=Path("/-")))
+def _ctx(home: Path, bound: list[str], catalog: dict):
+    """ONE context for all three injection reads, and a REAL one (F1063): the reads here are
+    unhedged (F868 on the server half, F1063 on `routine`/`transcript`/`run_id`), so every
+    declared field has to be present — which the real classes give by construction."""
+    return make_ctx(home, slug="mach",
+                    server=server_config(machines=catalog, routines_home=home),
+                    routine_overrides={"machines": bound})
 
 
-def test_machine_env_resolves_bindings(monkeypatch):
+def test_machine_env_resolves_bindings(monkeypatch, tmp_path):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"GPU_KEY": "PEM"})
-    env = _machine_env(_ctx(["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}), "remote")
+    env = _machine_env(_ctx(tmp_path, ["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}), "remote")
     assert json.loads(env[machines.MACHINE_KEYS_VAR]) == {"gpu": "PEM"}
 
 
-def test_machine_env_no_bindings():
-    assert _machine_env(_ctx([], {}), "remote") == {}
+def test_machine_env_no_bindings(tmp_path):
+    assert _machine_env(_ctx(tmp_path, [], {}), "remote") == {}
 
 
-def test_extra_secrets_merges_connections_and_machines(monkeypatch):
+def test_extra_secrets_merges_connections_and_machines(monkeypatch, tmp_path):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"GPU_KEY": "PEM"})
-    env = _extra_secrets(_ctx(["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}))
+    env = _extra_secrets(_ctx(tmp_path, ["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}))
     assert machines.MACHINE_KEYS_VAR in env
 
 

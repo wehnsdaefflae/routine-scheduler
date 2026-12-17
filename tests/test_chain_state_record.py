@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 
+from ctx_builders import make_ctx
 from rsched.config import ModelRef
 from rsched.endpoints import failover
 
@@ -74,9 +75,7 @@ def test_the_exhaustion_event_carries_the_members_and_the_usable_count(tmp_path)
     time.sleep(0.03)                                  # tail's mark lapses; mid's does not
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
-    loop = SimpleNamespace(ctx=SimpleNamespace(
-        server=SimpleNamespace(routines_home=home),
-        routine=SimpleNamespace(slug="probe"), run_id="probe:20260717-080000"))
+    loop = SimpleNamespace(ctx=make_ctx(home, slug="probe", run_ts="20260717-080000"))
     degrade._log_chain_exhausted(loop, chain, chain[0][1],
                                  Exception("provider rejected the request"))
     import json
@@ -88,3 +87,5 @@ def test_the_exhaustion_event_carries_the_members_and_the_usable_count(tmp_path)
     assert row["chain_members"][2]["cooling"] is False
     # head failed at this seam and is excluded; mid is cooling; only tail counts as usable
     assert row["not_cooling"] == 1, row
+    # and the row names WHOSE chain it was — a sweep groups on it (F1063 found nothing pinned it)
+    assert (row["routine"], row["run_id"]) == ("probe", "probe:20260717-080000"), row

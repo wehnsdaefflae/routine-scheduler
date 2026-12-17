@@ -98,12 +98,12 @@ def _sync(ctx) -> _Seen:
 
 def run_mode(ctx) -> str:
     """The mode this run is under: a switch chosen at a warning, else the routine's own.
-    Read with `getattr`: exec_env asks it for every util call, context stand-ins included.
+
+    Read straight off the context (F1063): `routine` and `transcript` are required fields of
+    RunContext and `root_check` of RoutineConfig, so the guards this read used to carry were
+    defending the engine against incomplete test doubles, never against a real run.
     """
-    own = getattr(getattr(ctx, "routine", None), "root_check", rootmodes.DEFAULT)
-    if getattr(ctx, "transcript", None) is None:
-        return own
-    return _sync(ctx).run_mode or own
+    return _sync(ctx).run_mode or ctx.routine.root_check
 
 
 def adopt(ctx, mode: str) -> None:

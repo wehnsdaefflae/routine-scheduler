@@ -77,20 +77,17 @@ def wire_enforces(ctx) -> bool:
     window is open, which the ENGINE sees as it happens — `turn_needs_the_contract` appends
     the full projection then, as an ENGINE NOTE.
 
-    Defensive by construction: no registry, an unresolvable role, or any endpoint error
-    answers False, so the prompt falls back to carrying the whole contract.
+    Defensive about the ANSWER, not about the context: an unresolvable role or any endpoint
+    error answers False, so the prompt falls back to carrying the whole contract. `registry` and
+    `routine` are required fields and are read straight (F1063); `wire_enforces_schema` is
+    attached at runtime and declared nowhere, so its own read stays a `getattr`.
     """
     cached = getattr(ctx, "wire_enforces_schema", None)
     if cached is not None:
         return cached          # one chain resolution per run: the composer and loopsetup both ask
-    registry = getattr(ctx, "registry", None)
-    routine = getattr(ctx, "routine", None)
-    if registry is None or routine is None:
-        return False
-    models = getattr(routine, "models", None) or {}
-    efforts = getattr(routine, "efforts", None) or {}
     try:
-        answer = chain_carries(registry.for_model_chain("main", models, efforts))
+        answer = chain_carries(ctx.registry.for_model_chain(
+            "main", ctx.routine.models, ctx.routine.efforts))
     except Exception:
         return False
     try:

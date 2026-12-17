@@ -45,7 +45,7 @@ def outcome_questioned(s: Any) -> bool:
     from . import goals
 
     ctx = s.ctx
-    replies = int(getattr(ctx, "user_replies", 0) or 0)
+    replies = ctx.user_replies
     seen = getattr(s.loop, "assist_outcome_seen", None)
     if seen is not None and seen[0] == replies:
         return False

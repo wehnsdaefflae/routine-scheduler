@@ -58,10 +58,10 @@ def recipe_unlocked_for(ctx) -> bool:
     """Does this run hold recipe-authoring? The recipe seal is the ONE part of the own-dir
     narrowing a permission lifts, exactly as in `fileops._write_gate`: a routine the user
     granted recipe-authoring may edit its `main.md`/`stages/`/`tuning.yaml` through `shell`
-    too. Total about a context without grants (the run-less and test policies), because a
-    jail composition that raises costs the run every util (R2260).
+    too. Total about a context without GRANTS — the run-less and synthetic policies leave the
+    field None — because a jail composition that raises costs the run every util (R2260).
     """
-    return bool(getattr(getattr(ctx, "grants", None), "recipe_unlocked", False))
+    return ctx.grants is not None and ctx.grants.recipe_unlocked
 
 
 def mount_own_dir(policy, ro: list[str], rw: list[str], ls: list[str]) -> None:

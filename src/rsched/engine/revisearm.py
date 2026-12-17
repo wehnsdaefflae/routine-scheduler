@@ -221,7 +221,7 @@ def took_no_turn(ctx) -> bool:
     action of the leg's ever ran: the chain was exhausted before the first call came back, and
     the approved lines were never so much as read. A structured count, not matched prose.
     """
-    return int(getattr(ctx, "turn", 0)) - int(getattr(ctx, "budget_base_turn", 0)) <= 0
+    return ctx.turn - ctx.budget_base_turn <= 0
 
 
 def _standing_note(rec: dict, left: int) -> str:

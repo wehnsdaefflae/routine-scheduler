@@ -88,7 +88,7 @@ def injection_delivered(loop, m: dict) -> None:
     ctx = loop.ctx
     try:
         hookstore.record_injection(
-            ctx.server.routines_home, run_id=ctx.run_id, turn=int(getattr(ctx, "turn", 0) or 0),
+            ctx.server.routines_home, run_id=ctx.run_id, turn=ctx.turn,
             via=str(m.get("via") or ""), text=str(m.get("text") or ""),
             routine=ctx.routine.slug)
     except (AttributeError, OSError, TypeError, ValueError):

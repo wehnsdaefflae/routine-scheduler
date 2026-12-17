@@ -57,7 +57,7 @@ def note(ctx: RunContext, exc: AttributeError, *, did: str = "") -> str:
     if not (line := from_error(exc)):
         return ""
     message = f"{line} {did}".strip()
-    key = (str(getattr(ctx, "run_id", "")), str(getattr(exc, "name", "")))
+    key = (ctx.run_id, str(getattr(exc, "name", "")))
     if key in _NOTED:
         return message
     if len(_NOTED) >= _NOTED_CAP:

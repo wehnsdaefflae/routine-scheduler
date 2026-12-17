@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+from ctx_builders import make_ctx
 from helpers import server_for
 from rsched import __version__
 from rsched.config import load_routine
@@ -158,13 +159,16 @@ def test_the_quality_counters_survive_a_resume():
 def test_quality_reads_only_done_when_and_goal_lines(tmp_path):
     (tmp_path / "transcript.jsonl").write_text(
         '{"type": "error", "payload": {"where": "schema"}}\n', encoding="utf-8")
-    ctx = SimpleNamespace(run_dir=tmp_path, prompt_chars={"harness": 30, "workflow": 5},
+    # A REAL context (F1063), with the counters this readout folds set as the fields they are;
+    # the three derived readings stay callables, since what they return IS the subject here.
+    ctx = make_ctx(tmp_path, prompt_chars={"harness": 30, "workflow": 5},
         accounting=["d1 met: x", "b1 unmet: y", "g1 distance: far", "d2 not due: none"],
-        usage_total=lambda: {"in": 1, "out": 1, "cached_in": 9, "cache_write": 3},
-        stage_coverage=lambda: {"skipped": ["gather"]}, claims_challenged=1,
-        claims_disputed=0, holds=2, schema_retries=1, interventions=0,
-        elapsed_total_s=lambda: 12.7,
+        claims_challenged=1, claims_disputed=0, holds=2, schema_retries=1, interventions=0,
         overhead={"task": 3, "process": 1, "friction": 0, "process_share": 0.25})
+    ctx.run_dir = tmp_path
+    ctx.usage_total = lambda: {"in": 1, "out": 1, "cached_in": 9, "cache_write": 3}
+    ctx.stage_coverage = lambda: {"skipped": ["gather"]}
+    ctx.elapsed_total_s = lambda: 12.7
     assert runrecord.quality(ctx) == {
         "owed": 3, "met": 1, "unmet": 1, "not_due": 1, "stages_skipped": 1, "challenged": 1,
         "disputed": 0, "holds": 2, "schema_retries": 1, "interventions": 0, "elapsed_s": 12,

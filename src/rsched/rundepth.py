@@ -67,7 +67,7 @@ def scope_for_ctx(ctx) -> Scope | None:
     from (the run-less and synthetic policies). Total about that, because a jail composition
     that raises costs the run every util (R2260).
     """
-    grants = getattr(ctx, "grants", None)
+    grants = ctx.grants
     if grants is None:
         return None
     from .engine.reach import routine_root
@@ -196,7 +196,7 @@ def read_gate(ctx, resolved) -> str | None:
     readable. Anchored on the ROUTINE's runs/: a child (run history `none`) reaches it through
     the parent's tree, and a gate on its own workspace's runs/ never saw that.
     """
-    g = getattr(ctx, "grants", None)
+    g = ctx.grants
     if g is None:
         return None
     from .engine.reach import routine_root

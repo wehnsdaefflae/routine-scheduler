@@ -7,6 +7,7 @@ import threading
 import time
 from types import SimpleNamespace
 
+from ctx_builders import make_ctx
 from helpers import needs_uv
 from rsched import bootstrap, libgit, utils_lib
 from rsched.endpoints.base import Completion
@@ -175,11 +176,13 @@ def test_write_util_path_validation():
 
 def _path_loop(d, server):
     from rsched.config import load_routine
+    from rsched.grantpolicy import GrantPolicy
 
+    # A REAL context over the routine on disk (F1063), with a real GrantPolicy whose `confirm`
+    # dial answers `needs_confirm` — `never` is this test's subject: the write is not asked about.
     cfg, _ = load_routine(d)
-    ctx = SimpleNamespace(server=server, depth=0, routine=cfg, read_roots=list,
-                          grants=SimpleNamespace(needs_confirm=lambda creating: False),
-                          aborted=lambda: False)
+    ctx = make_ctx(d.parent, slug=cfg.slug, routine_dir=d, server=server,
+                   grants=GrantPolicy(confirm="never"))
     return SimpleNamespace(ctx=ctx)
 
 

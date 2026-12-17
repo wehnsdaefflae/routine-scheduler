@@ -148,5 +148,5 @@ def quality(ctx) -> dict:
         # invariant's input (engine/overhead.py); absent (unknown) with no transcript to read
         **({"overhead": dict(ctx.overhead)} if ctx.overhead else {}),
         # what the post-run review leg did, when it ran (engine/reviewleg.py)
-        **({"review": dict(review)} if (review := getattr(ctx, "review", None)) else {}),
+        **({"review": dict(ctx.review)} if ctx.review else {}),
     }

@@ -74,7 +74,7 @@ def _resolve(ctx: RunContext) -> tuple[str | None, str]:
     still swaps down to the instance's cheap model instead of to itself.
     """
     models = ctx.routine.models
-    server = getattr(ctx, "server", None)
+    server = ctx.server
     strong = getattr(ctx, "configured_main", None) or models.get("main") \
         or role_default_model(server, "main")[0]
     candidates = [c for c in (models.get("tool_call"), role_default_model(server, "tool_call")[0])

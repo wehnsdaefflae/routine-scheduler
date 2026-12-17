@@ -127,7 +127,7 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     # new grant for every routine that calls it.
     widened = ([] if creating
                else utils_header.widening(utils_lib.read_util(home, name) or "", content))
-    approved_for_run = ("approval:write_util" in getattr(ctx, "granted_now", set())
+    approved_for_run = ("approval:write_util" in ctx.granted_now
                         and not widened)
     if widened or (not approved_for_run
                    and (ctx.grants is None or ctx.grants.needs_confirm(creating))):

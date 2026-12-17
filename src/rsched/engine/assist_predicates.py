@@ -90,7 +90,7 @@ def _capability_denied(s: Situation) -> bool:
     action = s.action or {}
     if action.get("kind") == "ask_user" and action.get("request"):
         return False
-    if int(getattr(s.ctx, "last_denial_turn", 0) or 0) == int(s.ctx.turn or 0):
+    if s.ctx.last_denial_turn == s.ctx.turn:
         return True
     error = str((s.obs or {}).get("error") or "")
     return REQUEST_ROUTE_MARK in error
@@ -103,7 +103,7 @@ def _user_corrected(s: Situation) -> bool:
     and stale later. `ctx.user_replies` counts only the user's own utterances.
     """
     seen = getattr(s.loop, "assist_user_replies", 0)
-    return int(getattr(s.ctx, "user_replies", 0) or 0) > int(seen or 0)
+    return s.ctx.user_replies > int(seen or 0)
 
 
 def _file_writes(s: Situation) -> list[str]:
@@ -176,7 +176,7 @@ def _asks_piling_up(s: Situation) -> bool:
     ask-policy's moment: `ctx.asks_deferred` counts decisions the run could not make and did
     not wait for.
     """
-    return int(getattr(s.ctx, "asks_deferred", 0) or 0) >= _ASK_PILEUP
+    return s.ctx.asks_deferred >= _ASK_PILEUP
 
 
 def _unclosed_delivered_report(s: Situation) -> bool:
@@ -189,7 +189,7 @@ def _unclosed_delivered_report(s: Situation) -> bool:
     removes; a `closes: true` closure never enters). What is still owed is re-read from the
     folded reports at the moment of asking (R2086), since a thread can be closed other ways.
     """
-    owed = list(getattr(s.ctx, "reports_open", None) or [])
+    owed = list(s.ctx.reports_open)
     if not owed:
         return False
     from .. import reports

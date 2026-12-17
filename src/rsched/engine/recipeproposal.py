@@ -198,8 +198,7 @@ def maybe_propose(ctx, summary: str) -> str:
     """
     if not asks_for_revisions(ctx):
         return ""
-    grants = getattr(ctx, "grants", None)
-    if grants is not None and getattr(grants, "recipe_unlocked", False):
+    if ctx.grants is not None and ctx.grants.recipe_unlocked:
         return ""
     lines = extract(summary)
     if not lines:

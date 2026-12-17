@@ -47,5 +47,5 @@ def stopping(loop) -> list[str]:
     out += [f"{o['id']} ({o['judge']} judges) — {o['text']}"
             for o in finishline.open_outcomes(finishline.load(ctx.routine.dir))]
     out += [f"{g['id']} (asked by a person) — {g['text']}"
-            for g in goals.owed(list(getattr(ctx, "goals", None) or []))]
+            for g in goals.owed(list(ctx.goals))]
     return out
