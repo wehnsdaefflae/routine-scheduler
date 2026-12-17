@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.738.0] — 2026-12-17
+## [0.739.0] — 2026-12-17
 
 ### Fixed
 - **Declining a decision that carried a config change left the change waiting in the Unapplied
