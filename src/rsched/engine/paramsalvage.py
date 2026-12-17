@@ -127,8 +127,7 @@ def _already_filed(ctx: RunContext) -> bool:
     try:
         from ..readmodels.health_stream import health_records
 
-        run_id = str(getattr(ctx, "run_id", "") or "")
-        return any(rec.get("event") == EVENT and rec.get("run_id") == run_id
+        return any(rec.get("event") == EVENT and rec.get("run_id") == ctx.run_id
                    for rec in reversed(health_records(Path(ctx.server.routines_home))))
     except Exception:
         return False
@@ -152,12 +151,12 @@ def record(ctx: RunContext, before: dict, fields: list[str]) -> None:
         named = ", ".join(fields)
         log_health_event(
             Path(ctx.server.routines_home), EVENT,
-            routine=getattr(ctx.routine, "slug", "") or "",
-            run_id=str(getattr(ctx, "run_id", "") or ""),
+            routine=ctx.routine.slug,
+            run_id=ctx.run_id,
             detail=(f"the tool call's `{carrier(before)}` swallowed {named}: the model closed "
                     f"it with its own tag name instead of `</parameter>`. Restored before "
                     f"validation."),
-            carrier=carrier(before), fields=named, turn=getattr(ctx, "turn", 0) + 1,
-            model=getattr(ctx, "main_model", "") or None)
+            carrier=carrier(before), fields=named, turn=ctx.turn + 1,
+            model=ctx.main_model or None)
     except Exception:
         return

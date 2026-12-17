@@ -63,7 +63,7 @@ def _ask_many(ctx, questions: list[DecisionQuestion], evidence: str, *, purpose:
     failure; `compare` and `compare_claims` are the ones that may not.
     """
     endpoint, ref = pick_decision_model(ctx.server, None, images=False,
-                                        roles=getattr(ctx.routine, "models", None))
+                                        roles=ctx.routine.models)
     purpose = purpose or ("shadow · verify claims"
                           if len(questions) > 1 or questions[0].name == "finish"
                           else f"shadow · {questions[0].name}")
@@ -103,12 +103,10 @@ def _available(ctx) -> bool:
     (`default_decision_model`: the routine's own role first, then the instance default), so the
     measurement never asks a question the real route would not have asked.
     """
-    server = getattr(ctx, "server", None)
-    if server is None or not getattr(server, "decision_models", None):
+    if not ctx.server.decision_models:
         return False
     try:
-        return bool(default_decision_model(server, getattr(ctx.routine, "models", None),
-                                           images=False))
+        return bool(default_decision_model(ctx.server, ctx.routine.models, images=False))
     except Exception:                             # a measurement never raises
         return False
 
@@ -145,8 +143,8 @@ def compare(ctx, *, site: str, question: str, evidence: str | dict | list,
     row = {
         "ts": now_iso(),
         "site": site,
-        "routine": getattr(getattr(ctx, "routine", None), "slug", ""),
-        "run_id": getattr(ctx, "run_id", ""),
+        "routine": ctx.routine.slug,
+        "run_id": ctx.run_id,
         "chat_verdict": chat_verdict,
         "decision_verdict": verdict,
         # None, never False: an unanswered comparison is not an agreement
@@ -240,8 +238,8 @@ def compare_claims(ctx, *, question: str, evidence: str | dict | list,
         row = {
             "ts": now_iso(),
             "site": "finish",
-            "routine": getattr(getattr(ctx, "routine", None), "slug", ""),
-            "run_id": getattr(ctx, "run_id", ""),
+            "routine": ctx.routine.slug,
+            "run_id": ctx.run_id,
             "claim_id": str(claim["id"]),
             "chat_verdict": chat,
             "decision_verdict": verdict,
@@ -268,10 +266,7 @@ def compare_claims(ctx, *, question: str, evidence: str | dict | list,
 
 def _record(ctx, row: dict) -> None:
     """Append one comparison, or give up silently — the run never learns of a write failure."""
-    home = getattr(getattr(ctx, "server", None), "routines_home", None)
-    if home is None:
-        return
     try:
-        append_jsonl(home / ".control" / SHADOW_FILE, row)
+        append_jsonl(ctx.server.routines_home / ".control" / SHADOW_FILE, row)
     except Exception as exc:                      # a measurement never raises
         log.info("decision shadow: could not record the comparison (%s)", exc)

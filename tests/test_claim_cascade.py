@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from ctx_builders import make_ctx
+from helpers import server_config
 from rsched.engine import claim_screen, verifier
 
 SCREENED = "folder-reorg"            # in the operator's six
@@ -29,12 +31,12 @@ def _loop(tmp_path, slug, parsed=None):
             calls.append({"messages": messages, **kw})
             return _Completion(parsed if parsed is not None else {"verdicts": []})
 
-    ctx = SimpleNamespace(
-        routine=SimpleNamespace(dir=tmp_path, models={}, efforts={}, slug=slug), phase="",
-        registry=SimpleNamespace(for_model=lambda kind, models, efforts: (
-            _Endpoint(), SimpleNamespace(model="m", effort="", temperature=0.0,
-                                         max_tokens=1000))),
-        add_usage=lambda u: None)
+    # A REAL RunContext (F1063); only the registry is a double, because counting the judge's
+    # calls is the whole measurement.
+    ctx = make_ctx(tmp_path, slug=slug, routine_dir=tmp_path,
+                   registry=SimpleNamespace(for_model=lambda kind, models, efforts: (
+                       _Endpoint(), SimpleNamespace(model="m", effort="", temperature=0.0,
+                                                    max_tokens=1000))))
     return SimpleNamespace(ctx=ctx, messages=[
         {"role": "assistant", "content": "I ran the checksum and it matched"}], calls=calls)
 
@@ -136,11 +138,9 @@ def test_the_recorded_row_says_the_judge_was_skipped(tmp_path, monkeypatch):
                                 probabilities={"yes": high, "no": 1 - high}, probability=high)],
         usage={"in": 10, "out": 2}, model="gemini-decision", provider="otari")
     monkeypatch.setattr(shadow, "_ask_many", lambda *a, **k: answered)
-    ctx = SimpleNamespace(
-        server=SimpleNamespace(routines_home=tmp_path, decision_model="gemini-decision",
-                               decision_models={"gemini-decision": object()},
-                               decision_media_model=""),
-        routine=SimpleNamespace(slug=SCREENED, models={}), run_id="20261121-140004")
+    ctx = make_ctx(tmp_path, slug=SCREENED, server=server_config(
+        routines_home=tmp_path, decision_model="gemini-decision", decision_media_model="",
+        decision_models={"gemini-decision": object()}))
 
     shadow.compare_claims(ctx, question="q", evidence="e",
                           claims=[{"id": "d1", "text": "x"}], chat_supported={},

@@ -6,7 +6,7 @@
     "src/rsched/daemon/scheduler.py": 437,
     "src/rsched/engine/actions.py": 353,
     "src/rsched/engine/actionschema.py": 509,
-    "src/rsched/engine/remind.py": 496,
+    "src/rsched/engine/remind.py": 495,
     "src/rsched/engine/run_context.py": 440,
     "src/rsched/grantpolicy.py": 377,
     "src/rsched/grants.py": 374,

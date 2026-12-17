@@ -45,7 +45,7 @@ def configure(loop) -> None:
     loop.reminder_owed = {}          # id → holds this run not yet labelled; one label per hold
     loop.reminder_nudge = 0
     # `turn:answer` watermark, so the moment is the ARRIVAL EDGE rather than "a reply exists"
-    loop.reminder_user_replies = int(getattr(loop.ctx, "user_replies", 0) or 0)
+    loop.reminder_user_replies = loop.ctx.user_replies
 
 
 def replay_key(field: str, payload: object) -> str:
@@ -178,13 +178,12 @@ def _turn_moments(loop, action: dict, obs: dict) -> list[tuple[str, str]]:
 
     text = format_observation(obs)
     out: list[tuple[str, str]] = []
-    if int(getattr(loop.ctx, "turn", 0) or 0) <= 1:
+    if loop.ctx.turn <= 1:
         out.append(("first", text))
     if action.get("kind") == "ask_user":
         out.append(("question", text))
-    if int(getattr(loop, "reminder_user_replies", 0) or 0) < int(
-            getattr(loop.ctx, "user_replies", 0) or 0):
-        loop.reminder_user_replies = int(getattr(loop.ctx, "user_replies", 0) or 0)
+    if int(getattr(loop, "reminder_user_replies", 0) or 0) < loop.ctx.user_replies:
+        loop.reminder_user_replies = loop.ctx.user_replies
         out.append(("answer", text))
     if is_failure(obs):
         out.append(("error", text))

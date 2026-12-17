@@ -4,32 +4,23 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import ClassVar
 
 import pytest
 
+from ctx_builders import make_ctx
+from helpers import server_config
 from rsched.endpoints.decisions import Decision, DecisionAnswer
 from rsched.engine import decision_shadow as shadow
 
 
-class _FakeServer:
-    def __init__(self, home: Path, *, models: dict | None = None):
-        self.routines_home = home
-        self.decision_models = models if models is not None else {"gemini-decision": object()}
-        self.decision_model = "gemini-decision"
-        self.decision_media_model = ""
-
-
-class _FakeRoutine:
-    slug = "a-routine"
-    models: ClassVar[dict] = {}
-
-
-class _FakeCtx:
-    def __init__(self, home: Path, **kw):
-        self.server = _FakeServer(home, **kw)
-        self.routine = _FakeRoutine()
-        self.run_id = "20261114-140002"
+def _ctx(home: Path, *, models: dict | None = None):
+    """A REAL RunContext over `home`, with a decision model configured (F1063): what this
+    module measures is which model the shadow asks, so the only thing worth stating is the
+    `decision_models` mapping — every other field comes from the class itself.
+    """
+    return make_ctx(home, server=server_config(
+        routines_home=home, decision_model="gemini-decision", decision_media_model="",
+        decision_models=models if models is not None else {"gemini-decision": object()}))
 
 
 def _rows(home: Path) -> list[dict]:
@@ -53,14 +44,14 @@ def test_the_shadow_returns_the_chat_models_verdict_unchanged(tmp_path, monkeypa
     """The whole point of step 1: his 2026-08-22 constraint still governs the path, so what the
     run acts on is the chat model's answer and nothing else."""
     monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.99))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     assert shadow.compare(ctx, site="refusal", question="Is this a refusal?",
                           evidence="some reply", chat_verdict=chat_said) is chat_said
 
 
 def test_a_disagreement_is_recorded_rather_than_acted_on(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.97))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     assert shadow.compare(ctx, site="refusal", question="q", evidence="e",
                           chat_verdict=False) is False
     row = _rows(tmp_path)[0]
@@ -72,7 +63,7 @@ def test_a_disagreement_is_recorded_rather_than_acted_on(tmp_path, monkeypatch):
 # ---- 2. a measurement may never fail a run ------------------------------------------------
 
 def test_no_decision_model_configured_records_nothing_and_raises_nothing(tmp_path):
-    ctx = _FakeCtx(tmp_path, models={})
+    ctx = _ctx(tmp_path, models={})
     assert shadow.compare(ctx, site="refusal", question="q", evidence="e",
                           chat_verdict=True) is True
     assert _rows(tmp_path) == []
@@ -83,7 +74,7 @@ def test_an_endpoint_failure_is_swallowed_and_noted_not_raised(tmp_path, monkeyp
         raise RuntimeError("provider said 400")
 
     monkeypatch.setattr(shadow, "_ask", _boom)
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     assert shadow.compare(ctx, site="refusal", question="q", evidence="e",
                           chat_verdict=True) is True
     row = _rows(tmp_path)[0]
@@ -97,7 +88,7 @@ def test_an_answer_with_no_probability_reads_as_unanswered(tmp_path, monkeypatch
     are different facts, and conflating them is how a measurement lies in the safe direction."""
     monkeypatch.setattr(shadow, "_ask",
                         lambda *a, **k: Decision(answers=[], usage={"in": 1, "out": 0}))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     assert shadow.compare(ctx, site="refusal", question="q", evidence="e",
                           chat_verdict=True) is True
     assert _rows(tmp_path)[0]["decision_verdict"] is None
@@ -107,7 +98,7 @@ def test_an_unwritable_control_dir_still_returns_the_verdict(tmp_path, monkeypat
     monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.9))
     monkeypatch.setattr(shadow, "append_jsonl",
                         lambda *a, **k: (_ for _ in ()).throw(OSError("read-only fs")))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     assert shadow.compare(ctx, site="refusal", question="q", evidence="e",
                           chat_verdict=False) is False
 
@@ -116,7 +107,7 @@ def test_an_unwritable_control_dir_still_returns_the_verdict(tmp_path, monkeypat
 
 def test_the_row_carries_both_answers_the_probability_and_its_provenance(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.84))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare(ctx, site="refusal", question="Is this a refusal?",
                    evidence="I can't help with that.", chat_verdict=True)
     row = _rows(tmp_path)[0]
@@ -134,7 +125,7 @@ def test_the_probability_is_kept_because_the_argmax_is_what_hid_the_instability(
     """D287's own measurement: permuting options moved jev's mass ~10 points while the argmax
     never changed. A row carrying only the verdict would reproduce exactly that blindness."""
     monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.51))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare(ctx, site="refusal", question="q", evidence="e", chat_verdict=True)
     row = _rows(tmp_path)[0]
     assert row["probability"] == pytest.approx(0.51)
@@ -147,7 +138,7 @@ def test_the_threshold_is_named_in_the_row_so_a_reread_can_rescore_it(tmp_path, 
     reader could not ask what a different threshold would have decided — which is the first
     question anyone folding this stream will have."""
     monkeypatch.setattr(shadow, "_ask", lambda *a, **k: _answered(0.6))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare(ctx, site="refusal", question="q", evidence="e", chat_verdict=True)
     assert _rows(tmp_path)[0]["threshold"] == pytest.approx(shadow.THRESHOLD)
 
@@ -167,7 +158,7 @@ def test_structured_evidence_is_announced_as_text_before_it_is_sent(tmp_path, mo
         return _answered(0.2)
 
     monkeypatch.setattr(shadow, "_ask", _spy)
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare(ctx, site="finish", question="Does the record support this claim?",
                    evidence={"claim": "the digest was published", "turns": 14},
                    chat_verdict=False)
@@ -196,7 +187,7 @@ def test_every_claim_is_screened_in_one_call_and_recorded_separately(tmp_path, m
         return _batch(0.9, 0.1, 0.6)
 
     monkeypatch.setattr(shadow, "_ask_many", _spy)
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     claims = [{"id": "d1", "text": "the digest was published"},
               {"id": "d2", "text": "every link resolves"},
               {"id": "b1", "text": "the operator was told"}]
@@ -215,7 +206,7 @@ def test_the_batchs_usage_is_booked_once_not_once_per_claim(tmp_path, monkeypatc
     claim would report a batch of ten claims as ten calls — and cost is the number this whole
     decision turns on."""
     monkeypatch.setattr(shadow, "_ask_many", lambda *a, **k: _batch(0.9, 0.2))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare_claims(ctx, question="q", evidence="e",
                           claims=[{"id": "d1", "text": "x"}, {"id": "d2", "text": "y"}],
                           chat_supported={"d1": True, "d2": False})
@@ -226,7 +217,7 @@ def test_the_batchs_usage_is_booked_once_not_once_per_claim(tmp_path, monkeypatc
 
 def test_a_claim_the_batch_did_not_answer_is_unanswered_not_unsupported(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "_ask_many", lambda *a, **k: _batch(0.9, None))
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare_claims(ctx, question="q", evidence="e",
                           claims=[{"id": "d1", "text": "x"}, {"id": "d2", "text": "y"}],
                           chat_supported={"d1": True, "d2": True})
@@ -241,7 +232,7 @@ def test_a_batch_failure_records_every_claim_as_unanswered_and_raises_nothing(tm
         raise RuntimeError("provider said 400")
 
     monkeypatch.setattr(shadow, "_ask_many", _boom)
-    ctx = _FakeCtx(tmp_path)
+    ctx = _ctx(tmp_path)
     shadow.compare_claims(ctx, question="q", evidence="e",
                           claims=[{"id": "d1", "text": "x"}], chat_supported={"d1": True})
     row = _rows(tmp_path)[0]
@@ -251,7 +242,7 @@ def test_a_batch_failure_records_every_claim_as_unanswered_and_raises_nothing(tm
 def test_no_claims_is_no_call_and_no_rows(tmp_path, monkeypatch):
     monkeypatch.setattr(shadow, "_ask_many",
                         lambda *a, **k: pytest.fail("a call was made with nothing to screen"))
-    shadow.compare_claims(_FakeCtx(tmp_path), question="q", evidence="e", claims=[],
+    shadow.compare_claims(_ctx(tmp_path), question="q", evidence="e", claims=[],
                           chat_supported={})
     assert _rows(tmp_path) == []
 

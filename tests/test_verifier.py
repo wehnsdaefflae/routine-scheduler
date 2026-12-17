@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+from ctx_builders import make_ctx
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine import verifier
 
@@ -30,12 +31,12 @@ def _loop(tmp_path, parsed=None, *, raises=None, text=""):
                 raise raises
             return _completion(parsed, text)
 
-    ctx = SimpleNamespace(
-        routine=SimpleNamespace(dir=tmp_path, models={}, efforts={}), phase="",
-        registry=SimpleNamespace(for_model=lambda kind, models, efforts: (
-            _Endpoint(), SimpleNamespace(model="m", effort="", temperature=0.0,
-                                         max_tokens=1000))),
-        add_usage=lambda u: None)
+    # A REAL RunContext (F1063); only the registry is a double, because what the judge was
+    # handed is the measurement.
+    ctx = make_ctx(tmp_path, routine_dir=tmp_path,
+                   registry=SimpleNamespace(for_model=lambda kind, models, efforts: (
+                       _Endpoint(), SimpleNamespace(model="m", effort="", temperature=0.0,
+                                                    max_tokens=1000))))
     return SimpleNamespace(ctx=ctx, messages=[
         {"role": "system", "content": "SYSTEM PROMPT — must not be sent to the judge"},
         {"role": "assistant", "content": "I ran the checksum and it matched"}], calls=calls)
