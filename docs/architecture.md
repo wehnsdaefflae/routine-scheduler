@@ -2202,7 +2202,9 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   the parameters (`?routine=<slug>` narrows to one routine's own) for a routine that reads the API
   with no console in front of it. The Decisions page is the one console reader that asks
   (`questions-store.js` `wantSettled`): the newest 25, "showing the newest k of N" and a button for
-  more, released when the page unmounts. Every answer still in flight also carries its READER
+  more, released when the page unmounts. A settled row whose `config_patch` nobody has applied or
+  dismissed (`patchreceipt.unruled`) is sent at any age, after the window: it still waits on the
+  operator, and the Unapplied band and the badge read only what was sent. Every answer still in flight also carries its READER
   (`web/decision_pickup.py`, 2026-11-09): `pickup` is `live` (a run drains it at its next turn),
   `scheduled` + `at` (the routine's own cron, its lane's, or an armed one-shot), `trigger`, or
   `never` + `why` — stated only when KNOWN, so a clock the scheduler has not computed yet leaves

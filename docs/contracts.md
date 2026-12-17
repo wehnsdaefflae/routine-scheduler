@@ -1049,7 +1049,9 @@ by a test, by the engine, or by a past incident.
   both starved the daemon before they were; a new read model joins them before it is fetched
   on an event. Memoizing the compute does not bound the BYTES: `/api/questions` sent every
   settled decision in the fleet (~1.1 MB) to a badge that counts open ones, so history is now a
-  window a reader asks for (`?settled=<n>`, `web/decisions_window.py`, F810) — none by default.
+  window a reader asks for (`?settled=<n>`, `web/decisions_window.py`, F810) — none by default,
+  except a settled row whose patch nobody has ruled on, which is sent at any age: the window
+  cut such rows out of the Unapplied band and the badge while nothing had been decided on them.
   A read model that is WRITTEN on an event rather than fetched satisfies it the other way: the util-stats snapshot has exactly ONE subscriber (`daemon/util_stats_watch.py`),
   which debounces the burst, awaits its own pass so two can never overlap, and runs the compute
   in a thread — it used to be written by every engine at its own run end, which is the per-run
@@ -1222,7 +1224,8 @@ by a test, by the engine, or by a past incident.
   was invisible: answered-and-unapplied and never-looked-at read identically, so four answered
   config decisions of his sat unapplied for one to ten days with nothing saying a second click
   was owed, and he ruled (R3862) that it be a STATE rather than silence — the Decisions page's
-  **Unapplied** band (`static/views/questions-taxonomy.js` `unapplied`), beside Undelivered,
+  **Unapplied** band (`static/views/questions-taxonomy.js` `unapplied`; its server copy
+  `patchreceipt.unruled` keeps such a row in every read, at any age), beside Undelivered,
   waiting on him because nobody else can dispose of it. **The rail's decisions badge counts it**
   (D322), importing that same predicate rather than spelling it a second time — a badge and a
   band that disagree about what waits teach the reader to trust neither, and a state only on a

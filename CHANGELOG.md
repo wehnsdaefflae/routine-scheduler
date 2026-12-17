@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.736.0] — 2026-12-17
+
+### Fixed
+- **Unapplied decisions disappeared from the Decisions page without being dismissed.**
+  `/api/questions` sends settled decisions only as a window of the newest `?settled=<n>` (25 on
+  the Decisions page, none for the header badge), and the Unapplied band and the badge counted
+  only what was sent. So an answered patch nobody had applied or dismissed silently left the
+  band as soon as 25 newer decisions had settled. On this instance 10 of 12 such rows sat at
+  ranks 303-592 of 662 settled, invisible, so the band looked as if they had been cleared. The
+  route now sends every such row at any age, after the window
+  (`patchreceipt.unruled`, the server copy of the page's `unapplied` predicate). A row leaves
+  only when it is applied or dismissed. The badge counts these rows on every page now, not only
+  after the Decisions page has loaded.
+
 ## [0.735.0] — 2026-12-17
 
 ### Removed

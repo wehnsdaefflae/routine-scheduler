@@ -45,6 +45,8 @@ addition belongs in its own file (CLAUDE.md Standards; tests/size_ratchet.json).
 
 from __future__ import annotations
 
+from .withdraw import WITHDRAWN
+
 #: The answer-file / API-row fields. Named here because four modules spell them.
 APPLIED = "config_patch_applied"
 TARGET = "config_patch_target"
@@ -65,6 +67,18 @@ APPLIED_NOTE = ("the proposed config change was applied before this answer was f
 DISMISSED_NOTE = ("the proposed config change was DISMISSED: it was decided against, so it is "
                   "not going to be applied. The live value is the old one — plan on that, and "
                   'do not wait for the "approve & apply" button to be pressed.')
+
+
+def unruled(row: dict) -> bool:
+    """Whether `row` is an answered patch nobody has ruled on — the Decisions page's UNAPPLIED
+    band, the same test as `static/views/questions-taxonomy.js` `unapplied`.
+
+    `APPLIED` is compared STRICTLY to False: an absent field means no verdict was ever
+    recorded, which is not the same as one that says "not applied".
+    """
+    return (bool(row.get("answered")) and not row.get(WITHDRAWN) and not row.get("meta")
+            and bool(row.get("config_patch")) and row.get(APPLIED) is False
+            and not row.get(DISMISSED))
 
 
 def receipt(match: dict, *, applied: bool = False) -> dict:

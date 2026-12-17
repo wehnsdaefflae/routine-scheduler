@@ -2,7 +2,7 @@
 
 import pytest
 
-from rsched import answerfile
+from rsched import answerfile, patchreceipt
 from rsched.paths import atomic_write_json
 from rsched.web import decisions_window
 from servers import authed_client, make_test_server
@@ -146,3 +146,46 @@ def test_a_proposal_for_the_asker_itself_is_never_flagged(client):
     _pending(tmp, "alpha", "q-own", config_patch={"budgets": {"max_turns": 90}})
     row, = [q for q in _get(c)["items"] if q["qid"] == "q-own"]
     assert "config_target_gone" not in row
+
+
+def _patched(tmp, slug, qid, consumed, **verdict):
+    """A settled answer whose question carried a `config_patch`, with its patch `verdict`."""
+    atomic_write_json(tmp / "routines" / slug / "questions" / "answered" / f"{qid}.json",
+                      {"qid": qid, "question": f"Patch {qid}?", "asked": "20261001",
+                       "mode": "deferred", "answered": True, "answer": "yes",
+                       "consumed": consumed, "config_patch": {"budgets": {"max_turns": 90}},
+                       **verdict})
+
+
+def test_an_unruled_patch_is_sent_at_any_age(client):
+    """The Unapplied band and the badge read only what the window sends, so an answered patch
+    nobody applied or dismissed that fell past the newest `settled` left both with nothing
+    ruled on it. Such a row is sent whatever its age; a ruled-on one stays history."""
+    c, tmp = client
+    _archived(tmp, "alpha", "q-new", "2026-12-01T08:00:00+01:00")
+    _patched(tmp, "alpha", "q-unruled", "2026-09-01T08:00:00+02:00",
+             config_patch_applied=False)
+    _patched(tmp, "beta", "q-dismissed", "2026-09-02T08:00:00+02:00",
+             config_patch_applied=False, config_patch_dismissed=True)
+    _patched(tmp, "beta", "q-applied", "2026-09-03T08:00:00+02:00", config_patch_applied=True)
+    _patched(tmp, "beta", "q-unrecorded", "2026-09-04T08:00:00+02:00")
+    assert [q["qid"] for q in _get(c)["items"]] == ["q-unruled"]
+    page = _get(c, settled=1)
+    assert [q["qid"] for q in page["items"]] == ["q-new", "q-unruled"]
+    assert page["settled_total"] == 5
+    assert page["settled_note"].startswith("3 of 5 "), page["settled_note"]
+    assert [q["qid"] for q in _get(c, settled=5)["items"]].count("q-unruled") == 1, (
+        "a row inside the window is not sent twice")
+
+
+def test_unruled_is_the_pages_unapplied_predicate():
+    """`unruled` is the server's copy of `questions-taxonomy.js` `unapplied`: withdrawn and
+    audit rows are out, and only an explicit False counts as unapplied."""
+    row = {"answered": True, "config_patch": {"x": 1}, "config_patch_applied": False}
+    assert patchreceipt.unruled(row)
+    for spoiled in ({"withdrawn": True}, {"meta": True}, {"answered": False},
+                    {"config_patch": {}}, {"config_patch_dismissed": True},
+                    {"config_patch_applied": True}):
+        assert not patchreceipt.unruled({**row, **spoiled}), spoiled
+    assert not patchreceipt.unruled({k: v for k, v in row.items()
+                                     if k != "config_patch_applied"})

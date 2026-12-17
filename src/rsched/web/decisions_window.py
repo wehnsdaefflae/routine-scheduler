@@ -14,7 +14,9 @@ cuts is already memoized and single-flighted, `readmodels/memo`):
   them yet, and each carries its `pickup`: who reads it, when), are sent IN FULL, always.
   Everything that counts what waits reads exactly those.
 - SETTLED rows (a run has consumed the answer) are a WINDOW: the `settled` newest across the
-  whole instance, newest first by when a run took them, and NONE unless a caller asks.
+  whole instance, newest first by when a run took them, and NONE unless a caller asks — except
+  a row whose `config_patch` nobody has ruled on (`patchreceipt.unruled`), which still waits on
+  the operator and so is sent at any age, after the window.
   `settled_total` says how many exist, so the page that shows them says "newest k of N" and
   offers more instead of silently truncating — the Decisions page is the one console reader
   that asks (`static/questions-store.js` `wantSettled`).
@@ -85,8 +87,11 @@ def window(items: list[dict], *, settled: int = 0, routine: str = "") -> dict:
         items = [q for q in items if q.get("routine") == routine]
     history = [q for q in items if q.get("settled")]
     history.sort(key=_taken, reverse=True)
-    shown = [{k: v for k, v in q.items() if k in SETTLED_FIELDS}
-             for q in history[:max(0, min(settled, SETTLED_MAX))]]
+    cut = max(0, min(settled, SETTLED_MAX))
+    # A settled row whose patch nobody has ruled on still waits on the operator, so no window
+    # cuts it: cut away, it left the Unapplied band and the badge with nothing ruled on it.
+    sent = history[:cut] + [q for q in history[cut:] if patchreceipt.unruled(q)]
+    shown = [{k: v for k, v in q.items() if k in SETTLED_FIELDS} for q in sent]
     page: dict = {"items": [q for q in items if not q.get("settled")] + shown,
                   "settled_total": len(history)}
     if len(shown) < len(history):
