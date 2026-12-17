@@ -207,7 +207,7 @@ def _vision_ctx(tmp_path, monkeypatch, *, grants=None):
                               connections={}, machines=[], grants=grants or {})
     from util_call_ctx import _server
     return SimpleNamespace(server=_server(home),
-                           routine=routine, read_roots=list, write_roots=list,
+                           routine=routine, read_roots=list, write_roots=list, grants=None,
                            granted_now=set(), denied_now=set(), grant_args={},
                            aborted=lambda: False)
 

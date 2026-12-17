@@ -128,7 +128,7 @@ def test_wrap_creates_missing_granted_write_roots(tmp_path, monkeypatch, caplog)
 def _ctx(server, routine, extra_read=(), extra_write=()):
     """A live-run stand-in: the ctx surface policy_for_ctx consumes — the EFFECTIVE roots
     (config + one-time fs grants), exactly what RunContext.read_roots/write_roots return."""
-    return SimpleNamespace(server=server, routine=routine,
+    return SimpleNamespace(server=server, routine=routine, grants=None,
                            read_roots=lambda: [*routine.fs_read_roots, *extra_read],
                            write_roots=lambda: [*routine.fs_write_roots, *extra_write])
 

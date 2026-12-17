@@ -58,6 +58,7 @@ class _Ctx:
         self.turn = turn
         self.depth = depth
         self.last_rung_turn = 0
+        self.goals = []          # a declared RunContext field the rung's dispatch reads (F1063)
 
     def meter(self):
         return {"turns": self.turn, "max_turns": 100}
