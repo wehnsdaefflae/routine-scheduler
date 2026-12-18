@@ -162,14 +162,14 @@ export function settledCard(q, { line, meta, question, proposal, open = false, o
                    `this surface sent "${event.name}", which this host does not handle`));
   }
 
-  // F943: a card its own routine TOOK BACK carries no answer, so the reason stands where the
-  // answer would be and the revise control is absent — revising an answer nobody gave would
+  // F943: a WITHDRAWN card — taken back by its routine, or replaced by a card the operator
+  // accepted — carries no answer, so the reason stands where the answer would be and the revise control is absent — revising an answer nobody gave would
   // put words in the operator's mouth, and the route refuses it anyway. Which disposition it
   // was, and which card is live after a supersession, is the meta row's chip.
   if (withdrawnRow(q)) {
     show("withdrawn", q.superseded_by?.by
-      ? `superseded by ${q.superseded_by.by} — the routine that asked replaced this card, `
-        + "and that one is the live one"
+      ? `superseded by ${q.superseded_by.by}${q.superseded_by.reason
+        ? ` (${q.superseded_by.reason})` : ""} — that card is the live one`
       : "retracted by the routine that asked — the premise it rested on no longer holds");
   } else {
     receipt(q.answer, settledNote());

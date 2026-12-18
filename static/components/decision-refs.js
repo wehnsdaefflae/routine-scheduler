@@ -9,7 +9,7 @@
 import { flash, openFolds } from "/static/landing.js";
 import { summaryLine } from "/static/md.js";
 import { el } from "/static/util.js";
-import { inHistory } from "/static/views/questions-taxonomy.js";
+import { disposed, inHistory } from "/static/views/questions-taxonomy.js";
 
 //: A qid as the engine mints it: `q-<yyyymmdd>-<hhmmss>-<n>`, plus `-<k>` for a batch's later
 //: records. Anchored on word boundaries so a longer token is not read as a qid.
@@ -78,6 +78,34 @@ export function linkifyDecisionRefs(root, items = []) {
     n.replaceWith(frag);
   }
   return root;
+}
+
+const joined = (nodes) => nodes.flatMap((n, i) => (i ? [", ", n] : [n]));
+
+/** The lines that tie a card to a REPLACEMENT (`ask_user`'s `supersedes`), in both directions:
+ *  on the replacement, the cards it names and what accepting it does to them; on a named card
+ *  still open, the replacement waiting on the operator — so nobody declines a card by hand. */
+export function supersedeNotes(q, items = []) {
+  const byQid = new Map(items.map((o) => [o.qid, o]));
+  const notes = [];
+  const named = (q.supersedes || []).map(String);
+  if (named.length) {
+    const refs = joined(named.map((qid) => refNode(qid, byQid.get(qid))));
+    // only a card still OPEN waits on this one — the asker's own were withdrawn at filing
+    const waiting = named.filter((qid) => byQid.has(qid) && !disposed(byQid.get(qid)));
+    notes.push(el("div", { class: "q-supersede small" }, "↻ replaces ", ...refs,
+      disposed(q) || !waiting.length ? ""
+        : ` — accepting this card withdraws ${waiting.join(", ")}; declining it leaves `
+          + `${waiting.length > 1 ? "them" : "it"} standing`));
+  }
+  const by = disposed(q) ? [] : items.filter((o) => !disposed(o)
+    && (o.supersedes || []).map(String).includes(q.qid));
+  if (by.length) {
+    notes.push(el("div", { class: "q-supersede word warn small" },
+      ...joined(by.map((o) => refNode(o.qid, o))),
+      " would replace this card — accepting it withdraws this one, so this needs no decline"));
+  }
+  return notes;
 }
 
 /** The landing half: scroll the card wearing `qid`'s tag into view and flash it. Returns

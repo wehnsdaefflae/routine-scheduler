@@ -2,8 +2,9 @@
 
 Its own module because `engine/actions.py` may only shrink. An `ask_user` carries EITHER one
 question (`question` + its `options` / `default` / `request` / `config_patch` / `blocks_work` /
-`proof`) OR a `questions` list, each entry carrying those fields for itself — never both, or the
-applier would have to pick one silently. A `proof` is checked by `engine/askproof.py`.
+`proof` / `supersedes`) OR a `questions` list, each entry carrying those fields for itself —
+never both, or the applier would have to pick one silently. A `proof` is checked by
+`engine/askproof.py`.
 
 A batch never blocks the process: `mode: "blocking"` parks the run on ONE answer, which means
 nothing for several; `blocks_work` marks the questions that stop the work instead.
@@ -18,7 +19,8 @@ ASK_OPTIONS_MAX = 5
 #: Questions one action may ask at once — the schema's `maxItems`, restated where enforced.
 ASK_QUESTIONS_MAX = 16
 #: The single-question fields a batch moves INTO each question.
-_PER_QUESTION = ("options", "default", "request", "config_patch", "blocks_work", "proof")
+_PER_QUESTION = ("options", "default", "request", "config_patch", "blocks_work", "proof",
+                 "supersedes")
 #: `questions` entries' fields.
 _ITEM_FIELDS = frozenset({"question", *_PER_QUESTION})
 

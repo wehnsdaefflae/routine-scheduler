@@ -225,7 +225,7 @@ ACTION_SCHEMA: dict = {
                            "Needs `target`. Use it to hand rows to their owner in one report, "
                            "and to add to a thread you already have open instead of opening "
                            "another. Each id folds into this report: it leaves triage now and "
-                           "settles when this one settles"},
+                           "settles when this one settles" + schema_questions.SUPERSEDES_ASK},
         "fire_at": {"type": "string",
                     "description": "schedule_run: when to fire ONCE — an absolute ISO-8601 UTC "
                                    "instant, or a relative offset like '+3d' / '+2h' / '+30m'"},

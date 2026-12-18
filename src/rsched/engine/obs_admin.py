@@ -275,7 +275,8 @@ def format_admin(obs: dict, kind: str) -> str | None:  # noqa: C901, PLR0911, PL
                 "instead.)")
     if kind == "ask_user":
         # D220: a filed proof says what will check it (engine/askproof.note)
-        return _ask_user(obs) + ("" if obs.get("error") else obs.get("proof_note") or "")
+        return _ask_user(obs) + ("" if obs.get("error") else (obs.get("proof_note") or "")
+                                 + (obs.get("supersede_note") or ""))
     return None
 
 

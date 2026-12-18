@@ -153,9 +153,9 @@ Long form: `docs/contracts.md` § Core contracts.
   PROPOSAL (`.control/pending-creations/`), judged against the live vocabulary in the queue writer
   (`pendingvocab.problem`). `revises: true` proposes another routine's recipe revision (D198),
   always as one operator card. No run writes `routine.yaml`
-- `ask_user` asks one or a batch; every record is `blocking` or `closing` (`engine/askclass.py`),
-  orthogonal to `mode`; closing asks ride the finish. Access requests settle allow/deny ×
-  now/forever; forever-decisions are written by the WEB, never the engine
+- `ask_user` asks one or a batch; a record is `blocking`/`closing` (`engine/askclass.py`), not a
+  `mode`; closing asks ride the finish. Access requests: allow/deny × now/forever, forever written
+  by the WEB. `supersedes` replaces open cards: the asker's at once, another's on operator accept
 - The ENGINE writes `LEDGER.md` (one entry per depth-0 routine leg, `engine/ledgerentry.py`) —
   never re-add prose asking a run to write it. `memory_*` are the only way into `.memory/`; the
   engine owns `INDEX.md`. The REVIEW LEG (`engine/reviewleg.py`) curates memory after a finish

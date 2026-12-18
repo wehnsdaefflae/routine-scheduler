@@ -77,3 +77,4 @@
 .q-qid { font-family: var(--f-mono); user-select: all; }
 .q-ref { text-decoration: underline dotted; text-underline-offset: 2px; }
 .q-ref-missing { cursor: help; }
+.q-supersede { margin-bottom: var(--s2); }

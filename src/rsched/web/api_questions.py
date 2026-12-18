@@ -23,7 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import answerfile, patchreceipt, registry
 from ..ids import now_iso
 from ..paths import atomic_write_json, read_json, read_yaml
-from . import report_answers
+from . import decision_supersede, report_answers
 from .decisions_read import _audit_decisions, _record_dir, find_question
 from .decisions_window import SETTLED_MAX, open_window
 from .root_check_answer import apply_general
@@ -135,14 +135,13 @@ def _file_answer(request: Request, qid: str, body: Answer) -> tuple[dict, Path, 
     payload.update(patchreceipt.receipt(match, applied=body.config_patch_applied))
     answerfile.write(routine_dir, qid, payload)
     _relay_report_answer(server, match, body)
+    decision_supersede.fold(request, match, qid, body)   # an accepted replacement takes over
     _announce_answer(request, qid, match["routine"])
     return match, routine_dir, payload
 
 
 def _relay_report_answer(server, match: dict, body: Answer) -> None:
-    """Tell the report's owner what was decided, and record it in the reports ledger —
-    `web/report_answers`, which says why the ledger row matters for an UNROUTED report.
-    """
+    """Tell the report's owner what was decided and ledger it (`web/report_answers` says why)."""
     report_answers.relay(server, match,
                          str(body.text or "").strip() or str(body.decision or ""))
 

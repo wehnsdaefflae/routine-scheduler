@@ -23,6 +23,7 @@ from . import (
     askback,
     askproof,
     askprose,
+    asksupersede,
     autoask,
     availability,
     config_bridge,
@@ -179,8 +180,10 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
     # record, so a patch the apply would refuse — or one whose rendered choices and executable
     # payload could disagree — never reaches the Decisions page at all (config_bridge)
     ctarget, cterr = config_bridge.resolve(ctx, cpatch, options)
-    if cterr:
-        return {"kind": "ask_user", "error": cterr}
+    # open decisions this one REPLACES — all checked before anything is filed (asksupersede)
+    replaces, superr = asksupersede.resolve(ctx, action.get("supersedes"))
+    if cterr or superr:
+        return {"kind": "ask_user", "error": cterr or superr}
     # A typed access request rides the same record and is settled by the answer's `decision`.
     # Ids are validated (availability), then WIDENED: a util grant carries its declared secrets.
     req_ids, question = grantsecrets.widen(ctx, availability.request_ids(action),
@@ -208,7 +211,8 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
         """
         inbox.file_question(qdir, qid, question, options, ctx.run_ts, qtype=qtype,
                             default=default, config_patch=cpatch, config_target=ctarget,
-                            request=req_ids, batch=batch, blocks_work=blocks, proof=proof)
+                            request=req_ids, batch=batch, blocks_work=blocks, proof=proof,
+                            supersedes=replaces)
         if churn:
             ctx.asks_deferred += 1
 
@@ -221,7 +225,9 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
             return {"kind": "ask_user", "qid": qid, "mode": mode, **taken}
         leave_open()
         askback.supersede(loop, qdir, (qtype, subject))
+        replaced = asksupersede.fold_own(ctx, qid, replaces) if replaces else ""
         return {"kind": "ask_user", "qid": qid, "mode": mode, **proof_note,
+                **({"supersede_note": replaced} if replaced else {}),
                 **({"request": req_ids} if req_ids else {}),
                 **({"config_not_applied": why} if why else {})}
 
@@ -232,9 +238,11 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
     # live status.json to show one, and an aborted run leaves it behind as deferred
     inbox.file_question(qdir, qid, question, options, ctx.run_ts,
                         mode="blocking", qtype=qtype, default=default, expires=expires,
-                        config_patch=cpatch, config_target=ctarget,
+                        config_patch=cpatch, config_target=ctarget, supersedes=replaces,
                         request=req_ids, batch=batch, blocks_work=blocks, proof=proof)
     askback.supersede(loop, qdir, (qtype, subject))
+    if replaces:   # the observation of a blocking ask is its answer; the note is not carried
+        asksupersede.fold_own(ctx, qid, replaces)
     ctx.write_status("waiting_user",
                      question={"qid": qid, "question": question, "options": options,
                                "asked": ctx.run_ts, "expires": expires, **extra,

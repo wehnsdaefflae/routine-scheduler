@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.747.0] — 2026-12-18
+
+### Added
+- **A decision can replace another, including another routine's.** `ask_user` takes
+  `supersedes` (open decision qids, on a single ask or per batch entry). The asking routine's OWN
+  named cards are withdrawn at filing as `superseded_by` the new card; ANOTHER routine's are only
+  named, and withdrawn when the operator accepts the replacement — an option picked or its patch
+  applied. A decline, an ask-back or free text leaves them standing. Both cards say so on the
+  Decisions page: the replacement "↻ replaces q-… — accepting this card withdraws q-…", the
+  named card "q-… would replace this card … so this needs no decline". A named qid that is not
+  open, parks a live run or already has an answer queued refuses the whole ask.
+- Why: config-optimizer filed four "Please DECLINE q-…" cards (Dec 14, 16, 18), three correcting
+  routine-improver's, because a run had no way to withdraw a card — not even its own. The F943
+  retract/supersede routes exist, but a run's routine token reaches no mutating route, so no run
+  ever called them; their docstring and `docs/contracts.md` now say so.
+
+### Changed
+- The prompt budget rises 56000 → 56308 (schema only) for the field: it reuses report's
+  `supersedes` with one `ask_user:` clause rather than adding a top-level field.
+- A settled card withdrawn by a supersession shows the stamp's reason (`superseded by q-… (replaced
+  by config-optimizer's q-…, which the operator accepted)`) instead of assuming its own routine
+  replaced it.
+
 ## [0.746.0] — 2026-12-18
 
 ### Fixed

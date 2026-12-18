@@ -9,7 +9,9 @@ premise had no way to withdraw it, and the only move left was to file a SECOND c
 the first — which is what put two cards for one matter on the Decisions page, the stale one
 reading exactly as current as the correction.
 
-Both are callable by the asker's own run, because that is where the premise breaks. The
+They are the OPERATOR's: a run's routine token reaches no mutating route, so a run withdraws
+through `ask_user`'s `supersedes` instead (`engine/asksupersede.py`), and accepting a
+replacement from another routine moves its named cards here (`web/decision_supersede.py`). The
 vocabulary and the record move live in `rsched/withdraw.py`; this file is the two routes and
 the four refusals, and the refusals are the design:
 

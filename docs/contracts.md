@@ -1296,6 +1296,18 @@ by a test, by the engine, or by a past incident.
   `revise_answer` nor the late-answer recovery path (`inbox_questions._reanswered`) will
   re-queue a withdrawn record, which would otherwise put the card back on the page as open and
   overwrite the withdrawal row with `answered: true`.
+  **The routes are not a run's way in**: a run's bearer is the routine token, which reaches no
+  mutating route (`web/app.ROUTINE_TOKEN_MUTATIONS` is empty), so no run ever called either one.
+  A run replaces cards through `ask_user`'s `supersedes` (`engine/asksupersede.py`), which
+  writes the same `superseded_by` move from the engine. It is asymmetric by design: the asking
+  routine's OWN named cards are withdrawn at filing, but ANOTHER routine's are only named, and
+  withdrawn when the operator ACCEPTS the replacement — an option picked or its patch applied,
+  never a decline, an ask-back or free text (`web/decision_supersede.py`). One routine never
+  takes another's question off the page on its own judgment, and the operator never declines a
+  card by hand because a correction asked them to: before this, config-optimizer filed four
+  "please DECLINE q-…" cards, three of them correcting routine-improver's. Both cards show the
+  link (`static/components/decision-refs.js` `supersedeNotes`). A named qid that is not an
+  open record, parks a live run, or already has an answer queued refuses the whole ask.
 - **An OPEN decision card renders its whole question; a SETTLED one folds to its first line**
   (`static/components/question-body.js`, `static/decisions.css`). The open card once carried a
   twelve-line clamp with a `read all` toggle (R3811), on the premise that a title and a first

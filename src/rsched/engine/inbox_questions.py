@@ -224,7 +224,8 @@ def file_question(routine_dir: Path, qid: str, question: str, options: list[str]
                   default: str = "", expires: str = "", config_patch: dict | None = None,
                   config_target: str = "", request: list[str] | None = None,
                   report: str = "", report_target: str = "", batch: str = "",
-                  blocks_work: object = False, proof: dict | None = None) -> Path:
+                  blocks_work: object = False, proof: dict | None = None,
+                  supersedes: list[str] | None = None) -> Path:
     """The ONE decision record every kind of required user feedback funnels into —
     plain asks, util approvals and access requests, deferred and blocking alike; every
     surface renders from this shape.
@@ -233,7 +234,8 @@ def file_question(routine_dir: Path, qid: str, question: str, options: list[str]
     timeout/abort); `config_patch` (+ `config_target`) for the one-click apply; `request`
     (grant-entity ids) makes an ACCESS REQUEST whose answer carries a `decision`;
     `report`/`report_target` mark a REPORT-BORN decision (F621) so the answer can be relayed
-    to the owner; `batch` (D212) groups the records of ONE `ask_user` action. Every record
+    to the owner; `batch` (D212) groups the records of ONE `ask_user` action; `supersedes`
+    names the open decisions this one replaces (`engine/asksupersede`). Every record
     carries its CLASS (`askclass.of`, `blocks_work` overriding) — ORTHOGONAL to `mode`: the
     class says whether the run could work without the answer, `mode` whether it waited.
     """
@@ -251,6 +253,8 @@ def file_question(routine_dir: Path, qid: str, question: str, options: list[str]
         record["expires"] = expires
     if config_patch:
         record["config_patch"] = config_patch
+    if supersedes:
+        record["supersedes"] = list(supersedes)
     if config_target:
         # The patch is for ANOTHER routine, resolved and validated by engine/config_bridge
         # at ask time; absent means the asking routine.

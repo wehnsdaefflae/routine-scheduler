@@ -26,11 +26,18 @@ QUESTIONS_FIELD = {
         "request": {"type": "string"},
         "config_patch": {"type": "object"},
         "blocks_work": {"type": "boolean"},
-        "proof": {"type": "object"}}},
+        "proof": {"type": "object"},
+        "supersedes": {"type": "array", "items": {"type": "string"}}}},
     "description": "ask_user: SEVERAL questions in ONE action, each entry carrying for "
                    "itself what a single ask carries — one decision record each, sharing "
                    "a batch id. Not a waiting mode: a batch is filed and you carry on",
 }
+
+#: `supersedes`' ask_user clause, appended to the report field it shares (`engine/asksupersede`).
+SUPERSEDES_ASK = (" · ask_user: OPTIONAL — open decision qids this question REPLACES, yours or "
+                  "another routine's you found wrong. Yours are withdrawn now; another's when "
+                  "the user accepts yours. Never ask them to decline a card")
+
 
 def batch_brief(batch: list) -> str:
     """A `questions` batch's one-line brief (`actionschema.brief_value`).

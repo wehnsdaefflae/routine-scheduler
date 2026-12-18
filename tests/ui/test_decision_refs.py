@@ -48,3 +48,27 @@ def test_a_qid_link_lands_on_the_card_it_names(ui, ui_page):
     target = ui_page.locator(".question-item", has=ui_page.locator(f'[data-qid="{NAMED}"]'))
     expect(target).to_have_class(re.compile(r"\bref-flash\b"))
     expect(target).to_be_in_viewport()
+
+
+def test_a_replacement_and_the_card_it_names_point_at_each_other(ui, ui_page):
+    """`ask_user`'s `supersedes`: the replacement says accepting it withdraws the named card, and
+    the named card says it needs no decline — the two halves the operator reads."""
+    ui.seed_question("uir", NAMED, "the original card", options=["Remove write_recipe"],
+                     asked="20260714-020004")
+    ui.seed_question("uir", CORRECTION, "the corrected card", options=["Remove the permission"],
+                     asked="20260714-024939", extra={"supersedes": [NAMED]})
+    ui_page.set_viewport_size({"width": 1400, "height": 1000})
+    ui_page.goto(f"{ui.url}/#/questions")
+
+    replacement = ui_page.locator(".question-item",
+                                  has=ui_page.locator(f'[data-qid="{CORRECTION}"]'))
+    note = replacement.locator(".q-supersede")
+    expect(note).to_contain_text("replaces")
+    expect(note).to_contain_text(f"accepting this card withdraws {NAMED}")
+    expect(note.locator(f'a.q-ref[data-qref="{NAMED}"]')).to_contain_text("uir:")
+
+    named = ui_page.locator(".question-item", has=ui_page.locator(f'[data-qid="{NAMED}"]'))
+    warn = named.locator(".q-supersede")
+    expect(warn).to_contain_text("would replace this card")
+    expect(warn).to_contain_text("needs no decline")
+    expect(warn.locator(f'a.q-ref[data-qref="{CORRECTION}"]')).to_contain_text("the corrected")
