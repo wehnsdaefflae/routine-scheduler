@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from ..engine import donewhen
+from ..paths import directly_under
 from .surface_nodes import BLOCKS, _node
 
 _SOURCE = {"recipe": "outcome"}
@@ -40,13 +41,12 @@ _EFFECT = ("nothing a run does can fail its principal: every judge reads the rou
            "account, which is how 89 applications with no interview read as healthy")
 
 
-def _is_conversation(server: Any, routine_dir: Path) -> bool:
-    conversations = getattr(server, "conversations_home", None)
-    try:
-        return conversations is not None and \
-            routine_dir.resolve().parent == Path(conversations).resolve()
-    except OSError:
-        return True
+def is_conversation(server: Any, routine_dir: Path) -> bool:
+    """This dir is a conversation — `paths.directly_under`, the one definition of run kind.
+
+    The surfaces share this entry point so they cannot disagree with each other either.
+    """
+    return directly_under(routine_dir, getattr(server, "conversations_home", None))
 
 
 def names_a_measure(text: str, measure_ids: list[str]) -> bool:
@@ -57,7 +57,7 @@ def names_a_measure(text: str, measure_ids: list[str]) -> bool:
 
 def _outcome_nodes(server: Any, cfg: Any) -> list[dict]:
     routine_dir = Path(getattr(cfg, "dir", None) or server.routines_home / cfg.slug)
-    if _is_conversation(server, routine_dir) or not getattr(cfg, "enabled", True):
+    if is_conversation(server, routine_dir) or not getattr(cfg, "enabled", True):
         return []
     if not (routine_dir / "main.md").is_file():
         return []                     # no recipe to judge — the loader already says so

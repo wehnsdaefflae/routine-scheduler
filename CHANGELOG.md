@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.743.0] — 2026-12-18
+
+### Fixed
+- The setup surfaces ask ONE predicate for "is this dir a conversation", and it is the
+  canonical `paths.directly_under`. `readmodels/surface_outcome` carried a copy that answered
+  the OPPOSITE on a path it could not resolve — True, so the routine was taken for a
+  conversation and its outcome, gate and overhead rows were skipped, the rows that exist to
+  catch a recipe measuring nothing. The copy also caught only `OSError`, so the `RuntimeError`
+  a symlink loop raises escaped to the caller. Two sibling surfaces imported the private copy
+  by name; all three now share the public one, pinned by
+  `tests/test_surface_conversation_predicate.py` — including the loop case and the identity of
+  the three surfaces' predicate. Found by the 2026-12-17 deep sweep (F1062).
+
 ## [0.742.0] — 2026-12-18
 
 ### Added

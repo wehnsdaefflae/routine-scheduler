@@ -19,7 +19,7 @@ from typing import Any
 
 from . import gate_yield
 from .surface_nodes import NOTE, _node
-from .surface_outcome import _is_conversation
+from .surface_outcome import is_conversation
 
 
 def _gate_nodes(server: Any, cfg: Any) -> list[dict]:
@@ -27,7 +27,7 @@ def _gate_nodes(server: Any, cfg: Any) -> list[dict]:
     if gate is None or not gate.enabled or not getattr(cfg, "enabled", True):
         return []
     routine_dir = Path(getattr(cfg, "dir", None) or server.routines_home / cfg.slug)
-    if _is_conversation(server, routine_dir):
+    if is_conversation(server, routine_dir):
         return []
     return [_node(f"gate:{c['id']}", "never-idle", NOTE,
                   f"its gate check {c['id']} ({c['kind']}) answered work on all {c['asked']} "
