@@ -276,3 +276,54 @@ async def test_a_job_due_by_its_own_clock_admits_a_fire_its_checks_would_skip(
     gate = read_json(run.run_dir / "gate.json")
     assert gate["decision"] == "run" and "due by their own clock: alpha" in gate["reason"]
     assert gate["checks"][0]["kind"] == "max_quiet"     # still answered, for the job ledger
+
+
+async def test_a_check_that_cannot_be_read_admits_the_fire_by_default(setup_gate, monkeypatch):
+    """The house rule, unchanged: an unreadable check is WORK, and the row says it was
+    unknown — so a reader can tell an admission by ignorance from an admission by work."""
+    cfg, _, runner = setup_gate
+    use(cfg, {"kind": "files_changed", "id": "intake",
+              "paths": [str(cfg.dir / "no-such-folder")]})
+    ok_run(cfg, earlier())
+    marker = fake_engine(monkeypatch, cfg)
+    _, run, _ = await finish(runner, cfg)
+    assert marker.exists()
+    gate = read_json(run.run_dir / "gate.json")
+    assert gate["decision"] == "run"
+    row, = gate["checks"]
+    assert row["unknown"] is True and row["work"] is True
+    assert "could not check" in row["reason"]
+    assert "on_unknown" not in row          # the default is not recorded as a choice
+
+
+async def test_a_check_declared_fail_closed_skips_when_it_cannot_be_read(setup_gate,
+                                                                        monkeypatch):
+    """R4207: the gate had no way to make an unreadable check fail CLOSED, so a signal that
+    stayed unreadable admitted every fire — one routine's for a month. `on_unknown: skip`
+    lets the routine declare that this check's unreadability means no work; the reason still
+    names what could not be checked, and the row still carries `unknown`."""
+    cfg, _, runner = setup_gate
+    use(cfg, {"kind": "files_changed", "id": "intake", "on_unknown": "skip",
+              "paths": [str(cfg.dir / "no-such-folder")]})
+    ok_run(cfg, earlier())
+    monkeypatch.setattr(runner_state, "engine_cmd",
+                        lambda *a, **k: pytest.fail("the fire was admitted"))
+    _, run, st = await finish(runner, cfg)
+    assert st["outcome"] == "skipped"
+    gate = read_json(run.run_dir / "gate.json")
+    assert gate["decision"] == "skip"
+    row, = gate["checks"]
+    assert row["unknown"] is True and row["work"] is False
+    assert row["on_unknown"] == "skip"
+    assert "could not check" in row["reason"] and "no work" in row["reason"]
+
+
+def test_a_fail_policy_the_gate_does_not_have_is_refused():
+    """A typo in `on_unknown` must be refused at config time: silently ignoring it would
+    leave the routine believing a check fails closed while it admits every fire."""
+    from rsched import gatekit
+
+    good = [{"kind": "max_quiet", "days": 7, "on_unknown": "skip"}]
+    assert gatekit.validate(good) == []
+    bad = [{"kind": "max_quiet", "days": 7, "on_unknown": "fail"}]
+    assert any("on_unknown" in p for p in gatekit.validate(bad))

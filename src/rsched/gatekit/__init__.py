@@ -29,7 +29,8 @@ from pathlib import Path
 #: members: they import their siblings by bare name, so they load only after `run.py` has put
 #: this directory on the import path. Anything that lists a package's submodules by importing
 #: them would otherwise try, and warn, in whatever order it walks.
-__all__ = ["COMMON_KEYS", "DEFAULT_AUTH_SECRET", "ENTRY", "KINDS", "NET_KINDS", "SECRET_PARAMS",
+__all__ = ["COMMON_KEYS", "DEFAULT_AUTH_SECRET", "DEFAULT_ON_UNKNOWN", "ENTRY", "KINDS",
+           "NET_KINDS", "ON_UNKNOWN", "SECRET_PARAMS",
            "needs_net", "paths_named", "secrets_named", "validate"]
 
 #: The file the daemon executes inside the jail.
@@ -139,10 +140,27 @@ SECRET_PARAMS = frozenset({"user_secret", "password_secret", "accounts_secret", 
 DEFAULT_AUTH_SECRET = "WEB_AUTH_SOURCES"   # noqa: S105 — the secret's NAME, never its value
 
 
-#: Keys every check may carry beside its kind's own parameters: its id, and the JOB it watches
+#: Keys every check may carry beside its kind's own parameters: its id, the JOB it watches
 #: (rsched/jobs.py) — a check that finds work makes that job due; one that names no job makes
-#: every job due. The kit never reads it; the engine does, from gate.json.
-COMMON_KEYS = ("kind", "id", "job")
+#: every job due; the kit never reads it, the engine does, from gate.json — and its FAIL
+#: POLICY (`on_unknown`).
+COMMON_KEYS = ("kind", "id", "job", "on_unknown")
+
+#: What a check that CANNOT BE READ answers. The house rule is that anything a check cannot
+#: establish is WORK (`run`), and that stays the default: a wrong "run" costs one ordinary
+#: fire, a wrong "skip" silently loses work.
+#:
+#: But a check that is unreadable for a MONTH admits every fire for a month and says so to
+#: nobody — measured on one routine whose GitHub query began answering HTTP 422 after a search
+#: syntax change, and on another whose gate timed out on a slow volume. For a signal whose
+#: unreadability is itself uninteresting, `skip` lets the routine declare that: the check then
+#: answers "no work" when it cannot be read, and the reason still names what could not be
+#: checked, so the decision is legible in gate.json either way.
+#:
+#: Never a per-INSTANCE default: the one rule holds unless a routine's own config opts out of
+#: it for one named check.
+ON_UNKNOWN = ("run", "skip")
+DEFAULT_ON_UNKNOWN = "run"
 
 
 def _is_job_id(value: object) -> bool:
@@ -209,6 +227,9 @@ def _kind_problems(where: str, kind: str, check: dict) -> list[str]:
         out.append(f"{where}: weekdays.days are numbers 0 (Monday) to 6 (Sunday)")
     if kind == "max_quiet" and isinstance(check.get("days"), int) and check["days"] < 1:
         out.append(f"{where}: max_quiet.days must be at least 1")
+    if "on_unknown" in check and check["on_unknown"] not in ON_UNKNOWN:
+        out.append(f"{where}: on_unknown is {' or '.join(ON_UNKNOWN)} — what this check "
+                   f"answers when it cannot be READ (default {DEFAULT_ON_UNKNOWN})")
     named = "job" in check
     if named and not _is_job_id(check["job"]):
         out.append(f"{where}: job is the kebab-case id of the job this check watches")

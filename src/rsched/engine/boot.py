@@ -74,9 +74,13 @@ def boot(loop) -> None:
         # A RESUMED leg consumes only what is addressed to IT — the user's messages, a
         # detached task's result, answers to its OWN questions (F359). Everything else waits
         # for the next FRESH run, whose boot digest presents it with full context.
-        deferred_qa = inbox.collect_deferred_answers(
+        # …but NEVER on the narrow revise leg, which may act on nothing but its approved edit
+        # list: consuming there marks an answer read by the one leg unable to do anything
+        # about it, and the next fresh run never sees it (`reviseleg.consumes_answers`).
+        deferred_qa = (inbox.collect_deferred_answers(
             ctx.routine.dir, loop.consumed_dir,
             own_run_ts=ctx.run_ts if resuming else None)
+            if reviseleg.consumes_answers(loop) else [])
         # Access decisions made between runs seed THIS run's grant overlay before the prompt
         # is composed (the live twin is control.drain_injections).
         from .requests import apply_deferred_decisions

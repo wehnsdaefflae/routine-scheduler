@@ -13,6 +13,15 @@ what could not be checked. A wrong "run" costs one ordinary fire; a wrong "skip"
 work, which is the one failure a gate must not have. The fire is skipped only when EVERY check
 answered "no work".
 
+**A check may declare the opposite for itself: `on_unknown: skip`.** The default (`run`) is the
+rule above and is right almost always. But a check that stays unreadable admits every fire for
+as long as it stays that way and says so to nobody — one routine's GitHub query answered HTTP
+422 for a month after a search-syntax change, and another's gate timed out on a slow volume.
+Where a signal's unreadability is itself uninteresting, the routine says so on that one check;
+the reason still names what could not be checked and the row still carries `unknown: true`, so
+`gate.json` always distinguishes an admission by work from an admission by ignorance. It is
+per check and never per instance: a routine opts one named check out, nothing opts the rule out.
+
 ## The checks
 
 | kind | work when | key parameters |
@@ -95,6 +104,13 @@ reads the file: it asks the checks the operator is looking at.
 **The baseline.** "Since the last ok run" means the newest ADMITTED run that finished ok (a
 skipped fire processed nothing and is passed over); the checks that compare contents keep a
 FINGERPRINT per check in that run's `gate.json`. No such run is itself work.
+
+## Keys every check may carry
+
+Beside its kind's own parameters: `id` (names it in `gate.json`), `job` (below), and
+`on_unknown` — `run` (the default, the rule above) or `skip`, what this check answers when it
+cannot be READ. A value that is neither is refused when the config is saved, because a check
+silently believed to fail closed while it admits every fire is worse than no policy at all.
 
 ## Checks that watch a job
 

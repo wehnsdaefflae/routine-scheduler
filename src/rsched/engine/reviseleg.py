@@ -112,6 +112,48 @@ def file_index(routine_dir: Path) -> str:
             "mean to change rather than hunting for it:\n\n" + "\n".join(blocks))
 
 
+def waiting_answers(routine_dir: Path) -> list[str]:
+    """The qids whose ANSWER is sitting unconsumed in this routine's inbox.
+
+    A narrow leg does not consume answers (`consumes_answers`), so the answer files survive it
+    — and a leg told nothing about them would describe the operator's decisions as still
+    awaiting him, in a summary appended to the run's result, where HE reads it.
+
+    Read straight off the directory rather than through `engine/inbox`: this is one glob, and
+    the module holding a leg's framing note should not grow an import of the drain it declines.
+    """
+    try:
+        files = sorted((routine_dir / "inbox").glob("answer-*.json"))
+    except OSError:
+        return []
+    return [p.stem.removeprefix("answer-") for p in files]
+
+
+def answers_note(qids: list[str]) -> str:
+    """What the leg is told about the answers it is NOT consuming."""
+    return (f"{len(qids)} answer(s) the operator gave are WAITING in this routine's inbox "
+            f"({', '.join(qids)}) — answered, not open. This leg does not consume them, so do "
+            "not describe them as awaiting him: the next fresh run reads them whole, with the "
+            "context it takes to act on them.")
+
+
+def consumes_answers(loop) -> bool:
+    """May THIS leg mark deferred answers consumed? Every leg but the narrow revise one.
+
+    The operator's rule: *"i mean either if a non-recipe-revision leg of the run is still
+    active. otherwise at the start of the next run"*. A still-working leg consumes answers as
+    it always did — a blocking question answered mid-run must still unblock its own run. The
+    narrow leg may act on nothing but its approved edit list, so consuming there DESTROYS the
+    answer: it is marked read by the one leg structurally unable to do anything about it, and
+    the next fresh run never sees it.
+
+    Measured in one live run: it finished at 22:22, two deferred answers were consumed at
+    22:39 by the revise leg that finished at 22:40, and one of them — a standing instruction
+    about the deliverable's form — reached no run and no recipe.
+    """
+    return not active(loop)
+
+
 def configure(loop, *, narrow: bool) -> None:
     """At init: mark the leg and narrow what it may emit. Called after every other widening of
     `allowed_tools` (creation kinds, `decide`), so nothing re-adds a kind behind it.
@@ -143,9 +185,16 @@ def boot(loop, prior_finish: dict) -> str:
     # …and the STRUCTURE of what it may edit (D334), because the leg holds no search kind:
     # the operator chose the index over permitting one, so it rides the note the leg already
     # reads rather than costing a kind or a tool.
-    index = file_index(Path(getattr(ctx.routine, "dir", "") or "."))
-    framing = note(loop.revise_prior_status or "unknown")
-    return f"{framing}\n\n{index}" if index else framing
+    routine_dir = Path(getattr(ctx.routine, "dir", "") or ".")
+    index = file_index(routine_dir)
+    parts = [note(loop.revise_prior_status or "unknown")]
+    # …and the answers this leg declines to consume, NAMED rather than silently withheld: its
+    # summary is appended to the run's result, where calling them "awaiting him" reaches HIM.
+    if waiting := waiting_answers(routine_dir):
+        parts.append(answers_note(waiting))
+    if index:
+        parts.append(index)
+    return "\n\n".join(parts)
 
 
 def note(prior_status: str) -> str:

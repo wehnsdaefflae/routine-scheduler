@@ -5,12 +5,13 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import health_events, server_for
+from rsched.endpoints.base import EndpointError
 from rsched.engine import finish_rungs, reviseleg
 from rsched.engine.inbox import file_message
 from rsched.engine.revise import NARROW, write_revise_marker
 from rsched.engine.runtime import run_routine
 from rsched.engine.transcript import read_events
-from rsched.paths import read_json
+from rsched.paths import atomic_write_json, read_json
 from rsched.readmodels.usage_stream import fold_legs, usage_records
 from rsched.usage_log import REVISE_LEG
 from scripted_endpoint import finish
@@ -291,3 +292,50 @@ def test_the_leg_keeps_the_task_legs_turn_window_in_status_json(make_routine, sc
     assert leg["max_turns"] == reviseleg.LEG_TURNS          # the leg's own window, as before
     assert [(x["max_turns"], x["window_turns"], x["turns_left"]) for x in leg["legs"]] == [
         (150, task["window_turns"], task["turns_left"])]    # the task leg's, not recomputed
+
+
+def test_the_narrow_leg_consumes_no_answer_and_is_told_which(make_routine, scripted):
+    """The narrow leg may act on nothing but its approved edit list, so consuming an answer
+    there marks it read by the one leg unable to do anything about it — measured in a live run,
+    where a standing instruction about a deliverable's form was consumed by the revise leg and
+    reached no run and no recipe — so the file survives the leg, and the leg is TOLD it is
+    waiting, its summary being appended to the run's result where the operator reads it.
+    """
+    d = make_routine(slug="keepans")
+    server = server_for(d)
+    scripted([{"kind": "ask_user", "question": "Hyperlink every listing?",
+               "say": "Asking."}, finish(summary="task done")])
+    run_routine(d, server, run_ts=TS)
+    qid = next(p.stem for p in (d / "questions" / "pending").glob("*.json"))
+    answer = d / "inbox" / f"answer-{qid}.json"
+    atomic_write_json(answer, {"qid": qid, "text": "yes, hyperlink every one of them"})
+
+    _arm(d, d / "runs" / TS)
+    ep = scripted([finish(summary="main.md reworded")])
+    run_routine(d, server, run_ts=TS, resume_from=TS)
+
+    assert answer.exists(), "the revise leg consumed an answer it cannot act on"
+    assert (d / "questions" / "pending" / f"{qid}.json").exists()
+    note = str(ep.calls[0]["messages"][-2]["content"])
+    assert qid in note and "answered, not open" in note
+
+
+def test_a_working_leg_still_consumes_the_answers(make_routine, scripted):
+    """The other half of his rule, and the defect the stricter reading would have introduced:
+    a blocking question answered mid-run must still unblock its own run. Only the narrow leg
+    declines."""
+    d = make_routine(slug="takeans")
+    server = server_for(d)
+    scripted([{"kind": "ask_user", "question": "Go on?", "say": "Asking."},
+              EndpointError("provider down")])
+    assert run_routine(d, server, run_ts=TS)[0] == "failed"
+    qid = next(p.stem for p in (d / "questions" / "pending").glob("*.json"))
+    answer = d / "inbox" / f"answer-{qid}.json"
+    atomic_write_json(answer, {"qid": qid, "text": "go on, but skip source 3"})
+
+    _arm(d, d / "runs" / TS, narrow=False)     # a D198 invitation: an ordinary full leg
+    ep = scripted([finish(summary="done")])
+    run_routine(d, server, run_ts=TS, resume_from=TS)
+
+    assert not answer.exists(), "a working leg must still consume the answers it was given"
+    assert "skip source 3" in str(ep.calls[0]["messages"][0]["content"])

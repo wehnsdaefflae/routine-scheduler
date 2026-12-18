@@ -27,6 +27,7 @@ from . import (
     inbox,
     mediaops,
     refusal,
+    reviseleg,
     runtree,
 )
 from .actions import validate_action
@@ -214,8 +215,11 @@ def drain_injections(loop) -> None:
     # An answer to a DEFERRED question THIS run filed reaches it while it is alive. Otherwise
     # the turn boundary drains only the LIVE set (the user talking to this run, a detached
     # task's result); queued freight is for the routine's NEXT run's boot, by design.
-    pairs = inbox.collect_deferred_answers(ctx.routine.dir, loop.consumed_dir,
-                                           own_run_ts=ctx.run_ts if loop.resume else None)
+    # The narrow revise leg takes none of them: it may act on nothing but its approved edit
+    # list, so consuming an answer there destroys it (`reviseleg.consumes_answers`).
+    pairs = (inbox.collect_deferred_answers(ctx.routine.dir, loop.consumed_dir,
+                                            own_run_ts=ctx.run_ts if loop.resume else None)
+             if reviseleg.consumes_answers(loop) else [])
     if pairs:
         # An ACCESS-REQUEST decision's GRANT is applied BEFORE the text is injected, so its
         # "usable now" is true from the very next action.

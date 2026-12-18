@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.749.0] — 2026-12-18
+
+### Fixed
+- **The recipe-revision leg no longer eats the answers it cannot act on.** A deferred answer was
+  consumed by whichever leg booted next — including the narrow revise leg, whose whole mandate is
+  the approved edit list and which may read no records. So an answer the operator gave was marked
+  read by the one leg structurally unable to do anything about it, and the next fresh run never
+  saw it. Measured in a live run: it finished at 22:22, two answers were consumed at 22:39 by the
+  revise leg that finished at 22:40, and one of them — "hyperlink every mention of an apartment
+  to its source", a standing instruction about the deliverable's form — reached no run and no
+  recipe. The rule is the operator's own: a still-active NON-revise leg consumes answers as
+  before (a blocking question answered mid-run must still unblock its own run); otherwise they
+  wait for the start of the next run. Both doors obey it — the boot digest and the turn boundary
+  — and the leg is TOLD which answers are waiting ("answered, not open"), because its summary is
+  appended to the run's result, where calling the operator's own decision "awaiting him" reaches
+  him.
+
+### Added
+- **A gate check can be declared fail-closed: `on_unknown: run|skip`.** Any check that cannot be
+  READ reported WORK and admitted the fire, with no policy knob and no column distinguishing
+  "admitted because there was work" from "admitted because nobody could tell". One routine's
+  GitHub query answered HTTP 422 on all six asks over a month after a search-syntax change;
+  another's gate timed out on a slow volume, recurrently. The default is unchanged and stays the
+  house rule — a wrong "run" costs one fire, a wrong "skip" loses work — but a routine may now
+  opt ONE named check out of it where that signal's unreadability is uninteresting. The reason
+  still names what could not be checked, and the row still carries `unknown: true`, so
+  `gate.json` always tells the two admissions apart. A value that is neither is refused when the
+  config is saved. Per check, never per instance; like `job`, it is a config field with no
+  editor control.
+- **Chrome's sidecar launch line bounds its renderers.** It carried no renderer bound at all, so
+  nothing limited how many renderer processes the browser forked or how large one could grow —
+  the container's 2 GiB cap was enforced only by the kernel killing something, and the host, not
+  the cap, is the binding constraint (7.8 of 15 GB used with 2.7 GB of swap in use, 7 renderers
+  at 123-289 MB each). Now `--renderer-process-limit` (default 6, `CHROME_RENDERER_LIMIT`) and a
+  per-renderer JS heap bound (default 256 MB, `CHROME_RENDERER_HEAP_MB`), both env-overridable so
+  retuning needs no image rebuild. The operator's choice between four measured options: every
+  lighter browser gives up something this sidecar exists for — Lightpanda renders nothing
+  graphical and takes no screenshots, Firefox measures about twice Chrome's footprint on the same
+  pages, and the sidecar is headful under Xvfb on purpose — so the footprint is cut in place.
+
 ## [0.748.0] — 2026-12-18
 
 ### Fixed

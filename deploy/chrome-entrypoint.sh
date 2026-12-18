@@ -75,6 +75,25 @@ python3 /usr/local/bin/browser-auth-proxy.py \
     --map "0.0.0.0:${VNC_PORT}=127.0.0.1:${VNC_INTERNAL_PORT}:novnc" &
 PROXY_PID=$!
 
+# RENDERER BOUNDS. This container is capped at 2 GiB and the HOST is the binding constraint,
+# not the cap — measured with 7 renderers at 123-289 MB each. Chrome's launch line carried no
+# renderer bound at all, so the only thing limiting the process count was how many tabs were
+# open, and the only thing limiting their size was the container cap the kernel enforces by
+# killing something.
+#
+# --renderer-process-limit bounds HOW MANY: past it Chrome puts further sites into an existing
+# renderer instead of forking a new one. Tabs keep working; what is given up is some
+# site-per-process isolation between them, which this sidecar already accepts between pages of
+# one site. --js-flags=--max-old-space-size bounds how big ONE renderer's JS heap may grow, so
+# a runaway page hits a V8 heap error in its own tab rather than the container's OOM killer.
+#
+# A replacement browser was considered first and measured worse: Lightpanda renders nothing
+# graphical and takes no screenshots, Firefox measures about twice Chrome's footprint on the
+# same pages, and this sidecar is headful under Xvfb on purpose (see the comment on that flag).
+# So the footprint is cut in place.
+RENDERER_LIMIT="${CHROME_RENDERER_LIMIT:-6}"
+RENDERER_HEAP_MB="${CHROME_RENDERER_HEAP_MB:-256}"
+
 # --password-store=basic: there is no keyring in a container. Left to guess, Chrome picks a
 # backend per desktop-environment heuristics and can wrap the cookie key in something that is
 # not here, which reads as "logged out" every start. `basic` is deterministic and portable —
@@ -91,6 +110,8 @@ dbus-launch --exit-with-session google-chrome-stable \
     --password-store=basic \
     --window-position=0,0 \
     --window-size="$WINDOW_SIZE" \
+    --renderer-process-limit="$RENDERER_LIMIT" \
+    --js-flags="--max-old-space-size=$RENDERER_HEAP_MB" \
     --disable-gpu \
     --disable-dev-shm-usage \
     --no-first-run \

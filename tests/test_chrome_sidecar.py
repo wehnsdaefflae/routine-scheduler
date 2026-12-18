@@ -162,3 +162,27 @@ def test_the_chrome_sidecar_dies_whole_or_not_at_all():
                     break
             backgrounded = backgrounded or command[-1].rstrip().endswith("&")
         assert backgrounded, f"{process} is not backgrounded, so `wait -n` never sees it"
+
+
+def test_chrome_is_launched_with_renderer_bounds():
+    """D344: the launch line carried NO renderer bound at all, so nothing limited how many
+    renderer processes the sidecar forked or how large one could grow, and the container's
+    2 GiB cap was enforced only by the kernel killing something; every lighter browser measured
+    gives up something this sidecar exists for, so the footprint is cut in place with a
+    process-count bound and a per-renderer JS heap bound, both env-overridable.
+    """
+    script = ENTRYPOINT.read_text(encoding="utf-8")
+    launch = script[script.index("google-chrome-stable"):]
+    launch = launch[:launch.index("CHROME_PID")]
+
+    assert "--renderer-process-limit=" in launch, (
+        "Chrome is launched with no bound on how many renderer processes it forks")
+    assert "--max-old-space-size=" in launch, (
+        "no per-renderer JS heap bound, so one runaway page reaches the container's cap")
+
+    # Both are env-overridable with a default, so retuning needs no image rebuild — and a
+    # bound that is empty when the variable is unset would be no bound at all.
+    for var, flag in (("CHROME_RENDERER_LIMIT", "--renderer-process-limit"),
+                      ("CHROME_RENDERER_HEAP_MB", "--max-old-space-size")):
+        assert re.search(rf"{var}:-\d+", script), f"{var} has no numeric default"
+        assert flag in launch

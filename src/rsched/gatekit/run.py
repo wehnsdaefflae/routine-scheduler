@@ -41,8 +41,27 @@ CHECKS = {
 }
 
 
+def _unreadable(check: dict, row: dict, what: str) -> tuple[bool, str, str]:
+    """What a check that could not be READ answers — its `on_unknown` policy (gatekit's
+    `ON_UNKNOWN`), defaulting to WORK.
+
+    The default is the house rule: a wrong "run" costs one ordinary fire, a wrong "skip"
+    silently loses work. A routine may opt ONE check out of it, for a signal whose
+    unreadability is itself uninteresting; the reason names what could not be checked either
+    way, and `unknown` marks the row, so a gate.json reader can always tell an admission by
+    ignorance from an admission by work.
+    """
+    row["unknown"] = True
+    if str(check.get("on_unknown") or "run") == "skip":
+        row["on_unknown"] = "skip"
+        return False, f"could not check ({what}) — on_unknown: skip, so no work", ""
+    return True, f"could not check — {what}", ""
+
+
 def evaluate(ctx: dict) -> dict:
-    """Answer every declarative check and decide. Never raises: a check that errors is work."""
+    """Answer every declarative check and decide. Never raises: a check that errors is work,
+    unless the check itself declares `on_unknown: skip`.
+    """
     results = []
     for i, check in enumerate(ctx.get("checks") or []):
         kind = check.get("kind")
@@ -53,11 +72,10 @@ def evaluate(ctx: dict) -> dict:
         try:
             work, reason, fingerprint = CHECKS[kind]({**check, "id": cid}, ctx)
         except UnknownError as exc:
-            work, reason, fingerprint = True, f"could not check — {exc}", ""
-            row["unknown"] = True
+            work, reason, fingerprint = _unreadable(check, row, str(exc))
         except Exception as exc:
-            work, reason, fingerprint = True, f"could not check — {type(exc).__name__}: {exc}", ""
-            row["unknown"] = True
+            work, reason, fingerprint = _unreadable(
+                check, row, f"{type(exc).__name__}: {exc}")
         row.update(work=bool(work), reason=reason[:300])
         if fingerprint:
             row["fingerprint"] = fingerprint
