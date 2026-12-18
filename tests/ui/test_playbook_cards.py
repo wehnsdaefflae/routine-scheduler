@@ -23,9 +23,9 @@ CARD = ".pb-card"
 LIST = ".pb-pick"
 
 
-def _main(title: str, when: str, axis: str, tags: list[str]) -> str:
+def _main(title: str, when: str, axis: str, tags: list[str], setup: str = "") -> str:
     tag_lines = "".join(f"\n  - {t}" for t in tags)
-    return (f"---\ntitle: {title}\nwhen: {when}\naxis: {axis}\ntags:{tag_lines}\n---\n\n"
+    return (f"---\ntitle: {title}\nwhen: {when}\naxis: {axis}\ntags:{tag_lines}\n{setup}---\n\n"
             "## Instructions\n1. do the thing\n")
 
 
@@ -102,12 +102,16 @@ def test_the_list_is_folded_by_default_and_still_names_every_playbook(ui, ui_pag
     assert box["y"] + box["height"] < 900, box
     assert send["y"] + send["height"] < 900, send
 
-    # and one click gives back everything the cards were always showing
+    # one click opens the rows, and the search box takes the keyboard
     ui_page.locator(".pb-pick > summary").click()
     expect(ui_page.locator(CARD)).to_have_count(11)
+    expect(ui_page.locator(".pb-find")).to_be_focused()
+    expect(ui_page.locator(".pb-pick-count")).to_have_text("11 playbooks")
     first = ui_page.locator(CARD).first
     expect(first.locator(".pb-card-when")).to_be_visible()
-    expect(first.locator(".pb-card-axis")).to_contain_text("varies: which source the work reads")
+    # however long the library, the rows scroll inside a bounded box rather than the page
+    list_box = ui_page.locator(".pb-pick-list").bounding_box()
+    assert list_box["height"] <= 26 * 16 + 1, list_box
 
 
 def test_a_picked_playbook_is_named_in_the_fold_it_is_hidden_behind(ui, ui_page):
@@ -124,9 +128,9 @@ def test_a_picked_playbook_is_named_in_the_fold_it_is_hidden_behind(ui, ui_page)
     expect(ui_page.locator(".pb-pick-chosen")).to_have_text("Brief a vendor")
 
 
-def test_two_playbooks_render_as_cards_with_their_when_and_axis(ui, ui_page):
-    """Both are readable before anything is clicked: title, the one-line `when`, the "varies:"
-    axis and the tags, in the library's order."""
+def test_two_playbooks_render_as_rows_and_the_picked_one_shows_its_axis(ui, ui_page):
+    """Both are readable before anything is clicked — title, the one-line `when` and the tags,
+    in the library's order — and the "varies:" axis opens on the row that is picked."""
     _seed_two(ui)
     ui_page.goto(f"{ui.url}/#/conversations")
     open_playbooks(ui_page)
@@ -138,11 +142,13 @@ def test_two_playbooks_render_as_cards_with_their_when_and_axis(ui, ui_page):
     expect(first.locator(".pb-card-title")).to_have_text("Audit a tree")
     expect(first.locator(".pb-card-when")).to_have_text(
         "a codebase needs a once-over before a release")
-    expect(first.locator(".pb-card-axis")).to_have_text("varies: which tree, and how deep")
     expect(first.locator(".pb-tag")).to_have_count(2)
     expect(second.locator(".pb-card-title")).to_have_text("Brief a vendor")
-    expect(second.locator(".pb-card-axis")).to_have_text(
-        "varies: which vendor and which job")
+    expect(first.locator(".pb-card-axis")).to_be_hidden()
+    first.click()
+    expect(first.locator(".pb-card-axis")).to_be_visible()
+    expect(first.locator(".pb-card-axis")).to_have_text("varies: which tree, and how deep")
+    expect(second.locator(".pb-card-axis")).to_be_hidden()
 
 
 def test_clicking_a_card_selects_it_and_an_empty_first_message_is_accepted(ui, ui_page):
@@ -204,3 +210,62 @@ def test_an_empty_library_renders_no_list_at_all(ui, ui_page):
     expect(ui_page.locator('[data-pb-count="0"]')).to_have_count(1)
     expect(ui_page.locator(LIST)).to_have_count(0)
     expect(ui_page.locator(CARD)).to_have_count(0)
+
+
+def _seed_three(ui) -> Path:
+    """`_seed_two` plus a second `code` playbook whose setup asks for `shell`, so one tag is
+    shared (a chip) and one row carries a permission."""
+    home = _seed_two(ui)
+    playbooks.write_playbook(home, "change-the-code", main=_main(
+        "Change the code", "something in the repo is wrong and should be fixed",
+        "which repo and which defect", ["code"],
+        setup="setup:\n  permissions: [shell]\n  rules: []\n"))
+    return home
+
+
+def test_the_search_narrows_the_rows_and_enter_picks_the_first(ui, ui_page):
+    """Every word must match somewhere in a row (title, `when`, axis or tags); the count says
+    how many are left; Enter picks the first row still shown; a search that matches nothing
+    says so, and never hides the row already picked."""
+    _seed_two(ui)
+    ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
+    find = ui_page.locator(".pb-find")
+    find.fill("vendor job")
+    expect(ui_page.locator('[data-pb="audit-a-tree"]')).to_be_hidden()
+    expect(ui_page.locator('[data-pb="brief-a-vendor"]')).to_be_visible()
+    expect(ui_page.locator(".pb-pick-count")).to_have_text("1 of 2 playbooks")
+    find.press("Enter")
+    expect(ui_page.locator('[data-pb="brief-a-vendor"]')).to_have_attribute("aria-pressed", "true")
+    expect(ui_page.locator(".pb-pick-chosen")).to_have_text("Brief a vendor")
+
+    find.fill("nothing like this")
+    expect(ui_page.locator('[data-pb="brief-a-vendor"]')).to_be_visible()   # the pick stays
+    ui_page.locator(".pb-fresh").click()
+    expect(ui_page.locator(".pb-none")).to_be_visible()
+    expect(ui_page.locator(".pb-pick-count")).to_have_text("0 of 2 playbooks")
+    find.press("Escape")
+    expect(ui_page.locator(CARD)).to_have_count(2)
+    expect(ui_page.locator(".pb-none")).to_be_hidden()
+    expect(ui_page.locator(".pb-pick-count")).to_have_text("2 playbooks")
+
+
+def test_a_shared_tag_is_a_chip_and_a_setup_permission_is_named_on_the_row(ui, ui_page):
+    """Only a tag two playbooks share becomes a chip, and pressing it narrows to them; a
+    playbook whose setup proposes a permission says so on its row before it is picked."""
+    _seed_three(ui)
+    ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
+    expect(ui_page.locator(".pb-chip")).to_have_count(1)
+    chip = ui_page.locator('[data-pb-tag="code"]')
+    expect(chip).to_contain_text("2")
+    chip.click()
+    expect(chip).to_have_attribute("aria-pressed", "true")
+    expect(ui_page.locator('[data-pb="brief-a-vendor"]')).to_be_hidden()
+    expect(ui_page.locator(".pb-pick-count")).to_have_text("2 of 3 playbooks")
+    chip.click()
+    expect(ui_page.locator('[data-pb="brief-a-vendor"]')).to_be_visible()
+
+    needs = ui_page.locator('[data-pb="change-the-code"] .pb-card-needs')
+    expect(needs).to_have_text("needs shell")
+    expect(ui_page.locator('[data-pb="audit-a-tree"] .pb-card-needs')).to_have_count(0)

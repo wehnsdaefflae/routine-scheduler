@@ -1,47 +1,43 @@
-// The new-conversation screen's PLAYBOOK LIST (D307): the library's playbooks rendered as
-// CARDS a person can read before clicking one.
+// The new-conversation screen's PLAYBOOK PICKER (D307): the library's playbooks, readable before
+// one is picked — title, the one-line `when`, the permissions its setup asks for and its tags —
+// where a person starts a conversation, so somebody who does not know playbooks exist sees them.
 //
-// What it replaces: a `<select>` labelled "playbook" under the message box, whose options were
-// bare titles — a playbook's `when` and `axis` appeared only AFTER it was picked, so somebody
-// who did not already know playbooks existed had nothing to see. The operator decided
-// (2026-11-21, code review) that starting from a playbook must be reachable where a person
-// starts a conversation, which means READABLE without a click: title, the one-line `when`, the
-// "varies:" axis and the tags, in the library's order.
+// It sits behind a fold that is CLOSED by default, its open state remembered per browser, so a
+// library of a dozen playbooks never pushes the message box and the start button off the screen.
+// Folding is not hiding: the fold's summary names every playbook, the picked one first. Open,
+// the library is a FINDER (components/playbook-filter.js: a search box and the shared tags as
+// chips) over a list of compact ROWS, one line of `when` each, scrolling inside its own box. The
+// picked row opens to its whole `when` and its axis ("varies: …"), with "start fresh instead"
+// under it — the undo belongs under the choice it undoes, not beside the start button.
 //
-// What a card costs, and where the cards now live (b18, 2026-12-05). With eleven playbooks in
-// the library the grid of cards pushed the message box and the start button — the screen's one
-// action — off a desktop viewport, and the operator asked for the space back. So the cards sit
-// behind a fold that is CLOSED by default, with its open state remembered per browser, exactly
-// the disclosure the composer's own pre-start settings use. What D307 bought survives it: the
-// fold's summary names every playbook in the library, so they are still read without a click
-// by somebody who did not know they existed, and the picked one is named there too — folding
-// the picker never hides WHICH playbook the conversation starts from. One click still opens
-// the full cards, `when` and axis and tags, in the library's order.
+// A row is a real <button> carrying `aria-pressed`: the keyboard reaches it with no handler of
+// ours, and a reader is told which one is on. Enter in the search box picks the first row still
+// shown. With NO playbooks in the library nothing is mounted at all — an empty box is a thing a
+// person has to read and dismiss.
 //
-// Two shapes this component owes the screen. A card is a real <button>, so it is reachable and
-// operable from the keyboard with no handler of our own, and carries `aria-pressed` — the
-// selection is a toggle, and a reader of the page is told which one is on. And with NO
-// playbooks in the library nothing is mounted at all: the host stays empty rather than showing
-// an empty box, because an empty box is a thing a person has to read and then dismiss.
-//
-// The selection itself is this component's (`.value`): it is what the <select> used to hold,
-// and views/conversations-new.js posts it as the `playbook` form field unchanged.
+// The selection is this component's (`.value`); views/conversations-new.js posts it as the
+// `playbook` form field.
 
 import { el, storage } from "/static/util.js";
+import { playbookFilter } from "/static/components/playbook-filter.js";
 
 //: the placeholder-switch notification, so the composer can say the playbook is the brief
 const noop = () => {};
 
-//: whether the card list was left open, per browser — the same shape the composer's own
-//: pre-start settings use, so the screen has ONE disclosure vocabulary and not two
+//: whether the list was left open, per browser — the same shape the composer's own pre-start
+//: settings use, so the screen has ONE disclosure vocabulary and not two
 const OPEN_KEY = "conv-pb-open";
+
+const plural = (n) => `${n} playbook${n === 1 ? "" : "s"}`;
 
 export function playbookPicker(onSelect = noop) {
   // No class on the host: an empty library must mount NOTHING, and a class-bearing wrapper
   // left behind is exactly the empty box the order rules out.
   const host = el("div", {});
-  const slots = new Map();      // slug → the card's slot, which also holds the undo control
+  const slots = new Map();      // slug → the row's slot, which also holds the undo control
   let selected = "";
+  let filter = null;
+  let catalog = [];
 
   const fresh = el("button", { type: "button", class: "btn small ghost pb-fresh",
     title: "forget this playbook and write the first message yourself" },
@@ -49,6 +45,8 @@ export function playbookPicker(onSelect = noop) {
   //: what the fold's own line says while it is closed: the pick, then the whole catalogue
   const chosen = el("span", { class: "pb-pick-chosen" });
   const titles = el("span", { class: "pb-pick-names" });
+  const count = el("span", { class: "pb-pick-count" });
+  const none = el("div", { class: "pb-none", hidden: true });
 
   const paint = () => {
     const pick = slots.get(selected);
@@ -65,9 +63,24 @@ export function playbookPicker(onSelect = noop) {
     if (!selected) fresh.remove();
   };
 
+  //: show the rows the finder matches; the picked row stays, so a search never hides the choice
+  const narrow = () => {
+    let shown = 0;
+    for (const p of catalog) {
+      const visible = p.slug === selected || filter.matches(p);
+      slots.get(p.slug).hidden = !visible;
+      if (visible) shown += 1;
+    }
+    count.replaceChildren(filter.active ? `${shown} of ${plural(catalog.length)}`
+                                        : plural(catalog.length));
+    none.hidden = shown > 0;
+    none.replaceChildren(shown ? "" : "no playbook matches — clear the search or the tag");
+  };
+
   const select = (slug) => {
     selected = slug;
     paint();
+    if (filter) narrow();
     onSelect(selected);
   };
 
@@ -75,17 +88,32 @@ export function playbookPicker(onSelect = noop) {
 
   const card = (p) => {
     const tags = (p.tags || []).filter(Boolean);
+    const needs = (p.setup?.permissions || []).filter(Boolean);
     const node = el("button", { type: "button", class: "pb-card", "data-pb": p.slug,
       "aria-pressed": "false", title: `start from the “${p.slug}” playbook` },
-      el("span", { class: "pb-card-title" }, p.title || p.slug),
+      el("span", { class: "pb-card-head" },
+        el("span", { class: "pb-card-title" }, p.title || p.slug),
+        needs.length
+          // the first permission by name, the rest counted: three messaging slugs would push
+          // the tags onto a second line, and the full list is the setup panel's, on the pick
+          ? el("span", { class: "pb-card-needs",
+            title: `its setup proposes: ${needs.join(", ")} — shown, ticked, before any apply` },
+          `needs ${needs[0]}${needs.length > 1 ? ` +${needs.length - 1}` : ""}`)
+          : null,
+        tags.length
+          ? el("span", { class: "pb-card-tags" },
+            ...tags.map((t) => el("span", { class: "pb-tag" }, t)))
+          : null),
       p.when ? el("span", { class: "pb-card-when" }, p.when) : null,
-      p.axis ? el("span", { class: "pb-card-axis" }, `varies: ${p.axis}`) : null,
-      tags.length
-        ? el("span", { class: "pb-card-tags" },
-          ...tags.map((t) => el("span", { class: "pb-tag" }, t)))
-        : null);
+      p.axis ? el("span", { class: "pb-card-axis" }, `varies: ${p.axis}`) : null);
     node.onclick = () => select(p.slug === selected ? "" : p.slug);
     return el("div", { class: "pb-slot" }, node);
+  };
+
+  //: Enter in the search box: the first row still shown, as if it had been clicked
+  const pickFirst = () => {
+    const first = catalog.find((p) => !slots.get(p.slug).hidden);
+    if (first && first.slug !== selected) select(first.slug);
   };
 
   return {
@@ -96,35 +124,39 @@ export function playbookPicker(onSelect = noop) {
     render(playbooks) {
       slots.clear();
       selected = "";
-      // How many the catalog held, stamped on the host whether or not anything is mounted.
-      // A browser case asserting the empty library renders NO list otherwise races this
-      // render — `to_have_count(0)` passes the instant it is asked, so it can pass before the
-      // `/api/playbooks` answer arrives and prove nothing (measured 2026-11-22: that case went
-      // green through a neuter of the branch below, and red when the box was slow enough for
-      // the render to land first). With the stamp the case waits for the render it is about.
+      catalog = playbooks;
+      // How many the catalog held, stamped on the host whether or not anything is mounted, so
+      // a browser case asserting the EMPTY library waits for this render instead of passing
+      // before `/api/playbooks` answers.
       host.setAttribute("data-pb-count", String(playbooks.length));
       if (!playbooks.length) { host.replaceChildren(); return; }
-      const list = el("div", { class: "pb-pick-list" });
+      const list = el("div", { class: "pb-pick-list", role: "list" });
       for (const p of playbooks) {
         const slot = card(p);
         slots.set(p.slug, slot);
         list.append(slot);
       }
-      // FOLDED by default (b18, operator 2026-12-05: "it takes up way too much space atm").
-      // Eleven cards carrying a `when`, an axis and their tags pushed the message box and the
-      // start button — the screen's one action — off a desktop viewport. Folding is not
-      // hiding: the summary names every playbook in the library, so somebody who does not
-      // know playbooks exist still reads them here, which is what D307 bought; and the picked
-      // one is named in the same line, so a collapsed picker still says what the conversation
-      // starts from. The choice is remembered per browser, like the pre-start settings below.
+      filter = playbookFilter(playbooks, narrow, pickFirst);
+      narrow();
       titles.replaceChildren(playbooks.map((p) => p.title || p.slug).join(" · "));
       const open = storage.get(OPEN_KEY) === "1";
+      let clicked = false;
+      const summary = el("summary", {},
+        el("span", { class: "pb-pick-head" }, "Start from a playbook"),
+        chosen, titles);
+      summary.onclick = () => { clicked = true; };
       const fold = el("details", { class: "pb-pick", open },
-        el("summary", {},
-          el("span", { class: "pb-pick-head" }, "Start from a playbook"),
-          chosen, titles),
-        list);
-      fold.ontoggle = () => storage.set(OPEN_KEY, fold.open ? "1" : "0");
+        summary,
+        el("div", { class: "pb-pick-body" },
+          el("div", { class: "pb-pick-bar" }, filter.node, count),
+          list, none));
+      // Opened by a click → the search box takes the keyboard; a fold restored open does not
+      // steal focus from the message box on page load.
+      fold.ontoggle = () => {
+        storage.set(OPEN_KEY, fold.open ? "1" : "0");
+        if (fold.open && clicked) filter.focus();
+        clicked = false;
+      };
       host.replaceChildren(fold);
     },
   };

@@ -22,7 +22,7 @@ way it worked last time" (reuse) and "that was right — remember how to do it" 
 
 | Move | Where | What happens |
 |---|---|---|
-| **Reuse** | The playbook **list** above the message box on the *new conversation* screen — one card per playbook, its *when*, its axis and its tags readable without a click | The playbook's brief seeds the conversation; your first message just *specializes* it (and can be left empty). |
+| **Reuse** | The playbook **picker** above the message box on the *new conversation* screen — a search box, the shared tags as chips, and one row per playbook with its *when*, its tags and the permissions it asks for | The playbook's brief seeds the conversation; your first message just *specializes* it (and can be left empty). |
 | **Capture** | Under the **last reply** of a finished conversation — *"This conversation is done — save it as a playbook?"* — and, at any time, the **save as playbook** button under the composer | The system model reads the conversation — your intent plus the procedure that satisfied it — and writes a new, generalized playbook to the library. |
 | **Refine** | **Update playbook** button (only when the conversation was started from a playbook) | The same distillation, but folded back into the playbook you started from — so it absorbs the corrections you made this time. |
 
@@ -32,11 +32,16 @@ gate — you edit or roll back afterwards (every save is a git commit).
 ## Reuse: start a conversation from a playbook
 
 1. Open **Conversations → + new**.
-2. The library's playbooks are listed as **cards** above the message box, in the library's
-   order — each showing its title, its one-line *when*, its *generalization axis* (what varies)
-   and its tags, so you can see what is there before clicking anything. Click a card to pick it;
-   the picked card says so, and **start fresh instead** undoes it. With no playbooks in the
-   library there is no list.
+2. **Start from a playbook** sits folded above the message box, its one line naming every
+   playbook in the library (and the picked one first). Open it and the library is a list of
+   **rows** in the library's order: title, a **needs …** badge when its setup proposes a
+   permission (`needs shell`), its tags, and its one-line *when*. Type in the **search box** to
+   narrow the rows — every word must match the title, the *when*, the axis or a tag — and press
+   Enter to pick the first row left; a **tag chip** (a tag two or more playbooks share) narrows
+   to that tag. Click a row to pick it: it opens to its whole *when* and its *generalization
+   axis* (what varies), and **start fresh instead** under it undoes the pick. A search never
+   hides the row already picked, and the rows scroll in their own box, so the message box does
+   not move. With no playbooks in the library there is no picker.
 3. If the playbook declares a **setup** (see below), it appears under the card you picked:
    everything it needs — the permissions it is about, the general rules it practises, the project
    directory and folder access — **pre-filled and ticked, and applied to nothing yet**. Read it,
@@ -134,7 +139,8 @@ updated: 2026-07-14
 - Recency matters: write "as of <date>" for anything that changes over time.
 ```
 
-- **`when`** is the one-line catalog entry — it's what you see in the picker and the Library list.
+- **`when`** is the one-line catalog entry — it's what you see in the picker and the Library list,
+  and what the picker's search reads first.
 - **`axis`** states the generalization axis.
 - **`setup`** (optional) declares what the procedure presumes: `permissions` and `rules` by
   library slug, `workdir`, `fs_write_roots`, `fs_read_roots`, `connections` (provider names) and
@@ -167,7 +173,11 @@ Playbooks are part of the one library repo (`~/.local/share/routine-scheduler-li
 they're git-versioned and ride the same instance sync as everything else. The app ships a set of
 starter playbooks for the kinds of work conversations are actually used for — research and
 reporting, mail, chat history, websites, machine jobs, code revision, building a routine, grant
-and LaTeX writing, evaluating an AI-text detector, and working through a research paper. Each one
+and LaTeX writing, evaluating an AI-text detector, working through a research paper, and
+changing **this scheduler itself** (`scheduler-change`): a problem you saw diagnosed from the
+live records, fixed in a worktree with a red-first test, release-gated, merged through
+`deploy/merge-to-main.py` and the daemon restarted — asking you before the merge and again
+before the restart. Each one
 that an instance's library does not already hold lands there automatically at the next daemon
 restart; a playbook already present is never overwritten, so your edits stand.
 

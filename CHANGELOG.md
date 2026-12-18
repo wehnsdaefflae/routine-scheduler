@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.748.0] — 2026-12-18
+
+### Fixed
+- **A `capabilities` patch is dry-run when its card is filed.** Two ways an accepted patch did
+  something other than what its card said are now refused at filing, with the patch that works:
+  dropping a gated capability (`write_recipe`, `revise_util`, …) while the routine keeps the
+  permission that requires it — the apply raised it straight back and reported success — and
+  OMITTING a setting the mapping replaces whole, which reset it to its all-off default
+  (`config_confirm: own_fields` → `always`) without anyone proposing it. The refusal names the
+  permission to drop (`{"permissions": [...]}`) or the setting to carry. Replayed over the live
+  instance: 16 of 21 capability patches since October were of the first kind, including the two
+  routine-improver cards still open; the correct ones pass.
+
+### Added
+- **`scheduler-change` starter playbook** — change this scheduler from a conversation the way a
+  coding session does: find the problem in the live records, fix the cause in an `.audit-wt`
+  worktree with a red-first test, run `candidate_gate` quality and release, merge through
+  `deploy/merge-to-main.py`, write the restart sentinel. It asks before the merge and again
+  before the restart. Its setup proposes `shell`, the checkout as workdir and write root,
+  `~/routines/.control` for the sentinel, and read access to every routine, conversation and
+  the library.
+
+### Changed
+- **The playbook picker is a finder, not a grid of cards.** Opened, it has a search box (every
+  word must match a title, `when`, axis or tag; Enter picks the first row left), the tags two or
+  more playbooks share as chips, and one compact row per playbook: title, a `needs shell` badge
+  when its setup proposes a permission, tags and a one-line `when`. The picked row opens to its
+  whole `when` and axis. The rows scroll inside their own box, and a search never hides the
+  picked row. The setup panel's styles moved to `static/playbook-setup.css`.
+
 ## [0.747.0] — 2026-12-18
 
 ### Added

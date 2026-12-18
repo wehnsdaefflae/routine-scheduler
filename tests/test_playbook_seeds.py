@@ -26,7 +26,8 @@ LIBRARY_SEED = REPO / "library-seed"
 PLAYBOOK_DIR = LIBRARY_SEED / "playbooks"
 
 #: The slugs chosen for shipping; each must be a seeded directory holding a MAIN.md.
-CHOSEN = ("grant-latex-writing", "ai-detection-evaluation", "research-paper-work")
+CHOSEN = ("grant-latex-writing", "ai-detection-evaluation", "research-paper-work",
+          "scheduler-change")
 #: Above this ratio two catalog lines read as the same brief filed twice.
 SAME_BRIEF = 0.60
 #: Evasion vocabulary: an AI-detection brief that helps text get past a detector instead of

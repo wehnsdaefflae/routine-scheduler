@@ -1,4 +1,4 @@
-/* The new-conversation screen's PLAYBOOK CARDS (components/playbook-picker.js, D307): the
+/* The new-conversation screen's PLAYBOOK PICKER (components/playbook-picker.js, D307): the
    library's playbooks readable before they are picked, where the `<select>` used to be.
 
    Its own file for rail.css's reason, stated in index.html: base.css and views.css are both
@@ -57,80 +57,180 @@
 /* Once something IS picked, the catalogue behind it stops competing with it for the eye. */
 .pb-pick-names.pb-dim { opacity: 0.55; }
 
-/* Open: the cards need the gap the summary no longer carries. */
-.pb-pick[open] .pb-pick-list { margin-top: var(--s2); }
-
-/* The cards, in the library's order: a grid that keeps each card readable rather than a row
-   that squeezes them, so the `when` line wraps instead of being clipped. */
-.pb-pick-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--s2);
+/* Open: the finder bar, the rows and the no-match line, on one plate that reads as the
+   fold's own content. */
+.pb-pick-body {
+  margin-top: var(--s2);
+  padding: var(--s2);
+  background: var(--plate-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--r2);
 }
 
-/* One card and its undo control. The slot exists because "start fresh instead" belongs UNDER
-   the card it undoes, not beside the send button where it would read as a second action. */
+/* The finder on the left, the "n of m" count on the right, wrapping on a narrow screen. */
+.pb-pick-bar {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.pb-finder {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--s2);
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pb-find {
+  flex: 0 1 22rem;
+  min-width: 12rem;
+}
+
+.pb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+/* A tag chip is a toggle; pressed wears the selection's affirmative tint, as a picked row does. */
+.pb-chip {
+  padding: 1px var(--s2);
+  font-family: inherit;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+  background: var(--plate-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r3);
+  cursor: pointer;
+}
+
+.pb-chip:hover { background: var(--hover); }
+
+.pb-chip[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--signal-dim);
+  border-color: var(--signal);
+}
+
+.pb-chip-n {
+  margin-left: var(--s1);
+  color: var(--ink-3);
+}
+
+.pb-pick-count {
+  margin-left: auto;
+  padding-top: var(--s1);
+  font-size: var(--t-s);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* The rows, in the library's order, scrolling inside their own box so the composer below
+   never moves however long the library grows. */
+.pb-pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 26rem;
+  margin-top: var(--s2);
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+
+/* One row and its undo control, which belongs UNDER the row it undoes. */
 .pb-slot {
   display: flex;
   flex-direction: column;
-  gap: var(--s1);
   align-items: flex-start;
+  border-bottom: 1px solid var(--rule);
 }
 
-/* A card is a <button> — the keyboard reaches it with no handler of ours — so every button
-   look it inherits has to be undone deliberately: left-aligned text, a column of lines, and
-   the plate it sits on rather than a filled control. */
+.pb-slot[hidden] { display: none; }
+
+.pb-slot:last-child { border-bottom: 0; }
+
+/* A row is a <button> — the keyboard reaches it with no handler of ours — so every button look
+   it inherits is undone deliberately: left-aligned text, no plate, a marker edge for the pick. */
 .pb-card {
   display: flex;
   flex-direction: column;
-  gap: var(--s1);
+  gap: 2px;
   width: 100%;
   padding: var(--s2) var(--s3);
   text-align: left;
   font-family: inherit;
   font-size: var(--t-m);
   color: var(--ink);
-  background: var(--plate-2);
-  border: 1px solid var(--rule);
-  border-radius: var(--r2);
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
   cursor: pointer;
-  transition: border-color 120ms var(--ease), background 120ms var(--ease);
+  transition: background 120ms var(--ease);
 }
 
 .pb-card:hover { background: var(--hover); }
 
 .pb-card:focus-visible {
   outline: 2px solid var(--signal);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-/* SELECTED, in the console's own affirmative colour: the card is the live choice, and the
-   placeholder in the message box has changed to say the playbook is the brief. Compound with
-   `.pb-card` so the rule is reachable exactly where the class is mounted. */
+/* SELECTED, in the console's affirmative colour: the row is the live choice, and the message
+   box's placeholder now says the playbook is the brief. */
 .pb-card.pb-on {
   background: var(--signal-dim);
-  border-color: var(--signal);
+  border-left-color: var(--signal);
 }
 
-.pb-card-title {
-  font-size: var(--t-l);
-  font-weight: 600;
+/* Title, the permissions it needs, and the tags pushed to the row's far edge. */
+.pb-card-head {
+  display: flex;
+  gap: var(--s2);
+  align-items: baseline;
+  flex-wrap: wrap;
+  width: 100%;
 }
 
-/* The one-line `when` — the whole reason a card beats an option. */
-.pb-card-when { color: var(--ink-2); }
+.pb-card-title { font-weight: 600; }
 
-/* The axis ("varies: …"): what one use of this playbook changes. Quieter than the `when`,
-   because it is read second. */
+/* A permission the playbook's setup proposes is a CAUTION before the click: it grants power,
+   and the setup panel will show it ticked. */
+.pb-card-needs {
+  padding: 0 var(--s1);
+  font-size: var(--t-xs);
+  color: var(--warn);
+  background: var(--warn-dim);
+  border-radius: var(--r1);
+}
+
+/* The one-line `when`, clipped on an unpicked row and whole on the picked one. */
+.pb-card-when {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--t-s);
+  color: var(--ink-2);
+}
+
+.pb-card.pb-on .pb-card-when { white-space: normal; }
+
+/* The axis ("varies: …") is read once a row is the choice, so only the picked row shows it. */
 .pb-card-axis {
+  display: none;
   font-size: var(--t-s);
   color: var(--ink-3);
 }
+
+.pb-card.pb-on .pb-card-axis { display: block; }
 
 .pb-card-tags {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1);
+  margin-left: auto;
 }
 
 .pb-tag {
@@ -141,8 +241,15 @@
   border-radius: var(--r1);
 }
 
-/* The undo. A ghost button already, so this only pulls it under its card. */
-.pb-fresh { margin-left: var(--s1); }
+/* The undo, under the picked row. A ghost button already, so this only places it. */
+.pb-fresh { margin: 0 var(--s3) var(--s2); }
+
+/* What a search that matched nothing says, in place of an empty list. */
+.pb-none {
+  padding: var(--s3);
+  font-size: var(--t-s);
+  color: var(--ink-3);
+}
 
 /* D307's SECOND place: the offer under a conversation's FINAL reply
    (components/playbook-row.js `finalOffer`). It sits between the chat and the composer, so it
@@ -166,89 +273,4 @@
   flex: 1 1 auto;
   font-size: var(--t-m);
   color: var(--ink);
-}
-
-/* D313's panel: the setup a picked playbook PROPOSES, read before it is confirmed
-   (components/playbook-setup.js). It sits between the cards and the message box, describing the
-   card just clicked, so it reads as that card's consequence rather than as a settings section —
-   the pre-start settings are a separate disclosure further down the page.
-
-   The affirmative tint the selected card wears, for the same reason: this block belongs to the
-   selection. Nothing here is a severity, because nothing has gone wrong — an unconfirmed
-   proposal is the ordinary state of the panel, and the sentence beside the button says so. */
-.pb-setup {
-  margin-bottom: var(--s3);
-  padding: var(--s2) var(--s3);
-  background: var(--signal-dim);
-  border: 1px solid color-mix(in srgb, var(--signal) 38%, transparent);
-  border-radius: var(--r2);
-}
-
-/* "This playbook needs" — the same quiet caption the picker's own head uses. */
-.pb-setup-head {
-  margin-bottom: var(--s2);
-  font-size: var(--t-s);
-  font-weight: 600;
-  color: var(--ink-3);
-}
-
-/* One proposed field: its label above, its values below. */
-.pb-setup-field { margin-bottom: var(--s2); }
-
-.pb-setup-label {
-  font-size: var(--t-s);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-/* Why the field matters, on the label's own line: a reader deciding whether to untick
-   `permissions: shell` needs to know what the row is before the slug means anything. */
-.pb-setup-why {
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-.pb-setup-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin-top: var(--s1);
-}
-
-/* A value and its tick — a real checkbox, so unticking is the refusal the option rules in. */
-.pb-setup-item {
-  display: flex;
-  gap: var(--s1);
-  align-items: center;
-  font-size: var(--t-m);
-  font-family: var(--f-display);
-  color: var(--ink);
-}
-
-/* The playbook's own note, the parameters it left unresolved, and anything the library does not
-   hold: prose about the proposal, never a control. */
-.pb-setup-note {
-  margin-top: var(--s1);
-  font-size: var(--t-s);
-  color: var(--ink-2);
-}
-
-/* The confirmation line: the button and the sentence that says what has and has not happened. */
-.pb-setup-foot {
-  display: flex;
-  gap: var(--s2);
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: var(--s2);
-}
-
-/* The one explicit confirmation the operator chose — a plain small button, already styled. */
-.pb-setup-confirm { flex: 0 0 auto; }
-
-/* "nothing is applied yet", and after the click what the ticked settings will do. The whole
-   guarantee of this panel is in this sentence, so it is as readable as the values above it. */
-.pb-setup-state {
-  flex: 1 1 auto;
-  font-size: var(--t-s);
-  color: var(--ink-2);
 }
