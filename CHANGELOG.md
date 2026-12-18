@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.742.0] — 2026-12-18
+
+### Added
+- **A run that leaves a tab open in the shared browser is handed its finish back once.** The
+  sidecar is one Chrome for the whole fleet, capped at 2 GiB, and NOTHING in the engine ever
+  closed a tab: a grep for a close call over `src/` returned none, so a run that forgot leaked
+  the tab for the container's lifetime. Measured on 2026-12-18: 7 of the 30 runs that used the
+  browser in 30 days left 12 tabs behind, every one finishing `ok`, and 31 session handles were
+  still on disk across 9 routines. Each renderer costs 123-289 MB, so three forgotten tabs are
+  about a gigabyte of a two-gigabyte cap.
+- The new rung (`engine/opentabs.py`, keyed `open_tabs`) reads the session handles the browser
+  util writes beside the run, which it deletes on every stop path — a released handover
+  (`--keep-tab`) included — so a handle still there means `stop` never ran. A session is
+  namespaced by `--name`, and the rung answers for each name separately. Two fields keep it
+  exact: `started`, read against the run's own start so earlier runs' stale handles are not this
+  run's to answer for, and `owned_tab`, absent on an adopted or pre-field handle, which the rung
+  leaves alone exactly as the util's own `stop` does. Asked at most once per guard scope, so an
+  unreachable browser can never trap a run, and the conduct order it enforces was already in the
+  browser-session permission.
+- `tests/test_finish_rungs.py`'s two declaration pins now follow a rung the gate DELEGATES to
+  its own module (`DELEGATES`), at full strength rather than relaxed — `finishgate.py` sits two
+  lines under the house bar, which is why the predicate and its prose live outside it.
+
 ## [0.741.0] — 2026-12-17
 
 ### Fixed

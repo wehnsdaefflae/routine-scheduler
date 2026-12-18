@@ -15,6 +15,7 @@ from . import (
     goals,
     inbox,
     jobops,
+    opentabs,
     recipeverdict,
     reviseleg,
     runkind,
@@ -205,13 +206,12 @@ def check_finish(loop, action: dict, ctx) -> str | None:
     """May this run END? Returns the run status when the finish stands, None when it is
     set aside for one turn and the loop should go round again.
 
-    Nine guards, one question: an undrained user
-    message, an ask-back on an approval the finish itself filed, a conversation reply that
-    leaves open goals without declaring itself final or not, a due task with no checkpoint
-    (gated processing), an incomplete accounting, a
-    rule whose moment is the ending itself (`assist.at_finish`), a fabricated first-action
-    finish, an unbacked action claim, and a `met` claim the run's own transcript does not
-    support. Each costs one turn and says
+    Ten guards, one question: an undrained user message, an ask-back on an approval the finish
+    itself filed, a conversation reply that leaves open goals without declaring itself final or
+    not, a due task with no checkpoint (gated processing), an incomplete accounting, a browser
+    tab this run opened and never closed (`opentabs`), a rule whose moment is the ending itself
+    (`assist.at_finish`), a fabricated first-action finish, an unbacked action claim, and a
+    `met` claim the run's own transcript does not support. Each costs one turn and says
     exactly why — the engine never ends a run the model could have ended itself, so every
     rung hands the turn back rather than force-finishing.
     """
@@ -245,7 +245,8 @@ def check_finish(loop, action: dict, ctx) -> str | None:
             or _unanswered(loop, ctx, owed, verdicts, final=conversation,
                            arrived=accounting.arrived(action.get("accounting")),
                            waits=accounting.waits(action.get("accounting")))
-            or _recipe_unjudged(loop, ctx, action)) is not None:
+            or _recipe_unjudged(loop, ctx, action)
+            or opentabs.unclosed(loop, ctx)) is not None:
         message, why = unanswered
         _defer(loop, ctx, message, **why)
         return None   # deferred — the loop goes round again

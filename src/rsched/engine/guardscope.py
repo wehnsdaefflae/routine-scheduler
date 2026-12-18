@@ -70,6 +70,7 @@ def rebuild(loop, events: list[dict]) -> None:
         assist,
         finishgate,
         hold,
+        opentabs,
         provenance,
         remind_ledger,
         resumedcounters,
@@ -79,5 +80,5 @@ def rebuild(loop, events: list[dict]) -> None:
 
     scoped = in_scope(loop.ctx, events)
     for layer in (hold, remind_ledger, assist, provenance, finishgate, window, substitution,
-                  resumedcounters):
+                  resumedcounters, opentabs):
         layer.rebuild(loop, scoped)

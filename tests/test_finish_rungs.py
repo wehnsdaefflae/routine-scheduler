@@ -7,7 +7,7 @@ import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.engine import finish_rungs, finishgate, frictions
+from rsched.engine import finish_rungs, finishgate, frictions, opentabs
 from rsched.hooks import dispatch, points
 
 
@@ -44,24 +44,41 @@ def test_every_rung_delivers_a_payload_the_point_can_carry():
     assert points.allows(finish_rungs.POINT, "hold") is False
 
 
-def test_the_table_lists_exactly_the_rungs_the_gate_asks():
-    """The pin that keeps the declaration honest: every key the table declares is asked by
-    `finishgate` under that name, and every `eligible(...)` call in the gate names a declared
-    rung. Read off the gate's own source by AST, so adding a rung to one side alone reds here
-    instead of becoming a guard on a policy nobody declared.
+#: Modules the gate DELEGATES a rung to — a rung whose predicate and prose are too big for a
+#: file already at the house bar. Their `eligible` calls are the gate asking, so the pin below
+#: reads them too; a delegate that stopped asking would otherwise read as a rung nobody asks.
+DELEGATES = (opentabs,)
+
+
+def _asked_keys(module) -> set[str]:
+    """Every rung key `module` asks `finish_rungs.eligible` for, by AST — the key written as a
+    literal, or as a module-level constant naming one.
     """
-    tree = ast.parse(inspect.getsource(finishgate))
-    asked = {
-        node.args[2].value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "eligible" and len(node.args) == 3
-        and isinstance(node.args[2], ast.Constant)
-    }
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(inspect.getsource(module))):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "eligible" and len(node.args) == 3):
+            continue
+        key = node.args[2]
+        if isinstance(key, ast.Constant):
+            found.add(str(key.value))
+        elif isinstance(key, ast.Name):
+            found.add(str(getattr(module, key.id)))
+    return found
+
+
+def test_the_table_lists_exactly_the_rungs_the_gate_asks():
+    """The pin that keeps the declaration honest: every key the table declares is asked under
+    that name by `finishgate` or by a module it delegates a rung to, and every `eligible(...)`
+    call names a declared rung. Read off the source by AST, so adding a rung to one side alone
+    reds here instead of becoming a guard on a policy nobody declared.
+    """
+    asked = _asked_keys(finishgate).union(*(_asked_keys(m) for m in DELEGATES))
     assert asked == set(finish_rungs.RUNG_KEYS)
-    # 11 since D200's `recipe_verdict` joined `checks_failed` (D265): a finish whose summary
-    # never says whether its own recipe should change is handed back once
-    assert len(finish_rungs.RUNG_KEYS) == len(finish_rungs.RUNGS) == 11
+    # 12 since the browser-tab rung joined `recipe_verdict` (D200) and `checks_failed` (D265):
+    # a finish that leaves a tab open in the one browser the whole fleet shares is handed back
+    # once, because nothing closes it afterwards
+    assert len(finish_rungs.RUNG_KEYS) == len(finish_rungs.RUNGS) == 12
 
 
 def test_the_gate_keeps_no_hand_written_copy_of_the_access_policy():
@@ -137,7 +154,8 @@ def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them():
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
               and node.func.attr == "eligible" and len(node.args) == 3
               and isinstance(node.args[2], ast.Constant)]
-    via_helper = ["final_undeclared", "jobs_owed", "accounting", "recipe_verdict"]
+    via_helper = ["final_undeclared", "jobs_owed", "accounting", "recipe_verdict",
+                  *(k for m in DELEGATES for k in _asked_keys(m))]
     assert set(direct) | set(via_helper) == set(finish_rungs.RUNG_KEYS)
     assert direct == [k for k in finish_rungs.RUNG_KEYS if k not in via_helper]
 

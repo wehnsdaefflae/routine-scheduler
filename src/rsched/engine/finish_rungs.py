@@ -78,6 +78,14 @@ RUNGS: tuple[Rung, ...] = (
     Rung("recipe_verdict",
          "the summary never says whether this run's own recipe should change", once=True,
          on_revise_leg=False),
+    # The shared browser is one process for the whole fleet and nothing closes a tab after a
+    # run ends, so a forgotten tab is a cost every other routine pays. `once`, so one `stop`
+    # settles it and an unreachable browser can never trap a run; asked of the TOP-LEVEL run
+    # only, because a child's session handle is written beside the parent's and the parent's
+    # own floor already covers it. Asked on a revise leg like the other delivery rungs: the
+    # tab is still open there, whatever the leg is about.
+    Rung("open_tabs",
+         "a tab this run opened in the shared browser and never closed", once=True),
     # the rule layer's rung; its `once` is `assist.at_finish`'s state
     Rung("assist", "a general rule the routine practises whose moment is the ending itself",
          once=True, on_revise_leg=False),
