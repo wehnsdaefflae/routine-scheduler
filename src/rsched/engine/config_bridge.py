@@ -19,6 +19,7 @@ from . import runkind
 
 # The VALUE half, re-exported: callers import it from this module.
 from .config_values import (
+    capability_removal,
     capability_value,
     grant_value,
     machine_value,
@@ -28,9 +29,10 @@ from .config_values import (
     schedule_value,
 )
 
-__all__ = ["capability_value", "grant_value", "live_fields", "machine_value", "model_value",
-           "outcome_value", "patch_nested", "patch_options", "patch_shape", "patch_target",
-           "resolve", "role_value", "schedule_value", "server_shape", "standing_problem"]
+__all__ = ["capability_removal", "capability_value", "grant_value", "live_fields",
+           "machine_value", "model_value", "outcome_value", "patch_nested", "patch_options",
+           "patch_shape", "patch_target", "resolve", "role_value", "schedule_value",
+           "server_shape", "standing_problem"]
 
 
 def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
@@ -46,7 +48,8 @@ def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple
     target, error = patch_target(ctx, cpatch, conversation=conversation)
     return target, (error or standing_problem(ctx.server, cpatch, target,
                                               conversation=conversation)
-                    or capability_value(ctx, cpatch, target))
+                    or capability_value(ctx, cpatch, target)
+                    or capability_removal(ctx, cpatch, target))
 
 
 def standing_problem(server, cpatch: dict | None, target: str = "", *,

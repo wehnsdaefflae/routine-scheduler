@@ -10,6 +10,7 @@ from helpers import server_for, transcript_events
 from rsched.config.base import DECISION_ROLES, MODEL_KINDS, ROUTINE_MODEL_ROLES
 from rsched.config.outcome import MAX_MEASURES
 from rsched.engine.config_bridge import (
+    capability_removal,
     capability_value,
     grant_value,
     outcome_value,
@@ -243,6 +244,47 @@ def test_the_capability_check_is_never_stricter_than_the_floor(make_routine):
     # …and a util no held doc reserves is refused, naming the doc that would carry it
     why = capability_value(ctx, {"capabilities": {"utils": ["signal:send"]}})
     assert "signal:send" in why and "messaging" in why
+
+
+def _holder(make_routine, caps: dict):
+    d = make_routine(slug="optr")
+    server = server_for(d)
+    _library(server, **{"recipe-authoring": "  actions: [write_recipe]",
+                        "util-authoring": "  actions: [write_util]"})
+    import yaml as _yaml
+    raw = _yaml.safe_load(d.joinpath("routine.yaml").read_text())
+    raw["permissions"], raw["capabilities"] = ["recipe-authoring", "util-authoring"], caps
+    d.joinpath("routine.yaml").write_text(_yaml.safe_dump(raw), encoding="utf-8")
+    return _ctx(server, d)
+
+
+def test_dropping_a_capability_a_held_permission_requires_is_refused(make_routine):
+    """The 2026-12-18 cards: a mapping-only patch to drop `write_recipe` while the routine kept
+    `recipe-authoring` — the apply raises it straight back and reports success."""
+    ctx = _holder(make_routine, {"actions": ["write_recipe", "write_util"],
+                                 "config_confirm": "own_fields"})
+    why = capability_removal(ctx, {"capabilities": {"actions": ["write_util"],
+                                                    "config_confirm": "own_fields"}})
+    assert "dropping 'write_recipe' does nothing" in why
+    assert "'recipe-authoring'" in why                  # the permission that brings it back
+    assert '{"permissions": [\'util-authoring\']}' in why   # the patch that works
+    # …and that patch passes: dropping the permission is what removes the capability
+    assert capability_removal(ctx, {"permissions": ["util-authoring"]}) == ""
+
+
+def test_a_setting_the_patch_omits_is_refused_as_a_silent_reset(make_routine):
+    ctx = _holder(make_routine, {"actions": ["write_recipe", "write_util"],
+                                 "config_confirm": "own_fields"})
+    why = capability_removal(ctx, {"capabilities": {"actions": ["write_recipe", "write_util"]}})
+    assert "omits 'config_confirm'" in why and "'own_fields'" in why and "'always'" in why
+    # naming the value, or the reset itself, makes it a proposal and passes
+    assert capability_removal(ctx, {"capabilities": {"actions": ["write_recipe", "write_util"],
+                                                     "config_confirm": "own_fields"}}) == ""
+    assert capability_removal(ctx, {"capabilities": {"actions": ["write_recipe", "write_util"],
+                                                     "config_confirm": "always"}}) == ""
+    # a patch with no mapping, or an unloadable target, is not this check's
+    assert capability_removal(ctx, {"budgets": {"max_turns": 9}}) == ""
+    assert capability_removal(ctx, {"capabilities": {}}, "nosuch") == ""
 
 
 # ---------------------------------------------------------------- wired into the ask

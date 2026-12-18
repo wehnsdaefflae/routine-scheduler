@@ -97,6 +97,63 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
     return ""
 
 
+def capability_removal(ctx, patch: dict | None, target: str = "") -> str:
+    """Refuse a `capabilities` patch whose apply would not do what it reads as — the DRY RUN of
+    the apply's own two-layer resolve (`api_routine_edit.resolve_permission_layers`) against the
+    target's live file.
+
+    Two ways a mapping-only patch misleads, both silent at the click:
+
+    * a capability it DROPS comes straight back: the apply raises the mapping to every HELD
+      permission's `requires:`, so removing a gated action while keeping the permission that
+      requires it removes nothing. The fix is dropping the permission, which names no mapping.
+    * a SETTING it omits is reset: `capabilities` replaces wholesale and an omitted dial reads
+      as its all-off value (`grants.SETTING_DEFAULTS`). A reset the patch does not name is a
+      change nobody proposed, so it is refused; naming the default makes it a proposal.
+
+    The refusal returns to the asking run on the same turn with the exact fix, so no change is
+    lost — the case `capability_value` already refuses in the other direction.
+    """
+    if not patch or not isinstance(patch.get("capabilities"), dict):
+        return ""
+    from pathlib import Path
+
+    from ..config.routine import load_routine
+    from ..grants import SETTING_DEFAULTS, capabilities_for, floor_capabilities
+    from ..readmodels import library_reads
+
+    rdir = Path(ctx.server.routines_home) / target if target else ctx.root_routine_dir
+    cfg, _ = load_routine(rdir)
+    if cfg is None:
+        return ""
+    name, asked, current = target or rdir.name, patch["capabilities"], cfg.capabilities or {}
+    docs = patch.get("permissions")
+    docs = list(cfg.permissions or []) if not isinstance(docs, list) else docs
+    available = set(library_reads.doc_slugs(ctx.server.permissions_home))
+    active = [p for p in docs if isinstance(p, str) and p in available]
+    lib = library_reads.requires(ctx.server.permissions_home)
+    after = floor_capabilities(active, lib, capabilities_for(active, lib, dict(asked)))
+    for key in ("actions", "utils"):
+        dropped = set(current.get(key) or []) - set(asked.get(key) or [])
+        for cap in sorted(dropped & set(after.get(key) or [])):
+            holders = [d for d in active if cap in ((lib.get(d) or {}).get(key) or [])]
+            kept = [d for d in active if d not in holders]
+            return (f"config_patch capabilities.{key}: dropping {cap!r} does nothing — "
+                    f"{name!r} holds {' and '.join(map(repr, holders))}, which requires it, "
+                    "and the apply raises the mapping back to every held permission's "
+                    "requires. Drop the PERMISSION instead, and leave `capabilities` out so "
+                    f'every setting stays as it is: {{"permissions": {kept}}}.')
+    for key, off in SETTING_DEFAULTS.items():
+        was = current.get(key)
+        if key not in asked and was not in (None, off):
+            return (f"config_patch capabilities: it omits {key!r}, which {name!r} has at "
+                    f"{was!r} — `capabilities` replaces the mapping WHOLE, so the apply "
+                    f"would reset it to {off!r}, a change this card does not name. Carry "
+                    f'"{key}": {was!r} in the mapping (or name {off!r} if the reset is '
+                    "the point), or patch `permissions` alone and leave `capabilities` out.")
+    return ""
+
+
 def schedule_value(patch: dict | None) -> str:
     """Refuse a `schedule` VALUE the apply would refuse (`patch_nested` never looks inside).
 
