@@ -73,6 +73,11 @@ packages = ["src/rsched"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+# pytest-asyncio warns when this is unset and `filterwarnings = error` below turns that warning
+# into an INTERNALERROR before collection — the whole suite, not one test. The suite declares no
+# async fixture at all, so the value is inert here; it is set so the option exists. Both the
+# image's baked interpreter and an upgraded one accept "function".
+asyncio_default_fixture_loop_scope = "function"
 # Parallel by default (pytest-xdist): the suite is hermetic per-test (tmp_path homes,
 # ephemeral ports, per-process monkeypatching). One stuck test can't hide behind the
 # others' output — use -n0 for a serial run / debugging with -s. worksteal: the fast suite is

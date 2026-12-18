@@ -21,6 +21,7 @@ import re
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 from cryptography.hazmat.primitives.asymmetric.types import PrivateKeyTypes
+from cryptography.hazmat.primitives.serialization.ssh import SSHPrivateKeyTypes
 
 from .paths import repo_root
 
@@ -53,7 +54,9 @@ def public_line(pem: str, name: str) -> str:
     for a key that cannot be read (encrypted, truncated, an unsupported type).
     """
     buf = (pem if pem.endswith("\n") else pem + "\n").encode()
-    key: PrivateKeyTypes
+    # Whichever loader below succeeded: the SSH union is NOT a subset of PrivateKeyTypes (it
+    # carries composite types the PEM union does not), so the variable is annotated as both.
+    key: PrivateKeyTypes | SSHPrivateKeyTypes
     try:
         key = serialization.load_ssh_private_key(buf, password=None)
     except (ValueError, TypeError, AssertionError):

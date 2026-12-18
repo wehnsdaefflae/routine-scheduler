@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.744.0] — 2026-12-18
+
+### Changed
+- The monthly dependency refresh, taken whole: 39 packages move, among them fastapi 0.143.2 →
+  0.168.3, uvicorn 0.54 → 0.58, starlette 1.8 → 1.10, pytest 9.1.1 → 9.2.0, playwright 1.64 →
+  1.66, mypy 2.4 → 2.5 and ruff 0.17.1 → 0.17.8. Gated against a venv synced FROM the upgraded
+  lock, not the image's baked one, so the test run saw the packages the lock names.
+- `asyncio_default_fixture_loop_scope = "function"`. pytest-asyncio 1.5.0 warns when it is unset
+  and `filterwarnings = ["error"]` turns that into an INTERNALERROR in `pytest_configure` — the
+  whole suite aborts before collection, which is what rejected the 2026-11-17 refresh attempt and
+  left the lock a month behind. The suite declares no async fixture, so the value changes no
+  behaviour; it is set so the option exists. Both the baked interpreter and the upgraded one
+  accept it.
+
 ## [0.743.0] — 2026-12-18
 
 ### Fixed
