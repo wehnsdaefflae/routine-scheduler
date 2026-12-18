@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.746.0] — 2026-12-18
+
+### Fixed
+- A decision that names another by qid can now be followed. Every card on the Decisions page
+  shows its own qid in its meta row, and a `q-…` in a question's text becomes a link that reads as
+  the card it names — `q-… — <routine>: “<first line>”` — and lands on it
+  (`#/questions?focus=<qid>`, scrolled and flashed; the answered view when the card is history).
+  A qid the page does not hold stays text with a tooltip saying so, never a dead link. A run
+  correcting another routine's card ("please DECLINE q-…") could only name it by id, and the page
+  showed no ids anywhere, so the operator had no way to tell which card was meant.
+- The inbox/answered split is one predicate, `questions-taxonomy.inHistory`, read by the page and
+  by the new link so both agree on which view holds a card.
+
 ## [0.745.0] — 2026-12-18
 
 ### Fixed

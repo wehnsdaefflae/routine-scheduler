@@ -25,8 +25,8 @@ import { fmtAbs, waitPhrase } from "/static/format.js";
 import { act, chip, el, emptyState, groupHead, skeleton, when } from "/static/util.js";
 import { moreMenu } from "/static/components/moremenu.js";
 import { TERMINAL } from "/static/states.js";
-import { FILTERS, GROUPS, QTYPE_CHIPS, SORTS, counted, disposed, expiringSoon, isBlocking,
-  kindOf, proofState, sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
+import { FILTERS, GROUPS, QTYPE_CHIPS, SORTS, counted, disposed, expiringSoon, inHistory,
+  isBlocking, kindOf, sortQuestions, waitsOnYou } from "/static/views/questions-taxonomy.js";
 
 // F621: a decision born as a REPORT — the chip names the report and who acts once he answers,
 // which the question text alone does not say.
@@ -34,8 +34,8 @@ const reportChip = (q) => (q.type === "report"
   ? chip(`report ${q.report || ""}${q.report_target ? ` → ${q.report_target}` : " → triage"}`,
          "partial")
   : null);
-// The question's own rendering — markdown, the audit's ref links, and the open card's height
-// bound — is components/question-body.js.
+// The question's rendering (markdown, ref links, q-… card links) is components/question-body.js.
+import { landOnDecision, qidTag } from "/static/components/decision-refs.js";
 // each decision links its OWN home: a conversation's page lives under #/conversations,
 // a detached task's surface is its owning conversation (the task itself has no page)
 const sourceLink = (q) => (q.conversation ? el("a", { href: `#/conversations/${q.routine}` }, q.routine)
@@ -64,10 +64,8 @@ export async function render(view, query = {}) {
     ...(state.filter !== "all" ? { filter: state.filter } : {}),
     ...(state.routine ? { routine: state.routine } : {}),
     ...(state.answered ? { view: "answered" } : {}) });
-  // History: answered and owing you nothing (Unproven, Settled) but for a NEGATIVE proof, the one
-  // alarm. Its rows fold (which you opened survives a repaint); a card answered on THIS visit stays
-  // where it was, unfolded, its receipt under the hand that answered — the next visit files it.
-  const history = (q) => disposed(q) && !counted(q) && proofState(q) !== "negative";
+  // History rows (`inHistory`) fold — which you opened survives a repaint; a card answered on
+  // THIS visit stays where it was, unfolded, under the hand that answered — the next visit files it.
   const opened = new Set();
   const answeredHere = new Set();
 
@@ -147,8 +145,8 @@ export async function render(view, query = {}) {
     inputs.length = 0;
     list.replaceChildren();
     const all = visible();
-    const past = all.filter(history);
-    const qs = state.answered ? past : all.filter((q) => !history(q) || answeredHere.has(q.qid));
+    const past = all.filter(inHistory);
+    const qs = state.answered ? past : all.filter((q) => !inHistory(q) || answeredHere.has(q.qid));
     if (state.answered) list.append(el("a", { class: "q-back", href: "#/questions" }, "‹ What waits on you"));
     else if (past.length) {
       const unproven = past.filter((q) => GROUPS.find(([n]) => n === "Unproven")[2](q)).length;
@@ -205,15 +203,15 @@ export async function render(view, query = {}) {
       // the same row and a second construction of it is a second place for the chips to drift.
       const [fate, ...more] = answeredChips(q);
       return settledCard(q, {
-        proposal, opened, open: !history(q) || answeredHere.has(q.qid),   // still yours: unfolded
+        proposal, opened, open: !inHistory(q) || answeredHere.has(q.qid),   // still yours: unfolded
         line: [el("span", { class: "q-line-text" }, summaryLine(q.question, "(no question)")),
           el("span", { class: "word quiet" }, fate.textContent.replaceAll(" · ", ", ")),
           el("span", { class: "faint small" }, when(q.consumed || q.asked, { mode: "rel" }))],
         meta: el("div", { class: "q-meta" }, q.meta ? chip("meta", "meta") : null,
-          QTYPE_CHIPS[q.type] ? chip(...QTYPE_CHIPS[q.type]) : null, reportChip(q), ...more, sourceLink(q),
+          QTYPE_CHIPS[q.type] ? chip(...QTYPE_CHIPS[q.type]) : null, reportChip(q), ...more, sourceLink(q), qidTag(q),
           q.asked ? el("span", {}, "asked ", when(q.asked)) : null,
           q.consumed ? el("span", { class: "faint small" }, "read ", when(q.consumed)) : null),
-        question: questionText(q),
+        question: questionText(q, state.items),
       });
     }
     const runBits = q.run_id ? [
@@ -322,7 +320,7 @@ export async function render(view, query = {}) {
         reportChip(q),
         isBlocking(q) ? el("span", { class: "word summons q-blocking" }, "Blocking") : null,
         q.snoozed ? el("span", { class: "word quiet" }, "snoozed") : null,
-        sourceLink(q),
+        sourceLink(q), qidTag(q),
         // Where a PROPOSAL differs from an ask (R2425): `when()`'s self-refreshing age ("3w
         // ago") reads as lateness, and nothing waits on a proposal — it shows its filing date.
         q.asked
@@ -339,7 +337,7 @@ export async function render(view, query = {}) {
               "continues without you ", when(q.expires, { mode: "rel" })) : null,
         ...runBits),
       attentionBlock(q.attention),   // D289: the asking run's classes lead the card's context
-      questionText(q),
+      questionText(q, state.items),
       q.default ? el("div", { class: "faint small mt",
         title: "what the routine does if this stays unanswered" },
         `↪ without an answer: ${q.default}`) : null,
@@ -352,6 +350,7 @@ export async function render(view, query = {}) {
 
   wantSettled(SETTLED_PAGE);   // the one reader that shows history asks for it (F810)
   await load();
+  if (query.focus) landOnDecision(list, query.focus);   // a q-… link's landing
   // A READER of the shared questions store (questions-store.js), which owns the bus listener and
   // coalesces refreshes. A repaint would yank focus out of an answer being typed (on a phone it
   // drops the keyboard), so it waits while an answer control here holds focus.

@@ -232,6 +232,11 @@ export const GROUPS = [
 const WAITING = GROUPS.filter(([, , , waits]) => waits).map(([, , match]) => match);
 export const counted = (q) => !disposed(q) || WAITING.some((match) => match(q));
 
+/** Is this decision HISTORY — answered and owing nothing (Unproven, Settled) but for a NEGATIVE
+ *  proof, the one alarm? History is the answered view's; everything else is the inbox's. One
+ *  reading, because the page's split and a link to a card must agree on which view holds it. */
+export const inHistory = (q) => disposed(q) && !counted(q) && proofState(q) !== "negative";
+
 export const EXPIRING_MS = 30 * 60 * 1000;   // a blocking ask this close to its timeout is LOUD
 export const expiringSoon = (q) => q.mode === "blocking" && q.expires
   && new Date(q.expires).getTime() - Date.now() < EXPIRING_MS;

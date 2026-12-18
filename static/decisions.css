@@ -72,3 +72,8 @@
 /* the way into the answered view, and back */
 .q-history-link, .q-back { display: inline-block; margin: var(--s4) 0 var(--s2); }
 .q-history-link .word { margin-left: var(--s3); }
+
+/* a card's own qid, and a q-… in a question's text linked to the card it names */
+.q-qid { font-family: var(--f-mono); user-select: all; }
+.q-ref { text-decoration: underline dotted; text-underline-offset: 2px; }
+.q-ref-missing { cursor: help; }

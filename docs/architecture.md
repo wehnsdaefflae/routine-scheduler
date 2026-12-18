@@ -2735,7 +2735,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   never import it. Raw FTS5 syntax passes through when it parses; anything else falls
   back to escaped-phrase terms, and an empty/unsearchable query is a 400, never a 500.
   Hits carry {home, slug, run_ts, sub, kind, turn, phase, snippet} and the client groups +
-  deep-links them (`#/run/<slug>:<ts>[?sub=…]`, `#/conversations/<slug>`, `#/questions`,
+  deep-links them (`#/run/<slug>:<ts>[?sub=…]`, `#/conversations/<slug>`, `#/questions[?focus=<qid>]`,
   `#/routine/<slug>`). See docs/search.md.
 - **Self-update restart** (`daemon/restart.py`, `restart_action` is the whole state machine):
   dropping the sentinel is NOT a drain and calling it one misleads. A pending restart never
