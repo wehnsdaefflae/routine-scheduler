@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.745.0] — 2026-12-18
+
+### Fixed
+- `/api/status` no longer forks `git log` on a schedule. The stamp's 10-second TTL bounded how
+  OFTEN that subprocess ran, never THAT it ran, and Settings' restart watch polls the endpoint
+  every 2 seconds — so a checkout nobody had touched paid a fork every 10 seconds forever. The
+  commit HEAD names is now read from the ref files first (no subprocess), and while it has not
+  moved the cached stamp is served however old it is; a commit that HAS moved is re-read at once,
+  with no TTL to wait out, so the skew banner cannot lag a release. A checkout whose HEAD cannot
+  be read (a worktree's `.git` file, a non-files ref backend) falls back to exactly the old TTL.
+  Measured on 2026-12-17: eleven `/api/status` requests crossed the slow threshold, worst 24.7 s,
+  and the daemon's own stack samples were inside `subprocess._execute_child` in 17 of 20 — the
+  host was swapping (93% of 4 GB) with IO pressure full avg300 41.6, which is what makes a fork
+  from a 440 MB process cost seconds rather than the 1 ms it costs idle.
+
 ## [0.744.0] — 2026-12-18
 
 ### Changed

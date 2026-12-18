@@ -44,10 +44,12 @@ from pathlib import Path
 #: (a human noticing a banner) and makes the stamp at most one read per status burst.
 STAMP_TTL_S = 10.0
 
-#: (read at, stamp) of the last live read — the TTL cache `disk_stamp` keeps. A one-slot LIST
-#: rather than a rebound module global: the value is mutated in place, so no function needs a
-#: `global` statement (ruff PLW0603) and there is exactly one cache for the process.
-_cached: list[tuple[float, str]] = []
+#: (read at, stamp, commit seen) of the last live read — the cache `disk_stamp` keeps. A one-slot
+#: LIST rather than a rebound module global: the value is mutated in place, so no function needs
+#: a `global` statement (ruff PLW0603) and there is exactly one cache for the process. The third
+#: field is what makes the TTL a FLOOR rather than the only guard: while HEAD still names that
+#: commit the stamp cannot have changed, so no `git log` is spawned at all.
+_cached: list[tuple[float, str, str]] = []
 
 
 def read_stamp(repo: Path | None) -> str:
@@ -67,13 +69,56 @@ def read_stamp(repo: Path | None) -> str:
         return ""
 
 
+def head_commit(repo: Path | None) -> str:
+    """The 40-char commit `repo`'s HEAD names, read from the ref FILES — '' if that fails.
+
+    Pure file reads, no subprocess: HEAD is either a detached sha or `ref: refs/heads/<name>`,
+    whose target is a loose file or a line of `packed-refs`. This is only a CHANGE DETECTOR for
+    `disk_stamp` — it never becomes the published stamp, so a layout it cannot read (a worktree's
+    `.git` file, a ref backend that is not files) costs nothing but the fork it would have saved.
+    """
+    if not repo:
+        return ""
+    try:
+        head = (repo / ".git" / "HEAD").read_text(encoding="utf-8").strip()
+        if not head.startswith("ref: "):
+            return head
+        ref = head[5:].strip()
+        loose = repo / ".git" / ref
+        if loose.exists():
+            return loose.read_text(encoding="utf-8").strip()
+        for line in (repo / ".git" / "packed-refs").read_text(encoding="utf-8").splitlines():
+            if line.endswith(" " + ref):
+                return line.split(" ", 1)[0]
+    except Exception:
+        return ""
+    return ""
+
+
 def disk_stamp(repo: Path | None) -> str:
-    """`read_stamp` for the LIVE checkout, at most once per `STAMP_TTL_S`."""
+    """`read_stamp` for the LIVE checkout, at most once per `STAMP_TTL_S` — and NOT EVEN THEN
+    while HEAD has not moved.
+
+    The TTL alone bounds how OFTEN the fork happens, never that it happens: `/api/status` is
+    polled every 2 s by Settings' restart watch, so a quiet checkout still paid a `git log`
+    subprocess every 10 s forever. On a host whose memory is under pressure that fork is not
+    free — the daemon's pages have to come back from swap before the child can exec, which turns
+    a millisecond into seconds, and the endpoint the console polls most is where it shows. So the
+    cheap file read decides first: same commit as the cached reading means the stamp cannot have
+    changed, and the fork is skipped however old the cache is. The CHANGELOG entry for this
+    change carries the measurements.
+    """
     now = time.monotonic()
-    if _cached and now - _cached[0][0] < STAMP_TTL_S:
-        return _cached[0][1]
+    commit = head_commit(repo)
+    if _cached:
+        at, stamp, seen = _cached[0]
+        if commit and seen:
+            if commit == seen:
+                return stamp      # HEAD has not moved: the stamp cannot have changed
+        elif now - at < STAMP_TTL_S:
+            return stamp          # no commit to compare against: the TTL is the only guard
     stamp = read_stamp(repo)
-    _cached[:] = [(now, stamp)]
+    _cached[:] = [(now, stamp, commit)]
     return stamp
 
 
