@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-from . import microvm, procgroup, sandbox, sandboxprofile, utils_verbs
+from . import browsercache, microvm, procgroup, sandbox, sandboxprofile, utils_verbs
 from .captured_output import CapturedOutput, read_capped
 from .ids import is_slug
 from .utils_header import parse_header
@@ -143,9 +143,9 @@ def util_needs(home: Path, name: str) -> UtilNeeds:
 def scoped_env(declared: set[str], extra_secrets: dict[str, str] | None = None,
                withhold: set[str] | None = None) -> dict:
     """A jailed subprocess's environment (utils AND per-routine scripts): the central
-    secrets store injects ONLY `declared` vars; every other store key is scrubbed even
-    when the daemon's own environment carries it — an undeclared secret must not reach
-    the child by any route. STRIP_VARS (LLM keys) are removed unconditionally.
+    secrets store injects ONLY `declared` vars; every other store key is scrubbed even when
+    the daemon's own environment carries it — an undeclared secret must not reach the child by
+    any route. STRIP_VARS (LLM keys) go unconditionally; Playwright's GC is off (`browsercache`).
 
     `extra_secrets` are non-store secrets the engine resolves per run — today a routine's OAuth
     connection access tokens (<PROVIDER>_ACCESS_TOKEN). They obey the SAME rule: injected only
@@ -165,7 +165,7 @@ def scoped_env(declared: set[str], extra_secrets: dict[str, str] | None = None,
             env.pop(key, None)
     for k in STRIP_VARS:
         env.pop(k, None)                # never LLM keys: utils bill only via `gu claude`
-    return env
+    return browsercache.with_gc_off(env)
 
 
 def injected_secrets(env: Mapping[str, str],
