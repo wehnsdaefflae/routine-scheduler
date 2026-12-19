@@ -96,6 +96,21 @@ export function linkifyRefs(root) {
 }
 
 /**
+ * Linkify ONLY `R<n>` report ids — the variant for prose that is not the maintenance record's
+ * own voice but still cites reports by id.
+ *
+ * The caution above applies to `D14`/`F63`: short tokens that collide with ordinary words and
+ * with a proposal's own numbered lists, so outside the audit's voice they stay text. An `R<n>`
+ * collides with nothing — no sentence contains `R4232` by accident — and it is the id class a
+ * decision card's body is densest in, where every hand-off's rationale names the reports it
+ * came from. Those are exactly "content referenced only by an identifier", on the page where
+ * the operator decides and is least able to go and look (R4232).
+ */
+export function linkifyReportRefs(root) {
+  return walkAndLink(root, (id) => id.startsWith("R"));
+}
+
+/**
  * Linkify ONLY the ids the item index actually carries — the variant that is safe on prose
  * nobody wrote as a maintenance record.
  *

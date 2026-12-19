@@ -79,6 +79,11 @@ def status(request: Request) -> dict:
             # published a screen). The console shows the Browser section only when it
             # is set, because a dead link to a port nobody opened is worse than no link.
             "browser_view_url": server.browser_view_url,
+            # D346: the external base a browser reaches this instance at. Like the addresses
+            # around it this is an address of the DEPLOYMENT, derivable from nothing the
+            # process knows (bind/port are the listen address), so a reader that needs an
+            # absolute operator-facing link had no way to ask for one. Empty = never set.
+            "public_url": server.public_url,
             # The agent desktops' two addresses, and whether BOTH are set — the Desktops
             # page, its nav link and its dock show only then, on the same reasoning.
             "desktop_broker_url": server.desktop_broker_url,

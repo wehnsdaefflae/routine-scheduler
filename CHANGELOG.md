@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.754.0] — 2026-12-19
+
+### Fixed
+- **The browser suite ran zero tests and nobody could tell why.** 0.744.0's dependency refresh
+  took pytest to 9.2.0, which deprecates a session fixture written as an INSTANCE METHOD.
+  pytest-playwright 0.10.0 — its latest — has exactly one, `_BaseUrlFallback.base_url`, and this
+  suite's `filterwarnings = error` turned it into an error: the first browser test errored on the
+  warning and every later one on `assert not self._finalizers` inside `_pytest/fixtures.py`,
+  which names neither the warning nor the plugin. All 985 browser tests errored in about a
+  second, so no release of any writer could gate green. The waiver names that one message rather
+  than the category, so our own code acquiring such a fixture still fails, and
+  `test_every_warning_waiver_names_the_message_it_forgives` holds every future waiver to the
+  same bar. Drop it when the plugin makes the fixture a classmethod.
+
+### Added
+- **`/api/status` serves `public_url`** (D346). The external base a browser reaches this instance
+  at was settable in Settings and used to build absolute operator-facing links, but was the one
+  deployment address the payload did not carry beside `browser_view_url`, `desktop_view_url` and
+  `desktop_broker_url` — so a reader that needed an absolute link had no way to ask for one. It
+  is always present, empty when never set.
+- **A decision card's body links the reports it names** (R4232). `questionText` linkified item
+  ids only in the audit's own voice, because outside it a bare `D1`/`F5` is ordinary prose far
+  more often than an item. That reasoning never applied to an `R<n>`, which collides with
+  nothing and is the id class a proposal's rationale is densest in — on the one page where the
+  operator decides and can least go and look them up. `linkifyReportRefs` is the narrow pass;
+  `D`/`F` outside the audit's voice stay text.
+
 ## [0.753.0] — 2026-12-19
 
 ### Changed

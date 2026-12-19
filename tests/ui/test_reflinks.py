@@ -21,6 +21,23 @@ def test_an_item_id_past_four_digits_still_links(ui, ui_page):
     assert out["encoded"] == "#/messages?focus=R1%26x"
 
 
+def test_the_report_only_pass_links_r_ids_and_leaves_d_and_f_as_text(ui, ui_page):
+    """R4232: outside the maintenance record's own voice a bare `D1`/`F5` is ordinary text far
+    more often than an item, while an `R<n>` collides with nothing — so the narrow pass links
+    report ids only, and every other token comes out of it byte for byte."""
+    ui_page.goto(ui.url)
+    ui_page.wait_for_selector(".topbar")
+    out = ui_page.evaluate("""() => import('/static/components/reflinks.js').then((m) => {
+        const box = document.createElement('div');
+        box.textContent = 'R4232 folds D14 and F63 — see R7 too';
+        m.linkifyReportRefs(box);
+        return { refs: [...box.querySelectorAll('a.ref-link')].map((a) => a.dataset.ref),
+                 text: box.textContent };
+    })""")
+    assert out["refs"] == ["R4232", "R7"]
+    assert out["text"] == "R4232 folds D14 and F63 — see R7 too"
+
+
 def test_a_reference_says_what_the_thing_is_not_only_its_id(ui, ui_page):
     """The operator's requirement, 2026-11-12: *"worst case scenario is content i need to know
     about being referenced only by an identifier"* — so a ref carries the thing's subject.

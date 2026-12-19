@@ -6,7 +6,7 @@
 // goes, and a receipt is read again only on purpose.
 
 import { md } from "/static/md.js";
-import { linkifyRefs } from "/static/components/reflinks.js";
+import { linkifyReportRefs, linkifyRefs } from "/static/components/reflinks.js";
 import { linkifyDecisionRefs, supersedeNotes } from "/static/components/decision-refs.js";
 import { el } from "/static/util.js";
 
@@ -15,7 +15,10 @@ import { el } from "/static/util.js";
  *  The text is MARKDOWN, block-rendered whoever wrote it: a run lays out what it found (a GFM
  *  table, a numbered list, a fenced snippet) before it asks, and inline those became literal
  *  pipes in the one place the user must read carefully. Finding/decision ids (F63, D14) link
- *  only in the audit's own voice (meta items); elsewhere a bare "D1" is a false positive. A
+ *  only in the audit's own voice (meta items); elsewhere a bare "D1" is a false positive — but
+ *  REPORT ids link in every voice (R4232): an `R<n>` collides with no ordinary word, and a
+ *  proposal's rationale cites the reports it came from, which is the content the operator can
+ *  least go and look up from this page. A
  *  qid (`q-…`) links in every voice — it cannot be mistaken for prose — to the card in `items`
  *  it names, so "decline q-…" reads as that card's routine and first line. A card that
  *  REPLACES others, or that an open card would replace, says so above its text.
@@ -23,5 +26,5 @@ import { el } from "/static/util.js";
 export function questionText(q, items = []) {
   const node = linkifyDecisionRefs(el("div", { class: "q-text" }, md(q.question)), items);
   node.prepend(...supersedeNotes(q, items));   // a replacement's link, both ways (decision-refs)
-  return q.meta ? linkifyRefs(node) : node;
+  return q.meta ? linkifyRefs(node) : linkifyReportRefs(node);
 }

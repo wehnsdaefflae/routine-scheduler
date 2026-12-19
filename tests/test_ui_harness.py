@@ -169,6 +169,23 @@ def test_a_skipped_browser_suite_says_so(markexpr, expected):
         assert any("docker compose exec uitest" in line for line in reporter.lines), reporter.lines
 
 
+def test_every_warning_waiver_names_the_message_it_forgives():
+    """`filterwarnings = error` is what makes drift surface, and a waiver bought back the whole
+    browser suite once: pytest 9.2 deprecated session fixtures written as instance methods,
+    pytest-playwright has exactly one, and under `error` all 985 browser tests errored in ~1 s —
+    the first on the warning, the rest on an `assert not self._finalizers` naming neither it nor
+    the plugin. A waiver worded to the CATEGORY would also forgive our own code acquiring one,
+    which is the drift the policy exists to catch, so each must name its message."""
+    cfg = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    filters = cfg["tool"]["pytest"]["ini_options"]["filterwarnings"]
+    assert filters[0] == "error", filters
+    for entry in filters[1:]:
+        action, _, rest = entry.partition(":")
+        assert action == "ignore", entry
+        message = rest.split(":")[0]
+        assert message.strip(), f"waiver silences a whole category, not one message: {entry}"
+
+
 def test_addopts_name_reruns_and_deselect_the_browser_suite():
     """`-rR` names every rerun (`RERUN <nodeid>`) in the summary. Without it an absorbed flake
     is only COUNTED, and the culprit test cannot be named — the self-audit watched an unnamed
