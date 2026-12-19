@@ -25,7 +25,7 @@ FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc
 # repository, which is the one kind of failure that cannot be bisected. It had already drifted
 # — 0.12.13 in the container against 0.11.28 on the host. Bump it deliberately, like any
 # other dependency, and rebuild.
-FROM ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c3778cf7b1b5fd3d3096ce9e1226c97e1e6 AS uv-dist
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv-dist
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 # The claude CLI's version, pinned here beside the image pins and bumped the same deliberate way

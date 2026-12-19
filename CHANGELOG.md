@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.753.0] — 2026-12-19
+
+### Changed
+- **The engine image carries uv 0.13.15 (was 0.12.13).** Projects that pin a newer uv could not
+  be tested from a run at all: otari 0.80.0 declares `required-version = ">=0.13.7,<0.14.0"`, so
+  llm-gateway-upkeep, which carries Mark's patches onto each otari release, could not run the tests
+  for the areas it touched and had to send every candidate to him instead of approving a clean
+  one. 0.13.15 rather than the newest 0.13.17: otari's own policy trusts a release once it is a
+  week old. Checked before the merge: the image builds with `uv sync --locked` against this
+  repository's lock, and otari 0.80.0's decisions tests (78) pass with two workers under it.
+
 ## [0.752.0] — 2026-12-19
 
 ### Fixed

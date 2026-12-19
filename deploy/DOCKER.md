@@ -466,7 +466,7 @@ digests live in the files; Debian 13 `trixie` since 2026-12-09):
 | --- | --- | --- |
 | `python:3.12-slim-trixie@sha256:5b5fe805…` | Python 3.12.16 on Debian 13 | the engine's base |
 | `node:24-trixie-slim@sha256:83079001…` | Node 24.23.0, npm 11.21.3 | the engine copies `node`, npm, npx, corepack and the headers out of it |
-| `ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65…` | uv 0.12.13 | the engine copies `uv` and `uvx` out of it |
+| `ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0…` | uv 0.13.15 | the engine copies `uv` and `uvx` out of it |
 | `debian:trixie-slim@sha256:a29215f6…` | Debian 13 | the `chrome` and `tor` bases, and the desktop sidecar |
 
 A tag moves — `python:3.12-slim-trixie` is re-pushed for every Debian point release and Python
@@ -566,7 +566,7 @@ state survive the recreate (a bind mount and a named volume). Then:
 docker inspect --format '{{.State.Health.Status}}' rsched   # starting, then healthy (below)
 docker compose exec -u mark rsched node --version           # v24.x
 docker compose exec -u mark rsched claude --version         # the CLI answers
-docker compose exec -u mark rsched uv --version             # uv 0.12.13
+docker compose exec -u mark rsched uv --version             # uv 0.13.15
 docker compose exec -u mark rsched gh --version             # its apt repository was read
 ```
 
