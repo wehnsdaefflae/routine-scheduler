@@ -166,11 +166,20 @@ def patch_nested(patch: dict | None) -> str:
         return ""
     from ..config.base import (
         DEFAULT_BUDGETS,
-        DEFAULT_CAPABILITIES,
         EFFORT_LEVELS,
         MODEL_KINDS,
         ROUTINE_MODEL_ROLES,
     )
+    from ..grants import SETTING_DEFAULTS
+
+    # The vocabulary the APPLY keeps, read from the loader every routine goes through
+    # (`grants.normalize_capabilities`) rather than restated here. `DEFAULT_CAPABILITIES` is
+    # what a routine with NO block of its own means — five keys — and judging a patch against
+    # it refused four settings the apply accepts (`rule_confirm`, `remind_confirm`,
+    # `config_confirm`, `jobs`, carried by 33/33/23/23 of the fleet's routine.yaml files),
+    # which is exactly the "filing check stricter than the apply" this function's own contract
+    # forbids. One definition, so the two cannot disagree again.
+    capability_keys = ("actions", "utils", *SETTING_DEFAULTS)
 
     for field, known, noun, fate in (
             ("budgets", tuple(DEFAULT_BUDGETS), "budget", _REFUSED),
@@ -185,7 +194,7 @@ def patch_nested(patch: dict | None) -> str:
                          # (`util-authoring`), one surface up. That row then read
                          # `config_patch_applied: false`: literally true, operationally
                          # misleading, and 2 of 5 spot-checked `false` rows were this.
-            ("capabilities", tuple(DEFAULT_CAPABILITIES), "capability setting", _FLOORED)):
+            ("capabilities", capability_keys, "capability setting", _FLOORED)):
         value = patch.get(field)
         if not isinstance(value, dict):
             continue

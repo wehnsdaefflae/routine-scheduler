@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.750.0] — 2026-12-19
+
+### Fixed
+- **A config patch's `capabilities` keys are judged against the vocabulary the APPLY keeps, not
+  a shorter one.** The filing check read `DEFAULT_CAPABILITIES` — what a routine with NO
+  `capabilities:` block of its own means, five keys — while `grants.normalize_capabilities`, the
+  loader every routine actually goes through, keeps nine: `actions`, `utils` and every key of
+  `SETTING_DEFAULTS`. So `rule_confirm`, `remind_confirm`, `config_confirm` and `jobs` — real
+  settings carried by 33, 33, 23 and 23 of the fleet's 33 `routine.yaml` files — were refused at
+  filing and accepted by the apply: exactly the "filing check stricter than the apply [that]
+  would refuse a proposal that works" the function's own contract forbids. It blocked four of
+  `routine-improver`'s decision cards on 2026-12-18, each carrying out the operator's own order.
+  The two vocabularies are now ONE definition, read from the loader, so they cannot disagree
+  again; the F1019 case (`{"capabilities": {"write_util": true}}`, a grant whose real spelling is
+  a `permissions:` entry) stays refused, because it is not a loader key either.
+
 ## [0.749.0] — 2026-12-18
 
 ### Fixed
