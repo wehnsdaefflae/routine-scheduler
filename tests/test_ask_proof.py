@@ -91,7 +91,8 @@ def test_an_unknown_predicate_is_filed_and_named_in_the_observation(make_routine
     ctx = _ctx(d)
     mine = {o: {"predicate": "release_names_item", "reads": "CHANGELOG.md",
                 "category": "routine_act"} for o in ("ship", "hold")}
-    action = _ask(question="Ship 0.6?", options=["ship", "hold"], proof=mine)
+    action = _ask(question="Ship 0.6? I recommend ship — holding costs a day.",
+                  options=["ship", "hold"], proof=mine)
     assert validate_action(action) == []
 
     text = format_observation(handle_ask(_loop(ctx), action, poll_s=0.01))
@@ -152,14 +153,16 @@ def test_a_batch_carries_each_entrys_proof_and_says_so_once(make_routine):
     action = _ask(questions=[
         {"question": "Raise it?", "options": ["raise it to 90"], "config_patch": PATCH,
          "proof": LIVE},
-        {"question": "Keep Tuesday?", "options": ["keep", "drop"]}])
+        {"question": "Keep Tuesday? I recommend keep — dropping loses the slot.",
+         "options": ["keep", "drop"]}])
     assert validate_action(action) == []
 
     obs = askbatch.handle(_loop(ctx), action, poll_s=0.01)
 
     by_q = {r["question"]: r for r in _records(d)}
     assert set(by_q["Raise it?"]["proof"]) == {"raise it to 90"}
-    assert "proof" not in by_q["Keep Tuesday?"]
+    kept = next(q for q in by_q if q.startswith("Keep Tuesday?"))
+    assert "proof" not in by_q[kept]
     assert format_observation(obs).count("PROOF:") == 1
 
 

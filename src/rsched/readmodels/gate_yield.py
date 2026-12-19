@@ -9,7 +9,8 @@ could drain (14 of 14), untested models nobody could test (13 of 13), a phase va
 list did not know (7 of 7), a state key that did not exist (4 of 5).
 
 Read off `runs/<ts>/gate.json` through `gate_history.verdict` (memoized per file), over the last
-`WINDOW` JUDGED fires — a bypass and an error decided nothing. Two readers: the setup surface
+`WINDOW` JUDGED fires — a bypass and an error decided nothing, and an error is COUNTED in its own
+column rather than read as an ordinary admitted fire (F1074). Two readers: the setup surface
 names each always-working ROUTINE check as a note (`surface_gate.py`), and the next-fire gate
 block shows a run how its gate has been doing (`engine/gate_digest.py`). A check the last run
 wrote is counted apart: its ids are that run's own and change with every gate, so a per-id
@@ -27,39 +28,62 @@ from .gate_history import verdict
 #: answered work" is a finding rather than an anecdote.
 WINDOW = 20
 MIN_ASKS = 5
+#: How many of a check's last asks must ALL have been unreadable before that is a finding
+#: rather than one bad morning. Lower than MIN_ASKS on purpose: "it always found work" is a
+#: judgement about a working check, while "it could not be read at all" is a broken one, and
+#: the case this exists for ran unreadable for a month (F1073).
+MIN_UNKNOWN_ASKS = 3
 
 _RUN_DIR = re.compile(r"\d{8}-\d{6}")
 
 
-def _verdicts(routine_dir: Path) -> list[dict]:
+def _verdicts(routine_dir: Path) -> tuple[list[dict], int]:
+    """The last WINDOW JUDGED verdicts, and how many fires ERRORED over the same span.
+
+    An `error` decided nothing — the gate exceeded its deadline or was cancelled, so it asked
+    no check at all (`daemon/run_gate.py`) — which is why it is kept out of the judged window.
+    But it is not an ordinary admitted fire either, and counting it as one made two of `fau`'s
+    fires ("gate deadline exceeded (45s)", a month apart) read as gates that asked and found
+    work. So it is COUNTED, in its own column, over the fires the window walked (F1074).
+    """
     runs = Path(routine_dir) / "runs"
     if not runs.is_dir():
-        return []
+        return [], 0
     out: list[dict] = []
+    errored = 0
     for run_dir in sorted((p for p in runs.iterdir() if _RUN_DIR.fullmatch(p.name)),
                           reverse=True):
         v = verdict(run_dir)
-        if v and v["decision"] in ("run", "skip"):
+        if not v:
+            continue
+        if v["decision"] == "error":
+            errored += 1
+        elif v["decision"] in ("run", "skip"):
             out.append(v)
             if len(out) == WINDOW:
                 break
-    return out
+    return out, errored
 
 
 def reading(routine_dir: Path) -> dict:
-    """`{judged, skipped, before_checks, run_written: {fires, skipped}, checks, never_idle,
-    last_source, last_rejected}` — the last two from the newest fire whose checks were asked.
+    """`{judged, skipped, before_checks, errored, run_written: {fires, skipped}, checks,
+    never_idle, always_unknown, last_source, last_rejected}` — the last two from the newest fire
+    whose checks were asked.
 
     `before_checks` counts fires a built-in reason or the baseline admitted with no check
-    asked. `checks` is one row per ROUTINE check asked in the window, `{id, kind, asked, work,
+    asked, and `errored` fires whose gate decided nothing at all (a deadline, a cancellation).
+    `checks` is one row per ROUTINE check asked in the window, `{id, kind, asked, work, unknown,
     last}` (`last` the newest reason it gave); `never_idle` is the subset asked at least
     `MIN_ASKS` times that answered work every time — never the `max_quiet` backstop, whose
-    "no work" is the normal answer and whose "work" is the one it exists to give.
+    "no work" is the normal answer and whose "work" is the one it exists to give, and never one
+    that was merely UNREADABLE every time, which is `always_unknown` and wants the opposite
+    remedy.
     """
     rows: dict[tuple[str, str], dict] = {}
     judged = skipped = before = run_fires = run_skips = 0
     last: dict = {}
-    for v in _verdicts(routine_dir):
+    verdicts, errored = _verdicts(routine_dir)
+    for v in verdicts:
         if not last and v["source"]:
             last = v                         # the newest fire whose checks were asked
         judged += 1
@@ -73,13 +97,23 @@ def reading(routine_dir: Path) -> dict:
             continue
         for c in v["checks"]:
             row = rows.setdefault((c["id"], c["kind"]), {
-                "id": c["id"], "kind": c["kind"], "asked": 0, "work": 0, "last": c["reason"]})
+                "id": c["id"], "kind": c["kind"], "asked": 0, "work": 0, "unknown": 0,
+                "last": c["reason"]})
             row["asked"] += 1
             row["work"] += bool(c["work"])
+            row["unknown"] += bool(c.get("unknown"))
     checks = list(rows.values())
     never_idle = [c for c in checks if c["kind"] != "max_quiet"
                   and c["asked"] >= MIN_ASKS and c["work"] == c["asked"]]
-    return {"judged": judged, "skipped": skipped, "before_checks": before,
+    # A check NONE of whose last asks could be answered is a BROKEN check, not a busy one. It
+    # reads as "work" on every ask, so it is a `never_idle` candidate too — and the remedy is
+    # the opposite one (fix or drop the query, rather than narrow it), so it is reported apart
+    # and `never_idle` leaves it alone (F1073).
+    always_unknown = [c for c in checks if c["asked"] >= MIN_UNKNOWN_ASKS
+                      and c["unknown"] == c["asked"]]
+    unreadable = {(c["id"], c["kind"]) for c in always_unknown}
+    never_idle = [c for c in never_idle if (c["id"], c["kind"]) not in unreadable]
+    return {"judged": judged, "skipped": skipped, "before_checks": before, "errored": errored,
             "run_written": {"fires": run_fires, "skipped": run_skips},
-            "checks": checks, "never_idle": never_idle,
+            "checks": checks, "never_idle": never_idle, "always_unknown": always_unknown,
             "last_source": last.get("source", ""), "last_rejected": last.get("rejected", "")}

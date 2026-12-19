@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.workflows import lint, recipelint
+from rsched.workflows import lint, recipelint, toolbaseline
 
 RULE = """---
 tags: [a, b, c]
@@ -195,3 +195,63 @@ def test_a_subject_occurrence_does_not_hide_an_implementation_call(subject, impl
     assert len(found) == 1 and f"names the tool `{tool}`" in found[0], found
     found = lint.lint_rule_text(RULE + "\n" + body, filename="a-rule.md")
     assert any(f"names the tool `{tool}`" in p for p in found), found
+
+
+# ── the ratchet under the note half (R4230) ──────────────────────────────────────────────
+
+def _recipe(tmp_path: Path, body: str) -> Path:
+    (tmp_path / "main.md").write_text(body, encoding="utf-8")
+    return tmp_path
+
+
+def test_a_recipe_the_baseline_does_not_name_may_carry_no_tool_name(tmp_path, monkeypatch):
+    """The floor the note half never had: a recipe nobody exempted breaches on its FIRST tool
+    name, so the order binds every recipe instead of only the ones nobody checked."""
+    monkeypatch.setattr(toolbaseline, "BASELINE", {})
+    d = _recipe(tmp_path, "# r\n\nRead the inbox with `gu mail list`.\n")
+    found = toolbaseline.breaches("newcomer", d)
+    assert len(found) == 1
+    assert "names the tool `mail`" in found[0]
+    assert "over the tool-name baseline: 1 findings, 0 allowed" in found[0]
+
+
+def test_an_exempt_recipe_keeps_what_it_has_and_may_not_gain_one(tmp_path, monkeypatch):
+    """Over the bar nobody may GROW — the `size_ratchet.json` shape, for the same reason: a
+    standard everything violates is enforced by freezing the arrears, not by a flat check that
+    gets switched off in a week."""
+    monkeypatch.setattr(toolbaseline, "BASELINE", {"legacy": 1})
+    at_bar = _recipe(tmp_path, "# r\n\nRead the inbox with `gu mail list`.\n")
+    assert toolbaseline.breaches("legacy", at_bar) == []
+    over = _recipe(tmp_path, "# r\n\nRead with `gu mail list`, send with `gu zulip send`.\n")
+    found = toolbaseline.breaches("legacy", over)
+    assert len(found) == 1 and "2 findings, 1 allowed" in found[0]
+
+
+def test_a_cleaned_recipe_loses_its_exemption_rather_than_banking_it(tmp_path, monkeypatch):
+    """Shrinking is ONE-WAY. Without this the ratchet is an allowlist: a routine rewritten
+    clean would keep a spent exemption and could re-acquire a tool name for free."""
+    monkeypatch.setattr(toolbaseline, "BASELINE", {"legacy": 2})
+    clean = _recipe(tmp_path, "# r\n\nRead the inbox; the capability is mail.\n")
+    [found] = toolbaseline.breaches("legacy", clean)
+    assert "still allows legacy 2 findings and its recipe now has 0" in found
+    assert "toolbaseline.BASELINE" in found
+
+
+def test_the_baseline_is_empty_because_the_fleet_measured_clean(tmp_path):
+    """The arrears this ratchet was built to freeze are GONE: measured over the live fleet,
+    every one of the thirteen recipes that justified the note half has been rewritten. An
+    entry added later is a decision about that routine's prose, so the emptiness is pinned —
+    a future entry has to be deliberate."""
+    assert toolbaseline.BASELINE == {}
+    clean = _recipe(tmp_path, "# r\n\nThe capability is mail; discover the tool from the "
+                              "catalog.\n")
+    assert toolbaseline.breaches("anyone", clean) == []
+
+
+def test_the_note_half_is_untouched_by_the_ratchet(tmp_path):
+    """The two halves answer different questions and must not be welded: `recipe_notes` still
+    reports the finding as a NOTE whatever the baseline says, so a reader of `rsched validate`
+    sees what is wrong even for a recipe that is within its arrears."""
+    d = _recipe(tmp_path, "# r\n\nRead the inbox with `gu mail list`.\n")
+    assert [n for n in recipelint.recipe_notes(d) if "names the tool" in n]
+    assert not recipelint.recipe_errors(d)

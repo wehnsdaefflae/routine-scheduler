@@ -204,14 +204,14 @@ finish kills them."""),
 — plan around the missing \
 answer. Mode "blocking" pauses the run until answered; after {ask_timeout_min} minutes without \
 an answer the run CONTINUES on your stated `default` (set it on every blocking ask) and the \
-question stays open for a future run. Ask sparingly; batch what can wait until run end — and \
-batch it IN ONE ACTION (five asks as five actions cost five turns and five cards). Mark \
+question stays open for a future run. Ask sparingly; batch what can wait until run end, \
+IN ONE ACTION (five asks as five actions cost five turns and five cards). Mark \
 `blocks_work: true` when you cannot do the work you were fired to do without its answer; it \
-records that class and suspends nothing. A card is decided at a glance or not decided at all: \
+records that class and suspends nothing. A card is decided at a glance or not at all: \
 keep the whole surface near 110 words, put what does not change WHICH choice is right below \
-it, and give no choice a caveat or figure its siblings lack. ALWAYS RECOMMEND one, after them, \
-with its single reason and the runner-up's cost, and name what no answer selects — never the \
-recommended one."""),
+it, and give no choice a caveat or figure its siblings lack. RECOMMEND one, after them, with \
+its single reason and the runner-up's cost (one lacking it is REFUSED), and name what no \
+answer selects, never the recommended one."""),
     (("report",), """- report: raise something that needs doing and is NOT your task — a \
 defect, friction, a
 missing or broken tool, a recipe or config that is wrong. Available to EVERY routine, always.

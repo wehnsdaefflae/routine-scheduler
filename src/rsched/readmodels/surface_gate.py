@@ -29,10 +29,18 @@ def _gate_nodes(server: Any, cfg: Any) -> list[dict]:
     routine_dir = Path(getattr(cfg, "dir", None) or server.routines_home / cfg.slug)
     if is_conversation(server, routine_dir):
         return []
+    reading = gate_yield.reading(routine_dir)
     return [_node(f"gate:{c['id']}", "never-idle", NOTE,
                   f"its gate check {c['id']} ({c['kind']}) answered work on all {c['asked']} "
                   f"of its last asks — newest: {c['last']}",
                   "a check that always finds work never lets a fire skip, so the gate saves "
                   "nothing while it stands",
                   {"kind": "edit_gate", "check": c["id"]}, {"gate": c["id"]})
-            for c in gate_yield.reading(routine_dir)["never_idle"]]
+            for c in reading["never_idle"]] + [
+            _node(f"gate-unknown:{c['id']}", "always-unknown", NOTE,
+                  f"its gate check {c['id']} ({c['kind']}) could not be READ on any of its "
+                  f"last {c['asked']} asks — newest: {c['last']}",
+                  "an unreadable check admits every fire by ignorance, which reads exactly "
+                  "like finding work; fix the query or drop the check",
+                  {"kind": "edit_gate", "check": c["id"]}, {"gate": c["id"]})
+            for c in reading["always_unknown"]]

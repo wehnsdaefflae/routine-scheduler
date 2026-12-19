@@ -139,6 +139,48 @@ async def create_message(request: Request, slug: str, text: Annotated[str, Form(
             "attachments": rels}
 
 
+class BugReport(BaseModel):
+    title: str = ""
+    text: str = ""
+
+
+@router.post("/routines/{slug}/bug-reports")
+def create_bug_report(request: Request, slug: str, body: BugReport) -> dict:
+    """File the console's 🐞 report-as-bug as a REPORT, delivered to `slug` (R4231).
+
+    0.536.0 made the control queue a plain inbox MESSAGE, and recorded why: there was no
+    report-filing route under `web/`, and the house split is that a report is a RUN's
+    utterance while a person's is a message (docs/messages.md). The delivery was right and is
+    unchanged — what it lacked was durability. A message gets a file in `inbox/`, one read at
+    the next run's boot and a move into `read/`: no id a person can quote back, no disposal
+    lifecycle, and no watch over its fate. A routine that reads it, judges the bug not its
+    own and finishes leaves no trace at all. That is weaker than the channel F217 — the
+    operator's request for this very button — itself travelled on, after being passed over
+    twice.
+
+    `reports.file_report` is that durability AND the same delivery: an addressed report
+    writes the `msg-*` into the target's inbox itself, so this files one message, not two.
+    The row is the operator's own voice (`routine="operator"`, as the Decisions page already
+    files when it closes or routes an unowned report), which keeps the split honest — nobody
+    is pretending a run said this — while giving it an `R<n>`, a row in the append-only
+    ledger, a disposal lifecycle and, unowned, the overdue watch.
+    """
+    from ..reports import ThreadCapError, file_report
+
+    info = _info(request, slug)
+    text = _clean_text(MessageBody(text=body.text))
+    title = (body.title.strip() or text.splitlines()[0])[:120]
+    home = _state(request).server.routines_home
+    try:
+        filed = file_report(home, routine="operator", run_id="console", target=slug,
+                            target_dir=info.cfg.dir, title=title, detail=text)
+    except ThreadCapError as exc:
+        raise HTTPException(409, str(exc)) from None
+    if filed is None:
+        raise HTTPException(503, "the report ledger is busy — try again")
+    return {"ok": True, "report": filed[1], "delivery": _delivery(request, slug)}
+
+
 @router.put("/routines/{slug}/messages/{msg_id}")
 def edit_message(request: Request, slug: str, msg_id: str, body: MessageBody) -> dict:
     """Rewrite a queued message's text in place (same file, so its inbox position holds);

@@ -206,6 +206,70 @@ def test_the_setup_surface_names_a_check_that_never_let_a_fire_skip(tmp_path):
     assert _gate_nodes(server, _cfg(tmp_path, FLOOR, enabled=False)) == []
 
 
+def _unreadable(n, d):
+    """`n` fires whose one check could not be READ — what `gatekit._unreadable` writes: the
+    row is marked `unknown` and answers work, so the fire is admitted by ignorance."""
+    for i in range(n):
+        _fire(d, f"2026112{i}-060000", "run", [
+            {"id": "issues", "kind": "http", "work": True, "unknown": True,
+             "reason": "could not check — HTTP 422"}])
+
+
+def test_a_check_that_could_never_be_read_is_a_finding_of_its_own(tmp_path):
+    """F1073: an unreadable check answers work on every ask, so it looks exactly like a busy
+    one — and the remedy is the opposite (fix or drop the query, not narrow it). It is reported
+    apart, and `never_idle` must not also claim it, or the operator is told to narrow a check
+    that never answered anything."""
+    _unreadable(gate_yield.MIN_ASKS, tmp_path)
+    r = gate_yield.reading(tmp_path)
+    assert [c["id"] for c in r["always_unknown"]] == ["issues"]
+    assert r["always_unknown"][0]["unknown"] == r["always_unknown"][0]["asked"]
+    assert r["never_idle"] == []
+
+
+def test_a_check_that_was_merely_sometimes_unreadable_is_not_that_finding(tmp_path):
+    """One bad morning is not a broken check: the finding needs every one of its last asks to
+    have been unreadable, so a check that answered at all still reads as working."""
+    _unreadable(gate_yield.MIN_UNKNOWN_ASKS, tmp_path)
+    _fire(tmp_path, "20261130-060000", "skip", [
+        {"id": "issues", "kind": "http", "work": False, "reason": "no new issues"}])
+    assert gate_yield.reading(tmp_path)["always_unknown"] == []
+
+
+def test_a_gate_that_decided_nothing_is_counted_apart_from_one_that_admitted(tmp_path):
+    """F1074: a gate that exceeded its deadline or was cancelled asked NO check, yet every
+    reading built on rejections counted it beside a gate that asked and found work — which is
+    how two of `fau`'s fires, a month apart, read as ordinary admitted fires."""
+    _always(gate_yield.MIN_ASKS, tmp_path)
+    _fire(tmp_path, "20261115-060000", "error", [])
+    _fire(tmp_path, "20261116-060000", "error", [])
+    r = gate_yield.reading(tmp_path)
+    assert r["errored"] == 2
+    assert r["judged"] == gate_yield.MIN_ASKS          # an error judged nothing
+    assert r["before_checks"] == 0                     # …and is not an admission either
+
+
+def test_the_surface_names_an_unreadable_check_with_its_own_remedy(tmp_path):
+    """The operator reads the setup surface, not gate.json: the row has to say the check could
+    not be READ, because "answered work on all its asks" is the sentence that hid it."""
+    _unreadable(gate_yield.MIN_ASKS, tmp_path)
+    server = SimpleNamespace(routines_home=tmp_path.parent, conversations_home=None)
+    [node] = _gate_nodes(server, _cfg(tmp_path, FLOOR))
+    assert node["id"] == "gate-unknown:issues" and node["severity"] == "note"
+    assert "could not be READ" in node["why"]
+    assert node["fix"] == {"kind": "edit_gate", "check": "issues"}
+
+
+def test_the_digest_tells_the_run_about_both(tmp_path):
+    """The run writing the next fire's gate is the other reader, and it needs the same two
+    facts: a check nobody can read, and fires whose gate decided nothing at all."""
+    _unreadable(gate_yield.MIN_ASKS, tmp_path)
+    _fire(tmp_path, "20261115-060000", "error", [])
+    block = gate_digest.section(_cfg(tmp_path, FLOOR))
+    assert "issues (http) was unreadable on all 5 asks" in block
+    assert "1 fires whose gate decided nothing at all" in block
+
+
 def test_the_run_is_asked_for_the_next_fires_gate_only_where_it_can_take_effect(tmp_path):
     _always(gate_yield.MIN_ASKS, tmp_path)
     block = gate_digest.section(_cfg(tmp_path, FLOOR, {"kind": "script"}))

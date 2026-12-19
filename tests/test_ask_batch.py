@@ -158,7 +158,8 @@ def test_the_schema_carries_the_batch_fields(make_routine):
     silently, with no error and no log line, and the applier never sees it.
     """
     action = {"say": "two questions", "kind": "ask_user",
-              "questions": [{"question": "One?", "options": ["a", "b"], "default": "a",
+              "questions": [{"question": "One? I recommend a — b costs a rerun.",
+                             "options": ["a", "b"], "default": "a",
                              "blocks_work": True},
                             {"question": "Two?", "request": "secret:FOO_KEY",
                              "config_patch": {"budgets": {"max_turns": 100}}}],

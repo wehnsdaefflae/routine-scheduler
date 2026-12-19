@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.756.0] — 2026-12-19
+
+### Added
+- **A decision card offering a choice must RECOMMEND one, and the engine refuses one that does
+  not** (D345, his words: *"Refuse a card with 2+ options and no recommendation, naming the
+  missing line"*). The refusal names the missing line rather than only objecting, and the
+  per-turn `ask_user` contract now says the order is enforced — a run told only "always
+  recommend" cannot know a card will bounce. Why not prose: the same order was given as prose
+  before, and across 431 cards before and 106 after, first person in an option fell 57%→32%
+  while the share with NO recommendation ROSE 75%→82%. Both doors (single ask, batch entry);
+  a card with fewer than two options is untouched, since there is nothing to recommend between.
+- **A gate check that could never be READ is a finding of its own** (F1073). An unreadable check
+  answers "work" by default, so it looked exactly like a busy one while admitting every fire by
+  ignorance — one ran that way for a month, "could not check — HTTP 422" on six of six asks,
+  and nothing surfaced it. `always_unknown` names a routine check whose every one of its last
+  3+ asks was unknown, on the setup surface (`gate-unknown:<id>`) and in the run's own gate
+  block; `never_idle` no longer claims it, because the remedy is the opposite one.
+- **A gate `decision: error` gets its own column** (F1074). A gate that exceeded its deadline or
+  was cancelled asked NO check, yet every reading built on rejections counted it beside a gate
+  that asked and found work — two of one routine's timeouts, a month apart, read that way.
+- **A ratchet under the recipe tool-name order** (R4230). The check was fatal for library prose
+  and a mere note for recipes, because thirteen recipes already breached it — leaving the note
+  half with no floor, so a fourteenth could acquire one silently. Re-measured over the live
+  fleet: **zero findings across 33 recipes**, every one of the thirteen since rewritten. So the
+  baseline ships EMPTY and the order now binds every recipe, with `rsched validate` failing a
+  recipe that is over it and a spent exemption refused so shrinking stays one-way.
+
+### Changed
+- **The console's 🐞 report-as-bug files a REPORT, not a bare message** (R4231). The delivery is
+  unchanged — an addressed report writes the inbox `msg-*` itself, so the text still lands
+  exactly once — but it now carries an `R<n>`, a row in the append-only ledger, a disposal
+  lifecycle and the unowned watch. Filed in the operator's own voice, as the Decisions page
+  already does when it closes or routes an unowned row, so the house split stands.
+
 ## [0.755.0] — 2026-12-19
 
 ### Fixed

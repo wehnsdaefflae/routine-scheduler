@@ -49,12 +49,21 @@ def _standing(cfg) -> list[str]:
     if r["judged"]:
         lines.append(f"  Its last {r['judged']} judged fires: {r['skipped']} skipped, "
                      f"{r['before_checks']} admitted before any check was asked")
+    if r["errored"]:
+        # A gate that errored asked NO check — a deadline or a cancellation — so it is neither
+        # a skip nor a finding, and reading it as an ordinary admitted fire hides it (F1074).
+        lines.append(f"  And {r['errored']} fires whose gate decided nothing at all (a "
+                     "deadline or a cancellation): no check was asked")
     if r["run_written"]["fires"]:
         lines.append(f"  Of those, {r['run_written']['fires']} asked a gate a run wrote, and "
                      f"{r['run_written']['skipped']} of them skipped")
     lines += [(f"  A routine check that never let a fire skip: {c['id']} ({c['kind']}) "
                f"answered work on all {c['asked']} asks — newest: {c['last']}")
               for c in r["never_idle"]]
+    lines += [(f"  A routine check that could not be READ at all: {c['id']} ({c['kind']}) "
+               f"was unreadable on all {c['asked']} asks, so every one of those fires was "
+               f"admitted by ignorance — newest: {c['last']}")
+              for c in r["always_unknown"]]
     return lines
 
 

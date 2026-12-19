@@ -97,7 +97,23 @@ def test_the_verdict_is_bounded_and_leaks_no_gate_bookkeeping(gated):
     """
     gate = _rows(gated)[SKIP_TS]["gate"]
     assert set(gate) == {"decision", "fire_reason", "reason", "checks", "source", "rejected"}
-    assert set(gate["checks"][0]) == {"id", "kind", "work", "reason"}
+    assert set(gate["checks"][0]) == {"id", "kind", "work", "unknown", "reason"}
+
+
+def test_a_check_that_could_not_be_read_says_so_rather_than_reading_as_work(gated, tmp_path):
+    """F1073: `unknown` is the gate's own mark for a check it could not READ (gatekit's
+    `_unreadable`), and such a check answers `work: True` by default — so a projection that
+    dropped the flag made an admission by IGNORANCE identical to one by work, which is how a
+    check answering "could not check — HTTP 422" on six of six asks went unnoticed for a
+    month."""
+    d = tmp_path / "routines" / "gater"
+    atomic_write_json(d / "runs" / RUN_TS / "gate.json", {
+        **ADMITTED_GATE,
+        "checks": [{"id": "issues", "kind": "http", "work": True, "unknown": True,
+                    "reason": "could not check — HTTP 422"}]})
+    check = _rows(gated)[RUN_TS]["gate"]["checks"][0]
+    assert check["work"] is True and check["unknown"] is True
+    assert _rows(gated)[SKIP_TS]["gate"]["checks"][0]["unknown"] is False
 
 
 def test_the_resume_window_each_run_row_already_carried_is_untouched(gated):

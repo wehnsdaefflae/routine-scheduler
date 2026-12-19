@@ -40,18 +40,26 @@ def _project(raw: object) -> dict | None:
     run predating F457) has no file at all. Both must read as "no gate judged this fire" —
     rendering them as a gate that found nothing would invent a decision nobody made.
 
-    A reader gets four fields per check: which check it was, what kind of question it asks,
-    whether it found work, and the sentence it said so in. Everything else the file holds is
+    A reader gets five fields per check: which check it was, what kind of question it asks,
+    whether it found work, whether it could be READ at all, and the sentence it said so in.
+    Everything else the file holds is
     the gate's own bookkeeping — `fingerprints` is a hash per check, the baseline the NEXT fire
     compares against (`daemon/gate_prepare.py`:110), meaningless to a reader and unbounded in
     width — so it is projected away HERE rather than filtered in the console.
+
+    `unknown` is the gate's own mark for a check that could not be read (`gatekit/run.py`'s
+    `_unreadable`), and dropping it made an admission BY IGNORANCE indistinguishable from an
+    admission by work in every reading built on this projection — which is how one check
+    answered "could not check — HTTP 422" on six of six asks for a month with nothing saying so
+    (F1073).
     """
     if not isinstance(raw, dict) or not raw.get("decision"):
         return None
     checks = raw.get("checks")
     rows = [
         {"id": str(c.get("id") or ""), "kind": str(c.get("kind") or ""),
-         "work": bool(c.get("work")), "reason": str(c.get("reason") or "")[:REASON_MAX]}
+         "work": bool(c.get("work")), "unknown": bool(c.get("unknown")),
+         "reason": str(c.get("reason") or "")[:REASON_MAX]}
         for c in (checks if isinstance(checks, list) else []) if isinstance(c, dict)
     ]
     source = raw.get("source")

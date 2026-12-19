@@ -8,6 +8,10 @@ never both, or the applier would have to pick one silently. A `proof` is checked
 
 A batch never blocks the process: `mode: "blocking"` parks the run on ONE answer, which means
 nothing for several; `blocks_work` marks the questions that stop the work instead.
+
+A card offering a CHOICE must also recommend one (D345, `_unrecommended`): the refusal and the
+per-turn `ask_user` contract say the same thing, in the same words, because prose alone was
+measured not to move it.
 """
 
 from __future__ import annotations
@@ -16,6 +20,35 @@ from . import askproof
 
 #: ask_user's pick-one list, per question — held here, where the refusal can say why.
 ASK_OPTIONS_MAX = 5
+#: Below this many options there is nothing to recommend BETWEEN: one choice is a confirmation,
+#: and a card with none is not a pick-one at all.
+ASK_RECOMMEND_FROM = 2
+#: What a recommendation READS like. Deliberately one stem rather than a vocabulary: the
+#: per-turn contract says "ALWAYS RECOMMEND one, after them, with its single reason and the
+#: runner-up's cost", so the refusal can name the exact line to write, and a run that writes it
+#: passes. A wider list ("suggest", "I'd pick") would admit prose that never states a choice —
+#: measured over 1,090 live multi-option cards, "recommend" is 179 of the 208 that said anything
+#: at all — and would make the refusal unable to say what is missing.
+_RECOMMEND = "recommend"
+
+
+def _unrecommended(question: str, options: object, where: str) -> list[str]:
+    """D345, the operator's words: *"Refuse a card with 2+ options and no recommendation,
+    naming the missing line"*.
+
+    The order was already in the per-turn contract and in the ask-policy rule, and prose moved
+    what prose can move: across 431 cards before the first-person ban and 106 after,
+    first person in an option fell 57%→32% — while the median question GREW 1,172→1,602 chars
+    and the share with NO recommendation ROSE 75%→82%. A card is decided at a glance or not
+    decided at all, and the one line that makes that possible was the line most often missing.
+    """
+    picks = options if isinstance(options, list) else []
+    if len(picks) < ASK_RECOMMEND_FROM or _RECOMMEND in question.lower():
+        return []
+    return [(f"{where}: a card with {len(picks)} options must RECOMMEND one — the line is "
+             "missing. Write it after the options, naming the one you recommend, its single "
+             "reason and the runner-up's cost. Without it the reader is handed a menu and no "
+             "judgement, which is the one thing only you can give them")]
 #: Questions one action may ask at once — the schema's `maxItems`, restated where enforced.
 ASK_QUESTIONS_MAX = 16
 #: The single-question fields a batch moves INTO each question.
@@ -40,6 +73,7 @@ def _item_problems(spec: object, where: str) -> list[str]:
     elif options is not None and len(options) > ASK_OPTIONS_MAX:
         problems.append(f"{where}: at most {ASK_OPTIONS_MAX} 'options' — a longer list "
                         "is a question to rephrase, not a menu")
+    problems += _unrecommended(str(spec.get("question") or ""), options, where)
     if (patch := spec.get("config_patch")) is not None and not isinstance(patch, dict):
         problems.append(f"{where}: 'config_patch' is the PATCH body as an object")
     problems += askproof.problems(spec.get("proof"), options, where=where,
@@ -62,6 +96,7 @@ def field_problems(obj: dict) -> list[str]:
         if len(obj.get("options") or []) > ASK_OPTIONS_MAX:
             problems.append(f"kind=ask_user: at most {ASK_OPTIONS_MAX} 'options' — a longer "
                             "list is a question to rephrase, not a menu")
+        problems += _unrecommended(single, obj.get("options"), "kind=ask_user")
         return problems + askproof.problems(
             obj.get("proof"), obj.get("options"), where="kind=ask_user",
             has_patch=isinstance(obj.get("config_patch"), dict))

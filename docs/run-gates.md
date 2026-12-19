@@ -245,6 +245,19 @@ same reading heads the run's NEXT FIRE'S GATE block, so the run writing the next
 of the routine's checks it should not copy. The `max_quiet` backstop is never named: "no work" is
 its normal answer.
 
+A check that could not be READ answers work by default (`on_unknown`, above), so it looks exactly
+like a busy one — and wants the opposite remedy. A routine check asked at least 3 times whose
+EVERY ask was `unknown` is therefore its own finding, `always_unknown`, surfaced as
+`gate-unknown:<id>` and named in the digest block; `never_idle` leaves it alone rather than
+telling the operator to narrow a check that never answered anything. The case this exists for
+ran unreadable ("could not check — HTTP 422") on six of six asks for a month, admitting every
+fire by ignorance, with nothing saying so.
+
+A fire whose gate ERRORED — a deadline or a cancellation — asked no check at all, so it is
+neither judged nor an admission: the reading counts it in its own `errored` column and the digest
+block names it. Counting it as an ordinary admitted fire is what made two of one routine's
+timeouts, a month apart, read as gates that asked and found work.
+
 An error also writes a **`run_failed` health event** (a cancel writes `run_canceled`). It has to
 be written here: no engine ever started, so the engine's own event cannot fire and the reap
 finds a run that is already terminal. A withdrawn gate secret or a kernel that dropped Landlock

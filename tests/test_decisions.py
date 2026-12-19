@@ -43,8 +43,8 @@ def test_open_questions_flags_answered_when_answer_waiting(make_routine):
 def test_blocking_ask_files_a_durable_record_with_default_and_expiry(make_routine, scripted):
     d = make_routine(slug="blocker", budgets={"ask_timeout_min": 0})
     scripted([
-        {"say": "q", "kind": "ask_user", "question": "Ship it?", "mode": "blocking",
-         "options": ["yes", "no"], "default": "hold the release"},
+        {"say": "q", "kind": "ask_user", "question": "Ship it? I recommend yes — no costs a day.",
+         "mode": "blocking", "options": ["yes", "no"], "default": "hold the release"},
         finish(),
     ])
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)

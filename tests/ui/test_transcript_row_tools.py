@@ -105,9 +105,10 @@ def test_the_copy_button_copies_what_the_row_says(ui, ui_page):
 
 
 def test_a_row_can_be_reported_as_a_bug_into_the_owning_routine(ui, ui_page):
-    """report-as-bug, end to end: the 🐞 opens a pre-filled editable message that names where it
-    goes, and queueing it lands in that routine's inbox through the route the operator's own
-    composer uses (`POST /api/routines/{slug}/messages`) — no new outward channel."""
+    """report-as-bug, end to end: the 🐞 opens a pre-filled editable message naming where it
+    goes, and filing it reaches that routine's inbox AND the append-only report ledger with an
+    `R<n>` of its own (R4231) — one delivery, since an addressed report writes the inbox file
+    itself, and no new outward channel."""
     _seed(ui, ui_page)
     row = _turn(ui_page, 1)
     row.hover()
@@ -124,10 +125,18 @@ def test_a_row_can_be_reported_as_a_bug_into_the_owning_routine(ui, ui_page):
     expect(dialog).to_have_count(0)
     inbox = ui.routine_dir("uir") / "inbox"
     filed = sorted(inbox.glob("msg-*.json"))
-    assert len(filed) == 1, f"nothing queued into {inbox}"
+    assert len(filed) == 1, f"nothing delivered into {inbox}"
     record = json.loads(filed[0].read_text(encoding="utf-8"))
     assert "the destination was overwritten without a warning" in record["text"]
     assert RUN in record["text"] and "turn 1" in record["text"]
+    # the durability half: a row a person can quote back, in the operator's own voice
+    ledger = ui.routines / ".control" / "reports.jsonl"
+    rows = [json.loads(ln) for ln in ledger.read_text(encoding="utf-8").splitlines() if ln]
+    [bug] = [r for r in rows if r.get("target") == "uir" and "event" not in r]
+    assert bug["routine"] == "operator" and bug["run_id"] == "console"
+    assert bug["id"].startswith("R")
+    assert "the destination was overwritten without a warning" in bug["detail"]
+    expect(ui_page.locator("#toast")).to_contain_text(bug["id"])
 
 
 def test_a_rows_address_names_the_run_the_mount_gave_it(ui, ui_page):

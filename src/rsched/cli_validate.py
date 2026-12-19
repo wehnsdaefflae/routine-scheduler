@@ -49,6 +49,7 @@ def cmd_validate(args) -> int:
     from .readmodels.surface import routine_surface
     from .rolecatalog import roles_problem
     from .verifier_model import shared_verifier_problem, unscored_judge_problem
+    from .workflows import toolbaseline
     from .workflows.recipelint import recipe_errors, recipe_notes
 
     # R4053: a membership test against an EMPTY catalog fails for EVERYONE. Composing the
@@ -105,7 +106,10 @@ def cmd_validate(args) -> int:
         contract: list[str] = []
         if cfg:
             recipe = recipe_notes(d, cfg.capabilities)
-            contract = recipe_errors(d)
+            # The note half of the tool-name order has a FLOOR (R4230): a recipe the baseline
+            # does not name may carry no finding at all, and one it names may never gain one.
+            # The notes above stay notes — this counts them.
+            contract = recipe_errors(d) + toolbaseline.breaches(d.name, d)
         blocking = [ln for ln in lines if ln.startswith("FAIL")]
         status = "ok" if cfg and not problems and not blocking and not contract else "PROBLEMS"
         print(f"{d.name}: {status}")
