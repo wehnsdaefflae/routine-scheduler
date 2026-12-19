@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.751.0] — 2026-12-19
+
+### Changed
+- **The `ask_user` bullet now carries decision-card CRAFT, so a mandatory recommendation reaches
+  the moment a card is written.** The operator, 2026-12-19: *"i tend to just accept whatever you
+  propose in decision elements because you describe it too long and too convoluted. make it
+  EASY for me to decide … and a recommendation for one of the options is MANDATORY!"* The same
+  order was given as prose on 2026-12-13 (the first-person ban) and landed in the `ask-policy`
+  rule only. Measured over the fleet's own question records, that prose moved exactly what it
+  named and nothing else: across **431 cards before and 106 after**, first person in an option
+  fell **57% → 32%**, while the median question GREW **1,172 → 1,602 chars** and the share
+  carrying **no recommendation at all went 75% → 82%**. A rule read on demand did not reach the
+  writing moment; the per-turn bullet does. It now asks for the whole decision surface near 110
+  words, everything that does not change WHICH choice is right moved below the choices, no
+  choice carrying a caveat or figure its siblings lack, a recommendation AFTER them with its
+  single reason and the runner-up's cost, and a named no-answer outcome that is never the
+  recommended one. The prompt ceiling rose 56308 → 56645 (+337, harness only), 123 chars of the
+  original 460 paid down inside the bullet first; `docs/prompt-anatomy.md` §5.1 carries the
+  string verbatim and moved with it. The `ask-policy` library rule was revised in the same
+  breath, so the principle and the per-turn reminder say one thing.
+
 ## [0.750.0] — 2026-12-19
 
 ### Fixed
