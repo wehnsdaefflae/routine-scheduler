@@ -146,6 +146,30 @@ def test_validate_reports_the_recipe_and_stays_green(cli_server, make_routine, t
 
 def test_validate_tool_name_note_gives_an_actionable_remedy(
         cli_server, make_routine, tmp_path, capsys):
+    """The NOTE still says what to do; since R4230 a recipe the tool-name baseline does not name
+    also FAILS the command, because a note with no floor let a fourteenth recipe acquire a tool
+    name in silence. The exemption that made the note-only severity right — thirteen recipes
+    already breaching — is empty: the fleet measured clean."""
+    d = make_routine(slug="testr")
+    (d / "main.md").write_text("# Mail\n\nRead Gmail over IMAP with `gu mail list`.\n")
+    declare_outcome(d)
+
+    assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 1
+    out = capsys.readouterr().out
+    assert "NOTE  recipe · main.md: names the tool `mail`" in out
+    assert "Rewrite this step to name the capability instead" in out
+    assert "retain service/protocol names" in out
+    assert "discover the tool from the live catalog" in out
+    assert "over the tool-name baseline: 1 findings, 0 allowed" in out
+
+
+def test_a_recipe_the_baseline_names_keeps_its_note_and_passes(
+        cli_server, make_routine, tmp_path, capsys, monkeypatch):
+    """The ratchet's other half at the command: an exempt recipe is still REPORTED, and the
+    command stays green — which is what kept the check alive while the fleet was breaching."""
+    from rsched.workflows import toolbaseline
+
+    monkeypatch.setattr(toolbaseline, "BASELINE", {"testr": 1})
     d = make_routine(slug="testr")
     (d / "main.md").write_text("# Mail\n\nRead Gmail over IMAP with `gu mail list`.\n")
     declare_outcome(d)
@@ -153,6 +177,4 @@ def test_validate_tool_name_note_gives_an_actionable_remedy(
     assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 0
     out = capsys.readouterr().out
     assert "NOTE  recipe · main.md: names the tool `mail`" in out
-    assert "Rewrite this step to name the capability instead" in out
-    assert "retain service/protocol names" in out
-    assert "discover the tool from the live catalog" in out
+    assert "over the tool-name baseline" not in out
