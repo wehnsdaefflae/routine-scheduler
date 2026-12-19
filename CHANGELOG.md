@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.754.0] — 2026-12-19
+
+### Fixed
+- **A jailed `playwright install` no longer deletes the shared browser cache.** Playwright ends
+  every install by removing each build in `~/.cache/ms-playwright` that no live installation
+  references, and it counts a `.links` entry it cannot read as dead. Inside the jail the other
+  environments' package dirs are never mounted, so every link but the caller's own read as dead:
+  in berlin-flat-hunt:20261219-130002, `html-render-pdf` found its newly pinned Chromium missing,
+  ran the install, deleted chromium-1248 and -1255 (what every other browser util launched), then
+  failed to download the replacement through the jail's `net: none` (`connect EACCES`). The run
+  lost its PDF and every Playwright util was broken until a build was installed by hand.
+  `scoped_env` — the one env builder behind util, script, shell and gate calls — now forces
+  `PLAYWRIGHT_SKIP_BROWSER_GC=1` (`rsched/browsercache.py`). The library's `html-render-pdf` was
+  revised alongside: a missing pinned revision now launches the newest installed build, and an
+  install is tried only when none exists, with the GC off and an error that says to install it
+  outside the sandbox.
+
 ## [0.753.0] — 2026-12-19
 
 ### Changed

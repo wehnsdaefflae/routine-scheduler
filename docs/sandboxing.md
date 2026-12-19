@@ -59,7 +59,10 @@ jailed) plus **scoped secrets injection**. Three cooperating layers:
   (`fs_roots=True`, the script's declared `net:`, its declared secrets) and
   `rsched/shellrun.py` (`fs_roots=True`, network open, **no secret at all** — a shell
   command declares nothing, so `scoped_env(set())` scrubs the whole store out of its
-  environment). The `shell` action was a reserved util until 0.287.0 and that util
+  environment). `scoped_env` also forces `PLAYWRIGHT_SKIP_BROWSER_GC=1`
+  (`rsched/browsercache.py`): the jail hides the other environments' `.links` targets, so a
+  jailed `playwright install` would read every other build as unused and delete it.
+  The `shell` action was a reserved util until 0.287.0 and that util
   declared `fs: roots` + `net: outbound`, the widest terms available — so its
   intersection term was already a no-op and the promotion to an action kind left the
   jail byte-for-byte where it was. What changed is only what can GENERATE the call: a
