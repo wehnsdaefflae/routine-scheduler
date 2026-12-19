@@ -244,7 +244,7 @@ class OwedWatch:
             pick = answer_pickup.pickup_of(
                 self.server, waiting["home"], waiting["slug"], next_fires=sched.next_fires,
                 lane_next_fires=sched.lane_next_fires, is_active=sched.runner.is_active,
-                lane_of=lane_of)
+                lane_of=lane_of, held=waiting["held"])
             if pick and pick["state"] == "never":
                 stuck.setdefault(waiting["slug"], []).append(f"{waiting['qid']} ({pick['why']})")
         for slug, qids in stuck.items():

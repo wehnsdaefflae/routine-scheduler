@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .. import answerfile
 from ..config import RoutineConfig, ServerConfig
 from ..engine import inbox as inbox_mod
 from ..paths import read_json
@@ -51,8 +52,8 @@ def pending_answers(directory: Path) -> bool:
     # fire forever (one had sat in a routine's inbox for sixteen days).
     for path in inbox.glob("answer-*.json"):
         obj = read_json(path)
-        if not isinstance(obj, dict) or "text" not in obj:
-            continue
+        if not isinstance(obj, dict) or "text" not in obj or answerfile.held(obj):
+            continue    # a HELD answer is the operator's to release, never a run's to read
         qid = str(obj.get("qid") or path.stem.removeprefix("answer-"))
         if (directory / "questions" / "pending" / f"{qid}.json").is_file():
             return True

@@ -95,7 +95,8 @@ def annotate(state, items: list[dict]) -> list[dict]:
                 else "background" if q.get("background") else "routines")
         pick = pickup_of(server, home, str(q.get("routine") or ""),
                          next_fires=sched.next_fires, lane_next_fires=sched.lane_next_fires,
-                         is_active=runner.is_active, lane_of=lane_of)
+                         is_active=runner.is_active, lane_of=lane_of,
+                         held=str(q.get("held") or ""))
         out.append({**q, "pickup": pick} if pick else q)
     return out
 

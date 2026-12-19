@@ -5,8 +5,9 @@ Both routes act on exactly that state and refuse anything else, naming what IS t
 
 - `POST /questions/{qid}/deliver` — one run reads it now: a finished conversation is resumed in
   place (the same terminal resume the answer route takes, F39), a routine gets ONE manual fire
-  (the routine page's Run now). Your click starts it, which is the only way a run may start
-  outside the schedule and the triggers you configured.
+  (the routine page's Run now). A HELD answer (`answerfile.HELD`) is released first, so that
+  run reads it, and held again when no run started. Your click starts it, which is the only
+  way a run may start outside the schedule and the triggers you configured.
 - `POST /questions/{qid}/settle` — no run: the ask and the answer are archived the way a run's
   consumption archives them (`engine/answer_settle`), for an answer you no longer want acted on.
 """
@@ -52,6 +53,19 @@ async def deliver(request: Request, qid: str) -> dict:
     cfg, _ = load_routine(routine_dir)
     if cfg is None:
         raise HTTPException(409, f"{match['routine']} has no loadable config — settle it")
+    why = answerfile.held(answerfile.read(routine_dir, qid))
+    if why:
+        answerfile.release(routine_dir, qid)
+    try:
+        return await _start_reader(state, match, cfg)
+    except HTTPException:
+        if why:
+            answerfile.update(routine_dir, qid, {answerfile.HELD: why})
+        raise
+
+
+async def _start_reader(state, match: dict, cfg) -> dict:
+    """Start the one run that reads the answer, or raise naming why none could start."""
     if match.get("conversation"):
         if await state.runner.resume_terminal(cfg, reason="converse"):
             return {"ok": True, "routine": match["routine"], "resumed": True}

@@ -14,9 +14,9 @@ Decisions rows and `daemon/owed_watch` files `answer_undelivered` from it once a
 - `scheduled` + `at` — the routine's next fire: its own cron, its lane's, or an armed one-shot;
 - `trigger` — no clock, but an event trigger the routine holds can start it;
 - `never` + `why` — no run will read it — only when that is KNOWN: a routine whose clock the
-  scheduler has not computed yet carries no `pickup` at all. The page lists these as
-  UNDELIVERED, counts them as waiting on the operator, and offers `deliver` / `settle`
-  (`web/api_question_deliver`).
+  scheduler has not computed yet carries no `pickup` at all — or when the answer is HELD
+  (`answerfile.HELD`), whose why it states. The page lists these as UNDELIVERED, counts them
+  as waiting on the operator, and offers `deliver` / `settle` (`web/api_question_deliver`).
 
 """
 
@@ -25,7 +25,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from datetime import datetime
 
-from .. import registry, schedule_once
+from .. import answerfile, registry, schedule_once
+from ..paths import read_json
 
 _DONE = {"conversations": "the conversation has finished, and nothing resumes it",
          "background": "the background task has finished"}
@@ -66,8 +67,15 @@ def routine_pickup(info: registry.RoutineInfo | None, lane: dict | None, *,
 
 
 def pickup_of(server, home: str, slug: str, *, next_fires: dict, lane_next_fires: dict,
-              is_active: Callable[[str, str], bool], lane_of: dict[str, dict]) -> dict | None:
-    """Who reads an answer waiting in `home`/`slug`, and when — None when it cannot be told."""
+              is_active: Callable[[str, str], bool], lane_of: dict[str, dict],
+              held: str = "") -> dict | None:
+    """Who reads an answer waiting in `home`/`slug`, and when — None when it cannot be told.
+
+    A HELD answer (`answerfile.HELD`) has no reader until the operator delivers it, whatever
+    the routine's clock says.
+    """
+    if held:
+        return {"state": "never", "why": held}
     if is_active(home, slug):
         return {"state": "live"}
     if home != "routines":
@@ -81,7 +89,7 @@ def pickup_of(server, home: str, slug: str, *, next_fires: dict, lane_next_fires
 
 
 def waiting_answers(server) -> Iterator[dict]:
-    """Every answer filed and not yet consumed, in every home: `{home, slug, qid, since}`.
+    """Every answer filed and not yet consumed, in every home: `{home, slug, qid, since, held}`.
 
     Waiting = the inbox answer file AND its pending record both exist — exactly the pair a
     run's consumption removes (`engine/inbox_questions.collect_deferred_answers`).
@@ -97,4 +105,5 @@ def waiting_answers(server) -> Iterator[dict]:
                 qid = answer.name.removeprefix("answer-").removesuffix(".json")
                 if (pending / f"{qid}.json").is_file():
                     yield {"home": home, "slug": d.name, "qid": qid,
-                           "since": answer.stat().st_mtime}
+                           "since": answer.stat().st_mtime,
+                           "held": answerfile.held(read_json(answer))}

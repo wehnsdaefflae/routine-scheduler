@@ -75,6 +75,32 @@ def readable(record: object) -> bool:
     return isinstance(record, dict) and ("text" in record or bool(record.get("defer")))
 
 
+#: A HELD answer waits for the operator, not for a run: no run consumes it, no gate counts it as
+#: work, and its card reads "no run will read this — <why>" with `deliver` / `settle`. The value
+#: is that why. Only `deliver` releases it, so an answer whose moment passed never acts by itself.
+HELD = "held"
+
+
+def held(record: object) -> str:
+    """Why this answer record is held for the operator, or "" when a run may read it."""
+    return str(record.get(HELD) or "") if isinstance(record, dict) else ""
+
+
+def read(routine_dir: Path, qid: str) -> dict:
+    """`qid`'s queued answer record, or {} when none waits."""
+    record = read_json(path(routine_dir, qid))
+    return record if isinstance(record, dict) else {}
+
+
+def release(routine_dir: Path, qid: str) -> bool:
+    """Lift the hold on `qid`'s queued answer so the next run reads it; False when none waits."""
+    current = read_json(path(routine_dir, qid))
+    if not isinstance(current, dict) or not current:
+        return False
+    atomic_write_json(path(routine_dir, qid), {k: v for k, v in current.items() if k != HELD})
+    return True
+
+
 def write(routine_dir: Path, qid: str, record: dict) -> Path:
     """File the answer to `qid`, atomically, and return the path it was written to.
 

@@ -59,6 +59,11 @@ def cmd_daemon(_args) -> int:
 
     report_seed_declarations(server.libraries_home, routines_home=server.routines_home)
     adopt_library_edits(server.libraries_home, routines_home=server.routines_home)
+    # MIGRATION(expires=2027-02-15): answers a recipe-revision leg consumed before it stopped
+    # doing so come back as HELD decisions the operator delivers or settles.
+    from .migrate_stranded_answers import run_migration as refile_stranded_answers
+
+    refile_stranded_answers(server)
     for pr in problems:
         logging.getLogger("rsched").warning("config: %s", pr)
     app = create_app(server)

@@ -224,7 +224,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 - **A run gate answers "no work" only when it KNOWS** — anything it cannot establish is work; the
   last run writes the next fire's checks (`state/next-gate.json`) under floors it cannot move
 - **An inbox message's `via` is its delivery POLICY**: a closed set, one writer
-  (`inbox.file_message`), plus `answerfile.write` for answers — no third writer
+  (`inbox.file_message`), plus `answerfile.write` for answers (a `HELD` one: no run reads it)
 - **A hook's LIFECYCLE is a later row, never an edit** — so a reader folds the stream FIRST and
   orders what is left (`readmodels/hook_activity.py`): `scheduleproj.due_before` over raw rows
   lists every fired one-shot as overdue, and `disposition: open` on a run-tree row is a FAILED

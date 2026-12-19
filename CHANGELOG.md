@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.752.0] — 2026-12-19
+
+### Fixed
+- **Answers a recipe-revision leg consumed come back to the Decisions page.** Before 0.749.0 the
+  narrow revise leg drained deferred answers like any leg: the answer was archived, its card
+  left the page as answered, and the only leg that read it could edit nothing but the recipe.
+  No later run saw it. gpt2-probe-autoresearch is the case that surfaced it: the operator
+  answered "stand it up yourself" three minutes after the run finished, a revise leg took the
+  answer, and ten nightly runs since reported the decision as unanswered. 0.749.0 stopped the
+  cause and left the lost answers where they were.
+- A one-shot boot migration (`migrate_stranded_answers`, MIGRATION(expires=2027-02-15))
+  re-files each one as a pending ask with its answer HELD. Replayed over the live routines it
+  re-files 65 answers across 14 routines and leaves 11 alone: 8 access decisions the web
+  applied when they were clicked, and 3 that a later run did read. Its record is
+  `.control/migrations/stranded-answers.json`.
+
+### Added
+- **A HELD answer** (`answerfile.HELD`, its value the why): no run consumes it
+  (`collect_deferred_answers`, `take_answer`), no run gate counts it as work, and its card reads
+  "no run will read this — <why>" with *deliver now* and *settle without a run*, whatever the
+  routine's clock says. *Deliver now* releases the hold before the run it starts boots, and
+  holds it again if no run started. An answer from weeks ago therefore never acts by itself.
+
 ## [0.751.0] — 2026-12-19
 
 ### Changed

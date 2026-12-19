@@ -83,7 +83,8 @@ tinted band, in the palette's violet — is how the system is changing and wheth
   **Proposals**: standing ideas a routine filed whose run has since ended, so nothing is
   waiting on them. Those carry no urgency marking at all (no age, no countdown): decide when
   you like. Two bands hold decisions you have already ANSWERED and that are yours again:
-  **Undelivered** (no run will ever read the answer — deliver it, or settle it without a run)
+  **Undelivered** (no run will ever read the answer — deliver it, or settle it without a run;
+  a row whose answer is HELD says why, and only *deliver now* lets a run read it)
   and **Unapplied** (the decision carried a proposed config change and it is still not live,
   because answering a card never applies its patch — only its *approve & apply* button does).
   An Unapplied row has exactly two exits, both on the card: apply it, or **dismiss the patch**,

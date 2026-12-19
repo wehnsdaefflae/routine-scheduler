@@ -35,7 +35,8 @@ def take_answer(routine_dir: Path, qid: str, consumed_dir: Path) -> dict | None:
     """
     path = answerfile.path(routine_dir, qid)
     obj = read_json(path)
-    if not isinstance(obj, dict) or ("text" not in obj and not obj.get("defer")):
+    if not isinstance(obj, dict) or ("text" not in obj and not obj.get("defer")) \
+            or answerfile.held(obj):
         return None
     _consume(path, consumed_dir)
     return obj
@@ -66,6 +67,8 @@ def collect_deferred_answers(routine_dir: Path, consumed_dir: Path,
             log.warning("inbox: answer file %s is unreadable or has no text — skipping it",
                         path.name)
             continue
+        if answerfile.held(obj):
+            continue    # it waits for the operator's deliver or settle, never for a run
         qid = str(obj.get("qid") or path.stem.removeprefix("answer-"))
         if own_run_ts is not None and not qid.startswith(f"q-{own_run_ts}-"):
             # A RESUMED leg takes only answers to ITS OWN questions; another run's answer
@@ -285,7 +288,8 @@ def resolve_question(routine_dir: Path, qid: str) -> None:
 def open_questions(routine_dir: Path) -> list[dict]:
     """Pending questions. A question whose answer already waits in the inbox (answered on
     the Decisions page, not yet drained by a run) is flagged `answered: True` so every
-    surface can show it as answered-and-queued instead of still-open.
+    surface can show it as answered-and-queued instead of still-open; a HELD one also carries
+    `held`, its why (`answerfile.HELD`).
     """
     pending = routine_dir / "questions" / "pending"
     if not pending.is_dir():
@@ -299,6 +303,7 @@ def open_questions(routine_dir: Path) -> list[dict]:
             answer = read_json(inbox / f"answer-{qid}.json")
             if isinstance(answer, dict):
                 obj = {**obj, "answered": True,
-                       **({"ran_now": answer["ran_now"]} if answer.get("ran_now") else {})}
+                       **({"ran_now": answer["ran_now"]} if answer.get("ran_now") else {}),
+                       **({"held": answerfile.held(answer)} if answerfile.held(answer) else {})}
             out.append(obj)
     return out
