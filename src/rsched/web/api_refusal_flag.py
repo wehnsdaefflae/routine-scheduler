@@ -29,7 +29,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from ..config import RoutineConfig
+from ..config import RoutineConfig, uncensored_model
 from ..conversations import attachment_rels
 from ..engine import inbox
 from ..engine.rewind import reply_opening, rewind_transcript
@@ -111,7 +111,7 @@ def _plan(request: Request, run_id: str, turn: int, ts: str, pick: str) -> _Plan
     if opening["keep"] is None or not text:
         raise HTTPException(400, "no message of yours opened this reply — it continued the "
                                  "conversation without one, so there is nothing to re-send")
-    configured = str(cfg.models.get("uncensored") or "")
+    configured = uncensored_model(server, cfg.models)
     if pick and configured and pick != configured:
         raise HTTPException(400, f"this conversation's uncensored model is {configured!r} and "
                                  "the flag hands over to it — to hand over to another, "

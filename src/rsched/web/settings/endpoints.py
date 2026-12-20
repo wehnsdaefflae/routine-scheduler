@@ -156,6 +156,8 @@ def list_endpoints(request: Request) -> dict:
             "system_effort": server.system_effort or None,
             "system_tool_call_model": server.system_tool_call_model or None,
             "system_tool_call_effort": server.system_tool_call_effort or None,
+            "system_uncensored_model": server.system_uncensored_model or None,
+            "system_uncensored_effort": server.system_uncensored_effort or None,
             "effort_levels": list(EFFORT_LEVELS),
             "compaction_model": server.compaction_model or None,
             "compaction_effort": server.compaction_effort or None}
@@ -171,6 +173,8 @@ def list_models(request: Request) -> dict:
             "system_effort": server.system_effort or None,
             "system_tool_call_model": server.system_tool_call_model or None,
             "system_tool_call_effort": server.system_tool_call_effort or None,
+            "system_uncensored_model": server.system_uncensored_model or None,
+            "system_uncensored_effort": server.system_uncensored_effort or None,
             "effort_levels": list(EFFORT_LEVELS),
             "compaction_model": server.compaction_model or None,
             "compaction_effort": server.compaction_effort or None}
@@ -310,8 +314,11 @@ def delete_model(request: Request, name: str) -> dict:
         raise HTTPException(404, f"no model {name!r}")
     if server.system_model == name:
         raise HTTPException(400, f"{name!r} is the system model — reassign the system model first")
-    if server.compaction_model == name:
-        raise HTTPException(400, f"{name!r} is the compaction model — reassign or clear it first")
+    for field, what in (("compaction_model", "compaction model"),
+                        ("system_tool_call_model", "fleet tool-call model"),
+                        ("system_uncensored_model", "fleet uncensored model")):
+        if getattr(server, field) == name:
+            raise HTTPException(400, f"{name!r} is the {what} — reassign or clear it first")
     users = [m.name for m in server.models.values() if name in m.fallbacks]
     if users:
         raise HTTPException(400, f"{name!r} is a fallback of {users} — remove it there first")

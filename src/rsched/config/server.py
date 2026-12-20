@@ -124,6 +124,12 @@ class ServerConfig(_Config):
     # system model: a cheap model asked to think at the big model's level is not the saving the
     # operator asked for. A routine's own `efforts.tool_call` still outranks it.
     system_tool_call_effort: str = ""
+    # The fleet-wide default for the UNCENSORED role: where a classifier refusal is referred for
+    # every routine that names none of its own (config.base.uncensored_model). Blank = referral
+    # off for those routines; never falls through to `system_model`.
+    system_uncensored_model: str = ""
+    # The reasoning effort that uncensored default runs at; blank = the provider's default.
+    system_uncensored_effort: str = ""
     # The post-run REVIEW LEG (engine/reviewleg.py): a routine run whose own record shows it
     # had something to learn from looks back once on its warm cache and keeps what a later run
     # needs in `.memory/`. One fleet switch, settable in config.yaml only; off = never runs.
@@ -267,13 +273,15 @@ def load_server_config(path: Path | None = None) -> tuple[ServerConfig, list[str
                 problems.append(f"models.{name}: fallback {fb!r} is not a catalog model")
     if cfg.system_model and cfg.system_model not in cfg.models:
         problems.append(f"system_model: {cfg.system_model!r} is not a catalog model")
-    for field in ("system_effort", "compaction_effort", "system_tool_call_effort"):
+    for field in ("system_effort", "compaction_effort", "system_tool_call_effort",
+                  "system_uncensored_effort"):
         if getattr(cfg, field) and getattr(cfg, field) not in EFFORT_LEVELS:
             problems.append(f"{field}: {getattr(cfg, field)!r} is not one of "
                             f"{', '.join(EFFORT_LEVELS)} (ignored)")
             setattr(cfg, field, "")
     problems.extend(f"{field}: {getattr(cfg, field)!r} is not a catalog model"
-                    for field in ("compaction_model", "system_tool_call_model")
+                    for field in ("compaction_model", "system_tool_call_model",
+                                  "system_uncensored_model")
                     if getattr(cfg, field) and getattr(cfg, field) not in cfg.models)
     for name, mac in cfg.machines.items():
         mac.name = name

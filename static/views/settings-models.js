@@ -1,6 +1,6 @@
-// Settings → the MODEL CATALOG: named models bound to an endpoint, plus the two instance-wide
-// model choices that read from it — the system model (the scheduler's own helper calls) and the
-// context-compaction model.
+// Settings → the MODEL CATALOG: named models bound to an endpoint, plus the system model (the
+// scheduler's own helper calls). The fleet role defaults and the compaction model that read from
+// it live in settings-role-defaults.js.
 //
 // Split out of settings-endpoints.js, which held three independent surfaces in one 654-line
 // closure: the transports, this catalog, and the proxy sign-in flow. An endpoint is HOW to
@@ -17,13 +17,14 @@ import { api } from "/static/api.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { modelIdPicker } from "/static/components/model-id-picker.js";
 import { effortSelect, savedToast, temperatureHint } from "/static/views/settings-common.js";
+import { roleDefaultPanels } from "/static/views/settings-role-defaults.js";
 import { act, el, toast } from "/static/util.js";
 
-/** The four catalog panels, in the order the page shows them. `effortLevels` is the server's
+/** The catalog panels, in the order the page shows them. `effortLevels` is the server's
  *  vocabulary (`effort_levels` in the settings payload). */
 export function modelPanels({ endpoints, models, systemModel, systemEffort, toolCallModel,
-                              toolCallEffort, compactionModel, compactionEffort, effortLevels,
-                              reload }) {
+                              toolCallEffort, uncensoredModel, uncensoredEffort,
+                              compactionModel, compactionEffort, effortLevels, reload }) {
   // ---- the model catalog: named models bound to an endpoint -----------------------------------
   function modelsSection(endpoints, models) {
     const box = el("div", { class: "panel mt" });
@@ -287,63 +288,8 @@ export function modelPanels({ endpoints, models, systemModel, systemEffort, tool
     return box;
   }
 
-  // The fleet-wide default for the TOOL_CALL role (D230) — the cheap half of every routine's
-  // work. Blank = fall through to the system model, which is what every routine did before.
-  function toolCallModelEditor(models, current, currentEffort) {
-    const sel = el("select", { "aria-label": "Fleet tool-call model" },
-      el("option", { value: "" }, "the system model"),
-      ...models.map((m) => el("option", { value: m.name }, m.name)));
-    sel.value = current || "";
-    const eff = effortSelect(effortLevels, currentEffort, "Fleet tool-call effort");
-    const sync = () => { eff.disabled = !sel.value; };
-    sel.addEventListener("change", sync); sync();
-    const save = el("button", { class: "btn small primary" }, "save tool-call model");
-    save.onclick = () => act(save, async () => {
-      await api("/api/settings/tool-call-model", { method: "PUT",
-        body: { name: sel.value, effort: sel.value ? eff.value : "" } });
-      toast(`fleet tool-call model → ${sel.value || "the system model"}`); await reload();
-    });
-    return el("div", { class: "panel mt" },
-      el("div", { class: "small", style: "font-weight:600" }, "Fleet tool-call model"),
-      el("p", { class: "muted small" },
-        "The default for every routine's ", el("strong", {}, "tool-call"), " role — the ",
-        el("code", {}, "llm"), " action, a turn a run swaps down to cheap, and the claim ",
-        "verifier's second opinion. A routine that names its own tool-call model still wins. ",
-        "Leave it on the system model and nothing changes: that is what every routine did ",
-        "before, which is also why a cheap turn saved nothing."),
-      el("div", { class: "row" }, sel, el("label", { class: "small muted" }, "effort ", eff), save));
-  }
-
-  function compactionModelEditor(models, current, currentEffort) {
-    const sel = el("select", { "aria-label": "Context compaction model" },
-      el("option", { value: "" }, "Automatic"),
-      ...models.map((m) => el("option", { value: m.name }, m.name)));
-    if (current && !models.some((m) => m.name === current))
-      sel.append(el("option", { value: current }, `${current} (unavailable)`));
-    sel.value = current || "";
-    // Automatic runs the tool-call role's own model AT ITS effort, so a dedicated model is the
-    // only thing an effort here can belong to — the server drops it when the name is blank.
-    const eff = effortSelect(effortLevels, currentEffort, "Context compaction effort");
-    const sync = () => { eff.disabled = !sel.value; };
-    sel.addEventListener("change", sync); sync();
-    const save = el("button", { class: "btn small primary" }, "save compaction model");
-    save.onclick = () => act(save, async () => {
-      await api("/api/settings/compaction-model", { method: "PUT",
-        body: { name: sel.value, effort: sel.value ? eff.value : "" } });
-      toast(`compaction model → ${sel.value || "Automatic"}`); await reload();
-    });
-    return el("div", { class: "panel mt" },
-      el("div", { class: "small", style: "font-weight:600" }, "Context compaction model"),
-      el("p", { class: "muted small" },
-        "Builds navigable history in the background; does not change the foreground context window, main model, or observation compression. ",
-        "Automatic uses tool-call (at that role's effort) when its window fits, otherwise the current main model. ",
-        "An unavailable or too-small dedicated model falls back with a recorded reason. ",
-        "If archival fails, the deterministic digest and full transcript remain."),
-      el("div", { class: "row" }, sel, el("label", { class: "small muted" }, "effort ", eff), save));
-  }
-
   return [modelsSection(endpoints, models),
           systemModelEditor(models, systemModel, systemEffort),
-          toolCallModelEditor(models, toolCallModel, toolCallEffort),
-          compactionModelEditor(models, compactionModel, compactionEffort)];
+          ...roleDefaultPanels({ models, toolCallModel, toolCallEffort, uncensoredModel,
+            uncensoredEffort, compactionModel, compactionEffort, effortLevels, reload })];
 }

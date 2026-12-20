@@ -161,6 +161,8 @@ SERVER_PATCH_FIELDS = frozenset({
     # work. Patchable for the same reason the system model is: it is a single NAME pointing into
     # the catalog, which the catalog's own CRUD routes still own.
     "system_tool_call_model", "system_tool_call_effort",
+    # the fleet-wide default for the UNCENSORED role, a pointer into the catalog the same way
+    "system_uncensored_model", "system_uncensored_effort",
 })
 
 #: The routing key that names the server surface inside a `config_patch`. A patch carries this

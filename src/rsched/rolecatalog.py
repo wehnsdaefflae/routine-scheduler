@@ -15,7 +15,7 @@ routine page's problem panel says the same (`config_problems`, `web/api_routines
 
 from __future__ import annotations
 
-from .config import MODEL_KINDS, RoutineConfig, ServerConfig
+from .config import MODEL_KINDS, UNCENSORED_OFF, RoutineConfig, ServerConfig, uncensored_model
 
 
 def roles_problem(server: ServerConfig, models: dict[str, str] | None) -> str:
@@ -25,7 +25,8 @@ def roles_problem(server: ServerConfig, models: dict[str, str] | None) -> str:
     rarer than turn one and so stays broken longer unnoticed.
     """
     missing = [f"models.{role} {name!r}" for role, name in sorted((models or {}).items())
-               if isinstance(name, str) and name not in server.models]
+               if isinstance(name, str) and name not in server.models
+               and not (role == "uncensored" and name == UNCENSORED_OFF)]
     if not missing:
         return ""
     verb = "is" if len(missing) == 1 else "are"
@@ -43,4 +44,26 @@ def config_problems(server: ServerConfig, cfg: RoutineConfig) -> list[str]:
     panel that has to be believed.
     """
     chat = {role: name for role, name in (cfg.models or {}).items() if role in MODEL_KINDS}
-    return [line] if (line := roles_problem(server, chat)) else []
+    out = [line] if (line := roles_problem(server, chat)) else []
+    return out + orphan_uncensored_effort(server, cfg)
+
+
+def orphan_uncensored_effort(server: ServerConfig, cfg: RoutineConfig) -> list[str]:
+    """`efforts.uncensored` while the role resolves to NO model — the residue a lost role
+    leaves behind (a `models:` edit replaces the whole map, so re-sending it without the key
+    clears the role). Judged against the instance, because an unset role takes the
+    `system_uncensored_model` and then the effort applies to it.
+
+    A FAILED run, not a degradation, follows it: on a classifier refusal with no uncensored
+    target the fallback chain advances and, once exhausted, the run ends.
+    """
+    if "uncensored" not in cfg.efforts or uncensored_model(server, cfg.models):
+        return []
+    if (cfg.models or {}).get("uncensored") == UNCENSORED_OFF:
+        return []
+    return [("efforts.uncensored is set to "
+             f"{cfg.efforts['uncensored']!r} but the uncensored role resolves to no model — "
+             "this routine names none and the instance has no uncensored default, so a "
+             "classifier refusal has no target to refer to and the run FAILS rather than "
+             "degrading. Name a model for the role, set the fleet uncensored model, or set the "
+             f"role to {UNCENSORED_OFF!r} to say the referral is deliberately off")]

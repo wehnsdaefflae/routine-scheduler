@@ -1,6 +1,6 @@
 """The instance-wide model choices that read from the catalog: the SYSTEM model (the
-scheduler's own helper calls), the fleet-wide default for the TOOL_CALL role, and the
-context-compaction model.
+scheduler's own helper calls), the fleet-wide defaults for the TOOL_CALL and UNCENSORED roles,
+and the context-compaction model.
 
 Split out of `endpoints.py`, which stores transports and the catalog — these are
 single-name pointers INTO the catalog, saved by their own routes.
@@ -95,3 +95,27 @@ def set_compaction_model(request: Request, body: SystemEffortBody) -> dict:
     reload_into(request, path, "compaction_model", "compaction_effort")
     return {"ok": True, "compaction_model": s.compaction_model or None,
             "compaction_effort": s.compaction_effort or None}
+
+
+@router.put("/settings/uncensored-model")
+def set_uncensored_model(request: Request, body: SystemEffortBody) -> dict:
+    """Set the fleet-wide default for the UNCENSORED role — where a classifier refusal is
+    referred for every routine that names no uncensored model of its own. An empty name clears
+    it: those routines then refer nothing. A routine's own `models.uncensored` (or `off`) wins.
+    """
+    s = server_of(request)
+    if body.name and body.name not in s.models:
+        raise HTTPException(400, f"unknown model {body.name!r} — add it to the catalog first")
+    if body.effort and body.effort not in EFFORT_LEVELS:
+        raise HTTPException(400, f"effort must be one of {EFFORT_LEVELS} (or blank)")
+
+    def mutate(raw: dict) -> None:
+        raw.update(system_uncensored_model=body.name)
+        raw.pop("system_uncensored_effort", None)
+        if body.name and body.effort:
+            raw["system_uncensored_effort"] = body.effort
+
+    path = update_config(request, mutate)
+    reload_into(request, path, "system_uncensored_model", "system_uncensored_effort")
+    return {"ok": True, "system_uncensored_model": s.system_uncensored_model or None,
+            "system_uncensored_effort": s.system_uncensored_effort or None}

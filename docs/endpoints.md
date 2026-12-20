@@ -76,8 +76,9 @@ OpenAI chat-completions dialect, cloud or local.
    opinion) — and, while THAT is unset, to the system model exactly as main does. Setting it
    is what makes a cheap turn actually cheaper: with no default for the role, every routine
    that named no `tool_call` of its own resolved both roles to one model and saved nothing.
-   **uncensored has no fallback** — leave it unset and refusals are still flagged +
-   isolated, but no fragment is referred. See *Refusal clarification* below.
+   An unset **uncensored** falls back to `system_uncensored_model` — the fleet-wide refusal
+   target — and NEVER to the system model; with that unset too (or the role set to `off`),
+   refusals are still flagged + isolated, but nothing is referred. See *Refusal clarification*.
 
 ## Adding endpoints + models (config file)
 
@@ -105,6 +106,7 @@ models:                           # the catalog: each entry binds a model id to 
 
 system_model: glm                 # the fallback model for setup-time work — a catalog NAME
 system_tool_call_model: ""        # fleet default for the tool_call role; blank = system_model
+system_uncensored_model: ""       # fleet default for the uncensored role; blank = referral off
 ```
 
 ### Endpoint fields (the transport)
@@ -853,12 +855,13 @@ itself, which is a choice rather than an escalation. The one surviving seam:
    classifier refusal still cools the refusing model and advances `fallbacks:`; with no
    usable fallback the run fails honestly, naming the category).
 
-- **Opt-in takeover, always-on flagging.** Without `models.uncensored` the engine still
+- **Takeover by default once the fleet names one, always-on flagging.** An unset
+  `models.uncensored` resolves to the instance's `system_uncensored_model`
+  (`config.base.uncensored_model`); with neither, or the role set to `off`, the engine still
   detects and flags - only the takeover is skipped (the event says so). The role has no
-  system-model fallback. Since R3680 a routine CREATED through `workflows.scaffold` is born
-  with the role filled from this instance's own standard (`workflows/uncensored_default.py`),
-  so "unset" now means someone cleared it or the instance names no standard - not that nobody
-  got round to it. The resolution rule itself is unchanged: unset is still referral off.
+  system-model fallback. On an instance WITHOUT a fleet default, a routine CREATED through
+  `workflows.scaffold` is born with the role filled from this instance's own standard
+  (`workflows/uncensored_default.py`).
 - **Only free-text replies are considered** - a schema-constrained (`response_schema`)
   reply is an answer by construction. An explicit `model: uncensored` call is the
   caller's own probe and is never taken over.

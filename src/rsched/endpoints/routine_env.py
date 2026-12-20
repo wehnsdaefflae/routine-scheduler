@@ -89,18 +89,17 @@ def endpoint_public(cfg: EndpointConfig, *, key_set: bool, name: str | None = No
 
 def role_endpoints(models: dict[str, str], server: ServerConfig) -> dict[str, dict | None]:
     """Each of the routine's model ROLES → the endpoint and provider model id it resolves to,
-    or None for a role that resolves to nothing (an unset `uncensored` is the normal case, and
-    it must read as absent rather than as an invented binding). A role naming a catalog model
-    that no longer exists is a warning and reads as None too — a util's default endpoint going
-    missing must be visible, never substituted.
+    or None for a role that resolves to nothing (an `uncensored` that is off, or unset with no
+    instance default, must read as absent rather than as an invented binding). A role naming a
+    catalog model that no longer exists is a warning and reads as None too — a util's default
+    endpoint going missing must be visible, never substituted.
     """
-    from ..config.base import role_default_model
+    from ..config.base import role_default_model, uncensored_model
 
     out: dict[str, dict | None] = {}
     for role in ROLES:
-        name = models.get(role)
-        if not name and role != "uncensored":
-            name, _effort = role_default_model(server, role)
+        name = (uncensored_model(server, models) if role == "uncensored"
+                else models.get(role) or role_default_model(server, role)[0])
         if not name:
             out[role] = None
             continue

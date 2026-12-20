@@ -27,12 +27,14 @@ from .base import (
     NATIVE_MM_KINDS,
     ROUTINE_MODEL_ROLES,
     SCHEMA_MODES,
+    UNCENSORED_OFF,
     BlankableStr,
     EndpointKind,
     HomePath,
     SchemaMode,
     default_tz,
     role_default_model,
+    uncensored_model,
 )
 from .decisionconf import (
     DECISION_PROTOCOLS,
@@ -62,6 +64,7 @@ __all__ = [
     "NATIVE_MM_KINDS",
     "ROUTINE_MODEL_ROLES",
     "SCHEMA_MODES",
+    "UNCENSORED_OFF",
     "BlankableStr",
     "DecisionEndpointConfig",
     "DecisionModelConfig",
@@ -81,5 +84,6 @@ __all__ = [
     "load_server_config",
     "load_tuning",
     "role_default_model",
+    "uncensored_model",
     "write_tuning",
 ]

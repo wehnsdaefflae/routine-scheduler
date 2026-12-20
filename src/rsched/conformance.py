@@ -137,7 +137,9 @@ def system_model_problems(server: ServerConfig) -> list[str]:
     out: list[str] = []
     for field, who in (("system_model", "every routine that names no model of its own"),
                        ("system_tool_call_model",
-                        "every routine that names no `tool_call` model of its own")):
+                        "every routine that names no `tool_call` model of its own"),
+                       ("system_uncensored_model",
+                        "every routine that names no `uncensored` model of its own")):
         name = getattr(server, field, "")
         if not name:
             continue

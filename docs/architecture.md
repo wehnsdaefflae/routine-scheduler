@@ -607,7 +607,8 @@ falls back to an INSTANCE DEFAULT, resolved by the one pure rule
 `config.base.role_default_model()`: `tool_call` prefers `system_tool_call_model` — the fleet-wide
 default for the cheap half of the work (D230) — and every role, `tool_call` included while that is
 unset, falls through to the server's single `system_model` (also a catalog
-name) — the ONE model for pre-routine machine work (the clarify flow + workflow
+name). `uncensored` is the exception: it takes the fleet-wide `system_uncensored_model` and never
+the system model (`config.base.uncensored_model`; `off` refers nothing for one routine) — the ONE model for pre-routine machine work (the clarify flow + workflow
 generation/suggestion). `system_tool_call_model` SHIPS EMPTY, so nothing moved at the release:
 before it existed there was no instance default for the role at all, and 31 of 32 routines
 therefore resolved `main` and `tool_call` to one model — a `role_swap: cheap` turn saved exactly
@@ -883,8 +884,10 @@ and the capabilities digest's catalog listing):
   one (`static/views/routine-config-models.js`, `blankLabel`): main falls back to the server's
   system model, `tool_call` to the instance's `system_tool_call_model` when one is set and to the
   system model otherwise (D230), `supervisor` to this routine's `main` (following the main picker
-  live, before any accept), and `uncensored` to NOTHING AT ALL — an unset uncensored role means
-  referral is off, there is no system-model fallback behind it (`endpoints.for_uncensored`).
+  live, before any accept), and `uncensored` to the instance's `system_uncensored_model` — or, with
+  none set, to NOTHING: referral off, never the system model (`config.base.uncensored_model`).
+  While a fleet default exists the uncensored picker also offers `off`, the one way a routine
+  refers nothing.
   One template for all four is how the supervisor row shipped claiming the system model while
   its own description beside it said "blank = main". A CONVERSATION's header carries the
   supervisor picker too (D216 part d) — and had to, because `validate_models` REPLACES the role
@@ -1864,10 +1867,10 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   stands for rather than from a hardcoded name: the most common `models.uncensored` across the
   existing routines, kept only if the catalog still serves it (a stale name would reproduce F643),
   else the catalog's SOLE model whose name or provider id says it has no guardrails. Neither → the
-  role is left unset, exactly as before. A role someone CHOSE is never overwritten, and the value is
-  written into `routine.yaml` (visible on the routine's page, clearable) rather than defaulted inside
-  `for_uncensored`, where it would have switched referral on invisibly for every routine whose role is
-  unset on purpose — the reading `config/routine_scrub.py` and the blank picker both depend on. There is no clarification ROUTINE behind
+  role is left unset, exactly as before. A role someone CHOSE is never overwritten. Once the operator
+  names a fleet default (`system_uncensored_model`, Settings → Models) the fill writes nothing: the
+  engine resolves an unset role to that default and the blank picker says so, so a later change of
+  the default reaches every routine that names none. There is no clarification ROUTINE behind
   any of this: the standalone clarification wizard was retired with D59; the clarifying now
   happens in the conversation's own chat.
   The intake is held to a WALKED clarification, and the walking is done in DECISIONS (F383): every point

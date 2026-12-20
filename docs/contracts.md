@@ -940,7 +940,8 @@ by a test, by the engine, or by a past incident.
   `Opus high`, both on `cliproxy`, and eight routines died at turn 0 within two minutes on one
   expired token. `system_model` is checked as the INSTANCE's, since every unset role runs on it,
   and `system_tool_call_model` beside it (D230) for the same reason — an unset `tool_call` runs
-  on that one; an unset pointer raises nothing, which is how the tool-call default ships.
+  on that one — as is `system_uncensored_model`, where an unset `uncensored` is referred; an
+  unset pointer raises nothing.
   REPORTED, never counted: whether a single-domain chain is acceptable is a judgement about this
   instance's providers (a one-provider instance has no other domain to reach), so it prints as a
   `NOTE  failover ·` line beside the setup and recipe notes and leaves the exit code alone.

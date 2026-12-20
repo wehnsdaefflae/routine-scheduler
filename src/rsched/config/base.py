@@ -78,9 +78,9 @@ DEFAULT_RULES = ["evidence-discipline", "ask-policy", "fix-the-cause", "problem-
                  "decision-record", "web-research", "outcome-first"]
 # Each routine picks its own models: the MAIN orchestrator loop, the model TOOL_CALLs (the
 # `llm` action) use, and an OPTIONAL UNCENSORED model a refused `llm` tool-call is
-# re-referred to. The uncensored role is opt-in and has NO system_model fallback: a routine
-# refers a refusal ONLY when it has explicitly configured this role (e.g. to a Nano-GPT
-# abliterated model). Leaving it unset preserves the previous behaviour exactly.
+# re-referred to. An unset uncensored role takes the instance's `system_uncensored_model`
+# (never `system_model`: a refusal referred to the censored default is pointless); `off`
+# (UNCENSORED_OFF) switches referral off for one routine.
 # The per-routine SUBROUTINE role is RETIRED (user order 2026-08-22): spawned/subtask
 # children run the routine's MAIN model by default, and a call may override per child —
 # the action's `model` field takes a role OR a catalog model name (`list_models` shows
@@ -119,8 +119,8 @@ def role_default_model(server: object, role: str) -> tuple[str, str]:
     one model and the pair read identical however the instance was configured.
 
     `tool_call` prefers `system_tool_call_model` (D230), then falls through to `system_model`
-    exactly as before. UNSET it changes nothing for anybody, which is the whole promise of the
-    release: the field ships empty and no routine's behaviour moves until the operator sets it.
+    exactly as before; `uncensored` takes `system_uncensored_model` and nothing else. Either
+    field UNSET changes nothing for anybody: no routine's behaviour moves until it is set.
 
     The precedence is deliberately NOT the one D164 gave `supervisor`. That role falls back to
     the routine's own MAIN because "an overseer resolved to a model nobody chose for this routine
@@ -138,8 +138,30 @@ def role_default_model(server: object, role: str) -> tuple[str, str]:
     """
     if role == "tool_call" and (name := getattr(server, "system_tool_call_model", "") or ""):
         return name, getattr(server, "system_tool_call_effort", "") or ""
+    if role == "uncensored":
+        # no fall-through to `system_model`: referring a refusal to the censored default is
+        # pointless, so an unset instance default means referral off
+        return (getattr(server, "system_uncensored_model", "") or "",
+                getattr(server, "system_uncensored_effort", "") or "")
     return (getattr(server, "system_model", "") or "",
             getattr(server, "system_effort", "") or "")
+
+
+#: The `models.uncensored` value that switches referral OFF for one routine even when the
+#: instance names an uncensored default — an unset role takes the default, so "off" must be
+#: a value of its own.
+UNCENSORED_OFF = "off"
+
+
+def uncensored_model(server: object, models: dict[str, str] | None) -> str:
+    """The catalog name a routine's uncensored role resolves to, or "" for referral off: the
+    routine's own name, else the instance's `system_uncensored_model`; `UNCENSORED_OFF` wins
+    over both.
+    """
+    own = str((models or {}).get("uncensored") or "")
+    if own == UNCENSORED_OFF:
+        return ""
+    return own or role_default_model(server, "uncensored")[0]
 
 
 ROUTINE_MODEL_ROLES = MODEL_KINDS + DECISION_ROLES

@@ -202,10 +202,9 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     if fs_write_roots:
         cfg["fs_write_roots"] = [fields.tilde(p) for p in fs_write_roots]
     # R3680: every settings pattern ships `models: {}`, so a routine was born with NO uncensored
-    # role and `endpoints.for_uncensored` returned None = referral off — a classifier refusal had
-    # nothing to re-drive the turn on. The role is FILLED here (and only when nothing named it)
-    # from what this instance already stands for; `uncensored_default` says where that is read
-    # from and why the fill belongs at creation rather than in the engine's resolution.
+    # role and, with no fleet uncensored default, `endpoints.for_uncensored` returns None =
+    # referral off. The role is FILLED here (only when nothing named it and the instance has no
+    # default) from what this instance already stands for; `uncensored_default` says where from.
     if filled := uncensored_default.with_uncensored(cfg.get("models") or {}, server):
         cfg["models"] = filled
     atomic_write_yaml(routine_dir / "routine.yaml", cfg)

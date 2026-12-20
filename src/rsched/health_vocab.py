@@ -164,12 +164,12 @@ in the daemon, not a run. Carries `role` and `model`, the role dropped and the c
 held, as structured fields because the question it answers ("which roles has this fleet silently
 lost, and when") has to be filterable; one row per dropped role. The clear still SUCCEEDS — a
 wholesale REPLACE is what makes "clear a role" expressible at all; what this closes is the
-DETECTION hole. An `uncensored` role lost this way is a FAILED run, not a degradation: with no
+DETECTION hole. An `uncensored` role lost this way falls back to the instance's
+`system_uncensored_model`; with none set it is a FAILED run, not a degradation: with no
 uncensored target a classifier refusal advances a chain whose members carry `fallbacks: []` and
-`engine/degrade.py` raises. Until this event the only detector was the residue-shaped
-`_orphan_uncensored_effort` check in `config/routine_scrub.py` (its docstring holds the two
-measured losses), which needs a vestigial `efforts.uncensored` key to have survived the same
-edit; this fires whether one did or not. Two limits: the row is written where the drop is SEEN,
+`engine/degrade.py` raises. The residue-shaped `orphan_uncensored_effort` check in
+`rolecatalog.py` needs a vestigial `efforts.uncensored` key to have survived the same edit; this
+fires whether one did or not. Two limits: the row is written where the drop is SEEN,
 before the appliers that can still refuse the patch over a later field, so a refused mixed patch
 can leave one for a clear that never landed; and it watches the ROUTINE patch writer, so a
 conversation's own models door (`web/api_conversation_config.py`) files nothing.

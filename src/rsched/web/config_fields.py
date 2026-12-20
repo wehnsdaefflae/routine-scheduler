@@ -26,6 +26,7 @@ from ..config import (
     EFFORT_LEVELS,
     MODEL_KINDS,
     ROUTINE_MODEL_ROLES,
+    UNCENSORED_OFF,
 )
 from .model_fit import model_window_problem
 
@@ -68,6 +69,8 @@ def validate_models(server, mapping: dict | None) -> dict:
             if wrong := _decision_role_problem(server, kind, name):
                 raise HTTPException(400, wrong)
             continue
+        if kind == "uncensored" and name == UNCENSORED_OFF:
+            continue                        # referral off for this routine, whatever the default
         if not isinstance(name, str) or name not in server.models:
             raise HTTPException(400, f"models.{kind}: must be a catalog model name")
         if problem := model_window_problem(server, name):
@@ -110,7 +113,9 @@ def effort_picker(server, cfg) -> dict:
             "effort_levels": list(EFFORT_LEVELS),
             "system_effort": server.system_effort or None,
             "system_tool_call_model": server.system_tool_call_model or None,
-            "system_tool_call_effort": server.system_tool_call_effort or None}
+            "system_tool_call_effort": server.system_tool_call_effort or None,
+            "system_uncensored_model": server.system_uncensored_model or None,
+            "system_uncensored_effort": server.system_uncensored_effort or None}
 
 
 def decision_picker(server) -> dict:

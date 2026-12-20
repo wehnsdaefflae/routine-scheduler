@@ -25,7 +25,7 @@ def test_each_role_states_the_default_its_own_resolver_applies(ui, ui_page):
     # main and tool_call DO fall back to the server's system model (for_model_chain)
     expect(_blank(ui_page, "main")).to_have_text("— system default (m) —")
     expect(_blank(ui_page, "tool_call")).to_have_text("— system default (m) —")
-    # uncensored has no fallback whatsoever — blank means the referral is off
+    # uncensored never falls back to the system model — with no fleet default, referral off
     expect(_blank(ui_page, "uncensored")).to_have_text("— off · a refusal is not referred —")
     # supervisor falls back to MAIN (D164), which here is itself unset and so reads onward
     expect(_blank(ui_page, "supervisor")).to_have_text("— main (m) —")
@@ -77,3 +77,19 @@ def test_changing_main_repaints_the_supervisors_blank_before_any_accept(ui, ui_p
     # the roles that do NOT depend on main are untouched by that edit
     expect(_blank(ui_page, "tool_call")).to_have_text("— system default (m) —")
     expect(_blank(ui_page, "uncensored")).to_have_text("— off · a refusal is not referred —")
+
+
+def test_the_uncensoreds_blank_names_the_fleet_default_and_off_stays_offered(ui, ui_page):
+    """Once the instance names `system_uncensored_model` an unset role resolves to it
+    (`config.base.uncensored_model`), so the blank says THAT model and `off` becomes a choice."""
+    first = ui.server_cfg.models["m"]
+    ui.server_cfg.models["free"] = ModelConfig(name="free", endpoint=first.endpoint,
+                                               model="vendor/free-uncensored")
+    ui.server_cfg.system_uncensored_model = "free"
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    _open_models(ui_page)
+
+    expect(_blank(ui_page, "uncensored")).to_have_text("— uncensored default (free) —")
+    off = ui_page.locator('select[data-model-role="uncensored"] option[value="off"]')
+    expect(off).to_have_text("off · a refusal is not referred")
+    expect(_blank(ui_page, "main")).to_have_text("— system default (m) —")

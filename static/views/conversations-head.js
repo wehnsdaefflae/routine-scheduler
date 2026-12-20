@@ -36,8 +36,10 @@ function modelControl(detail, slug, isLive) {
     el("option", { value: "" }, fallback),
     (detail.catalog || []).map((n) => modelOption(n, meta[n], { selected: cur === n || null })));
   const mainSel = mkSel(detail.models?.main || "", `default · ${sysLabel}`, "main model");
-  const uncSel = mkSel(detail.models?.uncensored || "", "none · uncensored off",
+  const sysUnc = detail.system_uncensored_model;   // the fleet default an unset role takes
+  const uncSel = mkSel(detail.models?.uncensored || "", sysUnc ? `default · ${sysUnc}` : "none · uncensored off",
     "uncensored model — where refused requests are delivered");
+  if (sysUnc) uncSel.append(el("option", { value: "off", selected: detail.models?.uncensored === "off" || null }, "off · uncensored off"));
   // D216 (d): the SUPERVISOR role — the model an escalation-ladder rung's overseer runs on
   // (D164). It falls back to this conversation's own `main`, so "default" is not the system
   // model here; `config.base.supervisor_role` is the one place that rule lives.

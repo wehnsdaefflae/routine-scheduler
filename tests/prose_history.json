@@ -10,7 +10,6 @@
     "src/rsched/config/base.py": 2,
     "src/rsched/config/modelconf.py": 1,
     "src/rsched/config/routine.py": 1,
-    "src/rsched/config/routine_scrub.py": 1,
     "src/rsched/config/server.py": 1,
     "src/rsched/configdial.py": 6,
     "src/rsched/configflow.py": 1,

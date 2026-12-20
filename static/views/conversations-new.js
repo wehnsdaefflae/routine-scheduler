@@ -97,6 +97,11 @@ export function mountComposerOnly(main) {
                     uncensored: effortSel("uncensored") };
   api("/api/settings/models").then((r) => {
     if (r.system_model) modelSel.options[0].textContent = `default · ${r.system_model}`;
+    // an unset uncensored role takes the fleet default; `off` is how to refer nothing instead
+    if (r.system_uncensored_model) {
+      uncSel.options[0].textContent = `default · ${r.system_uncensored_model}`;
+      uncSel.append(el("option", { value: "off" }, "off · uncensored off"));
+    }
     for (const sel of Object.values(efforts))
       (r.effort_levels || []).forEach((l) => sel.append(el("option", { value: l }, l)));
     (r.models || []).forEach((m) => {

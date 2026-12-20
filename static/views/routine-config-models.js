@@ -14,7 +14,7 @@ import { ladderIntervals } from "/static/components/ladder-settings.js";
 // spawn/subtask call may override per child
 const MODEL_KINDS = [["main", "the orchestrator loop (children inherit it by default)"],
                      ["tool_call", "the llm action"],
-                     ["uncensored", "a refused llm call is referred here (opt-in)"],
+                     ["uncensored", "a refused turn or llm call is referred here"],
                      ["supervisor", "an escalation-ladder rung's overseer"]];
 
 // What a BLANK role means, worded as the ENGINE resolves it — and it does not resolve all four
@@ -25,10 +25,12 @@ const MODEL_KINDS = [["main", "the orchestrator loop (children inherit it by def
 //   main             → endpoints.for_model_chain — the server's `system_model`
 //   tool_call        → config.base.role_default_model — the instance's `system_tool_call_model`
 //                      (D230) when the operator set one, else `system_model` as before
-//   uncensored       → endpoints.for_uncensored — NO fallback; an unset role means referral off
+//   uncensored       → config.base.uncensored_model — the instance's `system_uncensored_model`,
+//                      never the system model; unset with no default, or `off`, = referral off
 //   supervisor       → config.base.supervisor_role — the routine's own `main` role (D164)
-function blankLabel(kind, { sysM, sysTool, main }) {
-  if (kind === "uncensored") return "— off · a refusal is not referred —";
+function blankLabel(kind, { sysM, sysTool, sysUnc, main }) {
+  if (kind === "uncensored")
+    return sysUnc ? `— uncensored default (${sysUnc}) —` : "— off · a refusal is not referred —";
   if (kind === "supervisor") {
     const resolved = main || sysM;        // main unset resolves onward to the system model
     return resolved ? `— main (${resolved}) —` : "— main —";
@@ -48,6 +50,7 @@ export function modelsGroup(ctx) {
   const catalog = d.catalog || [];          // catalog model names (see Settings → Models)
   const sysM = d.system_model;              // the system model's catalog name (or null)
   const sysTool = d.system_tool_call_model; // the instance's tool-call default (D230, or null)
+  const sysUnc = d.system_uncensored_model; // the instance's uncensored default (or null)
 
   const decisions = d.decision_catalog || [];   // [{name, images}] — empty: no decide action
   const decDefaults = d.decision_defaults || {};
@@ -71,7 +74,7 @@ export function modelsGroup(ctx) {
     const blanks = new Map();
     const repaintBlanks = () => {
       for (const [kind, option] of blanks)
-        option.textContent = blankLabel(kind, { sysM, sysTool, main: current.main });
+        option.textContent = blankLabel(kind, { sysM, sysTool, sysUnc, main: current.main });
     };
     const commit = (kind, v) => {
       if (v) current[kind] = v; else delete current[kind];
@@ -112,14 +115,17 @@ export function modelsGroup(ctx) {
     });
     const rows = MODEL_KINDS.map(([kind, desc]) => {
       const blank = el("option", { value: "" },
-                       blankLabel(kind, { sysM, sysTool, main: current.main }));
+                       blankLabel(kind, { sysM, sysTool, sysUnc, main: current.main }));
       blanks.set(kind, blank);
       const sel = el("select", { "data-model-role": kind, "data-nopersist": true,
         onchange: () => commit(kind, sel.value) },
         blank,
+        // `off` refers nothing even while the instance names an uncensored default
+        ...(kind === "uncensored" && sysUnc
+          ? [el("option", { value: "off" }, "off · a refusal is not referred")] : []),
         ...catalog.map((n) => el("option", { value: n }, n)),
         // a name the catalog no longer has stays visible, so it can be seen and changed
-        ...(current[kind] && !catalog.includes(current[kind])
+        ...(current[kind] && current[kind] !== "off" && !catalog.includes(current[kind])
           ? [el("option", { value: current[kind] }, `${current[kind]} — not in the catalog`)] : []));
       sel.value = current[kind] || "";
       return roleRow(kind, desc, sel, effortSelect(kind));

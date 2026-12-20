@@ -124,3 +124,13 @@ def test_an_unreadable_fleet_file_never_stops_a_creation(tmp_path):
     (broken / "routine.yaml").write_text("models: [not, a, mapping\n", encoding="utf-8")
     _fleet_member(server, "alpha", {"uncensored": "GLM 5.3 uncensored"})
     assert uncensored_default.fleet_standard(server) == "GLM 5.3 uncensored"
+
+
+def test_nothing_is_written_once_the_instance_names_a_fleet_default(tmp_path):
+    """With `system_uncensored_model` set the engine resolves an unset role to it, so a fill
+    would only pin today's default into the routine and stop a later change reaching it."""
+    server = _server(tmp_path)
+    _fleet_member(server, "a", {"uncensored": "GLM 5.3 uncensored"})
+    server.system_uncensored_model = "GLM 5.3 uncensored"
+
+    assert uncensored_default.with_uncensored({"main": "x"}, server) == {"main": "x"}

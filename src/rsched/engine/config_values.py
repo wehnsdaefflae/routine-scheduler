@@ -248,10 +248,10 @@ def role_value(server, patch: dict | None) -> str:
     roles = patch.get("models")
     if not isinstance(roles, dict):
         return ""
-    from ..config.base import DECISION_ROLES
+    from ..config.base import DECISION_ROLES, UNCENSORED_OFF
 
     for role, name in sorted(roles.items()):
-        if name in ("", None):
+        if name in ("", None) or (role == "uncensored" and name == UNCENSORED_OFF):
             continue
         decision = role in DECISION_ROLES
         catalog = server.decision_models if decision else server.models

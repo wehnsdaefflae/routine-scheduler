@@ -92,15 +92,19 @@ def test_an_effort_the_loader_cannot_use_is_named_and_dropped(make_routine):
 
 
 def test_an_uncensored_effort_with_no_uncensored_model_is_reported_as_a_lost_role(make_routine):
-    """The shape a LOST role leaves behind (R3227/R3228, two incidents in seven days)."""
+    """The shape a LOST role leaves behind (R3227/R3228), judged against the instance: with no
+    fleet uncensored default the role resolves to nothing, so the routine's problem panel says so."""
+    from helpers import server_config
+    from rsched.rolecatalog import config_problems
+
     d = make_routine(slug="lost-role")
     _routine_yaml(d, efforts={"uncensored": "max"}, models={"main": "prime"})
-    cfg, problems = load_routine(d)
+    cfg, _problems = load_routine(d)
     assert cfg is not None
-    named = [p for p in problems if "efforts.uncensored" in p]
+    named = [p for p in config_problems(server_config(models={}), cfg)
+             if "efforts.uncensored" in p]
     assert len(named) == 1
-    assert "models.uncensored" in named[0]              # what is missing
-    assert "REPLACES" in named[0]                        # how it was lost
+    assert "resolves to no model" in named[0]            # what is missing
     assert "FAILS" in named[0]                           # what it costs
     assert cfg.efforts == {"uncensored": "max"}          # reported, never dropped
 
@@ -109,7 +113,7 @@ def test_an_orphan_effort_for_a_role_that_still_resolves_is_not_reported(make_ro
     """The narrowing, pinned: `for_model` falls back to the instance `system_model`, so an
     `efforts.main`/`tool_call`/`supervisor` with no model of its own is legitimate — six
     routines on this instance were in exactly that state when the check was written, and firing
-    on them would have made it noise from day one. Only `uncensored` has no fallback.
+    on them would have made it noise from day one.
     """
     d = make_routine(slug="no-main-model")
     _routine_yaml(d, efforts={"main": "high", "tool_call": "low", "supervisor": "medium"},

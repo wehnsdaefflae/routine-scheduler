@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.763.0] — 2026-12-20
+
+### Added
+
+- **A fleet uncensored model.** Settings → Models gains a "Fleet uncensored model" beside the
+  fleet tool-call and compaction models, with its own effort (`system_uncensored_model`,
+  `system_uncensored_effort`, `PUT /api/settings/uncensored-model`, both patchable). It is
+  where a classifier refusal is referred for every routine and conversation that names no
+  uncensored model of its own (`config.base.uncensored_model`). It never falls through to the
+  system model: blank still means referral off.
+- **`off` for the uncensored role.** Since an unset role now takes the fleet default,
+  `models.uncensored: off` is how one routine says it refers nothing. The routine and
+  conversation pickers offer it while a default exists, and their blank option names the
+  default instead of "off".
+
+### Changed
+
+- The lost-role check (`efforts.uncensored` with nothing for it to apply to) moved from the
+  routine loader to the routine's problem panel (`rolecatalog.orphan_uncensored_effort`),
+  because it can only be judged against the instance: with a fleet default the role resolves.
+- A new routine is no longer born with the uncensored role pinned once the fleet default is
+  set, so a later change of the default reaches it. Deleting a catalog model that is the fleet
+  tool-call or uncensored model is refused, as it already was for the compaction model.
+
 ## [0.762.0] — 2026-12-20
 
 ### Changed

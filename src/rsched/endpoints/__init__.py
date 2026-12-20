@@ -18,6 +18,7 @@ from ..config import (
     ServerConfig,
     chain_names,
     role_default_model,
+    uncensored_model,
 )
 from . import failover, limits
 from .anthropic_api import AnthropicEndpoint
@@ -174,16 +175,18 @@ class EndpointRegistry:
     def for_uncensored(
             self, models: dict[str, str],
             efforts: dict[str, str]) -> tuple[InstrumentedEndpoint, ModelRef] | None:
-        """The routine's OPTIONAL uncensored model — the target a refused `llm` tool-call is
-        re-referred to. Unlike for_model, this has NO system_model fallback: an unset role
-        returns None, which means "referral off" (referring a refusal to the same censored
-        default model would be pointless). Only routines that explicitly name a
-        `models.uncensored` catalog entry opt into referral.
+        """The routine's uncensored model — the target a refused turn or `llm` call is
+        re-referred to: its own `models.uncensored`, else the instance's
+        `system_uncensored_model` (`config.base.uncensored_model`). None means referral off:
+        the routine says `off`, or names none while the instance names no default. Never the
+        system model — referring a refusal to the censored default would be pointless.
         """
-        name = models.get("uncensored")
+        name = uncensored_model(self.server, models)
         if not name:
             return None
-        return failover.pick(self.resolve_chain(name, efforts.get("uncensored")))
+        effort = efforts.get("uncensored") or (
+            "" if models.get("uncensored") else role_default_model(self.server, "uncensored")[1])
+        return failover.pick(self.resolve_chain(name, effort or None))
 
     def for_system(self) -> tuple[InstrumentedEndpoint, ModelRef]:
         """The one model for pre-routine machine work (workflow generation/suggestion, the

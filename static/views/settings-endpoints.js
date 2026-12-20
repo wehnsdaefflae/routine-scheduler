@@ -52,7 +52,8 @@ export async function renderEndpoints(view) {
     listBox.append(...modelPanels({
       endpoints: data.endpoints, models: data.models || [], systemModel: data.system_model,
       systemEffort: data.system_effort, toolCallModel: data.system_tool_call_model,
-      toolCallEffort: data.system_tool_call_effort, compactionModel: data.compaction_model,
+      toolCallEffort: data.system_tool_call_effort, uncensoredModel: data.system_uncensored_model,
+      uncensoredEffort: data.system_uncensored_effort, compactionModel: data.compaction_model,
       compactionEffort: data.compaction_effort, effortLevels: data.effort_levels || [],
       reload: load }));
   }

@@ -9,13 +9,10 @@ advanced the catalog fallback chain (more censored models, likely to refuse the 
 and once that was exhausted ended the run. `feeld-android` was the one routine of 30 in that
 state, and grepping for a `models:` key does NOT find the case — the key is present and empty.
 
-Why the fix sits at CREATION and not in `for_uncensored`: an unset role returning None means
-"referral is deliberately off", and that reading is load-bearing — `config/routine_scrub.py`
-treats it as a legitimate value, the routine page's blank picker is labelled with it
-(docs/architecture.md), and `docs/endpoints.md` sells takeover as opt-in. Defaulting it in the
-engine would switch referral on for every routine whose role is unset on purpose, invisibly. A
-value WRITTEN into `routine.yaml` is the opposite: it shows on the routine's page, `rolecatalog`
-checks it like any other role, and the operator can clear it.
+Once the operator names a fleet default (`system_uncensored_model`), an unset role resolves to
+it in the engine (`config.base.uncensored_model`) and the blank picker says so — this fill then
+writes nothing, so a later change of the default reaches every routine that names none. The fill
+below covers an instance WITHOUT that default, where an unset role still means referral off.
 
 What the standard IS gets read off this instance in two steps, so no model name is written twice
 in the tree:
@@ -97,6 +94,8 @@ def with_uncensored(models: dict, server: ServerConfig) -> dict:
     is never touched: this fills a GAP, it does not impose a choice.
     """
     out = dict(models or {})
+    if server.system_uncensored_model:
+        return out              # the instance default already answers for an unset role
     if not str(out.get("uncensored") or "").strip() and (standard := fleet_standard(server)):
         out["uncensored"] = standard
     return out
