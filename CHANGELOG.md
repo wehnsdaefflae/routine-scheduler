@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.760.0] — 2026-12-20
+
+### Added
+- **A refusal the gateway forwards as a 400 arms the uncensored takeover before the chain.**
+  A classifier refusal arrives two ways: as an HTTP 200 completion stop (`stop_reason` in
+  `REFUSAL_STOPS`), which `engine/degrade._handle_refusal` already arms the takeover on, and —
+  behind a gateway that forwards provider errors verbatim (Otari) — as an HTTP 400 whose
+  message is the provider's own refusal prose. The second shape walked the fallback chain
+  instead: every member is a censored model likely to refuse the same content, so the walk
+  burned rungs the `uncensored` binding exists to serve, and a run died on `model chain
+  exhausted after 0 rungs` with its configured-but-unused uncensored role (`uncensored-model-radar`
+  2026-12-20; the same death as `deficit-coach` 2026-11-11, postdeploy's own note). Now
+  `_recover_transport` runs one net before the chain: a 400 whose message `refusal.is_refusal`
+  judges a refusal — the ONE lawful prose classifier, reading exactly what the gateway
+  forwarded — engages `refusal.engage_takeover` once per turn (the `takeover_tried` latch
+  `_handle_refusal` shares) and the pair is adopted as a takeover (media converted first,
+  D315). No uncensored role, no target, or a non-refusal 400 keeps today's chain walk.
+  `errorsignal` stays enum-only (R3108): the transport classifies nothing.
+
 ## [0.759.0] — 2026-12-20
 
 ### Changed

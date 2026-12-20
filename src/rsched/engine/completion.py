@@ -182,9 +182,16 @@ def next_action(loop) -> tuple[dict | None, dict]:
             completion = complete_attempt(loop, endpoint, ref, schema, attempt=attempt)
         except EndpointError as exc:
             # media repair / transport failover — neither consumes a schema attempt;
-            # a chain-exhausted failure re-raises out of _recover_transport.
-            endpoint, ref = _adopt_model(
-                loop, _recover_transport(loop, chain, endpoint, ref, exc))
+            # a chain-exhausted failure re-raises out of _recover_transport. A refusal
+            # forwarded as a 400 arms the uncensored takeover (degrade) before the
+            # chain: the pair is ADOPTED as a takeover (media converted first, D315),
+            # not a plain fallback, and its output IS this turn's action.
+            recovered = _recover_transport(loop, chain, endpoint, ref, exc, refstate)
+            if refstate.get("transport_takeover"):
+                refstate["transport_takeover"] = False
+                endpoint, ref = turntakeover.adopt_takeover(loop, recovered)
+            else:
+                endpoint, ref = _adopt_model(loop, recovered)
             attempt -= 1
             continue
         fold_usage(usage_sum, completion)

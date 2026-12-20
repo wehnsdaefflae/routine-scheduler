@@ -288,11 +288,17 @@ engine instead **fails over**:
   a transcript `error` event carrying a `failover` payload (`from`/`to`/`cooldown_s`), and
   every turn's usage records the model that actually served it, so spend attribution stays
   correct. Only when the whole chain is exhausted does the run fail as before.
-- **Classifier refusals** engage the same chain, on the FIRST refusal. Claude Fable/Mythos-
-  class safety classifiers decline a request as an HTTP **200** with `stop_reason:
-  "refusal"`, empty content, and a `stop_details` naming the category (`cyber`, `bio`,
-  `frontier_llm`, `reasoning_extraction`) — so error-rate monitoring never sees it, and
-  re-sending the refused prompt to the same model usually just earns another refusal.
+- **Classifier refusals** engage the uncensored takeover FIRST, then the chain, on the FIRST
+  refusal. Claude Fable/Mythos-class safety classifiers decline a request as an HTTP **200**
+  with `stop_reason: "refusal"`, empty content, and a `stop_details` naming the category
+  (`cyber`, `bio`, `frontier_llm`, `reasoning_extraction`) — so error-rate monitoring never
+  sees it, and re-sending the refused prompt to the same model usually just earns another
+  refusal. Behind a gateway that forwards provider errors verbatim (Otari), the same decline
+  arrives as an HTTP **400** whose message is the provider's own refusal prose:
+  `endpoints/errorsignal.py` reads its enum only (R3108), `engine/refusal.is_refusal` judges
+  the forwarded message, and `engine/degrade._recover_transport` arms the takeover BEFORE
+  the chain — walking censored members to refuse the same content again burns the rungs the
+  `uncensored` binding exists to serve.
   The engine therefore never blind-retries a refusal: it logs a transcript `error` with a
   `refusal` payload (category + explanation), runs ONE refusal-clarification pass (below:
   isolate the trigger, deliver its essence to the uncensored harness), then advances

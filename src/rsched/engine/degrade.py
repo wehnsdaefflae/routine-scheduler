@@ -40,7 +40,8 @@ def _turn_needs(loop) -> dict:
             "prompt_tokens": estimate_input_tokens(loop.messages)}
 
 
-def _recover_transport(loop, chain, endpoint, ref, exc: EndpointError) -> tuple:
+def _recover_transport(loop, chain, endpoint, ref, exc: EndpointError,
+                        refstate: dict | None = None) -> tuple:
     """The completion call failed with a hard EndpointError — the runtime nets, in order.
 
     Ordered by one question: would another model, given this exact request, succeed? A fault
@@ -52,9 +53,13 @@ def _recover_transport(loop, chain, endpoint, ref, exc: EndpointError) -> tuple:
     (_shrink_window_to_provider). Net 0b: an overflow that CONFIRMS the window re-runs the
     shrink path under the provider's numbers and retries the same model, never marking it
     failed (_recover_oversize_prompt). Net 1: an image the endpoint couldn't show becomes
-    vision-util text and the SAME model retries, its cooldown lifted. Net 2: a genuine hard
-    failure advances down the fallback chain; chain exhausted → re-raise. Returns the
-    (endpoint, ref) to retry on.
+    vision-util text and the SAME model retries, its cooldown lifted. Net 1b: a REFUSAL the
+    gateway forwarded as a 400 — the classifier stopped the request before any completion
+    existed, so no stop_reason will ever name it — arms the uncensored takeover BEFORE the
+    chain, once per turn (the refstate latch _handle_refusal shares): the chain is censored
+    models that refuse the same content, so walking it burns rungs the uncensored binding
+    exists to serve (R3680's class). Net 2: a genuine hard failure advances down the fallback
+    chain; chain exhausted → re-raise. Returns the (endpoint, ref) to retry on.
     """
     shrunk = _shrink_window_to_provider(loop, endpoint, ref, exc)
     if shrunk is not None:
@@ -67,15 +72,44 @@ def _recover_transport(loop, chain, endpoint, ref, exc: EndpointError) -> tuple:
     if apply_media_fallback(loop, exc):
         failover.clear(ref.endpoint, ref.model)
         return endpoint, ref
+    if refstate is not None and not refstate.get("takeover_tried"):
+        # A 400 is the only shape a forwarded refusal takes — a completion stop reaches
+        # _handle_refusal on its own; a 400 that is NOT a refusal (a bad field, an
+        # oversize) already left through the repair nets above. The message is judged by
+        # the ONE lawful prose classifier (engine/refusal.py); the transport never
+        # matches phrases (R3108), so no string arrives here from the gateway's own hand.
+        if errorsignal.of(exc).status == 400 and refusal.is_refusal(loop.ctx, str(exc)):
+            refstate["takeover_tried"] = True   # one engage per turn, either seam
+            pair = _engage_transport_refusal(loop, ref, exc)
+            if pair is not None:
+                refstate["transport_takeover"] = True
+                refstate["role"] = "uncensored"   # D188: attributed to what serves it
+                return pair
     switched = _switch_to_fallback(loop, chain, ref, exc)
     if switched is None:
         raise exc
     return switched
 
+
+def _engage_transport_refusal(loop, ref, exc: EndpointError) -> tuple | None:
+    """Engage the uncensored takeover for a transport-level refusal (engine/refusal.py's
+    arm): one `refusal` transcript event naming the seam and the gateway's own forwarded
+    message, then the (endpoint, ref) of the uncensored binding — or None (no uncensored
+    role, a resolution failure, or the uncensored model itself the refuser) and the caller
+    keeps the chain walk, which is the behaviour every one of those cases had before.
+    """
+    _, target = refusal.engage_takeover(
+        loop.ctx, refusal=str(exc), where="loop",
+        model=ref.name or ref.model,
+        refusing=(ref.endpoint, ref.model))
+    return target
+
 def _handle_refusal(loop, completion, chain, ref, attempt: int,
                     refstate: dict) -> tuple[tuple | None, bool]:
     """A classifier refusal (stop_reason in REFUSAL_STOPS — an HTTP 200, content usually
-    empty, stop_details naming the category). Never blind-retried on the same model.
+    empty, stop_details naming the category) — or its transport twin, a refusal the gateway
+    forwarded as a 400 (_recover_transport's net, which engages here's latch and helper).
+    Never blind-retried on the same model.
 
     A refusal-marked transcript error, then ONE takeover engage (engine/refusal.py): the
     refused TURN is re-driven on the routine's uncensored model and its output IS this turn's
