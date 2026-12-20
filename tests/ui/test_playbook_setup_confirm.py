@@ -3,10 +3,11 @@ it only after one explicit confirmation (D313), asserted in the browser because 
 is about what a person sees and clicks. The operator chose this shape over applying the setup
 silently and over pre-filling only the harmless fields (2026-11-25), which is why the subject
 here is a SHELL-BEARING playbook: its `permissions: [shell]` is shown like everything else, and
-what protects it is the confirmation. Three things live here and nowhere else — the proposal is
-readable before anything is clicked, the unconfirmed proposal applies NOTHING (the operator's
-first boundary, measured against the config reply #1 boots with), and a confirmed proposal
-lands exactly the ticked settings, with an unticked one left out.
+what protects it is the confirmation. Four things live here and nowhere else — the proposal is
+readable before anything is clicked, an unanswered proposal HOLDS the start rather than being
+dropped without a word, a skipped proposal applies NOTHING (the operator's first boundary,
+measured against the config reply #1 boots with), and a confirmed proposal lands exactly the
+ticked settings, with an unticked one left out.
 """
 
 from __future__ import annotations
@@ -115,17 +116,36 @@ def test_picking_a_playbook_shows_its_setup_prefilled_and_unconfirmed(ui, ui_pag
     expect(ui_page.locator(CONFIRM)).to_be_enabled()
 
 
-def test_nothing_is_applied_until_the_confirmation(ui, ui_page):
-    """THE OPERATOR'S FIRST BOUNDARY, measured where it matters: with the proposal shown but
-    NOT confirmed, the conversation starts without the shell permission, without the proposed
-    rules and without the folder access — selecting a playbook writes no grant at all. The
-    playbook itself still seeds the brief, which is what selection has always done."""
+def test_an_unanswered_setup_holds_the_start(ui, ui_page):
+    """Pressing start while the proposal is neither confirmed nor skipped creates NO
+    conversation: the panel says the start was held and names the two answers, because a
+    conversation started past an unread panel lacks the access its playbook presumes."""
+    _only_playbook(ui, ui.tmp / "proj")
+    ui_page.goto(f"{ui.url}/#/conversations")
+    open_playbooks(ui_page)
+    ui_page.locator('[data-pb="shell-job"]').click()
+    before = sorted(p.name for p in ui.conversations.glob("*"))
+    ui_page.get_by_role("button", name="start conversation").click()
+    expect(ui_page.locator('[data-pb-setup-state="unanswered"]')).to_have_count(1)
+    expect(ui_page.locator(".pb-setup-state")).to_contain_text("not started")
+    expect(ui_page.locator(CONFIRM)).to_be_focused()
+    assert sorted(p.name for p in ui.conversations.glob("*")) == before
+
+
+def test_nothing_is_applied_when_the_setup_is_skipped(ui, ui_page):
+    """THE OPERATOR'S FIRST BOUNDARY, measured where it matters: with the proposal SKIPPED
+    rather than confirmed, the conversation starts without the shell permission, without the
+    proposed rules and without the folder access — selecting a playbook writes no grant at all.
+    The playbook itself still seeds the brief, which is what selection has always done."""
     workdir = ui.tmp / "proj"
     _only_playbook(ui, workdir)
     ui_page.goto(f"{ui.url}/#/conversations")
     open_playbooks(ui_page)
     ui_page.locator('[data-pb="shell-job"]').click()
     expect(ui_page.locator('[data-pb-setup="permissions:shell"]')).to_be_checked()
+    ui_page.locator(".pb-setup-skip").click()
+    expect(ui_page.locator('[data-pb-setup-state="skipped"]')).to_have_count(1)
+    expect(ui_page.locator(CONFIRM)).to_be_disabled()
 
     slug = _start(ui_page)                      # started WITHOUT clicking confirm
     cfg = _config(ui, slug)

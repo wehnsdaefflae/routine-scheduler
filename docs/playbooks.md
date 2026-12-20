@@ -45,10 +45,12 @@ gate — you edit or roll back afterwards (every save is a git commit).
 3. If the playbook declares a **setup** (see below), it appears under the card you picked:
    everything it needs — the permissions it is about, the general rules it practises, the project
    directory and folder access — **pre-filled and ticked, and applied to nothing yet**. Read it,
-   untick anything you do not want, then click **confirm this setup**. Until you do, selecting
-   the playbook has changed no setting: it seeds the brief and nothing else. Unticking a value
-   leaves it out entirely, and "start fresh instead" takes the whole proposal away with the
-   selection. A playbook names the **provider** a connection needs and never an account — bind
+   untick anything you do not want, then click **confirm this setup** — or **skip this setup**
+   to start with none of it. Until you confirm, selecting the playbook has changed no setting:
+   it seeds the brief and nothing else. Pressing start while the proposal is still unanswered
+   HOLDS the start and says so beside the two buttons, so a playbook's access is never dropped
+   without a word. Unticking a value leaves it out entirely, and "start fresh instead" takes
+   the whole proposal away with the selection. A playbook names the **provider** a connection needs and never an account — bind
    the account yourself under *Connections*.
 4. Optionally type a first message to **specialize** it — the topic, the file, the specific ask.
    You can leave it empty; the playbook's brief is enough, and the agent will ask you for any

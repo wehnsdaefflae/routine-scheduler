@@ -77,7 +77,8 @@
 }
 
 /* The one explicit confirmation the operator chose — a plain small button, already styled. */
-.pb-setup-confirm { flex: 0 0 auto; }
+.pb-setup-confirm,
+.pb-setup-skip { flex: 0 0 auto; }
 
 /* "nothing is applied yet", and after the click what the ticked settings will do. The whole
    guarantee of this panel is in this sentence, so it is as readable as the values above it. */
@@ -86,3 +87,7 @@
   font-size: var(--t-s);
   color: var(--ink-2);
 }
+
+/* The start was HELD on an unanswered proposal: the one state here that needs the reader now. */
+[data-pb-setup-state="unanswered"] .pb-setup { border-color: var(--warn); background: var(--warn-dim); }
+[data-pb-setup-state="unanswered"] .pb-setup-state { color: var(--warn); font-weight: 600; }

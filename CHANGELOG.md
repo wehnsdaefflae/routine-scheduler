@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.761.0] — 2026-12-20
+
+### Fixed
+- **Starting a conversation no longer drops a playbook's setup without a word.** A picked
+  playbook's setup applies only once you click **confirm this setup** (D313), and pressing
+  **start conversation** before that started the conversation with none of it, saying nothing.
+  A `scheduler-change` conversation began that way: no `shell`, no access to the checkout or
+  `~/routines`. It then spent its replies asking for folder grants that ended with each reply,
+  and never reached the release gate. Now an unanswered proposal HOLDS the start: the panel
+  says "not started" beside **confirm this setup** and a new **skip this setup**, which applies
+  nothing. Confirmation remains the only way a setup applies.
+
 ## [0.760.0] — 2026-12-20
 
 ### Added

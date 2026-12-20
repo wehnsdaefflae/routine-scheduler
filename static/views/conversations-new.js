@@ -157,6 +157,8 @@ export function mountComposerOnly(main) {
   const send = el("button", { class: "btn primary" }, "start conversation");
   send.onclick = async () => {
     if (!text.value.trim() && !pbSel.value) { toast("write the first message or pick a playbook"); return; }
+    // D313: an unanswered setup proposal HOLDS the start — never dropped without a word.
+    if (pbSetup.pending) { pbSetup.demand(); return; }
     send.disabled = true;
     try {
       const fd = new FormData();

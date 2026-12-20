@@ -12,6 +12,11 @@
 // by which selecting a playbook changes a setting. Deselecting it, or picking another, calls
 // `render` again and the confirmation is gone with the proposal it was about.
 //
+// NEVER DROPPED SILENTLY: while a proposal is shown and neither confirmed nor skipped, `pending`
+// is true and the composer HOLDS the start (`demand()` asks for one of the two answers). Starting
+// past an unread panel applied none of it without a word, and the conversation then spent its
+// replies discovering the access it lacked. Skipping is an answer too: it applies nothing.
+//
 // EDITABLE, because a pre-fill a person cannot refuse is an application with extra steps. Every
 // proposed item is a ticked checkbox; unticking one leaves it out of `value()` entirely, so an
 // unselected field applies nothing at all.
@@ -48,6 +53,9 @@ export function playbookSetup() {
   let workdirBox = null;    // the single-valued field, so it is its own control
   let setup = null;
   let confirmed = false;
+  let skipped = false;      // "skip this setup": answered, applying nothing
+  let stateLine = null;
+  let confirmBtn = null;
 
   const picked = (field) => boxes.filter((b) => b.field === field && b.box.checked)
     .map((b) => b.item);
@@ -80,6 +88,19 @@ export function playbookSetup() {
     /** True once the panel has been confirmed — the composer asks before merging anything. */
     get confirmed() { return confirmed; },
 
+    /** A proposal is shown and still unanswered: the composer must not start yet. */
+    get pending() { return Boolean(setup?.declares) && !confirmed && !skipped; },
+
+    /** The start was held: say why, beside the two answers, and bring the panel into view. */
+    demand() {
+      if (!this.pending) return;
+      host.setAttribute("data-pb-setup-state", "unanswered");
+      stateLine.textContent = "not started — confirm this setup, or skip it to start with "
+        + "none of these settings";
+      host.scrollIntoView({ block: "center" });
+      confirmBtn.focus();
+    },
+
     /**
      * Show the proposal of the playbook just picked, UNCONFIRMED. Called with the catalog
      * entry's `setup` block, or with nothing when the selection was cleared — either way any
@@ -88,6 +109,7 @@ export function playbookSetup() {
     render(proposed) {
       setup = proposed || null;
       confirmed = false;
+      skipped = false;
       boxes = [];
       workdirBox = null;
       // The count is stamped whether or not anything mounts, so a browser case asserting that
@@ -139,18 +161,30 @@ export function playbookSetup() {
         "nothing is applied yet — these take effect when you confirm");
       const confirm = el("button", { type: "button", class: "btn small pb-setup-confirm" },
         "confirm this setup");
+      const skip = el("button", { type: "button", class: "btn small ghost pb-setup-skip" },
+        "skip this setup");
       confirm.onclick = () => {
         confirmed = true;
         confirm.disabled = true;
+        skip.disabled = true;
         confirm.textContent = "✓ setup confirmed";
         host.setAttribute("data-pb-setup-state", "confirmed");
         state.textContent = "confirmed — the ticked settings start this conversation; "
           + "untick one and it is left out";
       };
+      skip.onclick = () => {
+        skipped = true;
+        confirm.disabled = true;
+        skip.disabled = true;
+        host.setAttribute("data-pb-setup-state", "skipped");
+        state.textContent = "skipped — this conversation starts with none of these settings";
+      };
+      stateLine = state;
+      confirmBtn = confirm;
       host.replaceChildren(el("div", { class: "pb-setup" },
         el("div", { class: "pb-setup-head" }, "This playbook needs"),
         ...rows,
-        el("div", { class: "pb-setup-foot" }, confirm, state)));
+        el("div", { class: "pb-setup-foot" }, confirm, skip, state)));
     },
   };
 }
