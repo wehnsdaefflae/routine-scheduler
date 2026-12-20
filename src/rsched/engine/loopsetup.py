@@ -8,6 +8,7 @@ from collections import deque
 from ..policyload import load_policy
 from . import (
     chain,
+    grantoverlay,
     loopnudge,
     obs_admin,
     reviseleg,
@@ -156,6 +157,7 @@ def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,
     reviseleg.configure(loop, narrow=narrow)
     loop._recipe_unlocked = unlocked or revising
     build_base_policy(loop, ctx.routine.grants)
+    grantoverlay.restore(ctx)   # a resumed leg holds what this run was already granted
     loop.grants = ctx.grants = loop.base_grants.with_overlay(ctx.granted_now,
                                                              ctx.denied_now)
     loop.util_reminder = loopnudge.build_util_reminder(loop)

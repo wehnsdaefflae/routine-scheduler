@@ -7,6 +7,11 @@ intent up, materializes + fires the task as its own `engine-run` subprocess, and
 — delivers the result back into this conversation (see daemon/detached.py). So the engine side is
 deliberately tiny; all lifecycle logic lives in the daemon (the single writer of background_home).
 
+The intent carries the conversation's FOLDER GRANTS for this run (allowed now, never a once-armed
+one): its config roots are copied by the daemon from routine.yaml, but a folder the person allowed
+mid-conversation lives only in the run's overlay, and a task without it cannot reach the very
+files it was detached to work on.
+
 Structural rule: detach is only valid from a ROOT CONVERSATION (depth 0, dir directly under
 conversations_home). A scheduled routine has no waiting user to relay the result to, and a
 within-reply child (depth > 0) or a detached task itself must not spawn further detaches.
@@ -37,5 +42,15 @@ def handle_detach(ctx: RunContext, action: dict) -> dict:
     atomic_write_json(reqs / f"{taskid}.json",
                       {"taskid": taskid, "prompt": (action.get("prompt") or "").strip(),
                        "workflow": workflow, "label": label,
-                       "owner": {"slug": ctx.routine.slug, "dir": str(ctx.routine.dir)}})
+                       "owner": {"slug": ctx.routine.slug, "dir": str(ctx.routine.dir)},
+                       "granted_roots": _granted_roots(ctx)})
     return {"kind": "detach", "taskid": taskid, "label": label, "workflow": workflow}
+
+
+def _granted_roots(ctx: RunContext) -> dict[str, list[str]]:
+    """The run's allowed-now folder grants by config key; a once-armed grant is one action's,
+    never a background task's whole run.
+    """
+    return {key: sorted(e.partition(":")[2] for e in ctx.granted_now
+                        if e.startswith(f"{cls}:") and e not in ctx.granted_once)
+            for key, cls in (("fs_read_roots", "fs-read"), ("fs_write_roots", "fs-write"))}

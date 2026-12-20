@@ -21,7 +21,8 @@ def _ctx(tmp_path, *, home: str, slug="c-1", depth=0):
                              routines_home=tmp_path / "routines")
     routine = SimpleNamespace(slug=slug, dir=getattr(server, home) / slug)
     routine.dir.mkdir(parents=True, exist_ok=True)
-    return SimpleNamespace(server=server, routine=routine, depth=depth)
+    return SimpleNamespace(server=server, routine=routine, depth=depth,
+                           granted_now=set(), granted_once=set())
 
 
 def test_detach_registered_and_gated():
@@ -45,6 +46,17 @@ def test_detach_from_conversation_writes_intent(tmp_path):
     assert body["owner"] == {"slug": "c-1", "dir": str(ctx.routine.dir)}
     assert body["prompt"] == "scrape it" and body["workflow"] == "general-task"
 
+
+
+def test_detach_intent_carries_the_runs_folder_grants(tmp_path):
+    """Folders the person allowed this conversation for its run ride the intent by config key,
+    so the background task can reach them; a once-armed grant and a non-folder one do not."""
+    ctx = _ctx(tmp_path, home="conversations_home")
+    ctx.granted_now |= {"fs-read:/refs", "fs-write:/wt", "fs-read:/once", "util:discord"}
+    ctx.granted_once.add("fs-read:/once")
+    detach.handle_detach(ctx, {"kind": "detach", "prompt": "gate it"})
+    body = json.loads(next((ctx.server.background_home / ".requests").glob("*.json")).read_text())
+    assert body["granted_roots"] == {"fs_read_roots": ["/refs"], "fs_write_roots": ["/wt"]}
 
 def test_detach_rejected_outside_root_conversation(tmp_path):
     for ctx in (_ctx(tmp_path, home="routines_home"),            # a scheduled routine

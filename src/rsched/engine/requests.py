@@ -5,8 +5,9 @@ allow/deny × now/forever, plus `allow once` for entities.ONCE_CLASSES (D65/D76)
 happens before the request becomes a turn (`availability.request_denial`); this module is
 what happens once the user has DECIDED:
 
-- `apply_decision` seeds the run's overlay (RunContext.granted_now/denied_now — in-memory on
-  purpose: a resumed leg re-asks) and rebuilds policy + schema for the very next turn.
+- `apply_decision` seeds the run's overlay (RunContext.granted_now/denied_now, saved to the run
+  dir by `grantoverlay`, so a resumed leg of the same run keeps it) and rebuilds policy +
+  schema for the very next turn.
 - `apply_deferred_decisions` replays decisions on DEFERRED asks, at boot and at the live turn
   boundary, into the same overlay — so a web-side grant reaches the running run's enforcers.
 
@@ -23,8 +24,8 @@ DECISIONS = ("allow_now", "allow_once", "allow_forever", "deny_now", "deny_forev
 # What each decision means for the run — one vocabulary for the observation, the deferred
 # digest and the web's answer `text`.
 DECISION_PHRASES = {
-    "allow_now": "allowed for THIS RUN only — usable now; the grant does not survive "
-                 "this run",
+    "allow_now": "allowed for THIS RUN — usable now and for the rest of the run "
+                 "(every later reply of a conversation included); a new run re-asks",
     "allow_once": "allowed for ONE action only — your next matching action spends it, "
                   "then the engine revokes it; request again if you need another use. "
                   "For an fs root, ANY util call counts as the matching action (the "
@@ -43,12 +44,13 @@ def rebuild_policy(loop) -> None:
     """Fold the run's decisions over the CONFIG-derived base policy and re-project the
     schema. Always base+overlay, never stacked.
     """
-    from . import remind
+    from . import grantoverlay, remind
     from .kindsurface import effective_kinds, schema_for_kinds
 
     ctx = loop.ctx
     loop.grants = ctx.grants = loop.base_grants.with_overlay(ctx.granted_now,
                                                              ctx.denied_now)
+    grantoverlay.save(ctx)   # the whole run keeps it, its later legs included
     remind.refresh(loop)   # a reminders:* grant raises the level the store was read at
     if loop._finish_reserved:
         # the reserved finish turn keeps its finish-only grammar (the policy still updates)

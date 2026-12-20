@@ -39,8 +39,10 @@ spawning conversation). The daemon's **`DetachedManager`** (`daemon/detached.py`
 disk so it is restart-safe:
 
 1. **intake** — drains `.requests/*.json`, materializes the task dir (`childrun.materialize_to_disk`),
-   writes its `routine.yaml` (owner + permissions/capabilities/models/fs-roots copied from the owner, a
-   background-sized budget — NOT the owner's 10-turn reply window — and `write_util`/`memory_*`/`detach`
+   writes its `routine.yaml` (owner + permissions/capabilities/models/fs-roots copied from the owner —
+   the folders the person ALLOWED the conversation for its run included, which the `detach` intent
+   carries as `granted_roots` because they live in the run's grant overlay, not its config; never a
+   once-armed one — a background-sized budget — NOT the owner's 10-turn reply window — and `write_util`/`memory_*`/`detach`
    stripped), then `runner.fire`s it on a dedicated `BACKGROUND_SLOTS` pool. Idempotency is keyed on
    **run existence**, so a crash between materialize and fire is recoverable.
 2. **deliver** (guarded by a `delivered.json` marker + a deterministic message filename, so delivery is

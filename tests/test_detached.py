@@ -39,6 +39,20 @@ async def test_intake_copies_and_strips_owner_capabilities(tmp_path):
     assert "memory_read" not in ry["capabilities"]["actions"]
 
 
+
+async def test_intake_adds_the_owners_run_granted_folders(tmp_path):
+    """A folder the owner conversation was ALLOWED for its run joins the task's roots after the
+    owner's config roots, each once — the task can reach what the conversation could."""
+    server = _server(tmp_path)
+    owner = _owner(server)
+    mgr = DetachedManager(server, DetachedFakeRunner())
+    _request(server, "bg-1", owner, granted_roots={"fs_read_roots": ["/refs"],
+                                                   "fs_write_roots": ["/proj", "/wt"]})
+    await mgr.tick()
+    ry = yaml.safe_load((server.background_home / "bg-1" / "routine.yaml").read_text())
+    assert ry["fs_write_roots"] == ["/proj", "/wt"]
+    assert ry["fs_read_roots"] == ["/proj", "/refs"]
+
 async def test_intake_idempotent_when_run_exists(tmp_path):
     server = _server(tmp_path)
     owner = _owner(server)

@@ -500,14 +500,15 @@ def test_web_decision_mid_run_bridges_into_the_live_overlay(make_routine, script
     assert str(target) not in str(raw.get("fs_write_roots") or [])
 
 
-def test_reserved_finish_schema_survives_a_drain_time_decision():
+def test_reserved_finish_schema_survives_a_drain_time_decision(tmp_path):
     """A decision bridged at the same boundary that spent the reserved finish turn must
     not un-narrow the finish-only grammar — the last turn stays a finish; the policy
     update itself still lands (resource consumers read it)."""
     from rsched.engine.requests import rebuild_policy
 
     sentinel = {"narrowed": "finish-only"}
-    ctx = SimpleNamespace(granted_now={"util:discord"}, denied_now=set())
+    ctx = SimpleNamespace(granted_now={"util:discord"}, denied_now=set(),
+                          granted_once=set(), grant_args={}, run_dir=tmp_path)
     loop = SimpleNamespace(ctx=ctx, base_grants=GrantPolicy(), allowed_tools=None,
                            action_schema=sentinel, _finish_reserved=True,
                            reminders=[], reminders_level="none")

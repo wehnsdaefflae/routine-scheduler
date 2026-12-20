@@ -54,9 +54,11 @@ def _answer_when_asked(d, payload: dict) -> threading.Thread:
 
 
 def _once_loop(granted, home=None, rdir=None):
+    import tempfile
     from pathlib import Path
     ctx = SimpleNamespace(granted_now=set(granted), denied_now=set(),
                           granted_once=set(granted), grant_args={}, run_ts=TS,
+                          run_dir=Path(tempfile.mkdtemp()),   # where the overlay is saved
                           routine=SimpleNamespace(dir=rdir or Path("/nonexistent-routine")),
                           server=SimpleNamespace(
                               libraries_home=home or Path("/nonexistent-lib")))

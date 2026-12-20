@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.762.0] — 2026-12-20
+
+### Changed
+- **"Allowed for this run" now lasts the whole run, including every later reply of a
+  conversation.** Allow-now and deny-now lived only in memory, and each conversation reply is
+  a resumed leg in a fresh process, so every reply started empty and asked again for folders
+  the person had just allowed. A `scheduler-change` conversation re-asked for the checkout and
+  `~/routines` this way and never reached the release gate. The overlay is now saved to the
+  run's own dir (`runs/<ts>/grants-now.json`, `engine/grantoverlay.py`) whenever it changes,
+  and restored when that run resumes. A new run has a new dir and still asks; a spent
+  once-grant stays spent. The decision wording and the CAPABILITIES line say so.
+
+### Fixed
+- **A background task gets the folders its conversation was allowed for the run.** `detach`
+  copied only the conversation's configured folder roots, so folders allowed mid-conversation
+  never reached the task. That conversation's release-gate task failed on "Permission denied"
+  for exactly those folders. The `detach` request now carries the run's allowed-now
+  `fs-read`/`fs-write` grants (never a once-armed one), and the daemon adds them to the
+  task's `fs_read_roots`/`fs_write_roots`.
+
 ## [0.761.0] — 2026-12-20
 
 ### Fixed

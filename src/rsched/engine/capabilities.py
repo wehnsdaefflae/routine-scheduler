@@ -281,8 +281,8 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
         if g.granted_now:
             # a once-grant (D65) is narrower than the run: one matching action spends it
             once = ctx.granted_once
-            parts.append("Granted for THIS RUN only (one-time user approvals — they do "
-                         "not persist beyond this run): "
+            parts.append("Granted for THIS RUN only (user approvals, kept for its "
+                         "later replies; a new run re-asks): "
                          + ", ".join(e + " (one action only)" if e in once else e
                                      for e in sorted(g.granted_now)) + ".")
         notes = _permission_notes(ctx, active)

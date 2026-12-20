@@ -104,7 +104,9 @@ def _task(server, taskid, owner_dir, *, state="finished", summary="scrape done",
     return d
 
 
-def _request(server, taskid, owner_dir, *, workflow="general-task", label="scrape", prompt="do it"):
+def _request(server, taskid, owner_dir, *, workflow="general-task", label="scrape", prompt="do it",
+             granted_roots: dict | None = None):
     atomic_write_json(server.background_home / ".requests" / f"{taskid}.json",
                       {"taskid": taskid, "prompt": prompt, "workflow": workflow,
-                       "label": label, "owner": {"slug": owner_dir.name, "dir": str(owner_dir)}})
+                       "label": label, "owner": {"slug": owner_dir.name, "dir": str(owner_dir)},
+                       **({"granted_roots": granted_roots} if granted_roots else {})})

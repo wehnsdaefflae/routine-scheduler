@@ -120,8 +120,9 @@ class RunContext(RunMetering):
     # (rebuilt from the transcript on resume).
     seen_paths: set[str] = field(default_factory=set)
     # The run's ONE-TIME grant overlay (the "now" half of the grant model, entities.py),
-    # folded over the config GrantPolicy by requests.rebuild_policy. In-memory only: a resumed
-    # leg starts empty and the model re-asks. grant_args carries a decision's extra datum.
+    # folded over the config GrantPolicy by requests.rebuild_policy, which saves it to the run
+    # dir (engine/grantoverlay.py) so a resumed leg of the same run keeps it. grant_args
+    # carries a decision's extra datum.
     granted_now: set[str] = field(default_factory=set)
     denied_now: set[str] = field(default_factory=set)
     grant_args: dict = field(default_factory=dict)

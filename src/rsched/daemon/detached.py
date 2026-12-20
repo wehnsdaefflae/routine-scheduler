@@ -218,9 +218,12 @@ class DetachedManager:
             "budgets": dict(BACKGROUND_BUDGETS),
             "retention": {"keep_runs": 5},
         }
+        # the owner's config roots, then the folders it was granted for its run (engine/detach)
+        granted = req.get("granted_roots") or {}
         for key in ("fs_read_roots", "fs_write_roots"):
-            if raw.get(key):
-                cfg[key] = list(raw[key])
+            roots = list(dict.fromkeys([*(raw.get(key) or []), *(granted.get(key) or [])]))
+            if roots:
+                cfg[key] = roots
         atomic_write_yaml(task_dir / "routine.yaml", cfg)
 
     # -- 2. digest --------------------------------------------------------------------------

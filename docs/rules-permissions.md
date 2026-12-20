@@ -804,8 +804,12 @@ separate feature; this request grammar does not implement it.
   LOOSENS a denial, so it carries no grant decision of its own; it is operator-only all
   the same (`app.ROUTINE_TOKEN_MUTATIONS` is empty), because a run that could clear the
   denial set on it would make every tombstone advisory.
-- **allowed now / denied now** — this run only, in-memory on the RunContext (a resumed
-  leg starts empty and re-asks). An allow-now folds into the live policy at the turn
+- **allowed now / denied now** — this run only, for the WHOLE run: the overlay on the
+  RunContext is saved to the run's own dir (`engine/grantoverlay.py`, `grants-now.json`) at
+  every change and restored when that run resumes, so a conversation keeps what it was
+  granted across all its replies; a new run has a new run dir and re-asks. A detached
+  background task gets its owner's folder grants as its own roots (docs/background-tasks.md).
+  An allow-now folds into the live policy at the turn
   boundary — the transport schema is re-projected, so a granted kind becomes generatable
   on the very next turn — and reaches every enforcer: `validate_action`, the util
   sandbox's filesystem roots, and the declared-only env injection (a once-granted
