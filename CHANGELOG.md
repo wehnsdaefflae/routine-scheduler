@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.757.0] — 2026-12-20
+
+### Added
+- **`rsched validate` refuses to call a routine flyable when its run gate cannot be prepared**
+  (F1079). A routine whose `scripts/admit.py` carries a header the admission gate rejects —
+  `calls:`, an invalid `net:`, a duplicate `fs:` — was reported `ok` by the one surface whose
+  whole question is "is this config flyable?", because the header was only ever read at fire
+  time, inside the daemon. One routine ran seven days that way: every fire was admitted by a
+  built-in reason evaluated before preparation, so the broken header was never reached, and the
+  first fire where no built-in applied died before turn 0 with no transcript at all. The check
+  now lives in one module both readers share, so the CLI and the daemon cannot drift.
+
+### Changed
+- **A gate that exits non-zero now says WHY in the error anyone reads** (F1079). The failure was
+  recorded as `gate exited rc=1` while the gate's own diagnosis sat in a stderr file beside it,
+  so the run's `status.json`, its `result.md` and the health stream all carried a number and no
+  cause. The gate's last stderr line now rides the error itself.
+
 ## [0.756.0] — 2026-12-19
 
 ### Added

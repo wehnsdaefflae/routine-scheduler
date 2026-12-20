@@ -44,6 +44,7 @@ def cmd_validate(args) -> int:
                sorted(p for p in server.routines_home.iterdir()
                       if p.is_dir() and not p.name.startswith("."))
                if server.routines_home.is_dir() else [])
+    from . import gateheader
     from .conformance import chain_problems
     from .readmodels.remedies import surface_lines
     from .readmodels.surface import routine_surface
@@ -110,11 +111,22 @@ def cmd_validate(args) -> int:
             # does not name may carry no finding at all, and one it names may never gain one.
             # The notes above stay notes — this counts them.
             contract = recipe_errors(d) + toolbaseline.breaches(d.name, d)
+        # Can its GATE be prepared? An unpreparable admission predicate fails the fire before
+        # turn 0, so a routine whose header admission will refuse is not flyable however
+        # well-formed its file is — and the fire that finds out is the first one no built-in
+        # reason admits, which can be many days after the header was written.
+        gate: list[str] = []
+        if cfg and gateheader.asks_a_script(cfg):
+            gate = [f"its run gate cannot be prepared: {line}"
+                    for line in gateheader.header_problems(d, server.libraries_home)]
         blocking = [ln for ln in lines if ln.startswith("FAIL")]
-        status = "ok" if cfg and not problems and not blocking and not contract else "PROBLEMS"
+        status = ("ok" if cfg and not problems and not blocking and not contract and not gate
+                  else "PROBLEMS")
         print(f"{d.name}: {status}")
         for pr in problems:
             print(f"  - {pr}")
+        for ln in gate:
+            print(f"  FAIL  gate · {ln}")
         for ln in lines:
             print(f"  {ln}")
         for ln in chains:
@@ -130,6 +142,7 @@ def cmd_validate(args) -> int:
         total.extend(problems)
         total.extend(blocking)
         total.extend(contract)
+        total.extend(gate)
     for line in _instance_problems(server):
         print(f"instance: {line}")
     return 1 if total else 0

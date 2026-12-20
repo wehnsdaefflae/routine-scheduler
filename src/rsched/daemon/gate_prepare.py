@@ -24,7 +24,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .. import gatecompose, gatekit, sandbox, scriptenv, scripts, secrets, utils_header, utils_run
+from .. import (
+    gatecompose,
+    gateheader,
+    gatekit,
+    sandbox,
+    scriptenv,
+    scripts,
+    secrets,
+    utils_header,
+    utils_run,
+)
 from ..config import RoutineConfig, ServerConfig
 from ..paths import read_json
 from ..registry import TERMINAL_STATES
@@ -183,22 +193,12 @@ def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str],
     if path.stat().st_size > 262144:
         raise GateError("gate source exceeds 256 KiB")
     header = utils_header.parse_header(path.read_text(encoding="utf-8"))
-    fs_lines = [line for line in header["doc"].splitlines()
-                if line.strip().lower().startswith("fs:")]
-    if len(fs_lines) > 1:
-        raise GateError("duplicate gate fs declaration")
-    if fs_lines:
-        _, _, problems = utils_header.parse_fs(header["fs"])
-        if problems:
-            raise GateError("invalid gate filesystem declaration: " + "; ".join(problems))
-    if header["calls"] or any(line.strip().lower().startswith("calls:")
-                              for line in header["doc"].splitlines()):
-        raise GateError("calls: is not supported for admission gates")
-    if scripts.misdeclared(root, ADMIT) or scripts.call_problems(
-            root, ADMIT, server.libraries_home):
-        raise GateError("misdeclared gate metadata or util calls")
-    if header["net"] not in ("", "none", "outbound"):
-        raise GateError("invalid gate net declaration")
+    # The same questions `rsched validate` asks of this header BEFORE a fire needs the answer
+    # (rsched/gateheader.py) — one implementation, so a routine called flyable there is one
+    # admission will really prepare. Here the first problem ends it: preparation runs in a
+    # child with nothing to report a list to.
+    if refusals := gateheader.header_problems(root, server.libraries_home):
+        raise GateError(refusals[0])
     declared = {v.upper() for v in header["secrets"]}
     injected = _injectable(cfg, declared, {v.upper() for v in header["optional_secrets"]})
     python = sys.executable

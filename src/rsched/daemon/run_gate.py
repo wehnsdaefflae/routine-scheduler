@@ -72,6 +72,24 @@ async def _read(stream: asyncio.StreamReader | None, data: bytearray) -> None:
             raise GateError("gate output exceeded 16 KiB per stream")
 
 
+def _diagnosis(stderr: bytearray) -> str:
+    """What the gate SAID as it died, folded onto the exit code — ` — <last stderr line>`.
+
+    An exit code alone names no cause: `gate exited rc=1` is what status.json, result.md and
+    the health stream's `run_failed` all carried, while the sentence that explains it
+    (`gate preparation failed: GateError: calls: is not supported for admission gates`) existed
+    only in `gate-stderr.txt` inside the failed run's directory. A routine dark on every fire
+    its declarative checks do not admit first is diagnosable from the operator's screens, or it
+    is diagnosed by reading a file nobody knows to open.
+
+    The LAST non-empty line, because a traceback ends with the exception that caused it, and
+    bounded so a predicate writing prose cannot push a reason past the 1000 characters
+    `_decide` is allowed to record.
+    """
+    lines = [ln.strip() for ln in stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
+    return f" — {lines[-1][:400]}" if lines else ""
+
+
 async def _execute(
     run: ActiveRun, cfg: RoutineConfig, server: ServerConfig, reason: str,
     *, mode: str = "script",
@@ -118,7 +136,7 @@ async def _execute(
             if run.user_cancel or run.cancelled:
                 raise GateError("gate aborted")
             if proc.returncode:
-                raise GateError(f"gate exited rc={proc.returncode}")
+                raise GateError(f"gate exited rc={proc.returncode}{_diagnosis(stderr)}")
             value = json.loads(stdout.decode("utf-8"))
             allowed = {"version", "decision", "reason"} | (
                 {"checks", "source"} if mode == "checks" else set())
