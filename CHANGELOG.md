@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.758.0] — 2026-12-20
+
+### Added
+- **The `turn:*` reminder moments are driven by a test for the first time** (F1065). A stored
+  `turn:first` reminder is now seeded into a real routine and a scripted run is driven through
+  `run_routine`, asserting the caution rides the FIRST observation's tail, fires exactly once
+  however many turns follow, and never holds the action it rides on. Before this, nothing in the
+  suite reached `engine/remind._turn_moments`: the three producers of the string `turn:first`
+  drove the hook-point registry with a stand-in, the WRITE gate, or `gatereplay.moments()` — a
+  SECOND reading of the same vocabulary, which is what the suite actually pinned. A change to the
+  moment layer could therefore pass green while the replay's copy alone stayed correct.
+- **The two readings of the moment vocabulary are pinned against each other.** One table drives
+  six turn shapes through both `remind._turn_moments` and `gatereplay.moments` and asserts they
+  answer identically, so the engine's firing copy and the replay's re-derivation cannot drift
+  apart unnoticed. The `answer` moment's watermark — it fires on the arrival of a reply, not once
+  per turn thereafter — is asserted directly.
+
+Red-first proven: with `_turn_moments`' opening-turn test neutered by one character, three of the
+four new tests fail; the fourth covers the `answer` moment the neuter does not touch and stays
+green. No source file is changed by this release.
+
 ## [0.757.0] — 2026-12-20
 
 ### Added
