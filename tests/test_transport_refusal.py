@@ -2,10 +2,8 @@
 gateway forwards VERBATIM as an HTTP 400 — no completion, so no stop_reason — arms the
 uncensored takeover BEFORE the chain, once per turn. Mirrors the loop-level assertions of
 test_failover.test_classifier_refusal_is_taken_over_by_uncensored, with the 400 RAISED by the
-scripted transport instead of a refusal Completion returned.
-
-The gateway constraint (operator order 2026-12-20) is load-bearing: it forwards provider
-errors as received, so the engine reads the message the provider wrote — refusal.is_refusal
+scripted transport instead of a refusal Completion returned. The gateway forwards provider
+errors as received, so the engine reads the message the provider wrote: refusal.is_refusal
 judges it, errorsignal stays enum-only (R3108).
 """
 
