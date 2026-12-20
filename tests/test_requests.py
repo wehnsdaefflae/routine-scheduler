@@ -505,7 +505,6 @@ def test_reserved_finish_schema_survives_a_drain_time_decision(tmp_path):
     not un-narrow the finish-only grammar — the last turn stays a finish; the policy
     update itself still lands (resource consumers read it)."""
     from rsched.engine.requests import rebuild_policy
-
     sentinel = {"narrowed": "finish-only"}
     ctx = SimpleNamespace(granted_now={"util:discord"}, denied_now=set(),
                           granted_once=set(), grant_args={}, run_dir=tmp_path)

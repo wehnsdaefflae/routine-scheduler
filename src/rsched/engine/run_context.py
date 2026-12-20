@@ -121,8 +121,7 @@ class RunContext(RunMetering):
     seen_paths: set[str] = field(default_factory=set)
     # The run's ONE-TIME grant overlay (the "now" half of the grant model, entities.py),
     # folded over the config GrantPolicy by requests.rebuild_policy, which saves it to the run
-    # dir (engine/grantoverlay.py) so a resumed leg of the same run keeps it. grant_args
-    # carries a decision's extra datum.
+    # dir (engine/grantoverlay.py): a resumed leg keeps it. grant_args: a decision's datum.
     granted_now: set[str] = field(default_factory=set)
     denied_now: set[str] = field(default_factory=set)
     grant_args: dict = field(default_factory=dict)
