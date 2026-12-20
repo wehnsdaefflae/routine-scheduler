@@ -14,7 +14,7 @@ import json
 from ..endpoints import errorsignal, failover
 from ..endpoints.base import EndpointError
 from ..health_events import log_health_event
-from . import refusal, substitution, turndebris
+from . import mediafallback, refusal, substitution, turndebris
 from .compaction import estimate_input_tokens
 from .mediafallback import apply_media_fallback
 from .overflow import _recover_oversize_prompt, _shrink_window_to_provider
@@ -72,13 +72,14 @@ def _recover_transport(loop, chain, endpoint, ref, exc: EndpointError,
     if apply_media_fallback(loop, exc):
         failover.clear(ref.endpoint, ref.model)
         return endpoint, ref
-    if refstate is not None and not refstate.get("takeover_tried"):
-        # A 400 is the only shape a forwarded refusal takes — a completion stop reaches
-        # _handle_refusal on its own; a 400 that is NOT a refusal (a bad field, an
-        # oversize) already left through the repair nets above. The message is judged by
-        # the ONE lawful prose classifier (engine/refusal.py); the transport never
-        # matches phrases (R3108), so no string arrives here from the gateway's own hand.
-        if errorsignal.of(exc).status == 400 and refusal.is_refusal(loop.ctx, str(exc)):
+    # A 400 is the only shape a forwarded refusal takes — a completion stop reaches
+    # _handle_refusal on its own; a 400 that is NOT a refusal (a bad field, an
+    # oversize) already left through the repair nets above. The message is judged by
+    # the ONE lawful prose classifier (engine/refusal.py); the transport never
+    # matches phrases (R3108), so no string arrives here from the gateway's own hand.
+    if (refstate is not None and not refstate.get("takeover_tried")
+            and errorsignal.of(exc).status == 400
+            and refusal.is_refusal(loop.ctx, str(exc))):
             refstate["takeover_tried"] = True   # one engage per turn, either seam
             pair = _engage_transport_refusal(loop, ref, exc)
             if pair is not None:
@@ -97,11 +98,18 @@ def _engage_transport_refusal(loop, ref, exc: EndpointError) -> tuple | None:
     message, then the (endpoint, ref) of the uncensored binding — or None (no uncensored
     role, a resolution failure, or the uncensored model itself the refuser) and the caller
     keeps the chain walk, which is the behaviour every one of those cases had before.
+
+    The pair returns MEDIA-PREFLIGHTED (engine/mediafallback.media_preflight, D315): the
+    uncensored binding is often non-multimodal, and the caller adopts it as a plain
+    failover switch — the one path that skips `turntakeover.adopt_takeover`'s conversion —
+    so the conversion happens HERE, once, before the request.
     """
     _, target = refusal.engage_takeover(
         loop.ctx, refusal=str(exc), where="loop",
         model=ref.name or ref.model,
         refusing=(ref.endpoint, ref.model))
+    if target is not None:
+        mediafallback.media_preflight(loop, target[1])
     return target
 
 def _handle_refusal(loop, completion, chain, ref, attempt: int,

@@ -12,15 +12,16 @@ judges it, errorsignal stays enum-only (R3108).
 from __future__ import annotations
 
 import json
+
 import yaml
 
+from failover_builders import _catalog_server, _wire
+from helpers import read_events
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints.base import EndpointError
 from rsched.engine import refusal as refusal_mod
-from failover_builders import _catalog_server, _wire
-from scripted_run import run_routine
-from helpers import read_events
 from scripted_endpoint import finish, write_file
+from scripted_run import run_routine
 
 TS = "20260717-080000"
 
@@ -118,7 +119,7 @@ def test_no_uncensored_role_keeps_the_chain_walk(make_routine, monkeypatch):
     """With no `uncensored` binding, the forwarded 400 refusal runs today's path: the refusal
     event records takeover:false (no uncensored model configured), the chain walks, and the
     run fails HONESTLY naming what it was when the chain dies."""
-    status, run_dir, eps, _ = _rig(
+    status, run_dir, _eps, _ = _rig(
         make_routine, monkeypatch,
         models={"main": "prime"},
         ep_a=[FORWARDED_400],

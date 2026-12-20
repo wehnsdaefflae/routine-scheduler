@@ -186,12 +186,8 @@ def next_action(loop) -> tuple[dict | None, dict]:
             # forwarded as a 400 arms the uncensored takeover (degrade) before the
             # chain: the pair is ADOPTED as a takeover (media converted first, D315),
             # not a plain fallback, and its output IS this turn's action.
-            recovered = _recover_transport(loop, chain, endpoint, ref, exc, refstate)
-            if refstate.get("transport_takeover"):
-                refstate["transport_takeover"] = False
-                endpoint, ref = turntakeover.adopt_takeover(loop, recovered)
-            else:
-                endpoint, ref = _adopt_model(loop, recovered)
+            endpoint, ref = _adopt_model(
+                loop, _recover_transport(loop, chain, endpoint, ref, exc, refstate))
             attempt -= 1
             continue
         fold_usage(usage_sum, completion)
