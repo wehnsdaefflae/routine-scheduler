@@ -16,8 +16,10 @@
   judges a refusal — the ONE lawful prose classifier, reading exactly what the gateway
   forwarded — engages `refusal.engage_takeover` once per turn (the `takeover_tried` latch
   `_handle_refusal` shares) and the pair is adopted as a takeover (media converted first,
-  D315). No uncensored role, no target, or a non-refusal 400 keeps today's chain walk.
-  `errorsignal` stays enum-only (R3108): the transport classifies nothing.
+  D315). The turn it serves counts as TAKEOVER-served, as on the 200 seam, so it keeps the
+  back-off episode: a second refusal escalates to level 2 and a wider window instead of
+  re-entering at level 1. No uncensored role, no target, or a non-refusal 400 keeps today's
+  chain walk. `errorsignal` stays enum-only (R3108): the transport classifies nothing.
 
 ## [0.759.0] — 2026-12-20
 

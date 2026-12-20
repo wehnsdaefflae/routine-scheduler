@@ -132,3 +132,27 @@ def test_no_uncensored_role_keeps_the_chain_walk(make_routine, monkeypatch):
     assert len(flags) == 1
     assert flags[0]["payload"]["takeover"] is False
     assert "no uncensored model configured" in flags[0]["payload"]["takeover_error"]
+
+
+def test_the_takeover_served_turn_keeps_the_back_off_episode(make_routine, monkeypatch):
+    """The turn the uncensored model serves after a forwarded 400 is TAKEOVER-served, as on
+    the HTTP-200 seam: it must not reset `refusal_level`, so a second refusal escalates to
+    level 2 and widens the window to two turns instead of re-entering at level 1."""
+    status, run_dir, eps, _ = _rig(
+        make_routine, monkeypatch,
+        models={"main": "prime", "uncensored": "unc"},
+        ep_a=[FORWARDED_400, FORWARDED_400,
+              finish(summary="the regular model is back — the hand-back turn")],
+        ep_b=[finish(summary="unused — the takeover serves before any fallback")],
+        ep_u=[write_file("state/u1.txt", say="the uncensored model serves refused turn 1"),
+              write_file("state/u2.txt", say="the uncensored model serves refused turn 2"),
+              write_file("state/u3.txt", say="the widened window's second turn")],
+        refusal_texts=("claude refusal",))
+    assert status == "ok"
+    assert eps["epB"].calls == []
+    events, _ = read_events(run_dir / "transcript.jsonl")
+    flags = [e["payload"] for e in events if e["type"] == "refusal"]
+    assert [(f["level"], f["window"]) for f in flags] == [(1, 1), (2, 2)]
+    turns = [e for e in events if e["type"] == "assistant_action"]
+    assert [t["usage"]["role"] for t in turns] == [
+        "uncensored", "uncensored", "uncensored", "main"]

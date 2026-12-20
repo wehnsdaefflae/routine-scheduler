@@ -98,6 +98,16 @@ def _adopt_model(loop, pair) -> tuple:
     return endpoint, ref
 
 
+def _adopt_recovered(loop, pair, refstate: dict) -> tuple[tuple, bool]:
+    """Take up the pair `_recover_transport` returned, and say whether it is a TAKEOVER: a
+    forwarded-400 refusal flags `transport_takeover`, and its pair goes through
+    `turntakeover.adopt_takeover` (media converted first, D315); any other is a plain fallback.
+    """
+    handed_over = bool(refstate.pop("transport_takeover", False))
+    adopt = turntakeover.adopt_takeover if handed_over else _adopt_model
+    return adopt(loop, pair), handed_over
+
+
 def _turn_schema(loop) -> dict | None:
     """The schema THIS turn posts — the loop's action schema, or none at all.
 
@@ -186,8 +196,9 @@ def next_action(loop) -> tuple[dict | None, dict]:
             # forwarded as a 400 arms the uncensored takeover (degrade) before the
             # chain: the pair is ADOPTED as a takeover (media converted first, D315),
             # not a plain fallback, and its output IS this turn's action.
-            endpoint, ref = _adopt_model(
-                loop, _recover_transport(loop, chain, endpoint, ref, exc, refstate))
+            (endpoint, ref), handed_over = _adopt_recovered(
+                loop, _recover_transport(loop, chain, endpoint, ref, exc, refstate), refstate)
+            on_takeover = turntakeover.note_takeover(refstate, on_takeover, handed_over)
             attempt -= 1
             continue
         fold_usage(usage_sum, completion)
