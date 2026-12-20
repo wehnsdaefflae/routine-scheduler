@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.759.0] — 2026-12-20
+
+### Changed
+- **The model-gateway setup names the one routine that bypasses Otari.** `docs/model-gateway.md`
+  said every model call leaves through Otari. `llm-gateway-upkeep` keeps the gateway current, so
+  its Opus and Sonnet models fall back to `Opus direct` on a `cliproxy-direct` endpoint straight to
+  CLIProxyAPI. It is the one exception the operator kept to the no-fallbacks decision (D285).
+  Documentation only.
+
 ## [0.758.0] — 2026-12-20
 
 ### Added

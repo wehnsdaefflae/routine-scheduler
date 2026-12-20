@@ -48,6 +48,14 @@ endpoints:
 Put `OTARI_API_KEY` in Settings → Secrets. There is no management endpoint and no management
 key here: the proxy's own panel manages its logins (see below).
 
+**One routine reaches CLIProxyAPI without Otari.** `llm-gateway-upkeep` keeps Otari and
+CLIProxyAPI current, so a broken Otari is exactly when it must still answer. Its two catalog
+models (`Opus upkeep`, `Sonnet upkeep`, both on `otari`) fall back to `Opus direct` on a fifth
+endpoint, `cliproxy-direct`: `kind: anthropic`, `base_url: http://172.17.0.1:8318`,
+`key_var: CLIPROXY_API_KEY`, read from `/srv/llm-interfaces/.env` through `key_env_file`. This is
+the one fallback the operator kept against the instance-wide "no fallbacks" decision (D285, which
+`rsched postdeploy` reports), and no other routine names those models.
+
 `gateways:` is how the limits refresh sizes each model by the ROUTE its name takes rather than by
 the model's public figure ([endpoints](endpoints.md#windows-and-output-caps-are-discovered--leave-them-blank)).
 `routes_file` is Otari's own `config.yml` — the rsched container reaches it through its `/srv`
