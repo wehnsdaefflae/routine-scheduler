@@ -25,10 +25,16 @@ def _rows(home: Path) -> list[dict]:
     return health_events(home, event=wrongturn.EVENT)
 
 
-def _run(make_routine, scripted, replies, *, slug="wrongr", ts=TS):
-    """One scripted run, returning (routines_home, endpoint, status, transcript events)."""
+def _run(make_routine, scripted, replies, *, slug="wrongr", ts=TS, schema_mode=None):
+    """One scripted run, returning (routines_home, endpoint, status, transcript events).
+
+    `schema_mode` puts that mode on the scripted endpoint, which is how a run served WITHOUT a
+    provider-enforced grammar is staged.
+    """
     d = make_routine(slug=slug)
     ep = scripted(replies)
+    if schema_mode is not None:
+        ep.schema_mode = schema_mode
     status, run_dir = run_routine(d, server_for(d), run_ts=ts)
     events, _ = read_events(run_dir / "transcript.jsonl")
     return d.parent, ep, status, events
@@ -195,6 +201,40 @@ def test_a_real_runs_row_is_served_by_the_wrong_turns_endpoint(make_routine, scr
     row = payload["rows"][0]
     assert row["routines"] == {"wrongr": 1} and row["count"] == 1
     assert not row["cause"].startswith("turn "), "the turn number must be masked out"
+
+
+def test_a_rejection_records_whether_the_wire_enforced_the_grammar(make_routine, scripted):
+    """A rejected action is read very differently depending on whether the provider was holding
+    the model to the schema: under an enforced grammar the contract itself is what let the
+    reply through, and without one the model had only the prompt. The transcript knows the
+    provider, but retention deletes it with the run directory, so the durable row carries the
+    fact as a field of its own.
+    """
+    home, _ep, status, _events = _run(make_routine, scripted, [
+        "utter prose, no JSON at all",
+        READ,
+        finish(summary="done after one rejection"),
+    ])
+    assert status == "ok"
+    rows = _rows(home)
+    assert len(rows) == 1, rows
+    assert rows[0]["wire_schema"] is True
+
+
+def test_a_rejection_served_without_a_grammar_says_so(make_routine, scripted):
+    """The same row for an endpoint whose `schema_mode` is `none`: the field is the reading
+    that separates the two populations, so it must be present and FALSE, never simply absent —
+    a dropped field reads as "not measured" to every later study.
+    """
+    home, _ep, status, _events = _run(make_routine, scripted, [
+        "utter prose, no JSON at all",
+        READ,
+        finish(summary="done after one rejection"),
+    ], slug="nogrammar", schema_mode="none")
+    assert status == "ok"
+    rows = _rows(home)
+    assert len(rows) == 1, rows
+    assert rows[0]["wire_schema"] is False
 
 
 # --- NO BEHAVIOUR CHANGE: this increment measures, and that is all ------------------------

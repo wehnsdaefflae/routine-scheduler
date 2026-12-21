@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.765.0] — 2026-12-21
+
+### Added
+
+- **A `wrong_turn_detected` row now says whether the provider was holding that attempt to
+  the action contract** (`wire_schema`, beside `reason`/`turn`/`model`/`effort`). A rejection
+  under an enforced grammar and one without are not the same event — with a grammar the
+  contract itself admitted the reply — and only the engine can tell them apart, because the
+  transcript that names the provider goes with the run directory at retention. Measured
+  motivation: `kind=finish requires a non-empty 'summary' field` was rejected 16 times in one
+  conversation run (c-20261220-221441) and 23 times in two days, every one on an
+  OpenAI-compatible model and none on an Anthropic one. `ACTION_SCHEMA["required"]` is only
+  `["say", "kind"]` and `kindsurface.schema_for_kinds` narrows the enum and the properties but
+  not `required`, so a strict constrained decoder is fully satisfied by a `finish` carrying no
+  summary; whether those endpoints requested a grammar at all could not be read from a run,
+  which is what this field answers. The reading is taken at the rejection site, where `schema`
+  and `endpoint` are still the ones that attempt used. No behaviour changes: the static guard
+  on `engine/wrongturn.py` holds, and `None` is dropped rather than written, so a row without
+  the field reads as unmeasured and never as False.
+
 ## [0.764.0] — 2026-12-21
 
 ### Fixed

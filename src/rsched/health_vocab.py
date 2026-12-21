@@ -49,7 +49,11 @@ wrong_turn_detected: a turn came back WELL-FORMED AND WRONG, and the engine saw 
 (`engine/wrongturn.py`, R2652). Carries `reason` (schema_rejected · repeat_invalid ·
 attempts_exhausted · action_repeat · action_cycle · varied_failures — the last two from
 `engine/loopshape.py`), `turn`, `model` and `effort` as structured fields, plus
-`streak` on a repeat. `repeat_invalid` is the correction that taught nothing — the identical
+`streak` on a repeat and, on a schema rejection, `wire_schema`: whether the provider was
+holding that attempt to the contract. A rejection under an enforced grammar and one
+without are not the same event and may not be counted together — the grammar admitted
+the first — and only the engine knows which, since the transcript that names the
+provider goes at retention. `repeat_invalid` is the correction that taught nothing — the identical
 invalid reply inside ONE turn, or a rejection this run already earned at an EARLIER turn (F736,
 `engine/schemamemo.py`, which is also what stops that retry being the identical ask). It exists
 because `engine/degrade.py` — documented as "when a turn comes back WRONG" — carries four nets

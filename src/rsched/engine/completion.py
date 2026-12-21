@@ -40,6 +40,7 @@ from .degrade import (
 from .kindexamples import KIND_EXAMPLES
 from .renamedkinds import hint as renamed_kind_hint
 from .replyactions import reply_actions
+from .schemaindex import attempt_was_enforced as enforced
 from .shiftedfields import field_shift_diagnosis, unkind_diagnosis, util_rejection_outcome
 from .window import _override_window, compact_if_needed, note_prompt_size
 
@@ -121,7 +122,8 @@ def _turn_schema(loop) -> dict | None:
 
 
 def _record_rejection(loop, exc, completion, *, attempt: int, repeated: bool,
-                      raw: str, action: dict | None = None) -> str:
+                      raw: str, action: dict | None = None,
+                      wire_schema: bool | None = None) -> str:
     """File this rejection everywhere it is recorded, and return what the run already knew.
 
     Three records: the transcript `error` event, the per-run counter, and the
@@ -129,10 +131,11 @@ def _record_rejection(loop, exc, completion, *, attempt: int, repeated: bool,
     this rejection was FIRST earned at ("" the first time) — consulted before the records are
     written, so the transcript can say so.
 
-    `action` is the rejected action as it parsed, or None when the reply was not an object. Of
-    the three records only the health row is DURABLE — the transcript goes with the run
-    directory at retention — so the row carries the action's own bounded rendering
-    (`wrongturn.specimen`) and not just the validator's message.
+    `action` is the rejected action as it parsed, or None when the reply was not an object.
+    Only the health row is DURABLE — the transcript goes with the run directory at retention —
+    so it carries the action's own bounded rendering (`wrongturn.specimen`), and `wire_schema`
+    (`schemaindex.attempt_was_enforced`) for the same reason: a rejection under a
+    provider-enforced grammar is a different event from one without.
     """
     ctx = loop.ctx
     recalled = schemamemo.recall(loop, exc.problems, turn=ctx.turn + 1)
@@ -143,7 +146,8 @@ def _record_rejection(loop, exc, completion, *, attempt: int, repeated: bool,
                                       if completion.provider else {})})
     ctx.note_schema_retry()
     wrongturn.record(ctx, "repeat_invalid" if (repeated or recalled) else "schema_rejected",
-                     turn=ctx.turn + 1, detail=str(exc)[:200], action=action)
+                     turn=ctx.turn + 1, detail=str(exc)[:200], action=action,
+                     wire_schema=wire_schema)
     return recalled
 
 
@@ -264,8 +268,9 @@ def next_action(loop) -> tuple[dict | None, dict]:
             raw = completion.text or json.dumps(completion.parsed or {})
             repeated = prev_raw is not None and raw.strip() == prev_raw.strip()
             prev_raw = raw
-            recalled = _record_rejection(loop, exc, completion, attempt=attempt,
-                                         repeated=repeated, raw=raw, action=rejected)
+            recalled = _record_rejection(
+                loop, exc, completion, attempt=attempt, repeated=repeated, raw=raw,
+                action=rejected, wire_schema=enforced(schema, endpoint))
             # A free-text reply judged a content REFUSAL hands the whole turn to the routine's
             # uncensored model (engine/refusal.py); its output IS this turn's action.
             if not refstate["takeover_tried"]:
@@ -283,7 +288,8 @@ def next_action(loop) -> tuple[dict | None, dict]:
     # Every attempt spent, no action accepted: filed for the rate only; the run ends on
     # `loopend.no_action_verdict`.
     wrongturn.record(ctx, "attempts_exhausted", turn=ctx.turn + 1,
-                     detail=f"no action accepted in {MAX_SCHEMA_ATTEMPTS} schema attempts")
+                     detail=f"no action accepted in {MAX_SCHEMA_ATTEMPTS} schema attempts",
+                     wire_schema=enforced(schema, endpoint))
     return None, usage_sum
 
 

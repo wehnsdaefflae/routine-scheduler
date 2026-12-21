@@ -82,7 +82,8 @@ def specimen(action: object) -> str | None:
 
 
 def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
-           streak: int | None = None, action: object = None) -> None:
+           streak: int | None = None, action: object = None,
+           wire_schema: bool | None = None) -> None:
     """File one `wrong_turn_detected` row for this (reason, turn) — a MEASUREMENT, never a
     behaviour change.
 
@@ -96,6 +97,13 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
     corpus could recover a specimen for a fifth of the rows it counted. The rendering is
     bounded HERE rather than at each call site, the way `health_events` applies the repeat
     cooldown, so no caller can forget either half.
+
+    `wire_schema` is whether the attempt was served under a provider-enforced grammar. A
+    rejection means two different things on the two sides of it: with a grammar the contract
+    itself admitted the reply, without one the model had only the prompt — and the two
+    populations are not comparable. The caller passes it because only the call site holds the
+    endpoint; None is the honest answer where nothing knows, and is dropped rather than
+    written, so a row without the field reads as unmeasured and never as False.
     """
     try:
         home = Path(ctx.server.routines_home)
@@ -110,6 +118,7 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
             detail=f"turn {turn}: {detail}" if detail else f"turn {turn}: {reason}",
             reason=reason, turn=turn, streak=streak, action_line=specimen(action),
             model=ctx.main_model or None,
-            effort=ctx.routine.efforts.get("main") or None)
+            effort=ctx.routine.efforts.get("main") or None,
+            wire_schema=wire_schema)
     except Exception:
         return

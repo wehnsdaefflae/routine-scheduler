@@ -55,6 +55,17 @@ def carried_on_the_wire(endpoint) -> bool:
     return True if mode is None else mode in _PROSE_MODES
 
 
+def attempt_was_enforced(schema: dict | None, endpoint) -> bool:
+    """Whether the attempt just made was held to the contract by the PROVIDER.
+
+    Both halves are needed and neither alone says it: a schema that was never sent enforces
+    nothing, and a schema sent to an endpoint whose mode is `none` is not sent at all. Read at
+    the moment of the attempt — the grammar is dropped for a retry and a takeover moves the
+    endpoint — and recorded on the rejection it explains (`engine/wrongturn.py`).
+    """
+    return schema is not None and carried_on_the_wire(endpoint)
+
+
 def chain_carries(chain) -> bool:
     """True when EVERY member of a failover chain carries it.
 
