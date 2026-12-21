@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.764.0] — 2026-12-21
+
+### Fixed
+
+- **A card may recommend one in the language its reader reads.** D345's rung
+  (`engine/askfields._unrecommended`) tested the question for the English token `recommend`
+  alone, so a German card that recommended one was refused for saying so in German. It cost
+  `berlin-flat-hunt:20261220-050004` its fire: the card carried **"Empfehlung: ziehen
+  lassen"**, was refused on attempts 2 and 3 (06:15:02, 06:15:17), exhausted the three schema
+  attempts and ended the run `attempts_exhausted` → `run_failed` after 53 completed turns. The
+  same rung refused ten cards fleet-wide in two days. German is the fleet's second card
+  language — 24 of the 170 multi-option cards on record, from five routines
+  (`berlin-flat-hunt`, `grant-hunter`, `kaution-leipzig`, `llmsectest-weekday`,
+  `website-maintenance-consultancy`). `_RECOMMEND` is now one stem per language
+  (`recommend`, `empfehl`, `empfohlen`), deliberately not a vocabulary of near-synonyms: a card
+  stating no choice at all is refused exactly as before, in any language.
+
 ## [0.763.0] — 2026-12-20
 
 ### Added

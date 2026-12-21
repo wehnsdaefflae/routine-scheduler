@@ -23,13 +23,18 @@ ASK_OPTIONS_MAX = 5
 #: Below this many options there is nothing to recommend BETWEEN: one choice is a confirmation,
 #: and a card with none is not a pick-one at all.
 ASK_RECOMMEND_FROM = 2
-#: What a recommendation READS like. Deliberately one stem rather than a vocabulary: the
+#: What a recommendation READS like — one stem PER LANGUAGE, deliberately not a vocabulary: the
 #: per-turn contract says "ALWAYS RECOMMEND one, after them, with its single reason and the
 #: runner-up's cost", so the refusal can name the exact line to write, and a run that writes it
 #: passes. A wider list ("suggest", "I'd pick") would admit prose that never states a choice —
 #: measured over 1,090 live multi-option cards, "recommend" is 179 of the 208 that said anything
 #: at all — and would make the refusal unable to say what is missing.
-_RECOMMEND = "recommend"
+#:
+#: A card takes its READER's language, and so does the line carrying the judgement — so the
+#: stem is per language, or a card that recommends one is refused for saying so in the language
+#: its reader reads. A language earns its stem by the fleet writing cards in it, measured; a
+#: near-synonym never does.
+_RECOMMEND = ("recommend", "empfehl", "empfohlen")
 
 
 def _unrecommended(question: str, options: object, where: str) -> list[str]:
@@ -43,7 +48,8 @@ def _unrecommended(question: str, options: object, where: str) -> list[str]:
     decided at all, and the one line that makes that possible was the line most often missing.
     """
     picks = options if isinstance(options, list) else []
-    if len(picks) < ASK_RECOMMEND_FROM or _RECOMMEND in question.lower():
+    asked = question.lower()
+    if len(picks) < ASK_RECOMMEND_FROM or any(stem in asked for stem in _RECOMMEND):
         return []
     return [(f"{where}: a card with {len(picks)} options must RECOMMEND one — the line is "
              "missing. Write it after the options, naming the one you recommend, its single "

@@ -36,6 +36,38 @@ def test_a_card_that_recommends_one_passes():
                      options=["ship", "hold"]) == []
 
 
+def test_the_recommendation_may_be_written_in_the_cards_own_language():
+    """A card takes its READER's language and so does the line carrying the judgement.
+    berlin-flat-hunt's 05:00 fire of 2026-12-20 died here: its card said "Empfehlung: ziehen
+    lassen", was refused on attempts 2 and 3, exhausted the three schema attempts and failed
+    the run. 24 of the fleet's 170 multi-option cards on record are German, from five
+    routines."""
+    assert _problems(
+        question="Suchen+ kostet 12,99 EUR im Monat. **Empfehlung: ziehen lassen** — die Lage "
+                 "traegt den Abo-Preis nicht, und abonnieren bindet dich einen Monat.",
+        options=["abonnieren", "ziehen lassen"]) == []
+
+
+def test_every_stem_is_a_language_the_fleet_writes_cards_in():
+    """One stem per language, not a vocabulary of near-synonyms: the refusal names the exact
+    line to write, which it can only do while each stem IS that word in some language."""
+    from rsched.engine.askfields import _RECOMMEND
+
+    assert _RECOMMEND == ("recommend", "empfehl", "empfohlen")
+    assert _problems(question="Empfohlen: warten — die Frist laeuft erst im Maerz ab.",
+                     options=["jetzt", "warten"]) == []
+
+
+def test_a_card_in_another_language_with_no_recommendation_is_still_refused():
+    """What the stems buy is the reader's language, not a weaker rung: a German card that
+    states no choice is as unanswerable as an English one."""
+    [problem] = _problems(
+        question="Suchen+ kostet 12,99 EUR im Monat. Beide Wohnungen liegen am Rand und sind "
+                 "erst im Maerz frei.",
+        options=["abonnieren", "ziehen lassen"])
+    assert "must RECOMMEND one" in problem
+
+
 @pytest.mark.parametrize("fields", [
     {"question": "Shall I proceed?"},                       # no options at all
     {"question": "Proceed?", "options": ["yes"]},           # one option is a confirmation
