@@ -77,6 +77,26 @@ def test_a_conversations_patch_for_a_routine_applies_to_that_routine(ui, ui_page
           .get("budgets", {}).get("max_turns") == 77, what="the routine patch")
 
 
+def test_a_model_row_patch_applies_to_that_catalog_row(ui, ui_page):
+    """The fourth surface, driven the way the operator drives it. The card names the ROW it
+    would change — the row travels in the URL, so the body the button PATCHes is the leaves
+    alone, and the honesty gate compares `updated` against exactly those."""
+    ui.seed_question("uir", "q-20261221-150000-1", "Widen that model's output window?",
+                     extra={"config_patch": {"model_row": {"name": "m", "max_tokens": 8192}}})
+    ui_page.goto(f"{ui.url}/#/questions")
+    card = ui_page.locator(".question-item").first
+    expect(card).to_be_visible()
+    # an apply button that does not say WHERE it lands is the dead-button failure this bridge
+    # exists to end — and a catalog row is nobody's routine, so it has to name the row
+    expect(card).to_contain_text('model catalog row "m"')
+    card.get_by_role("button", name="approve & apply").click()
+    expect(card).to_contain_text("applied")
+    until(lambda: (read_yaml(ui.tmp / "config.yaml").get("models") or {})
+          .get("m", {}).get("max_tokens") == 8192, what="the catalog row patch")
+    # …and only that leaf moved: the row still points where it did
+    assert read_yaml(ui.tmp / "config.yaml")["models"]["m"]["endpoint"] == "dummy"
+
+
 def test_answering_keeps_the_card_and_its_apply_button(ui, ui_page):
     """R2189, reported twice. A patch-carrying card has TWO controls, and ANSWERING is not one
     of them: the answer lands the text and never applies the patch. So answering must not take

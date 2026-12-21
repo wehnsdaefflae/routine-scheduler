@@ -91,6 +91,35 @@ def test_the_server_surface_seals_the_authority_fields_by_omission():
         assert sealed not in configflow.SERVER_PATCH_FIELDS, sealed
 
 
+def test_the_model_row_vocabulary_is_exactly_its_patch_model():
+    """The FOURTH surface (one row of the model catalog). Same pin as the three above: the
+    filing check refuses a stray key against `configflow.MODEL_ROW_PATCH_FIELDS` and
+    `PATCH /api/settings/models/{name}/row` accepts `ModelRowPatch`, so a drift between them
+    is either a refusal of a field that works or a card wearing a button that 422s."""
+    from rsched.web.settings.modelrow import ModelRowPatch
+
+    assert set(ModelRowPatch.model_fields) == configflow.MODEL_ROW_PATCH_FIELDS
+
+
+def test_every_model_row_field_is_a_real_model_config_field():
+    """A proposable field `ModelConfig` does not have would be written into the catalog row and
+    then reported as an unknown key by the loader — saved, ignored, and nobody told."""
+    from rsched.config import ModelConfig
+
+    stray = sorted(configflow.MODEL_ROW_PATCH_FIELDS - set(ModelConfig.model_fields))
+    assert not stray, f"not ModelConfig fields: {stray}"
+
+
+def test_the_model_row_surface_seals_identity_routing_and_the_whole_endpoint_catalog():
+    """What the operator's narrow bridge deliberately leaves out, and why each is out: `name`
+    and `model` IDENTIFY the row, `fallbacks` is a routing chain, and an ENDPOINT row is where
+    the key material lives — the one property that justified sealing the catalogs at all."""
+    for sealed in ("name", "model", "fallbacks", "api_key", "key_var", "key_env_file", "note"):
+        assert sealed not in configflow.MODEL_ROW_PATCH_FIELDS, sealed
+    # and the server surface still seals the catalog BLOCK, so no route writes it wholesale
+    assert "models" not in configflow.SERVER_PATCH_FIELDS
+
+
 def test_every_classification_names_a_half_and_a_reason():
     for field, (half, why) in configflow.CLASSIFICATION.items():
         assert half in (configflow.LIVE, configflow.NEXT_RUN), field

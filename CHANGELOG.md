@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.767.0] — 2026-12-21
+
+### Added
+
+- **A routine can propose a change to ONE FIELD of ONE EXISTING MODEL CATALOG ROW**, as a card
+  the operator clicks — the fourth `config_patch` surface, named by a patch as
+  `{"model_row": {"name": <row>, <field>: <value>}}` and applied by
+  `PATCH /api/settings/models/<row>/row` (`web/settings/modelrow.py`). The role POINTERS were
+  already patchable and the rows they point AT were not, so a routine that had measured a
+  provider symptom down to one row and one leaf — a model whose endpoint enforces a
+  constrained-decoding grammar its predecessor did not — could only send the operator prose to
+  retype in Settings, the exact outcome the config bridge exists to prevent. Reported by
+  `config-optimizer`, which hit it with the fleet uncensored default now reaching 31 of 33
+  routines.
+- **The seal it lifts is kept wherever its reason still holds.** The catalogs are absent from
+  `SERVER_PATCH_FIELDS` because an entry carries credentials: true of an `EndpointConfig`
+  (`api_key`, `key_env_file`, `key_var`) and of nothing on a `ModelConfig`, which is a pointer
+  at an endpoint plus per-model attributes. So `endpoints` stays operator-only entirely, the
+  `models` BLOCK stays sealed from the instance surface (admitting it would admit writing the
+  whole catalog), and `MODEL_ROW_PATCH_FIELDS` admits exactly `endpoint`, `context_tokens`,
+  `temperature`, `max_tokens` and the three modality bits. Creation and deletion stay
+  operator-only — the route 404s on a row it cannot find — and a row's `name`, `model` and
+  `fallbacks` are excluded because changing one replaces the model rather than adjusting it.
+  A catalog row is never applied autonomously either, whatever a routine's `config_confirm`
+  dial says: that dial is per-routine and the catalog is the fleet's.
+
 ## [0.766.0] — 2026-12-21
 
 ### Fixed

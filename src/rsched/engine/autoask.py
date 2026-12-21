@@ -11,14 +11,14 @@ Deliberately narrow:
 - **Only the routine's OWN config** — a `config_target` patch is the operator's decision.
 - **Only a patch-ONLY ask** — one that is blocking, offers `options` or carries an access
   `request` also needs an answer, so it keeps its card.
-- **Never the SERVER surface** — `config_confirm` is a per-routine dial and does not speak for
-  the instance.
+- **Never the SERVER surface, nor a model CATALOG ROW** — `config_confirm` is a per-routine
+  dial and speaks neither for the instance nor for a catalog every routine draws from.
 - **A child run never applies** — it holds no capabilities of its own.
 """
 from __future__ import annotations
 
 from .. import autoapply, configdial
-from ..configflow import SERVER_KEY
+from ..configflow import MODEL_ROW_KEY, SERVER_KEY
 
 
 def may_queue(ctx, patch: dict | None, *, mode: str, options: list,
@@ -32,6 +32,10 @@ def may_queue(ctx, patch: dict | None, *, mode: str, options: list,
     if SERVER_KEY in patch:
         return [(f"a {SERVER_KEY!r} patch is the INSTANCE's config: `config_confirm` is a "
                  f"per-routine dial, so an instance change stays the operator's decision.")]
+    if MODEL_ROW_KEY in patch:
+        return [(f"a {MODEL_ROW_KEY!r} patch changes a row of the INSTANCE's model catalog, "
+                 f"which every routine draws from: `config_confirm` is a per-routine dial and "
+                 f"does not speak for the fleet, so it stays the operator's decision.")]
     if ctx.depth > 0:
         return [("a child run's ask is the routine's decision, not the child's: a sub-run "
                  "holds no capabilities of its own.")]

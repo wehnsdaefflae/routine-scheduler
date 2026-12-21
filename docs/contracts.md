@@ -1193,7 +1193,12 @@ by a test, by the engine, or by a past incident.
   (`{"server": {...}}` → `PATCH /api/settings/server`), and its `SERVER_PATCH_FIELDS` is an
   ALLOW-LIST, not a model's field set: a new `ServerConfig` field is sealed until someone adds
   it there deliberately, and the auth tokens, bind address, homes and credential catalogs are
-  sealed by omission. A patch a routine's own `config_confirm` dial permits for ITSELF applies
+  sealed by omission. The FOURTH surface is ONE ROW of the model catalog
+  (`{"model_row": {"name": <row>, …}}` → `PATCH /api/settings/models/<row>/row`), which lifts
+  that seal exactly where its reason does not reach: an endpoint row carries key material and a
+  MODEL row carries none. `MODEL_ROW_PATCH_FIELDS` admits `endpoint`, `context_tokens`,
+  `temperature`, `max_tokens` and the modality bits; creation, deletion, `endpoints`, and a
+  row's identifying `name`/`model`/`fallbacks` stay operator-only. A patch a routine's own `config_confirm` dial permits for ITSELF applies
   with no click (D191): the engine queues the request (`rsched/autoapply.py` — it still writes
   no config) and the web layer's drain applies it through the same validated writer
   (`web/autoapply_drain.py`), re-judging the dial at that boundary. The sealed set, another

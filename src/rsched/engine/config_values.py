@@ -289,11 +289,12 @@ def model_value(patch: dict | None, *, conversation: bool = False) -> str:
 
     No stricter than the apply, by construction: `RoutinePatch` / `ConversationPatch` ARE the
     request models the two PATCH routes type their body with. The instance surface is
-    `server_shape`'s, so a `server` patch passes here.
+    `server_shape`'s and one catalog row is `model_row_shape`'s, so neither passes through the
+    routine-shaped model here — each is judged by the route that will apply it.
     """
-    from ..configflow import SERVER_KEY
+    from ..configflow import MODEL_ROW_KEY, SERVER_KEY
 
-    if not patch or SERVER_KEY in patch:
+    if not patch or SERVER_KEY in patch or MODEL_ROW_KEY in patch:
         return ""
     from pydantic import ValidationError
 

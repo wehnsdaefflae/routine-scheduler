@@ -2,7 +2,7 @@
 // can't edit config, so it proposes the change as a `config_patch` on the decision; approving
 // it here PATCHes the owning config and resolves the ask.
 //
-// THREE surfaces, each with its own PATCH route (R102: a conversation's decision must hit
+// FOUR surfaces, each with its own PATCH route (R102: a conversation's decision must hit
 // /api/conversations — PATCHing /api/routines with a conversation slug 404s, so the patch
 // silently never landed):
 //   - a routine        → PATCH /api/routines/<slug>
@@ -10,6 +10,10 @@
 //   - the INSTANCE     → PATCH /api/settings/server, when the patch names {"server": {...}}
 //     (operator, 2026-10-19). Until that surface existed, an approved instance-wide change had
 //     no door at all: two sat 10 and 3 days in config-optimizer's ledger (R2702).
+//   - ONE MODEL CATALOG ROW → PATCH /api/settings/models/<row>/row, when the patch names
+//     {"model_row": {"name": <row>, …}}. The instance surface reaches the role POINTERS and
+//     seals the catalogs; this one lifts that seal for the non-credential leaves of a row that
+//     already exists, so a routine that measured a symptom down to one field can propose it.
 // A detached task / clarify workspace has none — its proposal renders read-only rather than
 // pretending a button would work.
 //
@@ -50,6 +54,10 @@ import { SurfaceStore } from "/static/a2ui/surface.js";
 // The server patch's routing key, and the one place this client knows it (engine:
 // configflow.SERVER_KEY).
 const SERVER_KEY = "server";
+// One row of the MODEL CATALOG (engine: configflow.MODEL_ROW_KEY). Its body names the row in
+// `name` and the leaves to change beside it; the row travels in the URL so the PATCHed body is
+// the changed fields alone — which is what the honesty gate below compares `updated` against.
+const MODEL_ROW_KEY = "model_row";
 
 //: One surface id per BAND: both card shapes mount their own proposal for the same decision, so
 //: two are live at once and a shared id is the integrity error the store is right to raise.
@@ -64,6 +72,16 @@ function surfaceOf(q) {
     return { url: "/api/settings/server", noun: "instance", body: q.config_patch[SERVER_KEY],
              label: "proposed instance config change — a run can't edit config.yaml, so "
                     + "approve it here:" };
+  }
+  if (q.config_patch && Object.hasOwn(q.config_patch, MODEL_ROW_KEY)) {
+    // One row of the instance's model catalog. The engine refuses a body without a `name` at
+    // filing time, so the row is here; `rest` is what the route takes, and what the honesty
+    // gate verifies came back in `updated`.
+    const { name, ...rest } = q.config_patch[MODEL_ROW_KEY] || {};
+    return { url: `/api/settings/models/${encodeURIComponent(name || "")}/row`,
+             noun: `model catalog row "${name}"`, body: rest,
+             label: `proposed change to the model catalog row "${name}" — a run can't edit `
+                    + "config.yaml, so approve it here:" };
   }
   // The engine resolved and validated the target at ask time (engine/interact.py) against the
   // ROUTINES home whoever asked, so a named target is a routine that existed THEN — and a

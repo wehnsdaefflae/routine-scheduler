@@ -171,6 +171,33 @@ SERVER_PATCH_FIELDS = frozenset({
 #: page must never be in.
 SERVER_KEY = "server"
 
+#: The FOURTH surface: ONE EXISTING row of the model catalog, named by a patch as
+#: `{"model_row": {"name": <row>, <field>: <value>}}`. The catalogs are sealed from
+#: `SERVER_PATCH_FIELDS` above because an entry carries credentials — true of an ENDPOINT
+#: (`api_key`, `key_env_file`, `key_var`) and of nothing on a MODEL, which is a pointer at an
+#: endpoint plus per-model attributes. So the seal is kept where the reason holds and lifted
+#: where it does not: a routine that has MEASURED a symptom down to one row and one leaf can
+#: propose that leaf as a card the operator clicks, instead of prose he retypes in Settings.
+#:
+#: `model_row`, not `model`: the routine surface's own `models` key binds a routine's ROLES to
+#: catalog names, and two keys one letter apart would address different surfaces unnoticed.
+#:
+#: NARROW BY CONSTRUCTION, and each exclusion is a separate decision:
+#:   * CREATION and DELETION stay operator-only — this patches a row that already exists;
+#:   * `endpoints` stays operator-only, because that is where the key material is;
+#:   * `name`, `model` and `fallbacks` are not here: the first two IDENTIFY the row and the
+#:     third is a routing chain, so changing one is not adjusting a model but replacing it.
+MODEL_ROW_KEY = "model_row"
+
+#: The fields of that row a routine may propose, and nothing else — the operator's words:
+#: "one non-credential field of one existing model row (`endpoint`, `context_tokens`,
+#: `temperature`, `max_tokens`, the modality bits)". `tests/test_configflow.py` pins this set to
+#: the apply route's own body model AND asserts every member is a real `ModelConfig` field.
+MODEL_ROW_PATCH_FIELDS = frozenset({
+    "endpoint", "context_tokens", "temperature", "max_tokens",
+    "multimodal", "audio", "video",
+})
+
 
 def classify(fields: list[str]) -> tuple[list[str], list[str], list[str]]:
     """Split the PATCH's fields into (live, next_run, unknown), preserving order.

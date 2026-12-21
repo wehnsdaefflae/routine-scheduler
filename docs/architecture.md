@@ -2423,6 +2423,21 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   restraint. Before this surface existed a run holding the operator's explicit approval for an
   instance-wide change had no mechanism to land it at all, and two approved changes sat 10 and
   3 days unapplied (R2702).
+  **A FOURTH surface is ONE ROW of the model catalog**, named by the patch as
+  `{"model_row": {"name": <row>, …}}` and applied by
+  `PATCH /api/settings/models/<row>/row` (`web/settings/modelrow.py`). The third surface seals
+  the catalogs because an entry carries credentials — true of an ENDPOINT (`api_key`,
+  `key_env_file`, `key_var`) and of nothing on a MODEL, which is a pointer at an endpoint plus
+  per-model attributes. So the seal is kept where that reason holds and lifted where it does
+  not: `configflow.MODEL_ROW_PATCH_FIELDS` admits exactly `endpoint`, `context_tokens`,
+  `temperature`, `max_tokens` and the three modality bits, and `config_bridge.model_row_shape`
+  refuses a body that names no row, names no field, mixes surfaces, or names one of the
+  excluded ones. CREATION and DELETION stay operator-only (the route 404s on a row that does
+  not exist), `endpoints` stays operator-only entirely, and a row's `name`, `model` and
+  `fallbacks` are excluded because changing one replaces the model rather than adjusting it.
+  The gap it closes: a routine can measure a provider symptom down to one row and one leaf —
+  a model whose endpoint enforces a constrained-decoding grammar its predecessor did not — and
+  could propose the fix only as prose the operator retypes in Settings.
   **A patch the routine's OWN `config_confirm` dial permits is APPLIED without a click**
   (D191's third step). The engine still writes no config: the ask seam
   (`engine/autoask.taken`) judges the dial, QUEUES the request

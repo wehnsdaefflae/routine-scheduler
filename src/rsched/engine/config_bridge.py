@@ -30,9 +30,9 @@ from .config_values import (
 )
 
 __all__ = ["capability_removal", "capability_value", "grant_value", "live_fields",
-           "machine_value", "model_value", "outcome_value", "patch_nested", "patch_options",
-           "patch_shape", "patch_target", "resolve", "role_value", "schedule_value",
-           "server_shape", "standing_problem"]
+           "machine_value", "model_row_shape", "model_value", "outcome_value", "patch_nested",
+           "patch_options", "patch_shape", "patch_target", "resolve", "role_value",
+           "schedule_value", "server_shape", "standing_problem"]
 
 
 def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
@@ -121,9 +121,16 @@ def patch_shape(patch: dict | None, target: str = "", *, conversation: bool = Fa
     """
     if not patch:
         return ""
-    from ..configflow import CONVERSATION_PATCH_FIELDS, ROUTINE_PATCH_FIELDS, SERVER_KEY
+    from ..configflow import (
+        CONVERSATION_PATCH_FIELDS,
+        MODEL_ROW_KEY,
+        ROUTINE_PATCH_FIELDS,
+        SERVER_KEY,
+    )
     if SERVER_KEY in patch:
         return server_shape(patch, target)
+    if MODEL_ROW_KEY in patch:
+        return model_row_shape(patch, target)
     # `patch_target` already POPPED the routing key: the surface comes from the target
     if conversation and not target:
         # the asker's own conversation; a resolved routine target is judged as a routine
@@ -245,6 +252,47 @@ def server_shape(patch: dict, target: str = "") -> str:
                 f"have their own settings routes, and the auth tokens, bind address and homes "
                 f"are install-time. Patchable here: "
                 f"{', '.join(sorted(SERVER_PATCH_FIELDS))}.")
+    return ""
+
+
+def model_row_shape(patch: dict, target: str = "") -> str:
+    """Refuse a `{"model_row": {...}}` patch (ONE CATALOG ROW) the apply route would reject.
+
+    Same shape of refusal as `server_shape`, plus the one thing a row patch has that an
+    instance patch does not: it must say WHICH row. The apply enforces the allow-list again —
+    that is the boundary; this only makes the refusal arrive on the filing turn.
+    """
+    from ..configflow import MODEL_ROW_KEY, MODEL_ROW_PATCH_FIELDS
+
+    patchable = ", ".join(sorted(MODEL_ROW_PATCH_FIELDS))
+    if target:
+        return (f"config_patch names routine {target!r} AND the {MODEL_ROW_KEY!r} surface: a "
+                f"model catalog row is nobody's routine. Drop `routine` to propose a catalog "
+                f"change, or drop `{MODEL_ROW_KEY}` to propose a routine change.")
+    if elsewhere := sorted(k for k in patch if k != MODEL_ROW_KEY):
+        return (f"config_patch mixes the {MODEL_ROW_KEY!r} surface with "
+                f"{', '.join(repr(k) for k in elsewhere)}: one patch is applied by ONE route, "
+                f"so a mixed body would half-land. File them as two decisions.")
+    body = patch[MODEL_ROW_KEY]
+    if not isinstance(body, dict):
+        return (f"config_patch {MODEL_ROW_KEY!r} must be an object naming the row and the "
+                f'field(s) to change, e.g. {{"{MODEL_ROW_KEY}": {{"name": "my-model", '
+                f'"endpoint": "other-endpoint"}}}}.')
+    name = body.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return (f"config_patch {MODEL_ROW_KEY!r} needs a `name`: this surface changes ONE "
+                f"EXISTING catalog row, so the row it means has to be named. Patchable "
+                f"fields: {patchable}.")
+    if not (fields := {k: v for k, v in body.items() if k != "name"}):
+        return (f"config_patch {MODEL_ROW_KEY!r} names row {name!r} and no field to change. "
+                f"Patchable here: {patchable}.")
+    if stray := sorted(k for k in fields if k not in MODEL_ROW_PATCH_FIELDS):
+        return (f"config_patch {MODEL_ROW_KEY} key(s) {', '.join(repr(k) for k in stray)} are "
+                f"not proposable on a catalog row — the apply would refuse them and the user "
+                f"would be left with a decision he can read and not take. A row's `name` and "
+                f"`model` IDENTIFY it and `fallbacks` is a routing chain, so changing one is "
+                f"replacing the model rather than adjusting it; endpoints carry key material "
+                f"and stay operator-only. Patchable here: {patchable}.")
     return ""
 
 

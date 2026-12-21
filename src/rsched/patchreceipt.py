@@ -25,7 +25,8 @@ string into a contract.
 
 The signal is the CLIENT's claim, made by the same code path that verified the endpoint's
 applied-field list before claiming anything. The server does not re-read the target's config
-to confirm it: a patch spans three surfaces (a routine, a conversation, the instance) with
+to confirm it: a patch spans four surfaces (a routine, a conversation, the instance, one model
+catalog row) with
 nested bodies and live-vs-next-run fields, so a comparison would be a second, divergent
 notion of "applied". What the record states is what the control that applied it reported.
 
