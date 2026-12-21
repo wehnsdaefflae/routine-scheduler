@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.766.0] — 2026-12-21
+
+### Fixed
+
+- **The pre-deploy drain no longer waits for a run parked on a person** (D347, half 1).
+  `rsched drain` waits on `cli_runctl.active_runs()`, which counts every state in
+  `ACTIVE_STATES` — `waiting_user` and `paused` included. A run parked on a blocking question
+  does no work, holds no concurrency slot (`daemon/runner._watch_waiting` releases it) and can
+  stay parked for the whole answer timeout, so one conversation parked at 18:08 defeated four
+  consecutive LLM-gateway deploys, two of them ending `NOT drained after ~3500s` on a run that
+  had worked for under 8 minutes. `active_runs()` now takes `include_parked`, and `cmd_drain`
+  is its one opt-out caller: the drain proceeds and NAMES the parked runs it did not wait for,
+  because the restart will interrupt them (the next boot re-opens them — `reap_resume.py`).
+  The default is unchanged on purpose: `daemon/restart.py`'s first invariant is that the
+  daemon never restarts out from under a dialogue, and the Settings restart button reads the
+  same count, so making the exclusion the default would have inverted that policy for every
+  caller.
+
+### Added
+
+- **`/api/status` serves each active run's STATE** (D347, half 2), as `active_run_states` —
+  the same `home/slug` keys as `active_runs`, one carrying the run id and the other its state.
+  The map carried ids alone, so no caller could tell a working run from a parked one without
+  a request per routine, while `static/views/settings-server.js` already tells the reader "a
+  parked run defers the drain". A sibling key rather than a richer value: every known consumer
+  (`postdeploy.py`, `components/activityfeed.js`, `views/settings-server.js`) reads the map
+  for its size alone. The per-run status read both this and the restart check need is now one
+  module, `daemon/statusview.py` — which is what paid for the change, since `scheduler.py` and
+  `runner.py` were both at their size ceilings.
+
 ## [0.765.0] — 2026-12-21
 
 ### Added

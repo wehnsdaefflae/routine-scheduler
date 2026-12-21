@@ -423,10 +423,10 @@ class Scheduler:
         return True
 
     def snapshot(self) -> dict:
-        """For /api/status and the dashboard."""
+        """For /api/status and the dashboard. The live-run maps are the runner's."""
         return {
             "routines": len(self.catalog),
-            "active_runs": {f"{h}/{s}": r.run_id for (h, s), r in self.runner.active.items()},
+            **self.runner.active_view(),
             "next_fires": {s: t.isoformat() for s, t in sorted(self.next_fires.items())},
             "lane_next_fires": {lane_id: t.isoformat()
                                 for lane_id, t in sorted(self.lane_next_fires.items())},

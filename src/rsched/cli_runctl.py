@@ -34,6 +34,14 @@ runs already in flight to finish on their own. It never kills a run and never re
 the deploy command the operator typed does that, after this exits 0. On a timeout it exits 1 with
 what is still running, so `&&` does not proceed and the choice stays the deployer's.
 
+A run PARKED on a person is not in flight, and the drain does not wait for it. It is doing no
+work, holds no concurrency slot (`daemon/runner._watch_waiting`) and can stay parked for the
+whole answer timeout, so waiting on it blocks a deploy on a human who may be asleep — measured
+as four consecutive gateway deploys lost to one conversation. It is NAMED on the way out instead,
+because a run the deploy will interrupt is the deployer's business: the restart re-opens it at
+the next boot (`daemon/reap_resume.py`). This is the one caller that opts out; the daemon's own
+self-restart still defers on a parked run, deliberately (`daemon/restart.py`).
+
 The pause is LEFT IN PLACE on success, because the deploy is still to come: the new process reads
 the same sentinel and keeps firing nothing until `rsched drain --resume` (or the Settings toggle)
 lifts it. A drain that resumed scheduling on its way out would hand the next 30 seconds of fires
@@ -48,7 +56,7 @@ from pathlib import Path
 
 from . import abortmark, registry
 from .config import ServerConfig, load_server_config
-from .daemon import pause
+from .daemon import pause, restart
 
 
 def _dir_across_homes(server, slug: str) -> Path:
@@ -105,19 +113,25 @@ def cmd_abort(args) -> int:
     return 0 if ok else 1
 
 
-def active_runs(server: ServerConfig) -> list[str]:
+def active_runs(server: ServerConfig, *, include_parked: bool = True) -> list[str]:
     """Every run claiming to be alive across all three homes, read off disk.
 
     The registry is the interface (no process is asked), which is why this works from a deploy
     shell with no access to the daemon's memory — and why a dead pid still claiming `running`
     shows up here. That is deliberate: a drain must not report quiet while an orphan row is
     open, or the boot reap's attribution lands on a run the deployer was told about.
+
+    `include_parked=False` drops the runs parked on a person (`restart.PARKED`). It is OPT-IN,
+    and the default is what every other caller keeps, because the daemon's own self-restart
+    must go on deferring while a dialogue is open (`daemon/restart.py`'s first invariant):
+    changing the default would invert that policy for the Settings restart button too.
     """
+    skip = () if include_parked else restart.PARKED
     return sorted(run.run_id
                   for home in registry.all_homes(server)
                   for info in registry.scan(server, home).values()
                   for run in info.runs
-                  if run.state in registry.ACTIVE_STATES)
+                  if run.state in registry.ACTIVE_STATES and run.state not in skip)
 
 
 def cmd_drain(args) -> int:
@@ -130,10 +144,15 @@ def cmd_drain(args) -> int:
     pause.set_paused(server, True)
     deadline = time.monotonic() + args.timeout
     while True:
-        active = active_runs(server)
+        active = active_runs(server, include_parked=False)
         if not active:
+            parked = sorted(set(active_runs(server)) - set(active))
             print("drained: nothing is running — scheduling stays paused until "
                   "`rsched drain --resume`", file=sys.stderr)
+            if parked:
+                print(f"not waited for (parked on a person, doing no work): {', '.join(parked)}"
+                      "\nthe restart re-opens them at the next boot (daemon/reap_resume.py)",
+                      file=sys.stderr)
             return 0
         if time.monotonic() >= deadline:
             print(f"NOT drained after {args.timeout}s — still running: {', '.join(active)}",

@@ -22,7 +22,7 @@ from ..health_events import log_health_event
 from ..ids import now_iso
 from ..ids import run_ts as make_run_ts
 from ..paths import atomic_write_json, read_json
-from . import active_map, run_gate, runner_reap, runner_state
+from . import active_map, run_gate, runner_reap, runner_state, statusview
 from .events import EventBus
 from .llm_tailer import tail_llm_sidecar
 from .runner_state import (
@@ -114,25 +114,14 @@ class Runner:
         return (home, slug) in self.active
 
     def active_states(self) -> list[str]:
-        """Current state of each active run (read from status.json) — for the drain check.
-
-        EVERY active run counts, a detached background task included. The exclusion that used
-        to sit here rested on `start_new_session=True` letting the task outlive the daemon's
-        SIGTERM, and no deployment honours that: under Docker the daemon's exit ends tini
-        (PID 1) and the kernel SIGKILLs the whole PID namespace; under the systemd unit the
-        default KillMode=control-group kills every process left in the cgroup. A new session
-        changes the session, not the container and not the cgroup. So the task did not survive
-        — it died at rc=-9, the boot reap closed it `aborted`/`daemon_restart`, and its owner
-        was handed "[background task was cancelled]": the one class of run the drain exists to
-        protect, restarted out from under precisely because it was excluded. The wait it costs
-        is bounded by the task's own 60-minute budget (daemon/detached.py), and a background
-        task can never park on a user, so the gap always comes.
+        """Current state of each active run — for the drain check. `daemon/statusview.py` owns
+        the reading, because `/api/status` publishes the same states.
         """
-        states: list[str] = []
-        for run in self.active.values():
-            st = read_json(run.run_dir / "status.json")
-            states.append(st.get("state", "unknown") if isinstance(st, dict) else "unknown")
-        return states
+        return statusview.states(self.active.values())
+
+    def active_view(self) -> dict[str, dict[str, str]]:
+        """What `/api/status` publishes about live runs: who is active, and in what state."""
+        return statusview.status_fields(self.active)
 
     def _log_refused_fire(self, cfg: RoutineConfig, reason: str, cause: str,
                            *, why: str = "") -> None:

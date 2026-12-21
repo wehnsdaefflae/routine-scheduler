@@ -241,6 +241,45 @@ def test_drain_sees_a_conversation_as_in_flight_too(make_routine, tmp_path):
     assert cli_runctl.active_runs(server) == ["chatty:20260701-080000"]
 
 
+def test_drain_does_not_wait_for_a_run_parked_on_a_person_and_says_so(make_routine, tmp_path,
+                                                                     monkeypatch, capsys):
+    """D347. A parked run does no work and holds no slot, yet it counted as in flight — one
+    conversation parked on a question held four consecutive gateway deploys past the 3500s cap.
+    The deploy proceeds; the run is NAMED, because the restart will interrupt it."""
+    from rsched import cli_runctl
+    server = _server(tmp_path)
+    _orphan(make_routine, "parked", state="waiting_user")
+    monkeypatch.setattr(cli_runctl, "load_server_config", lambda: (server, []))
+    assert cli_runctl.cmd_drain(_DrainArgs(timeout=0)) == 0
+    assert "parked:20260701-070000" in capsys.readouterr().err
+
+
+def test_a_working_run_beside_a_parked_one_still_holds_the_drain(make_routine, tmp_path,
+                                                                 monkeypatch):
+    """The exemption is for parked runs ALONE: the drain exists to protect work in flight, and
+    one parked sibling must not make a busy instance read as quiet."""
+    from rsched import cli_runctl
+    server = _server(tmp_path)
+    _orphan(make_routine, "busy")
+    _orphan(make_routine, "parked", state="paused")
+    monkeypatch.setattr(cli_runctl, "load_server_config", lambda: (server, []))
+    assert cli_runctl.cmd_drain(_DrainArgs(timeout=0)) == 1
+    assert cli_runctl.active_runs(server, include_parked=False) == ["busy:20260701-070000"]
+
+
+def test_skipping_parked_runs_is_opt_in_so_the_daemons_own_restart_still_defers(
+        make_routine, tmp_path):
+    """Why a flag and not a default. `daemon/restart.py`'s first invariant is that a restart
+    never fires out from under a dialogue, and the Settings restart button reads the same
+    count — so the default must go on counting a parked run."""
+    from rsched import cli_runctl
+    server = _server(tmp_path)
+    _orphan(make_routine, "parked", state="waiting_user")
+    assert cli_runctl.active_runs(server) == ["parked:20260701-070000"]
+    assert cli_runctl.active_runs(server, include_parked=False) == []
+    assert restart.restart_action(True, ["waiting_user"], True) == "defer"
+
+
 # --- the boot drives it ------------------------------------------------------------------
 
 

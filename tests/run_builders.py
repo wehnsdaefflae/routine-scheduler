@@ -30,6 +30,10 @@ class FakeRunner:
     def active_states(self):
         return []
 
+    def active_view(self):
+        return {"active_runs": {f"{h}/{s}": r for (h, s), r in self.active.items()},
+                "active_run_states": {f"{h}/{s}": "running" for (h, s) in self.active}}
+
     async def fire(self, cfg, *, reason="schedule", brief="") -> str:
         self.fired.append((cfg.slug, reason))
         self.briefs.append(brief)

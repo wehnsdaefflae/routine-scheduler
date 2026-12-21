@@ -1535,14 +1535,19 @@ is 5s against a 10s window, so a back-to-back chain closed it for hours, and
 else is active — the member fires on the new code at the first tick after boot. A detached
 background task COUNTS as active: `start_new_session` does not survive the daemon's exit on
 either deployment, so excluding it had the drain SIGKILLing the one class of run it exists to
-protect. Read `/api/status` (`restart_requested`, `active_runs`) to see what it is
-waiting on; `restart_action` in `daemon/restart.py` is the whole state machine.
+protect. Read `/api/status` (`restart_requested`, `active_runs`, and `active_run_states` — the same keys,
+one carrying each run's id and the other its state, so a reader tells a parked run from a working
+one without a request per routine) to see what it is waiting on; `restart_action` in
+`daemon/restart.py` is the whole state machine.
 **An EXTERNAL restart gets none of that** (F746): a deploy, `systemctl restart` or a container
 replacement delivers SIGTERM from outside, so no quiet gap is waited for and no state machine
 runs — and uvicorn bounds its graceful shutdown to 10s against runs that last hours, so the exit
 itself can never wait. Three things cover it instead. **`rsched drain`** is the one to type
 BEFORE a deploy: it pauses scheduling, waits for the in-flight runs and exits non-zero naming
-what is still running, so `rsched drain && docker compose up -d` stops rather than eating a run
+what is still running, so `rsched drain && docker compose up -d` stops rather than eating a run.
+A run PARKED on a person is not in flight — it does no work and holds no slot, and waiting on it
+blocked four consecutive deploys on one open question — so the drain names it instead of waiting
+(`cli_runctl.active_runs(include_parked=False)`, opt-in: the daemon's own restart still defers)
 (`--resume` lifts the pause afterwards; the drain deliberately leaves it in place so no fire
 slips into the seconds before the process is replaced). **`rsched postdeploy`** is the one to type
 AFTER it (R2428): the instance is now running the new code, and nothing ever asked whether it is
