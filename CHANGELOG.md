@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.768.0] — 2026-12-22
+
+### Changed
+
+- **A refused gate protocol now names the BREACH, not only the contract.** `invalid gate
+  protocol (expected version 1 run/skip and bounded reason)` was the whole sentence a routine
+  author got on `status.json`, `result.md` and the health stream — it does not say whether the
+  object was missing a key, carrying an extra one, or answering `maybe`. `_protocol_breach`
+  (`daemon/run_gate.py`) folds the first failing clause onto it, in the order the validator
+  tests them.
+- **The costly clause names itself: extra keys reject exactly as hard as missing ones.** The
+  validator's test is a two-sided subset (`required <= set(value) <= allowed`), which no
+  wording of "expected version 1 run/skip" implies, and a predicate that stamps the three
+  protocol keys onto its own working verdict dict passes every value check while failing that
+  one. A fleet routine lost four consecutive fires to this, the fourth one *after* a fix its
+  own selftest passed — a gate failure is terminal (`terminal(run, "failed")`, no engine, no
+  retry), so each dead fire cost a whole scheduled run. The rejection now reads
+  `… — extra keys not allowed here: counts, verdict (the object must carry decision, reason,
+  version and nothing else)`.
+- Same reasoning as `_diagnosis` beside it, which folds the last stderr line onto a non-zero
+  exit code: a routine dark on every fire is diagnosable from the operator's screens, or it is
+  diagnosed by reading a file nobody knows to open.
+
 ## [0.767.0] — 2026-12-21
 
 ### Added

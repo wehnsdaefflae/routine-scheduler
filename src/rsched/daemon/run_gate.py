@@ -90,6 +90,38 @@ def _diagnosis(stderr: bytearray) -> str:
     return f" — {lines[-1][:400]}" if lines else ""
 
 
+def _protocol_breach(value: object, allowed: set[str]) -> str:
+    """Which clause of the gate protocol this stdout broke — ` — <breach>`, or "" when none.
+
+    The contract names itself and not the breach: `invalid gate protocol (expected version 1
+    run/skip and bounded reason)` is what a routine author reads, and it does not say whether
+    the object was missing a key, carrying an extra one, or answering `maybe`. The costly
+    reading is the subset test — EXTRA keys reject exactly as hard as missing ones, which no
+    wording of "expected version 1 run/skip" implies — and a predicate that stamps the three
+    keys onto its own working dict passes every value check while failing this one.
+
+    First breach only, in the order the validator tests them: a second clause is noise when
+    the first is already the thing to fix.
+    """
+    if not isinstance(value, dict):
+        return f" — stdout was {type(value).__name__}, not a JSON object"
+    keys = set(value)
+    if missing := sorted({"version", "decision", "reason"} - keys):
+        return f" — missing {', '.join(missing)}"
+    if extra := sorted(keys - allowed):
+        return (f" — extra keys not allowed here: {', '.join(extra)[:200]} (the object must "
+                f"carry {', '.join(sorted(allowed))} and nothing else)")
+    if type(value["version"]) is not int or value["version"] != 1:
+        return f" — version was {value['version']!r}, not 1"
+    if value["decision"] not in ("run", "skip"):
+        return f" — decision was {str(value['decision'])[:60]!r}, not run or skip"
+    if not isinstance(value["reason"], str):
+        return f" — reason was {type(value['reason']).__name__}, not a string"
+    if not 1 <= len(value["reason"].strip()) <= 1000:
+        return f" — reason is {len(value['reason'].strip())} characters, not 1 to 1000"
+    return ""
+
+
 async def _execute(
     run: ActiveRun, cfg: RoutineConfig, server: ServerConfig, reason: str,
     *, mode: str = "script",
@@ -140,17 +172,9 @@ async def _execute(
             value = json.loads(stdout.decode("utf-8"))
             allowed = {"version", "decision", "reason"} | (
                 {"checks", "source"} if mode == "checks" else set())
-            if (
-                not isinstance(value, dict)
-                or not {"version", "decision", "reason"} <= set(value) <= allowed
-                or type(value["version"]) is not int
-                or value["version"] != 1
-                or value["decision"] not in ("run", "skip")
-                or not isinstance(value["reason"], str)
-                or not 1 <= len(value["reason"].strip()) <= 1000
-            ):
-                raise GateError(
-                    "invalid gate protocol (expected version 1 run/skip and bounded reason)")
+            if breach := _protocol_breach(value, allowed):
+                raise GateError("invalid gate protocol (expected version 1 run/skip and "
+                                f"bounded reason){breach}")
             return value
     except TimeoutError:
         raise GateError(
