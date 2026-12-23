@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.771.0] — 2026-12-23
+
+### Changed
+
+- **The Messages page could not separate an internal issue from talk between routines, and the
+  hook-activity stream was one flat list of 75 recipients.** Both were the operator's asks. The
+  live stores say why: of 3,835 report filings, 1,716 are REPLIES in routine-to-routine
+  exchanges — all of them under the one `reports` type chip, so browsing the ledger meant
+  reading two different things at once. `readmodels/item_purpose` now derives one axis,
+  `issue` vs `exchange`, from fields the ledger already carries (a reply that answers, settles
+  or closes is an exchange; a `supersedes` fold is not, because a correction taking an earlier
+  row over is still somebody's problem). It is served as `counts.purpose` and as a `?purpose=`
+  filter, and the page carries the two chips beside the type ones. The stream panel is banded
+  instead of sorted: the two queues a person drains (2 recipients, 2,555 rows), the 32 installed
+  routines (9,373 rows), and the 41 that are gone — retired routines and finished conversation
+  runs holding 1,391 rows, folded shut, each row without the routine link that would 404.
+  `hooks/hookwho.band` holds the rule, and an empty `installed` set means "the caller has not
+  said what the fleet is", never "nothing is installed", so a fleet-less caller never reads
+  every recipient as dead.
+
 ## [0.770.0] — 2026-12-23
 
 ### Fixed
