@@ -1,6 +1,6 @@
 """What a maintenance row IS FOR: an internal ISSUE about the system, or a move in an EXCHANGE
-between routines. The operator's words, 2026-12-23: *"we need to separate internal issues from
-intra routine communication"*.
+between routines. The operator's words: *"we need to separate internal issues from intra routine
+communication"*.
 
 Both live in one ledger and the Messages page listed them under one `reports` chip. Measured on
 the live stream the day this module was written: of 3,837 `R` rows the page serves, **1,716 are
@@ -40,11 +40,6 @@ EXCHANGE = "exchange"
 
 #: A run's finish summary — neither, and shown as neither.
 NONE = ""
-
-#: The two purposes a maintenance item can have, in the order a reader meets them: what was
-#: raised first, then the talk about it. The page's chips read this tuple, so a third purpose
-#: would appear there by adding it here and nowhere else.
-PURPOSES = (ISSUE, EXCHANGE)
 
 #: The filing fields that make a report a move in an exchange. `answers` and `settles` name
 #: what the reply disposes of; `closes` is the terminal acknowledgment that asks nothing back.

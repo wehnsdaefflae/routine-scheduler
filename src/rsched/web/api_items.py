@@ -120,7 +120,7 @@ def items(request: Request,
     `owner` filters to who must act next (`item_counts.owner_of`) — the parts `counts.active`
     splits the worklist into, so a chip and its filter always agree.
 
-    `purpose` is the other axis the operator asked for (2026-12-23): `issue` for what a routine
+    `purpose` is the other axis the operator asked for: `issue` for what a routine
     RAISED about this instance, `exchange` for a move in a thread between routines — a reply, a
     many-rows settlement, a closure. Measured when it was built, 1,716 of 3,837 report rows were
     exchanges, all under one `reports` chip. A run summary has no purpose and matches neither.

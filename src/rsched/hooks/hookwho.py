@@ -129,7 +129,7 @@ def recipients(hooks: Sequence[Hook]) -> dict[str, str]:
 #: The three BANDS a recipient falls into, in the order a reader needs them. The stream's fold
 #: by recipient is one row per recipient, and on the live instance that is 75 rows — two human
 #: queues, ~32 routines the fleet still holds and ~41 recipients that are GONE (a retired
-#: routine, a finished conversation run), measured 2026-12-23. As one flat list ordered by
+#: routine, a finished conversation run), as the live instance measured. As one list ordered by
 #: weight those are interleaved, so the two queues somebody has to drain sit between dead
 #: conversations, and the list cannot be read down the page. The band is what separates them.
 QUEUE_BAND = "queue"        #: triage and the operator — work for a PERSON

@@ -250,7 +250,7 @@ def whole_stream(server: ServerConfig, installed: Collection[str] = ()) -> dict:
 
     Each row also carries its BAND (`hooks/hookwho.band`) and `bands` carries the per-band
     count, because weight alone is not readable past a few dozen recipients: measured on the
-    live instance 2026-12-23 the fold was 75 rows, and the two queues a person has to drain sat
+    live instance the fold was 75 rows, and the two queues a person has to drain sat
     interleaved with ~41 recipients the fleet no longer holds (a retired routine, a finished
     conversation run — 1,391 rows that nothing will ever read). `installed` is what makes that
     judgement possible, and it is the caller's: without it every non-queue recipient is `live`.

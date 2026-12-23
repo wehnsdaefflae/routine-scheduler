@@ -1,11 +1,9 @@
 """What a maintenance row is FOR (`readmodels/item_purpose.py`): something RAISED about this
-instance, or a move in an EXCHANGE between routines.
-
-The operator, 2026-12-23: *"we need to separate internal issues from intra routine
-communication"*. Measured on the live ledger that day, 1,716 of 3,837 served `R` rows were
-replies, all under one `reports` chip — so these guards are about the one rule that separates
-them, and about the two shapes that must NOT be read as talk: a report that takes earlier rows
-over, and a run's own summary.
+instance, or a move in an EXCHANGE between routines — the operator's *"we need to separate
+internal issues from intra routine communication"* (2026-12-23), measured that day as 1,716 of
+3,837 served `R` rows being replies, all under one `reports` chip. These guards are the one rule
+that separates them, and the two shapes that must NOT be read as talk: a report that takes
+earlier rows over, and a run's own summary.
 """
 
 from __future__ import annotations

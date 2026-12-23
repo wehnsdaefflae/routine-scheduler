@@ -3,10 +3,8 @@
 index — findings, decisions and reports as one filterable list, each card carrying its
 status, origin and the changelog rows that addressed it, plus the whole self-audit inbox
 queue ("waiting for the next run") and the note composer, whose message is a PLAIN user
-message in the routine's inbox since D74 (no [AUDIT …] tag).
-
-The FILTER BAR's own tests are `test_messages_filters.py`, beside the component it tests
-(`static/components/messages-filters.js`): this file is the page around the bar.
+message in the routine's inbox since D74 (no [AUDIT …] tag). The FILTER BAR's own tests are
+`test_messages_filters.py`, beside the component it tests: this file is the page around the bar.
 """
 
 import json

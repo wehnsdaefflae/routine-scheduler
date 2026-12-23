@@ -1,15 +1,9 @@
 """WHICH BAND a hook-stream recipient falls into (`hooks/hookwho.band`), and the banded fold the
-Messages page's panel renders from it.
-
-The operator, 2026-12-23: the panel was *"super confusing as a simple list"*. Ordered by weight
-alone the fold was 75 rows on the live instance — two queues a PERSON drains, 32 routines the
-fleet still holds, and 41 recipients it no longer has (a retired routine, a finished conversation
-run: 1,391 rows nothing will ever read), all interleaved. One list was answering three questions
-at once, and the band is what separates them.
-
-Its own module because the band is its own rule: `test_hook_activity.py` tests the two windowed
-readings and is near the house size bar. Every row here is written through the REAL writers, so
-the fold meets the shapes the system appends.
+Messages page's panel renders from it — the operator's *"super confusing as a simple list"*
+(2026-12-23), where the fold was 75 rows ordered by weight alone: two queues a PERSON drains, 32
+routines the fleet still holds and 41 recipients it no longer has (1,391 rows nothing will ever
+read), all interleaved. Its own module because the band is its own rule, and every row here is
+written through the REAL writers so the fold meets the shapes the system appends.
 """
 
 from helpers import tmp_server
@@ -87,13 +81,11 @@ def test_a_fleet_change_is_not_served_from_the_streams_memo(tmp_path):
 
 
 def test_the_route_serves_the_bands(tmp_path, make_routine):
-    """What the panel actually receives: the route passes the fleet (`registry.scan`), so a
-    reader of the served payload can tell a live routine from a dead recipient.
-
-    Both ends are seeded — a routine the home really holds and one it does not — because that
-    is the only shape that can fail. Served with no fleet at all, `band` is documented to judge
-    NOTHING (an empty `installed` means the caller has not said what the fleet is), so a payload
-    built from one ghost alone would read `live` and look exactly as correct.
+    """What the panel actually receives: the route passes the fleet (`registry.scan`), so a reader
+    of the served payload can tell a live routine from a dead recipient. Both ends are seeded —
+    a routine the home really holds and one it does not — because that is the only shape that can
+    fail: with no fleet at all `band` judges NOTHING by design, so a payload built from one ghost
+    alone would read `live` and look exactly as correct.
     """
     make_routine("alpha")                 # a routine this home really holds
     server = make_test_server(tmp_path)
