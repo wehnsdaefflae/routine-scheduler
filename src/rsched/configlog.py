@@ -34,13 +34,12 @@ the honest direction for an audit trail: a line that is there happened.
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any
 
 from .ids import now_iso
-from .paths import append_jsonl
+from .paths import append_jsonl, read_jsonl
 
 log = logging.getLogger("rsched.configlog")
 
@@ -112,25 +111,15 @@ def rows(routines_home: str | Path, slug: str = "") -> list[dict]:
     authorized this" must be able to say "nothing recorded it" and carry on, which is exactly
     the answer it had for `bina`.
     """
-    return [row for row in _lines(path(routines_home))
+    # Read through the canonical reader of the writer this module appends with
+    # (`paths.append_jsonl`, whose contract names it): it splits on the newline byte alone and
+    # decodes with `errors="replace"`, so a value carrying U+2028 is not cut into two
+    # unparseable fragments and an undecodable byte spoils only its own row. A hand-rolled
+    # `read_text().splitlines()` loop did both, and `read_text` raises `UnicodeDecodeError` —
+    # a `ValueError`, not an `OSError` — which escaped the guard and broke the promise above.
+    return [row for row in read_jsonl(path(routines_home))
             if isinstance(row, dict)
             and (not slug or str(row.get("routine") or "") == slug)]
-
-
-def _lines(file: Path) -> list[dict]:
-    if not file.exists():
-        return []
-    out: list[dict] = []
-    try:
-        for raw in file.read_text(encoding="utf-8").splitlines():
-            if raw.strip():
-                try:
-                    out.append(json.loads(raw))
-                except ValueError:      # a torn tail is not a reason to lose the history
-                    continue
-    except OSError:
-        return []
-    return out
 
 
 def provenance(routines_home: str | Path, slug: str, field: str) -> dict | None:

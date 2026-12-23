@@ -40,8 +40,9 @@ the evidence for that case, which is what `backup_watch`'s stamp arithmetic read
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+
+from ..paths import read_jsonl
 
 #: The file `deploy/backup.sh` appends to, under the routines home's `.control/`.
 ATTEMPTS_FILE = "backup-attempts.jsonl"
@@ -60,19 +61,14 @@ def newest_attempt(tier: str, routines_home: Path | str | None = None) -> dict |
     but a reader must not depend on that: a corrupt or half-written line is SKIPPED rather than
     raised, and an unreadable file is simply no record.
     """
-    try:
-        lines = attempts_path(routines_home).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return None
-    for raw in reversed(lines):
-        stripped = raw.strip()
-        if not stripped:
-            continue
-        try:
-            row = json.loads(stripped)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("tier") == tier:
+    # Through the canonical JSON-lines reader rather than a hand-rolled
+    # `read_text().splitlines()` loop: `read_text` raises `UnicodeDecodeError` — a `ValueError`,
+    # not an `OSError` — so the old guard let it through and broke the promise above, on a file
+    # whose appender (`deploy/backup.sh`) is on record as having been cut short mid-write.
+    # `read_jsonl` decodes with `errors="replace"` and splits on the newline byte alone, so a
+    # torn write spoils only its own row.
+    for row in reversed(read_jsonl(attempts_path(routines_home))):
+        if row.get("tier") == tier:
             return row
     return None
 

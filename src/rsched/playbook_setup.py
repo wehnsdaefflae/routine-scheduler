@@ -140,7 +140,12 @@ def from_config(cfg) -> dict:
     setup = {
         "permissions": sorted(getattr(cfg, "permissions", None) or []),
         "rules": sorted(getattr(cfg, "rules", None) or []),
-        "workdir": str(getattr(cfg, "workdir", "") or ""),
+        # The workdir is the FIRST WRITE ROOT, not a field: `RoutineConfig` declares no
+        # `workdir`, so reading one off it always yielded "" and the key was dropped by the
+        # comprehension below — a playbook captured from a conversation could never carry the
+        # working directory its own proposal half honours. Derived exactly as
+        # `web/api_conversation_config.py` derives it for the settings surface.
+        "workdir": str(next(iter(getattr(cfg, "fs_write_roots", None) or []), "") or ""),
         "fs_write_roots": sorted(getattr(cfg, "fs_write_roots", None) or []),
         "fs_read_roots": sorted(getattr(cfg, "fs_read_roots", None) or []),
         "connections": dict.fromkeys(sorted(conns), "") if isinstance(conns, dict) else {},

@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.769.0] — 2026-12-23
+
+### Fixed
+
+- **A playbook saved from a conversation silently lost its working directory.**
+  `playbook_setup.from_config` read `getattr(cfg, "workdir", "")` off a `RoutineConfig`, which
+  declares no such field, so the default always won, the value was always `""`, and the
+  trailing comprehension dropped the key. A hand-written playbook could therefore offer a
+  workdir while a captured one never could — even though the proposal half honours it and the
+  module docstring names it. It is now derived the way the settings surface already derives it
+  (`web/api_conversation_config.py`): the first write root. The old test passed on a
+  `SimpleNamespace` that invented the attribute production never has, so the new test builds a
+  real `RoutineConfig` and asserts the field is absent before asserting the derivation.
+- **Two JSON-lines readers broke the contract their own writer documents.**
+  `configlog.rows` and `daemon/backup_attempts.newest_attempt` read their streams with
+  `read_text(encoding="utf-8").splitlines()` and caught only `OSError`. `read_text` raises
+  `UnicodeDecodeError`, a `ValueError`, so an undecodable byte escaped the guard and
+  contradicted both docstrings' promise that an unreadable file is simply no record — on
+  streams whose appenders include an external script recorded as having been cut short
+  mid-write. `splitlines` also splits on U+2028 and friends, which the writer emits verbatim
+  under `ensure_ascii=False`, turning one audit row into two unparseable fragments that are
+  then skipped silently. Both now read through `paths.read_jsonl`, the reader
+  `paths.append_jsonl`'s own contract names: it splits on the newline byte alone and decodes
+  with `errors="replace"`, so a torn write spoils only its own row.
+
 ## [0.768.0] — 2026-12-22
 
 ### Changed

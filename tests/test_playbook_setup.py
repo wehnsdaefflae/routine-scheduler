@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from rsched import playbook_setup, playbooks
+from rsched.config.routine import RoutineConfig
 from servers import authed_client, seeded_server
 
 LIB_RULES = ["ask-policy", "fix-the-cause", "verify-independently"]
@@ -111,6 +112,18 @@ def test_from_config_keeps_the_providers_and_drops_the_accounts():
 def test_from_config_on_a_bare_conversation_writes_no_setup_block():
     """Nothing to preserve means no `setup:` key at all, rather than a block of empty lists."""
     assert playbook_setup.from_config(SimpleNamespace()) == {}
+
+
+def test_from_config_takes_the_workdir_off_the_real_config_shape(tmp_path):
+    """The object production passes is a `RoutineConfig`, which declares no `workdir` field at
+    all — so a stand-in carrying one proves nothing, and a saved playbook used to lose the
+    working directory its own proposal half honours. The workdir is the first write root.
+    """
+    cfg = RoutineConfig(slug="x", dir=tmp_path, fs_write_roots=[str(tmp_path / "w")],
+                        fs_read_roots=[str(tmp_path / "r")])
+    assert not hasattr(cfg, "workdir"), "a `workdir` field would make this test vacuous"
+    out = playbook_setup.from_config(cfg)
+    assert out["workdir"] == str(tmp_path / "w")
 
 
 # ---- the API surface the console reads ---------------------------------------------------------
