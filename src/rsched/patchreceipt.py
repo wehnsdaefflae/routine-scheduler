@@ -198,7 +198,14 @@ def pending_suffix(question: dict) -> str:
     patch = question.get("config_patch")
     if not isinstance(patch, dict) or not patch:
         return ""
-    where = str(patch.get("routine") or question.get("routine") or "").strip()
+    # R2943's precedence, the same one `receipt` and `dismissal` carry: `config_target` BEFORE
+    # the patch body's own `routine`, because `engine/config_bridge.patch_target` POPS that key
+    # at ask time — and a filed question record carries no `routine` key at all
+    # (`engine/inbox_questions.file_question` enumerates what it writes). Both terms this read
+    # used were therefore always empty, so the clause naming the target could never render for
+    # anyone, on any question. R2943 fixed the two siblings and left this third site behind.
+    where = str(patch.get("routine") or question.get("config_target")
+                or question.get("routine") or "").strip()
     return ("\n  carries a config_patch, NOT yet applied"
             + (f" ({where} still holds the old value)" if where else "")
             + ' — answering never applies it; only the "approve & apply" button does, on the '

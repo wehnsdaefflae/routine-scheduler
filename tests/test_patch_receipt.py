@@ -278,3 +278,23 @@ def test_a_body_that_still_carries_routine_wins():
          "config_patch": {"routine": "in-body", "budgets": {}}}, applied=False)
     assert fields[patchreceipt.TARGET] == "in-body"
 
+
+def test_the_pending_clause_names_the_target_the_apply_button_resolves_against():
+    """The same R2943 precedence as `receipt`, which this third site was left out of: a filed
+    question carries `config_target` and no `routine` key at all, so reading only the popped
+    body key and the asker left the clause unable to name anyone, on any question.
+    """
+    suffix = patchreceipt.pending_suffix(
+        {"qid": QID, "config_target": "steward-hub-maintainer",
+         "config_patch": {"budgets": {"max_turns": 600}}})
+    assert "(steward-hub-maintainer still holds the old value)" in suffix
+
+
+def test_the_pending_clause_stays_silent_when_no_surface_named_a_target():
+    """A self-patch names nobody — `inbox_questions` omits `config_target` then — and the
+    clause must not invent the asker as the target it does not have."""
+    suffix = patchreceipt.pending_suffix(
+        {"qid": QID, "config_patch": {"budgets": {"max_turns": 600}}})
+    assert "still holds the old value" not in suffix
+    assert "NOT yet applied" in suffix
+

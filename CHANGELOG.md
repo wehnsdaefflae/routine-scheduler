@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.770.0] — 2026-12-23
+
+### Fixed
+
+- **The clause telling a run which routine still holds the old value could never name anyone.**
+  `patchreceipt.pending_suffix` — the line a run reads in its own prompt under an open
+  `config_patch` proposal — resolved its target from the patch body's `routine` key and the
+  question's `routine` key. Both are always absent: `engine/config_bridge.patch_target` **pops**
+  `routine` out of the patch body at ask time, and a filed question record carries no `routine`
+  key at all (`engine/inbox_questions.file_question` enumerates every key it writes). So the
+  parenthetical rendered for no question ever, on 200 of the 235 live records carrying a patch.
+  R2943 fixed exactly this precedence in `receipt` and `dismissal` and left the third site on the
+  already-diagnosed version; `config_target` now comes first here too, which is the same field
+  the apply button resolves against, so the clause and the button cannot disagree. The function
+  had no test at all — it has two now, one for the named target and one for the self-patch that
+  must stay silent rather than invent the asker.
+
 ## [0.769.0] — 2026-12-23
 
 ### Fixed
