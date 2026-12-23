@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from gate_admission import finish, script, skip_body
+from gate_admission import fake_engine, finish, script, skip_body
 from rsched.daemon import gate_prepare, reap_resume, run_gate, runner_reap, runner_state
 from rsched.paths import atomic_write_json, read_json
 
@@ -23,6 +23,7 @@ async def test_blocked_preparation_deadline_keeps_loop_live(setup_gate, monkeypa
     cfg, _, runner = setup_gate
     cfg.run_gate.timeout_s = 1
     bootstrap_patch(monkeypatch, "import time; time.sleep(30)")
+    fake_engine(monkeypatch, cfg)
     started = time.monotonic()
     ticks = []
     async def ticker():
@@ -32,8 +33,10 @@ async def test_blocked_preparation_deadline_keeps_loop_live(setup_gate, monkeypa
     await asyncio.gather(finish(runner, cfg), ticker())
     assert time.monotonic() - started < 4
     assert len(ticks) == 8
-    st = read_json(next((cfg.dir / "runs").iterdir()) / "status.json")
-    assert "deadline exceeded (1s, including preparation)" in st["summary"]
+    # The deadline admits the fire rather than killing it, so the diagnosis is in gate.json —
+    # a run that RAN writes its own status, and the gate may not overwrite it.
+    gate = read_json(next((cfg.dir / "runs").iterdir()) / "gate.json")
+    assert "deadline exceeded (1s, including preparation)" in gate["reason"]
 
 
 async def test_a_descendant_holding_the_pipes_does_not_outlive_the_deadline(
@@ -54,11 +57,12 @@ async def test_a_descendant_holding_the_pipes_does_not_outlive_the_deadline(
         "h = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], "
         "start_new_session=True); "
         f"pathlib.Path({str(pidfile)!r}).write_text(str(h.pid)); time.sleep(30)")
+    fake_engine(monkeypatch, cfg)
     started = time.monotonic()
     try:
-        _, _, st = await finish(runner, cfg)
+        _, run, _ = await finish(runner, cfg)
         assert time.monotonic() - started < 6
-        assert "deadline exceeded" in st["summary"]
+        assert "deadline exceeded" in read_json(run.run_dir / "gate.json")["reason"]
     finally:
         if pidfile.exists():
             with contextlib.suppress(ProcessLookupError):
@@ -110,11 +114,12 @@ async def test_required_granted_and_owned_secret(setup_gate):
     assert st["outcome"] == "skipped", st
 
 
-async def test_nonzero_preserves_stderr(setup_gate):
+async def test_nonzero_preserves_stderr(setup_gate, monkeypatch):
     cfg, _, runner = setup_gate
     script(cfg, 'import sys; print("diagnostic sentinel", file=sys.stderr); sys.exit(7)')
-    _, run, st = await finish(runner, cfg)
-    assert "rc=7" in st["summary"]
+    fake_engine(monkeypatch, cfg)
+    _, run, _ = await finish(runner, cfg)
+    assert "rc=7" in read_json(run.run_dir / "gate.json")["reason"]
     assert "diagnostic sentinel" in (run.run_dir / "gate-stderr.txt").read_text()
 
 

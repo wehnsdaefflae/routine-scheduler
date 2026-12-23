@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from gate_admission import finish, script, skip_body
+from gate_admission import fake_engine, finish, script, skip_body
 from rsched.daemon import gate_prepare, run_gate, runner_reap, runner_state
 from rsched.grants import CONFIG_FILE
 from rsched.paths import read_json
@@ -139,12 +139,14 @@ async def test_actual_refusal_is_strict_in_every_server_mode(setup_gate, monkeyp
         cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox as s; s.available=lambda: False; child_main()")
         return cmd
     monkeypatch.setattr(run_gate, "_bootstrap_cmd", command)
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    fake_engine(monkeypatch, cfg)
     await runner.fire(cfg)
     run = runner.active["routines", cfg.slug]
     await asyncio.gather(*runner._supervisors)
-    st = read_json(run.run_dir / "status.json")
-    assert st["state"] == "failed"
+    # An unavailable sandbox is a gate that cannot ANSWER, so the fire is admitted unjudged
+    # rather than killed; what this pins is the refusal's wording, which must not offer a
+    # server mode as the way out.
+    assert read_json(run.run_dir / "gate.json")["decision"] == "error"
     error = (run.run_dir / "gate-stderr.txt").read_text()
     assert "enable the required kernel/LSM support" in error
     assert "set `sandbox: permissive`" not in error
