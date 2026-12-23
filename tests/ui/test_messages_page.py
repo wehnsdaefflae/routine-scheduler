@@ -103,6 +103,52 @@ def test_messages_filters_narrow_the_list_and_counts_stay_whole(ui, ui_page, mak
     expect(ui_page.locator("#ref-F1")).to_have_count(0)
 
 
+#: A REPLY between routines: it exists because R1 did, and it asks nothing new. Measured on the
+#: live ledger 2026-12-23, 1,716 of 3,837 served report rows were rows of this shape.
+REPLY = {"id": "R2", "ts": "2026-07-17T08:00:00+00:00", "routine": "scheduler-builder",
+         "run_id": "scheduler-builder:20260717-070000", "target": "uir",
+         "title": "The util is fixed and shipped", "detail": "Shipped as 0.1.0.",
+         "answers": "R1", "closes": True}
+
+
+def test_the_purpose_chips_separate_raised_issues_from_talk_between_routines(
+        ui, ui_page, make_routine):
+    """The operator's ask, 2026-12-23: *"we need to separate internal issues from intra routine
+    communication"*. `type` says what a row IS, so the `reports` chip spanned both a problem
+    somebody raised and the reply saying it was dealt with. These two chips are that split, and
+    the guard is that clicking one yields exactly the rows the server counted for it.
+    """
+    _seed(ui, make_routine)
+    seed_reports(ui.routines, [BUG, REPLY])
+    ui_page.goto(f"{ui.url}/#/messages?status=all&type=all")
+    ui_page.wait_for_selector("#ref-F1")
+
+    # both populations are there under the one `reports` type chip, which is the conflation
+    expect(ui_page.locator(".filterbar .tag", has_text="reports")).to_contain_text("2")
+
+    issues = ui_page.locator(".filterbar .tag", has_text="issues")
+    exchange = ui_page.locator(".filterbar .tag", has_text="exchange")
+    # the reply is the only exchange row; F1, D1, F7 and R1 are all things somebody raised
+    expect(exchange).to_contain_text("1")
+
+    exchange.click()
+    expect(ui_page).to_have_url(re.compile(r"purpose=exchange"))
+    expect(ui_page.locator("#ref-R2")).to_be_visible()
+    expect(ui_page.locator("#ref-R1")).to_have_count(0)
+    expect(ui_page.locator("#ref-F1")).to_have_count(0)
+
+    issues.click()
+    expect(ui_page).to_have_url(re.compile(r"purpose=issue"))
+    expect(ui_page.locator("#ref-R1")).to_be_visible()
+    expect(ui_page.locator("#ref-F1")).to_be_visible()
+    expect(ui_page.locator("#ref-R2")).to_have_count(0)
+
+    # and the axis clears with everything else
+    ui_page.locator(".filterbar .btn", has_text="clear").click()
+    expect(ui_page.locator("#ref-R2")).to_be_visible()
+    expect(ui_page.locator("#ref-F1")).to_be_visible()
+
+
 def test_the_active_chip_separates_the_worklist_from_the_unread_feed(ui, ui_page, make_routine):
     """`open`+`in_progress` spans two different things: maintenance items someone must act on,
     and unread run summaries that come back every time any routine finishes. Summed into one

@@ -79,9 +79,14 @@ def unroutable(item: dict, installed: Collection[str]) -> bool:
 
 def counts(items: list[dict], readers: Collection[str] = (),
            installed: Collection[str] = ()) -> dict:
-    """Totals by type and by status — the filter chips' numbers, always over the UNFILTERED
-    set so a chip never counts only what the current filter already shows — and `active`, the
-    live items cross-tabulated into parts that never overlap:
+    """Totals by type, by status and by PURPOSE — the filter chips' numbers, always over the
+    UNFILTERED set so a chip never counts only what the current filter already shows — and
+    `active`, the live items cross-tabulated into parts that never overlap:
+
+    `purpose` splits what was RAISED about the system from the TALK between routines about it
+    (`readmodels/item_purpose`, the operator's "separate internal issues from intra routine
+    communication"). It counts only rows an earlier `item_purpose.annotate` stamped, and a run
+    summary carries no purpose at all, so these two numbers do not sum to the row total.
 
     - `worklist` — maintenance items someone must act on now, with `by_owner` splitting it;
     - `unread` — summaries not yet read (a summary is `open` until read);
@@ -99,10 +104,13 @@ def counts(items: list[dict], readers: Collection[str] = (),
     by_type: dict[str, int] = defaultdict(int)
     by_status: dict[str, int] = defaultdict(int)
     by_owner: dict[str, int] = defaultdict(int)
+    by_purpose: dict[str, int] = defaultdict(int)
     worklist = unread = folded = transit = stranded = 0
     for item in items:
         by_type[item["type"]] += 1
         by_status[item["status"]] += 1
+        if (purpose := str(item.get("purpose") or "")):
+            by_purpose[purpose] += 1
         if item["status"] not in LIVE:
             continue
         if item["type"] == "summary":
@@ -118,5 +126,6 @@ def counts(items: list[dict], readers: Collection[str] = (),
             by_owner[owner_of(item)] += 1
     owners = dict(sorted(by_owner.items(), key=lambda kv: (-kv[1], kv[0])))
     return {"type": dict(by_type), "status": dict(by_status),
+            "purpose": dict(by_purpose),
             "active": {"worklist": worklist, "unread": unread, "folded": folded,
                        "unroutable": stranded, "in_transit": transit, "by_owner": owners}}

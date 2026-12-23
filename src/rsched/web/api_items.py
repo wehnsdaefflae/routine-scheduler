@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict
 
 from .. import firstseen, item_records, registry
 from ..item_records import SELF_AUDIT_SLUG
-from ..readmodels import item_counts, memo, summaries
+from ..readmodels import item_counts, item_purpose, memo, summaries
 from ..readmodels import items as items_model
 from .api_audit import _routine_dir, answered_decisions, queued_messages
 
@@ -101,7 +101,8 @@ def discard_orphan(request: Request, report_id: str) -> dict:
 def items(request: Request,
           type_: Annotated[str, Query(alias="type")] = "",
           status: str = "", routine: str = "", target: str = "", owner: str = "",
-          search: str = "", folded: bool = False, limit: int = 500) -> dict:
+          search: str = "", folded: bool = False, purpose: str = "",
+          limit: int = 500) -> dict:
     """The merged item index, newest origin first. `counts` is always over the UNFILTERED
     set so the filter chips show what is there, not what is left after filtering.
 
@@ -118,6 +119,11 @@ def items(request: Request,
 
     `owner` filters to who must act next (`item_counts.owner_of`) — the parts `counts.active`
     splits the worklist into, so a chip and its filter always agree.
+
+    `purpose` is the other axis the operator asked for (2026-12-23): `issue` for what a routine
+    RAISED about this instance, `exchange` for a move in a thread between routines — a reply, a
+    many-rows settlement, a closure. Measured when it was built, 1,716 of 3,837 report rows were
+    exchanges, all under one `reports` chip. A run summary has no purpose and matches neither.
     """
     server = request.app.state.server
     routine_dir = _routine_dir(request)
@@ -127,10 +133,15 @@ def items(request: Request,
     # `exists: False` branch as well: an instance without self-audit has no findings, but its
     # routines still have things to tell you.
     summary_rows = summaries.build(server)
+    # What each row is FOR, stamped before anything filters or counts (`item_purpose.annotate`
+    # says why it happens here and not in the memoized merge). A summary's purpose is empty by
+    # design, and the key still has to exist: a filter reading an absent key and a count reading
+    # one must not disagree about the same row.
+    item_purpose.annotate(summary_rows)
     if not exists:
         only = items_model.filter_items(summary_rows, type_=type_, status=status,
                                         routine=routine, target=target, owner=owner,
-                                        search=search, folded=folded)
+                                        search=search, folded=folded, purpose=purpose)
         # No maintenance record, so nothing to stamp (F753): a summary's own origin IS its run
         # and is never rewritten, so it reads exactly, and the store stays unwritten here.
         page = only[:max(1, limit)]
@@ -142,9 +153,12 @@ def items(request: Request,
 
     merged = items_model.build(routine_dir, server.routines_home)
     all_items = summary_rows + merged["items"]
+    # The merge's rows are the memo's own deep copies (`memo.memoized`, share=False), which is
+    # what lets this stamp them in place — the same ground `firstseen.annotate` stands on.
+    item_purpose.annotate(merged["items"])
     shown = items_model.filter_items(all_items, type_=type_, status=status,
                                      routine=routine, target=target, owner=owner,
-                                     search=search, folded=folded)
+                                     search=search, folded=folded, purpose=purpose)
     report = _report_header(server.routines_home)
     runs = registry.run_index(routine_dir, SELF_AUDIT_SLUG)
     last_run = None

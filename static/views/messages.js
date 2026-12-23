@@ -18,17 +18,14 @@
 import { api } from "/static/api.js";
 import { clampedBody, md, summaryLine } from "/static/md.js";
 import { setQuery } from "/static/router.js";
-import { ACTIVE, backlogChips } from "/static/components/backlog-chips.js";
+import { ACTIVE } from "/static/components/backlog-chips.js";
+import { messagesFilters } from "/static/components/messages-filters.js";
 import { itemCard } from "/static/components/itemcard.js";
 import { newPass, queuedAttachmentRow, revokeQueued } from "/static/components/queued-attachments.js";
 import { orphanBanner } from "/static/components/orphan-banner.js";
 import { messagesPanels } from "/static/components/messages-panels.js";
 import { focusRef, linkifyRefs } from "/static/components/reflinks.js";
-import { chip, el, emptyState, skeleton, tagChip, toast, toastError, when } from "/static/util.js";
-
-const TYPES = [["summary", "summaries"], ["finding", "findings"], ["decision", "decisions"],
-               ["report", "reports"]];
-const STATUSES = ["open", "in_progress", "addressed", "settled", "dropped", "recurred", "unknown"];
+import { chip, el, emptyState, skeleton, toast, toastError, when } from "/static/util.js";
 
 export async function render(view, query = {}) {
   // Default to the ACTIVE backlog (open, in_progress, recurred) — a worklist first, an archive on
@@ -49,6 +46,10 @@ export async function render(view, query = {}) {
                                          : defaultStatus,
                     routine: query.routine || "", owner: query.owner || "",
                     search: query.search || "",
+                    // What a row is FOR, beside what it is: `issue` (raised about this
+                    // instance) or `exchange` (a move in a thread between routines). No
+                    // default — the two populations are shown together until one is asked for.
+                    purpose: query.purpose || "",
                     folded: query.focus ? "1" : (query.folded === "1" ? "1" : "") };
   // An emptied filter must survive reload as a CHOICE, not fall back to the
   // default — so "" (show everything) is written to the URL as the explicit "all".
@@ -56,7 +57,6 @@ export async function render(view, query = {}) {
                                    type: filters.type || "all",
                                    folded: filters.folded || "",
                                    focus: query.focus || "" });
-  let searchTimer = null;
 
   // F303: with one row per routine and no bulk action, clearing a read backlog was one click
   // per routine. Shown only while summaries are what you are looking at — it means nothing
@@ -81,12 +81,15 @@ export async function render(view, query = {}) {
       el("button", { class: "btn small", onclick: () => load() }, "↻ refresh"))));
 
   const header = el("div", {});
-  const filterBar = el("div", { class: "filterbar" });
+  // The bar owns the chips (type, PURPOSE, status, owner), the routine select and the search
+  // box with its debounce: it mutates this view's own `filters` and calls back to sync the URL
+  // and reload, so the chips and the URL cannot disagree about which filter is on.
+  const bar = messagesFilters({ filters, onChange: () => { syncURL(); load(); } });
   const body = el("div", {});
   body.append(skeleton());
   // Outside every filter below: F793's orphan groups, then the two stream readings.
   const panels = messagesPanels();
-  view.append(header, orphanBanner(), ...panels.nodes, filterBar, body);
+  view.append(header, orphanBanner(), ...panels.nodes, bar.node, body);
 
   // ---- feedback → the routine's inbox → consumed by the next (or current) run -----------
   // Structured feedback (finding comments, decision answers) keeps the tagged audit
@@ -189,60 +192,11 @@ export async function render(view, query = {}) {
   // the generic Messages channel on self-audit's own routine page — write there instead.
 
   // ---- filters -------------------------------------------------------------------------
-  // The select and the search box are built ONCE and re-appended on every render: rebuilding
-  // them would drop the caret mid-keystroke (the search reloads on a 250ms debounce).
-  const routineSel = el("select", { style: "margin-left:10px" });
-  routineSel.onchange = () => { filters.routine = routineSel.value; syncURL(); load(); };
-  const searchIn = el("input", { type: "search", class: "search", value: filters.search,
-    placeholder: "search id · title · detail…", style: "margin-left:6px" });
-  searchIn.oninput = () => {
-    filters.search = searchIn.value.trim();
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => { syncURL(); load(); }, 250);
-  };
-
+  // The bar is built above (it has to exist before `view.append` mounts it); the only thing
+  // left here is the one control that is the PAGE's rather than the bar's.
   function renderFilterBar(data) {
-    const counts = data.counts || { type: {}, status: {} };
-    const routines = [...new Set((data.items || []).map((i) => i.origin?.routine).filter(Boolean))].sort();
-    const pick = (key, value) => {
-      filters[key] = filters[key] === value ? "" : value;
-      syncURL(); load();
-    };
     sweepBtn.hidden = filters.type !== "summary";
-    filterBar.replaceChildren(el("span", { class: "lbl" }, "type"));
-    for (const [value, label] of TYPES)
-      filterBar.append(tagChip(`${label} ${counts.type[value] || 0}`,
-        { active: filters.type === value, onClick: () => pick("type", value) }));
-    filterBar.append(el("span", { class: "lbl", style: "margin-left:10px" }, "status"));
-    // An owner chip shows that owner's LIVE items of every type: the page's default type is
-    // summaries, which have no owner, so leaving it on would show nothing.
-    const pickOwner = (owner) => {
-      Object.assign(filters, filters.owner === owner ? { owner: "" }
-        : { owner, status: ACTIVE, type: "" });
-      syncURL(); load();
-    };
-    filterBar.append(...backlogChips(counts.active || {}, filters, { pick, pickOwner }));
-    // The six per-status counts are an ARCHIVE view — settled 1458, addressed 282 — and the
-    // twelve chips they made with the four type chips read as a wall over what is, today, one
-    // choice. They fold behind one disclosure, opened when a status filter from inside it is
-    // the live one, so a bookmarked archive URL still shows which chip it is on.
-    const rare = STATUSES.filter((s) => counts.status[s]);
-    const moreFilters = !rare.length ? null
-      : el("details", { class: "filter-more", open: rare.includes(filters.status) || null },
-          el("summary", {}, "more filters"),
-          el("div", { class: "filter-more-body" },
-            ...rare.map((s) => tagChip(`${s} ${counts.status[s]}`,
-              { active: filters.status === s, onClick: () => pick("status", s) }))));
-    routineSel.replaceChildren(el("option", { value: "" }, "All routines"),
-      ...routines.map((r) => el("option", { value: r }, r)));
-    routineSel.value = filters.routine;
-    filterBar.append(routineSel, searchIn);
-    if (filters.type || filters.status || filters.routine || filters.owner || filters.search)
-      filterBar.append(el("button", { class: "btn ghost small", onclick: () => {
-        Object.assign(filters, { type: "", status: "", routine: "", owner: "", search: "" });
-        searchIn.value = ""; syncURL(); load();
-      } }, "clear"));
-    if (moreFilters) filterBar.append(moreFilters);   // last: it takes a row of its own
+    bar.render(data);
   }
 
   // ---- load ----------------------------------------------------------------------------
@@ -357,5 +311,5 @@ export async function render(view, query = {}) {
   // The search debounce is the one thing here that outlives a click: left pending, it would
   // fetch for a page nobody is on and write these filters into the NEXT page's URL.
   // The panels above poll on their own clocks, so leaving the page stops them too.
-  return () => { clearTimeout(searchTimer); revokeQueued(); panels.dispose(); };
+  return () => { bar.dispose(); revokeQueued(); panels.dispose(); };
 }

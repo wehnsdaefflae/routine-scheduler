@@ -22,7 +22,6 @@
     "static/views/conversations.js": 423,
     "static/views/dashboard.js": 364,
     "static/views/library.js": 564,
-    "static/views/messages.js": 361,
     "static/views/questions.js": 374,
     "static/views/run.js": 570,
     "tests/test_api.py": 2884,

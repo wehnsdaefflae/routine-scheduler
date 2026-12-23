@@ -257,7 +257,7 @@ def _build(routine_dir: Path, routines_home: Path) -> dict:
 
 def filter_items(items: list[dict], *, type_: str = "", status: str = "",
                  routine: str = "", target: str = "", owner: str = "", search: str = "",
-                 folded: bool = False) -> list[dict]:
+                 folded: bool = False, purpose: str = "") -> list[dict]:
     """Apply the API's filters. `search` is a case-insensitive substring over the id, the
     prose, and the addressed summaries — an archive-only item has no prose of its own, so
     its changelog summaries are the only way to find it by text.
@@ -270,6 +270,11 @@ def filter_items(items: list[dict], *, type_: str = "", status: str = "",
     a decision, an untriaged report) matches no `target` query. `owner` is who must act next
     (`item_counts.owner_of`), the split the page's headline number is broken into; a summary
     has none.
+
+    `purpose` is what the row is FOR rather than what it is (`item_purpose`): `issue` for
+    something raised about the system, `exchange` for a move in a thread between routines.
+    The rows must have been annotated (`item_purpose.annotate`) before this runs, or the
+    filter reads an absent key and matches nothing.
     """
     needle = search.strip().lower()
     # A FOLDED row is hidden from BROWSING and never from LOOKING SOMETHING UP: it belongs to
@@ -284,6 +289,11 @@ def filter_items(items: list[dict], *, type_: str = "", status: str = "",
         if item.get("superseded") and not show_folded:
             continue
         if type_ and item["type"] != type_:
+            continue
+        # What the row is FOR (`readmodels/item_purpose`), beside what it IS: an internal issue
+        # about the system or a move in an exchange between routines. A row with no purpose —
+        # a run's summary — matches no purpose query, the way a summary matches no `owner`.
+        if purpose and str(item.get("purpose") or "") != purpose:
             continue
         if wanted_status and item["status"] not in wanted_status:
             continue
