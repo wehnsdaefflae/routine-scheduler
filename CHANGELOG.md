@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.772.0] — 2026-12-23
+
+### Fixed
+
+- **A run gate that RAISED killed the scheduled fire, so a mistyped predicate took a routine
+  dark.** `run_gate.admit`'s crash path called `terminal(run, "failed", …)`: a gate that could
+  not establish an answer was treated as having answered "do not run", against the gate
+  doctrine's own rule that an unestablished answer counts as WORK. Five fires of one routine
+  were lost that way to three distinct causes — a rejected `calls:` header, the undocumented
+  positional JSON argv, and a stdout object carrying its own diagnostic keys beside the three
+  required ones — each loss visible only to someone who opened the dead run, and one of them
+  carried a time-critical approved e-mail that went out 2h46 late. The fire is now ADMITTED and
+  the failure recorded instead: `decision: error` still stands in `gate.json`, so
+  `readmodels/gate_yield` goes on counting it in its own `errored` column, plus a new
+  `fire_gate_failed` health event — the counterpart of `finish_gate_failed` at the other end of
+  a run — whose detail says the fire ran and that nothing judged it. A CANCELLED fire still ends
+  the run as `run_canceled`: somebody asked for exactly that. Paying for the name split the FIRE
+  family (`fire_refused`, `fire_paused`, `fire_missed`, `oneshot_skipped`) out of
+  `health_vocab.py`, which had four lines of slack, into `health_vocab_fires.py` and joins its
+  tuple back.
+- **Three surfaces told a gate author the opposite of what happens.** The Test button's timeout
+  and exception messages ("a scheduled fire would be recorded as FAILED"), and the gate editor's
+  help text and `error` verdict label ("a fire now would FAIL"), all described the killed fire.
+  They now say the fire would RUN UNJUDGED, which is the honest cost: an unjudged admission
+  spends a whole run.
+
+### Added
+
+- **The custom predicate's contract, in `docs/run-gates.md`.** Five requirements that each
+  passed the previous stage cleanly, so none was visible until a fire died: the context arrives
+  as a POSITIONAL JSON argument; `decision` is the string `"run"`/`"skip"`, not a boolean and
+  not the work / no-work vocabulary the gate's own surfaces use; `version` is the integer 1;
+  extra keys are refused as hard as missing ones, so diagnostics belong on stderr; and the exit
+  code is not the channel — a non-zero rc is rejected before stdout is read. Also documented:
+  *Test the gate now* (`POST /api/routines/{slug}/gate/test`) runs the real admission path, so a
+  predicate's header, invocation and output protocol can be exercised without spending a
+  scheduled fire; and a gate a RUN wrote replaces the routine's checks, `scripts/admit.py`
+  among them, which is why a predicate can look un-asked.
+
 ## [0.771.0] — 2026-12-23
 
 ### Changed
