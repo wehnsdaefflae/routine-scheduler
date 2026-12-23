@@ -31,13 +31,14 @@ and `/api/schedule/week` still scans the spool per routine.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from ..config import ServerConfig
 from ..engine.channels import user_authored
 from ..hooks import Hook, split_addressee
-from ..hooks.hookwho import OPERATOR, TRIAGE, by_recipient
+from ..hooks.hookwho import BANDS, OPERATOR, TRIAGE, band, by_recipient
 from ..hooks.scheduleproj import TERMINAL_EVENTS, due_before, fires_at
 from ..hooks.store import hooks_path, read_hooks
 from . import memo
@@ -229,7 +230,7 @@ def deliveries(server: ServerConfig, *, since_h: int = DEFAULT_SINCE_H) -> list[
     return [_delivery_row(hook) for _when, _position, hook in dated]
 
 
-def whole_stream(server: ServerConfig) -> dict:
+def whole_stream(server: ServerConfig, installed: Collection[str] = ()) -> dict:
     """EVERY row of the stream, folded by whom it concerns — the reading that makes this page
     the stream's page rather than one view of a minority of it.
 
@@ -247,10 +248,18 @@ def whole_stream(server: ServerConfig) -> dict:
     traffic actually is. `TRIAGE` and `OPERATOR` are groups of their own — they are the two
     queues that name work for a person, so folding them into a routine's row would hide them.
 
+    Each row also carries its BAND (`hooks/hookwho.band`) and `bands` carries the per-band
+    count, because weight alone is not readable past a few dozen recipients: measured on the
+    live instance 2026-12-23 the fold was 75 rows, and the two queues a person has to drain sat
+    interleaved with ~41 recipients the fleet no longer holds (a retired routine, a finished
+    conversation run — 1,391 rows that nothing will ever read). `installed` is what makes that
+    judgement possible, and it is the caller's: without it every non-queue recipient is `live`.
+
     Memoized on the stream's own fingerprint like every other fold here: nothing in it moves
     while the file stands still, so it costs one parse per append and not one per request.
     """
     path = hooks_path(server.routines_home)
+    fleet = frozenset(installed)
 
     def fold() -> dict:
         hooks = _stream(server.routines_home)
@@ -265,6 +274,10 @@ def whole_stream(server: ServerConfig) -> dict:
             counts[recipient] = len(rows_of)
             rows.append({"recipient": recipient, "rows": len(rows_of),
                          "sources": dict(sorted(sources.items())), "newest": newest,
+                         # WHICH BAND, so the list can be read down the page: the queues a
+                         # person drains, the routines the fleet still holds, and the
+                         # recipients that are gone (`hooks/hookwho.band`)
+                         "band": band(recipient, fleet),
                          # the two queues a HUMAN drains, named as such: a reader scanning this
                          # list needs to know which rows are somebody's to act on
                          "queue": recipient in (TRIAGE, OPERATOR)})
@@ -272,16 +285,30 @@ def whole_stream(server: ServerConfig) -> dict:
         # row is a `dict` of mixed types, so a key reading `row["rows"]` is an `object` to the
         # type checker and the negation it needs is not defined on one
         rows.sort(key=lambda row: (-counts[str(row["recipient"])], str(row["recipient"])))
-        return {"total": len(hooks), "covered": sum(counts.values()), "rows": rows}
+        bands = {name: [row for row in rows if row["band"] == name] for name in BANDS}
+        return {"total": len(hooks), "covered": sum(counts.values()), "rows": rows,
+                # the same rows a second time would double the payload, so each band carries
+                # its own COUNTS and the panel reads `rows` for the bodies it renders
+                "bands": {name: {"recipients": len(group),
+                                 "rows": sum(int(row["rows"]) for row in group)}
+                          for name, group in bands.items()}}
 
-    return memo.memoized_shared(f"hook-whole:{path}", [path], fold)
+    # The fleet joins the key: it is the CALLER's knowledge, not a file this fold stats, so a
+    # routine deleted between two requests would otherwise keep reading `live` until the stream
+    # itself next changed — and the stream is exactly what a deleted routine stops appending to.
+    key = f"hook-whole:{path}:{','.join(sorted(fleet))}"
+    return memo.memoized_shared(key, [path], fold)
 
 
 def activity(server: ServerConfig, *, horizon_h: int = DEFAULT_HORIZON_H,
-             since_h: int = DEFAULT_SINCE_H) -> dict:
-    """Every list, with the windows they were read for — the panel's whole payload."""
+             since_h: int = DEFAULT_SINCE_H, installed: Collection[str] = ()) -> dict:
+    """Every list, with the windows they were read for — the panel's whole payload.
+
+    `installed` is every routine the home holds, which only the caller knows; it is what lets
+    the whole-stream fold say which recipients are GONE (`hooks/hookwho.band`).
+    """
     return {"horizon_h": max(1, min(int(horizon_h), MAX_HORIZON_H)),
             "since_h": max(1, min(int(since_h), MAX_SINCE_H)),
             "next_fires": next_fires(server, horizon_h=horizon_h),
             "deliveries": deliveries(server, since_h=since_h),
-            "whole_stream": whole_stream(server)}
+            "whole_stream": whole_stream(server, installed)}

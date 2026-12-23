@@ -75,6 +75,42 @@
 .hookact-delivery { min-width: 0; }
 .hookact-stream { min-width: 0; }
 
+/* THE STREAM'S THREE BANDS. The fold by recipient was one flat list ordered by weight — 75 rows
+   on the live instance, with the two queues a person drains sitting among recipients the fleet
+   no longer holds. Each band is a disclosure of its own, with its heading and what it holds in
+   the summary, so the list can be read downwards and stopped at any point. */
+.hookact-band {
+  margin-bottom: var(--s1);
+}
+
+/* `display: flex` on a summary REMOVES the disclosure triangle (the default `list-item` display
+   is what draws it), and a band with no marker reads as a dead heading rather than as something
+   that opens — which the folded band makes worse, since it is the one a reader must know to
+   open. `list-item` keeps the marker AND lays the heading out beside its caption. */
+.hookact-band > summary {
+  display: list-item;
+  list-style-position: outside;
+  margin-left: var(--s2);
+  padding: 3px 0;
+}
+
+/* The band's own name, against the quiet line that says what it holds. The margin is what
+   separates the two now that the summary is a `list-item` rather than a flex row. */
+.hookact-bandname {
+  margin-right: var(--s2);
+  font-size: var(--t-s);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.hookact-bandrows { margin-bottom: var(--s1); }
+
+/* A recipient the fleet no longer has. It gets no link — the routine page would be a 404 — so
+   it is drawn as the plain, quiet text it is, which is also what says the row is history. */
+.hookact-goneto {
+  color: var(--ink-3);
+}
+
 /* A recipient's row COUNT. Tabular, like the stamp column, because the question the list
    answers is where the traffic is and that is read by comparing the column down the page. */
 .hookact-count {

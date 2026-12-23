@@ -275,9 +275,14 @@ def test_an_empty_stream_is_an_empty_reading(tmp_path):
     """Every reading, zero included: a quiet instance renders what it has rather than nothing,
     and the whole-stream fold answers `0 of 0` instead of being absent from the payload."""
     server = tmp_server(tmp_path)
+    empty_band = {"recipients": 0, "rows": 0}
     assert hook_activity.activity(server) == {
         "horizon_h": 24, "since_h": 24, "next_fires": [], "deliveries": [],
-        "whole_stream": {"total": 0, "covered": 0, "rows": []}}
+        "whole_stream": {"total": 0, "covered": 0, "rows": [],
+                         # every band answers zero rather than being absent: the panel renders
+                         # what it is served, and a missing band and an empty one read alike
+                         "bands": {"queue": empty_band, "live": empty_band,
+                                   "gone": empty_band}}}
 
 
 # ---- the route ---------------------------------------------------------------------------

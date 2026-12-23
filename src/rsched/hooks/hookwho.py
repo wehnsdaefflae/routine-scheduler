@@ -42,7 +42,7 @@ keeps the projection's round trip intact while the campaign proceeds above it.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from . import Hook, split_addressee
 
@@ -124,6 +124,35 @@ def recipients(hooks: Sequence[Hook]) -> dict[str, str]:
         if name := _addressed(hook):
             out[hook.id] = name
     return out
+
+
+#: The three BANDS a recipient falls into, in the order a reader needs them. The stream's fold
+#: by recipient is one row per recipient, and on the live instance that is 75 rows — two human
+#: queues, ~32 routines the fleet still holds and ~41 recipients that are GONE (a retired
+#: routine, a finished conversation run), measured 2026-12-23. As one flat list ordered by
+#: weight those are interleaved, so the two queues somebody has to drain sit between dead
+#: conversations, and the list cannot be read down the page. The band is what separates them.
+QUEUE_BAND = "queue"        #: triage and the operator — work for a PERSON
+LIVE_BAND = "live"          #: a routine this instance still holds
+GONE_BAND = "gone"          #: a recipient the fleet no longer has: nothing will read these
+BANDS = (QUEUE_BAND, LIVE_BAND, GONE_BAND)
+
+
+def band(recipient: str, installed: Collection[str] = ()) -> str:
+    """Which band a recipient belongs to, for a reader scanning the fold.
+
+    `installed` is the CALLER's knowledge of the fleet — every routine the home holds, whatever
+    its state, exactly as `item_counts.unroutable` takes it. Without it nothing can be judged
+    gone, so every recipient that is not a queue reads `live`: an empty fleet means the caller
+    has not said what the fleet is, never that the fleet is empty. A SWITCHED-OFF routine is
+    live here on purpose — it exists, the operator can switch it back on, and its rows are
+    still somebody's.
+    """
+    if recipient in (TRIAGE, OPERATOR):
+        return QUEUE_BAND
+    if installed and recipient not in installed:
+        return GONE_BAND
+    return LIVE_BAND
 
 
 def by_recipient(hooks: Sequence[Hook]) -> dict[str, list[Hook]]:

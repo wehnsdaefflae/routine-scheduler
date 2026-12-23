@@ -17,6 +17,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
+from .. import registry
 from ..readmodels.hook_activity import (
     DEFAULT_HORIZON_H,
     DEFAULT_SINCE_H,
@@ -53,5 +54,13 @@ def hook_activity(
     in the stream" is not a question about the last day.
 
     Both windows are echoed back, so the panel renders the window it was actually served.
+
+    Each whole-stream row carries its BAND and `bands` the per-band totals: the queues a person
+    drains, the routines the fleet still holds, and the recipients that are GONE. `registry.scan`
+    is what makes the last one knowable — the same authority `api_items._fleet` reads for
+    `unroutable`, and it is the daemon's own (`.archive/` skipped: an archived incarnation starts
+    no run and owns no inbox).
     """
-    return activity(request.app.state.server, horizon_h=horizon_h, since_h=since_h)
+    server = request.app.state.server
+    return activity(server, horizon_h=horizon_h, since_h=since_h,
+                    installed=set(registry.scan(server)))

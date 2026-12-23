@@ -138,3 +138,41 @@ def test_the_panel_reads_the_whole_stream_by_recipient_not_only_the_two_windows(
     # and the recipient is reachable as the routine it is
     panel.locator('a[href="#/routine/uir"]').first.click()
     expect(ui_page).to_have_url(f"{ui.url}/#/routine/uir")
+
+
+def test_the_stream_list_is_banded_rather_than_one_flat_list(ui, ui_page):
+    """The operator, 2026-12-23: the panel was *"super confusing as a simple list"*. Ordered by
+    weight alone the fold put the two queues a PERSON drains among recipients the fleet no longer
+    holds — 75 rows on the live instance, 41 of them dead. Each band is its own disclosure saying
+    what it holds, and the dead one is folded: largest by recipient count, least actionable.
+    """
+    _inject(ui, via="web-converse", text="stop and read the gate")
+    # a run of a routine this instance does NOT have: a finished conversation or a retired
+    # routine, whose rows nothing will ever read
+    store.record_injection(ui.routines, run_id="c-20260101-000000:20260101-000000", turn=2,
+                           via="web", text="an old conversation", routine="c-20260101-000000")
+    reportproj.filed(ui.routines, report_id="R90", routine="uir",
+                     run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")
+
+    ui_page.goto(f"{ui.url}/#/messages")
+
+    panel = ui_page.locator(PANEL)
+    expect(panel.locator(".hookact-band")).to_have_count(3)
+    expect(panel.locator('[data-band="queue"]')).to_contain_text("Waiting for you")
+    expect(panel.locator('[data-band="live"]')).to_contain_text("The routines you run")
+    gone = panel.locator('[data-band="gone"]')
+    expect(gone).to_contain_text("Recipients that are gone")
+
+    # the two live bands are open and the dead one is FOLDED — its rows are in the DOM, so
+    # nothing was dropped, but they are not what the panel opens on
+    expect(panel.locator('[data-band="queue"] .hookact-stream')).to_be_visible()
+    expect(gone.locator(".hookact-stream")).not_to_be_visible()
+    gone.locator("summary").click()
+    expect(gone.locator(".hookact-stream")).to_be_visible()
+    expect(gone).to_contain_text("c-20260101-000000")
+
+    # a recipient the fleet no longer has gets NO link: its routine page would be a 404
+    expect(gone.locator('a[href="#/routine/c-20260101-000000"]')).to_have_count(0)
+    expect(gone.locator(".hookact-goneto")).to_contain_text("c-20260101-000000")
+    # while a live one is still reachable as the routine it is
+    expect(panel.locator('[data-band="live"] a[href="#/routine/uir"]')).to_have_count(1)

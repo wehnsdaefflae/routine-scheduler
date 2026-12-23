@@ -82,6 +82,9 @@ function deliveryRow(r) {
 // instance's 11,256 rows, and the ledger list below covers the report and item ones, so until
 // this section existed no surface answered "what is in there, and whose is it".
 //
+// The rows are grouped into BANDS (below) rather than listed flat: 75 recipients ordered by
+// weight alone put the two queues a person drains among the dead ones.
+//
 // `queue` is the server's word, not a spelling of the recipient here: triage and the operator
 // are the two groups that name work for a PERSON, and a reader scanning for what to drain needs
 // them marked rather than inferred from a name they would have to know.
@@ -93,9 +96,57 @@ function streamRow(r) {
     r.queue
       ? el("span", { class: "chip bare hookact-queue",
           title: "not a routine — a queue someone has to drain" }, r.recipient)
-      : el("a", { href: `#/routine/${r.recipient}` }, r.recipient),
+      // a recipient the fleet no longer has gets NO link: the routine page it would point at
+      // is a 404, and a dead link reads as a live one until it is clicked
+      : r.band === "gone"
+        ? el("span", { class: "hookact-goneto" }, r.recipient)
+        : el("a", { href: `#/routine/${r.recipient}` }, r.recipient),
     el("span", { class: "hookact-count" }, `${r.rows}`),
     el("span", { class: "faint small" }, sources));
+}
+
+// WHY THE STREAM LIST IS BANDED. Ordered by weight alone it was one flat list — 75 rows on the
+// live instance when this was built, with the two queues a PERSON has to drain sitting between
+// recipients the fleet no longer holds. "Super confusing as a simple list" (the operator,
+// 2026-12-23), and the cause is that one list was answering three questions: what is waiting for
+// me, where the live traffic is, and what is merely history. Each band says which question it
+// answers and what it holds, so the page can be read downwards and stopped at any point.
+const BANDS = [
+  ["queue", "Waiting for you",
+    (b) => `${b.rows} rows in ${b.recipients} queue${b.recipients === 1 ? "" : "s"} — `
+      + "nobody but a person drains these"],
+  ["live", "The routines you run",
+    (b) => `${b.rows} rows across ${b.recipients} routine${b.recipients === 1 ? "" : "s"} `
+      + "this instance still holds"],
+  ["gone", "Recipients that are gone",
+    (b) => `${b.rows} rows for ${b.recipients} recipient${b.recipients === 1 ? "" : "s"} the `
+      + "fleet no longer has"],
+];
+
+//: The one band whose name does not say enough on its own: WHY those recipients are gone, and
+//: why their rows are still here. It is a title rather than a line, because measured in the
+//: rendering it wrapped to a full-width paragraph and made the band a wall of prose — the
+//: opposite of what banding the list is for.
+const GONE_WHY = "a retired routine or a finished conversation — nothing will ever read these "
+  + "rows, and they are kept because the stream is append-only";
+
+//: The dead band is FOLDED by default and the two live ones are not. It is the largest by
+//: recipient count and the least actionable, so open it is most of the list's height for the
+//: least of its meaning — but it is never dropped: rows nobody will read are exactly what a
+//: reader cannot discover any other way, and an absent band and an empty one read alike.
+const FOLDED_BANDS = new Set(["gone"]);
+
+function bandSection(name, heading, describe, rows, counts) {
+  const body = el("div", { class: "hookact-bandrows" }, ...rows.map(streamRow));
+  const summary = el("summary", { ...(name === "gone" ? { title: GONE_WHY } : {}) },
+    el("span", { class: "hookact-bandname" }, heading),
+    el("span", { class: "faint small" }, describe(counts)));
+  // `data-band` rather than a `hookact-band-<name>` class: the band carries no appearance of
+  // its own (the three sections are one shape of disclosure), and an interpolated class name is
+  // invisible to the class contract's survey — so it could never be styled or reached by a rule.
+  // The browser suite selects a band by this attribute.
+  return el("details", { class: "hookact-band", "data-band": name,
+    ...(FOLDED_BANDS.has(name) ? {} : { open: true }) }, summary, body);
 }
 
 /**
@@ -129,13 +180,23 @@ export function hookActivityPanel() {
     // the fold did not account for some row, which is exactly the silence a later step that
     // adds a source would otherwise ship. Equal numbers are the ordinary case and say so.
     const covered = Number(whole.covered || 0), total = Number(whole.total || 0);
+    const bands = whole.bands || {};
     stream.replaceChildren(rows.length
       ? el("div", {},
           el("div", { class: "hookact-coverage faint small" },
             covered === total
               ? `${total} rows, all attributed`
               : `${covered} of ${total} rows attributed — ${total - covered} the fold did not place`),
-          ...rows.map(streamRow))
+          // one section per band, in the reader's order, and a band with no recipients is left
+          // out entirely — an empty "waiting for you" is said by its absence from a list whose
+          // every section carries its own count
+          ...BANDS.map(([name, heading, describe]) => {
+            const mine = rows.filter((r) => r.band === name);
+            return mine.length
+              ? bandSection(name, heading, describe, mine,
+                  bands[name] || { rows: 0, recipients: mine.length })
+              : null;
+          }).filter(Boolean))
       : quiet("the stream is empty — no hook has been written on this instance yet"));
     fires.replaceChildren(armed.length
       ? el("div", {}, ...armed.map(fireRow))
