@@ -73,12 +73,12 @@ async def test_gate(request: Request, slug: str, body: TestBody) -> dict:
     except TimeoutError:
         return {"decision": "error", "checks": [], "asked_of": asked_of,
                 "reason": f"the gate did not answer within {cfg.run_gate.timeout_s}s — a "
-                          "scheduled fire would be recorded as FAILED"}
+                          "scheduled fire would be ADMITTED unjudged, costing a whole run"}
     except Exception as exc:
         stderr = (tmp / "gate-stderr.txt").read_text(encoding="utf-8") if (
             tmp / "gate-stderr.txt").is_file() else ""
         return {"decision": "error", "checks": meta.get("checks") or [], "asked_of": asked_of,
-                "reason": f"a scheduled fire would be recorded as FAILED: {exc}",
+                "reason": f"a scheduled fire would be ADMITTED unjudged: {exc}",
                 "stderr": stderr[-2000:]}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

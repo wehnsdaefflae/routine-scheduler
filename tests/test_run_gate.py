@@ -47,7 +47,11 @@ async def test_skip_never_builds_engine_command(setup_gate, monkeypatch):
     'print(\'{"version":true,"decision":"skip","reason":"x"}\')',
     'print("x" * 20000)', 'import sys; sys.stderr.write("x" * 20000)',
     "import time; time.sleep(30)", ""])
-async def test_errors_never_skip_or_boot(setup_gate, monkeypatch, body):
+async def test_errors_never_skip_and_admit_the_fire(setup_gate, monkeypatch, body):
+    """A gate that could not ESTABLISH an answer has not answered "do not run": every one of
+    these admits the fire and records `decision: error`, never a skip. Until 0.772.0 each
+    killed the fire instead, so a wrong argv, header or stdout spelling took out every
+    scheduled fire of a routine until someone opened a dead run."""
     cfg, _, runner = setup_gate
     hangs = "sleep" in body
     if hangs:
@@ -56,9 +60,10 @@ async def test_errors_never_skip_or_boot(setup_gate, monkeypatch, body):
         # had stopped reaching the deadline it was written for when the fixture's went from 8 s.
         cfg.run_gate.timeout_s = 2
     script(cfg, body)
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    marker = fake_engine(monkeypatch, cfg)
     _, run, st = await finish(runner, cfg)
-    assert st["state"] == "failed" and st["outcome"] == "failed"
+    assert marker.exists(), "an unanswerable gate must admit the fire, not kill it"
+    assert st.get("outcome") != "skipped"
     gate = read_json(run.run_dir / "gate.json")
     assert gate["decision"] == "error"
     assert ("deadline exceeded" in gate["reason"]) == hangs, gate["reason"]
@@ -272,20 +277,24 @@ async def test_timeout_kills_descendants(setup_gate):
                 os.kill(pid, signal.SIGKILL)
 
 
-async def test_a_gate_failure_reaches_the_health_stream(setup_gate):
-    """A gate that raises writes a `failed` run and starts no engine, so the engine's own
-    `run_failed` never fires and the reap — finding a state that is already terminal — emits
-    nothing either. The only durable trace was one clause inside the lane chain's
-    `lane_chain_done` detail, and `run_failed` is the one event the nightly audit filters for.
+async def test_a_gate_failure_reaches_the_health_stream(setup_gate, monkeypatch):
+    """A gate that cannot answer admits the fire — so the run exists and the engine's own
+    events will fire — but nothing JUDGED it, and that is what no surface said: the only
+    durable trace was one clause inside the lane chain's `lane_chain_done` detail.
+    `fire_gate_failed` is the row the nightly audit filters for, and its detail must say the
+    fire ran, since `run_failed`'s clause ("no engine ever started") is now the opposite case.
     """
     import json
     cfg, server, runner = setup_gate
     script(cfg, 'print("junk")')
+    marker = fake_engine(monkeypatch, cfg)
     _, run, st = await finish(runner, cfg)
-    assert st["state"] == "failed"
+    assert marker.exists() and st.get("outcome") != "skipped"
     stream = server.routines_home / ".control" / "health-events.jsonl"
     events = [json.loads(x) for x in stream.read_text(encoding="utf-8").splitlines() if x.strip()]
-    failed = [e for e in events if e["event"] == "run_failed"]
+    failed = [e for e in events if e["event"] == "fire_gate_failed"]
     assert len(failed) == 1
     assert failed[0]["routine"] == cfg.slug and failed[0]["run_id"] == run.run_id
-    assert "before turn 0" in failed[0]["detail"]
+    assert "ADMITTED" in failed[0]["detail"]
+    assert "before turn 0" not in failed[0]["detail"]
+    assert not [e for e in events if e["event"] == "run_failed"]

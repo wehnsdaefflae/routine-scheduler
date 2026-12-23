@@ -4,7 +4,7 @@ explained it sat in `gate-stderr.txt` beside them, so fleet health reported an e
 cause."""
 import json
 
-from gate_admission import finish, script
+from gate_admission import fake_engine, finish, script
 from rsched.daemon import run_gate
 from rsched.paths import read_json
 
@@ -39,7 +39,8 @@ def test_every_protocol_clause_names_its_own_breach():
     assert "1001 characters" in run_gate._protocol_breach(ok | {"reason": "x" * 1001}, three)
 
 
-async def test_a_predicate_that_stamps_the_keys_onto_its_verdict_is_told_which_keys(setup_gate):
+async def test_a_predicate_that_stamps_the_keys_onto_its_verdict_is_told_which_keys(
+        setup_gate, monkeypatch):
     """The live failure this names: a predicate builds a rich verdict dict and stamps the three
     protocol keys onto it, so every VALUE is right and the key set is not. One routine lost four
     consecutive fires to it, the last one after a fix that its own selftest passed, because the
@@ -47,31 +48,35 @@ async def test_a_predicate_that_stamps_the_keys_onto_its_verdict_is_told_which_k
     cfg, _, runner = setup_gate
     script(cfg, 'import json; print(json.dumps({"counts": {"new": 0}, "verdict": "due", '
                 '"version": 1, "decision": "run", "reason": "work waiting"}))')
+    marker = fake_engine(monkeypatch, cfg)
     _, run, st = await finish(runner, cfg)
 
-    assert st["state"] == "failed"
+    assert marker.exists() and st.get("outcome") != "skipped"
     gate = read_json(run.run_dir / "gate.json")
     assert "extra keys not allowed here: counts, verdict" in gate["reason"], gate["reason"]
     assert "invalid gate protocol" in gate["reason"]
 
 
-async def test_a_dead_gates_reason_reaches_status_and_the_health_stream(setup_gate):
+async def test_a_dead_gates_reason_reaches_the_record_and_the_health_stream(setup_gate,
+                                                                            monkeypatch):
     """The whole path: an admit.py that raises names its exception where the operator looks —
     driven by `raise RuntimeError(...)` rather than a header defect, so what is pinned is the
-    diagnosis reaching the surfaces and not any one rejection's wording."""
+    diagnosis reaching the surfaces and not any one rejection's wording. The fire is admitted,
+    so the diagnosis lives in `gate.json` and the health row rather than in a killed run's
+    summary: a run that RAN writes its own status, and overwriting it with the gate's failure
+    would hide what the run then did."""
     cfg, server, runner = setup_gate
     script(cfg, 'raise RuntimeError("the queue file is unreadable")')
+    marker = fake_engine(monkeypatch, cfg)
     _, run, st = await finish(runner, cfg)
 
-    assert st["state"] == "failed"
-    assert "the queue file is unreadable" in st["summary"], st["summary"]
-    assert "the queue file is unreadable" in (run.run_dir / "result.md").read_text()
+    assert marker.exists() and st.get("outcome") != "skipped"
     gate = read_json(run.run_dir / "gate.json")
     assert gate["decision"] == "error"
     assert "the queue file is unreadable" in gate["reason"], gate["reason"]
 
     stream = server.routines_home / ".control" / "health-events.jsonl"
     events = [json.loads(x) for x in stream.read_text(encoding="utf-8").splitlines() if x.strip()]
-    failed = [e for e in events if e["event"] == "run_failed"]
+    failed = [e for e in events if e["event"] == "fire_gate_failed"]
     assert len(failed) == 1
     assert "the queue file is unreadable" in failed[0]["detail"], failed[0]["detail"]

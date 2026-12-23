@@ -41,7 +41,7 @@
     "src/rsched/gitlock.py": 1,
     "src/rsched/grants.py": 2,
     "src/rsched/health_events.py": 1,
-    "src/rsched/health_vocab.py": 13,
+    "src/rsched/health_vocab.py": 12,
     "src/rsched/hooks/__init__.py": 2,
     "src/rsched/hooks/perform.py": 1,
     "src/rsched/hooks/points.py": 5,

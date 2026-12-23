@@ -183,9 +183,38 @@ prints exactly one UTF-8 JSON object:
 
 Use `decision: "run"` to admit. The reason must be non-empty and at most 1000 characters. Each
 output stream is limited to 16 KiB. Malformed output, a non-zero exit, a missing script,
-authorization failure, sandbox refusal, overflow or timeout is a **failed attempt**, never an
-implicit skip or run. Gate code is operator-trusted, not proven pure: it must not consume inbox
-entries, advance cursors or perform the routine's work.
+authorization failure, sandbox refusal, overflow or timeout is a **gate that could not answer**:
+never an implicit skip, and — since 0.772.0 — the fire is ADMITTED rather than killed (below).
+Gate code is operator-trusted, not proven pure: it must not consume inbox entries, advance
+cursors or perform the routine's work.
+
+Five things about that object cost real fires before they were written down here. Each passed
+the previous stage cleanly, so none was visible until a fire died:
+
+- **The context is a POSITIONAL argument**, not a flag: `python3 scripts/admit.py
+  '{"version":1,"routine":"<slug>","run_id":"…","reason":"schedule"}'`. A predicate whose
+  argument parser accepts only flags exits 2 on every fire.
+- **`decision` is the string `"run"` or `"skip"`** — not a boolean, and not the work / no-work
+  vocabulary the gate's own surfaces use everywhere else. `version` is the integer `1`.
+- **Extra keys are refused exactly as hard as missing ones.** The object carries those three
+  keys *and nothing else*, so a predicate that prints its own diagnostics beside them — a count,
+  a verdict word, its own findings — is rejected, which is a natural thing for an author to
+  write. Put diagnostics on **stderr**, which is kept in `gate-stderr.txt` and shown by the Test
+  button.
+- **The exit code is not the channel.** A non-zero exit is rejected before stdout is read at
+  all, so a predicate that exits `0`/`10` to mean run/skip and prints nothing has never been
+  asked anything. Print the object; exit zero.
+- **A gate a RUN wrote replaces the routine's checks**, `scripts/admit.py` among them (above),
+  so a fire asking a written gate does not ask the script at all. A predicate that looks
+  un-asked usually is.
+
+**Check it before a fire does**: *Test the gate now* on the routine's page — `POST
+/api/routines/{slug}/gate/test` — runs the real admission path (`run_gate._decide`: the same
+jails, the same preparation, the same argv and the same stdout parse) against a throwaway run
+directory, and answers with the decision, each check's answer and the predicate's stderr.
+Nothing is recorded as a run and no baseline is written, so it is safe to call as often as
+editing needs. It is the only way to exercise the header, the invocation and the output protocol
+without spending a scheduled fire on them.
 
 Its docstring header reuses `net:`, `secrets:` and validated `fs:` declarations; `calls:` is
 rejected. Required central secrets need persistent grants; scoped secrets belong to their
@@ -258,8 +287,18 @@ neither judged nor an admission: the reading counts it in its own `errored` colu
 block names it. Counting it as an ordinary admitted fire is what made two of one routine's
 timeouts, a month apart, read as gates that asked and found work.
 
-An error also writes a **`run_failed` health event** (a cancel writes `run_canceled`). It has to
-be written here: no engine ever started, so the engine's own event cannot fire and the reap
-finds a run that is already terminal. A withdrawn gate secret or a kernel that dropped Landlock
-fails every scheduled fire of a gated routine before turn 0; `run_failed` is the event a
-health sweep reads first.
+**A gate that could not answer ADMITS the fire** (0.772.0). A check which cannot establish its
+answer counts as WORK — that is the gate's own doctrine, and the error case inverted it: until
+then an exception in preparation or in the predicate called the fire FAILED and it was gone. A
+withdrawn gate secret, a kernel that dropped Landlock, or a predicate whose argv, header or
+output protocol the author had got wrong therefore took out every scheduled fire of that routine
+before turn 0, each loss visible only to someone who opened the dead run — and for a monitoring
+routine, whose whole purpose is to look, "do not run" is the worse of the two defaults. So the
+fire runs and the failure is recorded instead: `decision: error` in `gate.json` (neither judged
+nor an admission — the `errored` column above) plus a **`fire_gate_failed`** health event naming
+the exception, whose detail says the fire ran and that nothing judged it. It is the counterpart
+of `finish_gate_failed` at the other end of a run, and the event a health sweep reads first.
+
+A CANCELLED fire is different and still ends the run: `run_canceled`, because somebody asked for
+exactly that. It has to be written here rather than by the engine — no engine ever started, so
+the engine's own event cannot fire and the reap finds a run that is already terminal.

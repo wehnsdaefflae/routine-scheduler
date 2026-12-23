@@ -11,7 +11,7 @@ from __future__ import annotations
 import yaml
 
 from helpers import health_events
-from rsched import health_vocab, health_vocab_lanes
+from rsched import health_vocab, health_vocab_fires, health_vocab_lanes
 from rsched.web.patch_bindings import cleared_roles
 
 
@@ -117,6 +117,22 @@ def test_the_joined_vocabulary_still_holds_every_lane_name():
     assert len(set(health_vocab.EVENTS)) == len(health_vocab.EVENTS), "a name is joined twice"
 
 
+def test_the_joined_vocabulary_still_holds_every_fire_name():
+    """The FIRE family's own guard: what became of a due fire is documented in its own module,
+    and its newest name `fire_gate_failed` reaches the one list every reader filters on only
+    through the join — a dropped unpack would take five names out of it invisibly."""
+    fires_doc = health_vocab_fires.__doc__ or ""
+    assert health_vocab_fires.EVENTS
+    for name in health_vocab_fires.EVENTS:
+        assert name in health_vocab.EVENTS, name
+        # `oneshot_skipped` is explained inside `fire_paused`'s paragraph — one rule stated
+        # once for a routine's fire and a one-shot — so the prose is what must be in the
+        # module, not a heading of its own.
+        assert name in fires_doc, name
+        assert f"{name}:" not in (health_vocab.__doc__ or ""), f"{name} documented twice"
+    assert "fire_gate_failed:" in fires_doc
+
+
 def test_the_moved_paragraphs_moved_with_their_names():
     """A name whose prose stayed behind, or prose whose name left, is the half-split that makes
     the vocabulary unreadable: each lane name is documented in the module that exports it, and
@@ -126,5 +142,8 @@ def test_the_moved_paragraphs_moved_with_their_names():
     for name in health_vocab_lanes.EVENTS:
         assert f"{name}:" in lanes_doc or f"{name} /" in lanes_doc, name
         assert f"{name}:" not in main_doc, f"{name} is documented in two places"
-    assert "fire_paused:" in main_doc
+    # `fire_paused` — a ROUTINE's own fire, not a lane's — is documented apart from
+    # `lane_fire_paused`, and since the FIRE family split it lives in its own module. What this
+    # pins is the separation, not which file: the pair must never be documented together.
+    assert "fire_paused:" in (health_vocab_fires.__doc__ or "")
     assert "fire_paused" in health_vocab.EVENTS

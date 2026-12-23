@@ -195,8 +195,9 @@ export function gateEditor({ slug, value, onChange }) {
     box.replaceChildren(open, el("span", { class: "faint small", style: "margin-left:8px" },
       "the routine's own predicate: it receives the fire as JSON and prints ",
       el("code", {}, '{"version": 1, "decision": "run"|"skip", "reason": "…"}'),
-      ". It runs in the routine's sandbox with only what its header declares; a script "
-      + "that fails is recorded as a failed fire, never a skip. Saving the script is "
+      " and nothing else — extra keys are refused as hard as missing ones, so diagnostics go "
+      + "on stderr. It runs in the routine's sandbox with only what its header declares; a "
+      + "script that fails ADMITS the fire unjudged, never a skip. Saving the script is "
       + "immediate — it is a file of the routine, not a setting."));
     return box;
   }
@@ -217,7 +218,7 @@ export function gateEditor({ slug, value, onChange }) {
         body: { run_gate: gate } });
       if (mine !== testing) return;
       const verdict = { run: "a fire now would START a run", skip: "a fire now would be SKIPPED",
-        error: "a fire now would FAIL" }[r.decision] || r.decision;
+        error: "a fire now would RUN UNJUDGED" }[r.decision] || r.decision;
       // el() drops a null child; replaceChildren would print it — so the optional stderr block
       // rides a filtered list
       result.replaceChildren(...[

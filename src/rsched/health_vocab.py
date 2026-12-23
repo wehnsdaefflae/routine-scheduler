@@ -219,38 +219,11 @@ explicitly — the previous code filled that vacuum by asserting one, writing "o
 restart" over every dead-pid run whether a restart had happened or not, which sent three
 investigations (F480, R1501, R1515) at a working drain.
 
-fire_refused: a fire produced no run. run_id empty (no run was created). Makes a routine
-that goes chronically un-fired visible to audit consumers instead of only a log.info line.
-WHICH refusals are logged depends on the CAUSE, not on the fire reason:
-
-  - overrun (still active from a prior run) and draining (quiescing for a self-update restart)
-    are logged for the SCHEDULED (cron) path only — a resume, trigger, manual or lane fire
-    overruns legitimately and would spam the stream;
-  - a STALE MODEL ROLE is logged for EVERY fire reason, because it is a broken config rather
-    than a collision: no run of that routine can start until the name is fixed, and the detail
-    carries the operator-facing sentence naming the role (F643, rolecatalog.roles_problem).
-    Only `models.main` refuses a fire (daemon/runner.FIRE_BLOCKING_ROLES) - the loop resolves it
-    on turn one, while a stale `tool_call`/`uncensored` may never be resolved at all and is
-    reported by `rsched validate` rather than taking a working routine dark.
-
-A deliberate global PAUSE is NOT this event: the scheduler skips those fires earlier — an
-intentional operator action is never logged as a refusal. Nor is `enabled: false`, the
-operator's own off switch.
-
-fire_paused: a routine's own DUE fire was skipped because global scheduling is paused. routine =
-the slug, run_id empty, carrying `cron` and `next_fire`, because the COST of a dropped fire is
-the cron interval and not the pause. `daemon/pause_skip.py` writes it, and a scheduled lane's
-`lane_fire_paused` the same way (that family: `src/rsched/health_vocab_lanes.py`). Nothing makes
-such a fire up — nor one missed while the daemon was down (D237, operator 2026-11-05: a missed
-fire is skipped whatever the cause), so `fire_catchup`, `lane_fire_catchup`, `lane_catchup_declined`
-and `routine_catchup_declined` are retired: older rows still in the stream are history that no
-reader keys on. oneshot_skipped is the same rule for a one-shot (`daemon/schedule_once`): due
-while paused or while the daemon was down, it is consumed unfired; `reason` says which.
-
-fire_missed: a routine's own fire came due while the daemon was DOWN (`daemon/firemiss.py`,
-F960) - read at boot from the fire table the previous process persisted. routine = the slug,
-run_id empty, `due` the missed time. Recorded, never made up (D237); a lane's own is
-`lane_fire_missed`.
+The FIRE family — what became of a DUE FIRE, decided before any run exists: `fire_refused`,
+`fire_paused`, `fire_missed`, `oneshot_skipped` and `fire_gate_failed` (the admission gate
+raised and the fire ran anyway, the counterpart of `finish_gate_failed` above) — is documented
+in `src/rsched/health_vocab_fires.py`, whose tuple is joined into `EVENTS` below. Their LANE
+counterparts are `src/rsched/health_vocab_lanes.py`.
 
 wizard_build_degraded: a new-routine build's stage-generation pipeline failed hard and
 the routine was scaffolded from the verbatim pattern (run_id empty — builds happen in
@@ -298,7 +271,7 @@ page lists the same rows as UNDELIVERED with deliver / settle.
 
 from __future__ import annotations
 
-from . import health_vocab_lanes, health_vocab_library
+from . import health_vocab_fires, health_vocab_lanes, health_vocab_library
 
 #: Every name `log_health_event` may write — this file's own JOINED with each moved family's.
 EVENTS: tuple[str, ...] = (
@@ -309,7 +282,7 @@ EVENTS: tuple[str, ...] = (
     "run_canceled",
     "oversize_state_file",
     "prompt_oversize_shrunk",
-    "fire_refused",
+    *health_vocab_fires.EVENTS,
     "wizard_build_degraded",
     "model_window_corrected",
     "util_killed",
@@ -320,8 +293,6 @@ EVENTS: tuple[str, ...] = (
     "cost_trend_degraded",
     "model_failover",
     "model_chain_exhausted",
-    "fire_paused",
-    "fire_missed",
     "scheduler_tick_error",
     "migration_due_soon",
     "migration_expired",
@@ -336,7 +307,6 @@ EVENTS: tuple[str, ...] = (
     "run_corrected",
     "prompt_floor_over_window",
     "item_dropped_live",
-    "oneshot_skipped",
     "process_overhead_high",
     "postdeploy_failed",
     "answer_undelivered",

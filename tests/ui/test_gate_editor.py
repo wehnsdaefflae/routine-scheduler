@@ -90,6 +90,25 @@ def _stub_test_result(page, checks, *, asked_of=None, decision="run"):
                          else [c["kind"] for c in checks], "stderr": ""})))
 
 
+def test_a_gate_that_cannot_answer_says_the_fire_would_run_unjudged(ui, ui_page):
+    """What the operator decides from: a gate whose predicate raises no longer kills the fire,
+    it admits it unjudged — so the Test button may not say the fire would FAIL. Saying so sent
+    an author looking for a dead run that will not be there, and understated the cost: an
+    unjudged admission spends a whole run."""
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    panel = _gate(ui_page)
+    panel.locator("[data-gate-add]").select_option("weekdays")
+    _stub_test_result(ui_page, [], asked_of=["weekdays"], decision="error")
+    panel.locator("[data-gate-test]").click()
+
+    verdict = panel.locator("[data-gate-verdict]")
+    expect(verdict).to_be_visible()
+    expect(verdict).to_have_attribute("data-gate-verdict", "error")
+    expect(verdict).to_contain_text("RUN UNJUDGED")
+    assert "FAIL" not in verdict.inner_text(), "the fire is admitted, not failed"
+    assert ui.runner.fired == [], "testing a gate must not start a run"
+
+
 def test_the_component_chips_are_colour_coded_by_what_they_would_do(ui, ui_page):
     """The operator's order: "i obviously want the chips of all the component the complete gate
     consists of to be color coded. green for 'would fire' red for 'wouldn't fire'."

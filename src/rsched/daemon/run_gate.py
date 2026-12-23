@@ -203,17 +203,21 @@ def _log_gate_exit(run: ActiveRun, cfg: RoutineConfig, server: ServerConfig, eve
                    detail: str, *, cause: str | None) -> None:
     """Put a gate failure in the health stream, where every other dead run already is.
 
-    A gate that raises writes a `failed` run and starts no engine — so the engine's own
-    `run_failed` never fires, and the reap sees a state that is already terminal and emits
-    nothing either. The only durable trace was one line inside a lane chain's
-    `lane_chain_done` detail. A withdrawn secret or a kernel that dropped Landlock fails
-    every scheduled fire of a gated routine forever, in preparation, before turn 0 — and the
-    audit's one filter is exactly this event.
+    A gate that ENDED the run starts no engine — so the engine's own `run_failed` never fires,
+    and the reap sees a state that is already terminal and emits nothing either. The only
+    durable trace was one line inside a lane chain's `lane_chain_done` detail. A withdrawn
+    secret or a kernel that dropped Landlock fails every scheduled fire of a gated routine
+    forever, in preparation, before turn 0 — and the audit's one filter is exactly this event.
+
+    `fire_gate_failed` is the opposite case and its clause says so: the fire was ADMITTED, so a
+    run does exist. The clause follows the EVENT because a reader of the stream alone sees only
+    this sentence.
     """
+    clause = (" - the gate could not answer, so the fire was ADMITTED and never judged"
+              if event == "fire_gate_failed" else
+              " - the admission gate ended the run before turn 0, so no engine ever started")
     log_health_event(server.routines_home, event, routine=cfg.slug, run_id=run.run_id,
-                     detail=detail + " - the admission gate ended the run before turn 0, "
-                                     "so no engine ever started",
-                     cause=cause)
+                     detail=detail + clause, cause=cause)
 
 
 def terminal(run: ActiveRun, state: str, outcome: str, detail: str) -> None:
@@ -322,11 +326,22 @@ async def admit(
     except Exception as exc:
         detail = "Run gate failed: " + str(exc)[:1000]
         aborted = bool(run.user_cancel or run.cancelled)
-        terminal(run, "aborted" if aborted else "failed", "failed", detail)
         meta.update(decision="error", reason=detail)
-        _log_gate_exit(run, cfg, server, "run_canceled" if aborted else "run_failed", detail,
-                       cause="user_abort" if aborted else None)
-        return False
+        if aborted:
+            terminal(run, "aborted", "failed", detail)
+            _log_gate_exit(run, cfg, server, "run_canceled", detail, cause="user_abort")
+            return False
+        # A gate that could not ESTABLISH an answer has not answered "do not run" — the gate
+        # doctrine's own rule is that an unestablished answer counts as WORK, so the fire is
+        # ADMITTED and `fire_gate_failed` records that nothing judged it (that event's
+        # paragraph in `health_vocab_fires.py` carries the whole reasoning; `decision: error`
+        # still stands in gate.json, so `readmodels/gate_yield` counts it as judging nothing).
+        # An ABORT is handled above: a fire somebody cancelled is not an unanswered question.
+        # The name is a KEYWORD because the vocabulary's checker reads event names from the
+        # literals at a `log_health_event` call and from `event=` keywords — one reaching the
+        # stream through a helper's positional is invisible to that both-directions guard.
+        _log_gate_exit(run, cfg, server, event="fire_gate_failed", detail=detail, cause=None)
+        return True
     finally:
         # A resumed run is the same run its gate already admitted: its record of that admission
         # is kept, never replaced by "resume" (a follow-up once erased a lane fire's verdict).
