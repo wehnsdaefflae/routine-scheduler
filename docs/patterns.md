@@ -123,7 +123,7 @@ would refuse is not a proposal. `rsched/settings/validate.py` is the one judge, 
 `drafts.write` calls it on every change: an invalid value is REFUSED there (the `ValueError`
 names the offending key and the vocabulary it wanted; the two settings-page routes turn it into
 a 422), so nothing invalid can reach the operator's click. The same judge validates a pattern's
-VALUES in `store.problems`, because a pattern's settings become a new routine's values and its
+VALUES in `settings/patterns.problems`, because a pattern's settings become a new routine's values and its
 pending changes. That check used to live in the recommender alone, so "follow this pattern" and
 the pattern-diff half of "recommend for this routine" stored values the accept refuses and the
 refusal arrived on the click — whole-draft, taking every other kept change with it (F610;

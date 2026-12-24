@@ -1,5 +1,5 @@
-"""stages and run_view/phases: the PHASE graph derived from a routine's stage modules — nothing parsed
-from prose, so every routine with stage modules has a diagram, unconditionally.
+"""stages and run_view/phases: the PHASE graph derived from a routine's stage
+modules — nothing parsed from prose, so every routine with stage modules has a diagram, unconditionally.
 """
 
 import json

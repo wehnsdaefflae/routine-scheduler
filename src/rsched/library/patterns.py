@@ -60,14 +60,15 @@ def document(libraries_home: Path, slug: str) -> dict | None:
     return _parse(file)[0] if file.is_file() else None
 
 
-def slugs(libraries_home: Path) -> list[str]:
-    """Every pattern `document` can read, in file order."""
-    return [f.stem for f in _files(libraries_home) if document(libraries_home, f.stem) is not None]
+def documents(libraries_home: Path) -> dict[str, dict]:
+    """Every pattern `document` can read, by slug and in file order, each file parsed once."""
+    found = ((f.stem, document(libraries_home, f.stem)) for f in _files(libraries_home))
+    return {slug: doc for slug, doc in found if doc is not None}
 
 
 def unusable(libraries_home: Path) -> dict[str, str]:
-    """File name → why, for each file `slugs` leaves out — so `rsched lint` names it, since every
-    other reader passes it over.
+    """File name → why, for each file `documents` leaves out — so `rsched lint` names it, since
+    every other reader passes it over.
     """
     out: dict[str, str] = {}
     for f in _files(libraries_home):

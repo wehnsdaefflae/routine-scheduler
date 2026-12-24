@@ -119,7 +119,7 @@ def test_the_refusal_teaches_the_vocabulary_it_wants(tmp_path):
 def test_the_pattern_writer_refuses_invalid_vocabulary(tmp_path, settings, named):
     """The creation-time seam: a pattern's settings become a new routine's values and its
     pending changes, so a pattern storable with invalid vocabulary is a proposal defect on
-    every routine made from it. `store.problems` judged names only."""
+    every routine made from it. `patterns.problems` judged names only."""
     with pytest.raises(ValueError) as exc:
         patterns.create(tmp_path / "library", "watcher", pattern_doc(**settings))
     assert named in str(exc.value), str(exc.value)
@@ -131,7 +131,7 @@ def test_following_a_pattern_that_carries_invalid_vocabulary_is_refused_at_the_c
     """The "follow this pattern" seam (`web/api_settings.propose_pattern`): it copied a
     pattern's values into the draft unvalidated, so the refusal arrived on the ACCEPT — the one
     click where it costs the person every other change in the draft. The pattern is written
-    straight to the library file here, which is what a pattern stored before `store.create`
+    straight to the library file here, which is what a pattern stored before `patterns.create`
     validated (or hand-edited since) looks like.
     """
     c, tmp = api_client

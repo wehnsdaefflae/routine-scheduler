@@ -57,7 +57,7 @@ def _routine_problem(server: ServerConfig, fields: dict) -> str:
     # not hold. An omitted one is sound — the accept lets the recommender choose.
     pattern = str(fields.get("pattern") or "").strip()
     if pattern and patterns.document(server.libraries_home, pattern) is None:
-        held = ", ".join(patterns.slugs(server.libraries_home))
+        held = ", ".join(patterns.documents(server.libraries_home))
         return (f"pattern: {pattern!r} is not a settings pattern this library holds, so "
                 f"`workflows.scaffold` refuses it on the accept click. It holds: "
                 f"{held or '(none)'}. Omit it to let the recommender choose.")

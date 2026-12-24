@@ -171,7 +171,7 @@ def test_a_library_rule_declaring_nothing_fires_nothing(make_routine, tmp_path):
 
 
 def test_the_fire_is_recorded_in_the_routines_own_tally(make_routine, tmp_path):
-    """`assists.record_fire` is how a dead assist shows up as never having fired."""
+    """`assist_stats.record_fire` is how a dead assist shows up as never having fired."""
     routine_dir = make_routine("tallyr")
     _hold(routine_dir, [RULE])
     library = _library(tmp_path)

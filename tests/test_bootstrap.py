@@ -1,5 +1,5 @@
-"""What boot prepares (`config/first_boot.py`, `library/seed_sync.py`): the seed syncs, out-of-band library edits, and the
-config tokens a fresh or hand-copied install must never keep."""
+"""What boot prepares (`config/first_boot.py`, `library/seed_sync.py`): the seed syncs,
+out-of-band library edits, and the config tokens a fresh or hand-copied install must never keep."""
 
 import pytest
 import yaml

@@ -62,8 +62,10 @@ def read(libraries_home: Path, slug: str) -> dict | None:
     when there is none to use.
     """
     doc = files.document(libraries_home, slug)
-    if doc is None:
-        return None
+    return None if doc is None else _row(slug, doc)
+
+
+def _row(slug: str, doc: dict) -> dict:
     raw, asks = doc.get("settings"), doc.get("asks")
     settings = {k: fields.canonical(k, v) for k, v in raw.items()
                 if k in fields.BY_KEY and fields.BY_KEY[k].governable} \
@@ -78,7 +80,7 @@ def read(libraries_home: Path, slug: str) -> dict | None:
 
 def list_all(libraries_home: Path) -> list[dict]:
     """Every usable pattern, in file order."""
-    return [p for slug in files.slugs(libraries_home) if (p := read(libraries_home, slug))]
+    return [_row(slug, doc) for slug, doc in files.documents(libraries_home).items()]
 
 
 def create(libraries_home: Path, slug: str, doc: dict) -> dict:

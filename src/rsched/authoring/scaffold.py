@@ -77,7 +77,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     # out of its routine.yaml and "" handed to the recommender, and the operator who clicked
     # accept was told none of it (D229). A pattern CHOSEN below comes from the store already.
     if pattern and pattern_files.document(server.libraries_home, pattern) is None:
-        held = ", ".join(pattern_files.slugs(server.libraries_home))
+        held = ", ".join(pattern_files.documents(server.libraries_home))
         raise ValueError(f"pattern {pattern!r} is not a settings pattern this library holds — "
                          f"it holds: {held or '(none)'}")
     # a caller's zone is checked like a saved one: written unchecked, a typo made a routine
