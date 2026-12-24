@@ -7,7 +7,7 @@ never retyped, so the documentation cannot drift from the cap.
 
 from __future__ import annotations
 
-from rsched.reminders.reminder_checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
+from rsched.reminders.checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
 
 #: The `remind` object — leave yourself (or another routine) a consequence reminder.
 REMIND_FIELD = {

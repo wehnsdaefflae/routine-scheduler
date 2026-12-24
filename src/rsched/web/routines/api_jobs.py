@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from rsched.core.ids import now_iso
 from rsched.fleet import jobs
-from rsched.permissions.grants import effective_settings, normalize_capabilities
+from rsched.permissions.capabilities import effective_settings, normalize_capabilities
 
 from .routines_common import _info, _state, guard_not_active
 

@@ -28,7 +28,7 @@ How a field is judged, in the order tried:
   (`semantic_checks`). `NO_SEMANTIC_CHECK` names every governable field the accept route
   judges by shape alone, with the reason it needs nothing more. A semantic check is the
   accept's own validator raising `HTTPException` — or, where that validator wraps a pure
-  function (`rootgrants.normalize_roots` for the folder grants), that function itself, raising
+  function (`fsroots.normalize_roots` for the folder grants), that function itself, raising
   its own `ValueError` subclass: the SAME rule either way, never a second copy.
 
 A value needing instance state — a catalog model name, a machine — is judged only when a
@@ -148,7 +148,7 @@ def _semantic_problem(key: str, value: object, server: object | None) -> str:
     """
     from fastapi import HTTPException
 
-    from rsched.permissions.rootgrants import RootGrantError
+    from rsched.permissions.fsroots import RootGrantError
 
     try:
         check = semantic_checks(server).get(key)

@@ -8,12 +8,12 @@ caller reading a home.
 from __future__ import annotations
 
 from rsched.readmodels import gatereplay
-from rsched.reminders import reminders
+from rsched.reminders import store
 
 
-def _reminder(rid: str, kind: str, pattern: str) -> reminders.Reminder:
-    return reminders.Reminder(id=rid, regex=pattern, description=f"{rid} fired", kind=kind,
-                              scope="local", created_run="20261101-140001", stats={})
+def _reminder(rid: str, kind: str, pattern: str) -> store.Reminder:
+    return store.Reminder(id=rid, regex=pattern, description=f"{rid} fired", kind=kind,
+                          scope="local", created_run="20261101-140001", stats={})
 
 
 def _action(turn: int, action: dict) -> dict:

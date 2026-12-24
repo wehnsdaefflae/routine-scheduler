@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from rsched.fleet import jobs
-from rsched.permissions.grants import effective_settings, normalize_capabilities
+from rsched.permissions.capabilities import effective_settings, normalize_capabilities
 from rsched.scheduling.gates import kit as gatekit
 from rsched.scheduling.gates.kit import run as kit
 

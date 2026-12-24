@@ -7,7 +7,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import mirror as hookmirror
 from rsched.hooks import store as hookstore
 from rsched.messages.reports import reports
-from rsched.reminders import reminders as remstore
+from rsched.reminders import store as remstore
 from scripted_endpoint import finish
 
 TS = "20260919-090000"

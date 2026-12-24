@@ -50,8 +50,8 @@ def library_overview(request: Request) -> dict:
     )
     from rsched.library.patterns import store as patterns_store
     from rsched.library.playbooks import playbooks
-    from rsched.permissions.grants import CAPABILITY_ACTIONS
-    from rsched.reminders import reminders
+    from rsched.permissions.capabilities import CAPABILITY_ACTIONS
+    from rsched.reminders import curated
 
     home = _home(request)
     server = request.app.state.server
@@ -68,12 +68,12 @@ def library_overview(request: Request) -> dict:
         "patterns": [{**p, "problems": lint.get(f"patterns/{p['slug']}.yaml", [])}
                      for p in patterns_store.list_all(home)],
         "utils": library_reads.utils(server.libraries_home),
-        # The CURATED consequence reminders (rsched/reminders/reminders.py). A curated reminder
+        # The CURATED consequence reminders (rsched/reminders/curated.py). A curated reminder
         # holds a matching action in every routine it reaches, so the one surface that must exist is
         # the one that shows what is in there — a record the engine skips included — and can take
         # one out again: the approval gate decides what gets IN, nothing else revokes it.
         "reminders": [{**r, "problems": lint.get(f"reminders/{r['id']}.json", [])}
-                      for r in reminders.records(server.reminders_home)],
+                      for r in curated.records(server.reminders_home)],
         # what a permission doc's `requires: actions:` may name — the Library editor offers
         # exactly this, so it can never offer a box the PUT below refuses with a 422
         "capability_actions": list(CAPABILITY_ACTIONS),
@@ -110,7 +110,7 @@ def library_doc_detail(request: Request, kind: str, slug: str) -> dict:
         # parsed requires: prefills the structured editor panel (see PUT below)
         import frontmatter as fm
 
-        from rsched.permissions.grants import normalize_capabilities
+        from rsched.permissions.capabilities import normalize_capabilities
 
         try:
             meta = fm.loads(content).metadata
@@ -207,7 +207,7 @@ def put_library_doc(request: Request, kind: str, slug: str, body: DocBody) -> di
     if kind == "permissions" and body.requires is not None:
         import frontmatter as fm
 
-        from rsched.permissions.grants import normalize_capabilities
+        from rsched.permissions.capabilities import normalize_capabilities
 
         req, problems = normalize_capabilities(body.requires, label="requires", requires=True)
         if problems:
@@ -267,16 +267,16 @@ def delete_global_reminder(request: Request, rid: str) -> dict:
     they are each routine's own evidence about what fired, and they age out with the routine's
     state rather than with the library's copy.
     """
-    from rsched.reminders import reminders
+    from rsched.reminders import curated, store
 
     server = request.app.state.server
-    if not reminders.is_reminder_id(rid):
+    if not store.is_reminder_id(rid):
         raise HTTPException(400, f"not a reminder id: {rid!r}")
-    if not reminders.global_path(server.reminders_home, rid).is_file():
+    if not curated.global_path(server.reminders_home, rid).is_file():
         raise HTTPException(404, f"no curated reminder {rid!r}")
-    reminders.delete_global(server.reminders_home, rid)
+    curated.delete_global(server.reminders_home, rid)
     libgit.commit(server.libraries_home, f"delete curated reminder {rid} via web",
-                  routines_home=server.routines_home, paths=[reminders.global_rel(rid)])
+                  routines_home=server.routines_home, paths=[curated.global_rel(rid)])
     return {"ok": True}
 
 

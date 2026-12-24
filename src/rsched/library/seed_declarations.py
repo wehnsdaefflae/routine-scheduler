@@ -63,7 +63,7 @@ log = logging.getLogger("rsched.library.seed_declarations")
 EVENT = "seed_declarations_stale"
 
 #: The frontmatter keys the ENGINE reads by name, per library doc kind — the only ones compared.
-#: A key absent here is the operator's to edit freely. `requires:` is read by `grants.py` and
+#: A key absent here is the operator's to edit freely. `requires:` is read by `declarations.py` and
 #: `library_docs`; `assists:` is the candidate list a hook point evaluates (`seed_assists.py`);
 #: `expects:` and `utils:` are a pattern's own declarations.
 DECLARED_KEYS: dict[str, tuple[str, ...]] = {

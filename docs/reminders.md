@@ -59,7 +59,7 @@ only the FORM a modal write takes, so `^memory_write name=\S+ mode=replace` guar
 whole-note rewrite without holding every in-place edit.
 A pattern anchored on a rendering no action has can never fire — 41 of 131 live reminders once
 were — so the write gate refuses a literal lead that no form produces (`^script name=…`,
-`^edit_file anchor=…`) and names the form that exists (`reminder_checks.canon_problem`).
+`^edit_file anchor=…`) and names the form that exists (`checks.canon_problem`).
 
 It is untruncated on purpose: matching a pre-truncated string would silently change what a regex
 can see as arguments grow. Matching happens with `re.search` against the first
@@ -181,7 +181,7 @@ worth keeping (one of the four had 0 holds and 0 matches). `reminders.looks_too_
 a dead row's tally, which is what keeps a retired pattern citable as evidence afterwards.
 
 **What "stops firing" means.** The annotation is applied where the live set is formed
-(`reminders.active`), so one filter covers every fire point: a dead row is not matched, not held,
+(`liveset.active`), so one filter covers every fire point: a dead row is not matched, not held,
 not tallied, and not shown as in force on the routine's Recipe health section — in the holder's own
 runs as much as anywhere else. The marker is a SIDECAR key rather than a field on the record, so
 the row itself is never rewritten and the tally has no path through which it could be lost; the
@@ -382,7 +382,8 @@ otherwise.
 
 ## The runtime
 
-`rsched/reminders/reminders.py` is the store — the record, the two homes, the union, the tally.
+`rsched/reminders/store.py` is the routine's own store — the record, the vocabulary, the tally;
+`curated.py` is the shared library store and `liveset.py` the union a run actually holds.
 `engine/reminders/remind.py` is the runtime — interception, the ops, the approval gate — with
 `engine/reminders/remindfields.py` holding the write gate's own checks, which need no run state. The two side fields
 are `remind` (`{op: add|revise|delete|dead, id?, regex?, description?, scope?, reach?, target?}`) and `remind_feedback`
@@ -428,7 +429,7 @@ observation for their words to ride, so the finish gate sets it aside like a use
 arrived while finishing (`finishgate.check_finish`, `asked_back`) — except on the spent reserved
 finish turn, which ends the run with the approval left open as deferred.
 
-**Who owns the tally.** `reminders.record` is the only writer of a stat and works off DISK, doing
+**Who owns the tally.** `store.record` is the only writer of a stat and works off DISK, doing
 its own read-modify-write; the engine's in-memory set owns the DEFINITIONS, because this run's ops
 are what changed them. `engine/remind._save_local` keeps the halves apart when it rewrites the
 file. Collapsing them either way loses data: writing memory's stats back rolls every fire this run
@@ -551,7 +552,7 @@ each losing a turn, and the run that shipped this paid it a fourth time on its o
 reminder. Both the clip notice and the stored-record refusal show the overflowing tail — that
 part was never the gap.
 
-`reminder_checks.py` holds these; the library linter applies the same ones, cap included, to what
+`reminders/checks.py` holds these; the library linter applies the same ones, cap included, to what
 is already in the curated store — an approval is not a syntax check. The Library tab lists every
 record there, a record the engine skips included, so a bad one can always be taken out.
 
@@ -587,7 +588,7 @@ wherever it would become a filename. The store must not be able to break a run; 
 a git-synced multi-writer directory, so a record's own `id` field is untrusted input.
 
 The regex is matched against at most `MATCH_TARGET_CHARS` (2 000) of the canonical string, and
-for at most `MATCH_TIMEOUT_S` (50 ms), both in `rsched/reminders/remind_match.py`: the match runs on the `regex` package, whose search takes a
+for at most `MATCH_TIMEOUT_S` (50 ms), both in `rsched/reminders/store.py`: the match runs on the `regex` package, whose search takes a
 timeout, because a bounded SUBJECT does not bound the time — a model-authored pattern that
 backtracks catastrophically would otherwise stall the hold check every action passes. A pattern
 cut off reads as not firing, the same answer as one that no longer compiles; the write gate

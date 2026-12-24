@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from rsched.core import rootresolve
-from rsched.permissions import entities
+from rsched.permissions import fsroots
 
 
 def test_every_path_is_mapped_to_what_the_kernel_would_open(tmp_path):
@@ -140,10 +140,10 @@ def test_the_pool_is_bounded_however_many_roots_a_config_grants(monkeypatch):
 def test_a_folder_grant_naming_a_store_is_still_caught_in_a_list(tmp_path, monkeypatch):
     store = tmp_path / "creds"
     store.mkdir()
-    monkeypatch.setattr(entities, "never_grantable_stores", lambda: (str(store),))
-    entities._GUARDED.clear()
+    monkeypatch.setattr(fsroots, "never_grantable_stores", lambda: (str(store),))
+    fsroots._GUARDED.clear()
 
-    guarded = entities.guarded_roots([str(tmp_path / "ordinary"), str(store)])
+    guarded = fsroots.guarded_roots([str(tmp_path / "ordinary"), str(store)])
 
     assert guarded == [str(store)]
 
@@ -158,19 +158,19 @@ def test_a_grant_reaching_a_store_only_through_a_symlink_is_caught_in_a_list(tmp
     store.mkdir()
     link = tmp_path / "innocent"
     link.symlink_to(store)
-    monkeypatch.setattr(entities, "never_grantable_stores", lambda: (str(store),))
-    entities._GUARDED.clear()
+    monkeypatch.setattr(fsroots, "never_grantable_stores", lambda: (str(store),))
+    fsroots._GUARDED.clear()
 
-    assert entities.guarded_roots([str(link)]) == [str(link)]
+    assert fsroots.guarded_roots([str(link)]) == [str(link)]
 
 
 def test_a_clean_list_is_empty_and_a_non_list_is_too(tmp_path, monkeypatch):
-    monkeypatch.setattr(entities, "never_grantable_stores", lambda: (str(tmp_path / "creds"),))
-    entities._GUARDED.clear()
+    monkeypatch.setattr(fsroots, "never_grantable_stores", lambda: (str(tmp_path / "creds"),))
+    fsroots._GUARDED.clear()
 
-    assert entities.guarded_roots([str(tmp_path / "a"), str(tmp_path / "b")]) == []
-    assert entities.guarded_roots("not a list") == []
-    assert entities.guarded_roots(None) == []
+    assert fsroots.guarded_roots([str(tmp_path / "a"), str(tmp_path / "b")]) == []
+    assert fsroots.guarded_roots("not a list") == []
+    assert fsroots.guarded_roots(None) == []
 
 
 def test_a_list_holding_junk_entries_skips_them_rather_than_raising(tmp_path, monkeypatch):
@@ -179,10 +179,10 @@ def test_a_list_holding_junk_entries_skips_them_rather_than_raising(tmp_path, mo
     """
     store = tmp_path / "creds"
     store.mkdir()
-    monkeypatch.setattr(entities, "never_grantable_stores", lambda: (str(store),))
-    entities._GUARDED.clear()
+    monkeypatch.setattr(fsroots, "never_grantable_stores", lambda: (str(store),))
+    fsroots._GUARDED.clear()
 
-    assert entities.guarded_roots([7, {"a": 1}, None, str(store)]) == [str(store)]
+    assert fsroots.guarded_roots([7, {"a": 1}, None, str(store)]) == [str(store)]
 
 
 def test_resolving_a_list_of_roots_is_not_slower_than_the_slowest_one(monkeypatch):

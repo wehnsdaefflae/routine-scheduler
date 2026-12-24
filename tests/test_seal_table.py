@@ -11,8 +11,8 @@ from rsched.engine.files.fileops import _memory_gate, _write_gate
 from rsched.engine.goals import obligations
 from rsched.engine.observations import outputs
 from rsched.fleet.jobs import JOBS_FILE
+from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.permissions.grants import CONFIG_FILE
 from rsched.permissions.rundepth import RUNS_DIR
 from rsched.runs import finishline, runledger
 from rsched.sandbox import ownseal, sealtable

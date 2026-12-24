@@ -35,7 +35,7 @@ def reminder_removed(loop, reminder) -> None:
     Without it, a fold of the stream would re-raise a reminder its own routine removed — and a
     reminder decides whether an action is HELD. Addressed `self`, like the write it undoes
     (the slug would make it indistinguishable from a sibling's hook); the projection subtracts
-    on `remove` (`reminderproj.REMOVING`).
+    on `remove` (`reminders/liveset.py`).
     """
     ctx = loop.ctx
     try:

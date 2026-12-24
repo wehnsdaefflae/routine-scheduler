@@ -12,8 +12,8 @@ from helpers import prompt_text, reminder, seed_local_reminders, server_for, set
 from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.fieldshapes import canonical
 from rsched.engine.loop.runtime import run_routine
-from rsched.permissions.policyload import load_policy
-from rsched.reminders import reminders as store
+from rsched.permissions.grantpolicy import load_policy
+from rsched.reminders import store
 from scripted_endpoint import finish, util
 
 TS = "20260712-070000"

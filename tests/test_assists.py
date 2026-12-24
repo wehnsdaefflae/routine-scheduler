@@ -16,7 +16,7 @@ from rsched.engine.observations.observations import is_failure
 from rsched.library import assists as lib
 from rsched.library.assists import normalize_assists
 from rsched.lint.lint import lint_rule_text
-from rsched.reminders.reminders import Reminder
+from rsched.reminders.store import Reminder
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from servers import LIBRARY_SEED
@@ -673,14 +673,14 @@ def test_a_rules_row_carries_its_assists(tmp_path):
 def test_the_library_page_lists_the_curated_reminder_store(api_client):
     """It is written by the curator under approval and reaches every routine it names — so the
     surface that shows what is in there, and can take one out again, has to exist."""
-    from rsched.reminders import reminders as store
+    from rsched.reminders import curated, store
 
     client, tmp_path = api_client
     home = tmp_path / "library" / "reminders"
-    store.write_global(home, Reminder(id="rem-20260905-1", regex="^util:fs-ops mv ",
-                                      description="mv overwrites silently", scope="global",
-                                      created_run="r:1", stats=store.blank_stats(),
-                                      reach="universal"))
+    curated.write_global(home, Reminder(id="rem-20260905-1", regex="^util:fs-ops mv ",
+                                        description="mv overwrites silently", scope="global",
+                                        created_run="r:1", stats=store.blank_stats(),
+                                        reach="universal"))
     body = client.get("/api/library").json()
     assert [r["id"] for r in body["reminders"]] == ["rem-20260905-1"]
     assert body["reminders"][0]["regex"] == "^util:fs-ops mv "
@@ -688,7 +688,7 @@ def test_the_library_page_lists_the_curated_reminder_store(api_client):
     # …and removal is the one lever the page must have: an approval decides what gets IN
     assert client.delete("/api/library/reminders/rem-20260905-1").status_code == 200
     assert client.get("/api/library").json()["reminders"] == []
-    assert not store.global_path(home, "rem-20260905-1").exists()
+    assert not curated.global_path(home, "rem-20260905-1").exists()
 
 
 def test_removing_a_reminder_refuses_a_bad_id_and_a_missing_one(api_client):
@@ -722,11 +722,8 @@ def test_the_reminder_layer_is_on_by_default(tmp_path):
     layer nobody switches on is a layer that never learns anything. It is a SETTING, so no
     permission carries it and the floor cannot take it away."""
     from rsched.config.base import DEFAULT_CAPABILITIES, DEFAULT_PERMISSIONS
-    from rsched.permissions.grants import (
-        capabilities_for,
-        floor_capabilities,
-        read_library_requires,
-    )
+    from rsched.permissions.capabilities import capabilities_for, floor_capabilities
+    from rsched.permissions.declarations import read_library_requires
 
     perms = tmp_path / "permissions"
     perms.mkdir(parents=True)

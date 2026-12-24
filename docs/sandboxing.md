@@ -113,7 +113,7 @@ call, live run included:
 
   Invisible **because no grant covers them**, not because the jail knows their names: the jail
   mounts what the run was granted, so a routine granted one of those directories as a folder
-  root sees it like any other util root. `entities.NEVER_GRANTABLE` is what makes that grant
+  root sees it like any other util root. `fsroots.NEVER_GRANTABLE` is what makes that grant
   impossible — and it was enforced on ONE path, a run's runtime access request, leaving the
   operator's own Filesystem-roots panel wide open. The list names the credential FILES
   (`secrets.env`, `secrets.d/`, `connections.json`, the push key, `.mounts/`), resolved in the
@@ -128,7 +128,7 @@ call, live run included:
   a root when it is GRANTED; the jail opens it when a util RUNS, following symlinks. So
   `sandbox.wrap` asks once more at assembly and DROPS (with a logged warning) any root whose
   written form names no store but whose resolved form does
-  (`entities.reaches_store_only_through_a_link`) — a link planted after the approval. A root
+  (`fsroots.reaches_store_only_through_a_link`) — a link planted after the approval. A root
   that names a store openly stays mounted, for the reason above.
 
   **What resolving a root COSTS, since the guard has to do it.** The comparison is made against
@@ -367,7 +367,7 @@ reaching a gated util the routine does not hold — see
 A declared path is mounted **only when the run already holds a grant covering it**. Declaring
 one asks for nothing. That is what keeps the axis safe in a system where a routine can author
 its own utils: a util declaring `rw ~/.ssh` mounts nothing, because no grant covers it (and
-`entities.never_grantable_fs` would refuse the grant anyway).
+`fsroots.never_grantable_fs` would refuse the grant anyway).
 
 ### Why a private store is subtracted from `roots`
 

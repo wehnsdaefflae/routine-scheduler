@@ -24,7 +24,7 @@ def semantic_checks(server: object | None = None) -> dict[str, Callable[[object]
     itself while the coverage drifted — which is the defect this table exists to stop (R2884).
     Called with no server it still names its keys.
     """
-    from rsched.permissions import rootgrants
+    from rsched.permissions import fsroots
 
     from . import config_fields, patch_merge
 
@@ -37,11 +37,11 @@ def semantic_checks(server: object | None = None) -> dict[str, Callable[[object]
             server, value if isinstance(value, list) else []),
         "models": lambda value: config_fields.validate_models(
             server, value if isinstance(value, dict) else {}),
-        # The grant edges' own judgement, called pure (`rootgrants`): absolute after `~`/$VAR
+        # The grant edges' own judgement, called pure (`fsroots`): absolute after `~`/$VAR
         # expansion, never a credential store. No `current` — a proposal is a NEW grant, so it
         # never re-asserts a store the loader is asking the operator to narrow.
-        "fs_read_roots": lambda value: rootgrants.normalize_roots("fs_read_roots", value),
-        "fs_write_roots": lambda value: rootgrants.normalize_roots("fs_write_roots", value),
+        "fs_read_roots": lambda value: fsroots.normalize_roots("fs_read_roots", value),
+        "fs_write_roots": lambda value: fsroots.normalize_roots("fs_write_roots", value),
         "grants": _grants_problem,
         "capabilities": _capabilities_problem,
         # The tuning knobs: `patch_merge.validate_tuning` is the accept's floor, field by field.
@@ -107,7 +107,7 @@ def _schedule_problem(value: object) -> None:
 def _capabilities_problem(value: object) -> None:
     """The accept route's own judgement of a capabilities mapping, raised the way it raises.
 
-    `grants.normalize_capabilities` is the function `write_permission_layers` wraps, and the
+    `capabilities.normalize_capabilities` is the function `write_permission_layers` wraps, and the
     accept 422s on its problems — an unknown key, a non-list `actions`/`utils`, or a dial value
     off its ladder. The patch model only checks `dict`, so a value could be filed, offered and
     then refused on the click; and because the accept is WHOLE-DRAFT, that one field takes every
@@ -120,7 +120,7 @@ def _capabilities_problem(value: object) -> None:
     """
     from fastapi import HTTPException
 
-    from rsched.permissions.grants import normalize_capabilities
+    from rsched.permissions.capabilities import normalize_capabilities
 
     if value is not None and not isinstance(value, dict):
         raise HTTPException(422, "capabilities: must be a mapping")

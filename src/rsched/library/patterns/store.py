@@ -11,10 +11,10 @@ the `pattern:` reference from every follower's `routine.yaml` in the same operat
 reference to nothing is a routine claiming to follow something that does not exist.
 
 A pattern never names an instance credential store among its folder grants
-(`entities.guarded_roots`): creation copies a pattern's roots into the new routine past the
+(`fsroots.guarded_roots`): creation copies a pattern's roots into the new routine past the
 guard that refuses one on the routine page, so one such pattern would mount the store on every
 routine made from it. `problems` names it through the one settings judge (`validate.problem`,
-whose folder-grant check is the routine page's own — `rootgrants.normalize_roots`: absolute,
+whose folder-grant check is the routine page's own — `fsroots.normalize_roots`: absolute,
 never a store), so the lint and a refused save say what the accept would; creation leaves it out
 (`apply.routine_yaml`).
 

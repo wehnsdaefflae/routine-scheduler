@@ -76,7 +76,7 @@ def keeps_jobs(cfg: RoutineConfig) -> bool:
     built-in reason already decided "run": which jobs have work is what its run needs from
     them (`gate.json` → engine/jobs/jobops.py).
     """
-    from rsched.permissions.grants import effective_settings, normalize_capabilities
+    from rsched.permissions.capabilities import effective_settings, normalize_capabilities
 
     return effective_settings(normalize_capabilities(cfg.capabilities)[0])["jobs"] == "on"
 

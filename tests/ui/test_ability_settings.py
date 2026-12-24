@@ -13,9 +13,13 @@ import re
 import yaml
 from playwright.sync_api import expect
 
+from rsched.permissions.capabilities import (
+    CONFIRM_LEVELS,
+    REMINDER_LEVELS,
+    RUN_HISTORY_LEVELS,
+    SETTING_DEFAULTS,
+)
 from rsched.permissions.configdial import LEVELS as CONFIG_DIAL_LEVELS
-from rsched.permissions.grants import CONFIRM_LEVELS, RUN_HISTORY_LEVELS, SETTING_DEFAULTS
-from rsched.reminders.reminders import LEVELS as REMINDER_LEVELS
 
 from .helpers import configure, start_conversation, until
 
@@ -251,8 +255,8 @@ def test_the_composer_dials_govern_the_first_reply(ui, ui_page):
 def test_the_dials_offer_exactly_the_values_the_server_accepts(ui, ui_page):
     """A dial whose option the server refuses is a save that 422s; a server value with no
     option is a dial that cannot show what the routine holds. So each ladder is the server's
-    own (grants.py, reminders.LEVELS), and a value missing from a mapping falls back to what a
-    save without it writes (grants.SETTING_DEFAULTS) — the dial then shows what the save would
+    own (capabilities.py), and a value missing from a mapping falls back to what a
+    save without it writes (capabilities.SETTING_DEFAULTS) — the dial then shows what the save would
     hold."""
     ui_page.goto(f"{ui.url}/#/routines")
     ui_page.wait_for_selector("h1")

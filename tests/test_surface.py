@@ -36,14 +36,14 @@ def test_the_soft_edge_is_parsed_once_per_library_change(tmp_path, monkeypatch):
     """Every surface read joins `expects:`, and an authoring approval's blast radius reads
     every holder's surface twice. `requires:` beside it came off the read-model memo; the soft
     edge re-parsed every permission and rule doc's frontmatter on each read."""
-    import rsched.permissions.grants as grants_mod
+    from rsched.permissions import declarations
 
     server = _server(tmp_path)
     _doc(server, "rules", "hub",
          "---\ntags: [a, b, c]\nexpects:\n  fs-write: ['*']\n---\n# rule: hub — x\nbody\n")
     parses: list[Path] = []
-    real = grants_mod.read_library_expects
-    monkeypatch.setattr(grants_mod, "read_library_expects",
+    real = declarations.read_library_expects
+    monkeypatch.setattr(declarations, "read_library_expects",
                         lambda home: (parses.append(home), real(home))[1])
     cfg = _cfg(tmp_path, rules=["hub"])
     for _ in range(3):

@@ -7,8 +7,8 @@ import pytest
 from helpers import prompt_text, reminder, server_for, set_capabilities
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.loop.runtime import run_routine
-from rsched.permissions.policyload import load_policy
-from rsched.reminders import reminders as store
+from rsched.permissions.grantpolicy import load_policy
+from rsched.reminders import curated
 from scripted_endpoint import finish, write_file
 
 TS = "20260905-090000"
@@ -21,8 +21,8 @@ UNLISTED = "rem-20261002-013125-2"
 def _curated(d, *, rid=UNLISTED, reach="listed", regex="^util:web-request .*--out ",
              desc="it overwrites the destination without asking"):
     home = server_for(d).reminders_home
-    store.write_global(home, reminder(rid=rid, regex=regex, desc=desc, scope="global",
-                                      reach=reach))
+    curated.write_global(home, reminder(rid=rid, regex=regex, desc=desc, scope="global",
+                                        reach=reach))
     return home
 
 
@@ -35,8 +35,8 @@ def test_a_curator_deletes_a_listed_global_row_it_does_not_itself_hold(make_rout
                     "remind": {"op": "delete", "scope": "global", "id": UNLISTED}},
                    finish()])
     status, _run_dir = run_routine(d, server_for(d), run_ts=TS)
-    assert store.records(home) == []                       # the row is GONE from the library
-    assert not store.global_path(home, UNLISTED).exists()
+    assert curated.records(home) == []                       # the row is GONE from the library
+    assert not curated.global_path(home, UNLISTED).exists()
     shown = prompt_text(ep)
     assert f"{UNLISTED} deleted (global)" in shown
     assert status == "ok"
@@ -52,7 +52,7 @@ def test_a_curator_revises_a_listed_global_row_it_does_not_itself_hold(make_rout
                           "description": "the util refuses this now — see R2390"}},
               finish()])
     status, _run_dir = run_routine(d, server_for(d), run_ts=TS)
-    rec = json.loads(store.global_path(home, UNLISTED).read_text(encoding="utf-8"))
+    rec = json.loads(curated.global_path(home, UNLISTED).read_text(encoding="utf-8"))
     assert rec["description"] == "the util refuses this now — see R2390"
     assert rec["regex"] == "^util:web-request .*--out "     # unnamed fields keep their value
     assert rec["reach"] == "listed"
@@ -106,7 +106,7 @@ def test_resolution_from_the_shared_store_still_asks_for_approval(make_routine, 
                     "remind": {"op": "delete", "scope": "global", "id": UNLISTED}},
                    finish()])
     status, _run_dir = run_routine(d, server_for(d), run_ts=TS)
-    assert [r["id"] for r in store.records(home)] == [UNLISTED]      # nothing applied
+    assert [r["id"] for r in curated.records(home)] == [UNLISTED]      # nothing applied
     shown = prompt_text(ep)
     assert f"the approval for delete of global reminder {UNLISTED} is still open" in shown
     assert "the store is unchanged" in shown

@@ -47,7 +47,7 @@ from rsched.engine.actions import writeform
 from rsched.engine.actions.actionschema import canon
 from rsched.engine.finish import exitchecks
 from rsched.engine.observations.observations import format_observation, is_failure
-from rsched.reminders import reminders as store
+from rsched.reminders import store
 from rsched.runs import fileactivity
 
 #: A gate's verdict on one archived run. `unknown` is a first-class answer, not a failure: it is
@@ -121,7 +121,7 @@ def turns(events: list[dict]) -> list[Turn]:
 def targets(turn: Turn) -> list[tuple[str, str]]:
     """`(trigger kind, match target)` for every reminder kind this turn offered a target to.
 
-    The kinds and their targets are `reminders.KINDS` as `engine/remind` builds them: the
+    The kinds and their targets are `reminders.store.KINDS` as `engine/remind` builds them: the
     canonical action string before the action runs, the rendered observation after it, the
     turn's own prose, and the special moments as `turn:<moment>` plus that text. A finish
     produces no ordinary observation, so it offers its action string and `turn:finish` only.

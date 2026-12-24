@@ -18,7 +18,7 @@ from rsched.config import configlog
 from rsched.core.ids import now_iso, parse_run_id
 from rsched.core.paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
 from rsched.daemon import active_map
-from rsched.permissions.grants import CAPABILITY_ACTIONS, EMPTY_CAPABILITIES
+from rsched.permissions.capabilities import CAPABILITY_ACTIONS, EMPTY_CAPABILITIES
 from rsched.runs import registry
 
 

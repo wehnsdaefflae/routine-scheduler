@@ -32,7 +32,7 @@ def test_a_caution_on_the_whole_note_form_holds_it_and_not_an_edit():
 
 
 def test_the_write_gate_names_the_mode_token_when_a_pattern_misses_the_form():
-    from rsched.reminders.reminder_checks import canon_problem
+    from rsched.reminders.checks import canon_problem
 
     assert canon_problem(r"^memory_write name=\S+ mode=replace") is None
     assert "mode=replace|edit|delete" in (canon_problem(r"^memory_write mode=replace") or "")

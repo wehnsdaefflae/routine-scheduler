@@ -5,15 +5,14 @@ and the per-kind denial messages validate_action surfaces."""
 from __future__ import annotations
 
 from grant_builders import AUTHORING, COMMUNICATION, _lib
-from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.permissions.grants import (
+from rsched.permissions.capabilities import (
     EMPTY_CAPABILITIES,
     capabilities_for,
     floor_capabilities,
     normalize_capabilities,
-    read_library_requires,
 )
-from rsched.permissions.policyload import load_policy
+from rsched.permissions.declarations import read_library_requires
+from rsched.permissions.grantpolicy import GrantPolicy, load_policy
 
 # ------------------------------------------------------------- normalize_capabilities
 
@@ -153,7 +152,7 @@ def test_floor_capabilities_binds_gated_capabilities_to_held_permissions(tmp_pat
 def test_floor_keeps_gated_kind_via_default_source_when_doc_predates_it(tmp_path):
     """Regression (a toggle reverting on save): a gated kind whose permission doc's requires:
     predates the kind must still persist when the user EXPLICITLY opts in AND holds the
-    canonical source permission (_DEFAULT_KIND_SOURCE). Otherwise floor_capabilities strips
+    canonical source permission (capabilities.DEFAULT_KIND_SOURCE). Otherwise floor_capabilities strips
     it every save. Shown here with write_rule, whose canonical source is rule-authoring."""
     authoring_no_rule = AUTHORING.replace("actions: [write_util]", "actions: [write_util]")
     home = _lib(tmp_path, {"util-authoring": authoring_no_rule,
@@ -557,7 +556,7 @@ def test_verb_scoped_grant_survives_the_floor_and_stays_gated(tmp_path):
 def test_normalize_expects_validates_class_and_name():
     """`expects:` is entity CLASS → names, with '*' for 'at least one'. A bad row is dropped
     and reported, never raised — a soft edge must not be able to break a run."""
-    from rsched.permissions.grants import normalize_expects
+    from rsched.permissions.declarations import normalize_expects
 
     out, problems = normalize_expects({"machine": ["*"], "secret": ["STATUS_HOST_TOKEN"],
                                        "fs-write": "/srv/site"})
@@ -575,7 +574,7 @@ def test_normalize_expects_validates_class_and_name():
 def test_read_library_expects_reads_permissions_and_rules(tmp_path):
     """One reader for both halves: a permission may require AND expect, a rule may only
     expect. Docs declaring neither are simply absent from the map."""
-    from rsched.permissions.grants import read_library_expects
+    from rsched.permissions.declarations import read_library_expects
 
     (tmp_path / "permissions").mkdir()
     (tmp_path / "rules").mkdir()

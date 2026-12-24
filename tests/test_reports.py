@@ -26,8 +26,8 @@ from rsched.messages.reports.reports import (
     retract_report,
     stamp_delivered,
 )
+from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.permissions.grants import GATED_KINDS
 from rsched.readmodels.items import items
 
 # -- schema gate ---------------------------------------------------------------------------

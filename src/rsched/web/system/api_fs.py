@@ -24,14 +24,14 @@ def _denied_roots() -> list[Path]:
     names, connection accounts, mount keys) to any bearer holder either. Names only is
     still reconnaissance.
 
-    Every store no grant may open (`entities.NEVER_GRANTABLE`, the one list), plus the config
+    Every store no grant may open (`fsroots.NEVER_GRANTABLE`, the one list), plus the config
     dir this instance actually loaded (secrets.env, connections.json, vapid keys, .mounts/ —
     `RSCHED_CONFIG` may move it off the default) and ~/.claude, the claude CLI's OAuth
     credentials — not on the never list only because the sandbox opens it to utils (the CLI
     needs it, sandbox._HOME_RW), which is no reason to show its layout here.
     """
     from rsched.core.paths import config_file, expand
-    from rsched.permissions.entities import NEVER_GRANTABLE
+    from rsched.permissions.fsroots import NEVER_GRANTABLE
 
     return [*(expand(store) for store in NEVER_GRANTABLE), config_file().parent,
             expand("~/.claude")]

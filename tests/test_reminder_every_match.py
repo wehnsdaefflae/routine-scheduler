@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from helpers import reminder, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
-from rsched.reminders import reminders as store
+from rsched.reminders import store
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 

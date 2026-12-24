@@ -1,6 +1,8 @@
-"""What a reminder may say — the write gate's checks, shared by the engine's `remind` op
-(`engine/reminders/remind.py`, inside the schema-retry cycle) and the library linter
-(`lint/lint.py`), so a pattern the engine would refuse can never sit in the library looking valid.
+"""What a reminder may SAY — the write gate's checks on its kind, pattern, reach and caution.
+
+One set of checks for the engine's `remind` field (inside the schema-retry cycle) and the
+library linter, so a record the engine would refuse can never sit in the library looking valid.
+Each check returns the sentence that teaches the correction, or None.
 """
 
 from __future__ import annotations
@@ -9,7 +11,7 @@ import re
 
 import regex
 
-from .reminders import DEFAULT_KIND, KINDS, REACHES
+from .store import DEFAULT_KIND, KINDS, REACHES
 
 MAX_REGEX_CHARS = 200
 MAX_DESCRIPTION_CHARS = 400
@@ -22,12 +24,9 @@ _FORMS = ("the forms are 'util:<name> <args…>', 'script:<name> <args…>', 'sh
 
 
 def kind_problem(kind: object) -> str | None:
-    """Why this trigger kind may not be stored — or None when it is one of `reminders.KINDS`.
-
-    Refused at the WRITE gate rather than defaulted silently: a hook the author believed watched
-    the observation, stored as an `action` hook, would never fire and the author would never
-    learn why. (The LOADER defaults instead, because a record already on disk must not be able
-    to fail a run — `reminders.read_kind` says so.)
+    """Why this trigger kind may not be stored — or None when it is one of `store.KINDS`.
+    Refused here rather than defaulted: a hook stored under a kind its author did not mean
+    would never fire, and the author would never learn why.
     """
     if kind in KINDS:
         return None
@@ -38,14 +37,9 @@ def kind_problem(kind: object) -> str | None:
 
 
 def regex_problem(pattern: object, kind: str = DEFAULT_KIND) -> str | None:
-    """Why this pattern may not be stored — or None when it is usable.
-
-    Checked at the WRITE gate (inside the schema-retry cycle) so a malformed pattern is
-    corrected before it becomes a turn, never silently dropped afterwards.
-
-    `kind` selects which checks apply: the canonical-form check below is about what an ACTION
-    renders as, so it is meaningless for a pattern aimed at an observation or at prose — and
-    applying it there would refuse `^exit 2` for naming no action kind.
+    """Why this pattern may not be stored — or None when it is usable. The canonical-form
+    check applies to the `action` kind alone: it is about what an action renders as, and says
+    nothing about a pattern aimed at an observation or at prose.
     """
     if not isinstance(pattern, str) or not pattern.strip():
         return "remind.regex must be a non-empty pattern over the canonical action string"
@@ -63,17 +57,14 @@ def regex_problem(pattern: object, kind: str = DEFAULT_KIND) -> str | None:
 
 
 def canon_problem(pattern: str) -> str | None:
-    """A pattern anchored on a form no action renders as can never fire — the commonest way a
-    reminder died (`^script name=…`, a script's args after `name=`, an edit's anchor after its
-    path, `^shell:rm` where the rendering is `shell: rm`).
+    """Why a `^`-anchored pattern can never fire — its lead names a form no action renders as
+    (`^script name=…`, `^shell:rm` where the rendering is `shell: rm`) — or None.
 
     Only the LITERAL lead is judged: the text after `^` up to where the pattern turns to regex
-    syntax. A pattern that opens with a group, or turns to a class or a wildcard right after
-    the kind (`^shell.*rm -rf`, `^util[: ]`), is the author's to aim — and it can fire, so
-    refusing it would turn a working caution away. That is what judging the one character
-    after the kind as if it were literal did.
+    syntax. A pattern that opens with a group, a class or a wildcard is the author's to aim.
     """
-    from rsched.engine.actions.actionschema import KINDS
+    # deferred: the action schema imports this module for its field caps
+    from rsched.engine.actions.actionschema import KINDS as ACTION_KINDS
 
     if not pattern.startswith("^"):
         return None
@@ -82,9 +73,9 @@ def canon_problem(pattern: str) -> str | None:
     if not m:
         return None
     kind, rest = m[0], lead[m.end():]
-    if kind not in KINDS:
+    if kind not in ACTION_KINDS:
         # a prefix of kind names is fine: `^write` holds write_file and write_util alike
-        prefix = not rest and any(k.startswith(kind) for k in KINDS)
+        prefix = not rest and any(k.startswith(kind) for k in ACTION_KINDS)
         return None if prefix else (f"remind.regex starts with {kind!r}; no action renders "
                                     f"that way — {_FORMS}")
     if kind in ("util", "script", "shell"):
@@ -116,6 +107,7 @@ def _field_form(kind: str, rest: str) -> str | None:
     """After `<kind>`, the literal text must be on its way to ` <field>=`; a kind with no
     identifying field renders as its bare name, so nothing may follow it.
     """
+    # deferred: the action schema imports this module for its field caps
     from rsched.engine.actions.actionschema import BRIEF_FIELD, LIST_KINDS
 
     fields = ("path", "paths") if kind in LIST_KINDS else (BRIEF_FIELD.get(kind, ""),)
@@ -130,6 +122,7 @@ def _field_form(kind: str, rest: str) -> str | None:
 
 def _mode_tail(kind: str) -> str:
     """` mode=<form>` for a kind whose canonical line names its write form, else ""."""
+    # deferred: the action schema imports this module for its field caps
     from rsched.engine.actions.actionbrief import MODAL_KINDS
 
     if kind not in MODAL_KINDS:
@@ -148,21 +141,16 @@ def reach_problem(reach: object) -> str | None:
 def description_problem(text: object, *, cap: bool = True) -> str | None:
     """Why this caution may not be stored — or None when it is usable.
 
-    `cap=False` leaves the LENGTH out of the judgement, for the one caller that can repair an
-    over-long caution instead of refusing it: a reminder rides an action as a no-turn side
-    field, so refusing the action over the rider charges exactly the turn the field exists to
-    avoid. The engine clips (`clip_description`, applied at `engine/remindfields.clipped`) and
-    tells the author what it cut. A RECORD already on disk is still refused by the full
-    judgement — the library linter has no turn to save and no author to tell, and a caution
-    stored past the cap would reach every routine that holds it.
+    `cap=False` leaves the LENGTH out of the judgement, for the caller that clips an over-long
+    caution instead of refusing it (`clip_description`): the field rides an action at no turn
+    cost, and refusing the action over its rider would charge that turn. A record already on
+    disk gets the full judgement.
     """
     if not isinstance(text, str) or not text.strip():
         return ("remind.description must say what the consequence IS — the caution is what "
                 "the hold shows you")
     if cap and len(text) > MAX_DESCRIPTION_CHARS:
-        # The refusal SHOWS the overflow — the characters past the cap, verbatim — so a reader
-        # of it knows which sentence to drop rather than merely that the text is "too long"
-        # (F612). It is reached by the records-on-disk caller alone; the engine clips instead.
+        # the refusal quotes the overflow, so its reader knows which sentence to drop
         over = len(text) - MAX_DESCRIPTION_CHARS
         return (f"remind.description is {len(text)} characters — at most "
                 f"{MAX_DESCRIPTION_CHARS}; one or two sentences. Cut {over} "
@@ -172,21 +160,15 @@ def description_problem(text: object, *, cap: bool = True) -> str | None:
 
 
 def clip_description(text: object) -> str:
-    """The caution as it will be STORED: itself, or its first `MAX_DESCRIPTION_CHARS`.
-
-    The cap stands — a hold shows its caution in a scarce moment and an essay there is worse
-    than a sentence — but the author keeps the turn the rider was riding on. `clip_notice` is
-    the other half: a clip the author is not told about would leave a caution it believes it
-    wrote and a different one in the store.
+    """The caution as it will be STORED: itself, or its first `MAX_DESCRIPTION_CHARS`. A clip
+    is always told to the author (`clip_notice`).
     """
     return str(text or "")[:MAX_DESCRIPTION_CHARS]
 
 
 def clip_notice(text: object) -> str:
-    """What `clip_description` CUT, told to the author — "" when nothing was cut.
-
-    The tail is quoted, as the refusal quoted it: the author learns which sentence did not
-    reach the store, and may revise the reminder in the same run if that sentence mattered.
+    """What `clip_description` CUT, told to the author with the tail quoted — "" when nothing
+    was cut.
     """
     whole = str(text or "")
     if len(whole) <= MAX_DESCRIPTION_CHARS:

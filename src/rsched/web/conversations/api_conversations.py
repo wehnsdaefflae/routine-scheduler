@@ -56,7 +56,7 @@ def commands(request: Request, slug: str) -> dict:
     """
     from rsched.engine.actions.commands import command_catalog
     from rsched.library import library_reads
-    from rsched.permissions.policyload import load_policy
+    from rsched.permissions.grantpolicy import load_policy
 
     info = conversation_info(request, slug)
     server = request.app.state.server

@@ -201,7 +201,7 @@ def test_a_draft_written_before_the_check_does_not_break_the_page(tmp_path):
 
 def test_a_draft_proposing_a_relative_root_is_refused_with_the_accept_s_own_sentence(tmp_path):
     """The writer refuses with the SAME sentence the accept route's 400 carries — one rule
-    (`rootgrants.normalize_roots`), not a second copy that could drift from it."""
+    (`fsroots.normalize_roots`), not a second copy that could drift from it."""
     from fastapi import HTTPException
 
     from rsched.settings.config_fields import validate_roots

@@ -387,12 +387,12 @@ def test_a_root_turned_into_a_link_to_a_credential_store_is_dropped(tmp_path, mo
     when a util RUNS. A root replaced in between by a symlink into the store would mount the
     store (Landlock follows the link), so the jail assembler drops it — for the wholesale
     mount and for a declared path admitted under it — and says so."""
-    from rsched.permissions import entities
+    from rsched.permissions import fsroots
 
     _force_abi(monkeypatch, 4)
     store = tmp_path / "ssh"
     store.mkdir()
-    monkeypatch.setattr(entities, "NEVER_GRANTABLE", (str(store),))
+    monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(store),))
     sandbox._warned.clear()
     planted = tmp_path / "granted"
     planted.symlink_to(store)
@@ -411,12 +411,12 @@ def test_a_root_turned_into_a_link_to_a_credential_store_is_dropped(tmp_path, mo
 def test_a_root_naming_a_credential_store_openly_stays_mounted(tmp_path, monkeypatch):
     """The loader REPORTS such a root and keeps it (two live routines audit the server's own
     config as their job); the jail must not silently vanish it from under them."""
-    from rsched.permissions import entities
+    from rsched.permissions import fsroots
 
     _force_abi(monkeypatch, 4)
     store = tmp_path / "config"
     store.mkdir()
-    monkeypatch.setattr(entities, "NEVER_GRANTABLE", (str(store),))
+    monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(store),))
     lib = _lib_with(tmp_path / "lib", plain="roots")
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(store,),
                                    own_dir=tmp_path / "own")

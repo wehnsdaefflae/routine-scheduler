@@ -53,7 +53,7 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
     one the routine's docs do not cover.
 
     No stricter than the apply, by construction: the floor compared against IS the apply's own
-    (`grants.floor_capabilities` over `grants.capabilities_for`) over the same doc set. A patch
+    (`floor_capabilities` over `capabilities_for`) over the same doc set. A patch
     that also carries the covering `permissions` passes.
     """
     if not patch or not isinstance(patch.get("capabilities"), dict):
@@ -62,7 +62,11 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
 
     from rsched.config.routine import load_routine
     from rsched.library import library_reads
-    from rsched.permissions.grants import _DEFAULT_KIND_SOURCE, capabilities_for, floor_capabilities
+    from rsched.permissions.capabilities import (
+        DEFAULT_KIND_SOURCE,
+        capabilities_for,
+        floor_capabilities,
+    )
 
     home = Path(ctx.server.routines_home)
     rdir = home / target if target else ctx.root_routine_dir
@@ -83,7 +87,7 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
             if not isinstance(name, str) or name in survived:
                 continue
             carriers = sorted(s for s, req in lib.items() if name in (req.get(key) or []))
-            doc = _DEFAULT_KIND_SOURCE.get(name) if key == "actions" else None
+            doc = DEFAULT_KIND_SOURCE.get(name) if key == "actions" else None
             if doc and doc not in carriers:
                 carriers.append(doc)
             which = " or ".join(repr(c) for c in carriers) or "no library permission"
@@ -108,7 +112,7 @@ def capability_removal(ctx, patch: dict | None, target: str = "") -> str:
       permission's `requires:`, so removing a gated action while keeping the permission that
       requires it removes nothing. The fix is dropping the permission, which names no mapping.
     * a SETTING it omits is reset: `capabilities` replaces wholesale and an omitted dial reads
-      as its all-off value (`grants.SETTING_DEFAULTS`). A reset the patch does not name is a
+      as its all-off value (`capabilities.SETTING_DEFAULTS`). A reset the patch does not name is a
       change nobody proposed, so it is refused; naming the default makes it a proposal.
 
     The refusal returns to the asking run on the same turn with the exact fix, so no change is
@@ -120,7 +124,11 @@ def capability_removal(ctx, patch: dict | None, target: str = "") -> str:
 
     from rsched.config.routine import load_routine
     from rsched.library import library_reads
-    from rsched.permissions.grants import SETTING_DEFAULTS, capabilities_for, floor_capabilities
+    from rsched.permissions.capabilities import (
+        SETTING_DEFAULTS,
+        capabilities_for,
+        floor_capabilities,
+    )
 
     rdir = Path(ctx.server.routines_home) / target if target else ctx.root_routine_dir
     cfg, _ = load_routine(rdir)

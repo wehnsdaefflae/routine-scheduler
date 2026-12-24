@@ -15,8 +15,8 @@ from rsched.endpoints.base import EndpointError
 from rsched.engine.loop import guardscope, hold
 from rsched.engine.loop.runtime import run_routine
 from rsched.library import assists as lib
-from rsched.reminders import reminders as rem_store
-from rsched.reminders.reminders import Reminder
+from rsched.reminders import store as rem_store
+from rsched.reminders.store import Reminder
 from rsched.runs import finishline
 from scripted_endpoint import finish, util, write_file
 

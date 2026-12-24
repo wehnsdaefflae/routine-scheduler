@@ -5,7 +5,7 @@ from pattern_seeds import SEED, _seed_patterns
 from rsched.config import load_routine
 from rsched.core.paths import read_yaml
 from rsched.library.patterns import store
-from rsched.permissions.entities import GUARDED_ROOT_REASON
+from rsched.permissions.fsroots import GUARDED_ROOT_REASON
 from rsched.settings import drafts, fields
 
 
@@ -49,7 +49,7 @@ def test_the_page_reads_a_setting_the_way_the_run_enforces_it(tmp_path, caps):
     page read DEFAULT_CAPABILITIES instead (`confirm: creations`, `reminders: local`), so it
     showed a routine — and compared it with its pattern — as holding what the engine never
     gave it."""
-    from rsched.permissions.policyload import load_policy
+    from rsched.permissions.grantpolicy import load_policy
 
     shown = fields.effective_capabilities(caps)
     policy = load_policy(tmp_path / "permissions", [], caps)
@@ -364,7 +364,8 @@ def test_a_shipped_patterns_capabilities_survive_its_own_permissions():
     """Accepting a pattern writes its permissions AND its capabilities; if the save-time floor
     took a capability away, the routine would read as departing from its pattern the moment it
     followed it."""
-    from rsched.permissions.grants import floor_capabilities, read_library_requires
+    from rsched.permissions.capabilities import floor_capabilities
+    from rsched.permissions.declarations import read_library_requires
 
     lib = read_library_requires(SEED / "permissions")
     for p in _seed_patterns():

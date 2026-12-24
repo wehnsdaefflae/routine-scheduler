@@ -37,7 +37,7 @@ import yaml
 
 from rsched.library import taskcontract
 from rsched.library.statemap import STAGES_DIR
-from rsched.permissions.grants import GATED_KINDS
+from rsched.permissions.capabilities import GATED_KINDS
 from rsched.scheduling.gates import gate_prepare
 
 #: Below this many characters a paragraph is a heading, a list stub or a one-line rule —

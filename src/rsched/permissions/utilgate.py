@@ -1,35 +1,31 @@
 """The RESERVED-UTIL gate — may this run call this util, and everything that util calls?
 
-Split out of `grantpolicy.py` when the gate grew its second question. The first is the one the
-capability model advertises: is the NAME the model typed reserved, and does the routine hold it
-(by name, or by verb). The second is the one it did not enforce: a util's
-docstring `calls:` line folds every callee's `secrets:`, `net:` and `fs:` into the caller's one
-jail and one env, and the library root is on PATH for every util — so naming a reserved sibling
-is a second, unaudited door into that channel.
-
-`GrantPolicy` stays the object every gate asks; this is one of its answers, kept apart because
-it is the only one that reads the util LIBRARY rather than the routine's config.
+Two questions. Is the NAME the model typed reserved, and does the routine hold it, whole or by
+verb? And the `calls:` TREE: a util's `calls:` line folds every callee's secrets, net and fs
+into the caller's one jail and one env, so naming a reserved sibling there is a second door
+into that channel and is gated like a direct call. It is `GrantPolicy.deny`'s answer for
+`kind=util`, kept apart because it alone reads the util LIBRARY.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .grants import split_util_verb
+from rsched.utils import utils_lib
+from rsched.utils.utils_header import GU_CALL_RE
+
+from .capabilities import split_util_verb
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .grantpolicy import GrantPolicy
 
 
 def deny_util(policy: GrantPolicy, action: dict) -> str | None:
-    """The reserved-util gate. A doc reserves a util WHOLE (a bare name) or VERB BY VERB
-    (`name:verb` — the call's first positional argument). A routine is granted a reserved util
-    by name (every verb) or by `name:verb` (that verb only).
-
-    A util reserved only verb by verb is open for every other verb: reading a mailbox is
-    gated by its credential; only sending needs the permission. Granted by either route,
-    the call still meets `_deny_call_tree`: what a util `calls:` is part of what calling it
-    grants.
+    """Why this util call is refused — or None. A doc reserves a util WHOLE (a bare name) or
+    VERB BY VERB (`name:verb`, the call's first positional argument); a routine holds one by
+    name (every verb) or by `name:verb`. A util reserved only verb by verb is open for every
+    other verb. However the name passes, the call still meets `_deny_call_tree`.
     """
     name = str(action.get("name") or "")
     if policy.admin:
@@ -62,17 +58,13 @@ def deny_util(policy: GrantPolicy, action: dict) -> str | None:
 
 
 def _deny_call_tree(policy: GrantPolicy, name: str) -> str | None:
-    """The same gate over the call's `calls:` TREE: a util's declaration is a self-service
-    grant of what it names, since `util_needs` folds every callee's credentials and jail
-    into the caller's and the library root is on PATH for every util.
-
-    An edge is refused for what it CONFERS — the callee carries credentials, or the caller
-    really execs it — never for merely existing, and the refusal names the EDGE, because a
-    denial reading "remote is off" for a call to `rephrase-as-human` is unactionable. See
-    docs/rules-permissions.md § The gate follows `calls:` too.
+    """The same gate over everything `name` reaches through `calls:`. An edge is refused for
+    what it CONFERS — the callee's credentials, or a way to run it — never for merely
+    existing, and the refusal names the edge.
     """
     if policy.libraries_home is None or not (policy.gated_utils or policy.gated_verbs):
         return None
+    # deferred: execution imports the sandbox, which imports this package
     from rsched.execution.utils_run import util_needs
 
     for reached in util_needs(policy.libraries_home, name).tree:
@@ -83,7 +75,8 @@ def _deny_call_tree(policy: GrantPolicy, name: str) -> str | None:
                                           for u in policy.utils):
             continue
         confers = ("its credentials" if util_needs(policy.libraries_home, reached).secrets
-                   else "a way to run it" if _execs(policy, name, reached) else "")
+                   else "a way to run it" if _execs(policy.libraries_home, name, reached)
+                   else "")
         if not confers:
             continue
         perms = ", ".join(policy.gated_utils.get(reached) or sorted(
@@ -95,12 +88,10 @@ def _deny_call_tree(policy: GrantPolicy, name: str) -> str | None:
                 f"{policy.request_route(f'util:{reached}')}")
     return None
 
-def _execs(policy: GrantPolicy, caller: str, callee: str) -> bool:
-    """Does `caller`'s source shell out to `gu <callee>`? Declaring a sibling and running
-    it are different acts (the same evidence `scripts.call_problems` reads).
-    """
-    from rsched.utils.utils_header import GU_CALL_RE
-    from rsched.utils.utils_lib import read_util
 
-    src = read_util(policy.libraries_home, caller) if policy.libraries_home else None
+def _execs(libraries_home: Path, caller: str, callee: str) -> bool:
+    """Does `caller`'s source shell out to `gu <callee>`? Declaring a sibling and running it
+    are different acts.
+    """
+    src = utils_lib.read_util(libraries_home, caller)
     return src is not None and callee in GU_CALL_RE.findall(src)

@@ -114,7 +114,7 @@ def _once_match(eid: str, action: dict, ctx) -> bool:
     if cls == "action":
         return kind == name
     if cls == "util":
-        from rsched.permissions.grants import split_util_verb
+        from rsched.permissions.capabilities import split_util_verb
 
         bare, verb = split_util_verb(name)
         args = action.get("args") or []

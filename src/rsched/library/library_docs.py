@@ -7,7 +7,7 @@
 - **permissions** (`<library>/permissions/`): conduct docs of the two-layer permission set.
   Activation lives in routine.yaml `permissions:` (user-only); the frontmatter `requires:`
   of the LIBRARY copy declares which capabilities the doc's instructions presume (see
-  grants.py — enforcement reads the routine's own `capabilities:`). Bodies are short
+  declarations.py — enforcement reads the routine's own `capabilities:`). Bodies are short
   capability notes shown in the UI and appended to the prompt's CAPABILITIES section when
   active.
 
@@ -70,7 +70,7 @@ def _effect(raw: object) -> dict[str, str]:
 
 
 def list_docs(home: Path) -> list[dict]:
-    from rsched.permissions.grants import normalize_capabilities
+    from rsched.permissions.capabilities import normalize_capabilities
 
     from .assists import normalize_assists
 

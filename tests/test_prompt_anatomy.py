@@ -214,7 +214,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # The consequence-reminder layer: the standing instruction (harness), the ONE
         # observation that is not a dispatch result (observations), the anti-livelock rule
         # that makes re-emitting the held action the confirmation, the engine note the ops
-        # ride back on, and the label gloss + its nudge (reminders.LABEL_HELP, remind).
+        # ride back on, and the label gloss + its nudge (reminders.store.LABEL_HELP, remind).
         # A hold the model cannot act on precisely is a turn spent for nothing, so every
         # one of these is load-bearing prose.
         "An action can have an effect you did not intend",

@@ -2,8 +2,8 @@
 
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.reminders import remindfields
-from rsched.reminders import reminder_checks as checks
-from rsched.reminders.reminder_checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
+from rsched.reminders import checks
+from rsched.reminders.checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
 
 
 def _props() -> dict:
@@ -120,7 +120,7 @@ def test_a_run_authoring_an_over_long_caution_keeps_its_turn(make_routine, scrip
     and the run re-composed from memory — the commonest schema refusal in the fleet."""
     from helpers import prompt_text, server_for, set_capabilities
     from rsched.engine.loop.runtime import run_routine
-    from rsched.reminders import reminders as store
+    from rsched.reminders import store
     from rsched.runs.transcript import read_events
     from scripted_endpoint import finish, write_file
     from scripted_run import TS

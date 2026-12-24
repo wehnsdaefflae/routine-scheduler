@@ -11,7 +11,7 @@ import json
 from types import SimpleNamespace
 
 from rsched.cli import cli_gatereplay as cg
-from rsched.reminders import reminders
+from rsched.reminders import store
 
 
 def _args(routine: str, **over):
@@ -79,9 +79,9 @@ def test_a_candidate_pattern_is_replayed_without_being_curated_anywhere():
 
 
 def test_an_unreadable_candidate_kind_falls_back_to_the_holding_kind():
-    """`reminders.read_kind`'s leniency, inherited rather than re-decided here."""
+    """`store.read_kind`'s leniency, inherited rather than re-decided here."""
     [one] = cg.candidates(["nonsense=x"])
-    assert one.kind == reminders.DEFAULT_KIND
+    assert one.kind == store.DEFAULT_KIND
 
 
 def test_every_stages_declared_outputs_are_collected_with_their_stage(make_routine):

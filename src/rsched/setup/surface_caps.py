@@ -26,7 +26,7 @@ def _covering_doc(cfg: RoutineConfig, lib_requires: dict, util: str) -> str:
     undone by the same save that performs it — the doc is the thing to stop holding. Sorted, so
     a util two docs require names the same one on every read.
     """
-    from rsched.permissions.grants import split_util_verb
+    from rsched.permissions.capabilities import split_util_verb
 
     for slug in sorted(cfg.permissions or []):
         named = (lib_requires.get(slug) or {}).get("utils") or []
@@ -66,7 +66,7 @@ def _uncovered_nodes(cfg: RoutineConfig, lib_requires: dict) -> list[dict]:
     that it can do it for a reason the permissions panel does not show, so it is reported, with
     its two ways out: hold a doc that requires it, or drop it from the routine's mapping.
     """
-    from rsched.permissions.grants import _DEFAULT_KIND_SOURCE, split_util_verb
+    from rsched.permissions.capabilities import DEFAULT_KIND_SOURCE, split_util_verb
 
     caps = cfg.capabilities or {}
     covering = {u for slug in cfg.permissions or []
@@ -85,7 +85,7 @@ def _uncovered_nodes(cfg: RoutineConfig, lib_requires: dict) -> list[dict]:
                          "normally comes with it",
                          {"kind": "cover_or_drop", "entity": f"util:{util}"}))
     for action in caps.get("actions") or []:
-        if action in covering_actions or _DEFAULT_KIND_SOURCE.get(action) in held_docs:
+        if action in covering_actions or DEFAULT_KIND_SOURCE.get(action) in held_docs:
             continue
         out.append(_node(f"action:{action}", "uncovered", NOTE,
                          "switched on, but no held conduct doc requires it",

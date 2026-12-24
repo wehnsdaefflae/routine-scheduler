@@ -96,7 +96,7 @@ def test_the_sealed_names_are_the_gates_own_constants(tmp_path):
     `grants` — the same two the file gate reads through `grantpolicy.is_recipe_path` — so a
     rename cannot leave the kernel jail enforcing yesterday's names.
     """
-    from rsched.permissions.grants import CONFIG_FILE, RECIPE_PREFIXES
+    from rsched.permissions.capabilities import CONFIG_FILE, RECIPE_PREFIXES
 
     sealed = ownseal.sealed_names(recipe_unlocked=False)
     assert CONFIG_FILE in sealed

@@ -77,7 +77,7 @@ def test_the_checked_set_still_refuses_what_the_accept_refuses():
 def test_the_folder_grants_are_judged_by_the_grant_edges_own_rule():
     """`fs_write_roots: ["work"]` (feeld-webui-maintainer's creation draft, 2026-11-20) passed
     the judge and was refused on the accept — whole-draft, so every kept change fell with it.
-    The judge now asks `rootgrants.normalize_roots`, the function the accept route wraps."""
+    The judge now asks `fsroots.normalize_roots`, the function the accept route wraps."""
     assert not valid("fs_write_roots", ["work"])
     assert not valid("fs_read_roots", ["./notes"])
     assert not valid("fs_read_roots", ["~/.ssh"])                       # SEC-1, never proposable

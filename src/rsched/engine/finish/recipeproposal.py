@@ -10,7 +10,7 @@ whether its own recipe should change:
   beginning `RECIPE REVISION:`. No new action field, so no new always-on schema prose.
 
 **Why a PROPOSAL and not an edit**: a scheduled run holds no `write_recipe`
-(`grants.GATED_KINDS`). The lines are filed as ONE proposal on the operator's Decisions page
+(`capabilities.GATED_KINDS`). The lines are filed as ONE proposal on the operator's Decisions page
 (`rsched/messages/pending.py`); approving ARMS the existing revise flow (`runs/revise.py`), resuming
 the proposing run with recipe self-write for that leg.
 

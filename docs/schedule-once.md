@@ -10,7 +10,7 @@
 > one-shot points, with `tests/test_schedule_once.py` and `tests/ui/test_schedule_once.py`.
 > Where the shipped code departs from the original spec below, the text says what shipped.
 > Cross-refs: `docs/triggers.md` (event triggers), `src/rsched/config/schedule.py` (cron),
-> `src/rsched/permissions/grants.py` (capabilities), `src/rsched/daemon/managers/triggers.py` (the fire manager
+> `src/rsched/permissions/capabilities.py` (capabilities), `src/rsched/daemon/managers/triggers.py` (the fire manager
 > this mirrors).
 
 ## Motivation
@@ -28,7 +28,7 @@ instant, then never again."* Use cases:
 
 ## Where it lives — a daemon-owned `.control/` spool, NOT `routine.yaml`
 
-The sharp constraint (from `grants.py`): **`routine.yaml` is NEVER writable by a run** —
+The sharp constraint (from `permissions/capabilities.py`): **`routine.yaml` is NEVER writable by a run** —
 config is the user's. Event triggers (`triggers:`) are `routine.yaml` config precisely
 because only the user/UI creates them. A one-shot that a *routine* must be able to set
 therefore **cannot** be a `routine.yaml` entry.
@@ -140,10 +140,10 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
   relative like "+3d">, reason: <text>}`; a `cancel` variant by `{target, cancel: true, id?}`.
   Wire in `actions.py` (KINDS, REQUIRED_FIELDS, KIND_EXAMPLES, validate: `is_slug(target)`,
   `fire_at` parseable and in the future, non-empty `reason`).
-- **Gating.** Add `schedule_run` to `grants.GATED_KINDS`, sourced from a new conduct
+- **Gating.** Add `schedule_run` to `capabilities.GATED_KINDS`, sourced from a new conduct
   permission doc `library-seed/permissions/scheduling.md` whose
   `requires.actions: [schedule_run]` drives the activation cascade; add to
-  `_DEFAULT_KIND_SOURCE`.
+  `capabilities.DEFAULT_KIND_SOURCE`.
 - **Dispatch.** `engine/actions/actionroute.py` routes to `admin_handlers.handle_schedule_run`, which
   resolves the target routine dir, writes the spool req atomically engine-side, and returns
   the created `id`; an unknown target gets the valid slugs and close matches back instead of a

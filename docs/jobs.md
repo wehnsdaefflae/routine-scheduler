@@ -17,7 +17,7 @@ nothing below exists for the routine: the `job` kind is projected out of its sch
 (`kindsurface`), and none of the gates run. A child run never holds it.
 
 YAML 1.1 reads a bare `on` as a boolean; the loader takes that as the same word
-(`grants.normalize_capabilities`), and a save writes the canonical string.
+(`capabilities.normalize_capabilities`), and a save writes the canonical string.
 
 ## A job
 

@@ -177,10 +177,10 @@ def patch_nested(patch: dict | None) -> str:
         MODEL_KINDS,
         ROUTINE_MODEL_ROLES,
     )
-    from rsched.permissions.grants import SETTING_DEFAULTS
+    from rsched.permissions.capabilities import SETTING_DEFAULTS
 
     # The vocabulary the APPLY keeps, read from the loader every routine goes through
-    # (`grants.normalize_capabilities`) rather than restated here. `DEFAULT_CAPABILITIES` is
+    # (`capabilities.normalize_capabilities`) rather than restated here. `DEFAULT_CAPABILITIES` is
     # what a routine with NO block of its own means — five keys — and judging a patch against
     # it refused four settings the apply accepts (`rule_confirm`, `remind_confirm`,
     # `config_confirm`, `jobs`, carried by 33/33/23/23 of the fleet's routine.yaml files),

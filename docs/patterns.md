@@ -132,7 +132,7 @@ refusal arrived on the click — whole-draft, taking every other kept change wit
 Each field is checked for SHAPE against the accept's own patch model; a field named in
 `validate.semantic_checks()` is then checked for MEANING with the exact validator the accept
 route runs —
-for the two folder grants that is `rootgrants.normalize_roots`, the pure function
+for the two folder grants that is `fsroots.normalize_roots`, the pure function
 `config_fields.validate_roots` wraps (absolute once `~`/`$VARS` expand, never a credential
 store), so the writer refuses with the very sentence the accept's 400 would carry. It is called
 with no current list: a proposal is a NEW grant and never re-asserts a store the loader is
@@ -152,7 +152,7 @@ schedule, permissions and rules unapplied behind the one row nobody could edit o
 stored with that row is still readable: the reader judges each stored row the same way, so the
 bad row falls away and the changes beside it accept. Every other field the accept judges by
 meaning is judged here by the same function (D335 closed the last nine): `capabilities`
-(`grants.normalize_capabilities`), the tuning floors (`patch_merge.validate_tuning`), `keep_runs`,
+(`capabilities.normalize_capabilities`), the tuning floors (`patch_merge.validate_tuning`), `keep_runs`,
 `ladder` (judged over the default block, as the loader reads a stored one), `run_gate` (the
 accept's own `RunGateConfig`; "an enabled gate needs a check" is applied only when the proposal
 names `checks`, which replaces the stored list), the friendly `schedule`, and — with a server —

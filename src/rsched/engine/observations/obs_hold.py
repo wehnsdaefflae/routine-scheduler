@@ -7,7 +7,7 @@ raised it (D239). Only the middle two differ by source.
 
 from __future__ import annotations
 
-from rsched.reminders.reminders import LABEL_HELP, looks_too_broad
+from rsched.reminders.store import LABEL_HELP, looks_too_broad
 
 #: Each layer's promise is about ITS OWN ledger key and says so: `hold.before_dispatch` returns
 #: at the FIRST matching source, so a re-emit may still meet the other layer's hold (D246).

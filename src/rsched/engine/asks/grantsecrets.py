@@ -35,7 +35,7 @@ def carried(ctx, entry: str) -> list[str]:
     one env.
     """
     from rsched.execution import utils_run
-    from rsched.permissions.grants import split_util_verb
+    from rsched.permissions.capabilities import split_util_verb
     from rsched.utils import utils_lib
     from rsched.utils.utils_verbs import verb_scope
 

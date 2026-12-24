@@ -29,7 +29,7 @@ import re
 
 from rsched.engine.finish import accounting
 from rsched.engine.memory.notemeta import is_index_name
-from rsched.reminders.reminders import ID_RE, LABELS
+from rsched.reminders.store import ID_RE, LABELS
 
 from .actionschema import ACTION_SCHEMA
 

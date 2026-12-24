@@ -46,8 +46,8 @@ DEFAULT_BUDGETS = {
 }
 # The two-layer permission defaults a new routine gets when routine.yaml is silent.
 # PERMISSIONS are conduct docs (library prose reaching the prompt when held);
-# CAPABILITIES are the atomic machine-enforced surface (see grants.py) — gated action
-# kinds, reserved utils, the write_util approval level, previous-run read depth. The two
+# CAPABILITIES are the atomic machine-enforced surface (see permissions/capabilities.py) — gated
+# action kinds, reserved utils, the write_util approval level, previous-run read depth. The two
 # stay consistent via the web layer's cascades: activating a doc switches on what its
 # `requires:` names; switching a capability off deactivates the docs requiring it.
 # `messaging-*` (the personal channels) and `shell` (the escape-hatch ACTION KIND) stay

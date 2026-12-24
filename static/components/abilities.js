@@ -92,7 +92,7 @@ export function abilitiesPanel(permissions, capabilities, opts = {}) {
   const marks = [];                         // [{slug, node}] — repainted on every toggle
   let ready = false;                        // the first render reports nothing: building is not editing
 
-  // A doc's `requires:` names ACTIONS and UTILS and nothing else (grants.normalize_capabilities
+  // A doc's `requires:` names ACTIONS and UTILS and nothing else (capabilities.normalize_capabilities
   // drops any other key: the approval dials, the run-history depth and the reminder stores are
   // settings the user chooses, never something holding a doc switches on).
   const needs = (p) => p.requires || {};

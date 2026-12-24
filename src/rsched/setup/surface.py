@@ -70,7 +70,7 @@ def _util_held(held: set[str], entry: str) -> bool:
     every verb; a verb grant under a doc reserving the whole util is a deliberate narrowing
     (read-only access to a channel), which is still a grant and not a shortfall.
     """
-    from rsched.permissions.grants import split_util_verb
+    from rsched.permissions.capabilities import split_util_verb
 
     bare, verb = split_util_verb(entry)
     return (entry in held or bare in held
@@ -120,7 +120,7 @@ def routine_surface(server: Any, cfg: RoutineConfig) -> dict:
     # first thing that reads those declarations on behalf of the routine holding the util.
     secret_needs: dict[str, list[str]] = {}
     fs_needs: list[tuple[str, str, str, str]] = []
-    from rsched.permissions.grants import split_util_verb
+    from rsched.permissions.capabilities import split_util_verb
 
     for name in sorted({split_util_verb(u)[0] for u in _held_utils(cfg)}):
         if name not in by_name:

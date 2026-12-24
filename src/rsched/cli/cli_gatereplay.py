@@ -27,7 +27,7 @@ from rsched.config import load_routine, load_server_config
 from rsched.engine.finish import exitchecks
 from rsched.library import assists as assists_lib
 from rsched.readmodels import gatereplay, gatereplay_assists
-from rsched.reminders import reminders as store
+from rsched.reminders import curated, liveset, store
 from rsched.runs.transcript import read_events
 
 #: How many of a routine's runs are replayed when the caller names no number. Enough to show a
@@ -85,7 +85,7 @@ def live_reminders(routine_dir: Path, libraries_home: Path) -> list[store.Remind
     """The set a run of this routine would hold — its own reminders plus the curated ones that
     reach it, formed by the store itself so the replay never sees a different union than a run.
     """
-    return store.active(routine_dir, store.reminders_home(libraries_home), "local")
+    return liveset.active(routine_dir, curated.reminders_home(libraries_home), "local")
 
 
 def rule_assists(server, routine_dir: Path, candidates: list[str]) -> list:

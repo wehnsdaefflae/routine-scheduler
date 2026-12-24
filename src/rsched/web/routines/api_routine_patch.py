@@ -216,7 +216,8 @@ def _apply_resource_fields(raw: dict, updates: dict) -> None:
     the fs roots (validated, stripped — left in `updates` for the wholesale merge), and the
     schedule (a friendly spec → cron + the server's tz). Pops what
     it consumes. A write root covering the routine's own dir unlocks recipe self-editing
-    (grants.py) — the user's deliberate choice here, the same lever the routine-improver holds.
+    (permissions/grantpolicy.py) — the user's deliberate choice here, the same lever the
+    routine-improver holds.
 
     `enabled` needs nothing here: the generic merge writes it where every reader looks. The
     friendly cadence is the other door to the same key — its "disabled" choice switches the

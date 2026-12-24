@@ -169,7 +169,7 @@ def test_the_implicit_default_block_carries_the_reminders_setting():
     does not write a block for one — so the default itself must carry the one setting that is
     on by default and the floor must keep it with no permission behind it."""
     from rsched.config.base import DEFAULT_CAPABILITIES
-    from rsched.permissions.grants import floor_capabilities
+    from rsched.permissions.capabilities import floor_capabilities
 
     assert DEFAULT_CAPABILITIES["reminders"] == "local"
     assert floor_capabilities([], {}, DEFAULT_CAPABILITIES)["reminders"] == "local"

@@ -40,7 +40,7 @@ def reachable_permissions(ctx: RunContext, active: Sequence[str],
     nothing.
     """
     from rsched.engine.actions.actionschema import KINDS
-    from rsched.permissions.grants import read_library_requires
+    from rsched.permissions.declarations import read_library_requires
 
     try:
         lib = read_library_requires(ctx.server.permissions_home)

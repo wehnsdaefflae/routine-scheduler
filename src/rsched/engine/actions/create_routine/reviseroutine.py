@@ -24,7 +24,7 @@ from rsched.engine.loop.run_context import RunContext
 
 KIND = "revise-routine"
 #: What a PROPOSER must hold to propose a revision at all: the SAME capability that lets a
-#: routine rewrite its own recipe (`grants.CAPABILITY_ACTIONS`), not a new one.
+#: routine rewrite its own recipe (`capabilities.CAPABILITY_ACTIONS`), not a new one.
 PROPOSER_CAPABILITY = "write_recipe"
 #: How many revision lines one proposal carries — matches `recipeproposal.MAX_LINES`.
 MAX_LINES = 8

@@ -11,8 +11,8 @@ from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.asks.interact import _held_not_settled
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import Reminder
+from rsched.reminders import store
+from rsched.reminders.store import Reminder
 from rsched.runs.transcript import read_events
 from rsched.utils import utils_lib
 from scripted_endpoint import WORKFLOW_MD, finish, util, write_file

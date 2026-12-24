@@ -14,9 +14,8 @@ from rsched.engine.asks.requests import (
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions.availability import request_denial
 from rsched.permissions.entities import parse_entity
-from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grantpolicy import GrantPolicy, load_policy
 from rsched.permissions.grants_apply import apply_forever
-from rsched.permissions.policyload import load_policy
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 from scripted_run import _server

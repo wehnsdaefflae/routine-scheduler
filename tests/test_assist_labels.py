@@ -9,7 +9,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.library import assists as lib
 from rsched.measures.health_cautions import cautions
 from rsched.reminders import assist_stats
-from rsched.reminders.reminders import LABELS, STAT_FIELDS
+from rsched.reminders.store import LABELS, STAT_FIELDS
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 

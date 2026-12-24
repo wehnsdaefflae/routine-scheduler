@@ -71,10 +71,10 @@ def test_every_capability_setting_the_loader_keeps_is_fileable():
     """The filing check reads the vocabulary the APPLY reads, not a shorter one: judging
     `capabilities` against `DEFAULT_CAPABILITIES` (what a routine with NO block of its own
     means, five keys) refused `rule_confirm`, `remind_confirm`, `config_confirm` and `jobs`,
-    which `grants.normalize_capabilities` — the loader every routine goes through — keeps and
+    which `capabilities.normalize_capabilities` — the loader every routine goes through — keeps and
     the apply accepts, so a filing check stricter than the apply refused working proposals.
     """
-    from rsched.permissions.grants import SETTING_DEFAULTS
+    from rsched.permissions.capabilities import SETTING_DEFAULTS
 
     for setting, value in SETTING_DEFAULTS.items():
         assert patch_nested({"capabilities": {setting: value}}) == "", \

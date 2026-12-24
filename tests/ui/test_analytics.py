@@ -238,7 +238,7 @@ def test_cautions_table_shows_the_tallies_and_deletes_a_local_reminder(ui, ui_pa
     approval, could only be removed by editing that file by hand.
     """
     from rsched.core.paths import atomic_write_json
-    from rsched.reminders import reminders as store
+    from rsched.reminders import store
 
     d = ui.routine_dir("uir")
     (d / "state").mkdir(parents=True, exist_ok=True)

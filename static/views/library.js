@@ -396,7 +396,7 @@ export async function render(view, sub, query = {}) {
   function requiresPanel(req) {
     const actions = new Set(req.actions || []);
     const utils = new Set(req.utils || []);
-    // The server's own list (grants.CAPABILITY_ACTIONS, sent as /api/library's
+    // The server's own list (capabilities.CAPABILITY_ACTIONS, sent as /api/library's
     // capability_actions): a hand-kept list here offered memory_read/memory_write — base kinds
     // every routine holds — and left out shell, write_rule and the rest the PUT accepts.
     const GATED = data.capability_actions || [];

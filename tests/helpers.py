@@ -17,8 +17,8 @@ from rsched.config import ServerConfig, load_routine
 from rsched.engine.budgets.budgets_config import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.reminders import reminders as reminder_store
-from rsched.reminders.reminders import Reminder
+from rsched.reminders import store as reminder_store
+from rsched.reminders.store import Reminder
 from rsched.runs.transcript import Transcript, read_events
 
 # ---- tools ------------------------------------------------------------------------------
@@ -151,9 +151,9 @@ def seed_local_reminders(routine_dir: Path, rows: list[Reminder], gstats: dict |
                          refused: list[dict] | None = None) -> None:
     """Seed a routine's reminders the way the write paths leave them: the store row (which
     keeps the tally) AND the hook-stream definition, which is the only place a reminder's
-    definition is READ from (`hooks/reminderread`). A row carrying an `owner` is a foreign hook
+    definition is READ from (`reminders/liveset.py`). A row carrying an `owner` is a foreign hook
     that owner set on this routine; the rest are the routine's own. The hook home is
-    `routine_dir.parent`, where `reminders.active` looks by default."""
+    `routine_dir.parent`, where `liveset.active` looks by default."""
     from rsched.hooks import mirror as hookmirror
 
     reminder_store.save_local(routine_dir, rows, gstats or {}, refused)

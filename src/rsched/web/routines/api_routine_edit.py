@@ -97,7 +97,7 @@ def resolve_permission_layers(server, body: PermissionsBody,
     UI (dropping a capability there also unticks the docs requiring it).
     """
     from rsched.library import library_reads
-    from rsched.permissions.grants import (
+    from rsched.permissions.capabilities import (
         capabilities_for,
         floor_capabilities,
         normalize_capabilities,
@@ -282,25 +282,26 @@ def delete_local_reminder(request: Request, slug: str, rid: str) -> dict:
     `hooks.mirror.record_reminder` is used DIRECTLY rather than through `engine/hookmirror`,
     whose writers all take a run `loop` for its routine/run id — the web layer has no loop.
     The origin is therefore the routine whose store it is, with no run id: the honest record of
-    "the console deleted this", and `reminderproj` subtracts on `remove` whatever the origin.
+    "the console deleted this", and `reminders/liveset.py` subtracts on `remove` whatever the
+    origin.
     Best-effort (`append` swallows `OSError`) and AFTER the real write, like every mirror call:
     the deletion the user asked for must not fail because its bookkeeping did. A write that
     does fail leaves the stream still naming the reminder, so the next read serves it again
-    (`hooks/reminderread`) — the one cost of best-effort here.
+    (`reminders/liveset.py`) — the one cost of best-effort here.
     """
     from rsched.hooks import mirror as hookmirror
-    from rsched.reminders import reminders
+    from rsched.reminders import store
 
     info = _info(request, slug)
-    if not reminders.is_reminder_id(rid):
+    if not store.is_reminder_id(rid):
         raise HTTPException(400, f"not a reminder id: {rid!r}")
     guard_not_active(request, info)
-    local, gstats = reminders.load_local(info.cfg.dir)
+    local, gstats = store.load_local(info.cfg.dir)
     kept = [r for r in local if r.id != rid]
     if len(kept) == len(local):
         raise HTTPException(404, f"{slug} has no local reminder {rid!r}")
     gone = next(r for r in local if r.id == rid)
-    reminders.save_local(info.cfg.dir, kept, gstats)
+    store.save_local(info.cfg.dir, kept, gstats)
     hookmirror.record_reminder(_state(request).server.routines_home, record=gone.as_record(),
                                routine=slug, run_id="", disposition="remove")
     return {"ok": True, "remaining": len(kept)}

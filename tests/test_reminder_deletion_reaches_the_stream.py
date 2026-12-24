@@ -6,12 +6,11 @@ from helpers import prompt_text, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import mirror as hookmirror
 from rsched.hooks import store as hookstore
-from rsched.reminders import reminderproj
-from rsched.reminders import reminders as store
+from rsched.reminders import curated, liveset, store
 from scripted_endpoint import finish, write_file
 from scripted_run import TS
 
-#: What `reminders.new_id` produces for the first reminder a run of `TS` writes.
+#: What `store.new_id` produces for the first reminder a run of `TS` writes.
 FIRST_ID = f"rem-{TS}-1"
 
 
@@ -32,7 +31,7 @@ def test_deleting_your_own_reminder_leaves_the_derived_view_empty(make_routine, 
 
     assert f"{FIRST_ID} deleted (local)" in prompt_text(ep)
     assert store.load_local(d)[0] == [], "the local store still holds the deleted reminder"
-    assert FIRST_ID not in reminderproj.definitions(d.parent, routine="deleter"), (
+    assert FIRST_ID not in liveset.definitions(d.parent, routine="deleter"), (
         "the deletion did not reach the stream — the stream-served read would re-raise a "
         "reminder this routine deleted")
     assert status == "ok"
@@ -84,7 +83,7 @@ def test_the_consoles_delete_reaches_the_stream_too(api_client, make_routine):
         "ok": True, "remaining": 1}
 
     assert [r.id for r in store.load_local(d)[0]] == [kept.id]
-    assert sorted(reminderproj.definitions(d.parent, routine="consoledel")) == [kept.id], (
+    assert sorted(liveset.definitions(d.parent, routine="consoledel")) == [kept.id], (
         "the console's delete did not reach the hook stream — the stream-served read would "
         "re-raise a reminder the user deleted")
     rows = [h for h in hookstore.read_hooks(d.parent)
@@ -119,7 +118,7 @@ def test_the_live_set_a_run_holds_is_served_from_the_stream(make_routine):
 
     # the POSITIONAL signature every existing caller uses, deliberately: this must fail on an
     # uncut tree because of WHERE the definitions came from, not because a keyword is unknown
-    live = store.active(d, d.parent / "_library" / "reminders", "local", (), "holds:20260102")
+    live = liveset.active(d, d.parent / "_library" / "reminders", "local", (), "holds:20260102")
 
     held = {r.id: r for r in live}
     assert held[rid].regex == "^shell: rm -rf", (
@@ -175,7 +174,7 @@ def test_a_holders_disposition_does_not_take_over_a_foreign_hooks_ownership(make
     # the sibling SETS the hook on `holder` — addressed to the holder, origin the sibling
     hookmirror.record_reminder(d.parent, record=foreign.as_record(), routine="sibling",
                                run_id="sibling:20260101-010101", target="holder")
-    first = reminderproj.definitions(d.parent, routine="holder")[foreign.id]
+    first = liveset.definitions(d.parent, routine="holder")[foreign.id]
     assert first["owner"] == "sibling", first
 
     # the HOLDER then mutes it for the rest of its run — its own say, not a transfer of title
@@ -183,7 +182,7 @@ def test_a_holders_disposition_does_not_take_over_a_foreign_hooks_ownership(make
                                run_id="holder:20260101-020202", target="holder",
                                disposition="mute")
 
-    after = reminderproj.definitions(d.parent, routine="holder")[foreign.id]
+    after = liveset.definitions(d.parent, routine="holder")[foreign.id]
     assert after["disposition"] == "mute", after
     assert after["owner"] == "sibling", (
         "the holder's disposition took over the hook's ownership — `owner` decides who may "
@@ -207,7 +206,7 @@ def test_only_a_local_deletion_is_mirrored_as_this_routines_own(make_routine):
                           stats=store.blank_stats())
     reminders_home = d.parent / "_library" / "reminders"
     reminders_home.mkdir(parents=True, exist_ok=True)
-    store.write_global(reminders_home, glob)
+    curated.write_global(reminders_home, glob)
     loop = SimpleNamespace(
         reminders=[glob],
         ctx=SimpleNamespace(routine=SimpleNamespace(slug="curator", dir=d),

@@ -1,7 +1,7 @@
 // Option ladders and explanatory copy for the abilities panel.
 //
-// Every ladder is the SERVER's vocabulary for its key — grants.CONFIRM_LEVELS, RUN_HISTORY_LEVELS,
-// reminders.LEVELS, configdial.LEVELS — value for value and in its order, each with its one line
+// Every ladder is the SERVER's vocabulary for its key — capabilities.CONFIRM_LEVELS, RUN_HISTORY_LEVELS,
+// capabilities.REMINDER_LEVELS, configdial.LEVELS — value for value and in its order, each with its one line
 // of help. An option
 // the server refuses is a save that 422s; a held value with no option is a dial that cannot show
 // what the routine holds (tests/ui/test_ability_settings.py holds both ends). The approval
@@ -68,7 +68,7 @@ export const CONFIG_CONFIRM_OPTIONS = [
   ["never", "on — it applies any unsealed field of its own config (schedule and outcome included)"],
 ];
 // What a mapping that leaves a setting out holds once saved: the server fills a missing key
-// with its all-off value (grants.SETTING_DEFAULTS, through capabilities_for), so a dial
+// with its all-off value (capabilities.SETTING_DEFAULTS, through capabilities_for), so a dial
 // resting on it shows what the save would write. Every read the panel is given fills all seven.
 export const SETTING_DEFAULTS = {
   confirm: "always", rule_confirm: "always", remind_confirm: "always",

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from rsched.config import load_routine
 from rsched.core.paths import config_file
-from rsched.permissions import entities
+from rsched.permissions import fsroots
 from rsched.web.app import create_app
 from servers import TEST_TOKEN, make_test_server
 
@@ -19,11 +19,11 @@ GUARDED = ["~/.config/routine-scheduler", "~/.credentials", "~/.ssh"]
 
 
 def test_the_guard_names_the_stores_and_anything_over_them():
-    assert entities.guarded_roots(GUARDED) == GUARDED
-    assert entities.guarded_roots(["~/.ssh/config"]) == ["~/.ssh/config"]
-    assert entities.guarded_roots(["~"]) == ["~"]          # a grant that CONTAINS one
-    assert entities.guarded_roots(["~/routines", "~/git-repos/routine-scheduler"]) == []
-    assert entities.guarded_roots(None) == [] and entities.guarded_roots("~/.ssh") == []
+    assert fsroots.guarded_roots(GUARDED) == GUARDED
+    assert fsroots.guarded_roots(["~/.ssh/config"]) == ["~/.ssh/config"]
+    assert fsroots.guarded_roots(["~"]) == ["~"]          # a grant that CONTAINS one
+    assert fsroots.guarded_roots(["~/routines", "~/git-repos/routine-scheduler"]) == []
+    assert fsroots.guarded_roots(None) == [] and fsroots.guarded_roots("~/.ssh") == []
 
 
 def test_the_guard_names_credential_files_not_the_config_directory():
@@ -40,16 +40,16 @@ def test_the_guard_names_credential_files_not_the_config_directory():
     # (that is the point of resolving through `paths.config_file()`). A literal
     # `~/.config/routine-scheduler/...` would be a path this instance does not use.
     config_dir = config_file().parent
-    assert entities.guarded_roots([str(config_dir / "config.yaml")]) == []
+    assert fsroots.guarded_roots([str(config_dir / "config.yaml")]) == []
     # …while every credential entry in the same directory stays refused, by name
-    for name in entities.CONFIG_DIR_CREDENTIALS:
+    for name in fsroots.CONFIG_DIR_CREDENTIALS:
         path = str(config_dir / name)
-        assert entities.guarded_roots([path]) == [path], name
+        assert fsroots.guarded_roots([path]) == [path], name
         # and anything INSIDE one of them: a scoped secrets file, a machine's ssh key
-        assert entities.guarded_roots([f"{path}/x"]) == [f"{path}/x"], name
+        assert fsroots.guarded_roots([f"{path}/x"]) == [f"{path}/x"], name
     # the directory itself is refused for CONTAINING them, which is what keeps the property
-    assert entities.guarded_roots([str(config_dir)]) == [str(config_dir)]
-    assert entities.guarded_roots([str(config_dir.parent)]) == [str(config_dir.parent)]
+    assert fsroots.guarded_roots([str(config_dir)]) == [str(config_dir)]
+    assert fsroots.guarded_roots([str(config_dir.parent)]) == [str(config_dir.parent)]
 
 
 def test_the_guarded_list_follows_a_relocated_config_dir(tmp_path, monkeypatch):
@@ -61,16 +61,16 @@ def test_the_guarded_list_follows_a_relocated_config_dir(tmp_path, monkeypatch):
     moved = tmp_path / "elsewhere"
     moved.mkdir()
     monkeypatch.setattr("rsched.core.paths.config_file", lambda: moved / "config.yaml")
-    stores = entities.never_grantable_stores()
+    stores = fsroots.never_grantable_stores()
     assert str(moved / "secrets.env") in stores
-    assert entities.guarded_roots([str(moved / "secrets.env")]) == [str(moved / "secrets.env")]
+    assert fsroots.guarded_roots([str(moved / "secrets.env")]) == [str(moved / "secrets.env")]
     # the relocated dir's own config.yaml is clean, like the default one
-    assert entities.guarded_roots([str(moved / "config.yaml")]) == []
+    assert fsroots.guarded_roots([str(moved / "config.yaml")]) == []
 
 
 def test_every_guarded_config_entry_is_a_name_its_owning_module_still_uses():
     """The narrowing's one new failure mode: a credential file named only as a literal in
-    `entities.CONFIG_DIR_CREDENTIALS` becomes silently GRANTABLE the day its owner renames
+    `fsroots.CONFIG_DIR_CREDENTIALS` becomes silently GRANTABLE the day its owner renames
     it. Each entry is therefore checked against the module that actually writes it.
     """
     from rsched.connections import store as oauth_store
@@ -79,9 +79,9 @@ def test_every_guarded_config_entry_is_a_name_its_owning_module_still_uses():
 
     owned = {secrets.SECRETS_FILE, secrets.SCOPED_DIR, oauth_store.CONNECTIONS_FILE,
              push._VAPID_FILE, ".mounts"}
-    assert set(entities.CONFIG_DIR_CREDENTIALS) == owned, (
+    assert set(fsroots.CONFIG_DIR_CREDENTIALS) == owned, (
         "a credential file was renamed or added without updating the guard: "
-        f"{set(entities.CONFIG_DIR_CREDENTIALS) ^ owned}")
+        f"{set(fsroots.CONFIG_DIR_CREDENTIALS) ^ owned}")
 
 
 def test_the_patch_edge_refuses_a_guarded_root_and_says_which(tmp_path, make_routine):

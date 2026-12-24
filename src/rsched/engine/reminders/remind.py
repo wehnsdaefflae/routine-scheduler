@@ -1,7 +1,7 @@
 """The consequence-reminder LAYER: pre-execution interception, and the turn-free authoring ops.
 
 A reminder is a caution the model left itself about an action's unintended effect
-(`rsched/reminders/reminders.py` owns the store). This file is the runtime half:
+(`rsched/reminders/` owns the stores). This file is the runtime half:
 
 - **interception** — before an action executes, its canonical string (`actionschema.canon`) is
   tested against the live set; on a match the action is HELD and the caution shown, because a
@@ -24,9 +24,8 @@ from pathlib import Path
 
 from rsched.engine.assists import assist_label
 from rsched.engine.loop import hold as hold_seam
-from rsched.reminders import remind_dead
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import LABEL_HELP, Reminder
+from rsched.reminders import curated, liveset, store
+from rsched.reminders.store import LABEL_HELP, Reminder
 
 from . import hookmirror, remind_points, remind_write, remindfields
 
@@ -68,9 +67,9 @@ def load(loop) -> list[Reminder]:
     """
     ctx = loop.ctx
     try:
-        return store.active(ctx.routine.dir, ctx.server.reminders_home, level_of(ctx.grants),
-                            list(getattr(ctx.routine, "shared_reminders", None) or []),
-                            ctx.run_id, routines_home=ctx.server.routines_home)
+        return liveset.active(ctx.routine.dir, ctx.server.reminders_home, level_of(ctx.grants),
+                              list(getattr(ctx.routine, "shared_reminders", None) or []),
+                              ctx.run_id, routines_home=ctx.server.routines_home)
     except OSError:
         return []
 
@@ -323,10 +322,10 @@ def _resolve_target(loop, op: dict, rid: str) -> Reminder | str:
     if str(op.get("scope") or "") == "global":
         home = loop.ctx.server.reminders_home
         try:
-            curated = store.load_global(home)
+            shared = curated.load_global(home)
         except OSError:
-            curated = []
-        if (target := store.find(curated, rid)) is not None:
+            shared = []
+        if (target := store.find(shared, rid)) is not None:
             return target
         return (f"no reminder {rid!r} is in the shared store — nothing was {verb}d; the "
                 "curated ids are the Library tab's reminder rows (a global row this routine "
@@ -412,7 +411,7 @@ def _add(loop, op: dict, scope: str, poll_s: float) -> str:
                 "delete one that its tally shows is not earning its turns before adding another")
     # The store this reminder joins as (id, pattern) pairs — for global, EVERY library record,
     # so a new id cannot collide with a `listed` row this routine does not hold.
-    joined = ([(rec["id"], rec["regex"]) for rec in store.records(ctx.server.reminders_home)]
+    joined = ([(rec["id"], rec["regex"]) for rec in curated.records(ctx.server.reminders_home)]
               if scope == "global" else [(r.id, r.regex) for r in local])
     kind = store.read_kind(op.get("kind"))
     # Duplicates are per (pattern, KIND) within the SAME store: a local shadowing a global is
@@ -422,7 +421,7 @@ def _add(loop, op: dict, scope: str, poll_s: float) -> str:
         return (f"a {scope} {kind} reminder with that exact pattern is already live — revise it "
                 "instead of adding a second one that would fire on the same moments")
     taken = {r.id for r in loop.reminders} | {i for i, _ in joined}
-    rid = store.new_id(ctx.run_ts, remind_dead.reserved_ids(ctx.routine.dir, taken))
+    rid = store.new_id(ctx.run_ts, store.reserved_ids(ctx.routine.dir, taken))
     reminder = Reminder(id=rid, regex=str(op["regex"]), description=str(op["description"]),
                         scope=scope, created_run=ctx.run_id, stats=store.blank_stats(),
                         reach=str(op.get("reach") or "") if scope == "global" else "",

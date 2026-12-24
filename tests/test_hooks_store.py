@@ -10,7 +10,7 @@ from rsched.hooks import mirror as hookmirror
 from rsched.hooks import model as hooks
 from rsched.hooks import store as hookstore
 from rsched.messages.reports import reports
-from rsched.reminders import reminders as remstore
+from rsched.reminders import store as remstore
 from rsched.scheduling import scheduleproj
 from scripted_endpoint import finish
 

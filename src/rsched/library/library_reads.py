@@ -41,10 +41,10 @@ def doc_slugs(home: Path) -> list[str]:
 
 
 def requires(permissions_home: Path) -> dict[str, dict]:
-    """`grants.read_library_requires` — slug → the capabilities each permission doc's
+    """`declarations.read_library_requires` — slug → the capabilities each permission doc's
     instructions presume, the docs↔capabilities dependency map the floor reads.
     """
-    from rsched.permissions.grants import read_library_requires
+    from rsched.permissions.declarations import read_library_requires
 
     return memo.memoized_shared(f"library-requires:{permissions_home}",
                                 memo.tree_paths(permissions_home, "*.md"),
@@ -52,11 +52,11 @@ def requires(permissions_home: Path) -> dict[str, dict]:
 
 
 def expects(docs_home: Path) -> dict[str, dict]:
-    """`grants.read_library_expects` — slug → the entities each doc's prose presumes (the
+    """`declarations.read_library_expects` — slug → the entities each doc's prose presumes (the
     SOFT edge), for permissions/ and rules/ alike. The setup surface joins it on every read,
     and an authoring approval's blast radius joins every holder's surface twice.
     """
-    from rsched.permissions.grants import read_library_expects
+    from rsched.permissions.declarations import read_library_expects
 
     return memo.memoized_shared(f"library-expects:{docs_home}",
                                 memo.tree_paths(docs_home, "*.md"),
@@ -96,7 +96,7 @@ def _lint_sources(home: Path) -> list[Path]:
     learns to walk joins this list the same day: settings patterns were linted for a release
     while a pattern pulled or added left the Library page on the verdict from before it.
     """
-    from rsched.reminders import reminders
+    from rsched.reminders import curated
 
     from .patterns import store as patterns
     from .playbooks import playbooks
@@ -105,6 +105,6 @@ def _lint_sources(home: Path) -> list[Path]:
     return [*memo.tree_paths(library.workflows_dir(home), "*.py"),
             *memo.tree_paths(library.rules_dir(home), "*.md"),
             *memo.tree_paths(library.permissions_dir(home), "*.md"),
-            *memo.tree_paths(reminders.reminders_home(home), "*.json"),
+            *memo.tree_paths(curated.reminders_home(home), "*.json"),
             *memo.tree_paths(playbooks.playbooks_dir(home), "*/MAIN.md"),
             *memo.tree_paths(patterns.home(home), "*.yaml")]

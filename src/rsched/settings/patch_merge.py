@@ -170,9 +170,9 @@ def apply_run_gate(raw: dict, updates: dict) -> list[str]:
 
 def validate_shared_reminders(server, want_ids: list[str]) -> None:
     """400 unless every id names a shared reminder the library holds."""
-    from rsched.reminders import reminders as rem
+    from rsched.reminders import curated
 
-    known = {r.id for r in rem.load_global(server.reminders_home)}
+    known = {r.id for r in curated.load_global(server.reminders_home)}
     if unknown := [r for r in want_ids if r not in known]:
         raise HTTPException(400, f"no shared reminder {', '.join(unknown)} in the library")
 

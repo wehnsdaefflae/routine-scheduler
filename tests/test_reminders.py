@@ -8,10 +8,10 @@ import yaml
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.loop.runtime import run_routine
-from rsched.permissions.grants import capabilities_for, floor_capabilities, read_library_requires
-from rsched.permissions.policyload import load_policy
-from rsched.reminders import reminder_checks as checks
-from rsched.reminders import reminders as store
+from rsched.permissions.capabilities import capabilities_for, floor_capabilities
+from rsched.permissions.declarations import read_library_requires
+from rsched.permissions.grantpolicy import load_policy
+from rsched.reminders import checks, curated, liveset, store
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 
@@ -128,10 +128,10 @@ def test_an_id_that_would_escape_the_store_is_refused(tmp_path, rid):
     hand-edit into the shared library is untrusted input."""
     assert store.is_reminder_id(rid) is False
     with pytest.raises(ValueError, match="not a reminder id"):
-        store.global_path(tmp_path, rid)
+        curated.global_path(tmp_path, rid)
     with pytest.raises(ValueError, match="not a reminder id"):
-        store.global_rel(rid)
-    assert store.delete_global(tmp_path, rid) is False       # never raises, never unlinks
+        curated.global_rel(rid)
+    assert curated.delete_global(tmp_path, rid) is False       # never raises, never unlinks
     assert store.is_reminder_id(store.new_id("20260905-090000", set())) is True
 
 
@@ -140,8 +140,8 @@ def test_a_global_record_with_an_unusable_id_is_skipped(tmp_path):
     lib.mkdir()
     (lib / "evil.json").write_text(
         '{"id": "../../../../x", "regex": "^util:", "description": "d"}', encoding="utf-8")
-    store.write_global(lib, reminder(rid="rem-ok", regex="^util:ok", scope="global"))
-    assert [r.id for r in store.load_global(lib)] == ["rem-ok"]
+    curated.write_global(lib, reminder(rid="rem-ok", regex="^util:ok", scope="global"))
+    assert [r.id for r in curated.load_global(lib)] == ["rem-ok"]
 
 
 def test_a_pattern_that_stopped_compiling_never_fires_rather_than_raising():
@@ -180,20 +180,20 @@ def test_a_hand_broken_store_never_stops_a_run_from_starting(tmp_path, doc):
 
 def test_the_union_is_local_over_global_by_regex(tmp_path):
     lib = tmp_path / "library" / "reminders"
-    store.write_global(lib, reminder(rid="rem-g1", regex="^util:a", desc="the library's take",
-                                     scope="global"))
-    store.write_global(lib, reminder(rid="rem-g2", regex="^util:z", desc="only global",
-                                     scope="global"))
+    curated.write_global(lib, reminder(rid="rem-g1", regex="^util:a", desc="the library's take",
+                                       scope="global"))
+    curated.write_global(lib, reminder(rid="rem-g2", regex="^util:z", desc="only global",
+                                       scope="global"))
     seed_local_reminders(tmp_path, [reminder(rid="rem-l", regex="^util:a", desc="mine wins")], {})
 
-    assert store.active(tmp_path, lib, "none") == []
+    assert liveset.active(tmp_path, lib, "none") == []
     # the curated set reaches a routine at `local`: the dial governs authoring, not reading
-    union = store.active(tmp_path, lib, "local")
+    union = liveset.active(tmp_path, lib, "local")
     # same regex = the same match class, so the local one shadows the library's; a different
     # regex is a different class and both stay live
     assert [r.id for r in union] == ["rem-l", "rem-g2"]
     assert union[0].description == "mine wins"
-    assert [r.id for r in store.active(tmp_path, lib, "global")] == ["rem-l", "rem-g2"]
+    assert [r.id for r in liveset.active(tmp_path, lib, "global")] == ["rem-l", "rem-g2"]
     # the library copy carries the definition only — the evidence about it is per-routine
     rec = json.loads((lib / "rem-g1.json").read_text(encoding="utf-8"))
     assert set(rec) == {"id", "regex", "description", "reach", "kind", "created_run"}
@@ -201,11 +201,11 @@ def test_the_union_is_local_over_global_by_regex(tmp_path):
 
 def test_a_listed_reminder_reaches_only_the_routines_that_list_it(tmp_path):
     lib = tmp_path / "library" / "reminders"
-    store.write_global(lib, reminder(rid="rem-git", regex="^shell: git push", scope="global",
-                                     reach="listed"))
-    store.write_global(lib, reminder(rid="rem-any", regex="^util:x", scope="global"))
-    assert [r.id for r in store.active(tmp_path, lib, "local")] == ["rem-any"]
-    assert [r.id for r in store.active(tmp_path, lib, "local", listed=["rem-git"])] == [
+    curated.write_global(lib, reminder(rid="rem-git", regex="^shell: git push", scope="global",
+                                       reach="listed"))
+    curated.write_global(lib, reminder(rid="rem-any", regex="^util:x", scope="global"))
+    assert [r.id for r in liveset.active(tmp_path, lib, "local")] == ["rem-any"]
+    assert [r.id for r in liveset.active(tmp_path, lib, "local", listed=["rem-git"])] == [
         "rem-any", "rem-git"]
 
 
@@ -214,7 +214,7 @@ def test_a_curated_record_that_cannot_say_whom_it_reaches_reaches_nobody(tmp_pat
     lib.mkdir()
     (lib / "rem-x.json").write_text(
         '{"id": "rem-x", "regex": "^util:x", "description": "d"}', encoding="utf-8")
-    assert store.load_global(lib) == []
+    assert curated.load_global(lib) == []
 
 
 def test_record_bumps_the_tally_for_both_scopes_in_the_local_file(tmp_path):
@@ -627,12 +627,12 @@ def test_a_routine_at_local_cannot_write_a_curated_reminder_by_its_id(make_routi
     `remind_confirm` said a revision needs none."""
     d = make_routine(slug="remr")
     home = server_for(d).reminders_home
-    store.write_global(home, reminder(rid="rem-cur", regex="^util:danger", desc="curated caution",
-                                      scope="global"))
+    curated.write_global(home, reminder(rid="rem-cur", regex="^util:danger", desc="curated caution",
+                                        scope="global"))
     set_capabilities(d, reminders="local", remind_confirm="creations")
     ep = scripted([{**write_file("state/a.txt"), "remind": op}, finish()])
     status, _run_dir = run_routine(d, server_for(d), run_ts=TS)
-    rec = json.loads(store.global_path(home, "rem-cur").read_text(encoding="utf-8"))
+    rec = json.loads(curated.global_path(home, "rem-cur").read_text(encoding="utf-8"))
     assert rec["description"] == "curated caution"            # the library copy is untouched
     shown = prompt_text(ep)
     assert "rem-cur is a global reminder, so nothing was" in shown
@@ -647,19 +647,19 @@ def test_a_curated_add_never_takes_the_id_of_a_reminder_that_does_not_reach_it(
     be that one's, which the write then overwrote: another kind of work's caution, gone."""
     d = make_routine(slug="remr")
     home = server_for(d).reminders_home
-    store.write_global(home, reminder(rid=f"rem-{TS}-1", regex="^util:gpu-submit",
-                                      desc="the shared GPU's caution", scope="global",
-                                      reach="listed"))
+    curated.write_global(home, reminder(rid=f"rem-{TS}-1", regex="^util:gpu-submit",
+                                        desc="the shared GPU's caution", scope="global",
+                                        reach="listed"))
     set_capabilities(d, reminders="global", remind_confirm="never")
     scripted([{**write_file("state/a.txt"),
                "remind": {"op": "add", "scope": "global", "regex": "^util:fs-ops mv ",
                           "reach": "universal", "description": "mv overwrites silently"}},
               finish()])
     status, _run_dir = run_routine(d, server_for(d), run_ts=TS)
-    kept = json.loads(store.global_path(home, f"rem-{TS}-1").read_text(encoding="utf-8"))
+    kept = json.loads(curated.global_path(home, f"rem-{TS}-1").read_text(encoding="utf-8"))
     assert kept["regex"] == "^util:gpu-submit"                 # untouched
-    assert {r["regex"] for r in store.records(home)} == {"^util:gpu-submit",
-                                                          "^util:fs-ops mv "}
+    assert {r["regex"] for r in curated.records(home)} == {"^util:gpu-submit",
+                                                            "^util:fs-ops mv "}
     assert status == "ok"
 
 
@@ -778,7 +778,7 @@ def test_a_listed_reminder_holds_for_a_routine_whose_settings_list_it(make_routi
     raw["shared_reminders"] = ["rem-kind"]
     (d / "routine.yaml").write_text(yaml.safe_dump(raw), encoding="utf-8")
     server = server_for(d)
-    store.write_global(server.reminders_home, reminder(
+    curated.write_global(server.reminders_home, reminder(
         rid="rem-kind", regex="^util:danger", desc="a caution for this kind of work",
         scope="global", reach="listed"))
     scripted([util("danger"), write_file("state/x.txt"), finish()])

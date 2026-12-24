@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import Reminder
+from rsched.reminders import curated, store
+from rsched.reminders.store import Reminder
 
 from .helpers import until
 
@@ -13,16 +13,16 @@ RID = "rem-20260905-1"
 
 
 def _seed_reminder(ui) -> None:
-    store.write_global(store.reminders_home(ui.server_cfg.libraries_home),
-                       Reminder(id=RID, regex="^util:fs-ops mv ",
-                                description="mv overwrites silently", scope="global",
-                                created_run="r:1", stats=store.blank_stats(),
-                                reach="universal"))
+    curated.write_global(curated.reminders_home(ui.server_cfg.libraries_home),
+                         Reminder(id=RID, regex="^util:fs-ops mv ",
+                                  description="mv overwrites silently", scope="global",
+                                  created_run="r:1", stats=store.blank_stats(),
+                                  reach="universal"))
 
 
 def test_removing_a_curated_reminder_takes_it_out_of_the_store(ui, ui_page):
     _seed_reminder(ui)
-    path = store.global_path(store.reminders_home(ui.server_cfg.libraries_home), RID)
+    path = curated.global_path(curated.reminders_home(ui.server_cfg.libraries_home), RID)
     assert path.exists()
     ui_page.goto(f"{ui.url}/#/library")
     row = ui_page.locator("tr", has=ui_page.locator("code", has_text=RID))

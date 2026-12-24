@@ -1,24 +1,9 @@
-"""A rule assist's TALLY — `state/assists.json`, in the stat fields a reminder's tally keeps.
+"""A rule assist's TALLY — `<routine>/state/assists.json`, kept in the stat fields a reminder's
+tally keeps (`store.STAT_FIELDS`), so every reader learns one set of names.
 
-`rsched/library/assists.py` says what an assist IS and where its tally lives; this module is the
-tally's whole read/write surface, and the one writer of the file (`assists.record_fire`
-delegates here, so a fire and a label cannot disagree about the shape on disk).
-
-It was an INT per key — how often each assist fired — and that answered the only question the
-free rungs raise: which triggers fire, and how often. The `hold` rung spends a turn, and a
-count cannot say whether that turn bought anything. The one `hold`-payload assist in the
-library stood at 31 / 31 / 10 fires across three routines — 72 turns, with no way to tell a
-useful hold from a false positive, which is the one number that decides whether a trigger keeps
-a turn-costing rung (D239).
-
-So the tally grows to the SAME fields a reminder's does — `fires` plus the four-way outcome
-label — and deliberately not to a vocabulary of its own: the read model, the console's table
-and the prune check all read one set of names (`reminders.STAT_FIELDS`), and a second spelling
-of `could_not` would mean every reader learning both.
-
-Lenient on READ, strict on WRITE. A value a hand edit broke reads as zeros, because this rides
-the routine page's health payload and a hand-broken store is a routine with nothing to show, not
-a broken page. Every write leaves every field present.
+`library/assists.py` says what an assist is and where its tally lives; this module is the
+file's whole read/write surface and its one writer. Lenient on read, strict on write: a value a
+hand edit broke reads as zeros, and every write leaves every field present.
 """
 
 from __future__ import annotations
@@ -28,48 +13,24 @@ from pathlib import Path
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.library.assists import state_path
 
-from .reminders import STAT_FIELDS
-
-
-def blank() -> dict:
-    """One assist's tally before anything happened to it."""
-    return dict.fromkeys(STAT_FIELDS, 0)
-
-
-def normalize(raw: object) -> dict:
-    """One key's stored value as a full tally — whatever is actually on disk.
-
-    Anything but the stat mapping a live engine writes — a hand edit — reads as zeros rather
-    than an exception (`int("lots")` used to take the whole health payload down).
-    """
-    stats = blank()
-    if not isinstance(raw, dict):
-        return stats
-    for field in STAT_FIELDS:
-        try:
-            stats[field] = int(raw.get(field) or 0)
-        except (TypeError, ValueError):
-            stats[field] = 0
-    return stats
+from .store import STAT_FIELDS, blank_stats, read_stats
 
 
 def read(routine_dir: Path) -> dict[str, dict]:
-    """Every key in this routine's tally, each with all its stat fields.
-
-    A missing or unreadable file reads as an empty tally: a routine no assist has ever fired in
-    has no file at all, and that is not a failure of anything.
+    """Every key in this routine's tally, each with all its stat fields. A missing or
+    unreadable file reads as an empty tally: no assist has fired there yet.
     """
     raw = read_json(state_path(routine_dir), {})
     if not isinstance(raw, dict):
         return {}
-    return {str(key): normalize(value) for key, value in raw.items()}
+    return {str(key): read_stats(value) for key, value in raw.items()}
 
 
 def write(routine_dir: Path, tallies: dict[str, dict]) -> None:
-    """Replace the file with `tallies`, key-sorted. Best-effort, like every tally write: a
-    failed tally must never fail the turn that produced it.
+    """Replace the file with `tallies`, key-sorted. Best-effort: a failed tally never fails
+    the turn that produced it.
     """
-    out = {key: normalize(value) for key, value in tallies.items()}
+    out = {key: read_stats(value) for key, value in tallies.items()}
     try:
         path = state_path(routine_dir)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,17 +40,13 @@ def write(routine_dir: Path, tallies: dict[str, dict]) -> None:
 
 
 def record(routine_dir: Path, key: str, field: str) -> dict:
-    """Increment one field of one key's tally and return the tally AFTER it.
-
-    Off DISK, not off a caller's copy, exactly as `reminders.record` is: one routine is one
-    writer and a run takes at most one turn at a time, so a read-modify-write is enough. A
-    field that is not a stat field changes nothing — the caller's vocabulary is not the
-    store's.
+    """Increment one field of one key's tally, off DISK, and return the tally AFTER it. A
+    field that is not a stat field changes nothing.
     """
     if field not in STAT_FIELDS:
-        return read(routine_dir).get(key) or blank()
+        return read(routine_dir).get(key) or blank_stats()
     tallies = read(routine_dir)
-    stats = {**(tallies.get(key) or blank())}
+    stats = {**(tallies.get(key) or blank_stats())}
     stats[field] = int(stats.get(field) or 0) + 1
     tallies[key] = stats
     write(routine_dir, tallies)
@@ -98,7 +55,7 @@ def record(routine_dir: Path, key: str, field: str) -> dict:
 
 def summary(stats: dict) -> str:
     """`31 fires: 2 could_not / 7 would_have` — the labels that have a count, for a note the
-    run reads back. Mirrors the reminder layer's own wording so the two read alike.
+    run reads back.
     """
     counts = " / ".join(f"{n} {f}" for f in STAT_FIELDS[1:] if (n := int(stats.get(f) or 0)))
     return f"{int(stats.get('fires') or 0)} fires: {counts or 'none labelled'}"

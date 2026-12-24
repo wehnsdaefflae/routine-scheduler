@@ -1,6 +1,6 @@
 """Recipe-version identity and rollback for a routine dir's git history.
 
-A routine's RECIPE is main.md + stages/ + tuning.yaml (grants.RECIPE_PREFIXES —
+A routine's RECIPE is main.md + stages/ + tuning.yaml (capabilities.RECIPE_PREFIXES —
 the same set the write gates protect). Its "recipe version" is the last git commit that
 touched any of those files — NOT the dir's HEAD, which moves on every run because the
 engine autocommits state/outputs at run end. The engine stamps this commit into each run's
@@ -26,7 +26,7 @@ import subprocess
 from pathlib import Path
 
 from rsched.git import libgit
-from rsched.permissions.grants import RECIPE_PREFIXES
+from rsched.permissions.capabilities import RECIPE_PREFIXES
 
 # git pathspecs for the recipe set — RECIPE_PREFIXES minus the dir-prefix slashes
 RECIPE_PATHSPECS: tuple[str, ...] = tuple(p.rstrip("/") for p in RECIPE_PREFIXES)

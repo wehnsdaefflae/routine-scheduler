@@ -6,9 +6,8 @@ store write. Called inside the schema-retry cycle, so a malformed op never becom
 
 from __future__ import annotations
 
-from rsched.reminders import reminder_checks as checks
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import LABEL_HELP
+from rsched.reminders import checks, store
+from rsched.reminders.store import LABEL_HELP
 
 
 def field_problems(action: dict, grants) -> list[str]:

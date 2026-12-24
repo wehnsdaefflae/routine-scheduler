@@ -13,7 +13,7 @@ ownership:
   yours on the Library tab, and writable by a routine holding the **rule-authoring**
   permission.
 - **Capabilities** — the atomic, engine-enforced surface: gated action kinds
-  (`grants.GATED_KINDS` — `write_util`, `revise_util`, `remove_util`, `write_rule`,
+  (`capabilities.GATED_KINDS` — `write_util`, `revise_util`, `remove_util`, `write_rule`,
   `write_recipe`, `schedule_run`, `shell`, plus `detach`, which is structural: a root
   conversation gets it at setup and no config names it, so a request for it is refused before
   it reaches the Decisions page; `revise_util` and `write_recipe` are
@@ -82,7 +82,7 @@ permission said `expects: {fs-read: ["~/…/web/steward"]}` and the setup surfac
 before the run. That permission is gone (2026-10-28), and the kit went with the host
 (2026-12-03), so no library doc declares `expects:` today; the mechanism stays for the next
 presumption that meets the bar below.
-A filesystem name is read in its canonical spelling, `~` expanded (`grants.normalize_expects`),
+A filesystem name is read in its canonical spelling, `~` expanded (`declarations.normalize_expects`),
 because it is compared with the routine's own roots, which are stored that way — and a doc
 shipped to every instance can name a home no other way.
 
@@ -364,7 +364,7 @@ drop stick. A reserved util the library no longer has is the same row with one m
 (`install_util`): while a held doc requires it, the drop would be undone by the save's raise, so
 the fix names that doc instead (`doc` on the fix, the `:doc` wording in `remedies.py`).
 
-Enforcement reads **capabilities only** (`grants.py` builds the run policy from the
+Enforcement reads **capabilities only** (`grantpolicy.py` builds the run policy from the
 routine's own mapping); a doc-without-capability misconfiguration therefore fails
 closed. Which utils are reservable at all is library-defined (the union of every doc's
 `requires.utils`); which action kinds are gateable is engine-defined (`GATED_KINDS`) — a
@@ -904,7 +904,7 @@ docs (they ride the cascade; they grant nothing).
   backstopping the relative form.
 
 The same question applies to the fs paths that are never grantable at all
-(`entities.NEVER_GRANTABLE`: the credential FILES in the instance config dir — `secrets.env`,
+(`fsroots.NEVER_GRANTABLE`: the credential FILES in the instance config dir — `secrets.env`,
 `secrets.d/`, `connections.json`, the push key, `.mounts/` — plus `~/.credentials` and
 `~/.ssh`). The config dir itself is still refused, because it CONTAINS those entries, but a
 sibling that holds no credential is grantable on its own: `config.yaml` is the instance's
@@ -914,7 +914,7 @@ refuse the narrower path it asked for). They are
 refused at the runtime ask, refused at every edge where an operator MAKES a grant (the routine
 PATCH, the conversation PATCH and create form — one enforcer, `config_fields.validate_roots`,
 which also refuses a non-absolute root), never PROPOSED (the settings judge every writer of a
-pending change calls, `patterns/validate.problem`, asks the same rule — `rootgrants.normalize_roots`,
+pending change calls, `patterns/validate.problem`, asks the same rule — `fsroots.normalize_roots`,
 the pure function that enforcer wraps — so a draft carrying a store or a relative root is refused
 at its writer, 0.562.0), never carried by a settings PATTERN (creation copies a
 pattern's roots past that edge, so the library lint names such a pattern, "Save as new pattern"
@@ -924,12 +924,12 @@ file that already lists one — that last one deliberately does not drop the roo
 routine that has legitimately been reading it would otherwise fail its next run with nothing
 naming the cause. That report asks the operator to NARROW the grant, so the two PATCH edges take
 exactly that step: a guarded value already in the file, or strictly INSIDE a root already there,
-does not widen what the routine reaches and is accepted (`rootgrants.already_held_or_narrower`,
+does not widen what the routine reaches and is accepted (`fsroots.already_held_or_narrower`,
 which those edges feed with the current list). Nothing else moves — a routine holding no store
 still cannot acquire one, the read list and the write list are separate grants, a widening back to
 the store is refused, and the create edges pass no current list at all, so every value they see is
 a new grant (F582; it is what blocked the narrowing the report itself demanded). Every one of them compares a root as written AND as resolved
-(`entities.never_grantable_fs`): the jail opens a root to build its rule, opening follows
+(`fsroots.never_grantable_fs`): the jail opens a root to build its rule, opening follows
 symlinks, so a link into a store — `/tmp` is writable in every jail — is the store.
 
 ## Working with them

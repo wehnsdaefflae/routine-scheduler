@@ -166,9 +166,9 @@ class ServerConfig(_Config):
     def reminders_home(self) -> Path:
         """The library repo's reminders/ subdir — the CURATED consequence reminders, one
         file per reminder beside the rules they complement. A routine's own reminders live
-        in its state/, never here (rsched/reminders/reminders.py).
+        in its state/, never here (rsched/reminders/store.py).
         """
-        from rsched.reminders.reminders import reminders_home
+        from rsched.reminders.curated import reminders_home
 
         return reminders_home(self.libraries_home)
 

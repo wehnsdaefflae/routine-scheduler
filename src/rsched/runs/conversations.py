@@ -56,7 +56,7 @@ def starting_capabilities(active: list[str], lib: dict[str, dict]) -> dict:
     switches on never learns anything, and that holds for a conversation too. The create path
     and the composer's preview both read this, so the panel shows what will persist.
     """
-    from rsched.permissions.grants import capabilities_for, floor_capabilities
+    from rsched.permissions.capabilities import capabilities_for, floor_capabilities
 
     caps = floor_capabilities(active, lib, capabilities_for(active, lib))
     return {**caps, "reminders": DEFAULT_CAPABILITIES["reminders"],
@@ -241,7 +241,7 @@ def create_conversation(server: ServerConfig, *, slug: str, first_message: str, 
     available_perms = set(library_docs.slugs(server.permissions_home))
     active_perms = [p for p in (permissions if permissions is not None
                                 else CONVERSATION_PERMISSIONS) if p in available_perms]
-    from rsched.permissions.grants import read_library_requires
+    from rsched.permissions.declarations import read_library_requires
 
     # a caller-resolved mapping (the composer's ⚙ panel, already validated + floored by
     # resolve_permission_layers) wins; otherwise derive it from the active docs — under

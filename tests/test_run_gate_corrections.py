@@ -12,7 +12,7 @@ import pytest
 from gate_admission import fake_engine, finish, script, skip_body
 from rsched.core.paths import read_json
 from rsched.daemon import runner_reap, runner_state
-from rsched.permissions.grants import CONFIG_FILE
+from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.scheduling.gates import gate_prepare, run_gate
 
 

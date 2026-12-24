@@ -1,22 +1,10 @@
-"""`GrantPolicy` — what a run may actually DO, and the one place that decides it.
+"""`GrantPolicy` — what one run may DO, and the one object every gate asks.
 
-Split out of `grants.py` (F393) along the line that already existed conceptually: `grants.py`
-is the capability VOCABULARY and how config is read into it; this is ENFORCEMENT. Every gate in
-the engine asks this object — may this action kind be emitted, may this util run, may this path
-be written, may this run read an earlier one — and it answers from the routine's OWN
-capabilities plus the run's one-time grant overlay, never from a permission doc. A doc held
-without its capability therefore fails CLOSED, which is the whole reason the two layers are
-separate.
-
-The four-state grant model (allow/deny x now/forever, plus allow-once for the once-grantable
-classes, `entities.ONCE_CLASSES`) lives here as `entity_state`; the WEB layer writes
-forever-decisions to routine.yaml at click time and the engine only ever bridges now-decisions
-into the live overlay. No run writes its own config, so this object is read-only with respect
-to what created it.
-
-It also owns the two path questions that are POLICY rather than filesystem (`is_recipe_path`,
-`is_runs_path`): is this the routine's own recipe (a write there needs `write_recipe`), and is
-this under runs/ (engine-owned, read-only to the run).
+It answers from the routine's OWN capabilities plus the run's one-time grant overlay, never
+from a permission doc: a doc held without its capability fails CLOSED, which is why the two
+layers are separate. Frozen, because no run writes its own config: the web layer writes a
+forever-decision to routine.yaml and the engine folds a now-decision in with `with_overlay`.
+Every refusal it words ends in the way out (`request_route`).
 """
 
 from __future__ import annotations
@@ -24,20 +12,32 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from rsched.reminders.reminders import LEVELS as REMINDER_LEVELS
 from rsched.sandbox import sealtable
+from rsched.utils import utils_lib
 
 from . import utilgate
-from .grants import (
-    _DEFAULT_KIND_SOURCE,
+from .capabilities import (
     CONFIG_FILE,
+    DEFAULT_KIND_SOURCE,
     GATED_KINDS,
     RECIPE_PREFIXES,
+    REMINDER_LEVELS,
     RUN_HISTORY_LEVELS,
+    effective_settings,
+    normalize_capabilities,
+    split_util_verb,
 )
+from .declarations import read_library_requires
 
 _RUNS_RANK = {level: n for n, level in enumerate(RUN_HISTORY_LEVELS)}
 _REMINDER_RANK = {level: n for n, level in enumerate(REMINDER_LEVELS)}
+_READ_KINDS = ("read_file", "view_image")
+_WRITE_KINDS = ("write_file", "edit_file")
+
+#: The words every denial of an UNDECIDED entity ends with (`GrantPolicy.request_route`). A
+#: constant because the `capability-denied` assist predicate recognises a refusal the run
+#: could still ask for by exactly this phrase.
+REQUEST_ROUTE_MARK = "request it: ask_user with request:"
 
 
 def _norm_rel(path: str) -> str:
@@ -48,10 +48,9 @@ def _norm_rel(path: str) -> str:
 
 
 def is_recipe_path(path: str) -> bool:
-    """Is `path` (relative to the routine dir, or to an open job's workspace) part of the
-    routine's RECIPE? A job's own recipe is part of it too: `jobs/<id>/main.md` and its
-    `stages/` are the operator's instructions for that job, sealed on the same terms as the
-    routine's (rsched/fleet/jobs.py) — as is `tasks/<id>/`, the pre-D174 workspace default.
+    """Is `path` (relative to the routine dir) part of the routine's RECIPE? An open job's own
+    recipe is: `jobs/<id>/main.md` and its `stages/` are the operator's instructions for that
+    job, sealed on the routine's terms — as under `tasks/<id>/`, the other workspace root.
     """
     p = _norm_rel(path)
     parts = p.split("/")
@@ -62,106 +61,78 @@ def is_recipe_path(path: str) -> bool:
 
 
 def is_runs_path(path: str) -> bool:
+    """Is `path` (relative to the routine dir) under runs/, the engine's own tree?"""
     p = _norm_rel(path)
     return p == sealtable.RUNS.name or p.startswith(f"{sealtable.RUNS.name}/")
 
 
-#: The words every denial of an UNDECIDED entity ends with (`GrantPolicy.request_route`).
-#: One constant because two readers depend on it: the prompt-anatomy pin and the
-#: `capability-denied` assist predicate, which recognises a refusal the run could still ask
-#: for by exactly this phrase.
-REQUEST_ROUTE_MARK = "request it: ask_user with request:"
+def _asks(level: str, creating: bool) -> bool:
+    """Does an approval dial at `level` ask the user for this write?"""
+    return level == "always" or (level == "creations" and creating)
 
 
 @dataclass(frozen=True)
 class GrantPolicy:
-    """One run's enforcement view: the routine's enabled capabilities, plus (from the
-    whole library) which docs cover each capability — so a denial can name the
-    permission whose conduct prose the user would activate alongside it.
+    """One run's enforcement view: the routine's enabled capabilities, the decisions made
+    about its entities, and which library docs cover each capability — so a denial can name
+    the permission whose conduct prose the user would activate alongside it.
     """
 
     active: tuple[str, ...] = ()               # held conduct-permission slugs (prompt prose)
     actions: frozenset = frozenset()           # enabled gated action kinds
     utils: frozenset = frozenset()             # enabled reserved utils (`name` or `name:verb`)
     gated_utils: dict = field(default_factory=dict)   # util → library docs reserving ALL of it
-    # util → {verb: docs} for utils a doc reserves only VERB BY VERB (`gmail:send`): every other
-    # verb of that util stays open, which is how reading a mailbox stays behind nothing but its
-    # credential while sending needs the permission.
+    #: util → {verb: docs} for a util reserved only VERB BY VERB; its other verbs stay open.
     gated_verbs: dict = field(default_factory=dict)
     kind_sources: dict = field(default_factory=dict)  # gated kind → library docs requiring it
-    confirm: str = "always"                    # write_util approval policy
-    rule_confirm: str = "always"               # write_rule approval policy (own blast radius)
-    remind_confirm: str = "always"             # GLOBAL-reminder approval (its own blast radius)
+    confirm: str = "always"                    # write_util approval dial
+    rule_confirm: str = "always"               # write_rule approval dial
+    remind_confirm: str = "always"             # curated-reminder approval dial
     run_history: str = "none"                  # previous-runs read access: none | last | all
-    # Consequence reminders: none | local | global. `local` reads and writes the routine's own
-    # store; `global` additionally reads the library's curated one (local overriding it) and is
-    # the only level that may WRITE there. See rsched/reminders/reminders.py.
-    reminders: str = "none"
-    # The job layer: off | on. On, the routine keeps TASKS — the `job` action exists for it
-    # and the engine holds its finish until every task due this run is processed
-    # (rsched/fleet/jobs.py, engine/jobs/jobops.py). A setting, like `reminders`: no permission
-    # behind it.
-    jobs: str = "off"
-    # The four-state grant model's persistent NO: entity ids (entities.py) the user has
-    # denied FOREVER (routine.yaml `grants:` false rows). deny() stops routing these to a
-    # request — the answer is already given.
+    reminders: str = "none"                    # the reminder layer: none | local | global
+    jobs: str = "off"                          # the job layer: off | on
+    #: Entity ids the user denied FOREVER (routine.yaml `grants:` false rows): never routed to
+    #: a request again.
     denied: frozenset = frozenset()
-    # Run-scoped overlay (with_overlay): one-time user decisions for THIS run only —
-    # in-memory on the RunContext, folded in here so every consumer reads ONE policy.
+    #: The run's one-time decisions (`with_overlay`), so every consumer reads ONE policy.
     granted_now: frozenset = frozenset()
     denied_now: frozenset = frozenset()
-    # own RECIPE writable? (routine.yaml never is.) loopsetup derives it once from the
-    # `write_recipe` capability, or a revise leg (runs/revise.py); `with_overlay` raises it
-    # when a one-run grant of `action:write_recipe` lands. The recipe set includes tuning.yaml
-    # (machine-tunable behavior parameters, e.g. deliberation) — the file boundary IS the
-    # permission boundary, no key-level gates.
+    #: Is the routine's own RECIPE writable — the `write_recipe` capability, or a revise leg.
+    #: routine.yaml never is.
     recipe_unlocked: bool = False
-    # D62 admin conversation: the operator authenticated this leg with RSCHED_ADMIN_TOKEN,
-    # so CAPABILITY gating is lifted (gated kinds, reserved utils, previous-run read depth).
-    # STRUCTURAL / ownership gates STILL apply — runs/ write, routine.yaml config, the recipe
-    # seal, and the root-conversation-only handler gates. Never persisted, never inherited by
-    # a subrun (see permissions/admin.py). Enforced in allows_kind() and deny() below.
+    #: An admin conversation leg (`admin.py`): CAPABILITY gating is lifted, the structural and
+    #: ownership gates are not. Never persisted, never inherited by a child run.
     admin: bool = False
-    # The live run's ts: paths under runs/<current_run_ts>/ are the run's OWN tree (status,
-    # archived history) and stay readable regardless of run_history — the engine itself
-    # points the model there after compaction.
+    #: The live run's ts: `runs/<current_run_ts>/` is the run's OWN tree and stays readable
+    #: at every run-history depth.
     current_run_ts: str = ""
-    # True for a spawned/subtask child run: sub-workflows run with capabilities OFF by
-    # design (childrun._sub_routine), independent of what the PARENT routine holds. It
-    # only reshapes denial WORDING — a child's gated-kind denial must name the child
-    # workflow as the scope that lacks the kind, not claim the routine lacks it (R46).
+    #: A child run. Children run with capabilities OFF whatever the parent holds; this only
+    #: reshapes denial WORDING, so a child is never told the routine lacks what it holds.
     is_subrun: bool = False
-    # The util library root, so the reserved-util gate can resolve a call's `calls:` TREE and
-    # not just its name, and write_util can tell a creation from a revision. None (hand-built
-    # policies, tests) skips the tree check and reads every write_util as a creation — the
-    # direct-name gate is unaffected either way.
+    #: The util library root, for the reserved-util gate's `calls:` tree and write_util's
+    #: create-or-revise split. None skips the tree and reads every write_util as a creation.
     libraries_home: Path | None = None
 
     def allows_kind(self, kind: str) -> bool:
         if kind == "job":
-            # the SETTING decides, for an admin leg too: without it there is no task store to
-            # act on and no gate holding the run to its jobs
+            # the SETTING decides, for an admin leg too: without it there is no job store
             return self.jobs_on
         if kind == "goal":
-            # STRUCTURAL: goals are what a PERSON asked of a run, and nobody but its parent
-            # speaks to a child (engine/goals/goals.py)
+            # STRUCTURAL: a goal is what a PERSON asked, and only its parent speaks to a child
             return not self.is_subrun
         if self.admin or kind not in GATED_KINDS:
             return True
         if kind == "write_util":
-            # EITHER half offers the kind — the model emits write_util for both create and
-            # revise, and deny() decides which one this call is once the name is known.
-            # Projecting the kind away when only one half is held would hide the capability
-            # the routine does have.
+            # either half offers the kind: the model emits write_util for create and revise
+            # alike, and `deny` decides which one a call is once the name is known
             return bool({"write_util", "revise_util"} & set(self.actions))
         return kind in self.actions
 
     def with_overlay(self, granted_now: set[str], denied_now: set[str]) -> GrantPolicy:
-        """This policy plus the run's one-time decisions: capability-class granted
-        entities are folded into the enforced sets (so validate_action, the schema
-        projection and the prompt all see them), resource-class ones ride in
-        `granted_now` for their own consumers (env injection, fs roots, the secrets
-        gate). Always applied over the CONFIG-derived base policy, never stacked.
+        """This policy plus the run's one-time decisions. A granted capability entity is folded
+        into the enforced sets, so every gate and the prompt see it; a resource entity rides
+        in `granted_now` for its own consumers. Applied over the config-derived policy, never
+        stacked.
         """
         actions, utils = set(self.actions), set(self.utils)
         run_history, reminders = self.run_history, self.reminders
@@ -176,20 +147,15 @@ class GrantPolicy:
             elif cls == "reminders" and (_REMINDER_RANK.get(name, 0)
                                          > _REMINDER_RANK.get(reminders, 0)):
                 reminders = name
-        # `write_recipe` is a capability TOKEN carried in `actions` (grants.py CAPABILITY_ACTIONS),
-        # but the recipe seal reads the separate `recipe_unlocked` flag, which loopsetup derives
-        # ONCE from static config. Re-derive it from the folded set so a grant that landed mid-leg
-        # actually unlocks the recipe — the observation already tells the run it is usable now
-        # (D135/F498, from R1617). Never lowers it: a routine that holds the capability keeps it.
+        # a `write_recipe` grant landing mid-leg unlocks the recipe; a held one is never lowered
         return replace(self, actions=frozenset(actions), utils=frozenset(utils),
                        run_history=run_history, reminders=reminders,
                        recipe_unlocked=self.recipe_unlocked or "write_recipe" in actions,
                        granted_now=frozenset(granted_now), denied_now=frozenset(denied_now))
 
     def entity_state(self, eid: str) -> str:
-        """The four-state verdict for one entity id: 'denied_forever' | 'denied_now' |
-        'granted_now' | 'undecided'. (Allowed-forever lives in the native config keys,
-        already folded into this policy's sets — callers check those first.)
+        """The decision about one entity id: 'denied_forever' | 'denied_now' | 'granted_now' |
+        'undecided'. Allowed-forever is already folded into this policy's sets.
         """
         if eid in self.denied:
             return "denied_forever"
@@ -200,9 +166,9 @@ class GrantPolicy:
         return "undecided"
 
     def request_route(self, eid: str, *, blocking_hint: bool = True) -> str:
-        """The way out of a denial, per the entity's decision state: an access request
-        for an undecided entity, or a firm 'do not re-request' for a declined one. The
-        ONE wording source every denial ends with (docs/prompt-anatomy.md pins it).
+        """The way out of a denial, by the entity's decision state: an access request for an
+        undecided one, a firm 'do not re-request' for a declined one. The ONE wording every
+        denial ends with.
         """
         state = self.entity_state(eid)
         if state == "denied_forever":
@@ -213,9 +179,7 @@ class GrantPolicy:
             return (f"The user declined {eid} for THIS RUN — do not re-request it now; "
                     f"work without it.")
         if self.is_subrun:
-            # R404/F351: a child cannot file access requests (availability.request_denial
-            # refuses them), so hinting `ask_user with request:` here sent children into
-            # a dead end that ended as a false "weak model" forced-finish verdict.
+            # a child cannot file an access request, so the request hint would be a dead end
             return (f"Sub-workflows cannot request access. If {eid} is essential, name it "
                     "in your finish summary so the top-level run can request it.")
         hint = (' with mode "blocking" if you cannot proceed without it (deferred '
@@ -226,24 +190,19 @@ class GrantPolicy:
 
     @property
     def reminders_on(self) -> bool:
-        """Is the consequence-reminder layer active at all for this run? Off means the two
-        side fields are projected out of the schema entirely — a channel a run cannot use is
-        not described to it.
+        """Is the reminder layer active for this run? Off, its side fields are projected out
+        of the schema.
         """
         return self.reminders != "none"
 
     @property
     def jobs_on(self) -> bool:
-        """Does this routine keep jobs? Off means the `job` kind is projected out of the
-        schema and the job gates never run.
-        """
+        """Does this routine keep jobs? Off, the `job` kind is projected out of the schema."""
         return self.jobs == "on"
 
     def reminder_denial(self, scope: str) -> str | None:
-        """May this run WRITE a reminder at that scope — or the refusal saying why not.
-
-        Checked on the `remind` field rather than on a kind, because the field rides every
-        action kind, including the always-available ones the kind gate skips.
+        """Why this run may not WRITE a reminder at that scope — or None when it may. Asked of
+        the `remind` field, which rides every action kind.
         """
         if self.admin or _REMINDER_RANK.get(self.reminders, 0) >= _REMINDER_RANK.get(scope, 9):
             return None
@@ -258,85 +217,27 @@ class GrantPolicy:
                 f"{self.request_route('reminders:global')}")
 
     def needs_confirm(self, creating: bool) -> bool:
-        """Must the user approve this write_util? (creating=False → revising an existing util)"""
-        return self.confirm == "always" or (self.confirm == "creations" and creating)
+        """Must the user approve this write_util? (`creating=False`: a revision)"""
+        return _asks(self.confirm, creating)
 
     def needs_rule_confirm(self, creating: bool) -> bool:
-        """Must the user approve this write_rule? (creating=False → revising an existing rule)
-
-        Its own dial, deliberately: a rule revision reaches every routine holding it, so the
-        decision is not the same one as authoring a util for yourself.
-        """
-        return (self.rule_confirm == "always"
-                or (self.rule_confirm == "creations" and creating))
+        """Must the user approve this write_rule? (`creating=False`: a revision)"""
+        return _asks(self.rule_confirm, creating)
 
     def needs_remind_confirm(self, creating: bool) -> bool:
-        """Must the user approve this GLOBAL reminder write? (creating=False → revising or
-        deleting one that is already there)
-
-        Its own dial: a new global reminder starts interrupting routines that never asked for
-        it, which is not the decision `confirm` or `rule_confirm` governs.
+        """Must the user approve this curated-reminder write? (`creating=False`: a revision
+        or a deletion)
         """
-        return (self.remind_confirm == "always"
-                or (self.remind_confirm == "creations" and creating))
-
-    def _kind_denial(self, kind: str, mode: str) -> str:
-        """Why a gated kind this run does not hold is refused and the way out."""
-        if kind == "detach":
-            # STRUCTURAL, not a setting: added to a root conversation's policy at setup and to
-            # nothing else, so a denial pointing at a permission would send the run after a
-            # switch that does not exist
-            return ("kind=detach starts a job that outlives a conversation's REPLY, so it exists "
-                    "only in a root conversation — no setting switches it on here. Use spawn or "
-                    "subtask for work inside this run.")
-        srcs = ", ".join(self.kind_sources.get(kind)
-                         or [_DEFAULT_KIND_SOURCE.get(kind, "util-authoring")])
-        if self.is_subrun:
-            # A spawned/subtask child runs with capabilities OFF by design, regardless
-            # of what the parent routine holds — so the limit is the CHILD's scope, not
-            # the routine's. Route the work back to the parent, which may hold the kind.
-            return (f"kind={kind} is not available to this child sub-workflow — spawned "
-                    f"and subtask children run with capabilities switched off (the "
-                    f"{srcs} permission is enforced on the parent run, not inherited). "
-                    f"Do the work that needs {kind} in the PARENT run, or return the "
-                    f"material it needs in your finish summary so the parent can.")
-        return (f"{mode}kind={kind} is switched OFF in this routine's capabilities — "
-                f"only the user can switch it on (the {srcs} permission covers its "
-                f"conduct). Work with what you have. "
-                f"{self.request_route(f'action:{kind}')}")
-
-    def _util_exists(self, name: str) -> bool:
-        """Is `name` already in the library — is this write_util a REVISION?
-
-        Asked at the call, of the live library, whenever the answer can matter: unless BOTH
-        halves of the split are held. It used to be a catalog loaded with the policy, and only
-        for a routine holding exactly one half. A routine holding neither loaded nothing, so
-        an existing util read as a CREATION — the denial asked for `action:write_util` — and a
-        one-run grant of that half, folded in by `with_overlay`, then let write_util REVISE the
-        existing util. Live also means a util this run created is a revision when it is
-        written again.
-        """
-        if {"write_util", "revise_util"} <= self.actions or self.libraries_home is None:
-            return False
-        from rsched.utils.utils_lib import exists
-
-        try:
-            return exists(self.libraries_home, name)
-        except OSError:      # an unreadable library: a creation, as a missing name would be
-            return False
+        return _asks(self.remind_confirm, creating)
 
     def deny(self, action: dict) -> str | None:
-        """A precise, actionable rejection for a gated call — or None when permitted. Worded
-        for the model inside the schema-retry cycle: capabilities are switched by the USER
-        (on the routine's Permissions panel), so route to ask_user.
+        """A precise, actionable refusal of a gated call — or None when it is permitted.
+        Worded for the model inside the schema-retry cycle.
         """
         kind = action.get("kind")
-        # Create and revise are ONE action kind but two permissions: writing a NEW util adds
-        # a capability nobody had, revising an existing one changes what every caller already
-        # gets. Which act this is depends on the target, not on the call — so the capability
-        # the call actually needs is resolved here, then gated like any other.
-        need = kind
-        mode = ""
+        # write_util is ONE kind and two permissions: which capability a call needs depends
+        # on whether its target exists, so that is resolved first and gated like any other
+        need, mode = kind, ""
         if kind == "write_util":
             name = str(action.get("name") or "")
             revising = self._util_exists(name)
@@ -349,32 +250,119 @@ class GrantPolicy:
             return ("kind=job is switched OFF in this routine's settings (the job layer) — "
                     "only the user can switch it on. Work through your recipe as it stands.")
         if kind == "util":
-            refusal = utilgate.deny_util(self, action)
-            if refusal is not None:
-                return refusal
-        if kind in ("read_file", "view_image", "write_file", "edit_file"):
-            writes = kind in ("write_file", "edit_file")
-            paths = [str(action.get("path") or "")]
-            if kind in ("read_file", "view_image"):
-                paths += [str(p) for p in action.get("paths") or []]
-            for path in paths:
-                if not path:
-                    continue
-                own_run = bool(self.current_run_ts) and _norm_rel(path).startswith(
-                    f"runs/{self.current_run_ts}/")
-                if is_runs_path(path) and not own_run:
-                    if writes:
-                        return sealtable.RUNS.refusal
-                    if self.run_history == "none" and not self.admin:
-                        # post-D96 a routine's own policy floors at "last" — this fires
-                        # only for scopes without history (sub-workflow children).
-                        return ("previous runs under runs/ are not readable in this "
-                                "scope — a routine reads its own last run by default, "
-                                "but sub-workflows run on their brief alone. "
-                                f"{self.request_route('runs:all')}")
-                if writes and _norm_rel(path).split("/")[-1] == CONFIG_FILE:
-                    return sealtable.CONFIG.worded(path=_norm_rel(path), lexical=True)
-                if writes and is_recipe_path(path) and not self.recipe_unlocked:
-                    return sealtable.recipe_refusal(
-                        _norm_rel(path), self.request_route(sealtable.RECIPE_ENTITY))
+            return utilgate.deny_util(self, action)
+        if kind in _READ_KINDS or kind in _WRITE_KINDS:
+            return self._path_denial(action, writes=kind in _WRITE_KINDS)
         return None
+
+    def _util_exists(self, name: str) -> bool:
+        """Is `name` already in the library — is this write_util a REVISION? Asked of the live
+        library at the call, unless both halves are held and the answer cannot matter.
+        """
+        if {"write_util", "revise_util"} <= self.actions or self.libraries_home is None:
+            return False
+        try:
+            return utils_lib.exists(self.libraries_home, name)
+        except OSError:      # an unreadable library: a creation, as a missing name would be
+            return False
+
+    def _kind_denial(self, kind: str, mode: str) -> str:
+        """Why a gated kind this run does not hold is refused, and the way out."""
+        if kind == "detach":
+            # STRUCTURAL: pointing at a permission would send the run after a switch that
+            # does not exist
+            return ("kind=detach starts a job that outlives a conversation's REPLY, so it exists "
+                    "only in a root conversation — no setting switches it on here. Use spawn or "
+                    "subtask for work inside this run.")
+        srcs = ", ".join(self.kind_sources.get(kind)
+                         or [DEFAULT_KIND_SOURCE.get(kind, "util-authoring")])
+        if self.is_subrun:
+            return (f"kind={kind} is not available to this child sub-workflow — spawned "
+                    f"and subtask children run with capabilities switched off (the "
+                    f"{srcs} permission is enforced on the parent run, not inherited). "
+                    f"Do the work that needs {kind} in the PARENT run, or return the "
+                    f"material it needs in your finish summary so the parent can.")
+        return (f"{mode}kind={kind} is switched OFF in this routine's capabilities — "
+                f"only the user can switch it on (the {srcs} permission covers its "
+                f"conduct). Work with what you have. "
+                f"{self.request_route(f'action:{kind}')}")
+
+    def _path_denial(self, action: dict, *, writes: bool) -> str | None:
+        """The LEXICAL gate on a file action's relative paths: runs/, routine.yaml and the
+        recipe. An early correction on the path as written — the resolved gate is the seal.
+        """
+        paths = [str(action.get("path") or "")]
+        if not writes:
+            paths += [str(p) for p in action.get("paths") or []]
+        for path in paths:
+            if not path:
+                continue
+            rel = _norm_rel(path)
+            own_run = bool(self.current_run_ts) and rel.startswith(
+                f"runs/{self.current_run_ts}/")
+            if is_runs_path(path) and not own_run:
+                if writes:
+                    return sealtable.RUNS.refusal
+                if self.run_history == "none" and not self.admin:
+                    # a routine's own policy floors at "last": only a scope without history
+                    # (a child run) gets here
+                    return ("previous runs under runs/ are not readable in this "
+                            "scope — a routine reads its own last run by default, "
+                            "but sub-workflows run on their brief alone. "
+                            f"{self.request_route('runs:all')}")
+            if writes and rel.split("/")[-1] == CONFIG_FILE:
+                return sealtable.CONFIG.worded(path=rel, lexical=True)
+            if writes and is_recipe_path(path) and not self.recipe_unlocked:
+                return sealtable.recipe_refusal(
+                    rel, self.request_route(sealtable.RECIPE_ENTITY))
+        return None
+
+
+def load_policy(permissions_home: Path, active: list[str] | None,
+                capabilities: dict | None = None, current_run_ts: str = "",
+                recipe_unlocked: bool = False, admin: bool = False,
+                grants_map: dict | None = None) -> GrantPolicy:
+    """Build a run's policy from the routine's OWN capabilities mapping. The library's
+    `requires:` declarations contribute only the reserved-util vocabulary and the
+    capability → doc index a denial names; `active` is carried for the prompt's prose and
+    unlocks nothing; `grants_map` (routine.yaml `grants:`) contributes its deny-forever rows.
+    """
+    gated_utils: dict[str, list[str]] = {}
+    gated_verbs: dict[str, dict[str, list[str]]] = {}
+    kind_sources: dict[str, list[str]] = {}
+    for slug, req in read_library_requires(permissions_home).items():
+        for kind in req.get("actions") or []:
+            if kind in GATED_KINDS:
+                kind_sources.setdefault(kind, []).append(slug)
+        for util in req.get("utils") or []:
+            # a bare name reserves the whole util, `name:verb` that one verb
+            name, verb = split_util_verb(util)
+            if verb:
+                gated_verbs.setdefault(name, {}).setdefault(verb, []).append(slug)
+            else:
+                gated_utils.setdefault(name, []).append(slug)
+    caps, _ = normalize_capabilities(capabilities)
+    settings = effective_settings(caps)    # the reading the settings page shows, too
+    return GrantPolicy(active=tuple(active or []),
+                       # the util library sits beside `<libraries_home>/permissions`
+                       libraries_home=Path(permissions_home).parent,
+                       actions=frozenset(k for k in caps.get("actions") or []
+                                         if k in GATED_KINDS),
+                       utils=frozenset(caps.get("utils") or []),
+                       gated_utils={k: tuple(v) for k, v in gated_utils.items()},
+                       gated_verbs={k: {v: tuple(d) for v, d in verbs.items()}
+                                    for k, verbs in gated_verbs.items()
+                                    if k not in gated_utils},
+                       kind_sources={k: tuple(v) for k, v in kind_sources.items()},
+                       confirm=settings["confirm"],
+                       rule_confirm=settings["rule_confirm"],
+                       remind_confirm=settings["remind_confirm"],
+                       reminders=settings["reminders"],
+                       jobs=settings["jobs"],
+                       # floored at `last` for a routine; the engine drops a child to `none`
+                       run_history=settings["runs"],
+                       denied=frozenset(k for k, v in (grants_map or {}).items()
+                                        if v is False),
+                       recipe_unlocked=recipe_unlocked,
+                       admin=admin,
+                       current_run_ts=current_run_ts)

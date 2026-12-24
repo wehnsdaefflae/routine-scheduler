@@ -28,10 +28,10 @@ def test_the_digest_names_rule_approval_only_once_it_departs_from_always(ui, ui_
 
 def test_every_approval_dial_the_payload_carries_is_named_by_the_digest(ui, ui_page):
     """The defect one level up, so the next dial cannot repeat it: the digest is checked
-    against `grants.APPROVAL_DIALS` itself rather than against a list written here. A sixth
+    against `capabilities.APPROVAL_DIALS` itself rather than against a list written here. A sixth
     dial added to the engine with no digest line fails THIS test instead of shipping silent.
     """
-    from rsched.permissions.grants import APPROVAL_DIALS
+    from rsched.permissions.capabilities import APPROVAL_DIALS
 
     ui_page.goto(f"{ui.url}/#/routine/uir")
     ui_page.wait_for_selector("h1")

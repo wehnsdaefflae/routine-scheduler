@@ -14,8 +14,8 @@ from rsched.engine.actions.executor import dispatch
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.observations.observations import format_observation
 from rsched.execution import utils_run
+from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.permissions.grants import GATED_KINDS
 
 
 @pytest.fixture
@@ -30,9 +30,9 @@ def shell_ctx(make_routine, tmp_path):
 # -- the contract -----------------------------------------------------------------------
 
 def test_shell_is_a_gated_kind_with_the_shell_permission_as_its_source():
-    from rsched.permissions.grants import _DEFAULT_KIND_SOURCE
+    from rsched.permissions.capabilities import DEFAULT_KIND_SOURCE
     assert "shell" in GATED_KINDS
-    assert _DEFAULT_KIND_SOURCE["shell"] == "shell"
+    assert DEFAULT_KIND_SOURCE["shell"] == "shell"
 
 
 def test_schema_accepts_the_command_and_its_two_options():
@@ -73,7 +73,7 @@ def test_the_permission_doc_requires_the_action_not_the_util():
     from pathlib import Path
 
     from rsched.library.library_docs import parse_lenient
-    from rsched.permissions.grants import normalize_capabilities
+    from rsched.permissions.capabilities import normalize_capabilities
 
     doc = (Path(__file__).resolve().parents[1] / "library-seed" / "permissions" / "shell.md")
     meta, body = parse_lenient(doc.read_text(encoding="utf-8"))

@@ -6,8 +6,8 @@ import pytest
 
 from helpers import seed_local_reminders
 from rsched.hooks import mirror as hookmirror
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import Reminder
+from rsched.reminders import liveset, store
+from rsched.reminders.store import Reminder
 
 
 def _rem(rid="rem-1", regex="^util:danger", desc="it deletes the target", kind="action",
@@ -105,8 +105,8 @@ def test_a_muted_hook_stays_in_the_store_but_leaves_the_live_set(tmp_path):
     seed_local_reminders(tmp_path, [_rem(rid="rem-f", owner="watcher")], {})
     _dispose(tmp_path, "rem-f", "mute", run_id="builder:20261018-130004")
     home = tmp_path / "lib" / "reminders"
-    assert [r.id for r in store.active(tmp_path, home, "local",
-                                       run_id="builder:20261018-130004")] == []
+    assert [r.id for r in liveset.active(tmp_path, home, "local",
+                                         run_id="builder:20261018-130004")] == []
     loaded, _ = store.load_local(tmp_path)
     assert loaded[0].disposition == "mute"
     assert loaded[0].muted_run == "builder:20261018-130004"
@@ -120,9 +120,9 @@ def test_a_mute_expires_with_the_run_that_made_it(tmp_path):
     seed_local_reminders(tmp_path, [_rem(rid="rem-f", owner="watcher")], {})
     muting = "builder:20261018-130004"
     _dispose(tmp_path, "rem-f", "mute", run_id=muting)
-    assert [r.id for r in store.active(tmp_path, home, "local", run_id=muting)] == []
+    assert [r.id for r in liveset.active(tmp_path, home, "local", run_id=muting)] == []
     later = "builder:20261019-030004"
-    assert [r.id for r in store.active(tmp_path, home, "local", run_id=later)] == ["rem-f"]
+    assert [r.id for r in liveset.active(tmp_path, home, "local", run_id=later)] == ["rem-f"]
 
 
 def test_a_mute_with_no_stamp_has_expired(tmp_path):
@@ -133,8 +133,8 @@ def test_a_mute_with_no_stamp_has_expired(tmp_path):
                         "disposition": "mute", "muted_run": ""})
     seed_local_reminders(tmp_path, [stale], {})
     home = tmp_path / "lib" / "reminders"
-    assert [r.id for r in store.active(tmp_path, home, "local",
-                                       run_id="builder:20261019-030004")] == ["rem-old"]
+    assert [r.id for r in liveset.active(tmp_path, home, "local",
+                                         run_id="builder:20261019-030004")] == ["rem-old"]
 
 
 def test_keeping_a_hook_muted_earlier_in_the_same_run_clears_the_stamp(tmp_path):
@@ -146,7 +146,7 @@ def test_keeping_a_hook_muted_earlier_in_the_same_run_clears_the_stamp(tmp_path)
     loaded, _ = store.load_local(tmp_path)
     assert (loaded[0].disposition, loaded[0].muted_run) == ("keep", "")
     home = tmp_path / "lib" / "reminders"
-    assert [r.id for r in store.active(tmp_path, home, "local", run_id=run)] == ["rem-f"]
+    assert [r.id for r in liveset.active(tmp_path, home, "local", run_id=run)] == ["rem-f"]
 
 
 def test_the_owner_cannot_overwrite_a_disposition_the_target_made(tmp_path):

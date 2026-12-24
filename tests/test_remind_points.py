@@ -7,15 +7,15 @@ from types import SimpleNamespace
 
 from rsched.engine.assists import points
 from rsched.engine.reminders import remind_points
-from rsched.reminders import reminders
+from rsched.reminders import store
 
 
-def _reminder(rid: str, kind: str, pattern: str) -> reminders.Reminder:
-    return reminders.Reminder(id=rid, regex=pattern, description=f"{rid} fired", kind=kind,
-                              scope="local", created_run="20261101-140001", stats={})
+def _reminder(rid: str, kind: str, pattern: str) -> store.Reminder:
+    return store.Reminder(id=rid, regex=pattern, description=f"{rid} fired", kind=kind,
+                          scope="local", created_run="20261101-140001", stats={})
 
 
-def _loop(*rems: reminders.Reminder) -> SimpleNamespace:
+def _loop(*rems: store.Reminder) -> SimpleNamespace:
     return SimpleNamespace(reminders=list(rems))
 
 
@@ -24,7 +24,7 @@ def test_every_trigger_kind_reaches_its_point_with_a_payload_the_point_allows():
     point refuses is a reminder that can never fire — invisible while the layer matched on its
     own, and a dropped candidate the moment it asks the registry.
     """
-    for kind in reminders.KINDS:
+    for kind in store.KINDS:
         name = points.for_trigger(kind)
         assert name, f"{kind!r} maps to no point"
         payload = remind_points.payload_of(kind)
@@ -33,11 +33,11 @@ def test_every_trigger_kind_reaches_its_point_with_a_payload_the_point_allows():
 
 
 def test_only_the_holding_kind_delivers_a_hold():
-    """`reminders.HOLDING_KINDS` is the authority; this layer derives its payload from it
+    """`store.HOLDING_KINDS` is the authority; this layer derives its payload from it
     rather than keeping a second list that could disagree.
     """
     assert remind_points.payload_of("action") == "hold"
-    for kind in reminders.KINDS:
+    for kind in store.KINDS:
         if kind != "action":
             assert remind_points.payload_of(kind) == "remind", kind
     assert remind_points.payload_of("nonsense") == "remind"
@@ -83,7 +83,7 @@ def test_a_pattern_that_raises_does_not_fire_and_does_not_fail_the_turn():
     pathological match and the run. `hooks/dispatch.at` owns that discipline for every
     mechanism — a raising predicate means "did not fire".
     """
-    class _Exploding(reminders.Reminder):
+    class _Exploding(store.Reminder):
         def matches(self, target: str) -> bool:
             raise RuntimeError("pattern exploded")
 

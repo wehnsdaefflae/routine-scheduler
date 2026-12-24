@@ -82,7 +82,7 @@ def test_health_carries_the_cautions_the_run_was_held_by(api_client, make_routin
     file on the server. They ride the health payload because they answer the question the
     version table asks — is this routine's behaviour getting better, and what changed.
     """
-    from rsched.reminders import reminders as store
+    from rsched.reminders import store
 
     c, _tmp = api_client
     d = make_routine(slug="cautious")
@@ -111,7 +111,7 @@ def test_a_local_reminder_can_be_deleted_and_a_curated_one_cannot(api_client, ma
     local rung — so this route is the user's only lever over one. Without it a bad pattern kept
     costing a turn on every match, and the only remedy was hand-editing the store.
     """
-    from rsched.reminders import reminders as store
+    from rsched.reminders import store
 
     c, _tmp = api_client
     d = make_routine(slug="forgetful")
@@ -136,7 +136,7 @@ def test_a_local_reminder_is_not_deleted_under_a_live_run(api_client, make_routi
     """A live run holds its reminders in memory and keeps holding actions on them, and its
     next `remind` rewrites the store from what it holds (engine/remind._save_local) — so a
     delete landing mid-run reached nothing and was then silently undone, under a 200."""
-    from rsched.reminders import reminders as store
+    from rsched.reminders import store
     from run_builders import mk_run
 
     c, _tmp = api_client

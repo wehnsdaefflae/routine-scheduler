@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from rsched.core.paths import expand, within
-from rsched.permissions import entities, rundepth
+from rsched.permissions import fsroots, rundepth
 
 from . import landlock, ownseal, privatestores, toolchainroots
 
@@ -251,7 +251,7 @@ private_store_paths = privatestores.paths
 
 def _without_planted_links(policy: SandboxPolicy) -> SandboxPolicy:
     """The policy with every granted root that reaches a credential store only THROUGH A
-    SYMLINK dropped (`entities.reaches_store_only_through_a_link`).
+    SYMLINK dropped (`fsroots.reaches_store_only_through_a_link`).
 
     The grant paths check a root as it is when it is granted; the jail opens it as it is NOW.
     A root that was an ordinary directory at approval and is a symlink into `~/.ssh` or the
@@ -265,7 +265,7 @@ def _without_planted_links(policy: SandboxPolicy) -> SandboxPolicy:
     def keep(roots: tuple[Path, ...]) -> tuple[Path, ...]:
         kept = []
         for root in roots:
-            if entities.reaches_store_only_through_a_link(root):
+            if fsroots.reaches_store_only_through_a_link(root):
                 _warn_once(f"guarded:{root}", f"dropped granted root {root} from the util "
                                               "jail: it is a symlink into a credential store "
                                               "— the config dir, ~/.credentials or ~/.ssh")

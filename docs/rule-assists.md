@@ -225,7 +225,7 @@ precision is reviewed by — which assists fire, and how often — so a trigger 
 constantly is visible before anyone promotes it to a rung that costs turns. At the `hold` rung
 a turn IS spent, and `fires` minus the labels is how many of those turns bought no evidence at
 all. One vocabulary on purpose: the read model, the console's table and the prune check all
-read `reminders.STAT_FIELDS`, so there is no second spelling of `could_not` to learn.
+read `reminders.store.STAT_FIELDS`, so there is no second spelling of `could_not` to learn.
 
 ## Replaying the assists over past runs
 

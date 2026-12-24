@@ -111,8 +111,8 @@ class RoutineConfig(_Config):
     budgets: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_BUDGETS))
     # The two permission layers (user-changeable only; explicit values win, otherwise a
     # new routine holds the defaults). `permissions` names the held CONDUCT docs (library
-    # prose in the prompt); `capabilities` is the engine-enforced surface grants.py
-    # loads the run policy from — {actions, utils, confirm, runs}.
+    # prose in the prompt); `capabilities` is the engine-enforced surface the run policy
+    # is loaded from (permissions/grantpolicy.py) — {actions, utils, confirm, runs}.
     permissions: list[str] = Field(default_factory=lambda: list(DEFAULT_PERMISSIONS))
     # The GENERAL RULES this routine practises: library slugs, never copies. The rule text
     # lives once under <libraries_home>/rules/ and the run reads it on demand (`read_rule`),
@@ -320,16 +320,13 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
     problems += tuning_problems
     cfg.tuning = tuning
     cfg.deliberation = tuning.get("deliberation", DEFAULT_DELIBERATION)
-    from rsched.permissions.grants import (
-        normalize_capabilities,  # function-level: grants imports engine.actions
-    )
+    # deferred: the permissions package sits above config and imports the action schema
+    from rsched.permissions.capabilities import normalize_capabilities
 
     cfg.capabilities, cap_problems = normalize_capabilities(cfg.capabilities)
     problems += cap_problems
-    from rsched.permissions.entities import GUARDED_ROOT_REASON, normalize_grants
-    from rsched.permissions.rootgrants import (
-        roots_naming_a_store,  # the WRITTEN form; F1049 says why
-    )
+    from rsched.permissions.entities import normalize_grants
+    from rsched.permissions.fsroots import GUARDED_ROOT_REASON, roots_naming_a_store
 
     cfg.grants, grant_problems = normalize_grants(cfg.grants)
     problems += grant_problems

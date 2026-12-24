@@ -6,7 +6,7 @@ import pytest
 
 from rsched.engine.assists import dispatch, points
 from rsched.library import assists
-from rsched.reminders import reminders
+from rsched.reminders import store
 
 
 def test_every_assist_moment_is_a_point_and_carries_the_same_payloads():
@@ -25,11 +25,11 @@ def test_every_assist_moment_is_a_point_and_carries_the_same_payloads():
 
 
 def test_every_reminder_trigger_kind_is_a_point():
-    """`reminders.KINDS` is the authored vocabulary — `action`, `result`, `prose` and the five
+    """`store.KINDS` is the authored vocabulary — `action`, `result`, `prose` and the five
     `turn:*` moments. Each is tested at a point; a kind with no point would be a trigger the
     registry cannot place, which is how the five hard-coded fire sites came about.
     """
-    for kind in reminders.KINDS:
+    for kind in store.KINDS:
         name = points.for_trigger(kind)
         assert name, f"reminder trigger kind {kind!r} maps to no hook point"
         assert points.point(name) is not None

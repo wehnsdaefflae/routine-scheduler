@@ -7,10 +7,9 @@ import pytest
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.loop.runtime import run_routine
-from rsched.permissions.policyload import load_policy
-from rsched.reminders import reminder_checks as checks
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import Reminder
+from rsched.permissions.grantpolicy import load_policy
+from rsched.reminders import checks, curated, liveset, store
+from rsched.reminders.store import Reminder
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from scripted_run import TS
@@ -64,9 +63,9 @@ def test_the_union_dedupes_by_regex_and_kind(tmp_path):
     seed_local_reminders(tmp_path, [_rem(rid="rem-l", regex="^util:danger", kind="result")], {})
     home = tmp_path / "lib" / "reminders"
     home.mkdir(parents=True)
-    store.write_global(home, _rem(rid="rem-g", regex="^util:danger", kind="action",
-                                  scope="global", reach="universal"))
-    live = store.active(tmp_path, home, "local")
+    curated.write_global(home, _rem(rid="rem-g", regex="^util:danger", kind="action",
+                                    scope="global", reach="universal"))
+    live = liveset.active(tmp_path, home, "local")
     assert sorted(r.id for r in live) == ["rem-g", "rem-l"]
 
 

@@ -4,7 +4,7 @@ import pytest
 
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
-from rsched.reminders import reminders as store
+from rsched.reminders import store
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from scripted_run import TS
@@ -144,7 +144,7 @@ def test_a_disposition_on_your_own_reminder_is_refused(make_routine, scripted):
 ])
 def test_the_target_field_is_checked_inside_the_schema_retry_cycle(tmp_path, op, fragment):
     from rsched.engine.actions.actions import validate_action
-    from rsched.permissions.policyload import load_policy
+    from rsched.permissions.grantpolicy import load_policy
 
     policy = load_policy(tmp_path, [], {"reminders": "global"})
     problems = validate_action({"say": "s", "kind": "read_file", "path": "a.md", "remind": op},

@@ -88,7 +88,7 @@ def canonical(key: str, value: object) -> object:
     if f.shape == "set":
         return sorted({str(v) for v in value}) if isinstance(value, (list, tuple, set)) else []
     if key == "capabilities":
-        from rsched.permissions.grants import effective_settings
+        from rsched.permissions.capabilities import effective_settings
 
         # what the mapping MEANS, setting by setting: a setting it leaves out holds its
         # all-off value (`effective_capabilities` explains why) — so a pattern written before
@@ -206,10 +206,10 @@ def effective_capabilities(caps: object) -> dict:
 
     A file that leaves a setting out holds what the run reads for it, so comparing the raw
     mappings would call two routines with the same effective settings different and mark an
-    override nobody chose. The settings are read through `grants.effective_settings`, the
+    override nobody chose. The settings are read through `capabilities.effective_settings`, the
     reading the run policy uses — never a second copy of it.
     """
-    from rsched.permissions.grants import effective_settings
+    from rsched.permissions.capabilities import effective_settings
 
     raw = dict(caps) if isinstance(caps, dict) else {}
     return {"actions": list(raw.get("actions") or []), "utils": list(raw.get("utils") or []),

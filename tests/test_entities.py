@@ -4,7 +4,7 @@ never-grantable credential stores, and the routine.yaml `grants:` normalization 
 
 from pathlib import Path
 
-from rsched.permissions import entities
+from rsched.permissions import availability, entities, fsroots
 
 
 def test_parse_entity_accepts_every_class():
@@ -36,16 +36,16 @@ def test_fs_entities_canonicalize_to_absolute_paths():
     cls, name = entities.parse_entity("fs-write:~/project")
     assert cls == "fs-write" and Path(name).is_absolute() and "~" not in name
     # the same directory always yields the same id
-    assert entities.canonical("fs-write:~/project") == entities.canonical(
+    assert entities.parse_entity("fs-write:~/project") == entities.parse_entity(
         f"fs-write:{Path('~/project').expanduser()}")
 
 
 def test_never_grantable_fs_guards_the_credential_stores():
-    assert entities.never_grantable_fs("~/.ssh")
-    assert entities.never_grantable_fs("~/.ssh/id_ed25519")          # inside
-    assert entities.never_grantable_fs("~")                          # contains them
-    assert entities.never_grantable_fs("~/.config/routine-scheduler/secrets.env")
-    assert not entities.never_grantable_fs("~/projects/site")
+    assert fsroots.never_grantable_fs("~/.ssh")
+    assert fsroots.never_grantable_fs("~/.ssh/id_ed25519")          # inside
+    assert fsroots.never_grantable_fs("~")                          # contains them
+    assert fsroots.never_grantable_fs("~/.config/routine-scheduler/secrets.env")
+    assert not fsroots.never_grantable_fs("~/projects/site")
 
 
 def test_a_symlink_to_a_credential_store_is_the_store(tmp_path, monkeypatch):
@@ -62,16 +62,16 @@ def test_a_symlink_to_a_credential_store_is_the_store(tmp_path, monkeypatch):
     (planted / "x").symlink_to(home / ".ssh")
     (planted / "up").symlink_to(home)                       # CONTAINS the stores
     (planted / "fine").symlink_to(home / "projects")
-    assert entities.never_grantable_fs(planted / "x")
-    assert entities.never_grantable_fs(planted / "x" / "id_ed25519")
-    assert entities.never_grantable_fs(planted / "up")
-    assert not entities.never_grantable_fs(planted / "fine")
-    assert entities.guarded_roots([str(planted / "x"), str(planted / "fine")]) == \
+    assert fsroots.never_grantable_fs(planted / "x")
+    assert fsroots.never_grantable_fs(planted / "x" / "id_ed25519")
+    assert fsroots.never_grantable_fs(planted / "up")
+    assert not fsroots.never_grantable_fs(planted / "fine")
+    assert fsroots.guarded_roots([str(planted / "x"), str(planted / "fine")]) == \
         [str(planted / "x")]
     # the jail assembler's narrower question: reached ONLY through a link
-    assert entities.reaches_store_only_through_a_link(planted / "x")
-    assert not entities.reaches_store_only_through_a_link(home / ".ssh")     # named openly
-    assert not entities.reaches_store_only_through_a_link(planted / "fine")
+    assert fsroots.reaches_store_only_through_a_link(planted / "x")
+    assert not fsroots.reaches_store_only_through_a_link(home / ".ssh")     # named openly
+    assert not fsroots.reaches_store_only_through_a_link(planted / "fine")
 
 
 def test_a_credential_store_that_is_itself_a_symlink_is_guarded_at_its_target(
@@ -84,9 +84,9 @@ def test_a_credential_store_that_is_itself_a_symlink_is_guarded_at_its_target(
     vault.mkdir()
     (home / ".credentials").symlink_to(vault)
     monkeypatch.setenv("HOME", str(home))
-    assert entities.never_grantable_fs(vault)
-    assert entities.never_grantable_fs(vault / "token.json")
-    assert not entities.never_grantable_fs(tmp_path / "elsewhere")
+    assert fsroots.never_grantable_fs(vault)
+    assert fsroots.never_grantable_fs(vault / "token.json")
+    assert not fsroots.never_grantable_fs(tmp_path / "elsewhere")
 
 
 def test_is_resource_separates_the_classes():
@@ -119,3 +119,9 @@ def test_normalize_grants_handles_absent_and_junk():
     assert entities.normalize_grants(None) == ({}, [])
     out, problems = entities.normalize_grants(["not", "a", "mapping"])
     assert out == {} and problems and "mapping" in problems[0]
+
+
+def test_every_entity_class_has_an_availability_check():
+    """An id that parses is looked up in the per-class table, so a class added to the grammar
+    without a check would fail the asking run's turn instead of answering it."""
+    assert set(availability._CHECKS) == set(entities.CLASSES)

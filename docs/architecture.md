@@ -121,7 +121,7 @@ the limits (single-writer status.json preserved).
   string for an integer, one id for an id list, `X.md` for memory note `X`, one reminder label in a
   list) — and return precise per-kind errors. `actions.py` is the single source of truth for what a turn
   may do — adapters, UI, and the CLI event renderer all key off it. A workflow's `tools:` allowlist AND
-  the routine's **capabilities** (`grants.py`) are enforced there too: allowed kinds = workflow tools
+  the routine's **capabilities** (`permissions/capabilities.py`) are enforced there too: allowed kinds = workflow tools
   ∩ (base ∪ enabled capabilities), plus path gates (runs/ needs the previous-runs depth; a run NEVER
   writes its own recipe — main.md / stages/ / **tuning.yaml** — unlocked only by the
   **`write_recipe`** capability (the `recipe-authoring` permission; the model emits an ordinary
@@ -369,7 +369,7 @@ the limits (single-writer status.json preserved).
   `fileactivity.py` (`/api/runs/<id>/files` → `components/fileactivity.js`) derives per-file
   read/write/edit counts from the same transcript's OBSERVATION events — so subruns and user slash
   commands count — feeding the rail's files card on the run view and the conversation.
-- **Consequence reminders hold an action BEFORE it runs** (`rsched/reminders/reminders.py` +
+- **Consequence reminders hold an action BEFORE it runs** (`rsched/reminders/` +
   `engine/reminders/remind.py`, gated by the `reminders` capability). A run leaves itself a
   `(regex → consequence)` reminder on the same turn it notices an action had an unintended effect
   (`remind`, a no-turn side field like `note`); thereafter an action whose canonical string
@@ -385,7 +385,7 @@ the limits (single-writer status.json preserved).
   reminder declares its reach (`universal`, or `listed` for the routines whose settings list it);
   rules-review curates the store from a census of every routine's own — and at `reminders:
   global` it may RETIRE a row in another routine's store (`remind {op: dead, target}`, D231,
-  `rsched/reminders/remind_dead.py`): the row keeps its whole tally, which is the evidence that the pattern
+  `rsched/reminders/dead.py`): the row keeps its whole tally, which is the evidence that the pattern
   was too broad, and stops firing, annotated with who/when/why. That exists because an addressed
   report is read on the owner's next scheduled run and a routine whose config is `enabled: false`
   has none. This layer's patterns, a stage's declared exit checks
@@ -438,7 +438,7 @@ the limits (single-writer status.json preserved).
   observation tail, an engine note, a held turn, a prompt section), which mechanisms fire there
   today and the engine seam that does it. The rule layer's five moments and the reminder layer's
   eight trigger kinds both MAP onto it (`for_moment`, `for_trigger`, pinned against
-  `assists.MOMENT_PAYLOADS` and `reminders.KINDS` in `tests/test_hooks_points.py`), so the
+  `assists.MOMENT_PAYLOADS` and `reminders.store.KINDS` in `tests/test_hooks_points.py`), so the
   registry is one vocabulary rather than a second opinion beside them. A point nothing fires at
   stays IN the table with an empty `fires`, because a registry listing only what is built cannot
   say what is missing — and as of D152 step 9 there is no such point: the registry shipped with
@@ -1460,7 +1460,7 @@ and the capabilities digest's catalog listing):
   injection path still own their stores and MIRROR their writes here (`engine/remind_write`,
   `engine/control.inject_user_message` through `engine/hookmirror`), best-effort — including
   the target's disposition of a foreign hook, which is a later row about the same id. A
-  reminder's DEFINITION is read from the stream alone (`hooks/reminderread`), joined with the
+  reminder's DEFINITION is read from the stream alone (`reminders/liveset.py`), joined with the
   tally only `state/reminders.json` carries; a reminder the store names and the stream does not
   is not served.
   The FIFTH source is the `schedule` trigger's first user, which is what closed the campaign's
@@ -2021,7 +2021,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   levels `runs` /
   `reminders` (the full
   key list with each one's meaning is docs/rules-permissions.md, not restated here) —
-  grants.py builds the run policy from it alone, so a doc-without-capability config fails closed;
+  grantpolicy.py builds the run policy from it alone, so a doc-without-capability config fails closed;
   a doc's `requires:` names what its instructions presume and drives the UI's activation cascade
   (activating a doc switches its requirements on; on the ability cards a required capability has
   no switch of its own — the doc is the switch — and the server runs the SAME raise-then-floor on

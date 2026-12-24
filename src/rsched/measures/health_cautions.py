@@ -30,11 +30,11 @@ def cautions(server: ServerConfig, routine_dir: Path) -> dict:
     reviewing precision is the whole reason the tallies are kept; without a surface, the
     review had to be done by reading files over ssh.
     """
-    from rsched.reminders import assist_stats, remind_dead, reminderread
-    from rsched.reminders import reminders as reminders_mod
+    from rsched.reminders import assist_stats, curated, dead, liveset
+    from rsched.reminders import store as reminders_mod
     try:        # D152: LOCAL definitions served from the hook stream, tallies from the store
-        local, gstats = reminderread.read_local(server.routines_home, routine_dir)
-        shared = reminders_mod.load_global(server.reminders_home, gstats)
+        local, gstats = liveset.read_local(server.routines_home, routine_dir)
+        shared = curated.load_global(server.reminders_home, gstats)
     except OSError:
         local, shared = [], []
     # the four outcome labels beside `fires`, in the field names a reminder's tally keeps
@@ -52,6 +52,6 @@ def cautions(server: ServerConfig, routine_dir: Path) -> dict:
                      # A key with no live assist behind it is the interesting row, not a
                      # corrupt one: the rule was revised or unbound and the tally outlived it.
                      "retired": a is None})
-    return {"reminders": remind_dead.decorate(routine_dir, [*local, *shared]),  # D231 annotation
+    return {"reminders": dead.decorate(routine_dir, [*local, *shared]),  # D231 annotation
             "labels": list(reminders_mod.LABELS),
             "assists": rows}

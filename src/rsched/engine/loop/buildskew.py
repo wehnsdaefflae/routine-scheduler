@@ -9,7 +9,7 @@ Two defences, this module being the second:
 
 1. close the window where possible — `finishstands.pin` resolves the finish path at run START;
 2. ANSWER and NAME a mismatch that happens anyway: `setting_on` falls back from the held policy
-   to the routine's own capabilities (the same reading `policyload` built the policy with), and
+   to the routine's own capabilities (the same reading `load_policy` built the policy with), and
    the skew is recorded naming the held object, the attribute, and that a release landed.
 
 Deliberately NOT a compatibility layer (no alias tables, no renamed-attribute map).
@@ -17,7 +17,11 @@ Deliberately NOT a compatibility layer (no alias tables, no renamed-attribute ma
 
 from __future__ import annotations
 
-from rsched.permissions.grants import SETTING_DEFAULTS, effective_settings, normalize_capabilities
+from rsched.permissions.capabilities import (
+    SETTING_DEFAULTS,
+    effective_settings,
+    normalize_capabilities,
+)
 
 from .run_context import RunContext
 
@@ -76,7 +80,7 @@ def setting_on(ctx: RunContext, key: str) -> bool:
     """Is the capability SETTING `key` (`jobs`, `reminders`, …) on for this run?
 
     Asked of the run's held policy first. When it cannot answer, read from the routine's OWN
-    capabilities through `effective_settings` — the reading `policyload` built the policy with
+    capabilities through `effective_settings` — the reading `load_policy` built the policy with
     — where "on" means anything but the setting's all-off value, so the fallback cannot
     disagree with the policy.
     """

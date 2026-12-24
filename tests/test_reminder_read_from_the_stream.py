@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.reminders import reminderread, reminders
+from rsched.reminders import liveset, store
 
 
 def _store(routine_dir, rows, *, global_stats=None):
@@ -33,24 +33,24 @@ def test_materializing_lets_the_raw_mutation_paths_reach_a_stream_only_reminder(
     _store(rd, [])
     stream = {"rem-only-1": _rec("rem-only-1", regex="^shell: rm -rf", desc="it removes a tree",
                                  scope="local")}
-    monkeypatch.setattr(reminderread, "stream_definitions", lambda home, routine: stream)
+    monkeypatch.setattr(liveset, "definitions", lambda home, routine: stream)
 
-    live, _gstats = reminderread.read_local(tmp_path, rd)
+    live, _gstats = liveset.read_local(tmp_path, rd)
     served = next(r for r in live if r.id == "rem-only-1")
-    assert reminders.load_local(rd)[0] == [], "the store already held it; nothing was proven"
+    assert store.load_local(rd)[0] == [], "the store already held it; nothing was proven"
     # the gap itself: the raw writers cannot reach it
-    assert reminders.record(rd, served, "fires")["fires"] == 0
-    assert reminders.dispose(rd, "rem-only-1", "mute", "r:2") == ""
+    assert store.record(rd, served, "fires")["fires"] == 0
+    assert store.dispose(rd, "rem-only-1", "mute", "r:2") == ""
 
-    assert reminderread.materialize_stream_only(tmp_path, rd) == ["rem-only-1"]
+    assert liveset.materialize_stream_only(tmp_path, rd) == ["rem-only-1"]
 
-    row = next(r for r in reminders.load_local(rd)[0] if r.id == "rem-only-1")
+    row = next(r for r in store.load_local(rd)[0] if r.id == "rem-only-1")
     assert row.regex == "^shell: rm -rf" and row.description == "it removes a tree"
     assert row.stats["fires"] == 0, "a tally was invented for a reminder that never fired"
     # …and now both writers reach it
-    assert reminders.record(rd, row, "fires")["fires"] == 1
-    assert reminders.dispose(rd, "rem-only-1", "mute", "r:2") == "mute"
-    assert reminderread.materialize_stream_only(tmp_path, rd) == [], "it ran twice"
+    assert store.record(rd, row, "fires")["fires"] == 1
+    assert store.dispose(rd, "rem-only-1", "mute", "r:2") == "mute"
+    assert liveset.materialize_stream_only(tmp_path, rd) == [], "it ran twice"
 
 
 def test_materializing_touches_neither_a_stored_row_nor_a_global_definition(
@@ -62,14 +62,14 @@ def test_materializing_touches_neither_a_stored_row_nor_a_global_definition(
     rd = tmp_path / "r"
     _store(rd, [_rec("rem-held", regex="^util:held",
                      stats={"fires": 9, "could_not": 1, "would_have": 2, "did": 0, "didnt": 0})])
-    monkeypatch.setattr(reminderread, "stream_definitions", lambda home, routine: {
+    monkeypatch.setattr(liveset, "definitions", lambda home, routine: {
         "rem-held": _rec("rem-held", regex="^util:held", scope="local"),
         "rem-lib": _rec("rem-lib", regex="^shell: curl", scope="global", reach="universal"),
     })
 
-    assert reminderread.materialize_stream_only(tmp_path, rd) == []
+    assert liveset.materialize_stream_only(tmp_path, rd) == []
 
-    rows = reminders.load_local(rd)[0]
+    rows = store.load_local(rd)[0]
     assert [r.id for r in rows] == ["rem-held"]
     assert rows[0].stats["fires"] == 9 and rows[0].stats["would_have"] == 2
 
@@ -78,9 +78,9 @@ def test_a_definition_comes_from_the_stream(tmp_path, monkeypatch):
     """The point of the cutover: what a run holds is derived, not read from the store."""
     rd = tmp_path / "r"
     _store(rd, [])
-    monkeypatch.setattr(reminderread, "stream_definitions",
+    monkeypatch.setattr(liveset, "definitions",
                         lambda home, routine: {"rem-1": _rec("rem-1", regex="^shell:")})
-    live, _gstats = reminderread.read_local(tmp_path, rd)
+    live, _gstats = liveset.read_local(tmp_path, rd)
     assert [r.id for r in live] == ["rem-1"]
     assert live[0].regex == "^shell:"
 
@@ -90,9 +90,9 @@ def test_a_stream_served_definition_keeps_the_stores_tally(tmp_path, monkeypatch
     rd = tmp_path / "r"
     _store(rd, [_rec("rem-1", stats={"fires": 7, "could_not": 1, "would_have": 2,
                                      "did": 3, "didnt": 1})])
-    monkeypatch.setattr(reminderread, "stream_definitions",
+    monkeypatch.setattr(liveset, "definitions",
                         lambda home, routine: {"rem-1": _rec("rem-1", regex="^shell:")})
-    live, _gstats = reminderread.read_local(tmp_path, rd)
+    live, _gstats = liveset.read_local(tmp_path, rd)
     assert live[0].regex == "^shell:"              # definition: the stream's
     assert live[0].stats["fires"] == 7             # tally: the store's
     assert live[0].stats["would_have"] == 2 and live[0].stats["did"] == 3
@@ -103,9 +103,9 @@ def test_a_reminder_the_stream_lacks_is_not_served(tmp_path, monkeypatch):
     the live set, and nothing compares the two stores on a read."""
     rd = tmp_path / "r"
     _store(rd, [_rec("rem-1"), _rec("rem-2")])
-    monkeypatch.setattr(reminderread, "stream_definitions",
+    monkeypatch.setattr(liveset, "definitions",
                         lambda home, routine: {"rem-1": _rec("rem-1")})
-    live, _gstats = reminderread.read_local(tmp_path, rd)
+    live, _gstats = liveset.read_local(tmp_path, rd)
     assert [r.id for r in live] == ["rem-1"]
 
 
@@ -115,8 +115,8 @@ def test_the_global_tally_is_the_stores_alone(tmp_path, monkeypatch):
     rd = tmp_path / "r"
     _store(rd, [], global_stats={"rem-g": {"fires": 4, "did": 1, "could_not": 0,
                                            "would_have": 2, "didnt": 1}})
-    monkeypatch.setattr(reminderread, "stream_definitions", lambda home, routine: {})
-    _live, gstats = reminderread.read_local(tmp_path, rd)
+    monkeypatch.setattr(liveset, "definitions", lambda home, routine: {})
+    _live, gstats = liveset.read_local(tmp_path, rd)
     assert gstats["rem-g"]["fires"] == 4 and gstats["rem-g"]["would_have"] == 2
 
 
@@ -126,9 +126,9 @@ def test_a_broken_store_reads_as_empty_rather_than_failing_the_run(tmp_path, mon
     rd = tmp_path / "r"
     (rd / "state").mkdir(parents=True)
     (rd / "state" / "reminders.json").write_text("{not json")
-    monkeypatch.setattr(reminderread, "stream_definitions",
+    monkeypatch.setattr(liveset, "definitions",
                         lambda home, routine: {"rem-1": _rec("rem-1")})
-    live, gstats = reminderread.read_local(tmp_path, rd)
+    live, gstats = liveset.read_local(tmp_path, rd)
     assert [r.id for r in live] == ["rem-1"] and gstats == {}
 
 
@@ -136,10 +136,10 @@ def test_a_global_definition_is_not_served_as_a_local_one(tmp_path, monkeypatch)
     """`load_local`'s contract is LOCAL reminders plus the global TALLY — not global definitions."""
     rd = tmp_path / "r"
     _store(rd, [_rec("rem-1")])
-    monkeypatch.setattr(reminderread, "stream_definitions", lambda home, routine: {
+    monkeypatch.setattr(liveset, "definitions", lambda home, routine: {
         "rem-1": _rec("rem-1"),
         "rem-g": dict(_rec("rem-g"), scope="global", reach="universal")})
-    live, _g = reminderread.read_local(tmp_path, rd)
+    live, _g = liveset.read_local(tmp_path, rd)
     assert [r.id for r in live] == ["rem-1"]
 
 
@@ -150,7 +150,7 @@ def test_load_local_stays_the_stores_reader(tmp_path, monkeypatch):
     """
     rd = tmp_path / "r"
     _store(rd, [_rec("rem-1", regex="^stored:")])
-    monkeypatch.setattr(reminderread, "stream_definitions",
+    monkeypatch.setattr(liveset, "definitions",
                         lambda home, routine: {"rem-9": _rec("rem-9", regex="^streamed:")})
-    live, _g = reminders.load_local(rd)
+    live, _g = store.load_local(rd)
     assert [r.id for r in live] == ["rem-1"] and live[0].regex == "^stored:"

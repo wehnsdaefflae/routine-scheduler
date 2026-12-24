@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from grant_builders import AUTHORING, COMMUNICATION, _lib
 from rsched.config import load_routine
-from rsched.permissions.grants import floor_capabilities, read_library_requires
+from rsched.permissions.capabilities import floor_capabilities
+from rsched.permissions.declarations import read_library_requires
 
 
 def test_floor_stores_a_twice_granted_capability_once(tmp_path):

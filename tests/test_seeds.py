@@ -15,7 +15,7 @@ from rsched.engine.prompt.capabilities import PERMISSION_NOTE_MAX_CHARS
 from rsched.library import library_docs
 from rsched.library.workflows.pyworkflow import parse_py
 from rsched.lint.lint import lint_all
-from rsched.permissions.entities import guarded_roots
+from rsched.permissions.fsroots import guarded_roots
 from rsched.scheduling.gates.gate_prepare import ADMIT
 from rsched.utils.utils_header import header_problems
 
@@ -108,7 +108,7 @@ def test_library_seed_lints_clean():
 @pytest.mark.parametrize("pattern", PATTERN_SEEDS, ids=_ids(PATTERN_SEEDS))
 def test_seed_pattern_grants_no_credential_store(pattern):
     """Creation writes a pattern's roots straight into the new routine.yaml, past the PATCH
-    that refuses a credential store as a folder grant (entities.NEVER_GRANTABLE). A seed
+    that refuses a credential store as a folder grant (fsroots.NEVER_GRANTABLE). A seed
     carrying one would mount the console token and the central secrets into every run of
     every routine that follows it."""
     settings = yaml.safe_load(pattern.read_text(encoding="utf-8"))["settings"]
@@ -127,7 +127,7 @@ def test_seed_playbook_setup_names_entities_that_exist(pb):
     one. The block is prose a person reads and acts on, so a slug in it that names nothing is
     worse than an absent block: it reads as authoritative. Every permission and rule named here
     must be a seed doc that exists, and no root may be a credential store (the hazard
-    `entities.guarded_roots` refuses on every other path into a routine's config)."""
+    `fsroots.guarded_roots` refuses on every other path into a routine's config)."""
     meta = yaml.safe_load(pb.read_text(encoding="utf-8").split("---")[1])
     setup = meta.get("setup")
     if setup is None:

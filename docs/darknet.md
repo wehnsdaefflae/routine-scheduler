@@ -27,7 +27,7 @@ no engine code knows about it at all.
 ## Why a permission doc is the whole gate
 
 Which utils are "reserved" — refused unless a held permission asks for them — is **library
-defined**: `grants.read_library_requires` takes the union of every permission doc's
+defined**: `declarations.read_library_requires` takes the union of every permission doc's
 `requires.utils`. Adding `requires: {utils: [darknet]}` to a doc is therefore the entire
 enforcement mechanism; there is no list in the source to extend, and no code was added to gate
 this. A routine that does not hold the permission gets the standard reserved-util refusal.

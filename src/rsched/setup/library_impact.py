@@ -108,7 +108,7 @@ def _unmet(surface: dict) -> set[str]:
 
 def _holds(server: Any, cfg: Any, kind: str, name: str) -> bool:
     """Does this routine hold the named document?"""
-    from rsched.permissions.grants import split_util_verb
+    from rsched.permissions.capabilities import split_util_verb
 
     from .surface import _held_utils
 
@@ -143,13 +143,14 @@ def holders(server: Any, kind: str, name: str) -> list[str]:
 def _reserved_by(server: Any, name: str) -> tuple[list[str], list[str]]:
     """Which library permission docs reserve this util — `(whole, verbs)`.
 
-    The same join `policyload.load_policy` builds its `gated_utils`/`gated_verbs` from, read
+    The same join `grantpolicy.load_policy` builds its `gated_utils`/`gated_verbs` from, read
     for ONE util: a BARE `name` in a doc's `requires.utils` reserves the whole util, while
     `name:verb` reserves that one verb and leaves the rest open. A verb reservation is dropped
     once some doc reserves the util whole, exactly as the policy drops it — otherwise two
     readers of one library could disagree about what is gated.
     """
-    from rsched.permissions.grants import read_library_requires, split_util_verb
+    from rsched.permissions.capabilities import split_util_verb
+    from rsched.permissions.declarations import read_library_requires
 
     whole: set[str] = set()
     verbs: set[str] = set()

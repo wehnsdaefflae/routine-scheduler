@@ -28,7 +28,7 @@ from rsched.config import (
     UNCENSORED_OFF,
 )
 from rsched.endpoints.model_fit import model_window_problem
-from rsched.permissions import rootgrants
+from rsched.permissions import fsroots
 
 
 def _check_budgets(value: dict[str, int]) -> dict[str, int]:
@@ -189,14 +189,14 @@ def validate_roots(key: str, values: list | None, *, current: list | None = None
     `workdir`), REPLACED wholesale — the ONE enforcer every edge where a grant is MADE calls:
     the routine PATCH, the conversation PATCH and the conversation create form.
 
-    The judgement is `rootgrants.normalize_roots` — absolute after `~`/`$VARS` expand, never a
+    The judgement is `fsroots.normalize_roots` — absolute after `~`/`$VARS` expand, never a
     credential store unless already held (`current`) — shared with the proposal judge
     (`patterns/validate.problem`), so a pending change is refused at its writer by the very rule
     its accept would apply. This edge only turns that refusal into the 400 the page shows.
     """
     try:
-        return rootgrants.normalize_roots(key, values, current=current)
-    except rootgrants.RootGrantError as exc:
+        return fsroots.normalize_roots(key, values, current=current)
+    except fsroots.RootGrantError as exc:
         raise HTTPException(400, str(exc)) from exc
 
 

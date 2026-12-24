@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from rsched.engine.goals import obligations
 from rsched.engine.observations.outputs import OUTPUTS_DIR
 from rsched.fleet.jobs import JOBS_FILE
-from rsched.permissions.grants import CONFIG_FILE, RECIPE_PREFIXES
+from rsched.permissions.capabilities import CONFIG_FILE, RECIPE_PREFIXES
 from rsched.permissions.rundepth import RUNS_DIR
 from rsched.runs import finishline, runledger
 

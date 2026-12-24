@@ -6,8 +6,7 @@ import json
 
 from helpers import prompt_text, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
-from rsched.reminders import remind_dead
-from rsched.reminders import reminders as store
+from rsched.reminders import dead, store
 from scripted_endpoint import finish, write_file
 from scripted_run import TS
 
@@ -42,7 +41,7 @@ def test_a_retired_reminder_stops_holding_actions_in_the_same_run(make_routine, 
     assert "ACTION HELD" not in text.split("fires no more")[-1], (
         "a reminder retired earlier in this run still HELD a later action (F908)")
     assert (d / "state" / "b.txt").read_text() == "b", "the held action never ran"
-    assert FIRST in remind_dead.read_dead(d), "the annotation is not in the store"
+    assert FIRST in store.read_dead(d), "the annotation is not in the store"
     assert status == "ok"
 
 
@@ -52,15 +51,15 @@ def test_a_retired_id_is_never_allocated_again(make_routine):
     (d / "state").mkdir(exist_ok=True)
     retired = _rem(f"rem-{TS}-1", regex="^script:review_reduce")
     store.save_local(d, [retired], {})
-    remind_dead.annotate(d, retired.id, by="reuse", reason="the predicate was fixed",
-                         at="2026-11-17T07:29:29+01:00")
+    dead.annotate(d, retired.id, by="reuse", reason="the predicate was fixed",
+                  at="2026-11-17T07:29:29+01:00")
 
-    live = remind_dead.live(d, store.load_local(d)[0])
+    live = dead.live(d, store.load_local(d)[0])
     assert live == [], "the dead filter did not remove the retired row"
     # the defect: the live set is what the old allocator reserved against
     assert store.new_id(TS, {r.id for r in live}) == retired.id
 
-    reserved = remind_dead.reserved_ids(d, {r.id for r in live})
+    reserved = store.reserved_ids(d, {r.id for r in live})
     assert retired.id in reserved, "a retired id was not reserved"
     fresh = store.new_id(TS, reserved)
     assert fresh != retired.id, (
@@ -71,7 +70,7 @@ def test_a_retired_id_is_never_allocated_again(make_routine):
     # …and a row that is only MUTED keeps its id reserved too: its definition is still there
     muted = _rem(f"rem-{TS}-2", regex="^util:muted", disposition="mute", muted_run="r:9")
     store.save_local(d, [muted], {})
-    assert muted.id in remind_dead.reserved_ids(d, set())
+    assert muted.id in store.reserved_ids(d, set())
 
 
 def test_reserving_ids_survives_a_store_it_cannot_read(make_routine):
@@ -82,5 +81,5 @@ def test_reserving_ids_survives_a_store_it_cannot_read(make_routine):
     (d / "state").mkdir(exist_ok=True)
     (d / "state" / "reminders.json").write_text("{not json at all")
 
-    assert remind_dead.reserved_ids(d, {"rem-x-1"}) == {"rem-x-1"}
-    assert json.loads(json.dumps(sorted(remind_dead.reserved_ids(d, set())))) == []
+    assert store.reserved_ids(d, {"rem-x-1"}) == {"rem-x-1"}
+    assert json.loads(json.dumps(sorted(store.reserved_ids(d, set())))) == []

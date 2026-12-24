@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from rsched.config import load_routine
-from rsched.permissions import entities, rootgrants
+from rsched.permissions import fsroots
 
 
 def _roots(routine: Path, key: str, values: list[str]) -> None:
@@ -73,10 +73,10 @@ def test_a_root_reaching_a_store_only_through_a_link_is_the_jails_question(tmp_p
     store.mkdir()
     planted = tmp_path / "ordinary"
     planted.symlink_to(store)
-    monkeypatch.setattr(entities, "NEVER_GRANTABLE", (str(store),))
+    monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(store),))
 
-    assert rootgrants.roots_naming_a_store([str(planted)]) == []
-    assert entities.reaches_store_only_through_a_link(planted)
+    assert fsroots.roots_naming_a_store([str(planted)]) == []
+    assert fsroots.reaches_store_only_through_a_link(planted)
 
 
 def test_the_patch_edge_still_resolves_and_still_refuses(tmp_path, monkeypatch):
@@ -87,10 +87,10 @@ def test_the_patch_edge_still_resolves_and_still_refuses(tmp_path, monkeypatch):
     store.mkdir()
     planted = tmp_path / "ordinary"
     planted.symlink_to(store)
-    monkeypatch.setattr(entities, "NEVER_GRANTABLE", (str(store),))
+    monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(store),))
 
-    with pytest.raises(rootgrants.RootGrantError, match="credential store"):
-        rootgrants.normalize_roots("fs_read_roots", [str(planted)])
+    with pytest.raises(fsroots.RootGrantError, match="credential store"):
+        fsroots.normalize_roots("fs_read_roots", [str(planted)])
 
 
 def test_the_written_form_answers_containment_both_ways(tmp_path, monkeypatch):
@@ -100,10 +100,10 @@ def test_the_written_form_answers_containment_both_ways(tmp_path, monkeypatch):
     store = tmp_path / "home" / "secrets.env"
     store.parent.mkdir(parents=True)
     store.write_text("x", encoding="utf-8")
-    monkeypatch.setattr(entities, "NEVER_GRANTABLE", (str(store),))
+    monkeypatch.setattr(fsroots, "NEVER_GRANTABLE", (str(store),))
 
-    assert rootgrants.roots_naming_a_store([str(store)]) == [str(store)]
-    assert rootgrants.roots_naming_a_store([str(store.parent)]) == [str(store.parent)]
-    assert rootgrants.roots_naming_a_store([str(tmp_path / "home" / "other")]) == []
-    assert rootgrants.roots_naming_a_store(None) == []
-    assert rootgrants.roots_naming_a_store("~/.ssh") == []
+    assert fsroots.roots_naming_a_store([str(store)]) == [str(store)]
+    assert fsroots.roots_naming_a_store([str(store.parent)]) == [str(store.parent)]
+    assert fsroots.roots_naming_a_store([str(tmp_path / "home" / "other")]) == []
+    assert fsroots.roots_naming_a_store(None) == []
+    assert fsroots.roots_naming_a_store("~/.ssh") == []

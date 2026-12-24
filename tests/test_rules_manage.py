@@ -13,7 +13,7 @@ from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.memory.memops import do_read_rule
 from rsched.engine.observations.observations import format_observation
 from rsched.library import rules as rules_mod
-from rsched.permissions.grants import GATED_KINDS
+from rsched.permissions.capabilities import GATED_KINDS
 
 RULE_A = """---
 effect:
@@ -232,8 +232,8 @@ def test_a_revision_that_changes_nothing_is_refused_before_it_commits(tmp_path, 
 
 
 def test_write_rule_is_gated_and_carries_its_own_approval_dial(tmp_path):
-    from rsched.permissions.grants import EMPTY_CAPABILITIES
-    from rsched.permissions.policyload import load_policy
+    from rsched.permissions.capabilities import EMPTY_CAPABILITIES
+    from rsched.permissions.grantpolicy import load_policy
 
     assert "write_rule" in GATED_KINDS
     policy = load_policy(tmp_path, [], {"actions": ["write_rule"], "rule_confirm": "creations"})

@@ -6,7 +6,7 @@ contract that names only the task (`taskcontract.pattern_problems`: DONE_WHEN's 
 about the run's own record, no ledger helper or ledger-write instruction).
 Materialized copies: provenance + no unresolved placeholders. Rules: titled principle prose,
 no capabilities. Permissions: titled, with a well-formed `requires:` key (the capabilities
-their instructions presume — see grants.py). Global reminders: a well-formed
+their instructions presume — see permissions/capabilities.py). Global reminders: a well-formed
 `(regex -> consequence)`. Playbooks: a titled MAIN.md.
 
 Everything the library HOLDS is linted, because `lint_all` is what `rsched lint` reports and a
@@ -108,7 +108,7 @@ def lint_rule_text(raw: str, *, filename: str) -> list[str]:
     read by the setup resolver so the gap is visible before a run hits it.
     """
     from rsched.library.assists import normalize_assists
-    from rsched.permissions.grants import normalize_expects
+    from rsched.permissions.declarations import normalize_expects
     problems: list[str] = []
     try:
         meta, body = frontmatter.parse(raw)
@@ -183,7 +183,8 @@ def lint_permission_text(raw: str, *, filename: str) -> list[str]:
     enforces — a bound machine for remote-machines, a session store for a messenger. It is
     validated here so a typo is caught at authoring time, never at 3am in a run.
     """
-    from rsched.permissions.grants import normalize_capabilities, normalize_expects
+    from rsched.permissions.capabilities import normalize_capabilities
+    from rsched.permissions.declarations import normalize_expects
 
     problems = []
     try:
@@ -259,8 +260,8 @@ def lint_global_reminder(raw: str, *, filename: str) -> list[str]:
     """
     import json
 
-    from rsched.reminders.reminder_checks import description_problem, reach_problem, regex_problem
-    from rsched.reminders.reminders import ID_RE
+    from rsched.reminders.checks import description_problem, reach_problem, regex_problem
+    from rsched.reminders.store import ID_RE
 
     try:
         rec = json.loads(raw)
@@ -305,8 +306,8 @@ def lint_all(home: Path) -> dict[str, list[str]]:
         for path in sorted(pdir.glob("*.md")):
             results[f"permissions/{path.name}"] = lint_permission_text(
                 path.read_text(encoding="utf-8"), filename=path.name)
-    from rsched.reminders import reminders
-    remdir = reminders.reminders_home(home)
+    from rsched.reminders import curated
+    remdir = curated.reminders_home(home)
     if remdir.is_dir():
         for path in sorted(remdir.glob("*.json")):
             results[f"reminders/{path.name}"] = lint_global_reminder(

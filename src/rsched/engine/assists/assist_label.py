@@ -23,7 +23,7 @@ from collections.abc import Callable
 
 from rsched.engine.reminders.remindfields import feedback_entries
 from rsched.reminders import assist_stats
-from rsched.reminders.reminders import LABELS
+from rsched.reminders.store import LABELS
 
 #: The hold kinds whose label routes here: a rule assist's, and outside content's provenance hold,
 #: whose `<rule>/<id>`-shaped key (engine/provenance.KEY) is tallied beside the assists'.

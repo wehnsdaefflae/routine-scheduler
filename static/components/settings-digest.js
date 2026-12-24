@@ -81,7 +81,7 @@ export function describe(key, v) {
         (c.utils || []).length ? `utils ${list(c.utils)}` : "",
         c.confirm ? `util approval: ${c.confirm}` : "",
         // D252(c): the fifth approval dial, which this line named for none of its life. Its
-        // value always arrived (`rule_confirm` is in grants.APPROVAL_DIALS, so
+        // value always arrived (`rule_confirm` is in capabilities.APPROVAL_DIALS, so
         // effective_settings carries it), so turning rule approval DOWN — the only direction
         // that matters, `always` being every routine's default — showed no difference in a
         // changed-field note, an override note, a closed "more" menu or the Library's pattern

@@ -28,7 +28,7 @@ entry for what you are about to touch.
   carries). `global` — writing the curated store, each write approved — is the curator's:
   rules-review holds it and runs a census-driven `reminders` stage. That same grant is what lets
   it RETIRE a row in another routine's store (`remind {op: dead, target}`, D231) — the row keeps
-  its tally and stops firing, annotated with who/when/why (`rsched/reminders/remind_dead.py`), because a
+  its tally and stops firing, annotated with who/when/why (`rsched/reminders/dead.py`), because a
   report cannot reach a routine whose config is `enabled: false`; no second gate sits over the
   grant. A label is recorded only
   against a hold of that reminder in that run, once. The four-way tally has exactly ONE automatic

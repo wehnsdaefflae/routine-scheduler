@@ -11,8 +11,8 @@ and `curate` (D231), the curator's disposal of a row in a store it does not own.
 from __future__ import annotations
 
 from rsched.core.ids import now_iso
-from rsched.reminders import reminders as store
-from rsched.reminders.reminders import Reminder
+from rsched.reminders import curated, store
+from rsched.reminders.store import Reminder
 
 from . import hookmirror
 
@@ -28,7 +28,7 @@ def persist(loop, reminder: Reminder, message: str) -> None:
     if reminder.scope == "global":
         home = loop.ctx.server.reminders_home
         home.mkdir(parents=True, exist_ok=True)
-        store.write_global(home, reminder)
+        curated.write_global(home, reminder)
         commit(loop, message, reminder)
     else:
         save_local(loop)
@@ -46,7 +46,7 @@ def remove(loop, target: Reminder) -> None:
     """
     loop.reminders = [r for r in loop.reminders if r.id != target.id]
     if target.scope == "global":
-        store.delete_global(loop.ctx.server.reminders_home, target.id)
+        curated.delete_global(loop.ctx.server.reminders_home, target.id)
         return
     save_local(loop)
     hookmirror.reminder_removed(loop, target)
@@ -71,7 +71,8 @@ def curate(loop, op: dict, slug: str, rid: str, verb: str) -> str:
     curating run reads back, never an exception: a refused disposal is not a failed turn.
 
     `dead` is preferred: it keeps the row and its tally (the evidence a pattern was too broad)
-    and stops it firing (`rsched/remind_dead`); `delete` is for a row whose tally says nothing.
+    and stops it firing (`rsched/reminders/dead.py`); `delete` is for a row whose tally says
+    nothing.
 
     It exists because an addressed report is read only on the owner's next scheduled run, which
     a disabled routine never has; `enabled` is consulted nowhere here. AUTHORIZATION is the
@@ -80,7 +81,7 @@ def curate(loop, op: dict, slug: str, rid: str, verb: str) -> str:
     """
     from pathlib import Path
 
-    from rsched.reminders import remind_dead
+    from rsched.reminders import dead
 
     ctx = loop.ctx
     act = "marked dead" if verb == "dead" else "deleted"
@@ -100,8 +101,8 @@ def curate(loop, op: dict, slug: str, rid: str, verb: str) -> str:
     reason = str(op.get("description") or "")
     if verb == "delete":
         return _curate_delete(loop, target_dir, slug, rid, reason)
-    marked = remind_dead.annotate(target_dir, rid, by=ctx.routine.slug, reason=reason,
-                                  at=now_iso())
+    marked = dead.annotate(target_dir, rid, by=ctx.routine.slug, reason=reason,
+                           at=now_iso())
     if marked is None:
         return (f"{slug} does not hold a reminder {rid!r} — nothing was marked dead; the ids "
                 "are the rows of that routine's own store")
@@ -111,7 +112,7 @@ def curate(loop, op: dict, slug: str, rid: str, verb: str) -> str:
     if slug == ctx.routine.slug:
         loop.reminders = [r for r in loop.reminders if r.id != rid]
     counts = " / ".join(f"{n} {f}" for f, n in (marked.get("stats") or {}).items() if n)
-    return (f"{remind_dead.line(rid, marked[remind_dead.DEAD_KEY])} — it fires no more in "
+    return (f"{dead.line(rid, marked[store.DEAD_KEY])} — it fires no more in "
             f"{slug}'s runs and its tally is kept ({counts or 'no fires recorded'})")
 
 
@@ -120,14 +121,14 @@ def _curate_delete(loop, target_dir, slug: str, rid: str, reason: str) -> str:
 
     A separate branch because it DESTROYS evidence, and the note says so.
     """
-    from rsched.reminders import remind_dead
+    from rsched.reminders import dead
 
     live, gstats = store.load_local(target_dir)
     if (row := store.find(live, rid)) is None:
         return (f"{slug} does not hold a reminder {rid!r} — nothing was deleted; the ids are "
                 "the rows of that routine's own store")
     store.save_local(target_dir, [r for r in live if r.id != rid], gstats)
-    remind_dead.forget(target_dir, rid)      # the row is gone; its annotation goes with it
+    dead.forget(target_dir, rid)      # the row is gone; its annotation goes with it
     hookmirror.reminder_curated(loop, row.as_record(), slug, "remove")
     return (f"{rid} deleted from {slug}'s store ({reason or 'no reason given'}) — its tally "
             f"went with it; `op=dead` keeps a tally that is still evidence")
@@ -139,7 +140,7 @@ def save_local(loop) -> None:
     `store.record` is the only tally writer, so DISK owns stats; this run's ops change the
     definitions, so MEMORY owns those (an in-memory `Reminder` never sees the increments).
     MUTED records are kept from disk: mute drops a foreign hook from the live set for this run
-    without destroying the owner's definition (`remind_mute`).
+    without destroying the owner's definition (`Reminder.muted_in`).
     """
     on_disk, gstats = store.load_local(loop.ctx.routine.dir)
     tallies = {r.id: r.stats for r in on_disk}
@@ -156,4 +157,4 @@ def commit(loop, message: str, reminder: Reminder) -> None:
 
     libgit.commit(loop.ctx.server.libraries_home, message,
                   routines_home=loop.ctx.server.routines_home,
-                  paths=[store.global_rel(reminder.id)])
+                  paths=[curated.global_rel(reminder.id)])

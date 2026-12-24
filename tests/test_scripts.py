@@ -17,8 +17,8 @@ from rsched.config import ServerConfig
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import scriptenv, scripts
+from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.permissions.grants import GATED_KINDS
 from rsched.runs.transcript import read_events
 from rsched.sandbox import sandbox
 from script_builders import SCRIPT

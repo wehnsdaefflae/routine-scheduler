@@ -10,7 +10,7 @@ from rsched.engine.asks import grantoverlay
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.finish import reviseleg
 from rsched.engine.observations import obs_admin
-from rsched.permissions.policyload import load_policy
+from rsched.permissions.grantpolicy import load_policy
 from rsched.runs import runkind
 
 from . import loopnudge

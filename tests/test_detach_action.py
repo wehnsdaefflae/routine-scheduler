@@ -11,7 +11,7 @@ from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.children import detach
 from rsched.engine.loop.runtime import run_routine
-from rsched.permissions import grants
+from rsched.permissions import capabilities
 from scripted_endpoint import WORKFLOW_MD, finish
 
 
@@ -27,7 +27,7 @@ def _ctx(tmp_path, *, home: str, slug="c-1", depth=0):
 
 def test_detach_registered_and_gated():
     assert "detach" in KINDS
-    assert "detach" in grants.GATED_KINDS
+    assert "detach" in capabilities.GATED_KINDS
     assert validate_action({"say": "s", "kind": "detach", "prompt": "do it"}) == []
     assert validate_action({"say": "s", "kind": "detach", "prompt": "x", "workflow": "general-task",
                             "label": "scrape"}) == []

@@ -102,11 +102,8 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     active_perms = [p for p in DEFAULT_PERMISSIONS if p in available_perms]
     # the activation cascade: the capabilities the chosen conduct docs require, switched
     # on from the start (the user tunes both layers on the routine page afterwards)
-    from rsched.permissions.grants import (
-        capabilities_for,
-        floor_capabilities,
-        read_library_requires,
-    )
+    from rsched.permissions.capabilities import capabilities_for, floor_capabilities
+    from rsched.permissions.declarations import read_library_requires
 
     # the SAME raise-then-floor discipline the save path applies (api_routines) — creation
     # used to raise only, so a floor violation surfaced on first edit instead of at birth

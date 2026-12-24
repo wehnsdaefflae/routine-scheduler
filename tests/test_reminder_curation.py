@@ -6,8 +6,7 @@ import yaml
 
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
-from rsched.reminders import remind_dead
-from rsched.reminders import reminders as store
+from rsched.reminders import dead, liveset, store
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from scripted_run import TS
@@ -51,9 +50,9 @@ def test_an_annotated_row_keeps_its_whole_tally(tmp_path):
     rows = {"fires": 22, "could_not": 8, "would_have": 6, "didnt": 4}
     holder = _holder(tmp_path, "funscript-trainer", [_row("rem-20260921-024619-1", "^util:remote ",
                                                           rows)])
-    marked = remind_dead.annotate(holder, "rem-20260921-024619-1", by=CURATOR,
-                                  reason="premise disproved at the source",
-                                  at="2026-11-02")
+    marked = dead.annotate(holder, "rem-20260921-024619-1", by=CURATOR,
+                           reason="premise disproved at the source",
+                           at="2026-11-02")
     assert marked is not None
     loaded, _ = store.load_local(holder)
     assert [r.id for r in loaded] == ["rem-20260921-024619-1"]      # the row is still there
@@ -66,19 +65,19 @@ def test_an_annotated_row_stops_firing(tmp_path):
                                                             "^util:remote train ")])
     home = tmp_path / "lib" / "reminders"
     run = "voice-model-trainer:20261102-150000"
-    assert [r.id for r in store.active(holder, home, "local", run_id=run)] == [
+    assert [r.id for r in liveset.active(holder, home, "local", run_id=run)] == [
         "rem-20260923-023351-1"]
-    remind_dead.annotate(holder, "rem-20260923-023351-1", by=CURATOR, reason="disproved",
-                         at="2026-11-02")
-    assert store.active(holder, home, "local", run_id=run) == []
+    dead.annotate(holder, "rem-20260923-023351-1", by=CURATOR, reason="disproved",
+                  at="2026-11-02")
+    assert liveset.active(holder, home, "local", run_id=run) == []
 
 
 def test_the_annotation_records_who_when_and_why(tmp_path):
     holder = _holder(tmp_path, "birthday-admin", [_row("rem-20260913-095300-1",
                                                        "^util:mail send ")])
-    remind_dead.annotate(holder, "rem-20260913-095300-1", by=CURATOR,
-                         reason="redundant with a shared reminder", at="2026-11-02")
-    mark = remind_dead.read_dead(holder)["rem-20260913-095300-1"]
+    dead.annotate(holder, "rem-20260913-095300-1", by=CURATOR,
+                  reason="redundant with a shared reminder", at="2026-11-02")
+    mark = store.read_dead(holder)["rem-20260913-095300-1"]
     assert mark == {"by": CURATOR, "at": "2026-11-02",
                     "reason": "redundant with a shared reminder"}
 
@@ -86,35 +85,35 @@ def test_the_annotation_records_who_when_and_why(tmp_path):
 def test_a_marker_without_a_reason_is_not_written(tmp_path):
     """A row retired with no stated reason is the one outcome worse than leaving it live."""
     holder = _holder(tmp_path, "birthday-admin", [_row("rem-1", "^util:x")])
-    assert remind_dead.annotate(holder, "rem-1", by=CURATOR, reason="  ", at="2026-11-02") is None
-    assert remind_dead.read_dead(holder) == {}
+    assert dead.annotate(holder, "rem-1", by=CURATOR, reason="  ", at="2026-11-02") is None
+    assert store.read_dead(holder) == {}
 
 
 def test_annotating_a_row_the_store_does_not_hold_changes_nothing(tmp_path):
     holder = _holder(tmp_path, "birthday-admin", [_row("rem-1", "^util:x")])
-    assert remind_dead.annotate(holder, "rem-nope", by=CURATOR, reason="r", at="x") is None
-    assert remind_dead.read_dead(holder) == {}
+    assert dead.annotate(holder, "rem-nope", by=CURATOR, reason="r", at="x") is None
+    assert store.read_dead(holder) == {}
 
 
 def test_the_holders_own_later_write_carries_the_annotation(tmp_path):
     """`save_local` rewrites the whole file: a key it dropped would resurrect the dead row."""
     holder = _holder(tmp_path, "funscript-trainer", [_row("rem-20260921-024619-1", "^util:remote ",
                                                           {"fires": 22, "could_not": 8})])
-    remind_dead.annotate(holder, "rem-20260921-024619-1", by=CURATOR, reason="disproved",
-                         at="2026-11-02")
+    dead.annotate(holder, "rem-20260921-024619-1", by=CURATOR, reason="disproved",
+                  at="2026-11-02")
     kept, gstats = store.load_local(holder)
     seed_local_reminders(holder, [*kept, _row("rem-new", "^util:other")], gstats)
-    assert "rem-20260921-024619-1" in remind_dead.read_dead(holder)
+    assert "rem-20260921-024619-1" in store.read_dead(holder)
     home = tmp_path / "lib" / "reminders"
-    assert [r.id for r in store.active(holder, home, "local", run_id="r:1")] == ["rem-new"]
+    assert [r.id for r in liveset.active(holder, home, "local", run_id="r:1")] == ["rem-new"]
 
 
 def test_a_dead_row_is_decorated_for_the_console_so_it_does_not_read_as_live(tmp_path):
     holder = _holder(tmp_path, "birthday-admin", [_row("rem-20260913-095300-1", "^util:mail send ")])
-    remind_dead.annotate(holder, "rem-20260913-095300-1", by=CURATOR, reason="redundant",
-                         at="2026-11-02")
+    dead.annotate(holder, "rem-20260913-095300-1", by=CURATOR, reason="redundant",
+                  at="2026-11-02")
     rows, _ = store.load_local(holder)
-    shown = remind_dead.decorate(holder, rows)
+    shown = dead.decorate(holder, rows)
     assert shown[0]["id"] == "rem-20260913-095300-1"
     assert shown[0]["dead"]["reason"] == "redundant"
 
@@ -123,12 +122,12 @@ def test_deleting_an_already_dead_row_takes_its_annotation_with_it(tmp_path):
     """An orphan marker keyed to an id no row has would be a store lying about its history."""
     holder = _holder(tmp_path, "funscript-trainer", [_row("rem-a", "^util:x"),
                                                      _row("rem-b", "^util:y")])
-    remind_dead.annotate(holder, "rem-a", by=CURATOR, reason="disproved", at="2026-11-02")
-    remind_dead.annotate(holder, "rem-b", by=CURATOR, reason="also disproved", at="2026-11-02")
+    dead.annotate(holder, "rem-a", by=CURATOR, reason="disproved", at="2026-11-02")
+    dead.annotate(holder, "rem-b", by=CURATOR, reason="also disproved", at="2026-11-02")
     kept, gstats = store.load_local(holder)
     store.save_local(holder, [r for r in kept if r.id != "rem-a"], gstats)
-    remind_dead.forget(holder, "rem-a")
-    assert set(remind_dead.read_dead(holder)) == {"rem-b"}
+    dead.forget(holder, "rem-a")
+    assert set(store.read_dead(holder)) == {"rem-b"}
 
 
 # --- the engine half: one curating run disposes of a row in a store it does not own --------
@@ -155,7 +154,7 @@ def test_a_curating_run_marks_a_row_dead_in_another_routines_store(make_routine,
     held, _ = store.load_local(holder)
     assert [r.id for r in held] == ["rem-20260921-024619-1"]
     assert held[0].stats["fires"] == 22 and held[0].stats["could_not"] == 8
-    mark = remind_dead.read_dead(holder)["rem-20260921-024619-1"]
+    mark = store.read_dead(holder)["rem-20260921-024619-1"]
     assert mark["by"] == CURATOR and mark["reason"] == "premise disproved at the source"
     assert "marked DEAD" in prompt_text(ep)
     assert status == "ok"
@@ -174,18 +173,18 @@ def test_a_row_marked_dead_is_not_served_by_the_stream_read(make_routine, script
                           "description": "premise disproved at the source"}}, finish()])
     assert run_routine(a, server_for(a), run_ts=TS)[0] == "ok"
     from rsched.hooks import store as hookstore
-    from rsched.reminders import reminderread
+    from rsched.reminders import liveset
 
     last = [h for h in hookstore.read_hooks(holder.parent) if h.id == rid][-1]
     assert (last.disposition, last.addressee) == ("dead", "routine:funscript-trainer")
     home = tmp_path / "lib" / "reminders"
-    assert store.active(holder, home, "local", run_id="funscript-trainer:2") == []
-    shown, _ = reminderread.read_local(holder.parent, holder)
+    assert liveset.active(holder, home, "local", run_id="funscript-trainer:2") == []
+    shown, _ = liveset.read_local(holder.parent, holder)
     assert [r.id for r in shown] == [rid] and shown[0].stats["fires"] == 22   # tally kept
     path = store.local_path(holder)
     raw = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**raw, "reminders": []}), encoding="utf-8")   # row gone
-    assert store.active(holder, home, "local", run_id="funscript-trainer:3") == []
+    assert liveset.active(holder, home, "local", run_id="funscript-trainer:3") == []
 
 
 def test_a_disabled_target_makes_no_difference(make_routine, scripted, tmp_path):
@@ -202,7 +201,7 @@ def test_a_disabled_target_makes_no_difference(make_routine, scripted, tmp_path)
               finish()])
     status, _run_dir = run_routine(a, server_for(a), run_ts=TS)
 
-    assert "rem-20260923-023351-1" in remind_dead.read_dead(holder)
+    assert "rem-20260923-023351-1" in store.read_dead(holder)
     assert store.load_local(holder)[0][0].stats["fires"] == 3
     assert status == "ok"
 
@@ -218,7 +217,7 @@ def test_a_routine_without_the_curator_dial_is_refused_by_name(make_routine, scr
                    finish()])
     status, _run_dir = run_routine(a, server_for(a), run_ts=TS)
 
-    assert remind_dead.read_dead(holder) == {}          # nothing was annotated
+    assert store.read_dead(holder) == {}          # nothing was annotated
     shown = prompt_text(ep)
     assert "curator's setting" in shown and "reminders:global" in shown
     assert status == "ok"
@@ -287,7 +286,7 @@ def test_the_whole_acceptance_set_is_disposed_of_in_one_run(make_routine, script
             assert rid not in held
             continue
         assert rid in held and held[rid].stats == {**store.blank_stats(), **stats}
-        assert remind_dead.read_dead(holders[slug])[rid]["reason"] == why
+        assert store.read_dead(holders[slug])[rid]["reason"] == why
     assert status == "ok"
 
 
@@ -297,8 +296,8 @@ def test_a_dead_row_does_not_hold_the_holders_own_action(make_routine, scripted)
     set_capabilities(b, reminders="local")
     seed_local_reminders(b, [_row("rem-20260921-024619-1", "^util:danger", {"fires": 22,
                                                                             "could_not": 8})], {})
-    remind_dead.annotate(b, "rem-20260921-024619-1", by=CURATOR, reason="disproved",
-                         at="2026-11-02")
+    dead.annotate(b, "rem-20260921-024619-1", by=CURATOR, reason="disproved",
+                  at="2026-11-02")
     scripted([util("danger"), finish()])
     status, run_dir = run_routine(b, server_for(b), run_ts=TS)
     events, _ = read_events(run_dir / "transcript.jsonl")
@@ -314,7 +313,7 @@ def test_a_dead_row_does_not_hold_the_holders_own_action(make_routine, scripted)
 
 def test_the_dead_op_needs_a_target_an_id_and_a_reason(tmp_path):
     from rsched.engine.actions.actions import validate_action
-    from rsched.permissions.policyload import load_policy
+    from rsched.permissions.grantpolicy import load_policy
 
     policy = load_policy(tmp_path, [], {"reminders": "global"})
     for op, fragment in (

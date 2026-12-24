@@ -1,6 +1,6 @@
 """The reminder layer's TRIGGER KINDS, asked through the hook-point registry (D152).
 
-`points.TRIGGER_POINTS` maps every one of `reminders.KINDS` to the point it is tested at; this
+`points.TRIGGER_POINTS` maps every one of `reminders.store.KINDS` to the point it is tested at; this
 module is that table's reader, so the registry governs the layer rather than describing it:
 
     matching_at(loop, "result", target)   # -> the reminders that fire, in order
@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from rsched.engine.assists import dispatch, points
 from rsched.hooks.model import HOLDING_KINDS
-from rsched.reminders.reminders import Reminder
+from rsched.reminders.store import Reminder
 
 
 # Trigger kind -> the PAYLOAD it delivers, in `points.PAYLOADS`' vocabulary: `hold` for a kind

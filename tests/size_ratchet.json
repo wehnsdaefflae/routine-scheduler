@@ -2,7 +2,6 @@
   "bar": 500,
   "over_the_bar": {
     "src/rsched/engine/actions/actionschema.py": 509,
-    "src/rsched/reminders/reminders.py": 549,
     "src/rsched/execution/utils_run.py": 514,
     "static/base.css": 1164,
     "static/views.css": 1976,

@@ -73,7 +73,7 @@ def test_a_reserved_util_still_reads_as_its_holders_alone(tmp_path):
 
 @pytest.mark.usefixtures("empty_store")
 def test_a_verb_reserved_util_is_held_by_some_and_callable_by_all(tmp_path):
-    """`mail:send` reserves ONE verb and leaves the rest open (grants.py), so both readings are
+    """`mail:send` reserves ONE verb and leaves the rest open (capabilities.py), so both readings are
     true at once: the holders hold the reserved verb, and every routine may call the others.
     A page that printed only one of them would be wrong in whichever direction it chose."""
     server = _server(tmp_path)

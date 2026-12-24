@@ -22,7 +22,7 @@ def routine_yaml(settings: dict, *, tz: str) -> dict:
     which no pattern may carry (`store.problems` names it; this is where it would land).
     """
     from rsched.config.schedule import friendly_to_cron
-    from rsched.permissions.entities import guarded_roots
+    from rsched.permissions.fsroots import guarded_roots
 
     out: dict = {}
     if "schedule" in settings:

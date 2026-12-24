@@ -38,7 +38,6 @@ def test_allowed_fields_widens_from_nothing_to_everything_unsealed():
 
 
 def test_always_is_the_default_and_applies_nothing():
-    assert not configdial.may_apply({"budgets": {"max_turns": 50}}, "always")
     assert configdial.refusals({"budgets": {"max_turns": 50}}, "always") == [
         ("config_confirm is 'always' for this routine: every config change it proposes is the "
          "operator's decision.")]
@@ -47,7 +46,6 @@ def test_always_is_the_default_and_applies_nothing():
 def test_own_fields_applies_an_in_list_self_patch():
     patch = {"budgets": {"max_turns": 50}, "deliberation": "brief"}
     assert configdial.refusals(patch, "own_fields") == []
-    assert configdial.may_apply(patch, "own_fields")
 
 
 def test_own_fields_refuses_a_field_outside_the_allow_list():
@@ -57,9 +55,9 @@ def test_own_fields_refuses_a_field_outside_the_allow_list():
     assert "schedule" in ROUTINE_PATCH_FIELDS and "schedule" not in configdial.OWN_FIELDS
     why = configdial.refusals({"budgets": {}, "schedule": {"cron": "0 3 * * *"}}, "own_fields")
     assert why and "schedule" in why[0]
-    assert not configdial.may_apply({"schedule": {"cron": "0 3 * * *"}}, "own_fields")
+    assert configdial.refusals({"schedule": {"cron": "0 3 * * *"}}, "own_fields")
     # and `never` does reach it — that is the documented difference between the two levels
-    assert configdial.may_apply({"schedule": {"cron": "0 3 * * *"}}, "never")
+    assert not configdial.refusals({"schedule": {"cron": "0 3 * * *"}}, "never")
 
 
 @pytest.mark.parametrize("level", ["always", "own_fields", "never"])
@@ -71,14 +69,13 @@ def test_a_sealed_key_is_refused_under_every_dial_value(level, key):
     authority surface — no dial value hands any of them to the routine."""
     why = configdial.refusals({key: {}}, level)
     assert why, (level, key)
-    assert key in why[0] and not configdial.may_apply({key: {}}, level)
+    assert key in why[0]
 
 
 @pytest.mark.parametrize("level", ["always", "own_fields", "never"])
 def test_a_dotted_models_key_is_sealed_too(level):
     """The operator sealed "anything under `models.`". The patch surface is flat, but a
     proposal spelling the role out must not slip past a membership test."""
-    assert not configdial.may_apply({"models.main": "gpt"}, level)
     assert "models.main" in configdial.refusals({"models.main": "gpt"}, level)[0]
 
 
@@ -88,12 +85,11 @@ def test_a_cross_routine_patch_is_a_decision_under_every_dial_value(level):
     patch for someone else's config is the operator's."""
     why = configdial.refusals({"budgets": {"max_turns": 50}}, level, cross_routine=True)
     assert why and "another routine" in why[0]
-    assert not configdial.may_apply({"budgets": {}}, level, cross_routine=True)
+    assert configdial.refusals({"budgets": {}}, level, cross_routine=True)
 
 
 def test_an_empty_patch_never_applies():
     """Nothing to apply is not an autonomous apply: it must not settle a record as applied."""
-    assert not configdial.may_apply({}, "never")
     assert configdial.refusals({}, "never") == ["the config_patch names no field to apply."]
 
 

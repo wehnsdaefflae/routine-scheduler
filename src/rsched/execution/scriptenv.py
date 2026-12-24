@@ -32,7 +32,7 @@ Widening a grant would not have fixed it and would have papered over it.
 
 `scripts/` is the right home for three reasons, each checked rather than assumed: it EXISTS
 whenever a script does (the script file is in it), it is neither engine-sealed nor recipe-sealed
-(`ownseal.SEALED_DIRS`, `grants.RECIPE_PREFIXES`), and it therefore carries a read-write mount
+(`ownseal.SEALED_DIRS`, `capabilities.RECIPE_PREFIXES`), and it therefore carries a read-write mount
 for EVERY routine — not only one that happens to hold its own dir as an fs write root. Probed
 from inside a real script jail, 2026-10-25: `mkdir <routine>/scripts/<x>` succeeds,
 `mkdir <routine>/<x>` is the Errno 13 above wherever the routine dir is not also a granted write

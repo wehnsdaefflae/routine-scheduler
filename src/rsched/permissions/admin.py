@@ -1,27 +1,11 @@
-"""Admin conversation — a run-scoped bypass of the CAPABILITY-gating layer, unlocked ONLY
-when the incoming web request carried a valid RSCHED_ADMIN_TOKEN (D62).
+"""The ADMIN conversation leg — a one-leg lift of capability gating, unlocked only by a web
+request that carried a valid `RSCHED_ADMIN_TOKEN`.
 
-The shape mirrors runs/revise.py exactly: the web layer validates the admin token
-(constant-time, fail-closed) and, on a match, drops a one-shot marker in the run dir before
-resuming the conversation. The turn loop reads the marker ONCE at init and, for that leg
-only, builds the run's GrantPolicy with admin=True — which lifts CAPABILITY gating (gated
-action kinds, reserved utils, previous-run read depth) so an admin conversation can reach
-every tool the operator holds.
-
-What admin does NOT lift — the STRUCTURAL / ownership gates stay in force, by design:
-- the workflow `tools:` allowlist (a kind still has to be surfaced to the run),
-- the root-conversation-only gate on create_routine / manage_lane / detach,
-- runs/ being engine-owned and read-only,
-- routine.yaml (config) being the user's — NO run writes it, admin included,
-- the own-recipe write seal (unless a user fs_write_root already covers the dir).
-
-The two are separable on purpose: admin means "the operator is driving this conversation
-by hand and wants the full toolset", not "structural invariants are suspended".
-
-The token NEVER reaches the engine, which sees only the boolean marker. The marker is
-one-shot, never persisted to routine.yaml and never inherited by sub-workflows. Every action
-under admin appends a line to <routines_home>/.control/admin-audit.jsonl, so the bypass is
-never silent.
+The web layer validates the token and drops a one-shot marker in the run dir; the engine reads
+it once at init, builds that leg's `GrantPolicy` with `admin=True` and clears it. The token
+never reaches the engine, and the marker is never persisted to routine.yaml or inherited by a
+child run. Admin lifts CAPABILITY gating only (gated kinds, reserved utils, run-history depth):
+the structural and ownership gates stay, and every action taken under it is logged.
 """
 
 from __future__ import annotations
@@ -36,16 +20,15 @@ from rsched.core.paths import append_jsonl, atomic_write_json, read_json
 ADMIN_MARKER = "admin.json"
 ADMIN_TOKEN_ENV = "RSCHED_ADMIN_TOKEN"  # noqa: S105 — an env-var NAME, not a secret value
 ADMIN_AUDIT_FILE = "admin-audit.jsonl"
-# The request header the web UI sends alongside the normal bearer to request admin for a
-# conversation leg — an ADDITIONAL factor, never a bearer substitute (require_auth still runs).
+#: The request header that asks for an admin leg — a factor ADDED to the bearer, never a
+#: substitute for it.
 ADMIN_HEADER = "x-admin-token"
 
 
 def admin_token_valid(presented: str | None) -> bool:
-    """True when `presented` matches the configured RSCHED_ADMIN_TOKEN, compared in
-    constant time. Fail-closed: an unset or empty env token means admin is DISABLED for
-    the whole instance, so no request can ever obtain it (a dummy compare still runs so the
-    branch is not a timing oracle for token presence).
+    """True when `presented` matches the configured admin token, compared in constant time.
+    Fail-closed: an unset or empty token disables admin for the whole instance, and a dummy
+    compare still runs so the branch is no timing oracle for the token's presence.
     """
     configured = os.environ.get(ADMIN_TOKEN_ENV) or ""
     presented = presented or ""
@@ -56,9 +39,7 @@ def admin_token_valid(presented: str | None) -> bool:
 
 
 def write_admin_marker(run_dir: Path) -> None:
-    """Drop the one-shot marker the loop reads at init (web layer, before resume) — only
-    ever called once the presented token has already passed admin_token_valid.
-    """
+    """Drop the one-shot marker for the next leg — only ever after `admin_token_valid`."""
     atomic_write_json(Path(run_dir) / ADMIN_MARKER, {"admin": True, "ts": now_iso()})
 
 
@@ -77,9 +58,8 @@ def clear_admin_marker(run_dir: Path) -> None:
 
 
 def log_admin_action(routines_home: Path, *, run_id: str, kind: str, brief: str = "") -> None:
-    """Append one line per action taken under admin to <routines_home>/.control/admin-audit.jsonl
-    so the capability bypass is never silent. Best-effort — an I/O error never blocks the run
-    (mirrors health.log.log_health_event).
+    """Append one line per action taken under admin to `.control/admin-audit.jsonl`, so the
+    bypass is never silent. Best-effort: an I/O error never blocks the run.
     """
     try:
         append_jsonl(Path(routines_home) / ".control" / ADMIN_AUDIT_FILE,
