@@ -2469,7 +2469,7 @@ def test_patch_budgets_refuses_a_key_the_loader_would_drop(client):
 def test_patch_models_refuses_a_model_that_cannot_run_a_turn(client):
     """R112/R128. The conversation PATCH refused a model whose own max_tokens fills its
     context window; the routine PATCH did not, so the binding was accepted and the next
-    SCHEDULED run died on its first completion. One validator (`web/config_fields`) now
+    SCHEDULED run died on its first completion. One validator (`settings/config_fields`) now
     serves both, which is the only way two copies of a check stop drifting.
     """
     c, _tmp = client

@@ -11,7 +11,7 @@ import yaml
 
 from helpers import health_events
 from rsched.health import vocab
-from rsched.settings.patch_bindings import cleared_roles
+from rsched.settings.patch_merge import cleared_roles
 
 LANE_EVENTS = ("lane_chain_done", "lane_chain_stopped", "lane_chain_member_skipped",
                "lane_fire_refused", "lane_fire_paused", "lane_fire_missed")

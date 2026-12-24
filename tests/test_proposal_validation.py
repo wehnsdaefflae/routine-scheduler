@@ -175,7 +175,7 @@ def test_every_shipped_pattern_can_still_be_proposed_whole(tmp_path):
 ])
 def test_a_trigger_list_is_judged_by_its_own_owner_not_the_patch_model(value, ok):
     """`triggers` has no field on `RoutinePatch` — the accept routes it to
-    `api_hooks.reconciled_triggers` — so the patch model refuses every list, `[]` included.
+    `patch_merge.reconciled_triggers` — so the patch model refuses every list, `[]` included.
     Judged by the trigger vocabulary instead, which is what makes the shipped patterns (every
     one of which carries `triggers: []`) proposable."""
     assert validate.valid("triggers", value) is ok

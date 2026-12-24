@@ -1,17 +1,11 @@
 """The settings VOCABULARY — every value on a routine page that a pattern may carry, in one
-canonical, comparable form.
+canonical, comparable form, and both directions between that form and a routine's files:
+`snapshot` reads a routine into it, `routine_yaml` writes a pattern's values out of it.
 
-Three readers need the same answer to "is this routine's value the pattern's value?": the page
-(which marks an override), the recommender (which proposes only real differences) and the
-"Save as new pattern" button (enabled only when the routine matches no pattern at all). One
-canonical form per field is what keeps them agreeing — a list of rules is a SET, so `[a, b]` and
-`[b, a]` are the same value; a trigger's id and webhook token are identity, not configuration,
-so two routines with a webhook trigger each hold the same value.
-
-A field is `governable` when a pattern may carry it; `name` and `description` are never — they
-are what makes one routine this routine. `ask_first` fields are never applied without the
-person's click, even at creation: a pattern pre-deciding which shared secrets a routine may
-receive would be a pattern granting secrets.
+One canonical form per field keeps the page, the recommender and "Save as new pattern" agreeing
+on "is this routine's value the pattern's value?": a list of rules is a SET, and a trigger's id
+and token are identity, not configuration. A `governable` field is one a pattern may carry; an
+`ask_first` field is never applied without the person's click, even at creation.
 """
 
 from __future__ import annotations
@@ -21,10 +15,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from rsched.config.base import DEFAULT_BUDGETS, DEFAULT_LADDER, DEFAULT_TURN_INTERVAL
+from rsched.config.routine import RoutineConfig
+from rsched.config.schedule import cron_to_friendly, friendly_to_cron
+from rsched.permissions.capabilities import effective_settings
+from rsched.permissions.fsroots import guarded_roots
+from rsched.runs import finishline
+from rsched.scheduling.triggers import with_defaults
 
 
 @dataclass(frozen=True)
 class Field:
+    """One setting: its key, the page group and label it is shown under, and how it compares."""
+
     key: str
     group: str
     label: str
@@ -38,14 +40,15 @@ FIELDS: tuple[Field, ...] = (
     Field("run_gate", "schedule", "Run gate", "doc"),
     Field("triggers", "schedule", "Triggers", "doc"),
     Field("improve", "schedule", "Include in improvement", "scalar"),
-    # D203: the operator's own per-routine switch, deliberately NOT governable — a pattern
-    # that reasserted it would write an explicit value into every follower's config, which
-    # is how 28 routines sat on a superseded default (R2782).
+    # The operator's own per-routine switch: a pattern that reasserted it would write an
+    # explicit value into every follower's config and pin them to a superseded default.
     Field("chain_actions", "schedule", "Action chaining", "scalar", governable=False),
     Field("permissions", "abilities", "Permissions", "set"),
     Field("capabilities", "abilities", "Capabilities", "doc"),
     Field("rules", "abilities", "General rules", "set"),
     Field("reminders", "abilities", "Shared reminders", "set"),
+    # A pattern pre-deciding which shared secrets a routine receives would be a pattern
+    # granting secrets, so this one always waits for the click.
     Field("grants", "access", "Secret exposure & declined access", "map", ask_first=True),
     Field("finish_line", "goal", "Finish line", "doc"),
     Field("budgets", "limits", "Budgets", "map"),
@@ -54,19 +57,18 @@ FIELDS: tuple[Field, ...] = (
     Field("fs_write_roots", "reach", "Read-write roots", "set"),
     Field("connections", "reach", "Connections", "map"),
     Field("machines", "reach", "Machines", "set"),
-    # Like chain_actions, the operator's own switch: a pattern must not turn a safety check off.
+    # The operator's own switch too: a pattern must not turn a safety check off.
     Field("root_check", "reach", "Root command check", "scalar", governable=False),
     Field("models", "models", "Models", "map"),
     Field("efforts", "models", "Reasoning effort", "map"),
     Field("deliberation", "models", "Deliberation", "scalar"),
-    # The escalation ladder, split by authority class (docs/architecture.md): `ladder` is CONFIG
-    # (whether runs of this routine are supervised at all, and the ladder's height in rungs —
-    # the recursion limit), the two TURN knobs are TUNING. A pattern may carry all three — a
-    # family of routines that should be supervised is exactly the kind of thing a pattern says.
+    # The escalation ladder: `ladder` is config (whether runs are supervised, and the height in
+    # rungs), the two turn knobs are tuning. A pattern may carry all three.
     Field("ladder", "limits", "Oversight", "map"),
     Field("ladder_turn_interval", "models", "Turn interval", "scalar"),
     Field("oversight_turns", "models", "Rung budget", "scalar"),
     Field("tags", "identity", "Tags", "set"),
+    # What makes one routine this routine is never a pattern's to carry.
     Field("name", "identity", "Name", "scalar", governable=False),
     Field("description", "identity", "Description", "scalar", governable=False),
 )
@@ -77,10 +79,17 @@ GOVERNABLE = tuple(f.key for f in FIELDS if f.governable)
 #: trigger hold the same setting, whatever their ids and whatever their webhook tokens.
 _TRIGGER_IDENTITY = ("id", "token", "created")
 
+#: The settings key whose `routine.yaml` key has another name.
+_YAML_KEY = {"reminders": "shared_reminders"}
+_ROOT_KEYS = ("fs_read_roots", "fs_write_roots")
+#: The settings `routine_yaml` copies under their (possibly renamed) key, as they stand.
+_COPIED = ("improve", "permissions", "capabilities", "rules", "reminders", "budgets",
+           *_ROOT_KEYS, "connections", "machines", "models", "efforts", "tags")
+
 
 def canonical(key: str, value: object) -> object:
-    """The comparable form of one field's value. Unknown keys raise — a field that is not in
-    the vocabulary is a field no pattern can govern and no page can mark.
+    """The comparable form of one field's value. An unknown key raises `KeyError`: a field
+    outside the vocabulary is one no pattern can govern and no page can mark.
     """
     f = BY_KEY[key]
     if value is None:
@@ -88,18 +97,13 @@ def canonical(key: str, value: object) -> object:
     if f.shape == "set":
         return sorted({str(v) for v in value}) if isinstance(value, (list, tuple, set)) else []
     if key == "capabilities":
-        from rsched.permissions.capabilities import effective_settings
-
-        # what the mapping MEANS, setting by setting: a setting it leaves out holds its
-        # all-off value (`effective_capabilities` explains why) — so a pattern written before
-        # a setting existed still compares equal to a routine that never touched it
+        # What the mapping MEANS, setting by setting: one it leaves out holds its all-off
+        # value, so a pattern written before a setting existed still compares equal.
         caps = value if isinstance(value, dict) else {}
         caps = {**caps, **effective_settings(caps)}
         return {k: (sorted({str(x) for x in v}) if isinstance(v, (list, tuple, set)) else v)
                 for k, v in sorted(caps.items()) if v not in (None, [], "")}
     if key == "triggers":
-        from rsched.scheduling.triggers import with_defaults
-
         # defaults spelled out: routine.yaml leaves them out, the validated config names them
         rows = [{k: v for k, v in sorted(with_defaults(t).items()) if k not in _TRIGGER_IDENTITY}
                 for t in (value if isinstance(value, list) else []) if isinstance(t, dict)]
@@ -113,16 +117,16 @@ def canonical(key: str, value: object) -> object:
 
 def _canonical_finish_line(doc: dict) -> dict:
     """What the operator set — never what the runs reported about it (distances, evidence)."""
-    from rsched.runs.finishline import ENGINE_OWNED, assign_ids, normalize
-
-    norm = normalize(doc)
-    assign_ids(norm["outcomes"])
-    return {"outcomes": [{k: v for k, v in sorted(o.items()) if k not in ENGINE_OWNED}
+    norm = finishline.normalize(doc)
+    finishline.assign_ids(norm["outcomes"])
+    return {"outcomes": [{k: v for k, v in sorted(o.items())
+                          if k not in finishline.ENGINE_OWNED}
                          for o in norm["outcomes"]],
             "until": norm["until"]}
 
 
 def equal(key: str, a: object, b: object) -> bool:
+    """Whether two values of field `key` are the same setting."""
     return json.dumps(canonical(key, a), sort_keys=True) == json.dumps(canonical(key, b),
                                                                        sort_keys=True)
 
@@ -151,16 +155,14 @@ def overrides(settings: dict, pattern_settings: dict) -> list[str]:
 
 
 def matches(settings: dict, pattern_settings: dict) -> bool:
+    """Whether the routine holds every value its pattern carries."""
     return not overrides(settings, pattern_settings)
 
 
-def snapshot(cfg) -> dict:
+def snapshot(cfg: RoutineConfig) -> dict:
     """One routine's settings as a canonical document — what its page shows, what a pattern
     is compared against, and what "Save as new pattern" copies into the library.
     """
-    from rsched.config.schedule import cron_to_friendly
-    from rsched.runs import finishline
-
     friendly = cron_to_friendly(cfg.cron) if cfg.enabled else {"frequency": "disabled"}
     values = {
         "schedule": {"friendly": friendly},
@@ -184,13 +186,12 @@ def snapshot(cfg) -> dict:
         "models": dict(cfg.models or {}),
         "efforts": dict(cfg.efforts or {}),
         "deliberation": cfg.deliberation,
-        # The ladder's config block, defaults filled in so a routine that never mentioned it
-        # compares equal to one that wrote the defaults out (the same reason budgets does it).
+        # Defaults filled in, like budgets: a routine that never mentioned the ladder compares
+        # equal to one that wrote the defaults out.
         "ladder": {**DEFAULT_LADDER, **(cfg.ladder or {})},
-        # The two TURN knobs read from TUNING, not routine.yaml. `oversight_turns` stays
-        # None when unset: None means DERIVED (n // 2 + 1, floored), and filling in the derived
-        # number here would make a routine that leaves it to the engine compare unequal to one
-        # that pinned the same value by hand — two different settings.
+        # `oversight_turns` stays None when unset: None means DERIVED, and filling in the
+        # derived number would make a routine that leaves it to the engine compare unequal to
+        # one that pinned the same value by hand — two different settings.
         "ladder_turn_interval": int(cfg.tuning.get("ladder_turn_interval")
                                     or DEFAULT_TURN_INTERVAL),
         "oversight_turns": cfg.tuning.get("oversight_turns"),
@@ -202,27 +203,21 @@ def snapshot(cfg) -> dict:
 
 
 def effective_capabilities(caps: object) -> dict:
-    """A capabilities mapping with every setting present — what the routine's file MEANS.
-
-    A file that leaves a setting out holds what the run reads for it, so comparing the raw
-    mappings would call two routines with the same effective settings different and mark an
-    override nobody chose. The settings are read through `capabilities.effective_settings`, the
-    reading the run policy uses — never a second copy of it.
+    """A capabilities mapping with every setting present — what the routine's file MEANS, read
+    through the same `effective_settings` the run policy uses. Comparing raw mappings would
+    mark an override nobody chose wherever a file leaves a setting out.
     """
-    from rsched.permissions.capabilities import effective_settings
-
     raw = dict(caps) if isinstance(caps, dict) else {}
     return {"actions": list(raw.get("actions") or []), "utils": list(raw.get("utils") or []),
             **effective_settings(raw)}
 
 
 def patch_shape(key: str, value: object, lane_managed: bool) -> tuple[str, object]:
-    """One settings value in the shape the validated routine PATCH takes.
+    """One settings value as the `(key, value)` the validated routine PATCH takes.
 
-    The schedule's "disabled" cadence is the routine's off switch, so it lands on `enabled`
-    — keeping the cron it had, ready for the day it is switched back on. A lane-managed
-    routine's own cadence decides nothing (the lane fires it), so all its schedule value can
-    still say is that it is on.
+    The schedule's "disabled" cadence is the routine's off switch, so it lands on `enabled` —
+    keeping the cron it had. A lane-managed routine's own cadence decides nothing (the lane
+    fires it), so all its schedule value can still say is that it is on.
     """
     if key == "schedule":
         spec = dict(value) if isinstance(value, dict) else {}
@@ -232,15 +227,56 @@ def patch_shape(key: str, value: object, lane_managed: bool) -> tuple[str, objec
         if lane_managed:
             return "enabled", True
         return "schedule", {"friendly": friendly}
-    if key == "reminders":
-        return "shared_reminders", value
-    return key, value
+    return _YAML_KEY.get(key, key), value
+
+
+def routine_yaml(settings: dict, *, tz: str) -> dict:
+    """The `routine.yaml` keys a pattern's settings set at creation — the inverse of `snapshot`
+    for everything that lives in that file (the finish line and the deliberation level have
+    their own: `write_finish_line`, `deliberation`).
+
+    An `ask_first` field is never written here — creation proposes it as a pending change
+    instead — and neither is a folder grant naming a credential store, which no pattern may
+    carry.
+    """
+    out: dict = {}
+    if "schedule" in settings:
+        spec = settings["schedule"] or {}
+        friendly = spec.get("friendly") or {"frequency": "manual"}
+        out["enabled"] = friendly.get("frequency") != "disabled"
+        out["schedule"] = {"cron": friendly_to_cron(friendly), "tz": tz}
+    if "run_gate" in settings and (settings["run_gate"] or {}).get("checks"):
+        out["run_gate"] = dict(settings["run_gate"])
+    for key in _COPIED:
+        if key in settings:
+            out[_YAML_KEY.get(key, key)] = settings[key]
+    for key in _ROOT_KEYS:
+        if key in out:
+            stores = set(guarded_roots(out[key]))
+            out[key] = [root for root in out[key] if str(root) not in stores]
+    if "keep_runs" in settings:
+        out["retention"] = {"keep_runs": int(settings["keep_runs"])}
+    return out
+
+
+def deliberation(settings: dict) -> str:
+    """The deliberation level a pattern's settings carry ("" for none) — a `tuning.yaml` key."""
+    return str(settings.get("deliberation") or "")
+
+
+def write_finish_line(routine_dir: Path, settings: dict, *, now: str) -> None:
+    """Save the finish line a pattern's settings carry into its own file; an empty one writes
+    nothing.
+    """
+    doc = settings.get("finish_line")
+    if doc and (doc.get("outcomes") or doc.get("until")):
+        finishline.save(routine_dir, doc, now=now)
 
 
 def tilde(path: object) -> str:
-    """$HOME → ~, so a root written into settings — a routine's at creation, a pattern saved
-    from one — never embeds the account's home path. Only $HOME itself or a path under it:
-    a sibling that merely shares its prefix (`/home/me-data` beside `/home/me`) is kept.
+    """`$HOME` → `~`, so a root written into settings never embeds the account's home path.
+    Only `$HOME` itself or a path under it: a sibling sharing its prefix (`/home/me-data`
+    beside `/home/me`) is kept.
     """
     home, text = str(Path.home()), str(path)
     return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text

@@ -23,6 +23,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from rsched.config.base import MIN_OVERSIGHT_TURNS
+
 #: A dispatch's fixed shape, named so callers and tests assert on the contract.
 DISPATCH_KEYS = (
     "goal", "since_turn", "turn", "says", "histogram", "repetition", "stopping", "budget",
@@ -37,9 +39,6 @@ WORKER_QUESTIONS = (
     "What are you stuck on?",
 )
 
-#: The floor under a rung's own turn budget (matters only for small `n`): a rung with one or two
-#: turns reads and finishes with nothing, which reads as `continue` — an invisible failure.
-MIN_OVERSIGHT_TURNS = 4
 
 
 def oversight_turns_for(interval: int) -> int:

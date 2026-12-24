@@ -174,7 +174,7 @@ reads only `time`, so `{"frequency": "daily", "weekdays": [1]}` once saved as a 
 then fired every day, with nothing saying the day list had been dropped. A misspelled
 `frequency` is refused the same way rather than read as `manual`. The vocabulary itself lives
 in `src/rsched/config/schedule.py` (`SPEC_KEYS`), read by the translator and by the patch model
-(`src/rsched/settings/schedule_spec.py`) alike, so the refusal and the save can never disagree.
+(`src/rsched/settings/patchmodels.py`) alike, so the refusal and the save can never disagree.
 
 ## The working plan
 

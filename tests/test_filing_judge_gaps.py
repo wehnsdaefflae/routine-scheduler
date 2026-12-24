@@ -1,4 +1,4 @@
-"""The nine fields D335 closed: the filing judge (`patterns/validate`) asks the ACCEPT route's own
+"""The nine fields D335 closed: the filing judge (`settings/validate`) asks the ACCEPT route's own
 validator, so a proposal it passes is one the accept takes — and, the other half, it is never
 stricter, so a value the accept takes is never refused at filing."""
 

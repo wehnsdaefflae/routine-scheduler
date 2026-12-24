@@ -11,7 +11,7 @@ from rsched.config.base import DECISION_ROLES, MODEL_KINDS, ROUTINE_MODEL_ROLES
 from rsched.config.outcome import MAX_MEASURES
 from rsched.config.schedule import SPEC_KEYS
 from rsched.engine.loop.runtime import run_routine
-from rsched.settings.config_bridge import (
+from rsched.settings.config_values import (
     capability_removal,
     capability_value,
     grant_value,

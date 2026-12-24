@@ -78,6 +78,9 @@ LADDER_KEYS = frozenset(DEFAULT_LADDER)
 #: The ladder's turn interval: turns between escalations, a ceiling and never a metronome. A
 #: rung's own turn cap is derived from it (engine/oversight/oversight.oversight_turns_for).
 DEFAULT_TURN_INTERVAL = 50
+#: The floor under a rung's own turn budget, and under both turn knobs a PATCH may set: a rung
+#: with fewer turns reads and finishes with nothing, which reads as `continue` — invisibly.
+MIN_OVERSIGHT_TURNS = 4
 #: tuning.yaml's whole vocabulary: a key not named here is reported and dropped.
 #: `oversight_turns` is in it so the derived cap can be overridden per routine.
 TUNING_KEYS = ("deliberation", "ladder_turn_interval", "oversight_turns")

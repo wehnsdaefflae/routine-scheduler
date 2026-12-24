@@ -1,20 +1,10 @@
-"""The four helper stores, read into ONE uniform shape: the CONDITION.
+"""The four helper stores, read into ONE uniform shape: the CONDITION — the text that says
+WHEN an item applies, never its payload.
 
-The proposal's claim is that utils, memory notes, reminders and rules can share a retrieval
-layer. For that to be testable they must first be readable as one kind of thing, and the choice
-of WHAT to read is the substantive part — not a detail of plumbing.
-
-Each item is reduced to the text that states WHEN IT APPLIES, never its payload:
-
-* **utils** — `summary` + the `usage` verb lines + `tags`. Not the source: a util's body is how
-  it works, and a query is about what is needed.
-* **memory** — the `about` line of `.memory/INDEX.md`, which the memory action contract already
-  specifies as "what this note holds + WHEN TO CONSULT IT". Already a trigger condition.
-* **reminders** — the `description` (the consequence to be cautioned about), never the `regex`:
-  the regex is the current mechanism being compared against, so indexing it would be circular.
-* **rules** — `effect.when` plus each assist's `line`. `when` is literally the rule's moment.
-
-Everything is read-only here: the in-run layer only ever reads these stores.
+* utils — `summary`, the `usage` lines and `tags`; not the source, which says how it works.
+* memory — the `about` line of `.memory/INDEX.md`: what the note holds and when to consult it.
+* reminders — the `description`, never the `regex` (the mechanism this layer is compared to).
+* rules — `effect.when` plus each assist's `line`.
 """
 
 from __future__ import annotations
@@ -23,6 +13,8 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+
+from rsched.library import library_docs
 
 
 @dataclass(frozen=True)
@@ -37,10 +29,9 @@ class Condition:
 
 
 def _usage_block(doc: str) -> str:
-    """A util docstring's `usage:` block — every line up to the next header key.
-
-    Mirrors how the catalog itself reads a util header (`utils/header.py`): the block is the
-    invocation surface, and a verb named only on a continuation line is part of the condition.
+    """A util docstring's `usage:` block — every line up to the next header key, as the
+    catalog reads a util header: a verb named only on a continuation line is part of the
+    condition.
     """
     lines = doc.splitlines()
     out: list[str] = []
@@ -84,11 +75,9 @@ def utils(libraries_home: Path) -> list[Condition]:
 
 
 def memory(routines_home: Path) -> list[Condition]:
-    """Every routine's memory notes, from the engine-owned `.memory/INDEX.md`.
-
-    One `- <name>.md: <about>` line per note (engine/memops `_memory_index_upsert`), so the
-    `about` — specified as what the note holds AND when to consult it — is the condition. A
-    trailing ` · run-verified <date>` provenance tail is kept out of the indexed text.
+    """Every routine's memory notes, from the engine-owned `.memory/INDEX.md`: one
+    `- <name>.md: <about>` line per note, the `about` being the condition. A trailing
+    ` · run-verified <date>` provenance tail is kept out of the indexed text.
     """
     out: list[Condition] = []
     root = Path(routines_home)
@@ -113,10 +102,9 @@ def memory(routines_home: Path) -> list[Condition]:
 
 
 def reminders(libraries_home: Path, routines_home: Path) -> list[Condition]:
-    """Consequence reminders from BOTH stores, each keeping its blast radius.
-
-    `owner` is "" for a global reminder and the routine slug for a local one — a firing records
-    it, because a global row taxes every routine it reaches while a local one does not.
+    """Consequence reminders from BOTH stores. `owner` is "" for a global reminder and the
+    routine slug for a local one — a firing records it, because a global row reaches every
+    routine while a local one does not.
     """
     out: list[Condition] = []
 
@@ -153,14 +141,10 @@ def reminders(libraries_home: Path, routines_home: Path) -> list[Condition]:
 
 
 def rules(libraries_home: Path) -> list[Condition]:
-    """Every general rule as a condition: `effect.when` + its assists' operative lines.
-
-    The assist lines are included deliberately: a rule's assist `line` is the payload the
-    engine surfaces at the moment the rule applies, so it is the most situation-shaped prose
-    the document carries.
+    """Every general rule as a condition: `effect.when` plus its assists' lines — what the
+    engine surfaces at the moment the rule applies, so the most situation-shaped prose the
+    document carries.
     """
-    from rsched.library import library_docs
-
     home = Path(libraries_home) / "rules"
     out: list[Condition] = []
     for doc in library_docs.list_docs(home):

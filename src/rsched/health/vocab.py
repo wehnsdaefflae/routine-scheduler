@@ -280,7 +280,7 @@ EVENTS: dict[str, Event] = {
         "standing config defect."),
     "model_role_cleared": Event(
         "A routine PATCH's `models` map dropped a role the stored config had, so the role now "
-        "names nothing (`settings/patch_bindings`). routine = the slug, run_id empty: a "
+        "names nothing (`settings/patch_merge`). routine = the slug, run_id empty: a "
         "console edit happens in the daemon. One row per dropped `role`, with the catalog "
         "`model` it held. The clear still succeeds; the row is written where the drop is seen, "
         "so a patch refused over a later field can leave one for a clear that never landed.",

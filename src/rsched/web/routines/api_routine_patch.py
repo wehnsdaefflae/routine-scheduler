@@ -6,8 +6,8 @@ validation, `extra="forbid"` so a misspelled key is a 422 rather than a silent d
 `updated` list the Decisions page verifies its patch against, and (F337) the signal that tells a
 LIVE run what changed and which half of it reaches it now.
 
-The schedule half is its own subject and its own file: `settings/schedule_spec.py` holds the typed
-`schedule` patch and the friendly cadence vocabulary a caller composing one needs spelled out.
+The request model itself is `settings/patchmodels.RoutinePatch`, beside the typed `schedule`
+patch it carries: the filing checks below the web layer judge a proposal with the same model.
 """
 
 from __future__ import annotations
@@ -15,31 +15,27 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, StrictBool
 
 from rsched.config import timezone
-from rsched.config.base import TUNING_KEYS, RootCheck
-from rsched.config.outcome import OutcomeConfig
-from rsched.config.rungate import RunGatePatch
+from rsched.config.base import TUNING_KEYS
 from rsched.core.paths import read_yaml
 from rsched.library import rules as rules_mod
 from rsched.settings.config_fields import (
-    BudgetsPatch,
     clean_tags,
+    friendly_cron,
+    validate_keep_runs,
     validate_roots,
+    validate_shared_reminders,
 )
-from rsched.settings.patch_bindings import apply_bindings
 from rsched.settings.patch_merge import (
+    apply_bindings,
     apply_ladder,
     apply_run_gate,
     apply_tuning,
-    friendly_cron,
-    validate_keep_runs,
-    validate_shared_reminders,
     validate_tuning,
+    without_triggers,
 )
-from rsched.settings.schedule_spec import SchedulePatch
-from rsched.web.api_hooks import without_triggers
+from rsched.settings.patchmodels import RoutinePatch
 
 from .routines_common import (
     _git_commit,
@@ -50,61 +46,6 @@ from .routines_common import (
 )
 
 router = APIRouter(tags=["routine-patch"])
-
-class RoutinePatch(BaseModel):
-    # forbid unknown keys: a misspelled field silently dropped reads as "saved" to a caller
-    # (the Decisions page's config-patch apply verifies `updated`); a 422 names the stray.
-    model_config = ConfigDict(extra="forbid")
-
-    # the off switch (RoutineConfig.enabled) — strict, so `"no"` is a 422, never read as true
-    enabled: StrictBool | None = None
-    run_gate: RunGatePatch | None = None    # partial — validated MERGED, see _apply_run_gate
-    schedule: SchedulePatch | None = None   # {"friendly":…} | {cron, tz} (cron built server-side)
-    budgets: BudgetsPatch | None = None     # the runaway backstops, by name — a misspelled
-    #                                          key is a 422 here, never a silent revert at load
-    models: dict | None = None              # {main|tool_call|uncensored: catalog name,
-    #                                          decision|decision_media: decision model}
-    efforts: dict | None = None             # {main|tool_call|uncensored: low|…|max} — a setting
-    #                                          of its own, never a catalog row per level
-    # REPLACED whole, and an explicit null CLEARS it (`patch_routine` keeps that one null, which
-    # `exclude_none` would read as "not sent"): the OUTCOME contract — what the routine exists to
-    # produce, as numbers (config/outcome.py)
-    outcome: OutcomeConfig | None = None
-    connections: dict | None = None         # {provider: account-label} OAuth connection bindings
-    grants: dict | None = None              # {entity-id: bool} decision rows (secret exposure
-    #                                          + deny-forever tombstones — entities.py)
-    machines: list[str] | None = None       # catalog machine names this routine may act on (SSH)
-    root_check: RootCheck | None = None     # what a root login's run risk-rates (rootmodes)
-    name: str | None = None
-    description: str | None = None
-    tags: list[str] | None = None           # freeform filter tags (e.g. ["meta"])
-    permissions: list[str] | None = None    # held conduct-doc slugs — REPLACE wholesale, routed
-    #                                          to the canonical two-layer resolve (D132/F482)
-    capabilities: dict | None = None        # the capabilities mapping under those permissions —
-    #                                          raised to cover held docs' requires, floored back
-    rules: list[str] | None = None          # general-rule slugs this routine practises — REPLACE
-    #                                          wholesale, validated (rules.apply_changes)
-    improve: bool | None = None             # the routine-improver's passes (default on)
-    chain_actions: bool | None = None       # chain a reply's actions (default on; chain.py)
-    pattern: str | None = None              # the library settings pattern it follows — a
-    #                                          reference only; `""` follows none (docs/patterns.md)
-    shared_reminders: list[str] | None = None  # the library's shared reminders this routine
-    #                                          reads (ids) — REPLACE wholesale
-    deliberation: str | None = None         # DELIBERATION_LEVELS — how much thinking lands on paper
-    ladder: dict | None = None              # the ESCALATION LADDER's user half:
-    #                                          {enabled, rung_height} — CONFIG, since authority
-    #                                          over being watched is the user's; merged partial
-    ladder_turn_interval: int | None = None  # TUNING (`n`): turns between escalations, a ceiling
-    # TUNING: a rung's own turn cap. 0 is the one spelling of "DERIVE it" (`n // 2 + 1`, floored
-    # at 4) — `None` cannot carry that meaning here, because `patch_routine` dumps with
-    # `exclude_none`, under which a null reads as "not sent" and the knob would keep its old
-    # pinned value while the control showed an empty box. The web control sends 0 to clear.
-    oversight_turns: int | None = None
-    keep_runs: int | None = None            # retention.keep_runs — how many run dirs to keep
-    fs_read_roots: list[str] | None = None  # dirs the run may READ beyond its own
-    triggers_remove: list[str] | None = None  # trigger ids to DROP — never mints (api_hooks)
-    fs_write_roots: list[str] | None = None  # dirs the run may WRITE (one covering the routine
-
 
 #: The RECIPE-classed keys a settings patch may carry — they land in `tuning.yaml`, never in
 #: `routine.yaml`. Taken from the ENGINE's own vocabulary rather than restated: a knob added to

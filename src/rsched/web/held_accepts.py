@@ -102,7 +102,7 @@ def hold_or_refuse(request, info: registry.RoutineInfo, *, changes: dict,
 def held(request, slug: str) -> dict | None:
     """The held accept as the settings payload carries it, or None.
 
-    Pruned like a pending proposal (`patterns/drafts.prune`): a change the stored settings now
+    Pruned like a pending proposal (`settings/drafts.prune`): a change the stored settings now
     hold is no change, and a record with nothing left to apply is cleared rather than shown —
     otherwise an accept that landed would go on claiming to be waiting. `expected_end_words`
     is the rendered time, so the page keeps no second copy of that formatting.

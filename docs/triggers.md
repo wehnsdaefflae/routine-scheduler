@@ -41,7 +41,7 @@ new one under a NEW URL — the row says so before you accept.
 **Removal by one click.** A run cannot edit `routine.yaml`, but it can PROPOSE dropping a trigger —
 a token that leaked, a hook nobody calls — as an `ask_user` carrying
 `config_patch: {"triggers_remove": ["t-…"]}` (for another routine, with `config_target`). The
-operator's *approve & apply* lands it through the routine PATCH (`api_hooks.without_triggers`):
+operator's *approve & apply* lands it through the routine PATCH (`patch_merge.without_triggers`):
 the named rows go, their URLs stop answering, every other trigger keeps its URL, and an id the
 routine does not hold is a 400 that writes nothing. The field carries ids only, so no patch can
 CREATE a trigger: minting a URL secret stays with the page's accept, which shows it.

@@ -212,7 +212,8 @@ def _materialize_goal_reached(request: Request, rec: dict) -> dict:
     someone reopens the finish line. Retirement answers "does this still run?", which is neither of
     those questions.
     """
-    from rsched.web.routines.api_routine_patch import RoutinePatch, patch_routine
+    from rsched.settings.patchmodels import RoutinePatch
+    from rsched.web.routines.api_routine_patch import patch_routine
 
     slug = str(rec.get("routine") or "")
     out = patch_routine(request, slug, RoutinePatch(enabled=False))

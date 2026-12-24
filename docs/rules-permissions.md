@@ -914,12 +914,12 @@ refuse the narrower path it asked for). They are
 refused at the runtime ask, refused at every edge where an operator MAKES a grant (the routine
 PATCH, the conversation PATCH and create form — one enforcer, `config_fields.validate_roots`,
 which also refuses a non-absolute root), never PROPOSED (the settings judge every writer of a
-pending change calls, `patterns/validate.problem`, asks the same rule — `fsroots.normalize_roots`,
+pending change calls, `settings/validate.problem`, asks the same rule — `fsroots.normalize_roots`,
 the pure function that enforcer wraps — so a draft carrying a store or a relative root is refused
 at its writer, 0.562.0), never carried by a settings PATTERN (creation copies a
 pattern's roots past that edge, so the library lint names such a pattern, "Save as new pattern"
 refuses one, and creation leaves the root out — `patterns/store.problems` through that judge,
-`patterns/apply.routine_yaml`), and REPORTED by the loader for a
+`settings/fields.routine_yaml`), and REPORTED by the loader for a
 file that already lists one — that last one deliberately does not drop the root, because a
 routine that has legitimately been reading it would otherwise fail its next run with nothing
 naming the cause. That report asks the operator to NARROW the grant, so the two PATCH edges take

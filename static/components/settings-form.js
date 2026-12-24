@@ -56,7 +56,7 @@ function finishLine(doc) {
   return { outcomes, until: DATE_RE.test(until) ? until : "" };
 }
 
-/** The comparable form of one field's value — `patterns/fields.canonical`, in the browser. */
+/** The comparable form of one field's value — `settings/fields.canonical`, in the browser. */
 export function canonical(shape, key, value) {
   if (value === null || value === undefined) {
     return shape === "set" ? [] : shape === "map" ? {} : null;

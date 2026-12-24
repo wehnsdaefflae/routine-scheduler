@@ -225,7 +225,7 @@ def test_an_open_question_carrying_no_patch_gains_nothing(tmp_path):
 # ---------------------------------------------------------------------------
 # R2943 — the receipt named the ASKER, never the target.
 #
-# `engine/config_bridge.patch_target()` POPS `routine` out of the patch body at ask time (so
+# `settings/config_bridge.patch_target()` POPS `routine` out of the patch body at ask time (so
 # the remaining keys are a clean PATCH body the endpoint's extra="forbid" accepts). `receipt()`
 # then read `patch["routine"]`, which no longer exists, and fell through to `match["routine"]`
 # — the routine that ASKED. Measured on this instance 2026-10-26: two patches applied to `fau`

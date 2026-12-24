@@ -12,10 +12,9 @@ fields are adopted at its next turn boundary, and it is told about the rest.
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel, ConfigDict
 
 from rsched.config import ROUTINE_MODEL_ROLES
-from rsched.config.base import DEFAULT_LADDER, RootCheck
+from rsched.config.base import DEFAULT_LADDER, TUNING_KEYS
 from rsched.core.paths import atomic_write_yaml, read_yaml
 from rsched.endpoints.model_fit import window_meta
 from rsched.engine.oversight.ladder import DEFAULT_TURN_INTERVAL, oversight_turns_for
@@ -23,7 +22,6 @@ from rsched.machines import privilege
 from rsched.readmodels import playbook_offer
 from rsched.runs import conversations as conv_mod
 from rsched.settings.config_fields import (
-    BudgetsPatch,
     clean_tags,
     decision_picker,
     effort_picker,
@@ -33,7 +31,8 @@ from rsched.settings.config_fields import (
     validate_models,
     validate_roots,
 )
-from rsched.settings.patch_merge import TUNING_FIELDS, apply_ladder, apply_tuning
+from rsched.settings.patch_merge import apply_ladder, apply_tuning
+from rsched.settings.patchmodels import ConversationPatch
 from rsched.web.routines.api_routine_edit import (
     PermissionsBody,
     RulesBody,
@@ -135,28 +134,6 @@ def detail(request: Request, slug: str) -> dict:
         "problems": info.problems,
     }
 
-class ConversationPatch(BaseModel):
-    # forbid unknown keys, like RoutinePatch: a silently-dropped stray reads as "saved"
-    model_config = ConfigDict(extra="forbid")
-
-    title: str | None = None
-    tags: list[str] | None = None
-    workdir: str | None = None
-    budgets: BudgetsPatch | None = None   # the runaway backstops, by name (config_fields)
-    models: dict | None = None
-    efforts: dict | None = None       # {main|tool_call|uncensored: level} — REPLACE wholesale
-    machines: list[str] | None = None   # catalog machine names (D102) — REPLACE wholesale
-    root_check: RootCheck | None = None   # what a root login's run risk-rates (rootmodes)
-    connections: dict | None = None   # {provider: account} — bound OAuth connections (D55)
-    deliberation: str | None = None   # DELIBERATION_LEVELS — applies at the next reply
-    fs_read_roots: list[str] | None = None    # D82: full folder-access lists — REPLACE
-    fs_write_roots: list[str] | None = None   # wholesale (workdir stays write_roots[0])
-    # D216 (d): the escalation ladder. `ladder` is CONFIG (a PARTIAL block — the switch toggles
-    # `enabled` without resending the rung height), the two knobs are TUNING.
-    ladder: dict | None = None
-    ladder_turn_interval: int | None = None
-    oversight_turns: int | None = None
-
 @router.patch("/conversations/{slug}")
 def patch_conversation(request: Request, slug: str, patch: ConversationPatch) -> dict:
     """Unlike routine config edits (409 while a run is active), conversation edits are never
@@ -196,7 +173,7 @@ def patch_conversation(request: Request, slug: str, patch: ConversationPatch) ->
         if roots_key in updates:
             raw[roots_key] = validate_roots(roots_key, updates[roots_key],
                                             current=raw.get(roots_key))
-    # Every one of these five is validated by `web/config_fields`, which both this PATCH and
+    # Every one of these five is validated by `settings/config_fields`, which both this PATCH and
     # the routine PATCH call: a conversation is routine-shaped, and two copies of one check
     # drift (the window-fit refusal lived here alone, so a ROUTINE could be bound to a model
     # that cannot run a single turn and found out at 3am).
@@ -222,9 +199,9 @@ def patch_conversation(request: Request, slug: str, patch: ConversationPatch) ->
     # the one shared validator+writer, so a conversation's floors are the engine's own.
     # F759: it names what `load_tuning`'s vocabulary dropped — a renamed key is cleared by an
     # ordinary save, and SAID, here too.
-    if tuning := {k: updates[k] for k in TUNING_FIELDS if k in updates}:
+    if tuning := {k: updates[k] for k in TUNING_KEYS if k in updates}:
         repaired += apply_tuning(info.cfg.dir, tuning)
-    if set(updates) - set(TUNING_FIELDS):   # a tuning-only patch never rewrites routine.yaml
+    if set(updates) - set(TUNING_KEYS):   # a tuning-only patch never rewrites routine.yaml
         atomic_write_yaml(path, raw)
     # F337: a reply already in flight booted from the OLD config. Tell it what changed and
     # which half reaches it now — the same one classification the routine page's PATCH uses,

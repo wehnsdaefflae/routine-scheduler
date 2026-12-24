@@ -118,7 +118,6 @@ def test_a_pattern_never_grants_a_credential_store(tmp_path):
     to every routine made from it. A pattern naming a store is a problem the lint reports, a
     "Save as new pattern" refuses, and creation writes without that root."""
     from rsched.lint.lint import lint_patterns
-    from rsched.settings import apply
 
     lib = tmp_path / "lib"
     risky = {"fs_read_roots": ["~/.ssh", "~/notes"], "fs_write_roots": ["~/.credentials/x"],
@@ -133,7 +132,7 @@ def test_a_pattern_never_grants_a_credential_store(tmp_path):
     assert [f for f in found if "credential store" in f] == [
         f"patterns/auditor.yaml: settings.fs_read_roots: ~/.ssh {GUARDED_ROOT_REASON}",
         f"patterns/auditor.yaml: settings.fs_write_roots: ~/.credentials/x {GUARDED_ROOT_REASON}"]
-    out = apply.routine_yaml(store.read(lib, "auditor")["settings"], tz="UTC")
+    out = fields.routine_yaml(store.read(lib, "auditor")["settings"], tz="UTC")
     assert out["fs_read_roots"] == ["~/notes"] and out["fs_write_roots"] == []
 
 

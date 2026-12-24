@@ -10,7 +10,7 @@ import yaml
 from rsched.config import ROUTINE_MODEL_ROLES
 from rsched.config.base import DEFAULT_LADDER
 from rsched.settings import configflow
-from rsched.web.conversations.api_conversation_config import ConversationPatch
+from rsched.settings.patchmodels import ConversationPatch
 from servers import authed_client, make_test_server
 
 _HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations-head.js"
@@ -119,7 +119,7 @@ def test_the_header_save_keeps_a_stored_supervisor_instead_of_erasing_it():
 
 def test_the_header_mounts_the_ladder_controls_the_routine_page_uses():
     """One component, two homes: `ladderSwitch` + `ladderIntervals` already exist and already
-    speak the server's vocabulary (its `MIN_TURNS` mirrors `engine/ladder.MIN_OVERSIGHT_TURNS`,
+    speak the server's vocabulary (its `MIN_TURNS` mirrors `config/base.MIN_OVERSIGHT_TURNS`,
     its derived-turns hint mirrors `oversight_turns_for`). A second copy of those controls would
     drift from those floors, which is exactly what `ladder-settings.js` was extracted to stop.
     """

@@ -10,6 +10,7 @@ import json
 
 import yaml
 
+from rsched.engine.actions.actionschema import canon
 from rsched.engine.memory import recall
 from rsched.playground import features, scoring, stores
 from rsched.playground.scoring import LexicalBackend
@@ -95,7 +96,7 @@ def test_the_engine_seam_adds_nothing_for_a_production_run(tmp_path):
     conv = _conversation(tmp_path)
     loop = _Loop(_Routine(conv), conv / "runs" / "20260101-000000")
     out = runtime.at_observation(loop, {"kind": "shell", "say": "listing the repo",
-                                        "command": "ls"}, {"kind": "shell", "exit": 0})
+                                        "command": "ls"}, {"kind": "shell", "exit": 0}, canon)
     assert out == ""
 
 
@@ -109,18 +110,19 @@ def test_the_seam_never_raises_into_a_turn(tmp_path):
             raise RuntimeError("boom")
 
     loop = _Loop(_Exploding(), tmp_path)
-    assert runtime.at_observation(loop, {"kind": "shell", "say": "x"}, {"kind": "shell"}) == ""
+    assert runtime.at_observation(loop, {"kind": "shell", "say": "x"}, {"kind": "shell"},
+                                  canon) == ""
 
 
 def test_the_query_recipe_reads_the_components_it_names():
     """`A+O` must carry the action AND the observation, and `R` the run's own prose."""
     action = {"kind": "shell", "command": "ffmpeg -i clip.mp4", "say": "extracting a frame"}
     obs = {"kind": "shell", "exit": 1, "stderr": "ffmpeg: command not found"}
-    evidential = features.query_text("A+O", action, obs)
+    evidential = features.query_text("A+O", action, obs, canon)
     assert "ffmpeg" in evidential
     assert "command not found" in evidential
     assert "extracting a frame" not in evidential
-    assert features.query_text("R", action, obs) == "extracting a frame"
+    assert features.query_text("R", action, obs, canon) == "extracting a frame"
 
 
 def test_r_and_i_are_the_same_text_until_the_intent_field_exists():
@@ -128,7 +130,46 @@ def test_r_and_i_are_the_same_text_until_the_intent_field_exists():
     comparison of the two recipes is measuring one signal twice. The `intent-field`
     experiment is what makes them differ."""
     action = {"kind": "util", "name": "mail", "say": "sending the digest"}
-    assert features.query_text("R", action, {}) == features.query_text("I", action, {})
+    assert (features.query_text("R", action, {}, canon)
+            == features.query_text("I", action, {}, canon))
+
+
+def test_an_opted_in_run_is_told_once_and_the_firing_is_logged(tmp_path):
+    """The opted-in path end to end: a manual turn names the util whose condition matches, the
+    standing instruction rides once, each is recorded beside the run, and both stay quiet on the
+    next observation — the hint through its cooldown, the instruction for the rest of the run.
+    What the layer remembers belongs to the run: a second loop starts clean."""
+    from types import SimpleNamespace
+
+    from rsched.playground import runtime
+
+    util = tmp_path / "lib" / "utils" / "sender"
+    util.mkdir(parents=True)
+    util.joinpath("main.py").write_text(
+        '"""sender — deliver a message somewhere.\n\nusage:\n  gu sender send ADDRESS\n"""\n',
+        encoding="utf-8")
+    conv = _conversation(tmp_path, {"on": True, "features": ["util-hint", "intent-field"],
+                                    "min_score": 0.1})
+    server = SimpleNamespace(libraries_home=tmp_path / "lib", routines_home=tmp_path / "none")
+    run_dir = conv / "runs" / "20260101-000000"
+    action = {"kind": "shell", "command": "deliver message", "say": "sending by hand"}
+    obs = {"kind": "shell", "exit": 0}
+
+    loop = _Loop(_Routine(conv), run_dir, server)
+    first = runtime.at_observation(loop, action, obs, canon)
+    assert "[PLAYGROUND · util-hint]" in first
+    assert "`sender`" in first
+    assert "[PLAYGROUND · intent-field]" in first
+    assert runtime.at_observation(loop, action, obs, canon) == ""
+    rows = [json.loads(line) for line in
+            features.firings_path(run_dir).read_text(encoding="utf-8").splitlines()]
+    assert [(r["feature"], r["kind"]) for r in rows] == [("util-hint", "fired"),
+                                                          ("intent-field", "standing")]
+    assert rows[0]["hit"]["ident"] == "sender"
+    assert rows[0]["turn"] == 7
+
+    assert "[PLAYGROUND · util-hint]" in runtime.at_observation(
+        _Loop(_Routine(conv), run_dir, server), action, obs, canon)
 
 
 def test_stores_read_conditions_not_payloads(tmp_path):

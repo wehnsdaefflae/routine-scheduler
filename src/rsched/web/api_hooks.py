@@ -12,8 +12,8 @@ a per-slug accept rate limit + a durable spool cap so a leaked URL can't fill th
 the payload is never echoed back, and every rejection is logged (never the payload).
 
 `hooks_router` is wired in app.py WITHOUT the auth dependency. The trigger list itself is a
-field of the settings page (0.369.0): added, re-bounded and removed in the draft and landed by
-its one accept (api_settings), which asks `reconciled_triggers` here what the new list is.
+field of the settings page: added, re-bounded and removed in the draft and landed by its one
+accept (api_settings), which asks `settings/patch_merge.reconciled_triggers` what the new list is.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from fastapi import APIRouter, HTTPException, Request
 
 from rsched.runs import registry
 from rsched.scheduling import triggers
-from rsched.settings import fields
 
 log = logging.getLogger("rsched.hooks")
 
@@ -137,71 +136,3 @@ async def receive_hook(request: Request, slug: str, token: str) -> dict:
                          content_type=request.headers.get("content-type", ""),
                          client=client)
     return {"ok": True}
-
-
-# -- the trigger list (the settings page's Triggers field) --------------------------------
-
-#: What the Triggers card can CREATE — today every type there is (`triggers.TRIGGER_TYPES`).
-#: Kept as its own name because the two lists answer different questions: what a config may
-#: NAME and what this card may MINT, and a type arrives fireable before it is offered here.
-CREATABLE_TRIGGERS = ("webhook",)
-_BOUNDS = ("cooldown_s",)
-
-
-def reconciled_triggers(current: list[dict], target: object) -> list[dict]:
-    """The trigger list that makes `current` (routine.yaml's entries) equal `target` (canonical
-    rows: type + bounds, no identity). A trigger that is already there keeps its id and — for
-    a webhook — its token, so a URL a third party holds keeps working; only a trigger the
-    target lacks is removed, only one it adds is created. A row whose bounds changed is
-    therefore a NEW trigger, under a new URL — the card says so before the accept.
-
-    Writes nothing: a row that cannot become a trigger is refused here (422), before the
-    accept has written anything at all.
-    """
-    wanted = fields.canonical("triggers", target)
-    want = list(wanted) if isinstance(wanted, list) else []
-    kept: list[dict] = []
-    for entry in current:
-        rows = fields.canonical("triggers", [entry])
-        row = rows[0] if isinstance(rows, list) and rows else {}
-        if row in want:
-            want.remove(row)
-            kept.append(entry)
-    return kept + [_new_trigger(row) for row in want]
-
-
-def without_triggers(current: object, ids: list[str]) -> list[dict]:
-    """`current` (routine.yaml's `triggers`) less the rows `ids` name — the removal a one-click
-    `config_patch` may carry as `triggers_remove`. It never mints: a run may PROPOSE dropping a
-    trigger (a leaked token) and the operator's click lands it, while creating one stays with
-    the settings accept, which shows the new URL. An id the routine does not hold is a 400
-    naming the ones it does, so a stale card can never read as applied.
-    """
-    rows = [t for t in current if isinstance(t, dict)] if isinstance(current, list) else []
-    held = [str(t.get("id")) for t in rows]
-    if missing := sorted(set(ids) - set(held)):
-        raise HTTPException(400, f"triggers_remove: {', '.join(missing)} is not among this "
-                                 f"routine's triggers ({', '.join(held) or 'it holds none'})")
-    return [t for t in rows if str(t.get("id")) not in ids]
-
-
-def _new_trigger(row: dict) -> dict:
-    """The trigger a row the accepted list GAINS stands for: identity minted server-side (the
-    id and the token that is the hook's only auth), configuration exactly as the row carries
-    it. `fields.canonical` spells the cooldown out, and `0` is a value — no wait — never an
-    absence to fill with the default.
-    """
-    ttype = row.get("type")
-    if ttype not in CREATABLE_TRIGGERS:
-        raise HTTPException(422, f"triggers: a {ttype!r} trigger cannot be created — one of "
-                                 f"{', '.join(CREATABLE_TRIGGERS)}")
-    if stray := sorted(set(row) - {"type", *_BOUNDS}):
-        raise HTTPException(422, f"triggers: a {ttype} trigger has no {', '.join(stray)}")
-    for key in _BOUNDS:
-        value = row.get(key)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            raise HTTPException(422, f"triggers: {key} is a whole number, 0 or more "
-                                     f"(got {value!r})")
-    entry = triggers.new_webhook_trigger()
-    entry.update({key: row[key] for key in _BOUNDS})
-    return entry

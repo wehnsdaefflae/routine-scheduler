@@ -1,5 +1,5 @@
 """A stored `config_patch` the apply would refuse is SAID on the card, never offered as a button
-(`web/decision_pickup.patches_unfit`, `engine/config_bridge.standing_problem`)."""
+(`web/decision_pickup.patches_unfit`, `settings/config_bridge.standing_problem`)."""
 
 from types import SimpleNamespace
 
@@ -8,7 +8,8 @@ import pytest
 from rsched.core.paths import atomic_write_json
 from rsched.messages import patchreceipt
 from rsched.readmodels.decisions import decision_pickup, decisions_window
-from rsched.settings.config_bridge import machine_value, model_value, standing_problem
+from rsched.settings.config_bridge import standing_problem
+from rsched.settings.config_values import machine_value, model_value
 from servers import authed_client, make_test_server
 
 UNFIT = decision_pickup.PATCH_UNFIT

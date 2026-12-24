@@ -49,7 +49,7 @@ def targets_gone(server, items: list[dict]) -> list[dict]:
 
 
 #: Why the apply would refuse a STORED patch, as the filing check words it. The checks run at
-#: ask time (`engine/config_bridge.resolve`), but a record filed before a check existed, or a
+#: ask time (`settings/config_bridge.resolve`), but a record filed before a check existed, or a
 #: vocabulary that moved since, still reaches the card — whose button then fails on every
 #: click with a 4xx the operator cannot act on. Re-asked on read, the card says why instead.
 PATCH_UNFIT = "config_patch_unfit"

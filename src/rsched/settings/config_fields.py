@@ -1,65 +1,36 @@
-"""The config fields a ROUTINE and a CONVERSATION both carry, validated once.
+"""The check ONE config field is held to, shared by every door that writes it: the routine
+PATCH, the conversation PATCH and create form, and the settings judge (`validate.py`).
 
-A conversation is routine-shaped — same `routine.yaml`, same model roles, same connection
-and machine bindings, same budgets and folder grants — so its PATCH and the routine PATCH
-were two copies of the same five checks, and copies drift. They already had: the
-conversation path refused a model whose own `max_tokens` fills its context window
-(R112/R128 — the next completion dies with `context_length_exceeded`) and the routine path
-did not, so a routine could be bound to a model that cannot run a turn and the failure
-arrived at 3am in a scheduled run instead of as a 400 at the click.
-
-Every function here raises `HTTPException` with the message the operator reads, and
-returns the value to write. `BudgetsPatch` is the typed half — see its own note.
+Each `validate_*` raises `HTTPException` with the message the operator reads and returns the
+value to write, so two doors can never disagree about a value. The two `*_picker` functions are
+the read side of the same bindings: what the model and effort pickers offer.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
-
 from fastapi import HTTPException
-from pydantic import AfterValidator
 
-from rsched.config import (
+from rsched.config import schedule
+from rsched.config.base import (
     DECISION_ROLES,
-    DEFAULT_BUDGETS,
     EFFORT_LEVELS,
     MODEL_KINDS,
     ROUTINE_MODEL_ROLES,
     UNCENSORED_OFF,
 )
+from rsched.config.decisions import multimodal_effective
+from rsched.config.routine import RoutineConfig
+from rsched.config.server import ServerConfig
+from rsched.connections.providers import PROVIDERS
 from rsched.endpoints.model_fit import model_window_problem
 from rsched.permissions import fsroots
+from rsched.reminders import curated
 
 
-def _check_budgets(value: dict[str, int]) -> dict[str, int]:
-    """Every named budget must be one the loader keeps, and an integer.
-
-    `DEFAULT_BUDGETS` is the one list of names — read, never copied, so a new budget needs
-    no edit here. -1 is legal and means unlimited wherever a budget honors it, which is why
-    the bound is "an integer" and not "a positive integer".
-    """
-    unknown = [k for k in value if k not in DEFAULT_BUDGETS]
-    if unknown:
-        raise ValueError(f"unknown budget {', '.join(sorted(unknown))} "
-                         f"(expected one of {', '.join(DEFAULT_BUDGETS)})")
-    return dict(value)
-
-
-#: The budgets a PATCH may set, in the ONE spelling both the routine and the conversation
-#: patch models use. Typed rather than a free mapping because the loader DROPS an unknown
-#: budget key and `lenient.validate_lenient` drops a non-integer value, which then reverts to its
-#: default — so an untyped `budgets` let the endpoint answer `updated: ["budgets"]` for a
-#: change the next scan reverted, which is exactly the silent ignore R102 forbids. (The
-#: conversation patch had the mirror defect: a bare `int(v)` raising an uncaught
-#: ValueError, i.e. a 500 with no detail where every sibling route 422s.)
-BudgetsPatch = Annotated[dict[str, int], AfterValidator(_check_budgets)]
-
-
-def validate_models(server, mapping: dict | None) -> dict:
-    """Model-role bindings: a known role, a catalog model NAME, and a window that can
-    actually run a turn. REPLACE wholesale, so blanking a role clears it back to the
-    instance `system_model`. The two DECISION roles name a decision model instead
-    (`_decision_role_problem`) and fall back to the instance's decision defaults.
+def validate_models(server: ServerConfig, mapping: dict | None) -> dict:
+    """Model-role bindings: a known role, a catalog model NAME, and a window that can run a
+    turn. REPLACED wholesale, so a blanked role falls back to the instance default. The two
+    DECISION roles name a decision model instead (`_decision_role_problem`).
     """
     for kind, name in (mapping or {}).items():
         if kind not in ROUTINE_MODEL_ROLES:
@@ -73,17 +44,31 @@ def validate_models(server, mapping: dict | None) -> dict:
             continue                        # referral off for this routine, whatever the default
         if not isinstance(name, str) or name not in server.models:
             raise HTTPException(400, f"models.{kind}: must be a catalog model name")
+        # A model whose own output maximum fills its context window dies on its first
+        # completion, so it is refused at the click.
         if problem := model_window_problem(server, name):
-            # R112/R128: the model's own output maximum fills its context window, so the
-            # first completion would die on `context_length_exceeded`. Refuse at the click.
             raise HTTPException(400, problem)
     return dict(mapping or {})
 
 
+def _decision_role_problem(server: ServerConfig, kind: str, name: object) -> str:
+    """Why `name` cannot fill decision role `kind`, or "" — a decision model, and for the image
+    role one that takes images.
+    """
+    model = server.decision_models.get(name) if isinstance(name, str) else None
+    if model is None:
+        return (f"models.{kind}: must be a decision model (Settings → Decision endpoints): "
+                f"{', '.join(sorted(server.decision_models)) or 'none configured'}")
+    if kind == "decision_media" and not multimodal_effective(
+            model, server.decision_endpoints.get(model.endpoint)):
+        return (f"models.{kind}: {name!r} takes text only — the image role needs one that "
+                "takes images")
+    return ""
+
+
 def validate_efforts(mapping: dict | None) -> dict:
-    """Role → reasoning effort: a CHAT role and one of EFFORT_LEVELS. REPLACE wholesale, so a
-    role left out (or blanked) runs at the provider's default. Effort is its own setting beside
-    `models` — it needs no catalog entry per level.
+    """Role → reasoning effort: a CHAT role and one of `EFFORT_LEVELS`. REPLACED wholesale; a
+    role left out or blanked runs at the provider's default.
     """
     out: dict = {}
     for role, level in (mapping or {}).items():
@@ -99,68 +84,15 @@ def validate_efforts(mapping: dict | None) -> dict:
     return out
 
 
-def effort_picker(server, cfg) -> dict:
-    """What the effort pickers need: each chat role's level (null = the provider's default —
-    effort is a setting of its own beside the model, never a catalog row per level), the levels
-    on offer, and the instance defaults a role that names no model of its own resolves to.
-
-    The TOOL_CALL role has its own instance default (D230, `config.base.role_default_model`), so
-    the page carries it beside `system_effort`: the blank option of a picker states what the
-    ENGINE resolves that role to, and a label naming the system model while the engine ran a
-    different one is the defect `tests/ui/test_role_blank_defaults.py` exists to pin.
-    """
-    return {"efforts": {role: cfg.efforts.get(role) or None for role in MODEL_KINDS},
-            "effort_levels": list(EFFORT_LEVELS),
-            "system_effort": server.system_effort or None,
-            "system_tool_call_model": server.system_tool_call_model or None,
-            "system_tool_call_effort": server.system_tool_call_effort or None,
-            "system_uncensored_model": server.system_uncensored_model or None,
-            "system_uncensored_effort": server.system_uncensored_effort or None}
-
-
-def decision_picker(server) -> dict:
-    """What the two decision-role pickers need: every decision model with whether it takes
-    images, and the instance defaults a blank role falls back to.
-    """
-    from rsched.config.decisions import multimodal_effective
-
-    return {"decision_catalog": [
-                {"name": m.name, "images": multimodal_effective(
-                    m, server.decision_endpoints.get(m.endpoint))}
-                for m in server.decision_models.values()],
-            "decision_defaults": {"decision": server.decision_model or None,
-                                  "decision_media": server.decision_media_model or None}}
-
-
-def _decision_role_problem(server, kind: str, name: object) -> str:
-    """Why `name` cannot fill decision role `kind`, or "" — a decision model, and for the image
-    role one that takes images (a chat model here would be a name `decide` cannot find).
-    """
-    from rsched.config.decisions import multimodal_effective
-
-    model = server.decision_models.get(name) if isinstance(name, str) else None
-    if model is None:
-        return (f"models.{kind}: must be a decision model (Settings → Decision endpoints): "
-                f"{', '.join(sorted(server.decision_models)) or 'none configured'}")
-    if kind == "decision_media" and not multimodal_effective(
-            model, server.decision_endpoints.get(model.endpoint)):
-        return (f"models.{kind}: {name!r} takes text only — the image role needs one that "
-                "takes images")
-    return ""
-
-
 def validate_connections(mapping: dict | None) -> dict:
-    """OAuth connection bindings {provider: account-label}. Existence of the connection is
-    deliberately NOT required — a routine may bind ahead of connecting, and the engine
-    injects nothing until the account is there. REPLACE wholesale.
+    """OAuth connection bindings `{provider: account-label}`, REPLACED wholesale. The
+    connection need not exist yet: a routine may bind ahead of connecting, and the engine
+    injects nothing until the account is there.
     """
-    from rsched.connections.providers import PROVIDERS
-
     for provider, account in (mapping or {}).items():
         if provider not in PROVIDERS:
-            # Name the FIELD and the way out: the accept is whole-draft, so this 400 refuses
-            # every other change the person kept, and a message naming only the provider
-            # leaves them guessing which of the proposed blocks to revert.
+            # The settings accept is whole-draft, so this refusal takes every other kept
+            # change with it: it names the field and the way out.
             raise HTTPException(400, f"connections: unknown provider {provider!r} — the known "
                                      f"providers are {', '.join(sorted(PROVIDERS))}. A mailbox "
                                      "or API reached through a util is not a connection; revert "
@@ -171,9 +103,9 @@ def validate_connections(mapping: dict | None) -> dict:
     return dict(mapping or {})
 
 
-def validate_machines(server, names: list | None) -> list[str]:
-    """Remote-machine bindings. Unlike connections these DO require catalog membership: a
-    machine name off the catalog is meaningless, and the picker only offers catalog names.
+def validate_machines(server: ServerConfig, names: list | None) -> list[str]:
+    """Remote-machine bindings, REPLACED wholesale. Unlike connections these require catalog
+    membership: a machine name off the catalog means nothing.
     """
     vals = names or []
     if not isinstance(vals, list) or any(not isinstance(n, str) for n in vals):
@@ -185,14 +117,10 @@ def validate_machines(server, names: list | None) -> list[str]:
 
 
 def validate_roots(key: str, values: list | None, *, current: list | None = None) -> list[str]:
-    """One folder-grant list (`fs_read_roots` / `fs_write_roots`, or a conversation's
-    `workdir`), REPLACED wholesale — the ONE enforcer every edge where a grant is MADE calls:
-    the routine PATCH, the conversation PATCH and the conversation create form.
-
-    The judgement is `fsroots.normalize_roots` — absolute after `~`/`$VARS` expand, never a
-    credential store unless already held (`current`) — shared with the proposal judge
-    (`patterns/validate.problem`), so a pending change is refused at its writer by the very rule
-    its accept would apply. This edge only turns that refusal into the 400 the page shows.
+    """One folder-grant list (`fs_read_roots`, `fs_write_roots`, a conversation's `workdir`),
+    REPLACED wholesale. The judgement is `fsroots.normalize_roots` — absolute once `~`/`$VARS`
+    expand, never a credential store unless already held (`current`) — which the settings judge
+    calls too; this edge only turns its refusal into the 400 the page shows.
     """
     try:
         return fsroots.normalize_roots(key, values, current=current)
@@ -203,3 +131,50 @@ def validate_roots(key: str, values: list | None, *, current: list | None = None
 def clean_tags(values: list | None) -> list[str]:
     """Freeform filter tags, stripped, blanks dropped."""
     return [t.strip() for t in (values or []) if isinstance(t, str) and t.strip()]
+
+
+def validate_keep_runs(n: object) -> None:
+    """400 unless `keep_runs` is a positive integer — a floor the patch model's `int` lacks."""
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise HTTPException(400, "keep_runs must be a positive integer")
+
+
+def validate_shared_reminders(server: ServerConfig, want_ids: list[str]) -> None:
+    """400 unless every id names a shared reminder the library holds."""
+    known = {r.id for r in curated.load_global(server.reminders_home)}
+    if unknown := [r for r in want_ids if r not in known]:
+        raise HTTPException(400, f"no shared reminder {', '.join(unknown)} in the library")
+
+
+def friendly_cron(friendly: dict) -> str:
+    """A friendly cadence as cron, or the 400 an untranslatable one is answered with."""
+    try:
+        return schedule.friendly_to_cron(friendly)
+    except (ValueError, TypeError) as exc:     # a field of the wrong type is a 400 too
+        raise HTTPException(400, f"invalid schedule: {exc}") from exc
+
+
+def effort_picker(server: ServerConfig, cfg: RoutineConfig) -> dict:
+    """What the effort pickers need: each chat role's level (null = the provider's default),
+    the levels on offer, and the instance defaults a role naming no model of its own resolves
+    to — so a picker's blank option states what the ENGINE resolves that role to.
+    """
+    return {"efforts": {role: cfg.efforts.get(role) or None for role in MODEL_KINDS},
+            "effort_levels": list(EFFORT_LEVELS),
+            "system_effort": server.system_effort or None,
+            "system_tool_call_model": server.system_tool_call_model or None,
+            "system_tool_call_effort": server.system_tool_call_effort or None,
+            "system_uncensored_model": server.system_uncensored_model or None,
+            "system_uncensored_effort": server.system_uncensored_effort or None}
+
+
+def decision_picker(server: ServerConfig) -> dict:
+    """What the two decision-role pickers need: every decision model with whether it takes
+    images, and the instance defaults a blank role falls back to.
+    """
+    return {"decision_catalog": [
+                {"name": m.name, "images": multimodal_effective(
+                    m, server.decision_endpoints.get(m.endpoint))}
+                for m in server.decision_models.values()],
+            "decision_defaults": {"decision": server.decision_model or None,
+                                  "decision_media": server.decision_media_model or None}}

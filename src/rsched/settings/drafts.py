@@ -1,15 +1,10 @@
 """PENDING CHANGES — settings proposed for a routine that wait for the person's accept.
 
-One document per routine: the changes, why each one is proposed, the pattern the routine would
-follow once they are accepted, and the one-line message the page leads with ("check the changes
-I recommend."). Creation writes one, the page's "Recommend for this routine" writes one, and
-switching pattern writes one; the page overlays it on the controls, highlighted. A single
-"accept changes" applies whatever the person kept.
-
-It lives under the routines home's `.control/`, NOT in the routine's own directory: a run can
-write anywhere in its own directory; a proposal the person accepts with one click is an
-authority surface — a run able to write its own pending changes could grant itself a capability
-by waiting for a routine click. `.control/` is written by the web layer and the daemon only.
+One document per routine: the changes, why each is proposed, the pattern the routine would
+follow once accepted, and the message the page leads with; a single accept applies what the
+person kept. It lives under the routines home's `.control/`, never in the routine's own
+directory: a run can write anywhere there, and a run able to author its own pending changes
+could grant itself a capability by waiting for one click.
 """
 
 from __future__ import annotations
@@ -31,13 +26,15 @@ def _path(routines_home: Path, slug: str) -> Path:
 
 
 def read(routines_home: Path, slug: str) -> dict | None:
+    """The routine's pending changes, or None when nothing waits.
+
+    A field outside the vocabulary is dropped, and so is a value the accept would refuse: a
+    document stored before a check existed, or hand-edited since, must stay readable — every
+    settings-page load calls this, and a page that cannot load cannot discard the draft.
+    """
     doc = read_json(_path(routines_home, slug))
     if not isinstance(doc, dict) or not isinstance(doc.get("changes"), dict):
         return None
-    # A field outside the vocabulary is dropped, and so is a VALUE the accept would refuse:
-    # `write` refuses one now, but a document stored before it did (or hand-edited since) must
-    # still be readable — this is what every settings-page load calls, and a page that 500s
-    # cannot even show the person the draft to discard.
     changes = {k: {"value": fields.canonical(k, v.get("value")),
                    "reason": str(v.get("reason") or "")}
                for k, v in doc["changes"].items()
@@ -54,21 +51,10 @@ def write(routines_home: Path, slug: str, *, changes: dict[str, dict], pattern: 
           message: str, source: str, reason: str = "") -> dict:
     """Replace the routine's pending changes. `changes` is `{field: {value, reason}}`.
 
-    EVERY value is validated here, at the WRITER (F610), and an invalid one is REFUSED —
-    nothing is stored, and the `ValueError` names the offending key and the vocabulary that was
-    allowed instead. The recommender validated what it proposed and no other caller did, so
-    "follow this pattern" and the pattern-diff half of "Recommend for this routine" stored
-    values the accept route refuses, and the refusal arrived on the operator's click. The
-    accept is whole-draft, so one refused field 400s every other change the person kept: that
-    is how `connections: {"fau-mail": {...}}` cost ewsan-bohrdaten-steward all nine of its
-    proposed settings. The check lives here rather than in each caller so a call site added
-    later is validated by construction instead of by whoever remembers.
-
-    `validate.problem` judges each field the way the accept would — `RoutinePatch` for shape,
-    the accept route's own validators for meaning, and the field's own owner for `triggers`
-    and `finish_line`, which are not patch fields at all. A value needing the instance catalogs
-    (`models`, `machines`) keeps its semantic half for the click: a filing check stricter than
-    the accept would refuse a proposal that works.
+    Every value is judged HERE, at the writer, as the accept would judge it
+    (`validate.problems`): an invalid one stores nothing and raises a `ValueError` naming the
+    key and the vocabulary allowed instead. A call site added later is validated by
+    construction, and no proposal reaches the page that its own accept would refuse.
     """
     if found := validate.problems({k: (v or {}).get("value") for k, v in changes.items()}):
         raise ValueError("; ".join(found))
@@ -84,6 +70,7 @@ def write(routines_home: Path, slug: str, *, changes: dict[str, dict], pattern: 
 
 
 def clear(routines_home: Path, slug: str) -> None:
+    """Discard the routine's pending changes."""
     _path(routines_home, slug).unlink(missing_ok=True)
 
 

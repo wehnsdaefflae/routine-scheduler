@@ -1,37 +1,51 @@
-"""The filing check's VALUE half — a `config_patch` field whose value the apply would refuse.
+"""The filing check's VALUE half — a `config_patch` field whose value the apply would refuse or
+silently drop. (`config_bridge.py` judges a patch's KEYS and composes both halves.)
 
-`config_bridge.py` judges a patch's KEYS: which surface it is for, which fields that surface
-has, which inner keys each mapping field takes. This module judges the VALUES of the fields
-whose value can be judged without the web layer: a patch whose keys are all real otherwise
-reaches the Decisions page with an apply button that cannot work.
-
-The standing limit on every check here: **never stricter than the apply** — refusing a proposal
-the click would have taken loses a change invisibly. So a value needing server state the engine
-cannot reach (a model's context-window fit, `web/model_fit.model_window_problem`) stays with the
-click, and `null` keeps meaning "clear it" exactly as `api_routine_patch` reads it.
+The standing limit on every check: NEVER STRICTER THAN THE APPLY — refusing a proposal the click
+would have taken loses a change invisibly. So each check asks the function or model the apply
+itself uses, a value needing state the asking run cannot reach (a model's context-window fit)
+stays with the click, and `null` keeps meaning "clear it". Each returns the refusal the asking
+run reads on the filing turn, or "".
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
-def _why(exc) -> str:
+from pydantic import ValidationError
+
+from rsched.config import schedule
+from rsched.config.base import DECISION_ROLES, UNCENSORED_OFF
+from rsched.config.outcome import MAX_MEASURES, OutcomeConfig
+from rsched.config.routine import load_routine
+from rsched.config.server import ServerConfig
+from rsched.library import library_reads
+from rsched.permissions.capabilities import (
+    DEFAULT_KIND_SOURCE,
+    SETTING_DEFAULTS,
+    capabilities_for,
+    floor_capabilities,
+)
+from rsched.permissions.entities import normalize_grants
+
+from .configflow import MODEL_ROW_KEY, SERVER_KEY
+from .patchmodels import ConversationPatch, RoutinePatch, SchedulePatch
+
+
+def _why(exc: ValidationError) -> str:
     """A pydantic ValidationError as one operator-readable clause per bad field."""
     return "; ".join(f"{'.'.join(str(p) for p in e['loc']) or 'value'}: "
                      f"{e['msg'].removeprefix('Value error, ')}" for e in exc.errors())
 
 
 def outcome_value(patch: dict | None) -> str:
-    """Refuse an `outcome` VALUE the apply would refuse (shape per `config/outcome.py`).
-
-    `config_bridge.patch_nested` does not look inside `outcome`, so without this an unfileable
-    contract (e.g. over `outcome.MAX_MEASURES`) reaches the click. `null` (clear) always passes.
+    """Refuse an `outcome` the apply would refuse (shape per `config/outcome.py`). `null`
+    (clear) always passes.
     """
     if not patch or patch.get("outcome") is None:
         return ""
-    from pydantic import ValidationError
-
-    from rsched.config.outcome import MAX_MEASURES, OutcomeConfig
-
     try:
         OutcomeConfig.model_validate(patch["outcome"])
     except ValidationError as exc:
@@ -43,46 +57,53 @@ def outcome_value(patch: dict | None) -> str:
     return ""
 
 
-def capability_value(ctx, patch: dict | None, target: str = "") -> str:
-    """Refuse a `capabilities` VALUE the apply would silently FLOOR AWAY — the apply reports
-    success and writes the mapping without it.
+@dataclass(frozen=True)
+class _Resolved:
+    """The apply's own two-layer resolve of a `capabilities` patch, dry-run against the live
+    file of the routine it is for.
+    """
 
-    The apply (`api_routine_patch._apply_permissions_fields` → `write_permission_layers`)
-    floors the mapping to the held docs' requires (D8): a gated action survives only while some
-    HELD permission's `requires:` names it, so a patch naming only `capabilities` cannot grant
-    one the routine's docs do not cover.
+    name: str               # that routine's slug
+    stored: dict            # the capabilities mapping its file holds now
+    active: list[str]       # the permission docs it would hold after the patch
+    requires: dict          # library permission slug → its `requires:`
+    written: dict           # the mapping the apply would write: raised, then floored
 
-    No stricter than the apply, by construction: the floor compared against IS the apply's own
-    (`floor_capabilities` over `capabilities_for`) over the same doc set. A patch
-    that also carries the covering `permissions` passes.
+
+def _resolve_capabilities(ctx: Any, patch: dict, target: str) -> _Resolved | None:
+    """The dry run both capability checks read, or None when the target has no loadable
+    config. The mapping is raised to every held doc's requires and floored back to them, over
+    the docs the patch names — or, naming none, the ones the routine holds.
+    """
+    rdir = Path(ctx.server.routines_home) / target if target else ctx.root_routine_dir
+    cfg, _ = load_routine(rdir)
+    if cfg is None:
+        return None
+    docs = patch.get("permissions")
+    if not isinstance(docs, list):
+        docs = list(cfg.permissions or [])
+    available = set(library_reads.doc_slugs(ctx.server.permissions_home))
+    active = [p for p in docs if isinstance(p, str) and p in available]
+    lib = library_reads.requires(ctx.server.permissions_home)
+    written = floor_capabilities(
+        active, lib, capabilities_for(active, lib, dict(patch["capabilities"])))
+    return _Resolved(target or rdir.name, cfg.capabilities or {}, active, lib, written)
+
+
+def capability_value(ctx: Any, patch: dict | None, target: str = "") -> str:
+    """Refuse a `capabilities` value the apply would silently FLOOR AWAY while reporting
+    success: a gated action survives only while some HELD permission's `requires:` names it, so
+    a patch naming only `capabilities` cannot grant one the routine's docs do not cover. A
+    patch that also carries the covering `permissions` passes.
     """
     if not patch or not isinstance(patch.get("capabilities"), dict):
         return ""
-    from pathlib import Path
-
-    from rsched.config.routine import load_routine
-    from rsched.library import library_reads
-    from rsched.permissions.capabilities import (
-        DEFAULT_KIND_SOURCE,
-        capabilities_for,
-        floor_capabilities,
-    )
-
-    home = Path(ctx.server.routines_home)
-    rdir = home / target if target else ctx.root_routine_dir
-    cfg, _ = load_routine(rdir)
-    if cfg is None:
+    found = _resolve_capabilities(ctx, patch, target)
+    if found is None:
         return ""
-    want_docs = patch.get("permissions")
-    if not isinstance(want_docs, list):
-        want_docs = list(cfg.permissions or [])
-    available = set(library_reads.doc_slugs(ctx.server.permissions_home))
-    active = [p for p in want_docs if isinstance(p, str) and p in available]
-    lib = library_reads.requires(ctx.server.permissions_home)
-    asked = patch["capabilities"]
-    kept = floor_capabilities(active, lib, capabilities_for(active, lib, dict(asked)))
+    asked, active, lib = patch["capabilities"], found.active, found.requires
     for key in ("actions", "utils"):
-        survived = set(kept.get(key) or [])
+        survived = set(found.written.get(key) or [])
         for name in asked.get(key) or []:
             if not isinstance(name, str) or name in survived:
                 continue
@@ -93,7 +114,7 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
             which = " or ".join(repr(c) for c in carriers) or "no library permission"
             return (f"config_patch capabilities.{key}: {name!r} would be floored away — a "
                     f"gated capability survives only while a HELD permission requires it, and "
-                    f"{(target or rdir.name)!r} holds {active or 'none'}. The apply would "
+                    f"{found.name!r} holds {active or 'none'}. The apply would "
                     f"report success and write the mapping without it. Carry the covering "
                     "permission in the same patch: "
                     f'{{"permissions": {[*active, carriers[0]] if carriers else active}, '
@@ -101,49 +122,25 @@ def capability_value(ctx, patch: dict | None, target: str = "") -> str:
     return ""
 
 
-def capability_removal(ctx, patch: dict | None, target: str = "") -> str:
-    """Refuse a `capabilities` patch whose apply would not do what it reads as — the DRY RUN of
-    the apply's own two-layer resolve (`api_routine_edit.resolve_permission_layers`) against the
-    target's live file.
+def capability_removal(ctx: Any, patch: dict | None, target: str = "") -> str:
+    """Refuse a `capabilities` patch whose apply would not do what it reads as. Two ways a
+    mapping-only patch misleads, both silent at the click:
 
-    Two ways a mapping-only patch misleads, both silent at the click:
-
-    * a capability it DROPS comes straight back: the apply raises the mapping to every HELD
-      permission's `requires:`, so removing a gated action while keeping the permission that
-      requires it removes nothing. The fix is dropping the permission, which names no mapping.
-    * a SETTING it omits is reset: `capabilities` replaces wholesale and an omitted dial reads
-      as its all-off value (`capabilities.SETTING_DEFAULTS`). A reset the patch does not name is a
-      change nobody proposed, so it is refused; naming the default makes it a proposal.
-
-    The refusal returns to the asking run on the same turn with the exact fix, so no change is
-    lost — the case `capability_value` already refuses in the other direction.
+    * a capability it DROPS comes straight back, because the apply raises the mapping to every
+      held permission's `requires:` — the fix is dropping the permission;
+    * a SETTING it omits is reset, because `capabilities` replaces wholesale and an omitted
+      dial reads as its all-off value — a change the patch does not name.
     """
     if not patch or not isinstance(patch.get("capabilities"), dict):
         return ""
-    from pathlib import Path
-
-    from rsched.config.routine import load_routine
-    from rsched.library import library_reads
-    from rsched.permissions.capabilities import (
-        SETTING_DEFAULTS,
-        capabilities_for,
-        floor_capabilities,
-    )
-
-    rdir = Path(ctx.server.routines_home) / target if target else ctx.root_routine_dir
-    cfg, _ = load_routine(rdir)
-    if cfg is None:
+    found = _resolve_capabilities(ctx, patch, target)
+    if found is None:
         return ""
-    name, asked, current = target or rdir.name, patch["capabilities"], cfg.capabilities or {}
-    docs = patch.get("permissions")
-    docs = list(cfg.permissions or []) if not isinstance(docs, list) else docs
-    available = set(library_reads.doc_slugs(ctx.server.permissions_home))
-    active = [p for p in docs if isinstance(p, str) and p in available]
-    lib = library_reads.requires(ctx.server.permissions_home)
-    after = floor_capabilities(active, lib, capabilities_for(active, lib, dict(asked)))
+    name, asked, current = found.name, patch["capabilities"], found.stored
+    active, lib = found.active, found.requires
     for key in ("actions", "utils"):
         dropped = set(current.get(key) or []) - set(asked.get(key) or [])
-        for cap in sorted(dropped & set(after.get(key) or [])):
+        for cap in sorted(dropped & set(found.written.get(key) or [])):
             holders = [d for d in active if cap in ((lib.get(d) or {}).get(key) or [])]
             kept = [d for d in active if d not in holders]
             return (f"config_patch capabilities.{key}: dropping {cap!r} does nothing — "
@@ -163,32 +160,19 @@ def capability_removal(ctx, patch: dict | None, target: str = "") -> str:
 
 
 def schedule_value(patch: dict | None) -> str:
-    """Refuse a `schedule` VALUE the apply would refuse (`patch_nested` never looks inside).
+    """Refuse a `schedule` the apply would refuse, naming the cadence vocabulary — the one
+    thing a writer cannot guess. `null` (leave the schedule alone) passes.
 
-    A card proposing `{"friendly": {"frequency": "every_n_minutes"}}` filed clean, reached the
-    Decisions page and answered the click `invalid schedule: unknown frequency
-    'every_n_minutes'`. The cadence vocabulary is the one thing a writer cannot guess, so the
-    refusal names it.
-
-    No stricter than the apply, by construction: `SchedulePatch` is the model
-    `api_routine_patch` types the field with, and `friendly_to_cron` is the function
-    `patch_merge.friendly_cron` wraps — the same two judgements, in the same order. `null`
-    (leave the schedule alone) passes, and a `disabled` cadence carries no spec at all.
+    The same two judgements the apply makes: `SchedulePatch` types the field and
+    `friendly_to_cron` translates it.
     """
     if not patch or patch.get("schedule") is None:
         return ""
-    from pydantic import ValidationError
-
-    from rsched.config import schedule
-
-    from .schedule_spec import SchedulePatch
-
     value = patch["schedule"]
     why = ""
-    # The TRANSLATOR first, though the apply types the field before calling it: the refusal set
-    # is the same either way (the apply runs both), and this is the order that names the CADENCE
-    # rather than a stray key that is only stray because the cadence is unknown — `every_n_minutes`
-    # with its `minutes` read as "`minutes` is not a key of `manual`".
+    # The TRANSLATOR first, though the apply types the field first: the refusal set is the same
+    # either way, and this order names the CADENCE rather than a key that is only stray because
+    # the cadence is unknown.
     if isinstance(value, dict) and isinstance(value.get("friendly"), dict):
         try:
             schedule.friendly_to_cron(value["friendly"])
@@ -213,23 +197,12 @@ def schedule_value(patch: dict | None) -> str:
 
 
 def grant_value(patch: dict | None) -> str:
-    """Refuse a `grants` VALUE the apply would refuse — an entity-id row that cannot be stored.
-
-    `{"grants": {"util:browser-session": true, "util:mail:send": true}}` filed clean and the
-    click answered `a true row is only valid for secret:*`. A TRUE row is
-    legal only for `secret:*`; every other class's allow-forever lives in its native
-    routine.yaml key, so a util a routine should hold is a PERMISSION that requires it, carried
-    in the same patch — the shape `capability_value` already teaches.
-
-    No stricter than the apply, by construction: `entities.normalize_grants` is the function
-    `api_routine_patch` wraps, and it 400s on exactly these problems. `settings/acceptchecks.py`
-    judges the settings accept's `grants` through the same function; this is the config_patch
-    door, which had no value check at all.
+    """Refuse a `grants` row that cannot be stored (`entities.normalize_grants`, the function
+    the apply wraps): a TRUE row is legal only for `secret:*` — every other class's
+    allow-forever lives in its own routine.yaml key.
     """
     if not patch or patch.get("grants") is None:
         return ""
-    from rsched.permissions.entities import normalize_grants
-
     _rows, problems = normalize_grants(patch["grants"])
     if not problems:
         return ""
@@ -241,24 +214,16 @@ def grant_value(patch: dict | None) -> str:
             '"capabilities": {"utils": [...]}}.')
 
 
-def role_value(server, patch: dict | None) -> str:
-    """Refuse a `models` role VALUE this instance cannot serve (`patch_nested` judges only
-    the role NAMES).
-
-    Mirrors `web/config_fields.validate_models` and is deliberately no stricter:
-
-    - the DECISION roles are judged against `server.decision_models`, not the chat catalog —
-      which is why `rolechecks.roles_problem` (chat catalog for every role) is not reused.
-    - blanking a role (`""`/`null`) clears it to the instance default, so it passes.
-    - the model's WINDOW fit stays with the click (`web/model_fit.model_window_problem`).
+def role_value(server: ServerConfig, patch: dict | None) -> str:
+    """Refuse a `models` role value this instance cannot serve — `config_fields.validate_models`
+    mirrored and no stricter: the DECISION roles are judged against `server.decision_models`,
+    a blank role clears to the instance default, and the model's WINDOW fit stays with the click.
     """
     if not patch:
         return ""
     roles = patch.get("models")
     if not isinstance(roles, dict):
         return ""
-    from rsched.config.base import DECISION_ROLES, UNCENSORED_OFF
-
     for role, name in sorted(roles.items()):
         if name in ("", None) or (role == "uncensored" and name == UNCENSORED_OFF):
             continue
@@ -275,9 +240,9 @@ def role_value(server, patch: dict | None) -> str:
     return ""
 
 
-def machine_value(server, patch: dict | None) -> str:
+def machine_value(server: ServerConfig, patch: dict | None) -> str:
     """Refuse a `machines` entry the catalog does not hold — the apply's own test
-    (`web/config_fields.validate_machines`), which 400s on exactly this.
+    (`config_fields.validate_machines`).
     """
     names = (patch or {}).get("machines")
     if not isinstance(names, list):
@@ -292,24 +257,13 @@ def machine_value(server, patch: dict | None) -> str:
 
 
 def model_value(patch: dict | None, *, conversation: bool = False) -> str:
-    """Refuse a body the apply route's own MODEL would refuse — the last check, catching every
-    field type the named checks above do not read (`permissions` as a mapping, a string where
-    a list belongs).
-
-    No stricter than the apply, by construction: `RoutinePatch` / `ConversationPatch` ARE the
-    request models the two PATCH routes type their body with. The instance surface is
-    `server_shape`'s and one catalog row is `model_row_shape`'s, so neither passes through the
-    routine-shaped model here — each is judged by the route that will apply it.
+    """Refuse a body the apply route's own request model would refuse — the last check,
+    catching every field type the named checks do not read (`permissions` as a mapping, a
+    string where a list belongs). The server and model-row surfaces have their own shape checks
+    and never pass through a routine-shaped model.
     """
-    from .configflow import MODEL_ROW_KEY, SERVER_KEY
-
     if not patch or SERVER_KEY in patch or MODEL_ROW_KEY in patch:
         return ""
-    from pydantic import ValidationError
-
-    from rsched.web.conversations.api_conversation_config import ConversationPatch
-    from rsched.web.routines.api_routine_patch import RoutinePatch
-
     model = ConversationPatch if conversation else RoutinePatch
     try:
         model.model_validate(patch)

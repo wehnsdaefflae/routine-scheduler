@@ -80,7 +80,7 @@ roles before the instance defaults (`endpoints/decisions.default_decision_model`
 A text-only choice is passed over for an image call rather than refused, so a routine that picked
 Jev for its text still has its photos judged. The roles are checked where they are saved: a chat
 model in a decision role, a decision model in a chat role, and a text-only model in
-`decision_media` are all refused (`web/config_fields.validate_models`). `rsched run-once --model
+`decision_media` are all refused (`settings/config_fields.validate_models`). `rsched run-once --model
 decision=<name>` overrides one for a single run. CAPABILITIES marks the defaults THIS routine
 gets, so a run reads its own picture.
 

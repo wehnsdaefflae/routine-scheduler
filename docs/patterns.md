@@ -141,7 +141,7 @@ feeld-webui-maintainer's creation draft proposed `fs_write_roots: ["work"]` — 
 refused on the accept, taking every other kept change with it. A field in
 `validate.whole_field_checks()` answers for itself instead of that pair: `finish_line` and
 `triggers` are not patch fields at all — the accept routes them to `runs/finishline.py` and
-`api_hooks.reconciled_triggers` — so their own owners are the only judges that apply, and
+`patch_merge.reconciled_triggers` — so their own owners are the only judges that apply, and
 judging them by the patch model would refuse every value, including the empty ones all 12
 shipped patterns carry. `grants` left the `GAP` list the same way the folder grants did: the
 judge asks `entities.normalize_grants`, because a creation draft proposed
@@ -178,7 +178,7 @@ which is written into routine.yaml as declared rather than proposed (docs/run-an
 "Outcomes"). The routine is saved with its pattern's values; what is specific to it — the
 setup answers turned into settings (folders, a mailbox watch list for the gate, a cadence), the
 finish line, whatever else the recommender finds — waits as pending changes under "check the
-changes i recommend." (`patterns/recommend.at_creation`). So does the pattern's own `grants`:
+changes i recommend." (`settings/recommend.at_creation`). So does the pattern's own `grants`:
 an ask-first field is never saved without the person's click, because a pattern deciding which
 secrets a routine receives would be a pattern granting them.
 
@@ -188,11 +188,11 @@ and proposes what this routine needs beyond it; switching patterns proposes the 
 values as well. A proposal, never a write.
 
 What the recommender is told decides what it proposes, so two parts of its prompt
-(`patterns/recommend._prompt`) exist because a creation draft got them wrong (2026-11-20):
+(`settings/recommend._prompt`) exist because a creation draft got them wrong (2026-11-20):
 
 - **Folder grants are absolute paths OUTSIDE the routine's own directory.** The prompt names
   that directory and says every run already reads and writes inside it, so a root there — or a
-  relative one, which can only mean one — grants nothing. `patterns/recommend_roots` also drops
+  relative one, which can only mean one — grants nothing. `recommend.without_own_dir` also drops
   such entries from a proposed list before the judge sees it (a root the routine already holds
   is kept), so a model that writes one anyway loses that entry rather than the whole field.
 - **A permission is read by its `effect:` lines, not its summary.** Each is listed with its WITH,

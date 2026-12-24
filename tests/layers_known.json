@@ -29,16 +29,10 @@
  "rsched.permissions.grantpolicy -> rsched.sandbox.sealtable",
  "rsched.permissions.grants_apply -> rsched.library.library_reads",
  "rsched.permissions.rundepth -> rsched.engine.files.reach",
- "rsched.playground.features -> rsched.engine.actions.actionschema",
  "rsched.readmodels.operator_conditions -> rsched.daemon.watches.backup_watch",
  "rsched.readmodels.operator_conditions -> rsched.daemon.watches.owed_watch",
  "rsched.redaction.needles -> rsched.scheduling.triggers",
  "rsched.reminders.checks -> rsched.engine.actions.actionbrief",
  "rsched.reminders.checks -> rsched.engine.actions.actionschema",
- "rsched.settings.acceptchecks -> rsched.web.api_hooks",
- "rsched.settings.config_values -> rsched.web.conversations.api_conversation_config",
- "rsched.settings.config_values -> rsched.web.routines.api_routine_patch",
- "rsched.settings.patch_merge -> rsched.engine.oversight.ladder",
- "rsched.settings.recommend -> rsched.authoring.suggest",
- "rsched.settings.validate -> rsched.web.routines.api_routine_patch"
+ "rsched.settings.recommend -> rsched.authoring.suggest"
 ]

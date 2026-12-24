@@ -15,7 +15,7 @@ patch means — only the named fields change — and keeping it a separate verb 
 contract untouched.
 
 **The allow-list is enforced here, not in the caller's restraint.** `configflow.SERVER_PATCH_FIELDS`
-is checked again at this seam even though `engine/config_bridge.server_shape` already refused a
+is checked again at this seam even though `settings/config_bridge.server_shape` already refused a
 stray key at filing time, because the filing check exists to give the refusal early and this one
 exists to make it true: anything that can reach this route — the Decisions page's button today,
 D191's autonomous apply next — passes through the same gate. R2702's caution is from the routine

@@ -17,13 +17,14 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from rsched.core.paths import read_yaml
 from rsched.library.patterns import store
 from rsched.settings import drafts, fields
+from rsched.settings.patch_merge import reconciled_triggers
+from rsched.settings.patchmodels import RoutinePatch
 from rsched.settings.recommend import CHECK_MESSAGE
 from rsched.web import held_accepts
-from rsched.web.api_hooks import reconciled_triggers
 
 from .api_finishline import FinishLineBody, checked
 from .api_finishline import save as save_finish_line
-from .api_routine_patch import RoutinePatch, apply_updates
+from .api_routine_patch import apply_updates
 from .routines_common import _info, _state, write_routine_config
 
 router = APIRouter(tags=["settings"])

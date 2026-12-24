@@ -69,7 +69,7 @@ export function abilitiesPanel(permissions, capabilities, opts = {}) {
   const held = new Set(docs.filter((p) => p.active && !p.routine_only).map((p) => p.slug));
   // The settings half of the mapping rests on what the panel is GIVEN: every read fills all five
   // (the detail through routines_common.permission_layers_detail, the routine page's draft
-  // through patterns/fields.effective_capabilities). Only a draft can leave one out — a proposal
+  // through settings/fields.effective_capabilities). Only a draft can leave one out — a proposal
   // naming just actions and utils — and that one shows what saving it would write.
   const caps = {
     actions: new Set(capabilities?.active?.actions || []),

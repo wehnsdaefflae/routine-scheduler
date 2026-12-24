@@ -1,15 +1,8 @@
-"""The retrieval BACKEND the in-run layer scores with — lexical, the engine's own baseline.
+"""The retrieval backend the in-run layer scores with — lexical token overlap.
 
-It is deliberately the engine's own arithmetic, not a better lexical scorer: it reuses
-`engine/memory/recall.py`'s stopwords-and-overlap shape, because what the in-run layer surfaces must
-be WHAT IS RUNNING TODAY rather than a variant of it.
-
-An embeddings backend lived here beside it, for the console subpage's retrieval bench — the
-head-to-head comparison that page existed to run. The operator removed that subpage (F959),
-and with it went its only caller, so the embeddings half and the vector store it filled were
-removed in the same change: nothing in a run ever reached them. The in-run layer
-never could — `runtime._rank` ranks lexically on purpose, because a live turn must not wait on a
-provider call.
+It is the engine's own arithmetic on purpose, not a better scorer: the stopwords-and-overlap
+shape of `engine/memory/recall.py`, because what the layer is compared against must be what
+runs today rather than a variant of it. Lexical only: a live turn never waits on a provider.
 """
 
 from __future__ import annotations
@@ -20,12 +13,9 @@ from dataclasses import dataclass
 
 from .stores import Condition
 
-#: Tokens too common to carry signal — `engine/memory/recall.py`'s list, kept in step deliberately
-#: so the baseline is the engine's own behaviour rather than a variant of it. The engine already
-#: imports this package (`engine/prompt/tails.py` → `playground.runtime`), so the copy avoids an
-#: import cycle; what makes it safe is the pin:
-#: tests/test_playground.py::test_the_lexical_baseline_is_the_engines_own_tokenizer reds if the two
-#: drift, because a drifted copy would silently stop being the baseline it claims to be.
+#: Tokens too common to carry signal — a deliberate COPY of `engine/memory/recall.py`'s list
+#: (the engine sits above this package, so it cannot be imported). `tests/test_playground.py`
+#: fails when the two drift: a drifted copy would no longer be the baseline it claims to be.
 STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "from", "at", "by",
     "is", "it", "this", "that", "what", "when", "read", "file", "files", "run", "turn", "md",
@@ -46,25 +36,27 @@ class Hit:
     detail: str = ""
 
     def as_dict(self) -> dict:
+        """The hit as a firing-log row, its score rounded."""
         return {"ident": self.ident, "store": self.store, "score": round(self.score, 4),
                 "condition": self.condition, "owner": self.owner, "detail": self.detail}
 
 
 def tokens(text: str) -> set[str]:
+    """The signal-carrying tokens of `text`: lowercase alphanumeric runs of `MIN_TOKEN` or more
+    characters that are not stopwords.
+    """
     return {t for t in re.split(r"[^a-z0-9]+", str(text).lower())
             if len(t) >= MIN_TOKEN and t not in STOPWORDS}
 
 
 class LexicalBackend:
-    """Token overlap, normalized by query size — the engine's baseline.
-
-    Normalizing matters: `recall.py` works on raw overlap counts because it ranks a fixed
-    archive against one action, but here query lengths vary wildly between components (`I` is a
-    clause, `O` can be a page), and an un-normalized score would make a long query score higher
-    on every item.
+    """Token overlap, normalized by query size. The normalizing is what this adds to the
+    engine's raw overlap count: query lengths differ widely between components (`I` is a
+    clause, `O` can be a page), and an un-normalized score would favour every long query.
     """
 
     def rank(self, query: str, items: list[Condition], limit: int) -> list[Hit]:
+        """The `limit` best items sharing a token with `query`, best first (ties by ident)."""
         q = tokens(query)
         if not q:
             return []

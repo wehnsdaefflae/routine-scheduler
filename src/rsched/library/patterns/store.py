@@ -16,7 +16,7 @@ guard that refuses one on the routine page, so one such pattern would mount the 
 routine made from it. `problems` names it through the one settings judge (`validate.problem`,
 whose folder-grant check is the routine page's own — `fsroots.normalize_roots`: absolute,
 never a store), so the lint and a refused save say what the accept would; creation leaves it out
-(`apply.routine_yaml`).
+(`fields.routine_yaml`).
 
 File shape:
 

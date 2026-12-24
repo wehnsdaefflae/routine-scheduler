@@ -6,8 +6,7 @@ import pytest
 
 from helpers import run_context, server_config
 from rsched.settings import configflow
-from rsched.web.conversations.api_conversation_config import ConversationPatch
-from rsched.web.routines.api_routine_patch import RoutinePatch
+from rsched.settings.patchmodels import ConversationPatch, RoutinePatch
 
 
 def test_every_patch_field_declares_its_half():
@@ -62,7 +61,7 @@ def test_each_surface_vocabulary_is_exactly_its_patch_model():
 
 def test_the_server_vocabulary_is_exactly_its_patch_model():
     """The THIRD surface (the instance's own config.yaml, 2026-10-19). Same pin as the two
-    above: `engine/config_bridge.server_shape` refuses a stray key at filing time against
+    above: `settings/config_bridge.server_shape` refuses a stray key at filing time against
     `configflow.SERVER_PATCH_FIELDS`, and `PATCH /api/settings/server` accepts
     `ServerPatch` — a drift between them is either a refusal of a field that works or a
     decision card wearing a button that 422s."""

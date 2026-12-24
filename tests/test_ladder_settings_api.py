@@ -6,11 +6,12 @@ import pytest
 from fastapi import HTTPException
 
 from rsched.config import load_routine, write_tuning
-from rsched.config.base import DEFAULT_TURN_INTERVAL, TUNING_KEYS
-from rsched.engine.oversight.ladder import MIN_OVERSIGHT_TURNS, ladder_settings, oversight_turns_for
+from rsched.config.base import DEFAULT_TURN_INTERVAL, MIN_OVERSIGHT_TURNS, TUNING_KEYS
+from rsched.engine.oversight.ladder import ladder_settings, oversight_turns_for
 from rsched.settings import fields
 from rsched.settings.patch_merge import apply_ladder, validate_tuning
-from rsched.web.routines.api_routine_patch import TUNING_FIELDS, RoutinePatch
+from rsched.settings.patchmodels import RoutinePatch
+from rsched.web.routines.api_routine_patch import TUNING_FIELDS
 
 LADDER_FIELDS = ("ladder", "ladder_turn_interval", "oversight_turns")
 

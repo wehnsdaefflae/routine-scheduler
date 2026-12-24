@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from rsched.engine.actions.actionschema import canon
 from rsched.engine.asks import requests
 from rsched.engine.assists import assist
 from rsched.engine.budgets import turnwindow
@@ -55,7 +56,7 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     # The PLAYGROUND's experimental helper layer — and only for a conversation that carries
     # `playground: true`. It returns "" for every production run, so this line cannot change
     # what a routine is shown, and it never raises (its own guard).
-    text += playground_runtime.at_observation(loop, action, obs)
+    text += playground_runtime.at_observation(loop, action, obs, canon)
     # D65: an `allow once` grant is spent by USE, not attempt — a HELD action never reached
     # the executor, and re-emitting it is the confirmation to proceed.
     if not held and (spent := requests.consume_once_grants(loop, action, obs)):

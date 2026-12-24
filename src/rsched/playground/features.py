@@ -1,66 +1,31 @@
-"""The EXPERIMENTAL FEATURES a playground conversation runs with — the live half of the lab.
+"""The experiments a playground conversation may run, the `playground:` block that switches
+them on, the query each one builds from a turn, and the firing log beside the run.
 
-A playground conversation is an ordinary conversation (same engine, same workflow, same
-budgets) with `playground: true` in its `routine.yaml` and a set of experiment slugs in
-`playground_features:`. The engine asks this module once per observation, from
-`EngineLoop._tails`, and gets back either "" (nothing to add — exactly production behaviour) or
-the tail text the experiment wants the run to read.
-
-Two invariants make this safe to ship inside the live process:
-
-1. **A conversation without the flag never reaches this code**, and a flagged one with no
-   features enabled gets "" — so production runs are byte-identical to today.
-2. **Every firing is logged** to the conversation's own `playground/firings.jsonl` before it is
-   handed back, so the record says what the run was actually shown and the operator can judge
-   precision from real turns rather than from a bench.
-
-The features, each one a claim from the design thread made testable:
-
-* `util-hint` — the push channel: query the util store with the turn's own components and name
-  at most one util the run may be re-implementing by hand. Gated to the three action kinds that
-  ARE manual re-implementation (`shell`, `script`, `write_util`), which is the proposal's own
-  prediction about where the harm lives.
-* `memory-hint` — the same for memory notes, the store with a genuine push gap: notes are
-  reachable only when a run thinks to call `memory_read`.
-* `intent-field` — asks the run for a separate `intention` line, so the query signal can be the
-  clean clause instead of mixed reflection+intention prose (the centroid problem).
-
-Each feature declares its own query recipe (which components it reads) because the thread's
-conclusion was that the right recipe differs per helper: evidential `A+O` for catching work done
-by hand, interpretive `R+I` for prospective selection.
+The block is read from the conversation's OWN `routine.yaml`, never through `RoutineConfig`, so
+the production config model is untouched by the experiment. Absent, malformed or not `on`, it
+reads as empty: a run that did not ask for the layer is exactly a production run.
 """
 
 from __future__ import annotations
 
-import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+import yaml
+
+from rsched.core.paths import append_jsonl
 
 #: Action kinds that ARE manual re-implementation — where a util the library already has is
 #: most likely being written by hand. The util hint fires only after one of these.
 MANUAL_KINDS = frozenset({"shell", "script", "write_util"})
 
-#: A hit must clear this to be worth a line. A wrong pointer teaches the run to ignore the
-#: layer — the same reasoning `engine/memory/recall.py` states for its own floor.
-#:
-#: MEASURED, and the finding is unflattering to the lexical baseline: over 6,731 real
-#: shell/script/write_util turns the top util score has a median of 1.21 and a p90 of 2.09,
-#: while the HIGH scorers are coincidences (a util matched by a filename in a `cp`, another by
-#: the word "search" inside a heredoc). A true positive measured on a hand-rolled SMTP call
-#: scored 1.26 — i.e. BELOW the median of the noise. No single floor separates the two, which
-#: is the first real result the playground produced and the reason the floor is tunable per
-#: conversation: the lab exists to find out whether any value works, not to assume one does.
+#: The default floor a hit must clear to be worth a line: a wrong pointer teaches the run to
+#: ignore the layer. No single value separates true hits from coincidence on the lexical
+#: backend, which is why a conversation may set its own (`min_score`).
 MIN_SCORE = 1.4
-
-
-def min_score(cfg) -> float:
-    """This conversation's floor — `playground: {min_score: 1.1}`, else `MIN_SCORE`."""
-    block = _block(getattr(cfg, "dir", None))
-    try:
-        return float(block.get("min_score", MIN_SCORE))
-    except (TypeError, ValueError):
-        return MIN_SCORE
 
 #: Turns between firings of one feature. A run working one subject should be told once.
 COOLDOWN = 6
@@ -68,6 +33,8 @@ COOLDOWN = 6
 
 @dataclass(frozen=True)
 class Feature:
+    """One experiment: the components its query reads and the stores it ranks."""
+
     slug: str
     title: str
     about: str
@@ -100,28 +67,32 @@ FEATURES: dict[str, Feature] = {
 }
 
 
-def enabled_features(cfg) -> list[Feature]:
-    """The features this conversation runs with — [] for anything not flagged playground."""
+def enabled_features(cfg: Any) -> list[Feature]:
+    """The features the conversation `cfg` runs with — [] for anything not switched on. An
+    unknown slug is ignored, so a block written by a newer build stays usable.
+    """
     wanted = _block(getattr(cfg, "dir", None)).get("features")
     slugs = [str(s) for s in wanted] if isinstance(wanted, list) else []
     return [FEATURES[s] for s in slugs if s in FEATURES]
 
 
-def _block(conv_dir) -> dict:
-    """The `playground: {on: bool, features: [...], min_score: float}` block, or {}.
+def min_score(cfg: Any) -> float:
+    """This conversation's floor — `playground: {min_score: 1.1}`, else `MIN_SCORE`."""
+    block = _block(getattr(cfg, "dir", None))
+    try:
+        return float(block.get("min_score", MIN_SCORE))
+    except (TypeError, ValueError):
+        return MIN_SCORE
 
-    Empty for every routine and ordinary conversation — and for anything unreadable or not
-    marked `on`: a malformed experiment block must leave the run exactly as production would be.
-    Read from the conversation's OWN routine.yaml rather than from `RoutineConfig`, so the
-    production config model stays untouched by the experiment.
+
+def _block(conv_dir: Path | str | None) -> dict:
+    """The `playground: {on, features, min_score}` block of the conversation's routine.yaml —
+    {} when there is none, it is unreadable, or it is not marked `on`.
     """
     if not conv_dir:
         return {}
-    import yaml
-
-    path = Path(conv_dir) / "routine.yaml"
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = yaml.safe_load((Path(conv_dir) / "routine.yaml").read_text(encoding="utf-8")) or {}
     except (OSError, ValueError, yaml.YAMLError):
         return {}
     block = raw.get("playground") if isinstance(raw, dict) else None
@@ -138,24 +109,17 @@ def firings_path(run_dir: Path) -> Path:
 def log_firing(run_dir: Path, payload: dict) -> None:
     """Append one firing record. Never raises: a logging failure must not change a run."""
     try:
-        path = firings_path(run_dir)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"at": time.time(), **payload}, ensure_ascii=False) + "\n")
+        append_jsonl(firings_path(run_dir), {"at": time.time(), **payload})
     except (OSError, TypeError, ValueError):
         pass
 
 
-def query_text(components: str, action: dict, obs: dict) -> str:
-    """The query for a recipe, built from what a turn actually carries today.
-
-    The current composition has no separate `intention`, so `R` and `I` both read `say` — and
-    that is exactly the conflation `intent-field` exists to remove. Said here rather than
-    hidden, because a reader comparing recipes must know that `R` and `I` are the same text
-    until that feature is on.
+def query_text(components: str, action: dict, obs: dict, canon: Callable[[dict], str]) -> str:
+    """The query for a recipe, built from what a turn carries. `canon` renders the action
+    (the engine's canonical action string, passed in because the engine sits above this
+    package). `R` and `I` both read `say`: the composition has no separate intention, which is
+    the conflation `intent-field` exists to remove.
     """
-    from rsched.engine.actions.actionschema import canon
-
     parts: list[str] = []
     for comp in components.split("+"):
         if comp == "A":

@@ -16,7 +16,7 @@
 
 import { el } from "/static/util.js";
 
-//: engine/ladder.MIN_OVERSIGHT_TURNS — a shorter interval cannot be judged, and a rung given
+//: config/base.MIN_OVERSIGHT_TURNS — a shorter interval cannot be judged, and a rung given
 //: fewer turns than this hands back nothing, which reads as `continue`.
 const MIN_TURNS = 4;
 

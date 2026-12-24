@@ -1,23 +1,22 @@
-"""The CONFIG BRIDGE's filing check — what a `config_patch` riding a decision record is FOR, and
+"""The CONFIG BRIDGE's filing check — what a `config_patch` riding an `ask_user` is FOR, and
 whether the apply that will carry it out would take it.
 
-A run cannot write routine.yaml: it proposes the change on an `ask_user` and the Decisions page
-applies it with one click. The checks run where the durable record is WRITTEN
-(`interact.handle_ask`), never at apply time, so a record never reaches the operator wearing an
-apply button that cannot work.
-
-This file holds the KEY half — the target surface (`patch_target`), its fields (`patch_shape`,
-`server_shape`) and mapping fields' inner keys (`patch_nested`). The VALUE half is
-`config_values.py`. `resolve` composes both and is the one entry point.
+A run cannot write config: it proposes the change on an ask and the Decisions page applies it
+with one click. The check runs where the durable record is WRITTEN, never at apply time, so no
+record reaches the operator wearing an apply button that cannot work. `resolve` is the one entry
+point; this module judges the patch's target and KEYS, `config_values.py` its VALUES.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
+from rsched.config.base import DEFAULT_BUDGETS, EFFORT_LEVELS, MODEL_KINDS, ROUTINE_MODEL_ROLES
+from rsched.config.server import ServerConfig
+from rsched.permissions.capabilities import SETTING_DEFAULTS
 from rsched.runs import runkind
 
-# The VALUE half, re-exported: callers import it from this module.
 from .config_values import (
     capability_removal,
     capability_value,
@@ -28,19 +27,21 @@ from .config_values import (
     role_value,
     schedule_value,
 )
+from .configflow import (
+    CONVERSATION_PATCH_FIELDS,
+    MODEL_ROW_KEY,
+    MODEL_ROW_PATCH_FIELDS,
+    ROUTINE_PATCH_FIELDS,
+    SERVER_KEY,
+    SERVER_PATCH_FIELDS,
+)
 
-__all__ = ["capability_removal", "capability_value", "grant_value", "live_fields",
-           "machine_value", "model_row_shape", "model_value", "outcome_value", "patch_nested",
-           "patch_options", "patch_shape", "patch_target", "resolve", "role_value",
-           "schedule_value", "server_shape", "standing_problem"]
 
-
-def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
-    """`(target, error)` for the `config_patch` an ask carries: the OPTIONS first — a card whose
-    rendered choices and executable payload can disagree is refused whatever its body says —
-    then the target, which POPS the routing key, then the body, judged in the vocabulary of the
-    surface that target means. `target` is "" for the asker itself; a non-empty `error` refuses
-    the ask before any record exists.
+def resolve(ctx: Any, cpatch: dict | None, options: list[str] | None = None) -> tuple[str, str]:
+    """`(target, error)` for the `config_patch` an ask carries: the OPTIONS first, then the
+    target (which POPS the routing key out of `cpatch`), then the body, judged in the
+    vocabulary of the surface that target means. `target` is "" for the asker itself; a
+    non-empty `error` refuses the ask before any record exists.
     """
     conversation = runkind.lands_in_conversation(ctx)
     if error := patch_options(cpatch, options):
@@ -52,12 +53,11 @@ def resolve(ctx, cpatch: dict | None, options: list[str] | None = None) -> tuple
                     or capability_removal(ctx, cpatch, target))
 
 
-def standing_problem(server, cpatch: dict | None, target: str = "", *,
+def standing_problem(server: ServerConfig, cpatch: dict | None, target: str = "", *,
                      conversation: bool = False) -> str:
     """Why the apply would refuse this patch body, or "" — every filing check that needs only
-    the SERVER, not the asking run, so the Decisions page re-asks it of a STORED patch
-    (`web/decision_pickup.patches_unfit`): a record filed before a check existed, or a
-    vocabulary that moved since, would otherwise keep a button that can only fail.
+    the SERVER, not the asking run. The Decisions page re-asks it of a STORED patch, so a
+    record filed before a check existed does not keep a button that can only fail.
     """
     target_conv = conversation and not target
     return (patch_shape(cpatch, target, conversation=conversation)
@@ -68,20 +68,12 @@ def standing_problem(server, cpatch: dict | None, target: str = "", *,
 
 
 def patch_options(patch: dict | None, options: list[str] | None) -> str:
-    """Refuse ONE patch offered beside SEVERAL options — the card whose rendered choices and
-    whose executable payload can describe different outcomes.
+    """Refuse ONE patch offered beside SEVERAL options. The apply carries out the PAYLOAD while
+    the stored answer records the OPTION, and nothing compares them — so picking any choice
+    applies the one body the ask attached, and the card can say one thing and do another.
 
-    The apply path carries out the PAYLOAD while the stored answer records the OPTION, and
-    nothing compares them, so picking any choice applies the one body the ask attached. Measured
-    on a three-option card recommending a metered model: the operator picked a different option
-    in the words "and not metered", the answer came back reading `config_patch APPLIED`, and what
-    went live was the recommendation he had just rejected. He cannot see the discrepancy — the
-    option he clicked said one thing and the file says another — which is why this is refused at
-    ask time rather than softened at apply time (operator's ruling: at most ONE option, whose
-    text restates its own payload).
-
-    An ask carrying NO options is the ordinary apply card and is untouched; so is a
-    multi-option ask carrying no patch. Only the COMBINATION is the dishonest shape.
+    An ask with no options is the ordinary apply card, and a multi-option ask with no patch is
+    an ordinary question; only the combination is refused.
     """
     if not patch or len(options or []) <= 1:
         return ""
@@ -93,15 +85,12 @@ def patch_options(patch: dict | None, options: list[str] | None) -> str:
             f"the choice as prose, then file the apply card for the answer he gives.")
 
 
-def live_fields(ctx, cpatch: dict | None, target: str = "") -> dict:
-    """What a LIVE blocking question must carry so the surface the operator is READING can
-    offer the patch's one apply control — or `{}` when the ask carries no patch.
-
-    Everything rendered while the run WAITS (the pinned panels and the Decisions page's live
-    row) is built from the status.json copy, not the durable record, so a patch missing here
-    reaches no surface. The fields are what `static/components/configproposal.js` routes on:
-    the PATCH body, the resolved target (absent = the asker) and the home. Absent for an
-    ordinary ask.
+def live_fields(ctx: Any, cpatch: dict | None, target: str = "") -> dict:
+    """What a LIVE blocking question must carry so the surface the operator is reading can
+    offer the patch's apply control — `{}` when the ask carries no patch. Everything rendered
+    while the run waits is built from the status copy, not the durable record, so a patch
+    missing here reaches no surface: the PATCH body, the resolved target (absent = the asker)
+    and the home.
     """
     if not cpatch:
         return {}
@@ -110,30 +99,40 @@ def live_fields(ctx, cpatch: dict | None, target: str = "") -> dict:
             **({"conversation": True} if runkind.lands_in_conversation(ctx) else {})}
 
 
-def patch_shape(patch: dict | None, target: str = "", *, conversation: bool = False) -> str:
-    """Refuse a `config_patch` whose KEYS the apply route would reject, at the moment it is
-    filed rather than when the operator clicks.
+def patch_target(ctx: Any, cpatch: dict | None, *, conversation: bool = False) -> tuple[str, str]:
+    """`(target, error)`: the routine a `config_patch` is for — "" for its own asker.
 
-    The keys are judged in the vocabulary of the surface the apply will PATCH — `RoutinePatch`
-    or, for a conversation's proposal about itself, `ConversationPatch` — never their union.
-    `configflow` spells both sets out and `tests/test_configflow.py` pins them to the models.
-    An empty patch is left to the caller.
+    The slug rides INSIDE the patch as `routine` and is POPPED here, so the rest is a clean
+    PATCH body. An unknown slug is refused; falling back to the asker is never done. The target
+    resolves against the ROUTINES home whoever asks, and a `routine` naming the asker means the
+    asker itself only when the asker IS a routine.
+    """
+    if not cpatch:
+        return "", ""
+    want = str(cpatch.pop("routine", "") or "").strip()
+    if not want or (want == ctx.root_routine_dir.name and not conversation):
+        return "", ""
+    home = Path(ctx.server.routines_home)
+    if not (home / want / "routine.yaml").exists():
+        return "", (f"config_patch routine {want!r}: no such routine under {home} — the "
+                    "target must name an installed routine by its slug, as the Routines "
+                    "page lists it. Omit `routine` to propose the change for yourself.")
+    return want, ""
+
+
+def patch_shape(patch: dict | None, target: str = "", *, conversation: bool = False) -> str:
+    """Refuse a `config_patch` whose KEYS the apply route would reject, judged in the
+    vocabulary of the ONE surface the apply will patch. An empty patch is left to the caller.
     """
     if not patch:
         return ""
-    from .configflow import (
-        CONVERSATION_PATCH_FIELDS,
-        MODEL_ROW_KEY,
-        ROUTINE_PATCH_FIELDS,
-        SERVER_KEY,
-    )
     if SERVER_KEY in patch:
         return server_shape(patch, target)
     if MODEL_ROW_KEY in patch:
         return model_row_shape(patch, target)
-    # `patch_target` already POPPED the routing key: the surface comes from the target
+    # `patch_target` already popped the routing key, so the surface comes from the target: the
+    # asker's own conversation, or — for any resolved target — a routine.
     if conversation and not target:
-        # the asker's own conversation; a resolved routine target is judged as a routine
         known, surface = set(CONVERSATION_PATCH_FIELDS), "conversation config"
     else:
         known, surface = set(ROUTINE_PATCH_FIELDS) | {"routine"}, "routine config"
@@ -147,10 +146,9 @@ def patch_shape(patch: dict | None, target: str = "", *, conversation: bool = Fa
             f"Valid keys here: {', '.join(sorted(known))}.")
 
 
-#: What a stray inner key COSTS, said per field because the two fates differ and the difference
-#: is the whole of F1019: a bad `budgets`/`models`/`efforts` key is refused by the apply, so the
-#: operator reads a decision he cannot take; a bad `capabilities` key is FLOORED AWAY while the
-#: apply reports success, so he reads a decision he already took and that did nothing.
+#: What a stray inner key COSTS, per field, because the two fates differ: a bad
+#: `budgets`/`models`/`efforts` key is refused by the apply, while a bad `capabilities` key is
+#: floored away under a success receipt.
 _REFUSED = ("The apply would refuse the whole patch and the user would be left with a decision "
             "he can read and not take.")
 _FLOORED = ("The apply would report SUCCESS and write the mapping without it, so the grant "
@@ -161,46 +159,19 @@ _FLOORED = ("The apply would report SUCCESS and write the mapping without it, so
 
 
 def patch_nested(patch: dict | None) -> str:
-    """Refuse a mapping field whose INNER keys the apply would reject — the same dead button
-    one level down.
-
-    Judged against the closed vocabularies in `config/base.py` (`DEFAULT_BUDGETS`,
-    `ROUTINE_MODEL_ROLES`, `MODEL_KINDS`, `EFFORT_LEVELS`), the same for both patch surfaces. A
-    VALUE needing server state stays with the click: a filing check stricter than the apply
-    would refuse a proposal that works.
+    """Refuse a mapping field whose INNER keys the apply would reject or drop, judged against
+    the closed vocabularies the loaders themselves keep — the same for both patch surfaces.
     """
     if not patch:
         return ""
-    from rsched.config.base import (
-        DEFAULT_BUDGETS,
-        EFFORT_LEVELS,
-        MODEL_KINDS,
-        ROUTINE_MODEL_ROLES,
-    )
-    from rsched.permissions.capabilities import SETTING_DEFAULTS
-
-    # The vocabulary the APPLY keeps, read from the loader every routine goes through
-    # (`capabilities.normalize_capabilities`) rather than restated here. `DEFAULT_CAPABILITIES` is
-    # what a routine with NO block of its own means — five keys — and judging a patch against
-    # it refused four settings the apply accepts (`rule_confirm`, `remind_confirm`,
-    # `config_confirm`, `jobs`, carried by 33/33/23/23 of the fleet's routine.yaml files),
-    # which is exactly the "filing check stricter than the apply" this function's own contract
-    # forbids. One definition, so the two cannot disagree again.
+    # The capability keys the APPLY keeps, read from the loader's own table: the default
+    # mapping holds fewer keys than a routine may set, and judging against it would refuse
+    # settings the apply accepts.
     capability_keys = ("actions", "utils", *SETTING_DEFAULTS)
-
     for field, known, noun, fate in (
             ("budgets", tuple(DEFAULT_BUDGETS), "budget", _REFUSED),
             ("models", ROUTINE_MODEL_ROLES, "model", _REFUSED),
             ("efforts", MODEL_KINDS, "effort", _REFUSED),
-                         # F1019: `capabilities` was the one mapping field whose inner keys
-                         # nothing judged. `capability_value` reads its `actions`/`utils` LISTS
-                         # and a patch that carries neither reaches it as an empty question, so
-                         # grant-hunter's `{"capabilities": {"write_util": true}}` was filed,
-                         # offered, approved — and floored away to nothing while the apply
-                         # reported success. The grant's real spelling is a `permissions:` entry
-                         # (`util-authoring`), one surface up. That row then read
-                         # `config_patch_applied: false`: literally true, operationally
-                         # misleading, and 2 of 5 spot-checked `false` rows were this.
             ("capabilities", capability_keys, "capability setting", _FLOORED)):
         value = patch.get(field)
         if not isinstance(value, dict):
@@ -219,15 +190,11 @@ def patch_nested(patch: dict | None) -> str:
 
 
 def server_shape(patch: dict, target: str = "") -> str:
-    """Refuse a `{"server": {...}}` patch (the INSTANCE surface) the apply route would reject.
-
-    Refused: a body mixing `server` with routine keys (one patch, one route — a mixed body
-    would half-land); a `server` value that is not a non-empty mapping; a key outside the
-    `SERVER_PATCH_FIELDS` ALLOW-LIST. The apply route enforces the allow-list AGAIN — that is
-    the boundary; this only makes the refusal arrive on the filing turn.
+    """Refuse a `{"server": {...}}` patch the apply route would reject: one naming a routine or
+    mixing `server` with routine keys, a `server` that is not a non-empty mapping, a key
+    outside `SERVER_PATCH_FIELDS`. The apply enforces the allow-list AGAIN — that is the
+    boundary; this only makes the refusal arrive on the filing turn.
     """
-    from .configflow import SERVER_KEY, SERVER_PATCH_FIELDS
-
     if target:
         return (f"config_patch names routine {target!r} AND the {SERVER_KEY!r} surface: the "
                 f"instance config is nobody's routine. Drop `routine` to propose a server "
@@ -256,14 +223,10 @@ def server_shape(patch: dict, target: str = "") -> str:
 
 
 def model_row_shape(patch: dict, target: str = "") -> str:
-    """Refuse a `{"model_row": {...}}` patch (ONE CATALOG ROW) the apply route would reject.
-
-    Same shape of refusal as `server_shape`, plus the one thing a row patch has that an
-    instance patch does not: it must say WHICH row. The apply enforces the allow-list again —
-    that is the boundary; this only makes the refusal arrive on the filing turn.
+    """Refuse a `{"model_row": {...}}` patch the apply route would reject — the refusals of
+    `server_shape`, plus the one thing a row patch must also say: WHICH row. The apply enforces
+    the allow-list again.
     """
-    from .configflow import MODEL_ROW_KEY, MODEL_ROW_PATCH_FIELDS
-
     patchable = ", ".join(sorted(MODEL_ROW_PATCH_FIELDS))
     if target:
         return (f"config_patch names routine {target!r} AND the {MODEL_ROW_KEY!r} surface: a "
@@ -294,27 +257,3 @@ def model_row_shape(patch: dict, target: str = "") -> str:
                 f"replacing the model rather than adjusting it; endpoints carry key material "
                 f"and stay operator-only. Patchable here: {patchable}.")
     return ""
-
-
-def patch_target(ctx, cpatch: dict | None, *, conversation: bool = False) -> tuple[str, str]:
-    """What a `config_patch` is FOR — its own asker unless the patch names another routine.
-
-    Returns `(target, error)`. `target` is `""` when the patch is for the asker itself.
-
-    D123: the slug rides INSIDE the patch as `routine` (keeping `config_patch` one schema
-    object) and is popped here so the rest is a clean PATCH body. An unknown slug is refused on
-    the asking turn; falling back to the asker is never done. The target resolves against the
-    ROUTINES home whoever asks; a `routine` naming the asker means the asker itself only when
-    the asker IS a routine.
-    """
-    if not cpatch:
-        return "", ""
-    want = str(cpatch.pop("routine", "") or "").strip()
-    if not want or (want == ctx.root_routine_dir.name and not conversation):
-        return "", ""
-    home = Path(ctx.server.routines_home)
-    if not (home / want / "routine.yaml").exists():
-        return "", (f"config_patch routine {want!r}: no such routine under {home} — the "
-                    "target must name an installed routine by its slug, as the Routines "
-                    "page lists it. Omit `routine` to propose the change for yourself.")
-    return want, ""

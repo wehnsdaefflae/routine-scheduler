@@ -45,9 +45,9 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | `lint` | the checks behind `rsched lint` and `validate` |
 | `measures` | run overhead, frictions, run health, change evaluation |
 | `setup` | the setup surface and its remedies |
-| `settings` | the settings EDIT flow: fields, drafts, accept checks, patch merge |
+| `settings` | the settings EDIT flow: fields, the judge, drafts, patch models and merge, `config_patch` checks |
 | `authoring` | recipe generation, adaptation, scaffolding |
-| `playground` | the feature playground |
+| `playground` | the opt-in experimental retrieval layer of a flagged conversation |
 | `engine` | the run loop, prompt, actions, observations, asks, children, finish, memory |
 | `readmodels` | console-facing folds over the stores |
 | `daemon` | the scheduler process: runner, reaping, watches, restart |
@@ -907,7 +907,7 @@ and the capabilities digest's catalog listing):
   vocabulary: `ladder` and both knobs are now in `CONVERSATION_PATCH_FIELDS`, and
   `patch_merge.validate_tuning`/`apply_tuning` are shared by both PATCHes so the engine's floor
   is applied once rather than copied. All three are in the
-  settings vocabulary (`patterns/fields`), so a PATTERN may carry them — a family of routines that
+  settings vocabulary (`settings/fields`), so a PATTERN may carry them — a family of routines that
   should be supervised is exactly what a pattern says — and the page marks an override like any
   other field. An empty `oversight_turns` shows the number the engine will DERIVE rather than a
   blank that reads as zero; clearing it sends `0`, which the endpoint writes as a REMOVAL from
@@ -2128,9 +2128,10 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   `PUT /api/routines/{slug}/file`) edits the RECIPE and the routine's own notes and REFUSES
   `routine.yaml`, `state/finish-line.json`, `.memory/INDEX.md`, `.git/`, `runs/`, `inbox/` and
   `questions/` by name, each refusal naming the endpoint or
-  owner that holds the file (`api_routine_files.NOT_EDITABLE_HERE`); the shared config-field validators (budgets, models with the
+  owner that holds the file (`api_routine_files.NOT_EDITABLE_HERE`); the shared config-field validators (models with the
   window-fit refusal, connections, machines, folder roots, tags) are `settings/config_fields.py`,
-  called by both the routine and the conversation PATCH.
+  called by both the routine and the conversation PATCH, whose request models (budgets and the
+  schedule patch among them) are `settings/patchmodels.py`.
   The **daemon** writes `inbox/` plus the closeout of orphaned runs, retention
   (delete/gzip old run dirs), detached-task delivery (artifacts + `state/background.json` on the
   owner), and the `.control/` spools/ledgers. The **web layer** edits routine config only when no
@@ -2441,7 +2442,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   mechanism. The table is the UNION of both models, so it is not what a decision's
   `config_patch` is checked against: `configflow.ROUTINE_PATCH_FIELDS` and
   `CONVERSATION_PATCH_FIELDS` are each model's exact field set (pinned one-to-one by the same
-  test file); `engine/config_bridge.patch_shape` refuses, on the turn the ask is filed,
+  test file); `settings/config_bridge.patch_shape` refuses, on the turn the ask is filed,
   any key outside the surface the apply will PATCH — a conversation's own proposal (the record
   lands in a conversation) against `ConversationPatch`, everything else against `RoutinePatch`.
   The VALUES follow (`settings/config_values.py`: schedule, grants, outcome, model roles, catalog

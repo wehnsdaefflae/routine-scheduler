@@ -609,8 +609,7 @@ def test_the_config_patch_gate_speaks_the_surface_it_applies_to():
     `title` passed on a routine proposal and `schedule` on a conversation's — each a 422 on the
     operator's click, the dead button this gate exists to prevent."""
     from rsched.settings.config_bridge import patch_shape
-    from rsched.web.conversations.api_conversation_config import ConversationPatch
-    from rsched.web.routines.api_routine_patch import RoutinePatch
+    from rsched.settings.patchmodels import ConversationPatch, RoutinePatch
 
     for field in RoutinePatch.model_fields:
         assert patch_shape({field: "whatever"}) == "", f"{field} is routine config"

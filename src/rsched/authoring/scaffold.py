@@ -67,7 +67,6 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     from rsched.library import library_docs
     from rsched.library.patterns import store
     from rsched.library.workflows import library
-    from rsched.settings import apply as pattern_apply
     from rsched.settings import fields, recommend
 
     if not is_slug(slug):
@@ -193,7 +192,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
         "retention": {"keep_runs": 30},
         # the pattern's values over the defaults — the routine is saved following it
         **({"pattern": pattern} if settings else {}),
-        **pattern_apply.routine_yaml(settings, tz=tz),
+        **fields.routine_yaml(settings, tz=tz),
     }
     # values the CALLER decided stand over the pattern's (a cron the CLI was given, roots the
     # API was sent); an unset one leaves the pattern's
@@ -214,10 +213,10 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     atomic_write_yaml(routine_dir / "routine.yaml", cfg)
     # The pattern's own finish line, if it carries one; the finish line the PERSON described
     # is specific to this routine, so it is proposed below rather than written here.
-    pattern_apply.write_finish_line(routine_dir, settings, now=now_iso())
+    fields.write_finish_line(routine_dir, settings, now=now_iso())
     # tuning.yaml (recipe-classed, improver-editable): the pattern's deliberation level.
     # Always written, so the file exists for later tuning edits.
-    level = pattern_apply.deliberation(settings)
+    level = fields.deliberation(settings)
     write_tuning(routine_dir, {"deliberation": level if level in DELIBERATION_LEVELS
                                else DEFAULT_DELIBERATION})
 

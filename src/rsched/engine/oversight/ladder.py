@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 
-from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL
+from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL, MIN_OVERSIGHT_TURNS
 from rsched.engine.children import child
 from rsched.engine.loop import switches
 from rsched.messages import inbox
@@ -29,7 +29,6 @@ from . import laddergoal, oversight
 log = logging.getLogger("rsched.engine.oversight.ladder")
 
 #: Re-exports, so a name has ONE spelling for its callers wherever it is defined.
-MIN_OVERSIGHT_TURNS = oversight.MIN_OVERSIGHT_TURNS
 oversight_turns_for = oversight.oversight_turns_for
 REQUESTED_BY_PERSON = switches.REQUESTED_BY_PERSON
 

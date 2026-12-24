@@ -10,7 +10,7 @@ def test_the_recommender_never_proposes_the_routine_s_own_directory(tmp_path, mo
     from types import SimpleNamespace
 
     from rsched.settings import recommend
-    from rsched.settings.recommend_roots import without_own_dir
+    from rsched.settings.recommend import without_own_dir
 
     own = tmp_path / "routines" / "feeld"
     assert without_own_dir(["work", f"{own}/state", str(own), "/srv/feeld", "../x"], own,
