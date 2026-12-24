@@ -11,12 +11,23 @@
   evidence directory and the browser-stage client are found from the main checkout
   (`git rev-parse --git-common-dir`) instead of a hard-coded path, whichever copy of the script is
   running. `docs/testing.md` says how to run it.
+- **Sixteen packages of the lower layers are reworked**, with no behaviour change: `core`,
+  `health`, `hooks`, `git`, `secrets`, `connections`, `config`, `fleet`, `redaction`, `utils`,
+  `permissions`, `sandbox`, `execution`, `machines`, `reminders` and `items`. Each module holds one
+  responsibility under a name that says it, the health-event vocabulary is one table, and 15 of
+  the 64 upward imports between packages are gone. The jailed-process seam is
+  `execution/process.run_jailed`; `health` and `config` moved to where their imports put them.
 
 ### Fixed
 
 - **A slow request was not sampled during the host's first hour after a boot.** The slow-request
   watch started its cooldown clock at zero on a monotonic clock, so a freshly booted host looked
   as if a reading had just been taken. A watch with no reading yet is no longer in a cooldown.
+- **A credential screen of one routine missed webhook tokens.** It swept no routine home for
+  them, so a file carrying one read as clean; it now sweeps its own roots.
+- **An archived routine without a stamp counted as the live one**, and a machine privilege probe
+  raised when the secrets store could not be read; the first is never live, the second is unknown.
+- **The hook vocabulary lacked values its writers already file** (`schedule_once`, `fire`, `dead`).
 
 ## [0.775.0] — 2026-12-24
 
