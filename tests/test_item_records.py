@@ -53,7 +53,7 @@ def test_a_release_after_it_left_addresses_it_and_one_before_does_not(tmp_path):
     home, rd = _home(tmp_path)
     records.observe(home, _report(rd, [{"id": "F1", "status": "in_progress"},
                                        {"id": "F2", "status": "in_progress"}]),
-                         at="2026-11-01T00:00:00+00:00")
+                    at="2026-11-01T00:00:00+00:00")
     records.observe(home, _report(rd, [{"id": "F3", "status": "open"}]),
                     at="2026-11-02T00:00:00+00:00")
     rows = [{"ts": "2026-11-03T00:00:00+00:00", "commit": "c1", "summary": "x",

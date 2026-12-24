@@ -190,7 +190,7 @@ def test_the_header_carries_the_reports_summary(tmp_path):
     home, _rd = _home(tmp_path)
     records.observe(home, {**_report([{"id": "F1", "status": "open", "title": "t",
                                        "detail": "d"}]),
-                                "summary": "two findings, one shipped"})
+                           "summary": "two findings, one shipped"})
     assert (records.read_header(home) or {})["summary"] == "two findings, one shipped"
 
 
@@ -200,12 +200,12 @@ def test_the_newest_observation_is_the_header(tmp_path):
     home, _rd = _home(tmp_path)
     records.observe(home, {**_report([{"id": "F1", "status": "open", "title": "t",
                                        "detail": "d"}]),
-                                "run_id": "self-audit:older", "summary": "older"},
-                         at="2026-12-01T01:00:00+01:00")
+                           "run_id": "self-audit:older", "summary": "older"},
+                    at="2026-12-01T01:00:00+01:00")
     records.observe(home, {**_report([{"id": "F2", "status": "open", "title": "t",
                                        "detail": "d"}]),
-                                "run_id": "self-audit:newer", "summary": "newer"},
-                         at="2026-12-05T01:00:00+01:00")
+                           "run_id": "self-audit:newer", "summary": "newer"},
+                    at="2026-12-05T01:00:00+01:00")
     header = records.read_header(home) or {}
     assert (header["run_id"], header["summary"]) == ("self-audit:newer", "newer")
 
@@ -249,7 +249,7 @@ def test_the_served_items_payload_carries_the_streams_header(api_client, make_ro
     home = tmp / "routines"
     records.observe(home, {**_report([{"id": "F4", "status": "open", "title": "served",
                                        "detail": "d", "owner": "self-audit"}]),
-                                "summary": "from the stream"})
+                           "summary": "from the stream"})
     memo.reset()
 
     payload = client.get("/api/items").json()

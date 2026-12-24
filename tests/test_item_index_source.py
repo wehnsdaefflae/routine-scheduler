@@ -30,8 +30,8 @@ def test_the_index_serves_the_current_rows_with_the_report_file_gone(tmp_path):
     home, rd = _home(tmp_path)
     records.observe(home, _report([{"id": "F2", "status": "open", "title": "a finding",
                                     "detail": "d", "severity": "problem"}],
-                                       [{"id": "D2", "status": "open", "title": "a decision",
-                                         "detail": "d", "options": ["a", "b"]}]))
+                                  [{"id": "D2", "status": "open", "title": "a decision",
+                                    "detail": "d", "options": ["a", "b"]}]))
     assert not (rd / "audit" / "report.json").exists()      # never written in this fixture
     memo.reset()
 
@@ -75,7 +75,7 @@ def test_the_decisions_ledger_comes_from_the_stream_with_the_file_gone(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
     records.observe(home, _report([], [{"id": "D7", "title": "Pick a path",
                                         "detail": "context", "status": "open",
-                                             "options": ["A", "B"]}]))
+                                        "options": ["A", "B"]}]))
     assert not (rd / "audit" / "report.json").exists()
     memo.reset()
     assert [d["qid"] for d in _audit_decisions_fresh(rd)] == ["audit:D7"]
@@ -118,7 +118,7 @@ def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeyp
                              "status": "open", "options": ["A", "B"]}])), encoding="utf-8")
     records.observe(home, _report([], [{"id": "D7", "title": "on the stream",
                                         "detail": "c", "status": "open",
-                                             "options": ["A", "B"]}]))
+                                        "options": ["A", "B"]}]))
     (rd / "audit" / "changelog.jsonl").write_text(
         json.dumps({"ts": "t", "commit": "c", "items": ["F99"],
                     "summary": "deferred to F900"}) + "\n", encoding="utf-8")

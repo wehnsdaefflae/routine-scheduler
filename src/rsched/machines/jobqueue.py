@@ -159,9 +159,9 @@ def refresh(server: ServerConfig, *, timeout: int = 60) -> dict[str, dict]:
     """Re-read every EXCLUSIVE machine whose mirror is older than REFRESH_AFTER_S and rewrite
     it; `{name: doc}` for the machines actually re-read.
 
-    Never raises: a machine that cannot be reached records its reason. It is re-attempted on
-    the same clock as a healthy one, which bounds the SSH attempts an unreachable box can
-    pile onto the caller.
+    A machine that cannot be reached is recorded with its reason, never raised. It is
+    re-attempted on the same clock as a healthy one, which bounds the SSH attempts an
+    unreachable box can pile onto the caller.
     """
     # machine -> the error its mirror last recorded, for the machines due a re-read
     due: dict[str, str] = {}

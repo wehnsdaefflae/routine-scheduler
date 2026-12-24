@@ -124,11 +124,11 @@ def test_the_record_store_is_the_stream_folded(tmp_path):
     """
     home, _rd = _home(tmp_path)
     records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
-                                         "detail": "d", "owner": "scheduler-builder"}],
-                                       [{"id": "D1", "status": "settled", "title": "b",
-                                         "detail": "d", "options": ["x"]}]))
+                                    "detail": "d", "owner": "scheduler-builder"}],
+                                  [{"id": "D1", "status": "settled", "title": "b",
+                                    "detail": "d", "options": ["x"]}]))
     records.observe(home, _report([{"id": "F1", "status": "in_progress", "title": "a",
-                                         "detail": "d", "owner": "scheduler-builder"}]))
+                                    "detail": "d", "owner": "scheduler-builder"}]))
 
     assert records.read_file_records(home) == rebuild(home)
     assert [h.id for h in _item_hooks(home) if h.id] == ["F1", "D1", "F1"]
@@ -163,11 +163,11 @@ def test_a_row_dropped_while_live_is_a_loss_the_stream_reports(tmp_path):
     """
     home, _rd = _home(tmp_path)
     records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
-                                         "detail": "d"},
-                                        {"id": "F2", "status": "settled", "title": "b",
-                                         "detail": "d"}]))
+                                    "detail": "d"},
+                                   {"id": "F2", "status": "settled", "title": "b",
+                                    "detail": "d"}]))
     dropped = records.observe(home, _report([{"id": "F3", "status": "open", "title": "c",
-                                                   "detail": "d"}]))
+                                              "detail": "d"}]))
 
     assert dropped == ["F1"], "only the LIVE departure is a loss"
     on_file = records.read_file_records(home)
@@ -184,10 +184,10 @@ def test_the_pre_stream_history_is_carried_over_once(tmp_path):
     (home / ".control" / "item-records.json").write_text(json.dumps(RECORDS))
 
     records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
-                                         "detail": "d"}]))
+                                    "detail": "d"}]))
     seeded = [h.id for h in _item_hooks(home) if h.id]
     records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
-                                         "detail": "d"}]))
+                                    "detail": "d"}]))
 
     assert set(seeded) >= set(RECORDS), "every pre-stream record reached the stream"
     assert [h.id for h in _item_hooks(home) if h.id] == seeded, "no second seeding"
@@ -209,7 +209,7 @@ def test_a_hook_write_failure_leaves_no_record_behind_it(tmp_path, monkeypatch):
 
     with pytest.raises(OSError):
         records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
-                                             "detail": "d"}]))
+                                        "detail": "d"}]))
     assert records.read_file_records(home) == {}
 
 
