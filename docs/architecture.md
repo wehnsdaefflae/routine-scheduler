@@ -2441,8 +2441,8 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   field cannot be added without deciding which half it is in — that guard IS the anti-drift
   mechanism. The table is the UNION of both models, so it is not what a decision's
   `config_patch` is checked against: `configflow.ROUTINE_PATCH_FIELDS` and
-  `CONVERSATION_PATCH_FIELDS` are each model's exact field set (pinned one-to-one by the same
-  test file); `settings/config_bridge.patch_shape` refuses, on the turn the ask is filed,
+  `CONVERSATION_PATCH_FIELDS` are read off the two request models (the same test file holds each
+  to the body its PATCH route takes); `settings/config_bridge.patch_shape` refuses, on the turn the ask is filed,
   any key outside the surface the apply will PATCH — a conversation's own proposal (the record
   lands in a conversation) against `ConversationPatch`, everything else against `RoutinePatch`.
   The VALUES follow (`settings/config_values.py`: schedule, grants, outcome, model roles, catalog

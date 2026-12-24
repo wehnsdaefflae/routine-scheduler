@@ -52,11 +52,18 @@ def test_an_authority_fields_reason_says_a_mid_run_request_still_reaches_the_run
 
 def test_each_surface_vocabulary_is_exactly_its_patch_model():
     """`engine/asks/interact.py` judges a filed `config_patch` in the vocabulary of the surface its
-    apply will PATCH. The engine may not import the web layer, so `configflow` spells the two
-    sets out; this pins each to its model, so a field added to either model cannot be refused
-    at filing (nor a dropped one keep passing) without this failing first."""
-    assert set(RoutinePatch.model_fields) == configflow.ROUTINE_PATCH_FIELDS
-    assert set(ConversationPatch.model_fields) == configflow.CONVERSATION_PATCH_FIELDS
+    apply will PATCH. `configflow` reads each set off a request model, so what can still drift is
+    the ROUTE: one typed with another model would refuse (or take) fields the filing check does
+    not know about. Each route's own body annotation is therefore what the set is held to."""
+    from typing import get_type_hints
+
+    from rsched.web.conversations.api_conversation_config import patch_conversation
+    from rsched.web.routines.api_routine_patch import patch_routine
+
+    routine_body = get_type_hints(patch_routine)["patch"]
+    conversation_body = get_type_hints(patch_conversation)["patch"]
+    assert set(routine_body.model_fields) == configflow.ROUTINE_PATCH_FIELDS
+    assert set(conversation_body.model_fields) == configflow.CONVERSATION_PATCH_FIELDS
 
 
 def test_the_server_vocabulary_is_exactly_its_patch_model():

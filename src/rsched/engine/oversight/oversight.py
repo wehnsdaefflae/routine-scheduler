@@ -40,7 +40,6 @@ WORKER_QUESTIONS = (
 )
 
 
-
 def oversight_turns_for(interval: int) -> int:
     """A rung's own turn cap, derived from the interval it must read.
 

@@ -302,8 +302,9 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # settings/patchmodels.RoutinePatch, the same case as `stage`: declaring them is what lets a client
 # send them at all, and `apply_updates` reads them through the dumped dict via the generic
 # TUNING_FIELDS loop (taken from config.base.TUNING_KEYS) rather than by attribute. An
-# import-time assert in web/routines/api_routine_patch.py pins the two halves together, and deleting either field would
-# make the ladder's settings controls save nothing while the page reported success.
+# import-time assert in web/routines/api_routine_patch.py pins the two halves together, and
+# deleting either field would make the ladder's settings controls save nothing while the page
+# reported success.
 # `do_GET`/`log_message` are `http.server.BaseHTTPRequestHandler` hooks, called by name
 # (`do_<METHOD>`) by the stdlib — tests/test_postdeploy_status.py serves real sockets with them.
 # `frequency` is the third REQUEST-CONTRACT case, on settings/patchmodels.FriendlySpec: the model is
