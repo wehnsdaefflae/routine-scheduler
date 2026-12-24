@@ -9,10 +9,12 @@ import mimetypes
 import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette._utils import get_route_path
 
 from rsched.config import ServerConfig, load_server_config
+from rsched.config.store import ConfigFileMissingError
 from rsched.daemon.events import EventBus
 from rsched.daemon.llm_tasks import TaskCenter
 from rsched.daemon.runner import Runner
@@ -170,6 +172,11 @@ def require_auth(request: Request) -> None:
     raise HTTPException(status_code=401, detail="missing or invalid token")
 
 
+def _config_file_missing(_request: Request, exc: Exception) -> JSONResponse:
+    """A settings save found no config.yaml to rewrite (config/store.py): a 500 saying so."""
+    return JSONResponse({"detail": str(exc)}, status_code=500)
+
+
 def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = True) -> FastAPI:
     if server is None:
         server, problems = load_server_config()
@@ -206,6 +213,7 @@ def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = Tru
 
     deps = [Depends(require_auth)]
     routers.include_api_routers(app, deps)
+    app.add_exception_handler(ConfigFileMissingError, _config_file_missing)
 
     # The build this PROCESS is, read once at boot. /static is served live from the checkout,
     # which can move under us — `assetskew` compares the two and /api/status carries the verdict

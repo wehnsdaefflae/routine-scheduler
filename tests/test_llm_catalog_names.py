@@ -52,7 +52,7 @@ def test_the_injection_carries_every_catalog_model_by_name():
 
 def test_the_catalog_is_shaped_exactly_like_the_decision_halfs():
     """One shape for both injections: a util reading one has learned to read the other."""
-    from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+    from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
 
     server = _server(
         decision_endpoints={"d": DecisionEndpointConfig(

@@ -1,4 +1,11 @@
-"""Per-routine config: RoutineConfig and its loader (tuning.yaml is `config/tuning.py`)."""
+"""A routine's own config (`routine.yaml`): `RoutineConfig`, its loader, and the one writer of
+grant decisions.
+
+What the file says is the whole of the routine's config — nothing is layered under it. The
+loader recovers per key: an unusable value is reported and reads as its default. Only an
+enabled run gate refuses that fallback, because a gate on defaults admits every fire. No run
+and no engine code writes this file; `record_grants` records a person's decision.
+"""
 
 from __future__ import annotations
 
@@ -9,9 +16,9 @@ from typing import cast
 import yaml
 from pydantic import AliasPath, Field, ValidationError, ValidationInfo, field_validator
 
+from rsched.connections.providers import PROVIDERS
 from rsched.core.ids import is_slug
 from rsched.core.paths import atomic_write_yaml, read_yaml
-from rsched.permissions import rootmodes
 
 from .base import (
     DEFAULT_BUDGETS,
@@ -19,151 +26,113 @@ from .base import (
     DEFAULT_DELIBERATION,
     DEFAULT_LADDER,
     DEFAULT_PERMISSIONS,
+    DEFAULT_ROOT_CHECK,
     DEFAULT_RULES,
-    BlankableStr,
-    HomePath,
-    _Config,
-    _known_tz,
-    _problem_lines,
-    _validate_lenient,
-    default_tz,
+    EFFORT_LEVELS,
+    LADDER_KEYS,
+    MODEL_KINDS,
+    ROUTINE_MODEL_ROLES,
+    RootCheck,
 )
+from .lenient import BlankableStr, ConfigModel, HomePath, problem_lines, validate_lenient
 from .outcome import OutcomeConfig
-from .routine_scrub import scrub_bindings
-
-# The gate models live in `config/rungate.py`, re-exported under the names callers import
 from .rungate import RunGateConfig
-from .rungate import RunGatePatch as RunGatePatch  # noqa: PLC0414 — a re-export, not a rename
+from .timezone import default_tz, known_tz
 from .tuning import load_tuning
 
 
-class RoutineConfig(_Config):
-    """One routine's `routine.yaml`: schedule, models (main/tool_call/uncensored),
-    budgets, held permissions, held general rules, filesystem roots, and retention. The
-    routine's recipe lives next to it as `main.md` + `stages/`; the rules it practises are
-    library slugs in `rules:`. (The instruction is a transient compile seed — decomposed
-    into the stages at creation, never persisted.)
+class RoutineConfig(ConfigModel):
+    """One routine's `routine.yaml`: when it runs, on which models, within which budgets,
+    holding which permissions, rules, roots and bindings. Conversations and detached
+    background tasks are routine-shaped dirs and load through it too. The recipe lives beside
+    it as `main.md` + `stages/`.
     """
 
     slug: str
     dir: Path
     name: BlankableStr = ""
     # THE off switch, and its one spelling: `enabled: false` starts no run at all — no cron,
-    # trigger, lane or one-shot fire and no manual start (runner.fire refuses). Every reader
-    # asks this field (the fire table, lanes, the runner, the console's `enabled`);
-    # the console's "Disabled" cadence and the dashboard's pause both write it.
+    # trigger, lane or one-shot fire and no manual start.
     enabled: bool = True
     run_gate: RunGateConfig = Field(default_factory=RunGateConfig)
     tags: list[str] = Field(default_factory=list)  # freeform, for filtering (e.g. "meta")
     cron: BlankableStr = Field("", validation_alias=AliasPath("schedule", "cron"))
-    # No zone named = the server's (default_tz): the zone the console shows and saves in.
+    # no zone named = the server's, the zone the console shows and saves in
     tz: str = Field(default_factory=default_tz, validation_alias=AliasPath("schedule", "tz"))
+    # "generated-from" provenance only: the recipe itself is materialized into main.md
     workflow_slug: BlankableStr = Field("", validation_alias=AliasPath("workflow", "library_slug"))
     workflow_commit: BlankableStr = Field(
         "", validation_alias=AliasPath("workflow", "library_commit"))
-    # Conversations only: the library playbook it was seeded from (`playbook: {slug, commit}`),
-    # empty for a fresh one; drives Update-playbook (Save-as-playbook always makes a new one).
+    # Conversations only: the library playbook it was seeded from; empty for a fresh one.
     playbook_slug: BlankableStr = Field("", validation_alias=AliasPath("playbook", "slug"))
-    # Detached background tasks only: the spawning conversation ({slug, dir}) DetachedManager
-    # delivers the result back to. None elsewhere (declared, so extra="ignore" keeps it).
+    # Detached background tasks only: the spawning conversation ({slug, dir}) the result is
+    # delivered back to.
     owner: dict | None = None
-    # Branch conversations only: the conversation this one was forked FROM ({slug, turn,
-    # forked}), written by `branches.fork_conversation`. Declared for the same reason `owner`
-    # is — extra="ignore" drops an undeclared key, so the catalog could not see it and every
-    # conversation view had to ask `/lineage` to learn whether it had a family at all.
+    # Branch conversations only: the conversation this one was forked from ({slug, turn,
+    # forked}), and the whole fork chain, oldest first ([{slug, turn}, …]).
     parent: dict | None = None
-    # Branch conversations only: the WHOLE fork chain, oldest first ([{slug, turn}, …]).
-    # Declared for the same reason as `parent`: written by the fork, read back from the file.
     lineage: list | None = None
-    description: BlankableStr = ""  # one-line human summary shown in the UI (always present)
+    description: BlankableStr = ""  # one-line human summary shown in the UI
     kind: BlankableStr = ""  # what this dir IS when not a routine: "conversation"
-    # Role → catalog model NAME (main/tool_call/uncensored/supervisor — the last resolving
-    # through MAIN while unset, D164). Another unset role takes the server system_model.
-    # Resolved live via EndpointRegistry, so editing a catalog model updates every namer.
+    # Role → catalog model NAME (`base.ROUTINE_MODEL_ROLES`), resolved live, so editing a
+    # catalog model reaches every namer. An unset role takes the instance's default;
+    # `supervisor` resolves through `main` while unset.
     models: dict[str, str] = Field(default_factory=dict)
-    # Role → reasoning effort (EFFORT_LEVELS) for the CHAT roles (main/tool_call/uncensored): a
-    # setting of its own beside `models:`, so one catalog model serves every level instead of a
-    # catalog row per level. A role with no entry runs at the provider's default. Whichever
-    # model of the role's failover chain serves a turn runs at this effort.
+    # Chat role → reasoning effort (`base.EFFORT_LEVELS`). A role with no entry runs at the
+    # provider's default; whichever model of the role's failover chain serves a turn runs at
+    # this effort.
     efforts: dict[str, str] = Field(default_factory=dict)
-    # What the routine EXISTS to produce for its principal, as numbers its scripts/outcome.py
-    # computes each run (config/outcome.py, engine/finish/outcome.py). None = undeclared.
+    # What the routine exists to produce, as numbers its scripts/outcome.py computes each
+    # run. None = undeclared.
     outcome: OutcomeConfig | None = None
-    # OAuth connection bindings: provider id → account label (Settings → Connections). A run bound
-    # here gets that provider's current access token injected into any util that declares it (as
-    # <PROVIDER>_ACCESS_TOKEN). A RESOURCE binding like models/fs_roots — the binding is the grant;
-    # connections are user config, never set by a run. See docs/oauth-connections.md.
+    # OAuth connection bindings: provider id → account label. The binding IS the grant: a
+    # bound run gets that provider's access token injected into any util declaring it.
     connections: dict[str, str] = Field(default_factory=dict)
-    # Remote-machine bindings: catalog machine NAMES this routine may act on (Settings →
-    # Machines) — the list IS the grant; the reserved `remote` util receives the bound machines'
-    # connection details + private keys. Never set by a run. See docs/remote-machines.md.
+    # Remote-machine bindings: catalog machine NAMES this routine may act on. The list IS
+    # the grant.
     machines: list[str] = Field(default_factory=list)
-    # While a bound machine logs in as root: which calls are risk-rated
-    # (rsched/permissions/rootmodes.py)
-    root_check: rootmodes.RootCheck = rootmodes.DEFAULT
-    # Grant-decision rows (entities.py ids): the deny-forever tombstones for ANY entity
-    # (`util:discord: false` — asks are suppressed) plus secret exposure, the one class
-    # with no native switch (`secret:FOO_KEY: true/false`; absent = undecided, asked on
-    # first use — D39). Written ONLY by the web layer recording an explicit user decision
-    # (the Decisions page's allow/deny buttons, the routine page's editors) — no run and
-    # no engine code writes this file, ever.
+    # while a bound machine logs in as root: which calls are risk-rated first
+    root_check: RootCheck = DEFAULT_ROOT_CHECK
+    # Grant-decision rows (permissions/entities.py ids): deny-forever tombstones for any
+    # entity, plus secret exposure, the one class with no native switch (absent = undecided,
+    # asked on first use). Written only by the web layer recording a person's decision.
     grants: dict[str, bool] = Field(default_factory=dict)
     budgets: dict[str, int] = Field(default_factory=lambda: dict(DEFAULT_BUDGETS))
-    # The two permission layers (user-changeable only; explicit values win, otherwise a
-    # new routine holds the defaults). `permissions` names the held CONDUCT docs (library
-    # prose in the prompt); `capabilities` is the engine-enforced surface the run policy
-    # is loaded from (permissions/grantpolicy.py) — {actions, utils, confirm, runs}.
+    # The two permission layers: `permissions` names the held CONDUCT docs (library prose in
+    # the prompt); `capabilities` is the engine-enforced surface the run policy is loaded from
+    # (permissions/grantpolicy.py). An explicit value wins; a silent file holds the defaults.
     permissions: list[str] = Field(default_factory=lambda: list(DEFAULT_PERMISSIONS))
-    # The GENERAL RULES this routine practises: library slugs, never copies. The rule text
-    # lives once under <libraries_home>/rules/ and the run reads it on demand (`read_rule`),
-    # so a library revision reaches every holder at once. User-only, like everything here.
+    # The general rules this routine practises: library slugs, never copies.
     rules: list[str] = Field(default_factory=lambda: list(DEFAULT_RULES))
-    # The library SETTINGS PATTERN this routine follows (docs/patterns.md) — a reference the page
-    # reads this file's values against, never a layer: nothing here is resolved from it at load,
-    # so a deleted pattern leaves every value in this file exactly as it was.
+    # The library settings PATTERN this routine follows (docs/patterns.md): a reference the
+    # page reads these values against, never a layer — nothing here is resolved from it.
     pattern: str = ""
-    # The library's SHARED reminders (`<library>/reminders/`) this routine reads, by id. Its own
-    # local reminders need no list; reading a shared one does — a caution another routine learned
-    # is taken on by choice, the pattern proposing the ones that fit its kind of work.
+    # The library's SHARED reminders this routine reads, by id. Its own local reminders need
+    # no list.
     shared_reminders: list[str] = Field(default_factory=list)
     capabilities: dict = Field(default_factory=lambda: {
         k: list(v) if isinstance(v, list) else v for k, v in DEFAULT_CAPABILITIES.items()})
     fs_read_roots: list[HomePath] = Field(default_factory=list)
-    # A write root that is a directory directly under `.control/group-stores/` is a SHARED
-    # STORE this routine shares with every other routine naming it (rsched/fleet/sharedstores.py).
+    # A write root directly under `.control/group-stores/` is a SHARED STORE, shared with
+    # every other routine naming it (rsched/fleet/sharedstores.py).
     fs_write_roots: list[HomePath] = Field(default_factory=list)
-    # Event triggers — fire the routine on an external event, alongside cron. One
-    # canonical list of {id, type, …} entries (one type exists: webhook; a later one arrives
-    # with its watcher, in the same shape); validated in triggers.py, fired by the daemon's
-    # TriggerManager (docs/triggers.md). User config like everything in this file:
-    # created/deleted on the routine page, never by a run.
+    # Event triggers — fire the routine on an external event, alongside cron: one list of
+    # {id, type, …} entries (scheduling/triggers.py, docs/triggers.md).
     triggers: list[dict] = Field(default_factory=list)
     # Retention deletes every run past this many after each run: 0 would delete them all.
     keep_runs: int = Field(30, ge=1, validation_alias=AliasPath("retention", "keep_runs"))
-    # Whether the routine-improver meta routine visits this routine (default: yes; the
-    # toggle on the routine page opts out with `improve: false`).
+    # whether the routine-improver meta routine visits this routine
     improve: bool = True
-    # ACTION CHAINING (engine/actions/chain.py, operator 2026-10-23): a reply's actions run IN
-    # ORDER, the chain stopping at the first that fails, and every result comes back together at the
-    # start of the next turn — one turn, one model call. ON for every routine; the toggle on the
-    # routine page opts out with `chain_actions: false`, which restores one action per turn. Default
-    # TRUE and a missing key means ON: a scaffold writing an explicit value is how 28 configs sat on
-    # a superseded default for weeks (R2782), so nothing writes this but a user turning it off.
+    # Action chaining (engine/actions/chain.py): a reply's actions run in order within one
+    # turn. On when the key is absent, and nothing writes the key but a user turning it off.
     chain_actions: bool = True
-    # LIVE ARTIFACTS: whether a run is TAUGHT the form — one prompt line naming the ```live
-    # fence and the `artifacts/<name>.live.html` document (engine/prompt/capabilities.py). RENDERING
-    # is unconditional, so an old transcript reads the same either way; only the teaching stops.
-    # BEHAVIOUR (engine/finish/runrecord.py): it changes what a run is told it may produce.
+    # Live artifacts: whether a run is TAUGHT the form. Rendering is unconditional.
     charts: bool = False
-    # The escalation ladder (docs/designs.md § The escalation ladder): whether a run of this
-    # routine is supervised at all (`enabled`, default false — no live routine changes
-    # behaviour at the release) and the ladder's height in rungs (`rung_height`, default 3 — the
-    # recursion limit, a SEMANTIC ceiling). Both are the user's, which is why they are here and
-    # not in tuning: authority over being watched is not machine-tunable. The turn interval `n`
-    # and the rung's own turn cap are (tuning.yaml's `ladder_turn_interval` / `oversight_turns`).
+    # The escalation ladder's user half (`base.DEFAULT_LADDER`): authority over being
+    # watched is not machine-tunable, so it is here and not in tuning.yaml.
     ladder: dict = Field(default_factory=lambda: dict(DEFAULT_LADDER))
-    # How much thinking lands on paper (DELIBERATION_LEVELS) and the whole of tuning.yaml as
-    # loaded (engine/ladder.ladder_settings): RUNTIME_FIELDS load_routine fills from tuning.yaml
+    # RUNTIME_FIELDS the loader fills from tuning.yaml: the deliberation level, and the whole
+    # file as loaded.
     deliberation: str = DEFAULT_DELIBERATION
     tuning: dict = Field(default_factory=dict)
 
@@ -171,7 +140,7 @@ class RoutineConfig(_Config):
     @classmethod
     def _croniter_accepts(cls, v: str) -> str:
         if v:
-            from croniter import croniter
+            from croniter import croniter  # deferred: only a scheduled routine pays for it
 
             try:
                 croniter(v)
@@ -179,7 +148,7 @@ class RoutineConfig(_Config):
                 raise ValueError(str(exc)) from exc
         return v
 
-    _tz_known = field_validator("tz")(_known_tz)
+    _tz_known = field_validator("tz")(known_tz)
 
     @field_validator("description")
     @classmethod
@@ -203,7 +172,7 @@ class RoutineConfig(_Config):
                      "machines", mode="before")
     @classmethod
     def _none_as_absent(cls, v: object, info: ValidationInfo) -> object:
-        # a bare `key:` (YAML null) reads as the FIELD'S OWN empty default ([] or {})
+        # a bare `key:` (YAML null) reads as the field's own empty default
         return cls._default_of(info.field_name) if v is None else v
 
     @field_validator("budgets", mode="before")
@@ -214,27 +183,21 @@ class RoutineConfig(_Config):
     @field_validator("permissions", "rules", mode="before")
     @classmethod
     def _default_unless_list(cls, v: object, info: ValidationInfo) -> object:
-        # an explicit list wins ([] = holds none); absent/garbage → the field's defaults
+        # an explicit list wins ([] = holds none); absent or garbage reads as the defaults
         return [str(f) for f in v] if isinstance(v, list) else cls._default_of(info.field_name)
 
-    @field_validator("capabilities", mode="before")
+    @field_validator("capabilities", "ladder", mode="before")
     @classmethod
-    def _default_unless_mapping(cls, v: object) -> object:
-        # an explicit mapping wins ({} = everything gated off); anything else → defaults
-        return v if isinstance(v, dict) else cls._default_of("capabilities")
-
-    @field_validator("ladder", mode="before")
-    @classmethod
-    def _ladder_mapping(cls, v: object) -> object:
-        # a mapping wins (merged over the defaults in load_routine); a bare `ladder:` or
-        # garbage reads as the defaults, i.e. the ladder stays OFF — the safe direction for a
-        # field whose only dangerous value is `true`.
-        return v if isinstance(v, dict) else cls._default_of("ladder")
+    def _default_unless_mapping(cls, v: object, info: ValidationInfo) -> object:
+        # an explicit mapping wins ({} capabilities = everything gated off; a ladder block is
+        # merged over its defaults by the loader); anything else reads as the defaults, which
+        # for the ladder is OFF
+        return v if isinstance(v, dict) else cls._default_of(info.field_name)
 
 
 SCHEDULE_KEYS = frozenset({"cron", "tz"})
-#: Fields the LOADER fills — the routine's own dir, tuning.yaml's level and the whole of it — so
-#: never routine.yaml keys: no writer puts one there, and one found there is flagged unknown.
+#: Fields the LOADER fills — the routine's own dir, and tuning.yaml's level and content — so
+#: never routine.yaml keys: one found there is flagged unknown.
 RUNTIME_FIELDS = frozenset({"dir", "deliberation", "tuning"})
 #: Every top-level routine.yaml key: an aliased field loads from its CONTAINER key
 #: (schedule.cron, workflow.library_slug, playbook.slug, retention.keep_runs).
@@ -248,10 +211,9 @@ _RETIRED_SCHEDULE_KEYS = {
 
 
 def record_grants(routine_dir: Path, updates: dict[str, bool]) -> None:
-    """Persist grant-decision rows (entity id → bool) into routine.yaml's `grants:`
-    mapping. Called ONLY by the web layer recording an explicit user decision (a
-    Decisions-page allow/deny click, the routine page's editors) — the ENGINE writes no
-    routine.yaml at all: a run's one-time grants live in memory on its RunContext.
+    """Merge grant-decision rows (entity id → bool) into routine.yaml's `grants:` mapping.
+    Called only by the web layer recording an explicit user decision; a run's one-time grants
+    live in memory and never reach this file.
     """
     path = routine_dir / "routine.yaml"
     raw = read_yaml(path, {})
@@ -264,14 +226,116 @@ def record_grants(routine_dir: Path, updates: dict[str, bool]) -> None:
     atomic_write_yaml(path, raw)
 
 
+def _key_problems(raw: dict, slug: str, routine_dir: Path) -> list[str]:
+    """What is wrong with the file's own keys: the slug, the schedule's shape, and every key
+    nothing reads — a misspelled key would otherwise revert to its default unseen.
+    """
+    problems: list[str] = []
+    if not is_slug(slug):
+        problems.append(f"slug {slug!r} is not kebab-case")
+    if slug != routine_dir.name:
+        problems.append(f"slug {slug!r} does not match directory name {routine_dir.name!r}")
+    if not isinstance(raw.get("schedule") or {}, dict):
+        problems.append("schedule: expected a mapping")
+    problems.extend(f"{key}: unknown routine.yaml key — " + ("the loader fills it, never this file"
+                    if key in RUNTIME_FIELDS else "check the spelling") + " (ignored)"
+                    for key in sorted(set(raw) - TOP_KEYS))
+    schedule_raw = raw.get("schedule")
+    if isinstance(schedule_raw, dict):
+        problems.extend(
+            f"schedule.{key}: unknown routine.yaml key — "
+            + _RETIRED_SCHEDULE_KEYS.get(key, "check the spelling") + " (ignored)"
+            for key in sorted(set(schedule_raw) - SCHEDULE_KEYS))
+    return problems
+
+
+def _scrub_models(cfg: RoutineConfig) -> list[str]:
+    """Model roles the engine does not know, and efforts that are not a level of a chat role."""
+    problems = []
+    for kind in [k for k in cfg.models if k not in ROUTINE_MODEL_ROLES]:
+        hint = (" — the subroutine role is retired: children run the routine's MAIN model "
+                "by default (a call overrides per child); remove this key"
+                if kind == "subroutine" else "")
+        problems.append(f"models.{kind}: unknown model kind "
+                        f"(expected one of {ROUTINE_MODEL_ROLES}){hint}")
+        del cfg.models[kind]
+    for role in [r for r, level in cfg.efforts.items()
+                 if r not in MODEL_KINDS or level not in EFFORT_LEVELS]:
+        problems.append(f"efforts.{role}: expected a chat role ({', '.join(MODEL_KINDS)}) set to "
+                        f"one of {', '.join(EFFORT_LEVELS)} (ignored)")
+        del cfg.efforts[role]
+    return problems
+
+
+def _scrub_ladder(cfg: RoutineConfig) -> list[str]:
+    """The ladder block: unknown keys dropped, defaults filled in, two values type-checked."""
+    problems = []
+    for key in [k for k in cfg.ladder if k not in LADDER_KEYS]:
+        problems.append(f"ladder.{key}: unknown ladder key (expected one of "
+                        f"{sorted(LADDER_KEYS)})")
+        del cfg.ladder[key]
+    cfg.ladder = {**DEFAULT_LADDER, **cfg.ladder}
+    if not isinstance(cfg.ladder["enabled"], bool):
+        problems.append(f"ladder.enabled: expected true or false, got "
+                        f"{cfg.ladder['enabled']!r} (ignored)")
+        cfg.ladder["enabled"] = DEFAULT_LADDER["enabled"]
+    height = cfg.ladder["rung_height"]
+    if not (isinstance(height, int) and not isinstance(height, bool) and height > 0):
+        problems.append(f"ladder.rung_height: expected a whole number above zero, got "
+                        f"{height!r} (ignored)")
+        cfg.ladder["rung_height"] = DEFAULT_LADDER["rung_height"]
+    return problems
+
+
+def scrub_bindings(cfg: RoutineConfig, raw: dict) -> list[str]:
+    """Judge what the loaded mappings name — model roles, efforts, connections, budgets, the
+    ladder — against their vocabularies: every unusable entry is removed from `cfg` and
+    returned as a problem line, so a run starts on the default instead of on a guess.
+    """
+    problems = _scrub_models(cfg)
+    for prov in [p for p in cfg.connections if p not in PROVIDERS]:
+        problems.append(
+            f"connections.{prov}: unknown provider (expected one of {sorted(PROVIDERS)})")
+        del cfg.connections[prov]
+    for key in [k for k in cfg.budgets if k not in DEFAULT_BUDGETS]:
+        problems.append(f"budgets.{key}: unknown budget")
+        del cfg.budgets[key]
+    if "deliberation" in raw:
+        problems.append("deliberation: belongs in tuning.yaml (machine-tunable behavior) "
+                        "— the routine.yaml key is ignored")
+    return problems + _scrub_ladder(cfg)
+
+
+def _normalize_owned_above(cfg: RoutineConfig) -> list[str]:
+    """Normalize the blocks whose vocabulary a higher package owns — capabilities, grant
+    rows, triggers — in place, and report a credential store named as a folder root.
+    """
+    # deferred: permissions and scheduling sit above config (they read these very models)
+    from rsched.permissions.capabilities import normalize_capabilities
+    from rsched.permissions.entities import normalize_grants
+    from rsched.permissions.fsroots import GUARDED_ROOT_REASON, roots_naming_a_store
+    from rsched.scheduling.triggers import validate_triggers
+
+    cfg.capabilities, problems = normalize_capabilities(cfg.capabilities)
+    cfg.grants, grant_problems = normalize_grants(cfg.grants)
+    problems += grant_problems
+    # REPORTED, never dropped: a routine whose job is auditing the server's own configuration
+    # holds such a root on purpose, and one vanishing from under its next run fails it with
+    # nothing naming the cause. The PATCH edges refuse a NEW one.
+    for key in ("fs_read_roots", "fs_write_roots"):
+        problems.extend(f"{key}: {root} {GUARDED_ROOT_REASON}. Every run of this routine "
+                        "has it mounted — narrow the grant to what the recipe needs."
+                        for root in roots_naming_a_store(getattr(cfg, key)))
+    cfg.triggers, trigger_problems = validate_triggers(cfg.triggers)
+    return problems + trigger_problems
+
+
 def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
-    """Parse <dir>/routine.yaml — the whole of the routine's config: nothing is layered under
-    it, so what the file says is what the routine is. Returns (config, problems); invalid
-    admission policy or exhausted recovery with an enabled gate also returns None. Other
-    problems use best-effort recovery.
+    """(config, problems) for <dir>/routine.yaml. None when the file cannot be read as a
+    mapping, when its run gate is invalid, or when per-key recovery gave up under an enabled
+    gate; every other problem is recovered from and reported.
     """
     path = routine_dir / "routine.yaml"
-    problems: list[str] = []
     try:
         raw = read_yaml(path, {})
     except OSError as exc:
@@ -282,30 +346,12 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
         return None, [f"{path}: expected a mapping at top level"]
 
     slug = str(raw.get("slug") or routine_dir.name)
-    if not is_slug(slug):
-        problems.append(f"slug {slug!r} is not kebab-case")
-    if slug != routine_dir.name:
-        problems.append(f"slug {slug!r} does not match directory name {routine_dir.name!r}")
-    if not isinstance(raw.get("schedule") or {}, dict):
-        problems.append("schedule: expected a mapping")
-
-    # Any other top-level key is read by nothing: a typo's real field silently reverted to default.
-    problems.extend(f"{key}: unknown routine.yaml key — " + ("the loader fills it, never this file"
-                    if key in RUNTIME_FIELDS else "check the spelling") + " (ignored)"
-                    for key in sorted(set(raw) - TOP_KEYS))
-    # The same check one level down: `schedule:` holds exactly the two keys its aliased fields
-    # read. A stray one is read by nothing, and a RETIRED one says what replaced it (D237).
-    schedule_raw = raw.get("schedule")
-    if isinstance(schedule_raw, dict):
-        problems.extend(
-            f"schedule.{key}: unknown routine.yaml key — "
-            + _RETIRED_SCHEDULE_KEYS.get(key, "check the spelling") + " (ignored)"
-            for key in sorted(set(schedule_raw) - SCHEDULE_KEYS))
+    problems = _key_problems(raw, slug, routine_dir)
     try:
         gate = RunGateConfig.model_validate(raw.get("run_gate", {}))
     except ValidationError as exc:
-        return None, [*problems, *_problem_lines(exc, ("run_gate",))]
-    cfg = _validate_lenient(RoutineConfig, {**raw, "slug": slug, "dir": routine_dir}, problems)
+        return None, [*problems, *problem_lines(exc, ("run_gate",))]
+    cfg = validate_lenient(RoutineConfig, {**raw, "slug": slug, "dir": routine_dir}, problems)
     if cfg is None:
         if gate.enabled:
             return None, [*problems, "run_gate: enabled gate forbids whole-config fallback"]
@@ -316,37 +362,10 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
         problems.append("description is empty — every routine needs a one-line "
                         "description (shown in the UI)")
     problems += scrub_bindings(cfg, raw)
-    tuning, tuning_problems = load_tuning(routine_dir)
+    cfg.tuning, tuning_problems = load_tuning(routine_dir)
+    cfg.deliberation = cfg.tuning.get("deliberation", DEFAULT_DELIBERATION)
     problems += tuning_problems
-    cfg.tuning = tuning
-    cfg.deliberation = tuning.get("deliberation", DEFAULT_DELIBERATION)
-    # deferred: the permissions package sits above config and imports the action schema
-    from rsched.permissions.capabilities import normalize_capabilities
-
-    cfg.capabilities, cap_problems = normalize_capabilities(cfg.capabilities)
-    problems += cap_problems
-    from rsched.permissions.entities import normalize_grants
-    from rsched.permissions.fsroots import GUARDED_ROOT_REASON, roots_naming_a_store
-
-    cfg.grants, grant_problems = normalize_grants(cfg.grants)
-    problems += grant_problems
-    # A credential store already listed as a folder grant. REPORTED, never dropped: this is
-    # the one problem where degrading quietly is worse than the problem — two live routines
-    # audit and export the server's own configuration as their actual job, and a root that
-    # vanishes from under their next run fails them with nothing naming the cause. The PATCH
-    # edges refuse a NEW one (web/config_fields.validate_roots); this is how an existing one stops
-    # being silent, on the routine page and in `rsched validate`.
-    for key in ("fs_read_roots", "fs_write_roots"):
-        for root in roots_naming_a_store(getattr(cfg, key)):
-            problems.append(f"{key}: {root} {GUARDED_ROOT_REASON}. Every run of this routine "
-                            "has it mounted — narrow the grant to what the recipe needs.")
-    from rsched.scheduling.triggers import validate_triggers
-
-    cfg.triggers, trigger_problems = validate_triggers(cfg.triggers)
-    problems += trigger_problems
-
-    # A routine is self-contained: its recipe is materialized into main.md at generation, and the
-    # workflow.library_slug is kept only as "generated-from" provenance.
+    problems += _normalize_owned_above(cfg)
     if not (routine_dir / "main.md").exists():
         problems.append("no main.md — the routine's recipe was not materialized in")
     return cfg, problems

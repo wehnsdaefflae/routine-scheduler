@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.config.routine import RunGateConfig
+from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json
 from rsched.scheduling.gates import gate_prepare
 from rsched.scheduling.gates import kit as gatekit

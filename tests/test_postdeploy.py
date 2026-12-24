@@ -81,7 +81,7 @@ def test_an_unreadable_checkout_version_still_reports_the_served_one():
 
 def test_an_instance_that_did_not_answer_is_not_a_skew_finding_too():
     """One defect, one finding: `served-identity` already holds "nothing answered", and saying it
-    twice in one run teaches nobody anything (`conformance.chain_problems`' own rule).
+    twice in one run teaches nobody anything (`rolechecks.chain_problems`' own rule).
     """
     check = build_skew(None, "0.444.0")
 

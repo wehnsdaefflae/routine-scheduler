@@ -122,7 +122,7 @@ class EndpointRegistry:
         """
         chain = [self.resolve(name, effort)]
         # Reachability comes from the ONE name-level walk (`config.server.chain_names`), which
-        # `conformance.chain_problems` reads too: it was copied there and the copy diverged over
+        # `rolechecks.chain_problems` reads too: it was copied there and the copy diverged over
         # the chain that check audits. Resolution stays here, because it is the half that is
         # genuinely this caller's: a rung the registry cannot build is dropped from the ladder,
         # while what it declared is still followed — `chain_names` already followed it, so a

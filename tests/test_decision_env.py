@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
 from rsched.endpoints.routine_env import (
     DECISIONS_KEYS_VAR,
     DECISIONS_VAR,

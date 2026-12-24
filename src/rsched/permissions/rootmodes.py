@@ -10,11 +10,11 @@ change that lands cannot drift apart.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import get_args
 
-RootCheck = Literal["remote", "any", "off"]
-MODES: tuple[RootCheck, ...] = ("remote", "any", "off")
-DEFAULT: RootCheck = "remote"
+from rsched.config.base import RootCheck
+
+MODES: tuple[RootCheck, ...] = get_args(RootCheck)
 #: What each mode checks, as the warning and the settings say it.
 LABELS: dict[str, str] = {"remote": "remote commands only", "any": "every tool call",
                           "off": "nothing (check off)"}

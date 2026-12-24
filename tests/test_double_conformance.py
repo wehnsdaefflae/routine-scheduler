@@ -103,7 +103,7 @@ def test_denial_rides_the_schema_retry_cycle(tmp_path):
 
 #: The ladder's fake routine exactly as it stood when `_goal` probed `instruction`, then
 #: `task`, then `name` — the shape rule 1 must red on for the CONFIG class. The real
-#: `RoutineConfig` declares neither of the first two and `config/base._Config` sets
+#: `RoutineConfig` declares neither of the first two and `config/lenient.ConfigModel` sets
 #: `extra="ignore"`, so against a real config the probe fell through to the two-word display
 #: name on every rung ever dispatched, against its own docstring's promise.
 F803_FAKE_ROUTINE = '''

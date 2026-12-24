@@ -3,7 +3,7 @@ serves what we built?
 
 All the I/O of the checklist in `rsched/daemon/postdeploy.py` lives here and nowhere else: the HTTP
 call to `/api/status`, the `__version__` read out of the checkout, the walk over the state homes,
-the append to the record. Every judgement is the pure module's. That split is `conformance.py` +
+the append to the record. Every judgement is the pure module's. That split is `rolechecks.py` +
 `cli_validate.py`'s, and here it also decides what is testable: a test can hand the checklist the
 19-nights shape or a root-owned home with no live instance anywhere near it.
 
@@ -255,7 +255,7 @@ def _chain_problems(server) -> tuple[list[str], int, bool]:
     today, and a check that only looks at what is running misses exactly that.
     """
     from rsched.config import load_routine
-    from rsched.config.conformance import chain_problems, system_model_problems
+    from rsched.config.rolechecks import chain_problems, system_model_problems
 
     if not getattr(server, "models", None):
         return ([], 0, False)

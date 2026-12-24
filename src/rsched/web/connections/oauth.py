@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from rsched.config.common import server_of, update_config
+from rsched.config.store import update_config
 from rsched.connections import exchange, providers, redirecturi, store
 from rsched.connections.store import Connection
 
@@ -89,7 +89,7 @@ def _pkce() -> tuple[str, str]:
 
 
 def _redirect_uri(request: Request) -> str:
-    base = server_of(request).public_url.rstrip("/")
+    base = request.app.state.server.public_url.rstrip("/")
     if not base:
         raise HTTPException(400, "set the instance public_url in Settings first — it is the OAuth "
                                  "redirect target: the external https base a browser reaches "
@@ -100,7 +100,7 @@ def _redirect_uri(request: Request) -> str:
 # ---- authed CRUD (Settings → Connections) -----------------------------------------------
 @router.get("/settings/oauth")
 def oauth_status(request: Request) -> dict:
-    public_url = server_of(request).public_url
+    public_url = request.app.state.server.public_url
     provs = []
     for pid in providers.provider_ids():
         prov = providers.get_provider(pid)
@@ -130,8 +130,8 @@ def set_public_url(request: Request, body: PublicUrl) -> dict:
     url = body.public_url.strip().rstrip("/")
     if url and not url.startswith(("http://", "https://")):
         raise HTTPException(400, "public_url must start with http:// or https://")
-    update_config(request, lambda raw: raw.update({"public_url": url}))
-    server_of(request).public_url = url
+    update_config(request.app.state.server, lambda raw: raw.update({"public_url": url}))
+    request.app.state.server.public_url = url
     return {"ok": True, "public_url": url}
 
 

@@ -8,7 +8,7 @@ makes a permitted patch LAND without the operator doing anything.
 
 **Why a queue and not a call.** The engine never writes config — every `routine.yaml` and
 `config.yaml` write in this product goes through the web layer's one validated writer
-(`web/routines_common.write_routine_config`, `web/settings/common.update_config`), which
+(`web/routines_common.write_routine_config`, `config/store.update_config`), which
 validates, commits under the repo lock, rescans the fire table and tells a live run what
 changed. A run is a SUBPROCESS: it cannot call that writer, and giving the engine a second
 writer is exactly the "second legitimate-looking route to the same boundary" R2702 warns

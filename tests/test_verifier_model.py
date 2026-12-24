@@ -7,7 +7,7 @@ from rsched.cli.verifier_model import shared_verifier_problem
 
 
 def _server(**ids: str):
-    from rsched.config.modelconf import EndpointConfig, ModelConfig
+    from rsched.config.models import EndpointConfig, ModelConfig
 
     ep = {"p": EndpointConfig(name="p", kind="openai", base_url="https://p", key_var="K")}
     models = {name: ModelConfig(name=name, endpoint="p", model=mid) for name, mid in ids.items()}

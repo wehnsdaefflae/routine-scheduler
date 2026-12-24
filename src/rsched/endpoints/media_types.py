@@ -6,7 +6,7 @@ MODALITY, so adding a modality is one entry.
 
 The modality does NOT decide whether a given MODEL and WIRE carry it. That is
 `supports_media_type`: the modality ANDed with the model's catalog bits (`multimodal`,
-`audio`/`video` — config/modelconf.py) and the adapter's own wire facts (`pdf`/`audio`/`video`).
+`audio`/`video` — config/models.py) and the adapter's own wire facts (`pdf`/`audio`/`video`).
 
 This module is PURE: mime tables, file-header measurements, and predicates over them. It imports
 nothing from the rest of the package, so every layer — adapters, the engine's media ops, the

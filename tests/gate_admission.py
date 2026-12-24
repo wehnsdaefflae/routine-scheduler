@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from rsched.config.routine import RunGateConfig
+from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import runner_state
 

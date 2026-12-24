@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from helpers import routine_yaml
 from rsched.config import load_routine, load_tuning, write_tuning
 from rsched.config.base import LADDER_KEYS, TUNING_KEYS
-from rsched.config.routine_scrub import scrub_bindings
+from rsched.config.routine import scrub_bindings
 from rsched.settings.patch_merge import apply_ladder, apply_run_gate
 
 #: What `fau` carried on 2026-10-24: a web edit on 2026-10-16 wrote the then-current spellings,
@@ -33,7 +33,7 @@ def test_a_save_drops_a_stale_stored_ladder_key_and_names_it():
 def test_a_stored_block_of_nothing_but_a_stale_key_still_merges_whole():
     """The repair may not depend on the stored block being otherwise complete: a block holding
     only the renamed key would fail the `enabled` check and stay unrepairable. The stored block
-    is read over the DEFAULTS, exactly as `routine_scrub._scrub_ladder` reads it."""
+    is read over the DEFAULTS, exactly as `config.routine._scrub_ladder` reads it."""
     raw = {"ladder": {"max_depth": 9}}
     repaired = apply_ladder(raw, {"ladder": {"enabled": True}})
     assert raw["ladder"] == {"enabled": True, "rung_height": 3}
@@ -171,4 +171,4 @@ def test_the_writers_vocabulary_is_the_loaders_vocabulary():
     from rsched.settings import patch_merge
 
     assert patch_merge.LADDER_KEYS is LADDER_KEYS
-    assert scrub_bindings.__module__ == "rsched.config.routine_scrub"
+    assert scrub_bindings.__module__ == "rsched.config.routine"

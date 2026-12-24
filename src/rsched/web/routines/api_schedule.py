@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config.schedule import server_tz
+from rsched.config.timezone import server_tz
 from rsched.fleet import lanes
 from rsched.readmodels import scheduleparity
 from rsched.runs import registry

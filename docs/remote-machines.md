@@ -23,7 +23,7 @@ sandboxed:
 
 ## Where the pieces live
 
-- **`config/modelconf.py` `MachineConfig` + `config/server.py` `ServerConfig.machines`** — the catalog, one entry per host:
+- **`config/machines.py` `MachineConfig` + `config/server.py` `ServerConfig.machines`** — the catalog, one entry per host:
   `host`, `user`, `port` (default 22), `key_var`, `host_key`, `share`, `workdir`, `description`,
   `tags`, `exclusive` ([below](#exclusive-compute-one-job-at-a-time-in-turns) — set in
   `config.yaml`; the Settings form has no control for it, and a save there keeps every field it

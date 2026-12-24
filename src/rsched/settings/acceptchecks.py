@@ -71,7 +71,7 @@ def _run_gate_problem(value: object) -> None:
     """
     from fastapi import HTTPException
 
-    from rsched.config.routine import RunGateConfig
+    from rsched.config.rungate import RunGateConfig
 
     if not isinstance(value, dict):
         return    # the shape check already refuses a non-mapping

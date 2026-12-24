@@ -139,8 +139,8 @@ def _hermetic_home(tmp_path, monkeypatch):
             return fake_home / s[2:] if len(s) > 1 else fake_home
         return real(v)
     # the config package resolves `expand` at call time in TWO modules (field defaults
-    # in server.py, the HomePath validator in base.py) — patch both
-    monkeypatch.setattr("rsched.config.base.expand", expand)
+    # in server.py, the HomePath validator in lenient.py) — patch both
+    monkeypatch.setattr("rsched.config.lenient.expand", expand)
     monkeypatch.setattr("rsched.config.server.expand", expand)
     monkeypatch.setenv("RSCHED_CONFIG", str(fake_home / ".config/routine-scheduler/config.yaml"))
     monkeypatch.setenv("RSCHED_DOCS_DIR", str(fake_home / ".cache/routine-scheduler/docs"))
@@ -229,7 +229,7 @@ def setup_gate(tmp_path, monkeypatch):
     """A routine whose run gate is one script check, on an isolated home, and the Runner that
     admits it: (cfg, server, runner). The admission tests write the script themselves."""
     from rsched.config import RoutineConfig
-    from rsched.config.routine import RunGateConfig
+    from rsched.config.rungate import RunGateConfig
     from rsched.daemon.events import EventBus
     from rsched.daemon.runner import Runner
 

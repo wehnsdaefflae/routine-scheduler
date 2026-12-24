@@ -20,7 +20,7 @@ from rsched.config import (
     ModelConfig,
     SchemaMode,
 )
-from rsched.config.common import rewrite_block, server_of
+from rsched.config.store import rewrite_block
 from rsched.endpoints.catalog import limits
 from rsched.endpoints.endpoint_keys import (
     key_source,
@@ -152,7 +152,7 @@ def _model_view(mc: ModelConfig, endpoints: dict, found: dict | None = None,
 
 @router.get("/settings/endpoints")
 def list_endpoints(request: Request) -> dict:
-    server = server_of(request)
+    server = request.app.state.server
     return {"endpoints": [_endpoint_view(n, e) for n, e in server.endpoints.items()],
             "models": [_model_view(m, server.endpoints, _found(server, m), _served(server, m))
                        for m in server.models.values()],
@@ -170,7 +170,7 @@ def list_endpoints(request: Request) -> dict:
 @router.get("/settings/models")
 def list_models(request: Request) -> dict:
     """The model catalog alone — for the routine/conversation model pickers (name → attrs)."""
-    server = server_of(request)
+    server = request.app.state.server
     return {"models": [_model_view(m, server.endpoints, _found(server, m), _served(server, m))
                        for m in server.models.values()],
             "system_model": server.system_model or None,
@@ -186,7 +186,8 @@ def list_models(request: Request) -> dict:
 
 def _rewrite_endpoints(request: Request, mutate: Callable[[dict], None]) -> dict:
     """Every endpoints save, named once: the block plus the two live fields it refreshes."""
-    return rewrite_block(request, "endpoints", mutate, "endpoints", "system_model")
+    return {"ok": True, "problems": rewrite_block(
+        request.app.state.server, "endpoints", mutate, "endpoints", "system_model")}
 
 
 class EndpointBody(BaseModel):
@@ -203,7 +204,7 @@ class EndpointBody(BaseModel):
     # `ok: true` and quietly reverted to the default by the next load (R102)
     schema_mode: SchemaMode = "json_schema"
     # anthropic only: `auto` lets effort reach the model, `forced` keeps a validated forced route
-    # (config.modelconf). None = leave whatever is in config.yaml untouched.
+    # (config.models). None = leave whatever is in config.yaml untouched.
     tool_choice: Literal["auto", "forced"] | None = None
     context_tokens: int = DEFAULT_CONTEXT_TOKENS  # a DEFAULT models inherit (per-model wins)
     temperature: float | None = None  # a DEFAULT catalog models inherit
@@ -246,7 +247,7 @@ def upsert_endpoint(request: Request, body: EndpointBody, name: str | None = Non
 
 @router.delete("/settings/endpoints/{name}")
 def delete_endpoint(request: Request, name: str) -> dict:
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.endpoints:
         raise HTTPException(404, f"no endpoint {name!r}")
     used = [m.name for m in server.models.values() if m.endpoint == name]
@@ -263,7 +264,8 @@ def delete_endpoint(request: Request, name: str) -> dict:
 # --- the model catalog: named models bound to an endpoint, carrying per-model attrs ----------
 def _rewrite_models(request: Request, mutate: Callable[[dict], None]) -> dict:
     """Every catalog save, named once: the block plus the one live field it refreshes."""
-    return rewrite_block(request, "models", mutate, "models")
+    return {"ok": True, "problems": rewrite_block(
+        request.app.state.server, "models", mutate, "models")}
 
 
 class ModelBody(BaseModel):
@@ -289,7 +291,7 @@ class ModelBody(BaseModel):
 @router.post("/settings/models")
 @router.put("/settings/models/{name}")
 def upsert_model(request: Request, body: ModelBody, name: str | None = None) -> dict:
-    server = server_of(request)
+    server = request.app.state.server
     if body.endpoint not in server.endpoints:
         raise HTTPException(400, f"unknown endpoint {body.endpoint!r} — add it first")
     key = name or body.name
@@ -313,7 +315,7 @@ def upsert_model(request: Request, body: ModelBody, name: str | None = None) -> 
 
 @router.delete("/settings/models/{name}")
 def delete_model(request: Request, name: str) -> dict:
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.models:
         raise HTTPException(404, f"no model {name!r}")
     if server.system_model == name:

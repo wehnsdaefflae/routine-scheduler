@@ -19,7 +19,7 @@ and then merged, which left the STORED block's vocabulary unjudged:
   as unrepairable.
 
 So the vocabulary is enforced on the RESULT, which is the only place that describes what will be
-WRITTEN, and it is the same vocabulary the loader scrubs against (`config/routine_scrub.py`) —
+WRITTEN, and it is the same vocabulary the loader scrubs against (`config/routine.py`) —
 one set, read at both ends, instead of a writer that accepts what a loader then reports.
 
 The patch's own keys stay REFUSED: a typo is a save that would otherwise answer "updated" and
@@ -42,7 +42,7 @@ from fastapi import HTTPException
 
 from rsched.config import DELIBERATION_LEVELS, schedule, write_tuning
 from rsched.config.base import DEFAULT_LADDER, LADDER_KEYS, TUNING_KEYS
-from rsched.config.routine import RunGateConfig
+from rsched.config.rungate import RunGateConfig
 from rsched.engine.oversight.ladder import MIN_OVERSIGHT_TURNS
 
 #: `run_gate`'s whole vocabulary, taken from the model that validates the merge rather than
@@ -131,7 +131,7 @@ def apply_ladder(raw: dict, updates: dict) -> list[str]:
     a user who typed `rung_height: 0` and was told "saved" would get a silently disabled ladder.
 
     The stored block is read over the DEFAULTS, exactly as the loader reads it
-    (`routine_scrub._scrub_ladder`), so a block holding nothing but a stale key still merges
+    (`config.routine._scrub_ladder`), so a block holding nothing but a stale key still merges
     into a complete one instead of failing `enabled`. Returns the keys repaired out of it.
     """
     block = raw.get("ladder")

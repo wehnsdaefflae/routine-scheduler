@@ -29,7 +29,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from rsched.config import ModelConfig
-from rsched.config.common import rewrite_block, server_of
+from rsched.config.store import rewrite_block
 from rsched.settings.configflow import MODEL_ROW_PATCH_FIELDS
 
 router = APIRouter()
@@ -64,7 +64,7 @@ def patch_model_row(request: Request, name: str, body: ModelRowPatch) -> dict:
     written, because a half-applied change settles the decision that proposed it as handled
     while part of it silently did not land.
     """
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.models:
         raise HTTPException(404, f"no model {name!r} — this route changes an existing catalog "
                                  f"row and never creates one")
@@ -96,4 +96,5 @@ def patch_model_row(request: Request, name: str, body: ModelRowPatch) -> dict:
                 row[field] = value
         models[name] = row
 
-    return {**rewrite_block(request, "models", mutate, "models"), "updated": sorted(updates)}
+    return {"ok": True, "problems": rewrite_block(server, "models", mutate, "models"),
+            "updated": sorted(updates)}

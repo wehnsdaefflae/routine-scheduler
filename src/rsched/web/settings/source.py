@@ -6,18 +6,29 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
 
-from rsched.config.common import RemoteBody, remote_of, server_of, update_config
+from rsched.config.store import update_config
 from rsched.git import libgit
 
 router = APIRouter()
 
 
+class RemoteBody(BaseModel):
+    remote: str
+
+
+def remote_of(home: Path) -> str:
+    r = libgit.git(home, "remote", "get-url", "origin")
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
 @router.get("/settings/source")
 def get_source_repo(request: Request) -> dict:
-    s = server_of(request)
+    s = request.app.state.server
     home = s.source_repo
     is_git = (home / ".git").is_dir()
     branch = ""
@@ -30,9 +41,9 @@ def get_source_repo(request: Request) -> dict:
 
 @router.put("/settings/source")
 def set_source_remote(request: Request, body: RemoteBody) -> dict:
-    s = server_of(request)
+    s = request.app.state.server
     home = s.source_repo
-    update_config(request, lambda raw: raw.update(source_remote=body.remote))
+    update_config(s, lambda raw: raw.update(source_remote=body.remote))
     s.source_remote = body.remote
     # point origin at it — SAFE: set-url (add if absent), never remove; this is the live code repo
     result: dict = {"ok": True, "pushed": False}

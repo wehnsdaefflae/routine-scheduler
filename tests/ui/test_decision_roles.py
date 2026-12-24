@@ -6,7 +6,7 @@ a conversation's header carries the decide picker and keeps the image role throu
 import yaml
 from playwright.sync_api import expect
 
-from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
 
 from .helpers import configure, start_conversation, until
 

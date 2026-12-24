@@ -42,7 +42,7 @@ def _ctx(tmp_path, make_routine, **models):
 
 def test_the_field_exists_and_defaults_to_nothing():
     """Unset is the normal state: the note is advice an operator may not have written yet."""
-    from rsched.config.modelconf import ModelConfig
+    from rsched.config.models import ModelConfig
 
     cfg = ModelConfig(name="m", endpoint="e", model="prov/m")
 
@@ -87,7 +87,7 @@ def test_a_blank_note_is_dropped_rather_than_stored_as_empty(api_client):
 
 def test_list_models_returns_the_note_beside_the_name(tmp_path, make_routine):
     """The whole point: the run that is choosing reads WHY, not only what exists."""
-    from rsched.config.modelconf import ModelConfig
+    from rsched.config.models import ModelConfig
     from rsched.engine.models.llmaction import do_list_models
 
     ctx = _ctx(tmp_path, make_routine,
@@ -104,7 +104,7 @@ def test_a_model_without_a_note_carries_no_key_at_all(tmp_path, make_routine):
     """Not an empty string: a blank line in a catalog listing reads as "no opinion recorded"
     where there is simply no field, and it costs prompt bytes on every model of every catalog.
     """
-    from rsched.config.modelconf import ModelConfig
+    from rsched.config.models import ModelConfig
     from rsched.engine.models.llmaction import do_list_models
 
     ctx = _ctx(tmp_path, make_routine,

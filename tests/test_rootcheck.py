@@ -12,7 +12,7 @@ import pytest
 
 from helpers import run_context, server_for
 from rsched.config import MachineConfig
-from rsched.config.decisionconf import DecisionEndpointConfig
+from rsched.config.decisions import DecisionEndpointConfig
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import Decision, DecisionAnswer
 from rsched.engine.actions.exec_env import _extra_secrets

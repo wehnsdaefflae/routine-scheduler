@@ -18,8 +18,6 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config.common import server_of
-
 router = APIRouter()
 
 GH_CLI_CLIENT_ID = "178c6fc778ccc68e1d6a"   # GitHub CLI's public OAuth app (device flow on)
@@ -83,7 +81,7 @@ def github_status(_request: Request) -> dict:
 def github_device_start(request: Request) -> dict:
     if not shutil.which("gh"):
         raise HTTPException(400, "the `gh` CLI is not installed in this environment")
-    client_id = server_of(request).github_client_id or GH_CLI_CLIENT_ID
+    client_id = request.app.state.server.github_client_id or GH_CLI_CLIENT_ID
     try:
         r = httpx.post("https://github.com/login/device/code",
                        data={"client_id": client_id, "scope": "repo"},

@@ -16,7 +16,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from rsched.config import RoutineConfig, ServerConfig, rolecatalog
+from rsched.config import RoutineConfig, ServerConfig, rolechecks
 from rsched.core.ids import now_iso
 from rsched.core.ids import run_ts as make_run_ts
 from rsched.core.paths import atomic_write_json, read_json
@@ -46,7 +46,7 @@ _CLAIM_TRIES = 60
 #: resolving, which today is `main` alone: the loop resolves it on turn one, so a stale name
 #: there means the run cannot reach its first turn and must not be born.
 #:
-#: Deliberately NARROWER than `rolecatalog.roles_problem`, which names every stale role and is right
+#: Deliberately NARROWER than `rolechecks.roles_problem`, which names every stale role and is right
 #: to: `rsched validate` and the console want the whole truth. But refusing a FIRE is a far
 #: heavier act than reporting, and `tool_call` and `uncensored` resolve only if the run happens
 #: to make such a call — `uncensored` only when a refusal is referred, which is rare. Live
@@ -190,7 +190,7 @@ class Runner:
                     f"another run of {cfg.slug} is already active ({live.run_id})")
         blocking = {role: name for role, name in (cfg.models or {}).items()
                     if role in FIRE_BLOCKING_ROLES}
-        if problem := rolecatalog.roles_problem(self.server, blocking):
+        if problem := rolechecks.roles_problem(self.server, blocking):
             return ("stale_role", problem)
         return None
 

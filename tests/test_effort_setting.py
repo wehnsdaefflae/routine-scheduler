@@ -95,7 +95,7 @@ def test_an_uncensored_effort_with_no_uncensored_model_is_reported_as_a_lost_rol
     """The shape a LOST role leaves behind (R3227/R3228), judged against the instance: with no
     fleet uncensored default the role resolves to nothing, so the routine's problem panel says so."""
     from helpers import server_config
-    from rsched.config.rolecatalog import config_problems
+    from rsched.config.rolechecks import config_problems
 
     d = make_routine(slug="lost-role")
     _routine_yaml(d, efforts={"uncensored": "max"}, models={"main": "prime"})

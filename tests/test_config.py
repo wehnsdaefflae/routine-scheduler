@@ -71,6 +71,16 @@ def test_deployed_config_keys_load_exactly(tmp_path):
     assert server.permissions_home == server.libraries_home / "permissions"
 
 
+def test_the_reminders_home_is_the_reminder_stores_own(tmp_path):
+    """`ServerConfig.reminders_home` and the reminder store name ONE directory. The config
+    spells the library subdir itself, because it sits below the store, so this comparison is
+    what keeps the two from drifting."""
+    from rsched.reminders.curated import reminders_home
+
+    server = ServerConfig(libraries_home=tmp_path / "libs")
+    assert server.reminders_home == reminders_home(server.libraries_home)
+
+
 def test_server_defaults_and_missing_file(tmp_path):
     server, problems = load_server_config(tmp_path / "nope.yaml")
     assert len(problems) == 1 and "not found" in problems[0]
@@ -307,7 +317,7 @@ def test_a_host_zone_zoneinfo_cannot_load_is_never_the_default(tmp_path, monkeyp
     zone (UTC when none names one) — never the unloadable string."""
     from zoneinfo import ZoneInfo
 
-    from rsched.config.schedule import server_tz
+    from rsched.config.timezone import server_tz
 
     monkeypatch.setenv("TZ", "Not/A_Zone")
     cfg, problems = load_routine(_mk_routine(tmp_path, {"description": "x"}))

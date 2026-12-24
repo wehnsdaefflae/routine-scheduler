@@ -2,7 +2,7 @@
 blocks, the two defaults, and a live yes/no probe (docs/decision-models.md).
 
 The decision catalog is its own block beside `endpoints:`/`models:` — a decision model returns
-probabilities, never text, so no chat role may resolve into one (config/decisionconf.py). These
+probabilities, never text, so no chat role may resolve into one (config/decisions.py). These
 routes mirror the chat ones in shape so the console can render both the same way.
 """
 
@@ -15,8 +15,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from rsched.config.common import reload_into, rewrite_block, server_of, update_config
-from rsched.config.decisionconf import (
+from rsched.config.decisions import (
     DECISION_MEDIA_DEFAULT,
     DECISION_PROTOCOLS,
     DEFAULT_DECISION_TIMEOUT_S,
@@ -24,6 +23,7 @@ from rsched.config.decisionconf import (
     DecisionModelConfig,
     multimodal_effective,
 )
+from rsched.config.store import reload_into, rewrite_block, update_config
 from rsched.endpoints.base import EndpointError, api_key_source
 from rsched.endpoints.decisions import (
     DEFAULT_BASE_URLS,
@@ -61,7 +61,7 @@ def _model_view(mc: DecisionModelConfig, server) -> dict:
 @router.get("/settings/decisions")
 def list_decisions(request: Request) -> dict:
     """The whole decision catalog: endpoints, models, and the two defaults."""
-    server = server_of(request)
+    server = request.app.state.server
     return {"protocols": list(DECISION_PROTOCOLS),
             "endpoints": [_endpoint_view(n, e) for n, e in server.decision_endpoints.items()],
             "models": [_model_view(m, server) for m in server.decision_models.values()],
@@ -70,7 +70,8 @@ def list_decisions(request: Request) -> dict:
 
 
 def _rewrite(request: Request, key: str, mutate: Callable[[dict], None]) -> dict:
-    return rewrite_block(request, key, mutate, *MIRROR)
+    return {"ok": True,
+            "problems": rewrite_block(request.app.state.server, key, mutate, *MIRROR)}
 
 
 class DecisionEndpointBody(BaseModel):
@@ -109,7 +110,7 @@ def upsert_decision_endpoint(request: Request, body: DecisionEndpointBody,
 @router.delete("/settings/decision-endpoints/{name}")
 def delete_decision_endpoint(request: Request, name: str) -> dict:
     """Remove a decision endpoint no decision model uses."""
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.decision_endpoints:
         raise HTTPException(404, f"no decision endpoint {name!r}")
     used = [m.name for m in server.decision_models.values() if m.endpoint == name]
@@ -133,7 +134,7 @@ class DecisionModelBody(BaseModel):
 def upsert_decision_model(request: Request, body: DecisionModelBody,
                           name: str | None = None) -> dict:
     """Create or replace one decision model, bound to a configured decision endpoint."""
-    server = server_of(request)
+    server = request.app.state.server
     ep = server.decision_endpoints.get(body.endpoint)
     if ep is None:
         raise HTTPException(400, f"unknown decision endpoint {body.endpoint!r} — add it first")
@@ -149,7 +150,7 @@ def upsert_decision_model(request: Request, body: DecisionModelBody,
 @router.delete("/settings/decision-models/{name}")
 def delete_decision_model(request: Request, name: str) -> dict:
     """Remove a decision model that is neither default."""
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.decision_models:
         raise HTTPException(404, f"no decision model {name!r}")
     if name in (server.decision_model, server.decision_media_model):
@@ -168,7 +169,7 @@ class DefaultsBody(BaseModel):
 @router.put("/settings/decision-defaults")
 def set_decision_defaults(request: Request, body: DefaultsBody) -> dict:
     """Set the default decision model and the default for a call that carries images."""
-    server = server_of(request)
+    server = request.app.state.server
     for value in (body.decision_model, body.decision_media_model):
         if value and value not in server.decision_models:
             raise HTTPException(400, f"unknown decision model {value!r}")
@@ -181,14 +182,14 @@ def set_decision_defaults(request: Request, body: DefaultsBody) -> dict:
         raw["decision_model"] = body.decision_model
         raw["decision_media_model"] = body.decision_media_model
 
-    path = update_config(request, apply)
-    return {"ok": True, "problems": reload_into(request, path, *MIRROR)}
+    path = update_config(server, apply)
+    return {"ok": True, "problems": reload_into(server, path, *MIRROR)}
 
 
 @router.post("/settings/decision-models/{name}/test")
 async def test_decision_model(request: Request, name: str) -> dict:
     """One live yes/no question with an obvious answer: latency, P(yes) and usage back."""
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.decision_models:
         raise HTTPException(404, f"no decision model {name!r}")
 

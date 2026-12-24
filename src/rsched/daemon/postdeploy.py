@@ -34,7 +34,7 @@ a RECORD, so the session leaves a trace instead of living in the operator's head
 
 EVERY FUNCTION HERE IS PURE, over inputs the caller passes in — a parsed status payload, a
 `staleness()` verdict, a list of stat results. The HTTP call, the config read and the `os.stat`
-live in `cli_postdeploy.py`. That is the split `conformance.py` + `cli_validate.py` already use,
+live in `cli_postdeploy.py`. That is the split `rolechecks.py` + `cli_validate.py` already use,
 and it is what makes the checklist testable at all: a test can build the 19-nights shape, or a
 root-owned home, without a live instance and without `tests/production_guard.py` having anything
 to object to.
@@ -165,7 +165,7 @@ def build_skew(status: dict | None, checkout_version: str, checkout: str = "") -
 
     A payload that never arrived is NOTE, not PASS and not FAIL: `served-identity` already holds
     that finding, and one defect reported twice teaches nobody anything (the rule
-    `conformance.chain_problems` follows for an uncatalogued model).
+    `rolechecks.chain_problems` follows for an uncatalogued model).
     """
     if status is None:
         return Check(CHECK_NAMES[1], NOTE,
@@ -270,7 +270,7 @@ def state_path_ownership(stats: list[PathStat], daemon_uid: int,
 def model_chain_depth(problems: list[str], routines: int, read: bool) -> Check:
     """Can the fleet's model roles actually FAIL OVER, or does one provider blip end a run?
 
-    `conformance.chain_problems` has been able to answer this since R2196 — offline, free, from
+    `rolechecks.chain_problems` has been able to answer this since R2196 — offline, free, from
     resolved config — and its only caller was `rsched validate`, a command somebody has to type.
     So the answer existed and nobody read it, which is the exact shape this watcher's own
     docstring names: a check that runs only when a human types a command is a check whose

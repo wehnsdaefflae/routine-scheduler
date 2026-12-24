@@ -12,7 +12,7 @@ KNOWN_PATH = Path(__file__).with_name("layers_known.json")
 
 #: Lowest first. A package may import any package named before it, and itself.
 LAYERS: tuple[str, ...] = (
-    "core", "health", "hooks", "git", "secrets", "config", "connections", "fleet", "endpoints",
+    "core", "health", "hooks", "git", "secrets", "connections", "config", "fleet", "endpoints",
     "redaction", "utils", "permissions", "sandbox", "execution", "machines", "library",
     "reminders", "items", "messages", "runs", "scheduling", "lint", "measures", "setup",
     "settings", "authoring", "playground", "engine", "readmodels", "daemon", "web", "cli",

@@ -25,7 +25,7 @@ from rsched.config import (
     ServerConfig,
     write_tuning,
 )
-from rsched.config.schedule import server_tz
+from rsched.config.timezone import server_tz
 from rsched.core.ids import run_ts, tag_list
 from rsched.core.paths import atomic_write_yaml, read_yaml
 

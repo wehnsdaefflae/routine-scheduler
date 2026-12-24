@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
 from rsched.config import ServerConfig
-from rsched.config.common import reload_into, server_of, update_config
+from rsched.config.store import reload_into, update_config
 
 router = APIRouter()
 
@@ -46,7 +46,7 @@ URL_FIELDS = {
 
 @router.get("/settings/server")
 def get_server(request: Request) -> dict:
-    s = server_of(request)
+    s = request.app.state.server
     return {"sandbox": s.sandbox, "max_concurrent_runs": s.max_concurrent_runs,
             "registry_rescan_s": s.registry_rescan_s, "github_client_id": s.github_client_id,
             "browser_view_url": s.browser_view_url,
@@ -78,8 +78,9 @@ def set_server(request: Request, body: ServerBody) -> dict:
         updates[field] = url
     if not updates:
         return {"ok": True, "updated": []}
-    path = update_config(request, lambda raw: raw.update(updates))
-    reload_into(request, path, "sandbox", "max_concurrent_runs", "registry_rescan_s",
+    server = request.app.state.server
+    path = update_config(server, lambda raw: raw.update(updates))
+    reload_into(server, path, "sandbox", "max_concurrent_runs", "registry_rescan_s",
                 "github_client_id", *URL_FIELDS)
     return {"ok": True, "updated": list(updates),
             "restart_for": ["max_concurrent_runs"] if "max_concurrent_runs" in updates else []}

@@ -59,7 +59,7 @@ def test_an_unreadable_catalog_is_reported_as_such_and_never_as_a_clean_bill():
 
 
 def _catalogued(tmp_path, **attrs):
-    from rsched.config.modelconf import EndpointConfig, ModelConfig
+    from rsched.config.models import EndpointConfig, ModelConfig
 
     eps = {"cliproxy": EndpointConfig(name="cliproxy", kind="openai",
                                       base_url="http://127.0.0.1:8317/v1",

@@ -28,7 +28,7 @@ from collections.abc import Collection
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from rsched.config import schedule
+from rsched.config import schedule, timezone
 from rsched.fleet import lane_runs, lanes
 from rsched.web.routines.routines_common import _catalog, _state
 
@@ -112,7 +112,7 @@ def _schedule_to_cron(spec: dict | None) -> tuple[str, str] | None:
         cron = schedule.friendly_to_cron(spec.get("friendly") or {})
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, f"bad schedule: {exc}") from exc
-    return (cron, schedule.server_tz() if cron else "")
+    return (cron, timezone.server_tz() if cron else "")
 
 
 class DefaultBody(BaseModel):
@@ -146,7 +146,7 @@ def list_lanes_route(request: Request) -> dict:
             "lanes": recs,
             "in_flight": in_flight,
             "known_routines": known,
-            "server_tz": schedule.server_tz()}
+            "server_tz": timezone.server_tz()}
 
 
 @router.put("/lanes/default")

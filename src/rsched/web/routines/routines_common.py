@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException, Request
 
-from rsched.config import configlog
+from rsched.config import changelog
 from rsched.core.ids import now_iso, parse_run_id
 from rsched.core.paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
 from rsched.daemon import active_map
@@ -231,12 +231,12 @@ def write_routine_config(request: Request, info: registry.RoutineInfo, raw: dict
     """
     # F1020: the BEFORE mapping has to be read while it is still the before — the write below
     # is atomic, so there is no second chance. The record is appended after the write lands and
-    # can never refuse one (configlog's docstring says why it is a record and not a gate).
+    # can never refuse one (config/changelog.py's docstring says why it is a record and not a gate).
     path = info.cfg.dir / "routine.yaml"
     before = read_yaml(path, {})
     atomic_write_yaml(path, raw)
     _git_commit(request, info.cfg.dir, message)
-    configlog.record(_state(request).server.routines_home, info.slug, fields=fields,
+    changelog.record(_state(request).server.routines_home, info.slug, fields=fields,
                      before=before, after=raw, via=message, message=message)
     _state(request).scheduler.rescan()
     return signal_config_change(info, fields, values or {})

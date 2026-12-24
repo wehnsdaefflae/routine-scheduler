@@ -26,8 +26,8 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | `hooks` | the hook record and its vocabularies, the instance-wide stream, the mirror rows |
 | `git` | every git call, commits under a lock, stale-lock removal |
 | `secrets` | the central and per-routine credential stores |
-| `config` | `ServerConfig`, `RoutineConfig`, model roles, schedules, the config loaders |
 | `connections` | OAuth providers, token store, scopes |
+| `config` | `ServerConfig`, `RoutineConfig`, model roles, schedules, the config loaders and `config.yaml`'s writer |
 | `fleet` | lanes, standing jobs, shared stores, slug incarnations |
 | `endpoints` | model transports, the route catalog, limits, prices, failover |
 | `redaction` | credential needles and the screens that keep them out of records |
@@ -690,7 +690,7 @@ failure was not an allowance it cannot get back (`failover._last_resort`; such a
 `last_resort: true` in the payload). Nothing reachable in either direction → the run fails exactly
 as before; models without `fallbacks` behave exactly as before.
 
-**Decision models** are a separate catalog (`config/decisionconf.py`: `decision_endpoints`,
+**Decision models** are a separate catalog (`config/decisions.py`: `decision_endpoints`,
 `decision_models`, the `decision_model` / `decision_media_model` defaults) with a separate
 transport contract — evidence + typed questions in, probabilities out (`endpoints/decisions.py`,
 one adapter for the one wire protocol: `decisions_systemone.py` for TypeSafe's Jev, direct, through
@@ -836,7 +836,7 @@ A routine dir (`~/routines/<slug>`) owns its recipe — a run NEVER follows libr
 mid-run: subtask/spawn materialization, gated in-run workflow generation, `read_rule` reads,
 and the capabilities digest's catalog listing):
 - `routine.yaml` — `description` (one-line UI summary, always present), schedule (cron + tz;
-  a `tz` left out is the server's zone, `config.default_tz` — the zone the console edits in; a
+  a `tz` left out is the server's zone, `config.timezone.default_tz` — the zone the console edits in; a
   fixed time the clock repeats when daylight saving ends fires once, `rsched/scheduling/firetimes.py`),
   `workflow: {library_slug, library_commit}` (provenance only), `models:` (role → catalog model NAME:
   main / tool_call / uncensored / supervisor — the last one the escalation ladder's overseer,
@@ -2158,8 +2158,8 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   not the real one (it told the operator "already has an active run" whatever had actually
   happened). Its causes are `disabled`, `draining`, `overrun` and — F643 — **`stale_role`: a
   routine whose `models.main` names a model the catalog no longer serves is refused BEFORE a run
-  dir is claimed.** `rolecatalog.roles_problem` is the predicate, shared with `rsched validate`,
-  the config write edge and the ROUTINE PAGE's problem panel (`rolecatalog.config_problems` — the
+  dir is claimed.** `rolechecks.roles_problem` is the predicate, shared with `rsched validate`,
+  the config write edge and the ROUTINE PAGE's problem panel (`rolechecks.config_problems` — the
   catalog question the loader cannot ask, because it cannot see the catalog; only the CHAT roles
   are judged, since `decision`/`decision_media` resolve against the decision catalog) — but the fire guard asks it only about `FIRE_BLOCKING_ROLES`
   (`main` today),
@@ -2169,9 +2169,9 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   `folder-reorg` carried a stale `uncensored` for weeks while every one of its runs finished fine;
   a fire guard over all roles would have taken a working routine dark to prevent a death that was
   not happening — a refusal must not cost more than the failure it prevents.
-  **A name that resolves is not yet a chain that can fail over** (R2196, `rsched/config/conformance.py`,
+  **A name that resolves is not yet a chain that can fail over** (R2196, `rsched/config/rolechecks.py`,
   reported by `rsched validate`). `roles_problem` asks whether the catalog still carries the name;
-  conformance asks the next question, offline and with no network call: does the role's chain have
+  `chain_problems` asks the next question, offline and with no network call: does the role's chain have
   a reachable fallback at all, and do its members sit in more than one FAILURE DOMAIN? A domain
   has two independent axes, and sharing either one is fatal — the endpoint's `base_url` (one host,
   one outage) and its `key_var` (one credential, one expiry). The second axis is what happened on

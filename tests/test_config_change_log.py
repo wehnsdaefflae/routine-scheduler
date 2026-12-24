@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.config import configlog
+from rsched.config import changelog
 from rsched.config.routine import record_grants
 
 
@@ -28,8 +28,8 @@ def test_nothing_recorded_is_a_readable_answer_not_an_error(tmp_path):
     it" — which is a DIFFERENT answer from drift, and the whole point of the log.
     """
     home, _rd = _home(tmp_path)
-    assert configlog.rows(home) == []
-    assert configlog.provenance(home, "bina", "permissions") is None
+    assert changelog.rows(home) == []
+    assert changelog.provenance(home, "bina", "permissions") is None
 
 
 def test_a_recorded_change_names_the_authority_the_door_and_the_before_and_after(tmp_path):
@@ -37,13 +37,13 @@ def test_a_recorded_change_names_the_authority_the_door_and_the_before_and_after
     instead of "changed": the actor, the door, and the values on both sides.
     """
     home, _rd = _home(tmp_path)
-    configlog.record(home, "bina", fields=["permissions"],
+    changelog.record(home, "bina", fields=["permissions"],
                      before={"permissions": []},
                      after={"permissions": ["browser-sessions", "util-authoring"]},
                      via="routine page save", message="permissions set via web")
-    row = configlog.provenance(home, "bina", "permissions")
+    row = changelog.provenance(home, "bina", "permissions")
     assert row is not None
-    assert row["actor"] == configlog.OPERATOR          # config-mutating routes take HIS token
+    assert row["actor"] == changelog.OPERATOR          # config-mutating routes take HIS token
     assert row["via"] == "routine page save"
     assert row["changes"]["permissions"] == {
         "from": [], "to": ["browser-sessions", "util-authoring"]}
@@ -55,15 +55,15 @@ def test_the_newest_change_to_one_field_is_what_provenance_answers(tmp_path):
     the newest row naming the field wins, and a row about another field is not an answer.
     """
     home, _rd = _home(tmp_path)
-    configlog.record(home, "bina", fields=["permissions"], before={"permissions": []},
+    changelog.record(home, "bina", fields=["permissions"], before={"permissions": []},
                      after={"permissions": ["shell"]}, via="first")
-    configlog.record(home, "bina", fields=["machines"], before={}, after={},
+    changelog.record(home, "bina", fields=["machines"], before={}, after={},
                      via="unrelated change")
-    configlog.record(home, "bina", fields=["permissions"], before={"permissions": ["shell"]},
+    changelog.record(home, "bina", fields=["permissions"], before={"permissions": ["shell"]},
                      after={"permissions": ["shell", "util-authoring"]}, via="second")
-    assert configlog.provenance(home, "bina", "permissions")["via"] == "second"
-    assert configlog.provenance(home, "bina", "machines")["via"] == "unrelated change"
-    assert configlog.provenance(home, "bina", "rules") is None
+    assert changelog.provenance(home, "bina", "permissions")["via"] == "second"
+    assert changelog.provenance(home, "bina", "machines")["via"] == "unrelated change"
+    assert changelog.provenance(home, "bina", "rules") is None
 
 
 def test_one_routines_history_is_not_anothers(tmp_path):
@@ -71,11 +71,11 @@ def test_one_routines_history_is_not_anothers(tmp_path):
     so the per-routine read has to filter, or a bleed check would attribute a neighbour's grant.
     """
     home, _rd = _home(tmp_path)
-    configlog.record(home, "bina", fields=["permissions"], before={}, after={}, via="bina's")
-    configlog.record(home, "grant-hunter", fields=["grants"], before={}, after={}, via="theirs")
-    assert [r["via"] for r in configlog.rows(home, "bina")] == ["bina's"]
-    assert [r["via"] for r in configlog.rows(home, "grant-hunter")] == ["theirs"]
-    assert len(configlog.rows(home)) == 2             # and the fleet read sees both
+    changelog.record(home, "bina", fields=["permissions"], before={}, after={}, via="bina's")
+    changelog.record(home, "grant-hunter", fields=["grants"], before={}, after={}, via="theirs")
+    assert [r["via"] for r in changelog.rows(home, "bina")] == ["bina's"]
+    assert [r["via"] for r in changelog.rows(home, "grant-hunter")] == ["theirs"]
+    assert len(changelog.rows(home)) == 2             # and the fleet read sees both
 
 
 def test_a_deny_forever_is_recorded_too_or_the_log_lies_by_omission(tmp_path):
@@ -89,7 +89,7 @@ def test_a_deny_forever_is_recorded_too_or_the_log_lies_by_omission(tmp_path):
     home, rd = _home(tmp_path)
     record_grants(rd, {"util:mail": True})          # an existing row, so `from` is not empty
     apply_forever(None, rd, ["secret:FAU_USER"], "deny_forever")
-    row = configlog.provenance(home, "bina", "grants")
+    row = changelog.provenance(home, "bina", "grants")
     assert row is not None and row["via"] == "grant decision"
     assert row["changes"]["grants"]["from"] == {"util:mail": True}
     assert row["changes"]["grants"]["to"] == {"util:mail": True, "secret:FAU_USER": False}
@@ -104,12 +104,12 @@ def test_the_record_can_never_cost_the_operator_his_change(tmp_path):
     # an unwritable home (an OSError), and a value JSON cannot serialize (a TypeError). Both
     # have to be swallowed, which is why the catch is `Exception` and not an errno family: the
     # second shape is what a caller's own data brings, and it reaches here through `changes`.
-    assert configlog.record(tmp_path / "no" / "such" / "home", "bina",
+    assert changelog.record(tmp_path / "no" / "such" / "home", "bina",
                             fields=["permissions"], before={}, after={}) is None
     home, _rd = _home(tmp_path)
-    assert configlog.record(home, "bina", fields=["models"], before={},
+    assert changelog.record(home, "bina", fields=["models"], before={},
                             after={"models": {"main": object()}}) is None
-    assert configlog.rows(home, "bina") == []       # and nothing half-written was appended
+    assert changelog.rows(home, "bina") == []       # and nothing half-written was appended
 
 
 def test_a_torn_line_does_not_lose_the_history_around_it(tmp_path):
@@ -117,10 +117,10 @@ def test_a_torn_line_does_not_lose_the_history_around_it(tmp_path):
     one unparseable row would turn a cosmetic truncation into "nothing recorded it".
     """
     home, _rd = _home(tmp_path)
-    configlog.record(home, "bina", fields=["permissions"], before={}, after={}, via="kept")
-    with configlog.path(home).open("a", encoding="utf-8") as fh:
+    changelog.record(home, "bina", fields=["permissions"], before={}, after={}, via="kept")
+    with changelog.path(home).open("a", encoding="utf-8") as fh:
         fh.write('{"ts": "2026-12-08T00:00:00+00:00", "routine": "bina", "fie')
-    assert [r["via"] for r in configlog.rows(home, "bina")] == ["kept"]
+    assert [r["via"] for r in changelog.rows(home, "bina")] == ["kept"]
 
 
 def test_an_allow_forever_over_a_secret_is_recorded_with_its_rows(tmp_path):
@@ -132,7 +132,7 @@ def test_an_allow_forever_over_a_secret_is_recorded_with_its_rows(tmp_path):
     from rsched.permissions.grants_apply import apply_forever
     home, rd = _home(tmp_path)
     apply_forever(None, rd, ["secret:FAU_USER"], "allow_forever")
-    row = configlog.provenance(home, "bina", "grants")
+    row = changelog.provenance(home, "bina", "grants")
     assert row is not None
     assert row["fields"] == ["grants"]
     assert row["changes"]["grants"] == {"from": None, "to": {"secret:FAU_USER": True}}
@@ -148,7 +148,7 @@ def test_a_native_key_and_a_grant_row_are_both_named_in_one_decision(tmp_path):
     from rsched.permissions.grants_apply import apply_forever
     home, rd = _home(tmp_path)
     apply_forever(None, rd, ["machine:gpu-box", "secret:FAU_USER"], "allow_forever")
-    row = configlog.provenance(home, "bina", "grants")
+    row = changelog.provenance(home, "bina", "grants")
     assert row is not None
     assert row["fields"] == ["grants", "machines"]
     assert row["changes"]["machines"] == {"from": None, "to": ["gpu-box"]}

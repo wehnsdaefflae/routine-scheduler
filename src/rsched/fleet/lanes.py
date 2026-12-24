@@ -17,7 +17,7 @@ from pathlib import Path
 
 from croniter import croniter
 
-from rsched.config.schedule import server_tz, zone_key
+from rsched.config.timezone import server_tz, zone_key
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, file_lock, read_json
 

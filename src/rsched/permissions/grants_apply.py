@@ -15,7 +15,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from rsched.config import configlog
+from rsched.config import changelog
 from rsched.config.routine import record_grants
 from rsched.connections import store as oauth_store
 from rsched.core.paths import atomic_write_yaml, read_yaml
@@ -143,7 +143,7 @@ def apply_forever(server: Any, routine_dir: Path, ids: list[str],
         rows = dict.fromkeys(ids, False)
         was = _grant_rows(routine_dir)
         record_grants(routine_dir, rows)
-        configlog.record_grant_decision(routine_dir, was, _grant_rows(routine_dir), rows)
+        changelog.record_grant_decision(routine_dir, was, _grant_rows(routine_dir), rows)
         return {}
     path = routine_dir / "routine.yaml"
     raw = read_yaml(path, {})
@@ -181,7 +181,7 @@ def apply_forever(server: Any, routine_dir: Path, ids: list[str],
     # `record_grants` wrote its rows to disk, not into `raw`: the log's AFTER reads them back
     after = {**raw, "grants": _grant_rows(routine_dir)} if grant_rows else raw
     # the home is the dir's parent: `server` is duck-typed and need not carry routines_home
-    configlog.record(routine_dir.parent, routine_dir.name,
+    changelog.record(routine_dir.parent, routine_dir.name,
                      fields=sorted(k for k in _AUTHORITY_KEYS
                                    if after.get(k) != before.get(k)),
                      before=before, after=after, via="grant apply",

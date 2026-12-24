@@ -2,7 +2,7 @@
 
 from playwright.sync_api import expect
 
-from rsched.config.modelconf import ModelConfig
+from rsched.config.models import ModelConfig
 
 from .helpers import configure
 

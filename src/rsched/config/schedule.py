@@ -1,97 +1,22 @@
-"""Friendly schedule ↔ cron translation, so the UI never asks for a tz and asks for raw cron
-only when the friendly cadences cannot say what the reader wants.
+"""The friendly schedule vocabulary and its translation to and from cron — the one door every
+writer of a stored cron goes through, and the one reader that describes a cron in words.
 
-Friendly spec (what the UI sends/receives):
-  {"frequency": "manual|hourly|daily|weekly|monthly|custom",
-   "time": "HH:MM",        # daily/weekly/monthly (local time)
-   "minute": 0-59,          # hourly
-   "weekdays": [0-6, ...],  # weekly — a SET of days (0=Sunday … 6=Saturday), e.g. Mon-Fri
-   "day": 1-31,             # monthly
-   "cron": "m h dom mon dow"}  # custom — a five-field cron, stored as written
-
-The routine still stores a cron string (croniter drives the scheduler); this module is the
-single source of truth for the round-trip. Timezone is the server's local zone — set once at
-load, never surfaced to the user.
+A friendly spec is a mapping: `frequency` (manual, disabled, hourly, daily, weekly, monthly,
+custom) plus the keys that cadence reads (`SPEC_KEYS`): `time` "HH:MM", `minute` 0-59,
+`weekdays` a list of 0-6 with 0=Sunday, `day` 1-31, `cron` a five-field expression. A routine
+stores the cron string; a key its cadence does not read is refused, never dropped.
 """
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import croniter
 
 WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
-#: Where a host — or a container, through its read-only bind mounts — names its zone.
-ETC_TIMEZONE = Path("/etc/timezone")
-ETC_LOCALTIME = Path("/etc/localtime")
-
-
-def server_tz() -> str:
-    """The server's local IANA timezone name (e.g. 'Europe/Berlin'), best-effort, from the
-    first of these that names a zone `ZoneInfo` loads: the TZ env var, /etc/timezone, the
-    /etc/localtime symlink — else 'UTC'. Inside a container the host's zone arrives as a TZ
-    env var or a bind-mounted /etc/timezone (a plain file naming the zone). /etc/timezone is
-    consulted BEFORE the /etc/localtime symlink: Docker mounts through the image's symlink,
-    leaving a stale symlink NAME over correct zone DATA — the symlink is only trustworthy
-    where /etc/timezone is absent.
-
-    A source that names no loadable zone FALLS THROUGH rather than winning: the answer is
-    written beside every cron the console saves (routine.yaml, lanes.json), so the systemd
-    idiom `TZ=:/etc/localtime`, a POSIX rule string or a typo must never become a zone no
-    routine can load. A path is read for the key under its `zoneinfo/`, following a symlink
-    the way the last source does.
-    """
-    for read in (_tz_env, _etc_timezone, _localtime_link):
-        try:
-            zone = zone_key(read())
-        except (OSError, RuntimeError, ValueError):
-            continue        # an unreadable source names nothing (RuntimeError: a symlink loop)
-        if zone:
-            return zone
-    return "UTC"
-
-
-def _tz_env() -> str:
-    return os.environ.get("TZ", "")
-
-
-def _etc_timezone() -> str:
-    return ETC_TIMEZONE.read_text(encoding="utf-8")
-
-
-def _localtime_link() -> str:
-    return str(ETC_LOCALTIME) if ETC_LOCALTIME.is_symlink() else ""
-
-
-def zone_key(name: str) -> str:
-    """`name` as a key `ZoneInfo` loads, or "" when it names none — the ONE zone check every
-    stored tz goes through (`lanes` degrades a hand-edited zone with it). The POSIX leading
-    colon is dropped; a path becomes the key under its `zoneinfo/` (resolved first, so a
-    symlink names its target's zone and a plain file names none).
-    """
-    name = name.strip().lstrip(":")
-    if name.startswith("/"):
-        resolved = str(Path(name).resolve())
-        name = resolved.split("zoneinfo/", 1)[1] if "zoneinfo/" in resolved else ""
-    if not name:
-        return ""
-    try:
-        ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        return ""
-    return name
-
-
-#: The keys each cadence READS, beside `frequency` itself — the friendly vocabulary, declared
-#: once here because `friendly_to_cron` below consults it before it reads a single key. A
-#: cadence reads only its own: `daily` never looks at `weekdays`, `hourly` never at `time`. That
-#: is what makes a stray key dangerous rather than merely untidy, and why this table is the one
-#: copy. A reader composing a schedule patch wants the WEEKLY row: `weekdays` is a LIST of
-#: 0-6 with 0=Sunday (`weekday`, `hour` and `day-of-week` are not in the vocabulary at all).
+#: The keys each cadence reads beside `frequency` itself. A cadence reads only its own, which
+#: is what makes a stray key dangerous: `daily` with `weekdays` would fire every day.
 SPEC_KEYS: dict[str, frozenset[str]] = {
     "manual": frozenset(),
     "disabled": frozenset(),
@@ -104,18 +29,12 @@ SPEC_KEYS: dict[str, frozenset[str]] = {
 
 
 def spec_problem(spec: dict) -> str:
-    """Why this friendly spec's KEYS are not the vocabulary its cadence reads, or "" when they
-    are — `SPEC_KEYS` read as a refusal, naming the stray key and the keys allowed instead.
+    """Why this spec's keys are not the ones its cadence reads, naming the stray key and the
+    keys allowed instead — or "" when they are.
 
-    The per-cadence half is the point. Every cadence but `weekly` reads its keys with
-    `spec.get`, so a key belonging to a DIFFERENT cadence used to be accepted and IGNORED:
-    `{"frequency": "daily", "weekdays": [1]}` asked for Mondays, was answered as a success and
-    fired every day. A misspelled `frequency` is the same failure one level up — it falls
-    through to the `manual` default, whose legal set is empty, so the misspelling itself is
-    the stray key and the spec is refused rather than read as "never runs".
-
-    An unrecognized cadence returns "": that refusal belongs to `friendly_to_cron`, which names
-    the frequency it cannot translate, and two refusals for one spec would say it twice.
+    A misspelled `frequency` key falls through to `manual`, whose legal set is empty, so the
+    misspelling itself is the stray key. An unrecognized cadence returns "": that refusal is
+    `friendly_to_cron`'s, which names the frequency it cannot translate.
     """
     legal = SPEC_KEYS.get(str(spec.get("frequency", "manual")))
     if legal is None:
@@ -130,26 +49,23 @@ def spec_problem(spec: dict) -> str:
 
 
 def friendly_to_cron(spec: dict | None) -> str:
-    """Friendly spec → cron string ('' for manual). Raises ValueError on bad input — on
-    EVERY bad input: the routine PATCH answers 400 for a ValueError and catches nothing else.
-
-    A key outside the cadence's own vocabulary (`SPEC_KEYS`) is bad input too, refused here
-    rather than dropped: this is the one door every writer of a stored cron goes through.
+    """Friendly spec → cron string ('' for manual). Raises ValueError on EVERY bad input —
+    shape, value or a key outside the cadence's vocabulary: callers answer a ValueError and
+    catch nothing else.
     """
     if spec is None:
         spec = {}
     if not isinstance(spec, dict):
         # ValueError, not TypeError: the contract is one error for any bad spec, shape or value
         raise ValueError(f"a schedule spec is a mapping, got {spec!r}")  # noqa: TRY004
-    # BEFORE any key is read: a stray key is refused, never silently dropped by a cadence
-    # that does not look at it.
+    # before any key is read, so no cadence silently ignores a key it does not look at
     _check(not (stray := spec_problem(spec)), stray)
     freq = spec.get("frequency", "manual")
     if freq in ("manual", "disabled"):
         return ""
     if freq == "custom":
-        # the one cadence the reader writes as cron: five fields, the shape every other
-        # cadence produces and cron_to_friendly reads back (croniter alone also takes six)
+        # five fields: the shape every other cadence produces and cron_to_friendly reads back
+        # (croniter alone also takes six)
         cron = spec.get("cron")
         cron = cron.strip() if isinstance(cron, str) else ""
         _check(bool(cron), "a custom schedule needs a cron expression")
@@ -164,9 +80,8 @@ def friendly_to_cron(spec: dict | None) -> str:
     if freq == "daily":
         return f"{mm} {hh} * * *"
     if freq == "weekly":
-        # A SET of weekdays (F347, user order 2026-08-15 — Google-Calendar-style "repeat
-        # on: S M T W T F S"): one day is just a one-element set, "not on weekends" is
-        # [1,2,3,4,5]. Cron carries it natively as a day-of-week list.
+        # a SET of weekdays: one day is a one-element set, "not on weekends" is [1,2,3,4,5];
+        # cron carries it natively as a day-of-week list
         days_in = spec.get("weekdays")
         if not isinstance(days_in, list) or not days_in:   # explicit — mypy can narrow this
             raise ValueError("weekly needs a non-empty weekdays list (0=Sunday … 6=Saturday)")
@@ -181,7 +96,7 @@ def friendly_to_cron(spec: dict | None) -> str:
 
 
 def cron_to_friendly(cron: str) -> dict:
-    """Cron string → friendly spec. Unrecognized crons come back as
+    """Cron string → friendly spec. A cron no cadence produces comes back as
     {'frequency': 'custom', 'cron': <raw>}, which friendly_to_cron takes back verbatim.
     """
     cron = (cron or "").strip()
@@ -230,9 +145,8 @@ def describe(cron: str) -> str:
 
 
 def _parse_dow(dow: str) -> list[int] | None:
-    """A cron day-of-week field as a sorted weekday set, or None when it isn't one.
-    Accepts what people actually write: '3', '1,3,5', '1-5', 'MON-FRI'-free digits only —
-    names, steps and mixed forms stay 'custom' (they are cron-literate territory).
+    """A cron day-of-week field as a sorted weekday set, or None when it isn't one. Digits,
+    lists and ranges only ('3', '1,3,5', '1-5'): names, steps and mixed forms stay 'custom'.
     """
     days: set[int] = set()
     for part in dow.split(","):

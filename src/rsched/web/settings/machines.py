@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.config import MachineConfig
-from rsched.config.common import rewrite_block, server_of
+from rsched.config.store import rewrite_block
 from rsched.execution import utils_run
 from rsched.machines import bindings, privilege
 from rsched.machines.remote import REMOTE_UTIL
@@ -42,14 +42,15 @@ def list_machines(request: Request) -> dict:
     """The machine catalog (non-secret) — for the Settings card and the routine binding picker.
     Each entry reports whether its key_var secret is set (never the value).
     """
-    server = server_of(request)
+    server = request.app.state.server
     have = set(load_secrets())
     return {"machines": [_machine_view(server, m, have) for m in server.machines.values()]}
 
 
 def _rewrite_machines(request: Request, mutate: Callable[[dict], None]) -> dict:
     """Every machine-catalog save, named once: the block plus the one live field it refreshes."""
-    return rewrite_block(request, "machines", mutate, "machines")
+    return {"ok": True, "problems": rewrite_block(
+        request.app.state.server, "machines", mutate, "machines")}
 
 
 class MachineBody(BaseModel):
@@ -94,7 +95,7 @@ def delete_machine(request: Request, name: str) -> dict:
     """Remove a catalog machine. A routine still bound to it simply resolves to nothing at run
     time (the same 'bind ahead of connecting' tolerance connections have), so no cross-home scan.
     """
-    if name not in server_of(request).machines:
+    if name not in request.app.state.server.machines:
         raise HTTPException(404, f"no machine {name!r}")
 
     def mutate(machines: dict) -> None:
@@ -132,7 +133,7 @@ async def scan_host(request: Request, body: ScanBody) -> dict:
     machine's `host_key`. This is the ONE step that does not verify a pinned key (it bootstraps
     the pin), so it is Settings-only, never something a run does.
     """
-    server = server_of(request)
+    server = request.app.state.server
     if not body.host.strip():
         raise HTTPException(400, "host is required")
     args = ["scan-host", body.host.strip(), "--port", str(body.port), "--json"]
@@ -146,7 +147,7 @@ async def test_machine(request: Request, name: str) -> dict:
     A reachable box is then asked who its login is (`privilege.probe`): a root login
     puts every routine bound to it under the root command check.
     """
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.machines:
         raise HTTPException(404, f"no machine {name!r}")
     env, warnings = bindings.machines_for_routine([name], server.machines)

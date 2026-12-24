@@ -115,7 +115,7 @@ def test_the_protected_set_is_derived_and_covers_the_real_instance(monkeypatch):
     from rsched.config import load_server_config
     from rsched.runs.registry import all_homes
 
-    monkeypatch.setattr("rsched.config.base.expand", expand)     # undo the hermetic `~`
+    monkeypatch.setattr("rsched.config.lenient.expand", expand)     # undo the hermetic `~`
     monkeypatch.setattr("rsched.config.server.expand", expand)
     real, _ = load_server_config(REAL_CONFIG)
     homes = {*all_homes(real), real.libraries_home, REAL_CONFIG.parent}

@@ -22,14 +22,14 @@ a local vision model by llama-server and github.com/wehnsdaefflae/local-model-se
 IMAGES ride an optional `"images"` list of inline data URLs (`data:image/…;base64,…`, at most
 `MAX_IMAGES`), which the gateway and the local servers read and Jev itself does not — so whether
 a model on this protocol is sent any is the catalog's `multimodal` flag, off by default
-(config/decisionconf.py). Each image is read and encoded here, at send time, and never stored.
+(config/decisions.py). Each image is read and encoded here, at send time, and never stored.
 """
 
 from __future__ import annotations
 
 import json
 
-from rsched.config.decisionconf import DecisionEndpointConfig
+from rsched.config.decisions import DecisionEndpointConfig
 
 from .base import (
     EndpointError,

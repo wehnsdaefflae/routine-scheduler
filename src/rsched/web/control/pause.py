@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from rsched.config.common import server_of
 from rsched.scheduling import pause as pause_ctl
 
 router = APIRouter()
@@ -21,7 +20,7 @@ router = APIRouter()
 
 @router.post("/settings/pause")
 def pause_scheduling(request: Request) -> dict:
-    server = server_of(request)
+    server = request.app.state.server
     pause_ctl.set_paused(server, True)
     # Only runs active at this click inherit the hold. A later explicit Run now
     # remains an override; children read their root run's control file too.
@@ -39,5 +38,5 @@ def pause_scheduling(request: Request) -> dict:
 
 @router.delete("/settings/pause")
 def resume_scheduling(request: Request) -> dict:
-    pause_ctl.set_paused(server_of(request), False)
+    pause_ctl.set_paused(request.app.state.server, False)
     return {"ok": True, "paused": False}

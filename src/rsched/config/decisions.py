@@ -1,40 +1,38 @@
-"""Decision-model config: the transports and the catalog behind the `decide` action.
+"""The decision catalog's entries: the transports and models behind a decide call.
 
-A DECISION model (TypeSafe's Jev, the SemIf readout local-model-server serves on predator)
-takes evidence and typed questions and returns probabilities over the answers it was offered —
-never text. That is a different contract from a chat completion, so these are their own
-catalog beside `endpoints:`/`models:` rather than a third chat kind: nothing that resolves a chat
-role can reach one, and nothing that asks for a decision can reach a chat model.
-See docs/decision-models.md.
+A DECISION model takes evidence and typed questions and returns probabilities over the answers
+it was offered — never text. That is a different contract from a chat completion, so it is a
+catalog of its own beside `endpoints:`/`models:`: nothing resolving a chat role reaches a
+decision model, and nothing asking for a decision reaches a chat model. See
+docs/decision-models.md.
 """
 
 from __future__ import annotations
 
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import Field, model_validator
 
-from .base import BlankableStr, _Config
+from .lenient import BlankableStr, ConfigModel
 
-#: The wire protocol. `systemone` is TypeSafe's `POST {base}/systemone` (state + a questions MAP,
-#: plus an optional `images` list of data URLs) — Jev, served by TypeSafe itself, resold by
-#: OpenRouter and routed by an Otari gateway under the same path. It is also what
-#: github.com/wehnsdaefflae/local-model-server serves over a local vision model.
+if TYPE_CHECKING:
+    from .server import ServerConfig
+
+#: The wire protocol. `systemone` is `POST {base}/systemone`: state plus a questions map, and
+#: an optional `images` list of data URLs.
 DecisionProtocol = Literal["systemone"]
 DECISION_PROTOCOLS = get_args(DecisionProtocol)
-#: Whether a model is sent images when its own `multimodal` flag is unset. The protocol CARRIES
-#: them; the default says what its usual model reads — off, because Jev is text-only by its own
-#: documentation. A vision model behind a gateway or local-model-server is switched on by its own
-#: flag.
+#: Whether a model is sent images when its own `multimodal` flag is unset. The protocol
+#: carries them; the default says what its usual model reads.
 DECISION_MEDIA_DEFAULT = {"systemone": False}
 #: The secrets-store variable a decision endpoint's key is read from when `key_var` is unset.
 DECISION_KEY_VAR_DEFAULTS = {"systemone": "TYPESAFE_API_KEY"}
 #: A whole request's ceiling. Generous because a local model on a CPU fallback decides a dozen
-#: photos in minutes, not seconds; a hosted one answers in well under one.
+#: photos in minutes; a hosted one answers in well under a second.
 DEFAULT_DECISION_TIMEOUT_S = 300
 
 
-class DecisionEndpointConfig(_Config):
+class DecisionEndpointConfig(ConfigModel):
     """One decision transport: a protocol, where it is served, and how it authenticates."""
 
     name: str = ""          # filled from the `decision_endpoints:` mapping key
@@ -46,21 +44,19 @@ class DecisionEndpointConfig(_Config):
     timeout_s: int = Field(DEFAULT_DECISION_TIMEOUT_S, ge=5, le=3600)
 
     @model_validator(mode="after")
-    def _protocol_default_key_var(self):
+    def _protocol_default_key_var(self) -> DecisionEndpointConfig:
         if not self.key_var:
             self.key_var = DECISION_KEY_VAR_DEFAULTS.get(self.protocol, "")
         return self
 
 
-class DecisionModelConfig(_Config):
+class DecisionModelConfig(ConfigModel):
     """One catalog decision model: a provider model id bound to a decision endpoint."""
 
     name: str = ""          # filled from the `decision_models:` mapping key
     endpoint: str           # which configured decision endpoint serves it
-    model: str              # the provider's model id (typesafe/jev-1.13, …)
-    # None = the protocol's default (DECISION_MEDIA_DEFAULT): off for `systemone`, whose own
-    # model Jev reads no images.
-    multimodal: bool | None = None
+    model: str              # the provider's model id
+    multimodal: bool | None = None   # None = the protocol's DECISION_MEDIA_DEFAULT
 
 
 def multimodal_effective(model: DecisionModelConfig, endpoint: DecisionEndpointConfig | None
@@ -75,15 +71,14 @@ def multimodal_effective(model: DecisionModelConfig, endpoint: DecisionEndpointC
     return model.multimodal
 
 
-def decision_problems(cfg) -> list[str]:
-    """The cross-entry checks `load_server_config` reports for the decision catalog."""
+def decision_problems(cfg: ServerConfig) -> list[str]:
+    """What the decision catalog's entries and the two default pointers get wrong about each
+    other: a model on an unconfigured endpoint, a default naming no decision model, a media
+    default that takes no images.
+    """
     problems: list[str] = []
-    for name, ep in cfg.decision_endpoints.items():
-        ep.name = name
     for name, mc in cfg.decision_models.items():
-        mc.name = name
-        ep = cfg.decision_endpoints.get(mc.endpoint)
-        if ep is None:
+        if mc.endpoint not in cfg.decision_endpoints:
             problems.append(f"decision_models.{name}: decision endpoint {mc.endpoint!r} is not "
                             "configured")
     for key in ("decision_model", "decision_media_model"):

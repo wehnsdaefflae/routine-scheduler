@@ -13,7 +13,6 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config.common import server_of
 from rsched.core.schema_guard import SchemaViolation, parse_reply
 from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.base import EndpointError
@@ -51,7 +50,7 @@ async def endpoint_credits(request: Request, name: str) -> dict:
     remaining $ (plus purchased/used where the API reports them). Never raises on provider
     trouble — the card shows the error text instead.
     """
-    server = server_of(request)
+    server = request.app.state.server
     ep = server.endpoints.get(name)
     if ep is None:
         raise HTTPException(404, f"no endpoint {name!r}")
@@ -110,7 +109,7 @@ def _balance(provider: str, body: object) -> dict:
     return {"remaining": round(float(body.get("usd_balance") or 0), 4)}
 
 def _endpoint(request: Request, name: str):
-    ep = server_of(request).endpoints.get(name)
+    ep = request.app.state.server.endpoints.get(name)
     if ep is None:
         raise HTTPException(404, f"no endpoint {name!r}")
     return ep
@@ -130,7 +129,7 @@ class TestBody(BaseModel):
 
 @router.post("/settings/endpoints/{name}/test")
 async def test_endpoint(request: Request, name: str, body: TestBody) -> dict:
-    server = server_of(request)
+    server = request.app.state.server
     if name not in server.endpoints:
         raise HTTPException(404, f"no endpoint {name!r}")
     ep = EndpointRegistry(server).get(name)

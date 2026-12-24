@@ -162,10 +162,10 @@ def test_a_materialized_lane_schedule_carries_its_zone_and_arms_now(server, sche
     """The lane PATCH and the conversation's own manage_lane save a cron WITH the server zone
     and rescan; the proposal path wrote a bare cron (read in whatever zone the server had at
     each rescan) and left the fire table to the next periodic pass."""
-    from rsched.config import schedule
+    from rsched.config import timezone
     from rsched.fleet import lanes
 
-    monkeypatch.setattr(schedule, "server_tz", lambda: "Europe/Berlin")
+    monkeypatch.setattr(timezone, "server_tz", lambda: "Europe/Berlin")
     rescans: list[int] = []
     monkeypatch.setattr(client.app.state.scheduler, "rescan", lambda: rescans.append(1))
     handle_manage_lane(sched_ctx, {"verb": "create", "name": "Nightly",

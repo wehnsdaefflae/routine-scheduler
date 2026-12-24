@@ -12,7 +12,6 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config.common import server_of
 from rsched.secrets import store as secret_store
 
 router = APIRouter()
@@ -45,7 +44,7 @@ def list_secrets(request: Request) -> dict:
     # binding a connection / a machine), so it must not appear as a needed store secret.
     injected = connection_token_vars() | machine_env_vars()
     # which env vars do the installed utils declare they need, and are they set yet?
-    utils = library_reads.utils(server_of(request).libraries_home)
+    utils = library_reads.utils(request.app.state.server.libraries_home)
     by_name = {u["name"]: u for u in utils}
     declared: dict[str, list[str]] = {}
     # A secret is OPTIONAL (D51) only when EVERY util that declares it marks it optional (`NAME?`);

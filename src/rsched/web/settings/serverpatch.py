@@ -38,8 +38,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from rsched.config import EFFORT_LEVELS, ServerConfig
-from rsched.config.common import reload_into, server_of, update_config
-from rsched.config.decisionconf import multimodal_effective
+from rsched.config.decisions import multimodal_effective
+from rsched.config.store import reload_into, update_config
 from rsched.settings.configflow import SERVER_PATCH_FIELDS
 
 from .server import URL_FIELDS
@@ -160,9 +160,10 @@ def patch_server(request: Request, body: ServerPatch) -> dict:
     except ValidationError as exc:
         raise HTTPException(400, "; ".join(
             f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in exc.errors())) from exc
-    if problem := _url_problem(updates) or _catalog_problem(server_of(request), updates):
+    server = request.app.state.server
+    if problem := _url_problem(updates) or _catalog_problem(server, updates):
         raise HTTPException(400, problem)
-    path = update_config(request, lambda raw: raw.update(updates))
+    path = update_config(server, lambda raw: raw.update(updates))
     return {"ok": True, "updated": sorted(updates),
-            "problems": reload_into(request, path, *MIRROR),
+            "problems": reload_into(server, path, *MIRROR),
             "restart_for": ["max_concurrent_runs"] if "max_concurrent_runs" in updates else []}

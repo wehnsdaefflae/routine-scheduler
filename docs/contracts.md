@@ -929,7 +929,7 @@ by a test, by the engine, or by a past incident.
   the web layer knows, dropping the slug from every lane holding it as `lanes_left`; the web
   refuses only the slugs a caller ADDS, so one stale member cannot lock a lane against every
   further edit, F442).
-  It also asks whether THIS INSTANCE's config can FAIL OVER (`rsched/config/conformance.py`, R2196) —
+  It also asks whether THIS INSTANCE's config can FAIL OVER (`rsched/config/rolechecks.py`, R2196) —
   the question a fixture-only suite is structurally blind to, since every `load_server_config`
   call in `tests/` but two passes a tmp path, and rightly so (`production_guard.py`). Two
   offline properties, no network call: a role whose chain has no reachable fallback (a hard
@@ -1578,9 +1578,9 @@ sentinel.
 This is the path self-audit uses after a `__version__` bump, and it is the right one for a
 hand-made change too; `docker compose restart rsched` is the blunt equivalent that bounces the
 process immediately and takes any running routine with it. The host's `/etc/localtime` + `/etc/timezone` ride along read-only
-so the container keeps the host's zone; `schedule.server_tz()` takes the first of TZ env /
+so the container keeps the host's zone; `config.timezone.server_tz()` takes the first of TZ env /
 `/etc/timezone` / the localtime symlink that names a zone `ZoneInfo` loads, else UTC — and a
-schedule that names no zone runs in that one, `config.default_tz()`). Server config:
+schedule that names no zone runs in that one, `config.timezone.default_tz()`). Server config:
 `~/.config/routine-scheduler/config.yaml` (generated with a random token on
 first boot by `bootstrap.ensure_config`, so a fresh deploy is never an open API). Web UI on `:8321`,
 two-tier bearer auth (the operator token, plus a generated `routine_token` — what runs get injected

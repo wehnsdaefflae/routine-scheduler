@@ -12,10 +12,9 @@ from rsched.config import (
     DEFAULT_PERMISSIONS,
     DELIBERATION_LEVELS,
     ServerConfig,
-    default_tz,
     write_tuning,
 )
-from rsched.config.base import _known_tz
+from rsched.config.timezone import default_tz, known_tz
 from rsched.core.ids import is_slug, now_iso
 from rsched.core.paths import atomic_write_yaml
 from rsched.git import libgit
@@ -61,8 +60,8 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     is written beside it (`outcome_stub.py`, D286) so the first run records a reading instead
     of an outcome error. A one-line
     `description` (for the UI) is always written, falling back to the name. `tz` is the zone
-    the schedule is in — empty means the server's (`config.default_tz`), the zone the console
-    shows and saves schedules in.
+    the schedule is in — empty means the server's (`config.timezone.default_tz`), the zone the
+    console shows and saves schedules in.
     """
     from rsched.config import DEFAULT_RULES
     from rsched.library import library_docs
@@ -83,7 +82,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
                          f"it holds: {held or '(none)'}")
     # a caller's zone is checked like a saved one: written unchecked, a typo made a routine
     # whose own config refused its schedule's zone at every load
-    tz = _known_tz(tz) if tz else default_tz()
+    tz = known_tz(tz) if tz else default_tz()
     routine_dir = server.routines_home / slug
     if routine_dir.exists():
         raise ValueError(f"routine dir {routine_dir} already exists")

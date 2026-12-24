@@ -162,7 +162,7 @@ def test_a_routine_binds_its_decision_roles(tmp_path, make_routine):
 
 
 def test_a_conversation_binds_a_decision_role(tmp_path):
-    from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+    from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
     from servers import authed_client, seeded_server
     server = seeded_server(tmp_path)
     server.decision_endpoints = {n: DecisionEndpointConfig(name=n, **e)

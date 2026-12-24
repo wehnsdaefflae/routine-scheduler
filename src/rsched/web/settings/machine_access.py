@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.config import MachineConfig
-from rsched.config.common import rewrite_block, server_of
+from rsched.config.store import rewrite_block
 from rsched.machines import access
 from rsched.secrets import store as secret_store
 
@@ -25,7 +25,7 @@ router = APIRouter()
 
 
 def _machine(request: Request, name: str) -> MachineConfig:
-    mac = server_of(request).machines.get(name)
+    mac = request.app.state.server.machines.get(name)
     if mac is None:
         raise HTTPException(404, f"no machine {name!r}")
     return mac
@@ -56,7 +56,7 @@ def ensure_key(request: Request, name: str) -> dict:
     if mac.key_var != key_var:
         def mutate(machines: dict) -> None:
             machines.setdefault(name, {})["key_var"] = key_var
-        rewrite_block(request, "machines", mutate, "machines")
+        rewrite_block(request.app.state.server, "machines", mutate, "machines")
         mac = _machine(request, name)
     pub = _public(mac, name)
     return {"ok": True, "key_var": key_var, "generated": generated, "public_key": pub,

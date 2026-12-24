@@ -10,7 +10,7 @@ from __future__ import annotations
 import yaml
 
 from helpers import server_for
-from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.obs_retired import format_retired
 from rsched.engine.observations.observations import format_observation

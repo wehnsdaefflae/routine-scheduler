@@ -47,7 +47,7 @@ def _check_budgets(value: dict[str, int]) -> dict[str, int]:
 
 #: The budgets a PATCH may set, in the ONE spelling both the routine and the conversation
 #: patch models use. Typed rather than a free mapping because the loader DROPS an unknown
-#: budget key and `_validate_lenient` drops a non-integer value, which then reverts to its
+#: budget key and `lenient.validate_lenient` drops a non-integer value, which then reverts to its
 #: default — so an untyped `budgets` let the endpoint answer `updated: ["budgets"]` for a
 #: change the next scan reverted, which is exactly the silent ignore R102 forbids. (The
 #: conversation patch had the mirror defect: a bare `int(v)` raising an uncaught
@@ -122,7 +122,7 @@ def decision_picker(server) -> dict:
     """What the two decision-role pickers need: every decision model with whether it takes
     images, and the instance defaults a blank role falls back to.
     """
-    from rsched.config.decisionconf import multimodal_effective
+    from rsched.config.decisions import multimodal_effective
 
     return {"decision_catalog": [
                 {"name": m.name, "images": multimodal_effective(
@@ -136,7 +136,7 @@ def _decision_role_problem(server, kind: str, name: object) -> str:
     """Why `name` cannot fill decision role `kind`, or "" — a decision model, and for the image
     role one that takes images (a chat model here would be a name `decide` cannot find).
     """
-    from rsched.config.decisionconf import multimodal_effective
+    from rsched.config.decisions import multimodal_effective
 
     model = server.decision_models.get(name) if isinstance(name, str) else None
     if model is None:

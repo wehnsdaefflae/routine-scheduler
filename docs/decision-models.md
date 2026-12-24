@@ -48,7 +48,7 @@ A decision model's `multimodal` defaults to its protocol's (`DECISION_MEDIA_DEFA
 reads none — so a vision model served on it (through a gateway, llama-server or
 local-model-server) is switched on by its own `multimodal: true`. The
 loader reports a model bound to a missing endpoint, a default that is not in the catalog, and an
-image default that does not take images (`config/decisionconf.py`). Each model card has a **test** button: one yes/no question with
+image default that does not take images (`config/decisions.py`). Each model card has a **test** button: one yes/no question with
 an obvious answer, showing latency, P(yes) and usage.
 
 **An instance with no decision model tells a run nothing about typed questions** — the

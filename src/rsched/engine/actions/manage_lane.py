@@ -29,7 +29,7 @@ on the Decisions page. `list` answers directly. A CHILD (depth > 0) is refused o
 """
 from __future__ import annotations
 
-from rsched.config import schedule
+from rsched.config import timezone
 from rsched.engine.loop.run_context import RunContext
 from rsched.fleet import lane_runs, lanes
 from rsched.messages.pending import READ_ONLY_VERBS
@@ -182,7 +182,7 @@ def handle_manage_lane(ctx: RunContext, action: dict) -> dict:  # noqa: PLR0911 
             rec = lanes.create(home, name=str(action.get("name") or "").strip(),
                                members=members or [],
                                on_failure=_normalize_on_failure(action),
-                               cron=cron, tz=schedule.server_tz() if cron else "")
+                               cron=cron, tz=timezone.server_tz() if cron else "")
         except ValueError as exc:
             return _reject(f"manage_lane create: {exc}")
         return {"kind": "manage_lane", "verb": "create", "lane": rec}
@@ -208,7 +208,7 @@ def handle_manage_lane(ctx: RunContext, action: dict) -> dict:  # noqa: PLR0911 
         name = action.get("name")
         # key-presence semantics like members/on_failure: absent = unchanged, "" = clear
         new_cron = str(action.get("cron") or "").strip() if "cron" in action else None
-        tz = None if new_cron is None else (schedule.server_tz() if new_cron else "")
+        tz = None if new_cron is None else (timezone.server_tz() if new_cron else "")
         paused = bool(action.get("paused")) if "paused" in action else None
         try:
             updated = lanes.update(home, lane_id,

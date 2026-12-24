@@ -7,7 +7,7 @@ import pytest
 
 from gate_admission import earlier, fake_engine, finish, ok_run, script, skip_body, use
 from rsched.config import RoutineConfig
-from rsched.config.routine import RunGateConfig
+from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import runner_state
 from rsched.engine.prompt import gate_digest

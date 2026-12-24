@@ -5,8 +5,8 @@ made for `abort`/`drain` into `cli_runctl.py`). It is one command but four indep
 questions, which is why it outgrew its home:
 
 1. is every file well-formed (`load_routine`'s own problems)?
-2. do the stored MODEL NAMES still exist in the catalog (`rolecatalog` — the loader cannot see it)?
-3. can each role's chain actually FAIL OVER (`conformance`, R2196)? — and is its claim verifier
+2. do the stored MODEL NAMES still exist in the catalog (`rolechecks` — the loader cannot see it)?
+3. can each role's chain actually FAIL OVER (`rolechecks`, R2196)? — and is its claim verifier
    a different model from the one it judges, and has that model passed the judge eval set
    (`verifier_model`, NOTES)?
 4. is the SETUP coherent (`readmodels.surface`) and does the RECIPE still hold together
@@ -44,8 +44,7 @@ def cmd_validate(args) -> int:
                sorted(p for p in server.routines_home.iterdir()
                       if p.is_dir() and not p.name.startswith("."))
                if server.routines_home.is_dir() else [])
-    from rsched.config.conformance import chain_problems
-    from rsched.config.rolecatalog import roles_problem
+    from rsched.config.rolechecks import chain_problems, roles_problem
     from rsched.lint import toolbaseline
     from rsched.lint.recipelint import recipe_errors, recipe_notes
     from rsched.scheduling.gates import gateheader
@@ -74,7 +73,7 @@ def cmd_validate(args) -> int:
         if catalog_read and cfg and (role_problem := roles_problem(server, cfg.models)):
             problems.append(role_problem)
         # …and whether each role's chain can actually FAIL OVER (R2196,
-        # rsched/config/conformance.py): a name that resolves still ends the run if it has no
+        # rsched/config/rolechecks.py): a name that resolves still ends the run if it has no
         # fallback, or if every member of its chain shares one credential — the 2026-09-14 shape,
         # checkable with no network call. REPORTED, NOT COUNTED, like the setup notes and the recipe
         # notes below: whether a single-domain chain is acceptable is a judgement about THIS
@@ -163,7 +162,7 @@ def _instance_problems(server) -> list[str]:
     Reported, never fatal — an empty lane is a normal intermediate state while you are building
     one; a phantom member is stale bookkeeping.
     """
-    from rsched.config.conformance import system_model_problems
+    from rsched.config.rolechecks import system_model_problems
     from rsched.fleet import lanes as lanes_mod
 
     # The server's own pointers are the fallbacks behind every role a routine leaves unset —

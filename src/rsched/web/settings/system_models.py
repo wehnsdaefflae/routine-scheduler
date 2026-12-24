@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.config import EFFORT_LEVELS
-from rsched.config.common import reload_into, server_of, update_config
+from rsched.config.store import reload_into, update_config
 
 router = APIRouter(tags=["system-models"])
 
@@ -31,7 +31,7 @@ def set_system_model(request: Request, body: SystemEffortBody) -> dict:
     generation/suggestion and the new-routine clarify flow. Setting it is what makes the
     instance 'llm_ready'; routines otherwise pick their own (also by catalog name).
     """
-    s = server_of(request)
+    s = request.app.state.server
     if body.name not in s.models:
         raise HTTPException(400, f"unknown model {body.name!r} — add it to the catalog first")
     if body.effort and body.effort not in EFFORT_LEVELS:
@@ -43,8 +43,8 @@ def set_system_model(request: Request, body: SystemEffortBody) -> dict:
         if body.effort:
             raw["system_effort"] = body.effort
 
-    path = update_config(request, mutate)
-    reload_into(request, path, "system_model", "system_effort")
+    path = update_config(s, mutate)
+    reload_into(s, path, "system_model", "system_effort")
     return {"ok": True, "system_model": s.system_model or None,
             "system_effort": s.system_effort or None}
 
@@ -56,7 +56,7 @@ def set_tool_call_model(request: Request, body: SystemEffortBody) -> dict:
     opinion). An empty name clears it, and an unset default falls through to the system model
     exactly as before, which is how it ships: a routine's own `models.tool_call` always wins.
     """
-    s = server_of(request)
+    s = request.app.state.server
     if body.name and body.name not in s.models:
         raise HTTPException(400, f"unknown model {body.name!r} — add it to the catalog first")
     if body.effort and body.effort not in EFFORT_LEVELS:
@@ -68,8 +68,8 @@ def set_tool_call_model(request: Request, body: SystemEffortBody) -> dict:
         if body.name and body.effort:
             raw["system_tool_call_effort"] = body.effort
 
-    path = update_config(request, mutate)
-    reload_into(request, path, "system_tool_call_model", "system_tool_call_effort")
+    path = update_config(s, mutate)
+    reload_into(s, path, "system_tool_call_model", "system_tool_call_effort")
     return {"ok": True, "system_tool_call_model": s.system_tool_call_model or None,
             "system_tool_call_effort": s.system_tool_call_effort or None}
 
@@ -79,7 +79,7 @@ def set_compaction_model(request: Request, body: SystemEffortBody) -> dict:
     """Choose background archival only, and how hard it reasons; an empty name restores
     Automatic routing (which uses the tool-call role's own model and effort).
     """
-    s = server_of(request)
+    s = request.app.state.server
     if body.name and body.name not in s.models:
         raise HTTPException(400, f"unknown model {body.name!r} — add it to the catalog first")
     if body.effort and body.effort not in EFFORT_LEVELS:
@@ -91,8 +91,8 @@ def set_compaction_model(request: Request, body: SystemEffortBody) -> dict:
         if body.name and body.effort:
             raw["compaction_effort"] = body.effort
 
-    path = update_config(request, mutate)
-    reload_into(request, path, "compaction_model", "compaction_effort")
+    path = update_config(s, mutate)
+    reload_into(s, path, "compaction_model", "compaction_effort")
     return {"ok": True, "compaction_model": s.compaction_model or None,
             "compaction_effort": s.compaction_effort or None}
 
@@ -103,7 +103,7 @@ def set_uncensored_model(request: Request, body: SystemEffortBody) -> dict:
     referred for every routine that names no uncensored model of its own. An empty name clears
     it: those routines then refer nothing. A routine's own `models.uncensored` (or `off`) wins.
     """
-    s = server_of(request)
+    s = request.app.state.server
     if body.name and body.name not in s.models:
         raise HTTPException(400, f"unknown model {body.name!r} — add it to the catalog first")
     if body.effort and body.effort not in EFFORT_LEVELS:
@@ -115,7 +115,7 @@ def set_uncensored_model(request: Request, body: SystemEffortBody) -> dict:
         if body.name and body.effort:
             raw["system_uncensored_effort"] = body.effort
 
-    path = update_config(request, mutate)
-    reload_into(request, path, "system_uncensored_model", "system_uncensored_effort")
+    path = update_config(s, mutate)
+    reload_into(s, path, "system_uncensored_model", "system_uncensored_effort")
     return {"ok": True, "system_uncensored_model": s.system_uncensored_model or None,
             "system_uncensored_effort": s.system_uncensored_effort or None}

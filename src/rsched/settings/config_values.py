@@ -248,7 +248,7 @@ def role_value(server, patch: dict | None) -> str:
     Mirrors `web/config_fields.validate_models` and is deliberately no stricter:
 
     - the DECISION roles are judged against `server.decision_models`, not the chat catalog —
-      which is why `rolecatalog.roles_problem` (chat catalog for every role) is not reused.
+      which is why `rolechecks.roles_problem` (chat catalog for every role) is not reused.
     - blanking a role (`""`/`null`) clears it to the instance default, so it passes.
     - the model's WINDOW fit stays with the click (`web/model_fit.model_window_problem`).
     """

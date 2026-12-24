@@ -51,7 +51,7 @@ def setup_marker(server) -> Path | None:
 @authed.get("/api/status")
 def status(request: Request) -> dict:
     from rsched import __version__
-    from rsched.config.schedule import server_tz
+    from rsched.config.timezone import server_tz
     from rsched.runs import registry
 
     state = request.app.state

@@ -29,7 +29,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config import schedule
+from rsched.config import timezone
 from rsched.daemon.watches import owed_watch
 from rsched.engine.actions.create_routine import reviseroutine
 from rsched.fleet import lanes
@@ -159,7 +159,7 @@ def _materialize_lane(server, fields: dict) -> dict:
     # A schedule is saved WITH the zone it was written in — the server's, exactly as the lane
     # PATCH and the conversation's own manage_lane record it. Without it the lane read the
     # server zone at every rescan instead, so a later zone change silently moved its fires.
-    tz = schedule.server_tz() if cron else ""
+    tz = timezone.server_tz() if cron else ""
     if verb == "create":
         rec = lanes.create(home, name=name, members=members,
                            on_failure=str(on_failure) if on_failure else None,

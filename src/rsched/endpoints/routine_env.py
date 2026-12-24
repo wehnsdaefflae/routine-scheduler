@@ -208,7 +208,7 @@ def decision_endpoint_key(cfg) -> str:
     Separate from `endpoint_key` because an unset `key_var` falls back to
     `DECISION_KEY_VAR_DEFAULTS[protocol]`. Never raises: a missing key is only a warning.
     """
-    from rsched.config.decisionconf import DECISION_KEY_VAR_DEFAULTS
+    from rsched.config.decisions import DECISION_KEY_VAR_DEFAULTS
 
     key_var = cfg.key_var or DECISION_KEY_VAR_DEFAULTS.get(cfg.protocol, "")
     try:

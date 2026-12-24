@@ -53,7 +53,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from rsched.config import DEFAULT_BUDGETS, RoutineConfig, ServerConfig, load_routine
-from rsched.config.schedule import server_tz
+from rsched.config.timezone import server_tz
 from rsched.core.paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
 from rsched.daemon.runner import Runner
 from rsched.runs import registry

@@ -151,7 +151,7 @@ def _decide(monkeypatch, usage: dict):
         return httpx.Response(200, request=httpx.Request("POST", url), json={
             "answers": {"q": {"type": "noul", "noul": 0.9}}, "usage": usage})
     monkeypatch.setattr(decisions_systemone, "post_json", fake)
-    from rsched.config.decisionconf import DecisionEndpointConfig
+    from rsched.config.decisions import DecisionEndpointConfig
     endpoint = decisions_systemone.SystemOneDecisions(DecisionEndpointConfig(
         name="otari", protocol="systemone", base_url=f"{GATEWAY}/v1", api_key="k"))
     return endpoint.decide("x", [], [DecisionQuestion("q", "yes_no", "?")], model="m", timeout=5)

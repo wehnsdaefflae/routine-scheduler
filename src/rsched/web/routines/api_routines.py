@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.config import ROUTINE_MODEL_ROLES, rolecatalog, schedule
+from rsched.config import ROUTINE_MODEL_ROLES, rolechecks, schedule, timezone
 from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL
 from rsched.engine.oversight.ladder import oversight_turns_for
 from rsched.fleet import lanes
@@ -81,12 +81,12 @@ def routine_detail(request: Request, slug: str) -> dict:
     return {
         **_card(request, info, monthly=monthly, lane_of=lane_of),
         # `config_problems` adds what the loader cannot see the catalog to report: a stale model
-        # role that kills every run at turn 0 (F643, rsched/config/rolecatalog.py).
-        "problems": [*info.problems, *rolecatalog.config_problems(server, info.cfg)],
+        # role that kills every run at turn 0 (F643, rsched/config/rolechecks.py).
+        "problems": [*info.problems, *rolechecks.config_problems(server, info.cfg)],
         "referrals_total": referrals_total,
         "schedule_friendly": (schedule.cron_to_friendly(info.cfg.cron) if info.cfg.enabled
                               else {"frequency": "disabled"}),
-        "server_tz": schedule.server_tz(),
+        "server_tz": timezone.server_tz(),
         # D141 (operator, 2026-09-21: "on the config page beside the schedule"): the
         # pre-engine admission gate. It belongs to the schedule payload because it decides
         # WHETHER a scheduled fire becomes a run at all — the config page renders it inside

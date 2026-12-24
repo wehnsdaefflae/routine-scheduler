@@ -1,5 +1,5 @@
 """A `models:` PATCH REPLACES the map wholesale, so re-sending it without one key CLEARS that
-role silently — the loss the only shipped detector (`config/routine_scrub.py`'s orphan-effort
+role silently — the loss the only shipped detector (`config/routine.py`'s orphan-effort
 check) saw only when a vestigial `efforts.<role>` key happened to survive the same edit; this
 pins the `model_role_cleared` row the patch writer now files per dropped role, that the clear
 still SUCCEEDS (clearing a role must stay expressible), that a refused payload files nothing,

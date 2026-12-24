@@ -1,12 +1,12 @@
-"""Is THIS INSTANCE's config flyable? (R2196 — rsched/config/conformance.py)"""
+"""Is THIS INSTANCE's config flyable? (R2196 — rsched/config/rolechecks.py)"""
 
 from helpers import server_config
-from rsched.config.conformance import chain_problems, system_model_problems
+from rsched.config.rolechecks import chain_problems, system_model_problems
 
 
 def _server(models: dict, endpoints: dict, **attrs):
     """A ServerConfig whose catalog is exactly what the test declares."""
-    from rsched.config.modelconf import EndpointConfig, ModelConfig
+    from rsched.config.models import EndpointConfig, ModelConfig
 
     eps = {name: EndpointConfig(name=name, kind="openai", base_url=url, key_var=key)
            for name, (url, key) in endpoints.items()}
@@ -119,7 +119,7 @@ def test_a_cycle_terminates_and_an_unknown_fallback_is_skipped():
 
 
 def test_a_role_naming_an_uncatalogued_model_is_left_to_roles_problem():
-    """One finding per defect: `rolecatalog.roles_problem` already says "not in the model catalog",
+    """One finding per defect: `rolechecks.roles_problem` already says "not in the model catalog",
     and saying it twice in one `validate` run teaches nobody anything.
     """
     server = _server(models={"A": ("ep_a", [])},
@@ -233,7 +233,7 @@ def test_a_single_domain_chain_prints_a_note_and_never_changes_the_exit_code(
     inside a week (the reasoning `cmd_validate` already gives for the recipe notes).
     """
     from rsched.cli import cli_validate
-    from rsched.config.modelconf import EndpointConfig, ModelConfig
+    from rsched.config.models import EndpointConfig, ModelConfig
 
     home = tmp_path / "routines"
     (home / "solo").mkdir(parents=True)

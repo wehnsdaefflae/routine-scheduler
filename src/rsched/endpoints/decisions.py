@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Protocol
 from .base import EndpointError
 
 if TYPE_CHECKING:
-    from rsched.config.decisionconf import DecisionEndpointConfig
+    from rsched.config.decisions import DecisionEndpointConfig
 
 #: Where a protocol is served when `base_url` is blank — each vendor's own API root.
 DEFAULT_BASE_URLS = {"systemone": "https://api.typesafe.ai/v1"}
@@ -149,7 +149,7 @@ def make_decision_endpoint(cfg: DecisionEndpointConfig) -> DecisionEndpoint:
 
 def resolve_decision(server, name: str) -> tuple[DecisionEndpoint, DecisionRef]:
     """A decision-catalog NAME → its adapter and resolved ref."""
-    from rsched.config.decisionconf import multimodal_effective
+    from rsched.config.decisions import multimodal_effective
 
     mc = server.decision_models.get(name)
     if mc is None:

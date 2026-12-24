@@ -1,4 +1,4 @@
-"""Decision-model transports (endpoints/decisions*.py) and their config (config/decisionconf.py)."""
+"""Decision-model transports (endpoints/decisions*.py) and their config (config/decisions.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from rsched.config import ServerConfig, load_server_config
-from rsched.config.decisionconf import DecisionEndpointConfig, DecisionModelConfig
+from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
 from rsched.endpoints import decisions_systemone, instrument
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import (

@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from rsched.config.decisionconf import DecisionEndpointConfig
+from rsched.config.decisions import DecisionEndpointConfig
 from rsched.endpoints.decisions import (
     DEFAULT_BASE_URLS,
     EVIDENCE_HEADER,

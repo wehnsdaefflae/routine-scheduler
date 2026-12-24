@@ -1,18 +1,10 @@
-"""A routine's OUTCOME CONTRACT — routine.yaml's `outcome:` (measured by
-`engine/finish/outcome.py`).
+"""A routine's OUTCOME CONTRACT — routine.yaml's `outcome:` block: who the routine produces
+results for, and the numbers that say they came.
 
-What a routine exists to produce for its principal, as numbers: interviews and contracts for a
-freelance hunter, money won for a grant hunter, kilograms for a weight-loss coach. It is the
-operator's declaration — config, like everything in routine.yaml — so no run can redefine what
-counts as its own success; the routine's `scripts/outcome.py` computes the values from its own
-state at every run's end, and the engine records them beside what the run cost.
-
-Distinct from the FINISH LINE (`state/finish-line.json`, runs/finishline.py), whose `outcomes`
-say when a routine is DONE FOR GOOD: an outcome contract is what a routine that never finishes
-keeps producing, measured, run after run.
-
-The shape is checked HERE so the loader (a bad block is a problem line and the contract is
-ignored), the PATCH edge (a 422 naming the field) and the setup surface read one answer.
+It is the operator's declaration, so no run redefines what counts as its own success: the
+routine's `scripts/outcome.py` computes the values at every run's end and the engine records
+them (engine/finish/outcome.py). Distinct from the FINISH LINE, which says when a routine is
+done for good. Strict, so the loader, the PATCH edge and the setup surface read one answer.
 """
 
 from __future__ import annotations
@@ -36,9 +28,8 @@ class OutcomeMeasure(BaseModel):
     id: str = Field(min_length=1, max_length=40)
     # What a person reads beside the number ("interviews or calls booked with a client").
     label: str = Field(min_length=1, max_length=120)
-    # `count`: a running total that only grows (applications sent, euros won) — a period's
-    # value is the difference of two readings. `level`: a current reading (weight, open
-    # programmes) — the reading itself is the value.
+    # `count`: a running total that only grows — a period's value is the difference of two
+    # readings. `level`: a current reading — the reading itself is the value.
     kind: Literal["count", "level"] = "count"
     # Which way is progress. A weight is `lower`; nearly everything else is `higher`.
     better: Literal["higher", "lower"] = "higher"

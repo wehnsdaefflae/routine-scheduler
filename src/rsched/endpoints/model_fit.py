@@ -15,7 +15,7 @@ while an endpoint is unreachable or half-configured.
 
 from __future__ import annotations
 
-from rsched.config.base import DEFAULT_CONTEXT_TOKENS, DEFAULT_MODEL_MAX_TOKENS
+from rsched.config.models import DEFAULT_CONTEXT_TOKENS, DEFAULT_MODEL_MAX_TOKENS
 from rsched.engine.context.compaction import window_ceiling_tokens
 
 from .catalog import limits

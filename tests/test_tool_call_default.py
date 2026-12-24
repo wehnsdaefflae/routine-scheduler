@@ -76,7 +76,7 @@ def test_role_default_model_states_the_precedence_as_a_pure_function():
 
 
 def test_role_default_model_survives_a_minimal_server_stand_in():
-    """Same tolerance `conformance.system_model_problems` documents: `rsched validate`'s own
+    """Same tolerance `rolechecks.system_model_problems` documents: `rsched validate`'s own
     tests hand these readers a stand-in carrying only the fields they need."""
     from types import SimpleNamespace
 
@@ -210,7 +210,7 @@ def test_the_settings_route_for_the_tool_call_default_is_mounted():
 
 
 def test_the_instance_check_names_an_unresolvable_tool_call_default():
-    from rsched.config.conformance import system_model_problems
+    from rsched.config.rolechecks import system_model_problems
 
     server = _server(system_model="Big", system_tool_call_model="Ghost")
 

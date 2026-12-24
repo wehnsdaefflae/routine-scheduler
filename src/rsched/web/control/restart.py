@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from rsched.config.common import server_of
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
 from rsched.daemon import restart as restart_ctl
@@ -27,7 +26,7 @@ def request_restart(request: Request) -> dict:
     'restarting momentarily' from 'waiting for the active runs' from 'deferred on a parked
     run'.
     """
-    atomic_write_json(restart_ctl.sentinel_path(server_of(request)),
+    atomic_write_json(restart_ctl.sentinel_path(request.app.state.server),
                       {"ts": now_iso(), "via": "web-settings"})
     states = request.app.state.runner.active_states()
     return {"ok": True, "active_runs": len(states),
@@ -39,5 +38,5 @@ def withdraw_restart(request: Request) -> dict:
     """Also idempotent — withdrawing an already-consumed (or never-made) request is a no-op;
     the scheduler notices the missing sentinel next tick and resumes normal scheduling.
     """
-    restart_ctl.clear_request(server_of(request))
+    restart_ctl.clear_request(request.app.state.server)
     return {"ok": True}

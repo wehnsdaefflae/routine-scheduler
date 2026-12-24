@@ -34,7 +34,7 @@ from croniter import croniter
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from rsched.config import schedule
-from rsched.config.base import _known_tz
+from rsched.config.timezone import known_tz
 
 
 class FriendlySpec(BaseModel):
@@ -84,7 +84,7 @@ class SchedulePatch(BaseModel):
 
     It was a free mapping merged verbatim into routine.yaml's `schedule:`, so a raw `cron`
     croniter rejects — or a zone zoneinfo does not know — was written as given and answered
-    `updated: ["schedule"]`, and the next load DROPPED it with a problem (`_validate_lenient`):
+    `updated: ["schedule"]`, and the next load DROPPED it with a problem (`validate_lenient`):
     a scheduled routine silently became a manual one. A misspelled key landed beside the real
     ones, read by nothing; a non-mapping `friendly` was a 500. All of those are 422s here —
     strict, like `RunGatePatch`, so `"cron": 1` is refused rather than coerced. Switching a
@@ -102,7 +102,7 @@ class SchedulePatch(BaseModel):
     @field_validator("tz")
     @classmethod
     def _tz_known(cls, v: str | None) -> str | None:
-        return v if v is None else _known_tz(v)
+        return v if v is None else known_tz(v)
 
     @field_validator("cron")
     @classmethod

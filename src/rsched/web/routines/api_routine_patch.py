@@ -17,13 +17,12 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictBool
 
-from rsched.config import schedule
-from rsched.config.base import TUNING_KEYS
+from rsched.config import timezone
+from rsched.config.base import TUNING_KEYS, RootCheck
 from rsched.config.outcome import OutcomeConfig
-from rsched.config.routine import RunGatePatch
+from rsched.config.rungate import RunGatePatch
 from rsched.core.paths import read_yaml
 from rsched.library import rules as rules_mod
-from rsched.permissions.rootmodes import RootCheck
 from rsched.settings.config_fields import (
     BudgetsPatch,
     clean_tags,
@@ -244,7 +243,7 @@ def _apply_resource_fields(raw: dict, updates: dict) -> None:
         if "friendly" in sched_patch:
             friendly = sched_patch.pop("friendly")
             cron = friendly_cron(friendly)
-            raw["schedule"].update(cron=cron, tz=schedule.server_tz())
+            raw["schedule"].update(cron=cron, tz=timezone.server_tz())
             raw["enabled"] = friendly.get("frequency") != "disabled"
         # merge the remaining RAW keys (cron / tz) — a friendly spec was already
         # translated and popped above; tz is preserved when only cron is sent.

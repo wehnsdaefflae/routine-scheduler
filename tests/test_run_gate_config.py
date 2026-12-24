@@ -40,7 +40,7 @@ def test_enabled_gate_rejects_exhausted_recovery(make_routine, monkeypatch):
         "run_gate": {"enabled": True, "timeout_s": 12, "checks": SCRIPT}, "machines": [{}]})
     loaded, _ = load_routine(d)
     assert loaded is not None and loaded.machines == [] and loaded.run_gate.enabled
-    monkeypatch.setattr(routine_mod, "_validate_lenient", lambda *_args: None)
+    monkeypatch.setattr(routine_mod, "validate_lenient", lambda *_args: None)
     cfg, problems = load_routine(d)
     assert cfg is None
     assert any("whole-config fallback" in p for p in problems)

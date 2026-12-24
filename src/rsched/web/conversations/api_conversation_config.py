@@ -15,12 +15,11 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict
 
 from rsched.config import ROUTINE_MODEL_ROLES
-from rsched.config.base import DEFAULT_LADDER
+from rsched.config.base import DEFAULT_LADDER, RootCheck
 from rsched.core.paths import atomic_write_yaml, read_yaml
 from rsched.endpoints.model_fit import window_meta
 from rsched.engine.oversight.ladder import DEFAULT_TURN_INTERVAL, oversight_turns_for
 from rsched.machines import privilege
-from rsched.permissions.rootmodes import RootCheck
 from rsched.readmodels import playbook_offer
 from rsched.runs import conversations as conv_mod
 from rsched.settings.config_fields import (
