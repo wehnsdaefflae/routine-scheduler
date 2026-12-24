@@ -123,7 +123,7 @@ def boot(loop) -> None:
                                   getattr(ctx.grants, "recipe_unlocked", False)),
                               # ...and whether at all — the predicate the card seam reads too
                               recipe_ask=recipeproposal.asks_for_revisions(ctx)) \
-            + gate_digest.block(ctx)   # the NEXT fire's checks (`gatecompose`)
+            + gate_digest.block(ctx)   # the NEXT fire's checks (`next_gate`)
     else:
         msgs = []
         digest = "(subrun — no routine state digest; everything you need is in the instruction)"

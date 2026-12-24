@@ -130,7 +130,7 @@ def test_depth_none_mounts_no_prior_run_but_keeps_the_current_one(tmp_path):
 
 def test_the_second_door_carves_too_without_a_run_behind_it(tmp_path):
     """BOTH doors into `sandbox.wrap`. The daemon's admission jails build their own
-    `SandboxPolicy` (scheduling/gates/gate_prepare.py) before a run exists, so they carry no depth —
+    `SandboxPolicy` (scheduling/gates/prepare.py) before a run exists, so they carry no depth —
     and a change covering only the util path would leave that door open, which is exactly the
     shape of half-fix the obvious test sweep misses. A policy with a routine dir and no run
     falls to the CLOSED `last` floor, never to the old mount-everything shape.

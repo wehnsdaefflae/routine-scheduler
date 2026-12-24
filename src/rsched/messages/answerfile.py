@@ -14,7 +14,7 @@ directory and a consume-by-rename discipline and nothing else:
 * `file_message` validates `via` against the closed `VIAS` set — the delivery-policy switch
   that decides WHEN a run consumes the file. An answer has no `via` and no delivery policy: it
   is matched by qid, by a pass of its own (`inbox_questions.collect_deferred_answers`).
-* Freight BUYS a run; an answer must never buy one (`daemon/gate_prepare`, the operator's
+* Freight BUYS a run; an answer must never buy one (`scheduling/gates/builtin.py`, the operator's
   reversal of 2026-09-12 — an answer is work for a fire that already happened, never a reason
   to fire). Writing one through the message seam would file it under the stem every freight
   scanner selects.

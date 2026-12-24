@@ -21,7 +21,7 @@ outputs in frontmatter, and those declarations are checked without a model call:
 
     # Step: publish — …
 
-THE ONE RULE, inherited from the run gate's checks (rsched/gatekit): a check may refute a claim
+THE ONE RULE, inherited from the run gate's checks (gates/checks.py): a check may refute a claim
 only when it KNOWS the output is missing. A declaration it cannot read, a script that will not
 run, a path it cannot resolve — none of those refute anything; they are recorded as unknown and
 the claim goes to the judge as before. A wrong objection costs the run a turn and teaches it to

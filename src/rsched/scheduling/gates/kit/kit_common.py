@@ -12,12 +12,17 @@ from pathlib import Path
 
 NET_TIMEOUT_S = 10.0
 
+#: What a check answers: whether there is work, why in a sentence, and a fingerprint of what
+#: it saw for the next fire to compare against ("" for a kind that compares nothing).
+Answer = tuple[bool, str, str]
+
 
 class UnknownError(Exception):
     """The check could not establish its answer — which a gate must read as work."""
 
 
 def now(ctx: dict) -> dt.datetime:
+    """The fire's own clock, handed in by the daemon so every check reads one instant."""
     return dt.datetime.fromisoformat(str(ctx["now"]))
 
 
@@ -33,6 +38,7 @@ def since(ctx: dict) -> dt.datetime:
 
 
 def baseline(ctx: dict, cid: str) -> str:
+    """The fingerprint the last ok run recorded for check `cid`; none yet is unknown, so work."""
     fp = ((ctx.get("last_ok") or {}).get("fingerprints") or {}).get(cid)
     if not fp:
         raise UnknownError("the last ok run recorded no fingerprint for this check yet")
@@ -40,6 +46,7 @@ def baseline(ctx: dict, cid: str) -> str:
 
 
 def secret(name: str) -> str:
+    """A secret the gate was granted, from its environment; one not provided is unknown."""
     value = os.environ.get(name, "")
     if not value:
         raise UnknownError(f"secret {name} was not provided to the gate")
@@ -59,6 +66,7 @@ def web_login(name: str, source: str) -> dict:
 
 
 def digest(value: object) -> str:
+    """A short stable fingerprint of bytes or of any JSON value, key order ignored."""
     raw = value if isinstance(value, bytes) else json.dumps(
         value, sort_keys=True, ensure_ascii=False).encode()
     return hashlib.sha256(raw).hexdigest()[:32]
@@ -83,6 +91,9 @@ def dig(value: object, path: str) -> object:
 
 
 def read_json_file(ctx: dict, rel: str) -> object:
+    """A JSON file of the routine's own directory. A missing file is the caller's to judge
+    (FileNotFoundError passes through); an unreadable or unparsable one is unknown.
+    """
     path = Path(ctx["routine_dir"]) / rel
     try:
         return json.loads(path.read_text(encoding="utf-8"))

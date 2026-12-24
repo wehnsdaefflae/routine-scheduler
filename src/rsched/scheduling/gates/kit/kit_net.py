@@ -21,7 +21,17 @@ from email import policy
 from email.parser import HeaderParser
 from pathlib import Path
 
-from kit_common import NET_TIMEOUT_S, UnknownError, baseline, dig, digest, secret, since, web_login
+from kit_common import (
+    NET_TIMEOUT_S,
+    Answer,
+    UnknownError,
+    baseline,
+    dig,
+    digest,
+    secret,
+    since,
+    web_login,
+)
 
 _INTERNALDATE = re.compile(rb'INTERNALDATE "([^"]+)"')
 #: The newest messages a folder's headers are read for. Past it, a folder where none of them
@@ -36,7 +46,8 @@ _HEADERS = HeaderParser(policy=policy.default)
 # ------------------------------------------------------------------------------ mail
 
 
-def mail(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def mail(check: dict, ctx: dict) -> Answer:
+    """Work when a matching message waits in the mailbox: unread, or newer than the last ok run."""
     user, password = _login(check)
     senders, domains = _senders(check, ctx)
     mode = str(check.get("mode") or "unseen")
@@ -219,7 +230,8 @@ def _basic(entry: dict) -> dict:
     return {"Authorization": f"Basic {token}"}
 
 
-def url_changed(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def url_changed(check: dict, ctx: dict) -> Answer:
+    """Work when the selected part of the answer differs from the last ok run's fingerprint."""
     headers: dict = {}
     if check.get("token_secret"):
         headers["Authorization"] = f"Bearer {secret(str(check['token_secret']))}"

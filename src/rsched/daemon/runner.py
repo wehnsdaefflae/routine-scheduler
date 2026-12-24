@@ -22,7 +22,7 @@ from rsched.core.ids import run_ts as make_run_ts
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.health.log import log_health_event
 from rsched.runs import registry
-from rsched.scheduling.gates import run_gate
+from rsched.scheduling.gates import admission
 
 from . import active_map, runner_reap, runner_state, statusview
 from .events import EventBus
@@ -306,7 +306,7 @@ class Runner:
             # this case — it pops the key, then returns early on `cancelled and proc is
             # None` — it was simply never reached.
             if (not run.cancelled
-                    and await run_gate.admit(run, cfg, self.server, reason, resume)
+                    and await admission.admit(run, cfg, self.server, reason, resume)
                     and not run.cancelled and not run.user_cancel):
                 spawn = asyncio.create_task(asyncio.create_subprocess_exec(
                     *runner_state.engine_cmd(self.server, str(cfg.dir), run.run_ts,
@@ -321,7 +321,7 @@ class Runner:
                 run.proc = proc
                 if self._launch_cancelled(run):
                     await self._kill_and_reap(run)
-                    run_gate.terminal(run, "aborted", "failed", "Run aborted during launch")
+                    admission.terminal(run, "aborted", "failed", "Run aborted during launch")
                     return
                 self.bus.publish({"event": "run_started", "routine": cfg.slug,
                                   "run_id": run.run_id, "reason": reason})
@@ -348,7 +348,7 @@ class Runner:
                     with contextlib.suppress(Exception):
                         run.proc = await spawn
                 await self._kill_and_reap(run)
-                run_gate.terminal(run, "aborted", "failed", "Run supervisor cancelled")
+                admission.terminal(run, "aborted", "failed", "Run supervisor cancelled")
             cleanup_task = asyncio.create_task(cleanup())
             while not cleanup_task.done():
                 with contextlib.suppress(asyncio.CancelledError):
@@ -356,7 +356,7 @@ class Runner:
             cleanup_task.result()
             raise
         except Exception as exc:
-            run_gate.terminal(run, "failed", "failed", f"Run launch failed: {exc}")
+            admission.terminal(run, "failed", "failed", f"Run launch failed: {exc}")
         finally:
             if run.holds_slot:
                 sem.release()

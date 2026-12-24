@@ -8,7 +8,7 @@ from servers import authed_client, make_test_server
 
 SKIP_TS, RUN_TS = "20261023-030000", "20261023-150000"
 
-# A skipped fire's gate.json as run_gate writes it: the fire's reason, every check's answer,
+# A skipped fire's gate.json as admission writes it: the fire's reason, every check's answer,
 # the decision and the merged reason — plus the `fingerprints` block, which is the gate's own
 # baseline bookkeeping and no reader's business.
 SKIPPED_GATE = {
@@ -101,7 +101,7 @@ def test_the_verdict_is_bounded_and_leaks_no_gate_bookkeeping(gated):
 
 
 def test_a_check_that_could_not_be_read_says_so_rather_than_reading_as_work(gated, tmp_path):
-    """F1073: `unknown` is the gate's own mark for a check it could not READ (gatekit's
+    """F1073: `unknown` is the gate's own mark for a check it could not READ (the kit's
     `_unreadable`), and such a check answers `work: True` by default — so a projection that
     dropped the flag made an admission by IGNORANCE identical to one by work, which is how a
     check answering "could not check — HTTP 422" on six of six asks went unnoticed for a

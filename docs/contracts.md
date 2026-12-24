@@ -766,7 +766,7 @@ by a test, by the engine, or by a past incident.
   own file record, children included), `state` (a JSON key, `equals: today` against the run's
   date) or `script` (`scripts/<name>.py` exits 0, in the run's jail) check, and a failure spends
   that line's one challenge with no model call at all. The run gate's one rule holds here too
-  (`rsched/gatekit`): a check refutes a claim only when it KNOWS the output is missing — an
+  (`rsched/scheduling/gates/checks.py`): a check refutes a claim only when it KNOWS the output is missing — an
   unreadable declaration, an unknown kind, a script that cannot run, all go to the judge
   untouched. `binding: true` is the one power a sensor has and the judge does not: a re-asserted
   `met` over a still-failing binding check is recorded `unmet (check failed)` rather than
@@ -986,16 +986,16 @@ by a test, by the engine, or by a past incident.
   belongs where the run STARTS, not at the tick's call site, which is why the detached hold lives
   per phase in the manager; what starts nothing (a finished task's delivery) is not held.
 - **A run gate may answer "no work" only when it KNOWS there is none.** Every check
-  (`rsched/gatekit/`) reads what it cannot establish — a refused login, a timeout, a file that
+  (`rsched/scheduling/gates/kit/`) reads what it cannot establish — a refused login, a timeout, a file that
   does not parse, no earlier ok run to compare against — as WORK; a fire is skipped only when
   EVERY check said no work. Built-in reasons run before any check and cannot be configured away:
   inbox freight (never a `closes: true` closure, which waits for the next admitted run), an
   answer waiting to be read, a note in a shared store, a last run that did not finish ok, a
-  changed recipe (`scheduling/gates/gate_builtin.py`, `scheduling/gates/gate_prepare.py`). A wrong run costs one
+  changed recipe (`scheduling/gates/builtin.py`, `scheduling/gates/baseline.py`). A wrong run costs one
   fire; a wrong skip silently loses work — prefer a gate over none, never a check that guesses
   (docs/run-gates.md). **The checks for the next fire are the LAST RUN's to write** (operator,
   2026-11-08: general checks skipped 1 of 118 fires): a run writes `state/next-gate.json` in the
-  same vocabulary and it REPLACES the routine's checks for that fire (`rsched/scheduling/gates/gatecompose.py`,
+  same vocabulary and it REPLACES the routine's checks for that fire (`rsched/scheduling/gates/next_gate.py`,
   asked in the digest's NEXT FIRE'S GATE block) — under three floors a run cannot move: the
   built-in reasons, the routine's own `max_quiet` (shortened, never lengthened; none → no written
   gate at all), and a set-aside — never a failed fire — when the file is unusable, recorded in

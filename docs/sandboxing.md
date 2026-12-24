@@ -469,7 +469,7 @@ depth allows plus the CURRENT run's own tree (always readable at every depth —
 points the model there after compaction, and a child run's workspace lives under
 `runs/<ts>/sub/<n>/`). `rundepth.py` is the one predicate both enforcers compile from;
 `ownseal.mount_own_dir` applies it, which covers BOTH doors into `sandbox.wrap` — the
-util/script/shell path and the daemon's admission jails (`scheduling/gates/gate_prepare.py`, which build
+util/script/shell path and the daemon's admission jails (`scheduling/gates/prepare.py`, which build
 their own policy before a run exists and therefore fall to the closed `last` floor).
 
 Three costs, all accepted and all consequences of the mechanism rather than choices:

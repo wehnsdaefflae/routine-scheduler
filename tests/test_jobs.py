@@ -1,6 +1,6 @@
 """The job STORE and the due computation (rsched/fleet/jobs.py), the setting that switches the layer
 on (grants), and the gate pieces that feed it: a check's `job:` tag and the kit's
-`admit_reason` (gatekit), and the job clock admitting a fire (daemon/gate_builtin).
+`admit_reason`, and the job clock admitting a fire (scheduling/gates/builtin.py).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from rsched.fleet import jobs
 from rsched.permissions.capabilities import effective_settings, normalize_capabilities
-from rsched.scheduling.gates import kit as gatekit
+from rsched.scheduling.gates import checks as gate_checks
 from rsched.scheduling.gates.kit import run as kit
 
 TZ = ZoneInfo("Europe/Berlin")
@@ -163,10 +163,10 @@ def test_a_permission_doc_cannot_require_the_job_layer():
 
 def test_a_check_may_name_the_job_it_watches_but_never_for_the_routines_own_backstop():
     ok = [{"id": "m", "kind": "weekdays", "days": [0], "job": "nanogeofeld"}]
-    assert gatekit.validate(ok) == []
-    assert gatekit.validate([{"kind": "weekdays", "days": [0], "job": "Not A Slug"}]) == [
+    assert gate_checks.validate(ok) == []
+    assert gate_checks.validate([{"kind": "weekdays", "days": [0], "job": "Not A Slug"}]) == [
         "run_gate.checks[0]: job is the kebab-case id of the job this check watches"]
-    assert "give the job quiet_days" in gatekit.validate(
+    assert "give the job quiet_days" in gate_checks.validate(
         [{"kind": "max_quiet", "days": 3, "job": "a"}])[0]
 
 
@@ -185,7 +185,7 @@ def test_an_admit_reason_runs_whatever_the_checks_say_and_keeps_their_answers(tm
 
 def test_a_job_due_by_its_clock_admits_a_fire_its_checks_would_skip(tmp_path):
     from rsched.config.routine import RoutineConfig
-    from rsched.scheduling.gates import gate_builtin
+    from rsched.scheduling.gates import builtin
 
     (tmp_path / "state").mkdir()
     cfg = RoutineConfig.model_validate({
@@ -193,13 +193,13 @@ def test_a_job_due_by_its_clock_admits_a_fire_its_checks_would_skip(tmp_path):
         "capabilities": {"jobs": "on"},
         "run_gate": {"enabled": True, "checks": [{"kind": "weekdays", "days": [0], "job": "a"}]},
     })
-    assert gate_builtin.keeps_jobs(cfg)
-    assert gate_builtin.jobs_clock_reason(cfg) == ""
+    assert builtin.keeps_jobs(cfg)
+    assert builtin.jobs_clock_reason(cfg) == ""
     jobs.save(tmp_path, _doc(_job("a", carry="deferred by r:1: later")))
-    assert gate_builtin.jobs_clock_reason(cfg) == (
+    assert builtin.jobs_clock_reason(cfg) == (
         "job(s) due by their own clock: a (carried over: deferred by r:1: later)")
     off = cfg.model_copy(update={"capabilities": {}})
-    assert not gate_builtin.keeps_jobs(off)
+    assert not builtin.keeps_jobs(off)
 
 
 def test_parse_day_reads_a_date_or_nothing():

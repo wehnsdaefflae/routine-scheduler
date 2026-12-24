@@ -127,7 +127,7 @@ def _prompt(server, slug: str, saved: dict, pattern: dict | None, context: str,
             allowed: list[str]) -> str:
     from rsched.connections.providers import PROVIDERS
     from rsched.library import library_docs
-    from rsched.scheduling.gates import kit as gatekit
+    from rsched.scheduling.gates import checks as gate_checks
 
     providers = ", ".join(sorted(PROVIDERS)) or "none configured"
     perms = "\n".join(_permission(d) for d in library_docs.list_docs(server.permissions_home))
@@ -140,7 +140,7 @@ def _prompt(server, slug: str, saved: dict, pattern: dict | None, context: str,
         f"- {kind}: {meaning}; params: " + ("; ".join(
             f"{name} ({typ}{', required' if required else ''}): {help_}"
             for name, (typ, required, help_) in spec.items()) or "none")
-        for kind, (meaning, spec) in gatekit.KINDS.items())
+        for kind, (meaning, spec) in gate_checks.KINDS.items())
     base = (f"It follows the pattern {pattern['slug']!r} ({pattern['summary']})."
             if pattern else "It follows no pattern yet.")
     return (

@@ -2,7 +2,7 @@
 from and "Test the gate now" — the same admission a scheduled fire would get, answered without
 starting a run.
 
-A test goes through exactly the path a fire takes (`run_gate._decide`: the same jails, the same
+A test goes through exactly the path a fire takes (`admission.decide`: the same jails, the same
 baseline, the same secrets) with a throwaway run directory, so what the button says is what the
 next fire would do — a separate "preview" implementation would be a second gate to keep honest.
 Nothing about a test is recorded as a run. Its fingerprints are discarded: a baseline is
@@ -21,8 +21,8 @@ from pydantic import BaseModel, ConfigDict
 
 from rsched.config.rungate import RunGateConfig
 from rsched.daemon.runner_state import ActiveRun
-from rsched.scheduling.gates import kit as gatekit
-from rsched.scheduling.gates import run_gate
+from rsched.scheduling.gates import admission
+from rsched.scheduling.gates import checks as gate_checks
 
 from .routines_common import _info, _state
 
@@ -35,7 +35,7 @@ def gate_kinds() -> dict:
     return {"kinds": {kind: {"meaning": meaning,
                              "params": {name: {"type": typ, "required": req, "help": help_}
                                         for name, (typ, req, help_) in spec.items()}}
-                      for kind, (meaning, spec) in gatekit.KINDS.items()}}
+                      for kind, (meaning, spec) in gate_checks.KINDS.items()}}
 
 
 class TestBody(BaseModel):
@@ -65,7 +65,7 @@ async def test_gate(request: Request, slug: str, body: TestBody) -> dict:
     asked_of = [str(c.get("kind")) for c in cfg.run_gate.checks if c.get("kind")]
     try:
         async with asyncio.timeout(cfg.run_gate.timeout_s):
-            decision = await run_gate._decide(run, cfg, _state(request).server, "test", meta)
+            decision = await admission.decide(run, cfg, _state(request).server, "test", meta)
         stderr = (tmp / "gate-stderr.txt").read_text(encoding="utf-8") if (
             tmp / "gate-stderr.txt").is_file() else ""
         return {"decision": decision["decision"], "reason": decision["reason"],

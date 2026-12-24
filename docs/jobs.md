@@ -98,9 +98,9 @@ silently loses work (`jobs.due_for_run`):
 A routine that keeps jobs asks its checks even when a built-in reason has already admitted the
 fire (inbox freight, an answer, a store note, a changed config, a job's clock): the kit gets
 that reason as `admit_reason`, decides "run" and still answers every check, so the engine learns
-WHICH jobs have work instead of making all of them due (`gate_prepare.keeps_jobs`). A job due
+WHICH jobs have work instead of making all of them due (`builtin.keeps_jobs`). A job due
 by its own clock admits a fire its checks would skip — nothing else would bring the routine back
-for it (`gate_prepare.jobs_clock_reason`).
+for it (`builtin.jobs_clock_reason`).
 
 One check detail exists for jobs (docs/run-gates.md): `job:` on any check except the routine's
 own `max_quiet` backstop (a job's rest is its `quiet_days`).

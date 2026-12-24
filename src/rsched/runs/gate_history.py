@@ -1,13 +1,13 @@
 """The run gate's HISTORY: the verdict that decided each fire, read off `runs/<ts>/gate.json`.
 
-The gate has recorded every decision since F457 (`scheduling/gates/run_gate.py`'s `finally`, :284)
+The gate has recorded every decision since F457 (`scheduling/gates/admission.py`'s `finally`)
 and no read surface served a byte of it. A routine's payload carried `run_gate` — the CONFIG, what
 the gate WOULD ask — and its run rows, what ran. Between the two sat the question nobody could
 answer without reading JSON on the box (R2764, the operator's words): "which ones fired, which ones
 didn't".
 
 Both halves are on disk, including the one that matters most. `daemon/runner.py` claims the run
-dir (`_claim_run_dir`, :230) BEFORE it asks `run_gate.admit` (:330), so a SKIPPED fire leaves a
+dir (`_claim_run_dir`, :230) BEFORE it asks `admission.admit`, so a SKIPPED fire leaves a
 `runs/<ts>/` holding a `status.json` with `outcome: skipped` and a `gate.json` exactly like an
 admitted fire's — a skip is a run row with no turns, not a missing row. So this is a projection
 of files already written, not a new store, and no gated fire goes unrecorded.
@@ -26,7 +26,7 @@ from rsched.core import memo
 from rsched.core.paths import read_json
 from rsched.engine.budgets.turnwindow import run_row
 
-#: A gate reason is bounded at 1000 chars by the gate protocol itself (`run_gate._execute`),
+#: A gate reason is bounded at 1000 chars by the gate protocol itself (`scheduling/gates/child.py`),
 #: which is a paragraph in a table cell. Rows are clipped to a sentence, the way every other
 #: read surface clips model prose (`registry` summaries at 200).
 REASON_MAX = 300
@@ -35,7 +35,7 @@ REASON_MAX = 300
 def _project(raw: object) -> dict | None:
     """One gate.json as a verdict, or None when the file names no decision.
 
-    A gate.json without a `decision` is not a verdict: `gate_prepare` and the tests write one
+    A gate.json without a `decision` is not a verdict: the tests write one
     carrying `fingerprints` alone, and a fire that was never judged (an unconfigured gate, a
     run predating F457) has no file at all. Both must read as "no gate judged this fire" —
     rendering them as a gate that found nothing would invent a decision nobody made.
@@ -44,7 +44,7 @@ def _project(raw: object) -> dict | None:
     whether it found work, whether it could be READ at all, and the sentence it said so in.
     Everything else the file holds is
     the gate's own bookkeeping — `fingerprints` is a hash per check, the baseline the NEXT fire
-    compares against (`scheduling/gates/gate_prepare.py`:110), meaningless to a reader and unbounded
+    compares against (`scheduling/gates/baseline.py`), meaningless to a reader and unbounded
     in width — so it is projected away HERE rather than filtered in the console.
 
     `unknown` is the gate's own mark for a check that could not be read
@@ -70,7 +70,7 @@ def _project(raw: object) -> dict | None:
             "reason": str(raw.get("reason") or "")[:REASON_MAX],
             "checks": rows,
             # whose checks were asked — `run` (the gate the last run wrote) or `routine`; ""
-            # when no check was asked or the fire predates gatecompose.py — and why a run's
+            # when no check was asked or the fire predates next_gate.py — and why a run's
             # own gate was set aside, when one was
             "source": str(source.get("kind") or ""),
             "rejected": str(source.get("rejected") or "")[:REASON_MAX]}

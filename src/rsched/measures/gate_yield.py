@@ -41,7 +41,7 @@ def _verdicts(routine_dir: Path) -> tuple[list[dict], int]:
     """The last WINDOW JUDGED verdicts, and how many fires ERRORED over the same span.
 
     An `error` decided nothing — the gate exceeded its deadline or was cancelled, so it asked
-    no check at all (`scheduling/gates/run_gate.py`) — which is why it is kept out of the judged
+    no check at all (`scheduling/gates/admission.py`) — which is why it is kept out of the judged
     window. But it is not an ordinary admitted fire either, and counting it as one made two of
     `fau`'s fires ("gate deadline exceeded (45s)", a month apart) read as gates that asked and found
     work. So it is COUNTED, in its own column, over the fires the window walked (F1074).

@@ -1,17 +1,11 @@
-"""When a cron fires — the one place a fire instant is computed.
+"""When a cron fires — the one place a fire instant is computed, so the console's week view
+draws exactly what the scheduler fires.
 
-The scheduler's fire table and the console's week view read their instants here, so the week
-strip draws exactly what the daemon will fire.
-
-**A wall-clock time that happens twice fires once.** When daylight saving ends the clock repeats
-an hour: 02:30 in Europe/Berlin happens at 00:30 UTC and again at 01:30 UTC, and croniter yields
-both, so a routine set to run daily at 02:30 ran twice that night. The rule is the one Vixie cron
-has kept for decades. A cron whose minute AND hour fields both name fixed values (`30 2 * * *`,
-`0 9,17 * * 1-5`) describes WALL-CLOCK TIMES and fires at the first occurrence only. A cron whose
-minute or hour field is a wildcard (`0 * * * *`, `*/20 2 * * *`) describes an INTERVAL and keeps
-firing through the repeated hour, once per real hour. When the clock jumps FORWARD, a fixed time
-inside the skipped hour fires at the jump (croniter's own answer, and Vixie's), so a daily routine
-loses no day in either direction.
+A wall-clock time that happens twice fires once. A cron whose minute AND hour fields both name
+fixed values (`30 2 * * *`) describes wall-clock times: when daylight saving repeats an hour it
+fires at the first occurrence only, and a time inside a skipped hour fires at the jump. A cron
+with a wildcard minute or hour (`*/20 2 * * *`) describes an interval and keeps firing once
+per real hour.
 """
 
 from __future__ import annotations
@@ -60,24 +54,17 @@ def _repeats_a_wall_time(t: datetime, tz: ZoneInfo) -> bool:
     return first < second and t.astimezone(UTC) == second
 
 
-def _fires(cron: str, tz_name: str, start: datetime) -> Iterator[datetime]:
-    """`cron`'s fire instants in `tz_name` after `start` (exclusive), the repeated occurrence
-    of a fixed wall time left out (see the module docstring).
+def iter_fires(cron: str, tz_name: str, after: datetime) -> Iterator[datetime]:
+    """Every instant `cron` fires at in `tz_name` after `after` (exclusive), in order, the
+    repeated occurrence of a fixed wall time left out. Endless: the caller bounds it.
     """
     tz = ZoneInfo(tz_name)
-    it = croniter(cron, start.astimezone(tz))
+    it = croniter(cron, after.astimezone(tz))
     fixed = names_wall_times(cron)
     while True:
         t = it.get_next(datetime)
         if not (fixed and _repeats_a_wall_time(t, tz)):
             yield t
-
-
-def iter_fires(cron: str, tz_name: str, after: datetime) -> Iterator[datetime]:
-    """Every instant `cron` fires at in `tz_name` after `after`, in order — the week view's
-    enumeration, so it draws what the scheduler fires. Endless: the caller bounds it.
-    """
-    return _fires(cron, tz_name, after)
 
 
 def next_fire(cfg: Schedulable, after: datetime) -> datetime | None:
@@ -86,5 +73,4 @@ def next_fire(cfg: Schedulable, after: datetime) -> datetime | None:
     """
     if not cfg.cron or not cfg.enabled:
         return None
-    return next(_fires(cfg.cron, cfg.tz, after))
-
+    return next(iter_fires(cfg.cron, cfg.tz, after))

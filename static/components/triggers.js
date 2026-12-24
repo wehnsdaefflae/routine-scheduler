@@ -75,7 +75,7 @@ export function triggersEditor({ value, described = [], set }) {
       el("span", {}, `fired events · ${live.events || 0}`),
       el("span", { title: "events recorded but not yet turned into a run (coalescing)" },
         `pending · ${live.pending || 0}`)) : null;
-    // Every trigger a config can name is a webhook (rsched/triggers.TRIGGER_TYPES): a type
+    // Every trigger a config can name is a webhook (rsched/scheduling/triggers.py TRIGGER_TYPES): a type
     // the validator does not know is dropped at load, so no other row shape reaches here.
     const urlLine = live ? webhookUrl(live)
       : el("div", { class: replaced ? "tr-warn small" : "muted small" }, replaced

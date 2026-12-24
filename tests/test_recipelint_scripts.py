@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.lint.recipelint import _missing_scripts
-from rsched.scheduling.gates import gate_prepare
+from rsched.scheduling.gates import admit_script
 
 
 @pytest.fixture
@@ -77,11 +77,11 @@ def test_the_daemon_owned_predicate_is_never_demanded(recipe):
     "write it, or drop the step": writing the file would create something nothing calls, and
     dropping the step would delete the lens. F533.
     """
-    assert recipe(f"Commit scripts/{gate_prepare.ADMIT}.py to the TARGET, never here.") == []
+    assert recipe(f"Commit scripts/{admit_script.ADMIT}.py to the TARGET, never here.") == []
 
 
 def test_the_excluded_name_is_taken_from_the_daemon_not_restated(recipe):
-    """The exclusion must track `gate_prepare.ADMIT` rather than a literal copy of it."""
-    assert recipe(f"Install scripts/{gate_prepare.ADMIT}.py in the target.") == []
+    """The exclusion must track `admit_script.ADMIT` rather than a literal copy of it."""
+    assert recipe(f"Install scripts/{admit_script.ADMIT}.py in the target.") == []
     # and the name the daemon deliberately did NOT choose is still an ordinary script
     assert recipe("Run scripts/gate.py as our own checks door.") != []

@@ -32,7 +32,7 @@ def field_problems(obj: dict) -> list[str]:
     # so (`obs_admin`). The refusal that used to live here cost a turn per occurrence to teach
     # a field nobody wanted — every measured sender meant "this notice needs no answer" — and
     # the notice is still delivered as freight, since a closure is kept OUT of the run gate's
-    # inbox predicate (`daemon/gate_builtin`) and marking one would hide it.
+    # inbox predicate (`scheduling/gates/builtin.py`) and marking one would hide it.
     # `answers` is ONE report id: the ledger matches ids, so free text would dispose of
     # nothing while the run believed the exchange answered.
     if ((answered := str(obj.get("answers") or "").strip())

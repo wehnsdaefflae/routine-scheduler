@@ -986,7 +986,7 @@ and the capabilities digest's catalog listing):
   routine holds since 0.369.0, with no capability and no approval dial. WHICH INTERPRETER runs it
   is `rsched/execution/scriptenv.py`'s subject (F764): a script declaring no PEP 723 dependencies runs on
   the engine's own interpreter — nothing to install, so nothing to build, the precedent
-  `scheduling/gates/gate_prepare.py` already set for a dependency-free `admit.py` — and one that declares
+  `scheduling/gates/prepare.py` already set for a dependency-free `admit.py` — and one that declares
   any gets a persistent venv at `<routine>/scripts/.venv`, its deps installed into it on first
   use (net-open build step, R40's prewarm rationale), gitignored against the `git add -A`
   autocommit. The venv is INSIDE `scripts/` because D179's own-dir seal mounts the routine dir
@@ -1464,7 +1464,7 @@ and the capabilities digest's catalog listing):
   tally only `state/reminders.json` carries; a reminder the store names and the stream does not
   is not served.
   The FIFTH source is the `schedule` trigger's first user, which is what closed the campaign's
-  last gap: a ONE-SHOT is a `schedule`-triggered hook (`rsched/hooks/scheduleproj`, D152 gap 5),
+  last gap: a ONE-SHOT is a `schedule`-triggered hook (`rsched/scheduling/scheduleproj.py`, D152 gap 5),
   armed from the routine page or by a routine's own `schedule_run` action, with its ending —
   `fired` · `cancelled` · `skipped` — as a later row about the same id. The request spool
   (`.control/schedule-once/`) stays the SOURCE here, unlike a report: the daemon fires from the

@@ -78,7 +78,7 @@ async def test_checks_and_a_script_must_both_agree_to_skip(setup_gate, monkeypat
 def test_the_vocabulary_endpoint_serves_the_kit(api_client):
     c, _ = api_client
     kinds = c.get("/api/gate/kinds").json()["kinds"]
-    assert set(kinds) == set(__import__("rsched.scheduling.gates.kit", fromlist=["KINDS"]).KINDS)
+    assert set(kinds) == set(__import__("rsched.scheduling.gates.checks", fromlist=["KINDS"]).KINDS)
     assert kinds["max_quiet"]["params"]["days"]["required"] is True
 
 
@@ -109,12 +109,12 @@ async def test_a_waiting_answer_is_work_for_a_scheduled_fire(setup_gate, monkeyp
 
 
 async def test_a_resume_keeps_the_admission_record(setup_gate, monkeypatch):
-    from rsched.scheduling.gates import run_gate
+    from rsched.scheduling.gates import admission
     cfg, _, runner = setup_gate
     run = type("R", (), {"user_cancel": False, "cancelled": False, "run_id": "x:1",
                          "run_dir": cfg.dir})()
     atomic_write_json(cfg.dir / "gate.json", {"decision": "run", "reason": "lane fire"})
-    assert await run_gate.admit(run, cfg, runner.server, "schedule", resume=True)
+    assert await admission.admit(run, cfg, runner.server, "schedule", resume=True)
     assert read_json(cfg.dir / "gate.json")["reason"] == "lane fire"
 
 
@@ -137,28 +137,28 @@ async def test_a_note_waiting_in_a_shared_store_admits_the_fire(setup_gate, monk
 
 
 def test_a_stray_answer_whose_question_is_gone_is_not_work(tmp_path):
-    from rsched.scheduling.gates import gate_builtin
+    from rsched.scheduling.gates import builtin
     (tmp_path / "inbox").mkdir()
     atomic_write_json(tmp_path / "inbox" / "answer-q-1.json", {"qid": "q-1", "text": "x"})
-    assert not gate_builtin.pending_answers(tmp_path)
+    assert not builtin.pending_answers(tmp_path)
     (tmp_path / "questions" / "pending").mkdir(parents=True)
     atomic_write_json(tmp_path / "questions" / "pending" / "q-1.json", {"question": "?"})
-    assert gate_builtin.pending_answers(tmp_path)
+    assert builtin.pending_answers(tmp_path)
 
 
 def test_a_changed_recipe_since_the_last_ok_run_is_work(tmp_path):
     import os
     import time
 
-    from rsched.scheduling.gates import gate_prepare
+    from rsched.scheduling.gates import baseline
     (tmp_path / "main.md").write_text("recipe")
     past = time.time() - 3600
     os.utime(tmp_path / "main.md", (past, past))
     since = __import__("datetime").datetime.fromtimestamp(past + 60).astimezone().isoformat()
     base = {"started": since, "ended": since}
-    assert gate_prepare.changed_since(tmp_path, base) == ""
+    assert baseline.changed_since(tmp_path, base) == ""
     (tmp_path / "main.md").write_text("recipe, revised")
-    assert gate_prepare.changed_since(tmp_path, base) == "main.md"
+    assert baseline.changed_since(tmp_path, base) == "main.md"
 
 
 def test_a_config_edit_is_not_a_reason_but_a_recipe_edit_still_is(tmp_path):
@@ -169,19 +169,19 @@ def test_a_config_edit_is_not_a_reason_but_a_recipe_edit_still_is(tmp_path):
     import os
     import time
 
-    from rsched.scheduling.gates import gate_prepare
+    from rsched.scheduling.gates import baseline
     past = time.time() - 3600
     since = __import__("datetime").datetime.fromtimestamp(past).astimezone().isoformat()
     base = {"started": since, "ended": since}
     (tmp_path / "routine.yaml").write_text("run_gate: {enabled: true}\n")
-    assert gate_prepare.changed_since(tmp_path, base) == ""
-    assert "routine.yaml" not in gate_prepare.CHANGE_SURFACE
+    assert baseline.changed_since(tmp_path, base) == ""
+    assert "routine.yaml" not in baseline.CHANGE_SURFACE
     (tmp_path / "tuning.yaml").write_text("x: 1\n")
-    assert gate_prepare.changed_since(tmp_path, base) == "tuning.yaml"
+    assert baseline.changed_since(tmp_path, base) == "tuning.yaml"
     os.utime(tmp_path / "tuning.yaml", (past - 60, past - 60))
     (tmp_path / "stages").mkdir()
     (tmp_path / "stages" / "scan.md").write_text("step")
-    assert gate_prepare.changed_since(tmp_path, base) == "stages/scan.md"
+    assert baseline.changed_since(tmp_path, base) == "stages/scan.md"
 
 
 async def test_a_fresh_routine_yaml_leaves_the_checks_to_decide(setup_gate, monkeypatch):
@@ -209,7 +209,7 @@ def test_the_last_ok_runs_own_finish_line_stamp_is_not_a_change(tmp_path):
     from datetime import UTC, datetime
 
     from rsched.config import RoutineConfig
-    from rsched.scheduling.gates import gate_prepare
+    from rsched.scheduling.gates import baseline
 
     cfg = RoutineConfig(slug="me", dir=tmp_path)
     started = datetime(2026, 9, 28, 8, 0, tzinfo=UTC).timestamp()
@@ -225,10 +225,10 @@ def test_the_last_ok_runs_own_finish_line_stamp_is_not_a_change(tmp_path):
                       {"run_id": "me:20260928-080000", "state": "finished", "outcome": "ok"})
     os.utime(run_dir / "status.json", (started + 301, started + 301))
 
-    base, why = gate_prepare.baseline_says_run(cfg, "me:20260929-080000")
+    base, why = baseline.baseline_says_run(cfg, "me:20260929-080000")
     assert base is not None and why == ""
     os.utime(stamp, (started + 900, started + 900))           # the operator edits it later
-    _, why = gate_prepare.baseline_says_run(cfg, "me:20260929-080000")
+    _, why = baseline.baseline_says_run(cfg, "me:20260929-080000")
     assert why == "state/finish-line.json changed since the last ok run"
 
 
@@ -321,9 +321,9 @@ async def test_a_check_declared_fail_closed_skips_when_it_cannot_be_read(setup_g
 def test_a_fail_policy_the_gate_does_not_have_is_refused():
     """A typo in `on_unknown` must be refused at config time: silently ignoring it would
     leave the routine believing a check fails closed while it admits every fire."""
-    from rsched.scheduling.gates import kit as gatekit
+    from rsched.scheduling.gates import checks as gate_checks
 
     good = [{"kind": "max_quiet", "days": 7, "on_unknown": "skip"}]
-    assert gatekit.validate(good) == []
+    assert gate_checks.validate(good) == []
     bad = [{"kind": "max_quiet", "days": 7, "on_unknown": "fail"}]
-    assert any("on_unknown" in p for p in gatekit.validate(bad))
+    assert any("on_unknown" in p for p in gate_checks.validate(bad))

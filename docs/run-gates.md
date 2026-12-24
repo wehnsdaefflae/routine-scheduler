@@ -2,7 +2,7 @@
 
 A run gate answers one question before a scheduled fire becomes a run: **is there work?** It is
 the routine's own list of CHECKS — `run_gate: {enabled, timeout_s, checks: [...]}` in
-`routine.yaml` — each a known question with parameters (`rsched/gatekit/`), asked without a
+`routine.yaml` — each a known question with parameters (`rsched/scheduling/gates/checks.py`), asked without a
 model, before any engine process, endpoint or decomposition. A fire the gate skips costs
 seconds instead of a run.
 
@@ -47,8 +47,8 @@ keeps the mtime it had elsewhere. `dates` and `weekdays` read TODAY on the routi
 the zone its schedule is in — never the server's, which names a different day for hours around
 midnight whenever the two differ.
 
-`gatekit.KINDS` is the vocabulary: the console builds each check's form from it and
-`gatekit.validate` checks a `routine.yaml` against it, so a kind cannot be half-added. An
+`checks.KINDS` is the vocabulary: the console builds each check's form from it and
+`checks.validate` checks a `routine.yaml` against it, so a kind cannot be half-added. An
 enabled gate needs at least one check — with nothing to ask, either answer would be a lie.
 Malformed gate settings reject loading, even when disabled.
 
@@ -60,7 +60,7 @@ fires. The checks that were asked answered "work" on every fire because each wat
 run drained: a request queue waiting on air dates (14 of 14), models nobody could test (13 of
 13), a phase value the idle list did not know (7 of 7), a state key that did not exist (4 of
 5). The run that just did the work is the one party that knows what would make the NEXT fire
-worth having, so it writes that down (`rsched/scheduling/gates/gatecompose.py`):
+worth having, so it writes that down (`rsched/scheduling/gates/next_gate.py`):
 
 ```json
 // state/next-gate.json
@@ -127,7 +127,7 @@ every check still answers — because WHICH jobs have work is what the run needs
 Built in, never configured, because each one is work by construction:
 
 - freight waits in the inbox (a message, a report addressed to the routine) — the ONE inbox
-  predicate (`engine/inbox.has_pending_messages`, read by `daemon/gate_builtin.pending_inbox`),
+  predicate (`engine/inbox.has_pending_messages`, read by `scheduling/gates/builtin.pending_inbox`),
   fail-open like every gate read: a `msg-*` file it cannot parse counts as work. A CLOSURE is
   not freight — a `closes: true` reply ends a thread and asks nothing, so it waits unconsumed
   for the next admitted run. Counted, closures had
@@ -209,7 +209,7 @@ the previous stage cleanly, so none was visible until a fire died:
   un-asked usually is.
 
 **Check it before a fire does**: *Test the gate now* on the routine's page — `POST
-/api/routines/{slug}/gate/test` — runs the real admission path (`run_gate._decide`: the same
+/api/routines/{slug}/gate/test` — runs the real admission path (`admission.decide`: the same
 jails, the same preparation, the same argv and the same stdout parse) against a throwaway run
 directory, and answers with the decision, each check's answer and the predicate's stderr.
 Nothing is recorded as a run and no baseline is written, so it is safe to call as often as
@@ -256,7 +256,7 @@ A skip writes `state: finished`, `outcome: skipped`, zero usage and turns, `resu
 `source`: `{"kind": "run", "why", "written", "checks"}` for a written gate, `{"kind": "routine"}`
 otherwise, plus `rejected` when a written one was set aside). The routine page's run history
 shows both in each verdict's hover, and the job ledger maps a written check's `job:` tag from
-`source.checks` (`gatecompose.checks_in_force`). It advances a lane even under
+`source.checks` (`next_gate.checks_in_force`). It advances a lane even under
 stop-on-failure. An admitted run's `gate.json` carries the fingerprints the next fire compares
 against. Errors write failed status and gate metadata; bypasses record their reason. There is
 no second agent loop and no gate retry.

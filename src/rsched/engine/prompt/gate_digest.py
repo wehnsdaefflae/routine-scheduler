@@ -1,5 +1,5 @@
 """The digest's NEXT FIRE'S GATE block — the run is asked to write the checks for the fire after
-it (`rsched/scheduling/gates/gatecompose.py`, docs/run-gates.md "Run-written gates"). Prompt text
+it (`rsched/scheduling/gates/next_gate.py`, docs/run-gates.md "Run-written gates"). Prompt text
 only; `docs/prompt-anatomy.md` pins the wording and `tests/test_prompt_anatomy.py` fails on drift.
 
 Said ONCE, at boot, beside the FINISH block (never in the budget-capped harness contract).
@@ -8,7 +8,7 @@ Absent wherever it could not take effect: a run that asks no recipe revisions
 with no `max_quiet` floor.
 
 It shows what is in force for the next fire, how the gate has done (`gate_yield.py`), the
-routine's own checks, and the check vocabulary rendered from `gatekit.KINDS`.
+routine's own checks, and the check vocabulary rendered from `checks.KINDS`.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ import json
 from pathlib import Path
 
 from rsched.measures import gate_yield
-from rsched.scheduling.gates import gatecompose
-from rsched.scheduling.gates import kit as gatekit
+from rsched.scheduling.gates import checks as gate_checks
+from rsched.scheduling.gates import next_gate
 
 #: The file's own content is shown up to this many characters; a gate is a short list.
 SHOWN_MAX = 1500
@@ -26,7 +26,7 @@ SHOWN_MAX = 1500
 
 def _vocabulary() -> list[str]:
     out = []
-    for kind, (meaning, spec) in gatekit.KINDS.items():
+    for kind, (meaning, spec) in gate_checks.KINDS.items():
         if kind == "script":
             continue
         params = ", ".join(f"{n}{'*' if req else ''}" for n, (_t, req, _h) in spec.items())
@@ -35,7 +35,7 @@ def _vocabulary() -> list[str]:
 
 
 def _standing(cfg) -> list[str]:
-    checks, source = gatecompose.compose(cfg)
+    checks, source = next_gate.compose(cfg)
     if source["kind"] == "run":
         lines = [(f"  In force for the next fire: the gate a run wrote ({len(checks)} checks, "
                   f"backstop {checks[-1]['days']} days) — why: {source['why'] or '(none given)'}")]
@@ -83,17 +83,17 @@ def block(ctx) -> str:
 def section(cfg) -> str:
     """The block, or "" where a written gate could not take effect."""
     gate = cfg.run_gate
-    floor = gatecompose.floor_days(list(gate.checks))
+    floor = next_gate.floor_days(list(gate.checks))
     if not gate.enabled or not gate.run_written or floor is None:
         return ""
-    path = Path(cfg.dir) / gatecompose.FILE
+    path = Path(cfg.dir) / next_gate.FILE
     try:
         current = path.read_text(encoding="utf-8")[:SHOWN_MAX] if path.is_file() else ""
     except (OSError, UnicodeDecodeError):
         current = "(unreadable)"
     own = json.dumps(list(gate.checks), ensure_ascii=False)
     return "\n".join([
-        (f"NEXT FIRE'S GATE ({gatecompose.FILE} — what would make this routine's NEXT "
+        (f"NEXT FIRE'S GATE ({next_gate.FILE} — what would make this routine's NEXT "
          "scheduled fire worth running; that fire is skipped, at no cost, when none of it "
          "holds):"),
         *_standing(cfg),

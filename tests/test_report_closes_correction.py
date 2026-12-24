@@ -29,7 +29,7 @@ from rsched.messages.reports.reports import (
     reports_path,
     stamp_delivered,
 )
-from rsched.scheduling.gates.gate_builtin import pending_inbox
+from rsched.scheduling.gates.builtin import pending_inbox
 
 #: The sentence the correction MUST put in front of the run. Asserted whole: the explicitness
 #: is the behaviour here, so a wording that stops saying what was dropped is a regression.

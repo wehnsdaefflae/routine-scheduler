@@ -38,7 +38,7 @@ import yaml
 from rsched.library import taskcontract
 from rsched.library.statemap import STAGES_DIR
 from rsched.permissions.capabilities import GATED_KINDS
-from rsched.scheduling.gates import gate_prepare
+from rsched.scheduling.gates import admit_script
 
 #: Below this many characters a paragraph is a heading, a list stub or a one-line rule —
 #: too short for near-identity to mean anything but coincidence.
@@ -56,13 +56,13 @@ _STAGE_REF = re.compile(r"stages/([A-Za-z0-9._-]+)\.md")
 #: routine-improver's census of who holds a run-gate predicate) and another routine's own dir.
 _SCRIPT_REF = re.compile(r"(?<![\w*./~-])scripts/([A-Za-z0-9_-]+)\.py")
 #: The admission predicate's script name, which the DAEMON owns in every routine
-#: (`daemon/gate_prepare.ADMIT`). A recipe naming it is describing the platform's contract —
+#: (`admit_script.ADMIT`). A recipe naming it is describing the platform's contract —
 #: typically a step that INSTALLS the predicate into another routine — not calling its own
 #: tooling, so "write it, or drop the step that calls it" is advice neither routine can take.
 #: F533 measured it on the live fleet: routine-improver's run-gate lens ("the predicate is the
 #: target's own", "check that filename is free before you write it") and config-optimizer's
 #: surface lens both discuss it, and neither owns a file by that name.
-_DAEMON_OWNED_SCRIPTS = frozenset({gate_prepare.ADMIT})
+_DAEMON_OWNED_SCRIPTS = frozenset({admit_script.ADMIT})
 #: A TOOL CALL a recipe spells out: `gu <name>` (a util from a script or a shell line) or
 #: `util name=<name>` (the action's own call form). Both NAME the tool, which is what the
 #: operator's standing order forbids — see `_named_tools`. The form is deliberately narrow:

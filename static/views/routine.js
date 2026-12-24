@@ -236,7 +236,7 @@ function turnCell(r) {
 // operator's words: "like the list of previous runs under 'What a finished run delivers' we also
 // need a history of the previous gates. which ones fired, which ones didn't". The run history is
 // already the fire history, because a SKIPPED fire leaves a run dir (daemon/runner.py claims it
-// at :230, before run_gate.admit at :330) — so the verdict goes on the row of the fire it
+// at :230, before admission.admit) — so the verdict goes on the row of the fire it
 // decided, rather than in a second table that would have to be read alongside this one.
 const GATE_WORD = { run: "fired", skip: "skipped", bypass: "fired (bypass)", error: "gate error" };
 const GATE_CLS = { run: "ok", skip: "idle", bypass: "ok", error: "failed" };
@@ -245,7 +245,7 @@ const GATE_CLS = { run: "ok", skip: "idle", bypass: "ok", error: "failed" };
 // checks — so the hover carries why the fire happened at all, then each check's own answer.
 function gateTitle(g) {
   return [`fire reason: ${g.fire_reason || "unrecorded"}`,
-    // whose checks these were (rsched/scheduling/gates/gatecompose.py): the next-fire gate a run wrote, or the
+    // whose checks these were (rsched/scheduling/gates/next_gate.py): the next-fire gate a run wrote, or the
     // routine's own, which takes over when a run's could not be used
     ...(g.source === "run" ? ["checks: the gate the last run wrote for this fire"] : []),
     ...(g.rejected ? [`the last run's own gate was set aside: ${g.rejected}`] : []),

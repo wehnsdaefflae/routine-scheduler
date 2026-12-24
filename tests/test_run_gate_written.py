@@ -1,5 +1,5 @@
-"""The gate a run writes for the NEXT fire (`rsched/scheduling/gates/gatecompose.py`), the closure-free inbox
-predicate (`scheduling/gates/gate_builtin.py`), and what the gate has done (`measures/gate_yield.py`)."""
+"""The gate a run writes for the NEXT fire (`rsched/scheduling/gates/next_gate.py`), the closure-free inbox
+predicate (`scheduling/gates/builtin.py`), and what the gate has done (`measures/gate_yield.py`)."""
 import json
 from types import SimpleNamespace
 
@@ -12,7 +12,7 @@ from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import runner_state
 from rsched.engine.prompt import gate_digest
 from rsched.measures import gate_yield
-from rsched.scheduling.gates import gate_builtin, gatecompose
+from rsched.scheduling.gates import builtin, next_gate
 from rsched.setup.surface_gate import _gate_nodes
 
 FLOOR = {"kind": "max_quiet", "days": 14, "id": "heartbeat"}
@@ -25,23 +25,23 @@ def _cfg(tmp_path, *checks, enabled=True, run_written=True) -> RoutineConfig:
 
 def _write(d, doc) -> None:
     (d / "state").mkdir(exist_ok=True)
-    (d / gatecompose.FILE).write_text(json.dumps(doc) if not isinstance(doc, str) else doc)
+    (d / next_gate.FILE).write_text(json.dumps(doc) if not isinstance(doc, str) else doc)
 
 
 # ── what a written gate is, and when it is set aside ─────────────────────────────────────
 
 def test_no_file_or_an_empty_list_hands_the_fire_to_the_routines_gate(tmp_path):
     cfg = _cfg(tmp_path, FLOOR, {"kind": "weekdays", "days": [0]})
-    assert gatecompose.compose(cfg) == (list(cfg.run_gate.checks), {"kind": "routine"})
+    assert next_gate.compose(cfg) == (list(cfg.run_gate.checks), {"kind": "routine"})
     _write(tmp_path, {"why": "nothing", "checks": []})
-    assert gatecompose.compose(cfg)[1] == {"kind": "routine"}
+    assert next_gate.compose(cfg)[1] == {"kind": "routine"}
 
 
 def test_a_written_gate_replaces_the_routines_checks_and_keeps_its_floor(tmp_path):
     cfg = _cfg(tmp_path, FLOOR, {"kind": "weekdays", "days": [0]})
     mine = {"kind": "dates", "from": "2026-11-14", "id": "air-date"}
     _write(tmp_path, {"why": "the queued episodes air on the 14th", "checks": [mine]})
-    checks, source = gatecompose.compose(cfg)
+    checks, source = next_gate.compose(cfg)
     assert checks == [mine, {"kind": "max_quiet", "id": "backstop", "days": 14}]
     assert source["kind"] == "run" and source["checks"] == checks
     assert source["why"] == "the queued episodes air on the 14th" and source["written"]
@@ -50,9 +50,9 @@ def test_a_written_gate_replaces_the_routines_checks_and_keeps_its_floor(tmp_pat
 def test_a_run_may_shorten_the_backstop_and_never_lengthen_it(tmp_path):
     cfg = _cfg(tmp_path, FLOOR)
     _write(tmp_path, {"checks": [{"kind": "max_quiet", "days": 3}]})
-    assert gatecompose.compose(cfg)[0] == [{"kind": "max_quiet", "id": "backstop", "days": 3}]
+    assert next_gate.compose(cfg)[0] == [{"kind": "max_quiet", "id": "backstop", "days": 3}]
     _write(tmp_path, {"checks": [{"kind": "max_quiet", "days": 30}]})
-    checks, source = gatecompose.compose(cfg)
+    checks, source = next_gate.compose(cfg)
     assert checks == [FLOOR] and "never lengthen" in source["rejected"]
 
 
@@ -61,12 +61,14 @@ def test_a_run_may_shorten_the_backstop_and_never_lengthen_it(tmp_path):
     ({"checks": "mail"}, "`checks` list"),
     ({"checks": [{"kind": "script"}]}, "routine's own predicate"),
     ({"checks": [{"kind": "mail"}]}, "mail needs 'host'"),
+    ({"checks": [{"kind": "weekdays", "days": 3}]}, "days must be a list"),
+    ({"checks": [{"kind": ["mail"]}]}, "unknown kind"),
     ({"checks": [{"kind": "weekdays", "days": [0]}] * 13}, "at most 12"),
 ])
 def test_a_written_gate_that_cannot_be_used_is_set_aside_with_its_reason(tmp_path, doc, says):
     cfg = _cfg(tmp_path, FLOOR)
     _write(tmp_path, doc)
-    checks, source = gatecompose.compose(cfg)
+    checks, source = next_gate.compose(cfg)
     assert checks == [FLOOR] and source["kind"] == "routine"
     assert says in source["rejected"], source["rejected"]
 
@@ -76,7 +78,7 @@ def test_the_operators_switch_turns_written_gates_off_and_stops_asking_for_them(
     not even reported as set aside, and no run asked to write one."""
     cfg = _cfg(tmp_path, FLOOR, run_written=False)
     _write(tmp_path, {"checks": [{"kind": "weekdays", "days": [1]}]})
-    assert gatecompose.compose(cfg) == ([FLOOR], {"kind": "routine"})
+    assert next_gate.compose(cfg) == ([FLOOR], {"kind": "routine"})
     assert gate_digest.section(cfg) == ""
     assert RunGateConfig().run_written is True          # on unless the operator says otherwise
 
@@ -86,16 +88,16 @@ def test_a_routine_gate_without_a_floor_takes_no_written_gate(tmp_path):
     of work — so a gate with nothing to bound it is never replaced."""
     cfg = _cfg(tmp_path, {"kind": "weekdays", "days": [0]})
     _write(tmp_path, {"checks": [{"kind": "weekdays", "days": [1]}]})
-    assert "no max_quiet backstop" in gatecompose.compose(cfg)[1]["rejected"]
+    assert "no max_quiet backstop" in next_gate.compose(cfg)[1]["rejected"]
 
 
 def test_the_job_ledger_reads_the_checks_the_fire_actually_asked():
     mine = [{"kind": "weekdays", "days": [0], "id": "w", "job": "a"}]
     routine = [{"kind": "weekdays", "days": [1], "id": "x", "job": "b"}]
-    assert gatecompose.checks_in_force(routine, {"source": {"kind": "run", "checks": mine}}) \
+    assert next_gate.checks_in_force(routine, {"source": {"kind": "run", "checks": mine}}) \
         == mine
-    assert gatecompose.checks_in_force(routine, {"source": {"kind": "routine"}}) == routine
-    assert gatecompose.checks_in_force(routine, None) == routine
+    assert next_gate.checks_in_force(routine, {"source": {"kind": "routine"}}) == routine
+    assert next_gate.checks_in_force(routine, None) == routine
 
 
 # ── through the real admission path ──────────────────────────────────────────────────────
@@ -129,7 +131,7 @@ async def test_a_written_check_that_finds_work_admits_and_says_whose_it_was(setu
     assert marker.exists()
     gate = read_json(run.run_dir / "gate.json")
     assert gate["decision"] == "run" and gate["source"]["kind"] == "run"
-    assert gatecompose.checks_in_force([FLOOR], gate)[0]["job"] == "a"
+    assert next_gate.checks_in_force([FLOOR], gate)[0]["job"] == "a"
 
 
 async def test_an_ungranted_path_sets_the_written_gate_aside_and_never_fails_the_fire(
@@ -162,7 +164,7 @@ async def test_a_closure_alone_admits_no_fire(setup_gate, monkeypatch):
 def test_an_unparseable_message_is_still_freight(tmp_path):
     (tmp_path / "inbox").mkdir()
     (tmp_path / "inbox" / "msg-x.json").write_text("{")
-    assert gate_builtin.pending_inbox(tmp_path)
+    assert builtin.pending_inbox(tmp_path)
 
 
 # ── what the gate has done, and who is told ──────────────────────────────────────────────
@@ -207,7 +209,7 @@ def test_the_setup_surface_names_a_check_that_never_let_a_fire_skip(tmp_path):
 
 
 def _unreadable(n, d):
-    """`n` fires whose one check could not be READ — what `gatekit._unreadable` writes: the
+    """`n` fires whose one check could not be READ — what the kit's `_unreadable` writes: the
     row is marked `unknown` and answers work, so the fire is admitted by ignorance."""
     for i in range(n):
         _fire(d, f"2026112{i}-060000", "run", [

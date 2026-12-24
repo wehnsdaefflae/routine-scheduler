@@ -10,7 +10,7 @@ import yaml
 from helpers import declare_outcome
 from rsched.cli import cli
 from rsched.config.rungate import RunGateConfig
-from rsched.scheduling.gates import gateheader
+from rsched.scheduling.gates import admit_script
 
 GOOD = '"""gate — is there work?\nnet: none\n"""\nprint(\'{"version":1,"decision":"skip"}\')\n'
 
@@ -36,13 +36,13 @@ def test_header_problems_names_each_refusal(tmp_path, body, expected):
     root = tmp_path / "r"
     (root / "scripts").mkdir(parents=True)
     (root / "scripts" / "admit.py").write_text(body, encoding="utf-8")
-    problems = gateheader.header_problems(root, tmp_path / "lib")
+    problems = admit_script.header_problems(root, tmp_path / "lib")
     assert (expected in " ".join(problems)) if expected else not problems, problems
 
 
 def test_a_missing_predicate_is_its_own_problem(tmp_path):
     (tmp_path / "scripts").mkdir()
-    assert "missing" in gateheader.header_problems(tmp_path, tmp_path / "lib")[0]
+    assert "missing" in admit_script.header_problems(tmp_path, tmp_path / "lib")[0]
 
 
 @pytest.mark.parametrize(("checks", "enabled", "asks"), [
@@ -55,8 +55,8 @@ def test_only_a_live_script_check_is_governed(checks, enabled, asks):
     """A leftover admit.py under a gate that asks no `script` check is prepared by nothing, so
     its header is not a defect in anything."""
     cfg = SimpleNamespace(run_gate=RunGateConfig(enabled=enabled, checks=checks))
-    assert gateheader.asks_a_script(cfg) is asks
-    assert gateheader.asks_a_script(SimpleNamespace(run_gate=None)) is False
+    assert admit_script.asks_a_script(cfg) is asks
+    assert admit_script.asks_a_script(SimpleNamespace(run_gate=None)) is False
 
 
 def test_validate_refuses_to_call_an_unpreparable_gate_flyable(cli_server, make_routine, capsys):

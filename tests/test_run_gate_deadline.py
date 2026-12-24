@@ -9,16 +9,16 @@ from gate_admission import fake_engine, finish, script, skip_body
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import runner_reap, runner_state
 from rsched.daemon.reap import reap_resume
-from rsched.scheduling.gates import gate_prepare, run_gate
+from rsched.scheduling.gates import admission, child, prepare
 
 
 def bootstrap_patch(monkeypatch, code):
-    original = run_gate._bootstrap_cmd
+    original = child._bootstrap_cmd
     def command():
         cmd = original()
         cmd[-1] = cmd[-1].replace("child_main()", code + "; child_main()")
         return cmd
-    monkeypatch.setattr(run_gate, "_bootstrap_cmd", command)
+    monkeypatch.setattr(child, "_bootstrap_cmd", command)
 
 
 async def test_blocked_preparation_deadline_keeps_loop_live(setup_gate, monkeypatch):
@@ -131,7 +131,7 @@ async def test_cancel_after_admission_never_spawns(setup_gate, monkeypatch):
         await asyncio.sleep(0)
         run.cancelled = True
         return True
-    monkeypatch.setattr(run_gate, "admit", admitted)
+    monkeypatch.setattr(admission, "admit", admitted)
     monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     await finish(runner, cfg)
 
@@ -149,7 +149,7 @@ async def test_skipped_reap_never_stranded_resumes(setup_gate, monkeypatch):
 def test_terminal_preserves_prior_telemetry(tmp_path):
     run = runner_state.ActiveRun(slug="r", run_id="r:t", run_ts="t", run_dir=tmp_path)
     atomic_write_json(tmp_path / "status.json", {"turn": 19, "usage": {"in": 321, "out": 45}})
-    run_gate.terminal(run, "aborted", "failed", "cancelled")
+    admission.terminal(run, "aborted", "failed", "cancelled")
     st = read_json(tmp_path / "status.json")
     assert st["turn"] == 19 and st["usage"] == {"in": 321, "out": 45}
 
@@ -174,6 +174,6 @@ def test_gate_never_silently_widens_sandbox(setup_gate, monkeypatch, mode):
     def wrap(cmd, **kwargs):
         captured.update(kwargs)
         return cmd
-    monkeypatch.setattr(gate_prepare.sandbox, "wrap", wrap)
-    gate_prepare.prepare_script(cfg, server)
+    monkeypatch.setattr(prepare.sandbox, "wrap", wrap)
+    prepare.prepare_script(cfg, server)
     assert captured["policy"].mode == "strict"

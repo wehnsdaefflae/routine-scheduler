@@ -1009,7 +1009,7 @@ relaunch, which is a deploy that was due and did not land; `daemon/watches/postd
 `finish_gate_failed`, `item_dropped_live`, `model_chain_exhausted` and
 `process_overhead_high` (a routine's run time going to its own process rather than its task —
 "Process overhead" above) and `answer_undelivered` (an answer of yours that no run will
-ever read — `readmodels/answer_pickup`) — and no run page, Items row or Stats slice can carry any of them: the first six produce
+ever read — `scheduling/answer_pickup.py`) — and no run page, Items row or Stats slice can carry any of them: the first six produce
 no run at all; a commit that did not land happens after a run's finish is written, or
 outside any run (a web edit, a boot seed sync, a migration); a finish gate that RAISED
 (F678) leaves a run that reads as finished on every surface, because it did finish — on its own

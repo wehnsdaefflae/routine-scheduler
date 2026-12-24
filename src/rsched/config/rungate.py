@@ -12,8 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 class RunGateConfig(BaseModel):
-    """The gate a routine declares. `checks` is the gate kit's vocabulary
-    (`rsched/scheduling/gates/kit/`); its `script` kind is the routine's own
+    """The gate a routine declares. `checks` is the gate's check vocabulary
+    (`rsched/scheduling/gates/checks.py`); its `script` kind is the routine's own
     `scripts/admit.py`.
     """
 
@@ -26,8 +26,8 @@ class RunGateConfig(BaseModel):
     @field_validator("checks")
     @classmethod
     def _known_checks(cls, v: list[dict]) -> list[dict]:
-        # deferred: scheduling sits above config, and the kit is its vocabulary
-        from rsched.scheduling.gates.kit import validate
+        # deferred: scheduling sits above config, and the check vocabulary is its own
+        from rsched.scheduling.gates.checks import validate
 
         if problems := validate(v):
             raise ValueError("; ".join(problems))

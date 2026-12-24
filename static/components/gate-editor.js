@@ -70,7 +70,7 @@ export function gateEditor({ slug, value, onChange }) {
       checked: gate.enabled || null,
       disabled: gate.checks.length ? null : "",
       onchange: () => { gate.enabled = enabled.checked; change(); } });
-    // whether the LAST RUN may write the next fire's checks (rsched/scheduling/gates/gatecompose.py) — on by
+    // whether the LAST RUN may write the next fire's checks (rsched/scheduling/gates/next_gate.py) — on by
     // default; off, the checks below are asked on every fire and no run is asked for its own
     const written = el("input", { type: "checkbox", "data-gate-run-written": "",
       checked: gate.run_written ? "" : null,
@@ -115,7 +115,7 @@ export function gateEditor({ slug, value, onChange }) {
   function checkRow(check, index) {
     const spec = kinds[check.kind] || { meaning: "unknown check", params: {} };
     const params = Object.entries(spec.params).map(([name, p]) => field(check, name, p));
-    // the id the gate records each answer under — gatekit's `c<n>` when the check names none —
+    // the id the gate records each answer under — the gate's `c<n>` when the check names none —
     // so a setup-surface row about ONE check (`edit_gate`) lands on that check's row
     return el("div", { class: "gate-check panel", "data-gate-check": check.kind,
       "data-gate-check-id": check.id || `c${index + 1}` },
@@ -290,7 +290,7 @@ function stripPrefix(reason) {
   return String(reason || "").replace(/^could not check — /, "");
 }
 
-// A gate stops at the first component that finds work (run_gate._decide asks the custom script
+// A gate stops at the first component that finds work (admission.decide asks the custom script
 // only when no declarative check already said run), so the answer list can be SHORTER than the
 // gate. The operator asked for the chips of all the components the complete gate consists of —
 // a component silently missing from the list would read as one that passed.

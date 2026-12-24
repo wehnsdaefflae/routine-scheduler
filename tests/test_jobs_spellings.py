@@ -10,7 +10,7 @@ from rsched.engine.actions.renamedkinds import hint
 from rsched.engine.models.completion import diagnose
 from rsched.fleet import jobs
 from rsched.permissions.capabilities import effective_settings, normalize_capabilities
-from rsched.scheduling.gates.kit import validate as validate_checks
+from rsched.scheduling.gates.checks import validate as validate_checks
 
 # ── the run-gate check key ─────────────────────────────────────────────────────────────────
 

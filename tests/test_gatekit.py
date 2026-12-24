@@ -10,8 +10,9 @@ import pytest
 
 from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json
-from rsched.scheduling.gates import gate_prepare
-from rsched.scheduling.gates import kit as gatekit
+from rsched.scheduling.gates import checks as gate_checks
+from rsched.scheduling.gates import prepare
+from rsched.scheduling.gates.baseline import last_ok
 from rsched.scheduling.gates.kit import run as kit
 
 NOW = datetime(2026, 9, 29, 9, 0, tzinfo=UTC)
@@ -242,9 +243,9 @@ def test_the_gate_reads_today_on_the_routines_own_clock(tmp_path, monkeypatch):
                         run_gate={"enabled": True,
                                   "checks": [{"kind": "weekdays", "days": [0, 1, 2, 3, 4]}]})
     server = ServerConfig(routines_home=tmp_path, libraries_home=tmp_path / "lib")
-    monkeypatch.setattr(gate_prepare, "baseline_says_run", lambda cfg, run_id: (None, ""))
-    monkeypatch.setattr(gate_prepare, "_wrap", lambda cmd, policy, server, **kw: cmd)
-    cmd, _env, early = gate_prepare.prepare_checks(cfg, server, {}, "r:20260929-090000")
+    monkeypatch.setattr(prepare, "baseline_says_run", lambda cfg, run_id: (None, ""))
+    monkeypatch.setattr(prepare, "_wrap", lambda cmd, policy, server, **kw: cmd)
+    cmd, _env, early = prepare.prepare_checks(cfg, server, {}, "r:20260929-090000")
     assert early == ""
     now = datetime.fromisoformat(json.loads(cmd[-1])["now"])
     assert now.utcoffset() == timedelta(hours=14)      # Kiritimati keeps UTC+14 all year
@@ -353,7 +354,7 @@ def test_a_broken_context_runs_rather_than_guessing(capsys):
 def test_the_config_vocabulary_is_the_kit_vocabulary():
     """RunGateConfig validates against the kit's own table, so the console, the loader and the
     runner cannot disagree on what a check is."""
-    for kind, (_meaning, spec) in gatekit.KINDS.items():
+    for kind, (_meaning, spec) in gate_checks.KINDS.items():
         example = {"kind": kind, **{n: {"list": ["x"], "int": 3, "bool": True}.get(t, "x")
                                     for n, (t, req, _h) in spec.items() if req}}
         if kind == "mail":
@@ -365,6 +366,23 @@ def test_the_config_vocabulary_is_the_kit_vocabulary():
         if kind == "weekdays":
             example["days"] = [0]
         RunGateConfig(enabled=True, checks=[example])
+
+
+def test_every_kind_but_the_script_has_its_answering_function():
+    """The vocabulary and the jail-side table are two halves that never import each other, so
+    only this keeps a kind from being named in one and missing from the other."""
+    assert set(kit.CHECKS) == set(gate_checks.KINDS) - {"script"}
+
+
+@pytest.mark.parametrize(("check", "says"), [
+    ({"kind": "weekdays", "days": 3}, "days must be a list"),
+    ({"kind": "weekdays", "days": True}, "weekdays.days are numbers"),
+    ({"kind": ["mail"]}, "unknown kind"),
+])
+def test_a_wrongly_typed_check_is_a_problem_never_a_crash(check, says):
+    """`validate` judges what a person or a run wrote, so a value of the wrong type is one more
+    sentence in its answer; raising instead took the config load or the fire down with it."""
+    assert any(says in p for p in gate_checks.validate([check]))
 
 
 # ------------------------------------------------------------------ the baseline (daemon side)
@@ -382,7 +400,7 @@ def test_last_ok_passes_over_skips_and_reads_fingerprints(tmp_path):
     atomic_write_json(runs / "20260928-080000" / "gate.json", {"fingerprints": {"a": "f1"}})
     status(runs / "20260929-080000", run_id="me:20260929-080000", state="finished",
            outcome="skipped")
-    base, why = gate_prepare.last_ok(tmp_path, "me:20260929-090000")
+    base, why = last_ok(tmp_path, "me:20260929-090000")
     assert why == "" and base["fingerprints"] == {"a": "f1"}
     assert base["started"].startswith("2026-09-28T08:00:00")
 
@@ -391,13 +409,13 @@ def test_last_ok_passes_over_skips_and_reads_fingerprints(tmp_path):
 def test_a_run_that_did_not_finish_ok_means_run_again(tmp_path, outcome):
     status(tmp_path / "runs" / "20260928-080000", run_id="me:20260928-080000",
            state="finished" if outcome == "partial" else "failed", outcome=outcome)
-    base, why = gate_prepare.last_ok(tmp_path, "me:20260929-090000")
+    base, why = last_ok(tmp_path, "me:20260929-090000")
     assert base is None and "left work behind" in why
 
 
 def test_the_current_run_is_not_its_own_baseline(tmp_path):
     (tmp_path / "runs" / "20260929-090000").mkdir(parents=True)   # no status yet
-    base, why = gate_prepare.last_ok(tmp_path, "me:20260929-090000")
+    base, why = last_ok(tmp_path, "me:20260929-090000")
     assert (base, why) == (None, "")
 
 
@@ -503,20 +521,20 @@ def test_a_finished_items_date_is_never_due(tmp_path, routine):
         {"id": "c", "due_date": None, "status": "needs-user-input"}]})
     check = [{"kind": "dates", "file": "state/obligations.json", "key": "obligations.*.due_date",
               "done_key": "status", "done_values": ["sent", "done"], "within_days": 4}]
-    assert gatekit.validate(check) == []
+    assert gate_checks.validate(check) == []
     assert kit.evaluate(ctx(tmp_path, check))["decision"] == "skip"   # a is done, b is far
     check[0]["done_values"] = ["done"]
     assert kit.evaluate(ctx(tmp_path, check))["decision"] == "run"    # a is overdue again
     bad = [{"kind": "dates", "file": "state/x.json", "key": "due", "done_key": "status"}]
-    assert gatekit.validate(bad)
+    assert gate_checks.validate(bad)
 
 
 def test_a_negative_lead_time_is_refused():
     """`within_days` counts a date EARLY; a negative one counts it late — a duty due today
     read as not due for days, the one wrong answer a gate must not give."""
     bad = [{"kind": "dates", "file": "state/d.json", "key": "due", "within_days": -2}]
-    assert any("within_days" in p for p in gatekit.validate(bad))
-    assert gatekit.validate([{**bad[0], "within_days": 0}]) == []
+    assert any("within_days" in p for p in gate_checks.validate(bad))
+    assert gate_checks.validate([{**bad[0], "within_days": 0}]) == []
 
 
 def test_done_items_that_are_not_records_are_work(tmp_path, routine):

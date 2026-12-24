@@ -1,42 +1,54 @@
-"""WHO reads an answered decision, and WHEN — or that nothing ever will (2026-11-09).
+"""Who reads an answered question, and when — or that no run ever will.
 
-An answer is filed into the asking dir's inbox and READ by a run: a live run at its next turn
-boundary, otherwise the routine's next fire. The Decisions page said only "answered · queued",
-so an answer whose reader never comes looked exactly like one whose reader is due tonight. Two
-conversation answers sat seven weeks that way: each was filed during the conversation's LAST
-turn, so the answer route saw a live run and did not resume it, and the run then finished
-without draining it (the reap's sweep catches that case now — `daemon/runner_state.stranded_input`).
-
-`pickup_of` names the reader of one waiting answer; `web/decision_pickup` stamps it on the
-Decisions rows and `daemon/owed_watch` files `answer_undelivered` from it once a day:
-
-- `live` — a run is active and drains the answer at its next turn boundary;
-- `scheduled` + `at` — the routine's next fire: its own cron, its lane's, or an armed one-shot;
-- `trigger` — no clock, but an event trigger the routine holds can start it;
-- `never` + `why` — no run will read it — only when that is KNOWN: a routine whose clock the
-  scheduler has not computed yet carries no `pickup` at all — or when the answer is HELD
-  (`answerfile.HELD`), whose why it states. The page lists these as UNDELIVERED, counts them
-  as waiting on the operator, and offers `deliver` / `settle` (`web/api_question_deliver`).
-
+An answer waits in the asking directory's inbox for a RUN to read it. `pickup_of` names that
+reader for one waiting answer: `live` (an active run drains it at its next turn boundary),
+`scheduled` + `at` (the routine's next fire: its cron, its lane's or an armed one-shot),
+`trigger` (no clock, but an event trigger can start it), or `never` + `why` — said only when
+KNOWN: a clock the scheduler has not computed yet answers None, never `never`.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from datetime import datetime
+from pathlib import Path
+from typing import TypedDict
 
+from rsched.config import ServerConfig
 from rsched.core.paths import read_json
 from rsched.messages import answerfile
 from rsched.runs import registry
 
 from . import schedule_once
 
+
+class Pickup(TypedDict, total=False):
+    """The reader of one waiting answer: `at` rides `scheduled`, `why` rides `never`."""
+
+    state: str
+    at: str
+    why: str
+
+
+class WaitingAnswer(TypedDict):
+    """One answer filed and not yet consumed. `since` is the answer file's mtime; `held` is
+    why it waits for the operator, "" when a run may read it.
+    """
+
+    home: str
+    slug: str
+    qid: str
+    since: float
+    held: str
+
+
+#: Why nothing reads an answer left in a home whose runs are never fired again.
 _DONE = {"conversations": "the conversation has finished, and nothing resumes it",
          "background": "the background task has finished"}
 
 
-def _one_shot(routines_home, slug: str) -> datetime | None:
-    """The earliest armed one-shot for `slug` (docs/schedule-once.md), or None."""
+def _one_shot(routines_home: Path, slug: str) -> datetime | None:
+    """The earliest armed one-shot for `slug`, or None."""
     times = []
     for path in schedule_once.pending_requests(routines_home, slug):
         try:
@@ -49,8 +61,10 @@ def _one_shot(routines_home, slug: str) -> datetime | None:
 
 def routine_pickup(info: registry.RoutineInfo | None, lane: dict | None, *,
                    own: datetime | None, lane_at: datetime | None,
-                   one_shot: datetime | None) -> dict | None:
-    """When a routine with no live run next reads its inbox. None when it cannot be told."""
+                   one_shot: datetime | None) -> Pickup | None:
+    """When a routine with no live run next reads its inbox; None when it cannot be told.
+    `own` and `lane_at` are the scheduler's computed next fires, None while it has none.
+    """
     if info is None:
         return None
     if not info.fireable:
@@ -58,7 +72,7 @@ def routine_pickup(info: registry.RoutineInfo | None, lane: dict | None, *,
         return {"state": "never", "why": why}
     clock = lane_at if lane is not None else own
     if clock is None and (info.cfg.cron if lane is None else not lane.get("paused")):
-        return None   # a clock exists the scheduler has not computed yet: unknown, never "never"
+        return None   # a clock exists that the scheduler has not computed yet: unknown
     at = min((t for t in (clock, one_shot) if t is not None), default=None)
     if at is not None:
         return {"state": "scheduled", "at": at.isoformat()}
@@ -69,13 +83,14 @@ def routine_pickup(info: registry.RoutineInfo | None, lane: dict | None, *,
     return {"state": "never", "why": "the routine has no schedule, lane or trigger"}
 
 
-def pickup_of(server, home: str, slug: str, *, next_fires: dict, lane_next_fires: dict,
+def pickup_of(server: ServerConfig, home: str, slug: str, *,
+              next_fires: dict[str, datetime], lane_next_fires: dict[str, datetime],
               is_active: Callable[[str, str], bool], lane_of: dict[str, dict],
-              held: str = "") -> dict | None:
-    """Who reads an answer waiting in `home`/`slug`, and when — None when it cannot be told.
+              held: str = "") -> Pickup | None:
+    """Who reads an answer waiting in `home`/`slug`, and when; None when it cannot be told.
 
-    A HELD answer (`answerfile.HELD`) has no reader until the operator delivers it, whatever
-    the routine's clock says.
+    A HELD answer (`answerfile.HELD`, its reason passed as `held`) has no reader until the
+    operator delivers it, whatever the routine's clock says.
     """
     if held:
         return {"state": "never", "why": held}
@@ -91,11 +106,11 @@ def pickup_of(server, home: str, slug: str, *, next_fires: dict, lane_next_fires
         one_shot=_one_shot(server.routines_home, slug))
 
 
-def waiting_answers(server) -> Iterator[dict]:
-    """Every answer filed and not yet consumed, in every home: `{home, slug, qid, since, held}`.
+def waiting_answers(server: ServerConfig) -> Iterator[WaitingAnswer]:
+    """Every answer filed and not yet consumed, in every home.
 
-    Waiting = the inbox answer file AND its pending record both exist — exactly the pair a
-    run's consumption removes (`engine/inbox_questions.collect_deferred_answers`).
+    Waiting means the inbox answer file AND its pending question record both exist — exactly
+    the pair a run's consumption removes.
     """
     for home, root in (("routines", server.routines_home),
                        ("conversations", server.conversations_home),

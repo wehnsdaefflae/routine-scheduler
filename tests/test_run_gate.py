@@ -11,7 +11,7 @@ from gate_admission import fake_engine, finish, script, skip_body
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.core.paths import read_json
 from rsched.daemon import runner_state
-from rsched.scheduling.gates import gate_prepare, run_gate
+from rsched.scheduling.gates import child, prepare
 
 
 async def test_a_fire_in_the_same_second_as_a_skip_gets_its_own_run_dir(setup_gate,
@@ -78,7 +78,7 @@ def test_the_console_names_the_script_the_daemon_actually_runs():
     """
     root = Path(__file__).resolve().parent.parent
     label = (root / "static/components/gate-editor.js").read_text(encoding="utf-8")
-    enforcer = (root / "src/rsched/scheduling/gates/gate_prepare.py").read_text(encoding="utf-8")
+    enforcer = (root / "src/rsched/scheduling/gates/prepare.py").read_text(encoding="utf-8")
     doc = (root / "docs/run-gates.md").read_text(encoding="utf-8")
 
     assert "scripts/admit.py" in enforcer, "the daemon's own path literal moved"
@@ -133,7 +133,7 @@ def test_the_gates_inbox_check_counts_messages_only(tmp_path):
 
 
 def _gate_sees_freight(d: Path) -> bool:
-    """What `gate_prepare.child_main` decides for an inbox-mode gate on this directory."""
+    """What `prepare.child_main` decides for an inbox-mode gate on this directory."""
     import io
     import json
 
@@ -145,7 +145,7 @@ def _gate_sees_freight(d: Path) -> bool:
             "routine": cfg.model_dump(mode="json"), "server": server.model_dump(mode="json"),
             "mode": "inbox"})))
         mp.setattr("sys.stdout", out)
-        gate_prepare.child_main()
+        prepare.child_main()
     return json.loads(out.getvalue())["decision"] == "run"
 
 
@@ -219,12 +219,12 @@ async def test_sandbox_refusal_fails_closed(setup_gate, monkeypatch):
     cfg, _, runner = setup_gate
     script(cfg, skip_body())
     # Inject only trusted bootstrap test code; run the refusal in the preparation child.
-    original = run_gate._bootstrap_cmd
+    original = child._bootstrap_cmd
     def command():
         cmd = original()
         cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox.sandbox as s; s.available = lambda: False; child_main()")
         return cmd
-    monkeypatch.setattr(run_gate, "_bootstrap_cmd", command)
+    monkeypatch.setattr(child, "_bootstrap_cmd", command)
     _, run, st = await finish(runner, cfg)
     assert st["state"] == "failed"
     assert "Landlock is unavailable" in (run.run_dir / "gate-stderr.txt").read_text()

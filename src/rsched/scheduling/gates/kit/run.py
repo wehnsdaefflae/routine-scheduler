@@ -1,17 +1,11 @@
 """The gate's jail entry: answer every declarative check, then decide. Standard library only.
 
-Run as `python -I run.py '<context json>'` inside the Landlock jail the daemon built from the
-checks' own needs (`daemon/gate_prepare.prepare_checks`). `-I` keeps the interpreter from putting
-this directory on the import path, so the entry puts it there itself — the `kit_*` siblings are
-the only code the jail mounts.
-
-Protocol: argv[1] is `{version: 2, routine, routine_dir, routines_home, libraries_home, now,
-last_ok: {run_id, started, ended, fingerprints} | null, checks: [...], admit_reason?, source?}`;
-stdout is `{version: 1, decision, reason, checks: [{id, kind, work, reason, fingerprint?}],
-source?}` — `source` (whose checks these are, `rsched/scheduling/gates/gatecompose.py`) is echoed
-untouched. An `admit_reason` is a built-in reason the daemon already found (a routine that keeps
-jobs asks its checks anyway, to learn WHICH jobs have work): the decision is then "run" whatever
-they say.
+Run as `python -I run.py '<context json>'` inside the jail `gates/prepare.py` builds. `-I`
+keeps this directory off the import path, so the entry puts it there itself. argv[1] is
+`{version: 2, routine, routine_dir, routines_home, libraries_home, now, last_ok: {run_id,
+started, ended, fingerprints} | null, checks, admit_reason?, source?}`; stdout is `{version: 1,
+decision, reason, checks: [{id, kind, work, reason, fingerprint?}], source?}`, `source` echoed
+untouched. An `admit_reason` already decided "run": the checks then only say WHICH have work.
 """
 
 from __future__ import annotations
@@ -24,10 +18,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import kit_local
 import kit_net
-from kit_common import UnknownError
+from kit_common import Answer, UnknownError
 
 MAX_REASON = 1000
 
+#: The function answering each kind of the vocabulary but `script`, which is the routine's own
+#: predicate and runs in a jail of its own.
 CHECKS = {
     "mail": kit_net.mail,
     "url_changed": kit_net.url_changed,
@@ -42,15 +38,11 @@ CHECKS = {
 }
 
 
-def _unreadable(check: dict, row: dict, what: str) -> tuple[bool, str, str]:
-    """What a check that could not be READ answers — its `on_unknown` policy (gatekit's
-    `ON_UNKNOWN`), defaulting to WORK.
+def _unreadable(check: dict, row: dict, what: str) -> Answer:
+    """What a check that could not be READ answers: its `on_unknown` policy, WORK by default.
 
-    The default is the house rule: a wrong "run" costs one ordinary fire, a wrong "skip"
-    silently loses work. A routine may opt ONE check out of it, for a signal whose
-    unreadability is itself uninteresting; the reason names what could not be checked either
-    way, and `unknown` marks the row, so a gate.json reader can always tell an admission by
-    ignorance from an admission by work.
+    The reason names what could not be checked either way, and `unknown` marks the row, so a
+    gate.json reader can always tell an admission by ignorance from an admission by work.
     """
     row["unknown"] = True
     if str(check.get("on_unknown") or "run") == "skip":
@@ -67,7 +59,7 @@ def evaluate(ctx: dict) -> dict:
     for i, check in enumerate(ctx.get("checks") or []):
         kind = check.get("kind")
         if kind == "script":
-            continue                       # the daemon runs the custom predicate itself
+            continue                       # the custom predicate runs in its own jail
         cid = str(check.get("id") or f"c{i + 1}")
         row: dict = {"id": cid, "kind": kind}
         try:
@@ -83,9 +75,9 @@ def evaluate(ctx: dict) -> dict:
         results.append(row)
     working = [r for r in results if r["work"]]
     if admit := str(ctx.get("admit_reason") or ""):
-        # a reason the daemon found before any check (inbox freight, a task's own clock, …)
-        # already decided "run"; the checks were asked anyway, so a routine that keeps TASKS
-        # learns which of them have work (rsched/fleet/jobs.py reads the rows from gate.json)
+        # A reason found before any check (inbox freight, a job's own clock, …) already
+        # decided "run"; the checks were asked anyway, so a routine that keeps jobs learns
+        # which of them have work from the rows in gate.json.
         found = "; ".join(f"{r['kind']}: {r['reason']}" for r in working)
         return {"version": 1, "decision": "run",
                 "reason": _cap(admit + (f"; {found}" if found else "")), "checks": results}
@@ -106,6 +98,9 @@ def _cap(text: str) -> str:
 
 
 def main(argv: list[str]) -> int:
+    """Answer the context in `argv[1]` on stdout as one protocol object; always exit 0, since a
+    gate that cannot read its own configuration says run rather than failing silent.
+    """
     try:
         ctx = json.loads(argv[1])
         out = evaluate(ctx)

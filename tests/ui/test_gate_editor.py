@@ -303,7 +303,7 @@ def test_the_predicate_is_saved_once_and_a_queued_write_is_named(ui, ui_page):
 
 
 def test_run_written_gates_can_be_switched_off_and_the_switch_rides_the_accept(ui, ui_page):
-    """On by default (rsched/scheduling/gates/gatecompose.py); unticked, the routine's own checks are asked on
+    """On by default (rsched/scheduling/gates/next_gate.py); unticked, the routine's own checks are asked on
     every fire and no run is asked to write the next fire's."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
     panel = _gate(ui_page)

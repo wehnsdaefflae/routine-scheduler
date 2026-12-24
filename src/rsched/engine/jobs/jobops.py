@@ -35,7 +35,7 @@ from rsched.engine.loop.run_context import RunContext
 from rsched.fleet import jobs
 from rsched.library import donewhen
 from rsched.runs.runkind import is_conversation
-from rsched.scheduling.gates import gatecompose
+from rsched.scheduling.gates import next_gate
 
 from .jobbrief import digest_section, job_line, open_briefing, recipe_text
 
@@ -51,7 +51,7 @@ def enabled(ctx: RunContext) -> bool:
 
 
 def _clock(ctx: RunContext) -> tuple[date, datetime]:
-    # the ROUTINE's calendar, as the gate's `dates` checks read it (gate_prepare)
+    # the ROUTINE's calendar, as the gate's `dates` checks read it (gates/prepare.py)
     now = datetime.now(ZoneInfo(ctx.routine.tz))
     return now.date(), now
 
@@ -93,7 +93,7 @@ def boot(ctx: RunContext) -> str:
             gate = read_json(ctx.run_dir / "gate.json")
             due, resting = jobs.due_for_run(
                 doc, gate=gate if isinstance(gate, dict) else None,
-                checks=gatecompose.checks_in_force(list(ctx.routine.run_gate.checks),
+                checks=next_gate.checks_in_force(list(ctx.routine.run_gate.checks),
                                                    gate if isinstance(gate, dict) else None),
                 today=today, now=now)
             ledger = {"run_id": ctx.run_id, "started": now_iso(), "due": due,

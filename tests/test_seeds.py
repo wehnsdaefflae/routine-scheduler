@@ -16,7 +16,7 @@ from rsched.library import library_docs
 from rsched.library.workflows.pyworkflow import parse_py
 from rsched.lint.lint import lint_all
 from rsched.permissions.fsroots import guarded_roots
-from rsched.scheduling.gates.gate_prepare import ADMIT
+from rsched.scheduling.gates.admit_script import ADMIT
 from rsched.utils.headercheck import header_problems
 
 REPO = Path(__file__).resolve().parent.parent

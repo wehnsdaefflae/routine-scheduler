@@ -1,42 +1,11 @@
-"""The NEXT FIRE'S GATE — the checks a run writes for the fire after it (docs/run-gates.md).
+"""The NEXT FIRE'S GATE: the checks a run writes for the fire after it, and which checks a
+fire therefore asks (docs/run-gates.md "Run-written gates").
 
-A routine's own gate (`run_gate.checks` in routine.yaml) is written once, for every fire, by
-someone who cannot know what the routine will be doing next week. Measured over the 118 gated
-fires on 2026-11-08 it skipped ONE: the checks that were asked answered "work" on every fire
-because each watched a level no run drained — a request queue waiting on air dates, models
-with no provider to test them on, a phase value the gate's idle list did not know. The run
-that just did the work is the one party that knows what would make the NEXT fire worth having,
-so it writes that down: `state/next-gate.json`, an ordinary state file —
-
-    {"why": "<one line: what the next run would have to do>",
-     "checks": [{"kind": "mail", ...}, {"kind": "dates", ...}]}
-
-— in the same check vocabulary (`gatekit.KINDS`). For the next scheduled fire those checks
-REPLACE the routine's: a fire is skipped only when every check answers "no work", so adding
-specific checks beside general ones could only make skips rarer. Deleting the file (or an
-empty `checks` list) hands the next fire back to the routine's own gate.
-
-The operator switches the whole mechanism off per routine with `run_gate.run_written: false`:
-the routine's own checks are then asked on every fire, and no run is asked to write any.
-
-Three things a run cannot change, because a run-written check is a model's guess about where
-its next work comes from, and a guess that forgets one source would lose that work silently —
-the one failure a gate must not have:
-
-- the BUILT-IN reasons (inbox freight, an answer, a store note, a job's own clock, a run that
-  did not finish ok, a changed recipe) are asked before any check, whoever wrote it;
-- the routine's own `max_quiet` is the FLOOR: it is always asked, a run may SHORTEN it and
-  never lengthen it, and a routine whose gate carries none takes no run-written gate at all;
-- `script` is not a run's to name: `scripts/admit.py` is the routine's own predicate.
-
-Anything wrong with the file — it does not parse, a check fails `gatekit.validate`, a path lies
-outside the routine's roots, a secret is not granted (the last two judged by the daemon at
-preparation, which alone holds the grants) — falls back to the routine's gate and RECORDS why
-in that fire's `gate.json` (`source.rejected`), which the next run's digest shows it. It never
-fails the fire: the routine's own gate is a sound answer to the same question.
-
-Pure and stdlib-plus-gatekit: imported by the gate's preparation child (`daemon/gate_prepare`),
-by the engine's job ledger (`checks_in_force`) and by the digest block (`engine/gate_digest`).
+The run that just did the work knows what would make the next fire worth having, so it may
+write `state/next-gate.json` — `{"why": ..., "checks": [...]}` in the `checks` vocabulary — and
+those REPLACE the routine's for the next scheduled fire. A run cannot remove a built-in reason,
+name `script`, or lengthen the routine's own `max_quiet`; a file with anything wrong in it
+falls back to the routine's gate, and the fire's `gate.json` records why.
 """
 
 from __future__ import annotations
@@ -44,8 +13,12 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from . import kit as gatekit
+from . import checks as vocabulary
+
+if TYPE_CHECKING:
+    from rsched.config import RoutineConfig
 
 #: Where a run writes the next fire's checks, relative to the routine's directory.
 FILE = "state/next-gate.json"
@@ -62,8 +35,8 @@ def floor_days(checks: list[dict]) -> int | None:
 
 
 def read(routine_dir: Path) -> tuple[dict | None, str]:
-    """`(doc, problem)` — `(None, "")` when no run-written gate stands (no file, or an empty
-    `checks` list, which is how a run hands the next fire back to the routine's gate).
+    """`(doc, problem)` — `(None, "")` when no run-written gate stands: no file, or an empty
+    `checks` list, which is how a run hands the next fire back to the routine's gate.
     """
     path = Path(routine_dir) / FILE
     if not path.is_file():
@@ -80,7 +53,11 @@ def read(routine_dir: Path) -> tuple[dict | None, str]:
 
 
 def judge(routine_checks: list[dict], doc: dict) -> tuple[list[dict], str]:
-    """`(the checks the next fire asks, "")`, or `([], why the routine's gate applies)`."""
+    """`(the checks the next fire asks, "")`, or `([], why the routine's gate applies)`.
+
+    The routine's `max_quiet` is the FLOOR: always asked, shortened by a run but never
+    lengthened, and a routine whose gate carries none takes no run-written gate at all.
+    """
     floor = floor_days(routine_checks)
     if floor is None:
         return [], ("the routine's own gate carries no max_quiet backstop, and a run-written "
@@ -103,12 +80,12 @@ def judge(routine_checks: list[dict], doc: dict) -> tuple[list[dict], str]:
         days = min(days, d)
     effective = [*(c for c in checks if c.get("kind") != "max_quiet"),
                  {"kind": "max_quiet", "id": "backstop", "days": days}]
-    if problems := gatekit.validate(effective):
+    if problems := vocabulary.validate(effective):
         return [], "; ".join(p.replace("run_gate.checks", "checks") for p in problems)[:600]
     return effective, ""
 
 
-def compose(cfg) -> tuple[list[dict], dict]:
+def compose(cfg: RoutineConfig) -> tuple[list[dict], dict]:
     """`(checks, source)` for this fire: the last run's own gate when it stands, else the
     routine's. `source` is what the fire's `gate.json` records — `{"kind": "routine"}`,
     plus `rejected` when a run-written gate was there and could not be used, or
@@ -129,8 +106,8 @@ def compose(cfg) -> tuple[list[dict], dict]:
 
 def checks_in_force(routine_checks: list[dict], gate: dict | None) -> list[dict]:
     """The checks a fire actually asked, read back from its `gate.json` — what a job ledger
-    maps check ids to jobs with (engine/jobs/jobops.py). A run-written gate records its own list;
-    anything else asked the routine's.
+    maps check ids to jobs with. A run-written gate records its own list; anything else asked
+    the routine's.
     """
     source = gate.get("source") if isinstance(gate, dict) else None
     if isinstance(source, dict) and source.get("kind") == "run" \

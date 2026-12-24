@@ -13,7 +13,7 @@ from gate_admission import fake_engine, finish, script, skip_body
 from rsched.core.paths import read_json
 from rsched.daemon import runner_reap, runner_state
 from rsched.permissions.capabilities import CONFIG_FILE
-from rsched.scheduling.gates import gate_prepare, run_gate
+from rsched.scheduling.gates import GateError, child, prepare
 
 
 @pytest.mark.parametrize("cancel", ["abort", "task", "task_twice"])
@@ -101,9 +101,9 @@ def test_filesystem_declarations_intersect_grants(setup_gate, monkeypatch, decla
     text = {None: "", "none": "fs: none", "ro": f"fs: ro {first}",
             "unauthorized": f"fs: rw {forbidden}", "roots": "fs: roots"}[declaration]
     script(cfg, f'"""gate\n{text}\n"""\n' + skip_body())
-    monkeypatch.setattr(gate_prepare.sandbox, "available", lambda: True)
-    monkeypatch.setattr(gate_prepare.sandbox.landlock, "abi_version", lambda: 6)
-    cmd, _ = gate_prepare.prepare_script(cfg, server)
+    monkeypatch.setattr(prepare.sandbox, "available", lambda: True)
+    monkeypatch.setattr(prepare.sandbox.landlock, "abi_version", lambda: 6)
+    cmd, _ = prepare.prepare_script(cfg, server)
     spec = json.loads(cmd[2])
     assert (str(first) in spec["ro"]) == (declaration == "ro")
     assert (str(first) in spec["rw"]) == (declaration == "roots")
@@ -124,8 +124,8 @@ def test_filesystem_declarations_intersect_grants(setup_gate, monkeypatch, decla
 def test_malformed_filesystem_fails_closed(setup_gate, declaration):
     cfg, server, _ = setup_gate
     script(cfg, f'"""gate\nfs: {declaration}\n"""\n' + skip_body())
-    with pytest.raises(run_gate.GateError, match="declaration"):
-        gate_prepare.prepare_script(cfg, server)
+    with pytest.raises(GateError, match="declaration"):
+        prepare.prepare_script(cfg, server)
 
 
 @pytest.mark.parametrize("mode", ["strict", "permissive", "off"])
@@ -134,12 +134,12 @@ async def test_actual_refusal_is_strict_in_every_server_mode(setup_gate, monkeyp
     server.sandbox = mode
     script(cfg, skip_body())
     # Inject the unavailable capability into the actual isolated preparation process.
-    original = run_gate._bootstrap_cmd
+    original = child._bootstrap_cmd
     def command():
         cmd = original()
         cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox.sandbox as s; s.available=lambda: False; child_main()")
         return cmd
-    monkeypatch.setattr(run_gate, "_bootstrap_cmd", command)
+    monkeypatch.setattr(child, "_bootstrap_cmd", command)
     fake_engine(monkeypatch, cfg)
     await runner.fire(cfg)
     run = runner.active["routines", cfg.slug]
@@ -177,8 +177,8 @@ def test_the_gate_interpreter_keeps_env_and_user_site_isolation(setup_gate, monk
     jail can inject a module into an admission predicate."""
     cfg, server, _ = setup_gate
     script(cfg, skip_body())
-    monkeypatch.setattr(gate_prepare.sandbox, "available", lambda: True)
-    monkeypatch.setattr(gate_prepare.sandbox.landlock, "abi_version", lambda: 6)
-    cmd, _ = gate_prepare.prepare_script(cfg, server)
+    monkeypatch.setattr(prepare.sandbox, "available", lambda: True)
+    monkeypatch.setattr(prepare.sandbox.landlock, "abi_version", lambda: 6)
+    cmd, _ = prepare.prepare_script(cfg, server)
     assert "-I" not in cmd
     assert cmd[-3:-1] == ["-E", "-s"]

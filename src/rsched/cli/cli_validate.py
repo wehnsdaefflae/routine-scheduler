@@ -47,7 +47,7 @@ def cmd_validate(args) -> int:
     from rsched.config.rolechecks import chain_problems, roles_problem
     from rsched.lint import toolbaseline
     from rsched.lint.recipelint import recipe_errors, recipe_notes
-    from rsched.scheduling.gates import gateheader
+    from rsched.scheduling.gates import admit_script
     from rsched.setup.remedies import surface_lines
     from rsched.setup.surface import routine_surface
 
@@ -116,9 +116,9 @@ def cmd_validate(args) -> int:
         # well-formed its file is — and the fire that finds out is the first one no built-in
         # reason admits, which can be many days after the header was written.
         gate: list[str] = []
-        if cfg and gateheader.asks_a_script(cfg):
+        if cfg and admit_script.asks_a_script(cfg):
             gate = [f"its run gate cannot be prepared: {line}"
-                    for line in gateheader.header_problems(d, server.libraries_home)]
+                    for line in admit_script.header_problems(d, server.libraries_home)]
         blocking = [ln for ln in lines if ln.startswith("FAIL")]
         status = ("ok" if cfg and not problems and not blocking and not contract and not gate
                   else "PROBLEMS")

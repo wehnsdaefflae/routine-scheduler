@@ -61,7 +61,7 @@ def roots_for_run(server, run_dir: Path, routine_dir: Path, *,
     """Every tree this run's files may be served from, widest-intent first: the routine dir,
     the run dir, then the routine's EFFECTIVE READ ROOTS — its configured `fs_read_roots` plus
     the instance-wide shared read-only assets, the same expression the sandbox and the gate
-    admission compile (`sandbox.policy_for_ctx`, `daemon/gate_prepare`).
+    admission compile (`sandbox.policy_for_ctx`, `scheduling/gates/prepare.py`).
 
     Read fresh on every call (see the module docstring). A routine whose config will not parse
     contributes no roots rather than raising: the two tree roots still serve, which is exactly

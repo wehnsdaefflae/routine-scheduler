@@ -10,7 +10,7 @@ The two marks are NOT the same thing, and the difference is the recipient's visi
 
 - `closes` — a reply that ENDS a thread, born settled. It owes nothing back and it is not
   freight: the run gate keeps a closure out of its inbox predicate
-  (`daemon/gate_builtin.pending_inbox`), because firing runs for closures chains.
+  (`scheduling/gates/builtin.pending_inbox`), because firing runs for closures chains.
 - `no_reply` — an ORIGINATING notice whose `closes` the disposal dropped, having nothing to
   complete (`report_disposal`). It owes nothing back either, but it IS freight: nobody has read
   it yet, so marking it a closure would hide it from its recipient instead of delivering it.

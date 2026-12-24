@@ -8,7 +8,16 @@ import json
 import subprocess
 from pathlib import Path
 
-from kit_common import NET_TIMEOUT_S, UnknownError, baseline, dig, now, read_json_file, since
+from kit_common import (
+    NET_TIMEOUT_S,
+    Answer,
+    UnknownError,
+    baseline,
+    dig,
+    now,
+    read_json_file,
+    since,
+)
 
 
 def _folder(ctx: dict, raw: str) -> Path:
@@ -16,7 +25,7 @@ def _folder(ctx: dict, raw: str) -> Path:
     return root if root.is_absolute() else Path(ctx["routine_dir"]) / root
 
 
-def files_changed(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def files_changed(check: dict, ctx: dict) -> Answer:
     """A file is NEW or CHANGED when its inode changed since the last ok run started: its
     ctime as well as its mtime, because mv, `rsync -a`, an unpacked archive and every sync
     client keep the mtime a file had elsewhere — a photo synced in today with last week's
@@ -45,7 +54,8 @@ def files_changed(check: dict, ctx: dict) -> tuple[bool, str, str]:
     return False, f"{what} under {', '.join(map(str, check['paths']))}", ""
 
 
-def unpaired_files(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def unpaired_files(check: dict, ctx: dict) -> Answer:
+    """Work while a file in the folder has no output of the declared name beside it."""
     root = _folder(ctx, check["path"])
     if not root.is_dir():
         raise UnknownError(f"{root} is not a readable folder")
@@ -71,7 +81,8 @@ def unpaired_files(check: dict, ctx: dict) -> tuple[bool, str, str]:
     return False, f"every source in {root} has its output", ""
 
 
-def repo_changed(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def repo_changed(check: dict, ctx: dict) -> Answer:
+    """Work when the repository's ref resolves to another commit than at the last ok run."""
     path = _folder(ctx, check["path"])
     ref = str(check.get("ref") or "HEAD")
     try:
@@ -91,7 +102,8 @@ def repo_changed(check: dict, ctx: dict) -> tuple[bool, str, str]:
     return False, f"{path} is still at {head[:10]}", head
 
 
-def runs_since(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def runs_since(check: dict, ctx: dict) -> Answer:
+    """Work when enough top-level runs of OTHER routines started since the last ok run."""
     cutoff = since(ctx)
     wanted = set(check.get("routines") or [])
     me = ctx["routine"]
@@ -123,7 +135,10 @@ def runs_since(check: dict, ctx: dict) -> tuple[bool, str, str]:
     return False, f"{n} run(s) of other routines since the last ok run (needs {need})", ""
 
 
-def state(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def state(check: dict, ctx: dict) -> Answer:
+    """Work when a file of the routine's own directory says so: non-empty, a key holding
+    something, a record missing a field, or a value outside the declared idle ones.
+    """
     rel = str(check["file"])
     key = str(check.get("key") or "")
     if not key and not check.get("missing_field") and not check.get("idle_values"):
@@ -149,7 +164,7 @@ def state(check: dict, ctx: dict) -> tuple[bool, str, str]:
     return False, f"{rel} {key} is empty", ""
 
 
-def _nonempty(ctx: dict, rel: str) -> tuple[bool, str, str]:
+def _nonempty(ctx: dict, rel: str) -> Answer:
     """No key: the file is work when it exists and holds anything."""
     path = Path(ctx["routine_dir"]) / rel
     if not path.exists():
@@ -163,7 +178,7 @@ def _nonempty(ctx: dict, rel: str) -> tuple[bool, str, str]:
     return False, f"{rel} is empty", ""
 
 
-def _lacking(value: object, field: str, where: str) -> tuple[bool, str, str]:
+def _lacking(value: object, field: str, where: str) -> Answer:
     """A list is work while any item lacks `field` (an untested candidate, an unsent draft)."""
     if not isinstance(value, list):
         raise UnknownError(f"{where} is not a list")
@@ -181,7 +196,8 @@ def _date(text: object) -> dt.date:
         raise UnknownError(f"{text!r} is not a YYYY-MM-DD date") from exc
 
 
-def dates(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def dates(check: dict, ctx: dict) -> Answer:
+    """Work inside a declared date window, or when a date the file holds is due."""
     today = now(ctx).date()
     if check.get("from"):
         start = _date(check["from"])
@@ -225,7 +241,8 @@ def _open_dates(doc: object, check: dict) -> list:
     return [item.get(field) for item in items if str(item.get(done_key)) not in done]
 
 
-def weekdays(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def weekdays(check: dict, ctx: dict) -> Answer:
+    """Work on a declared weekday until an ok run of that same day has done it."""
     current = now(ctx)
     if current.weekday() not in set(check["days"]):
         return False, "no standing duty is due today", ""
@@ -238,7 +255,8 @@ def weekdays(check: dict, ctx: dict) -> tuple[bool, str, str]:
     return False, "today's standing duty was already done by an ok run", ""
 
 
-def max_quiet(check: dict, ctx: dict) -> tuple[bool, str, str]:
+def max_quiet(check: dict, ctx: dict) -> Answer:
+    """Work once the last ok run is older than the backstop, whatever else is quiet."""
     quiet = now(ctx) - since(ctx)
     if quiet >= dt.timedelta(days=int(check["days"])):
         return True, f"no ok run for {quiet.days} day(s) — the backstop is due", ""
