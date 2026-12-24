@@ -1,16 +1,10 @@
-"""The media an endpoint may be handed NATIVELY — ONE allowlist, tagged by MODALITY.
+"""The media an endpoint may be handed NATIVELY: one allowlist, mime → modality, and what is
+measured about a file before it rides a message.
 
-The allowlist is ONE mapping, mime → modality (D192), and every question about a file ("may it
-ride a message?", "which provider block is it?", "is it measured in pixels?") is asked of the
-MODALITY, so adding a modality is one entry.
-
-The modality does NOT decide whether a given MODEL and WIRE carry it. That is
-`supports_media_type`: the modality ANDed with the model's catalog bits (`multimodal`,
-`audio`/`video` — config/models.py) and the adapter's own wire facts (`pdf`/`audio`/`video`).
-
-This module is PURE: mime tables, file-header measurements, and predicates over them. It imports
-nothing from the rest of the package, so every layer — adapters, the engine's media ops, the
-decide action — can read the one allowlist without importing a transport.
+Every question about a file is asked of its MODALITY, so a new one is one entry. Whether a
+given model and wire carry it is `supports_media_type`: the modality ANDed with the model's
+catalog bits and the adapter's wire facts. Pure tables, file-header measurements and
+predicates — it imports nothing from the package, so any layer can read the allowlist.
 """
 
 from __future__ import annotations
@@ -47,17 +41,13 @@ MEDIA_MODALITIES: dict[str, str] = {
     "video/x-matroska": "video",
 }
 
-#: The modalities above, in the order a human lists them — for prose and for validation.
-MODALITIES = ("image", "pdf", "audio", "video")
-
-# Base64 inflates ~33%, so the raw-byte ceiling keeps most providers' ~10 MB request limit; a
-# larger file (or an unlisted type) routes to the `vision` util or a transcription util instead.
+#: The raw-byte ceiling of one native attachment: base64 inflates ~33%, which keeps it under
+#: most providers' ~10 MB request limit. A larger file routes to a util instead.
 NATIVE_MEDIA_MAX_BYTES = 7 * 1024 * 1024
 
-#: The per-DIMENSION pixel ceiling (F623), the provider's own figure for "many-image requests"
-#: (the strictest form, which an observation-accumulating prompt is). One over-tall image makes
-#: the provider refuse the WHOLE message, so it is checked BEFORE the request and such an image
-#: routes to the vision util instead.
+#: The per-side pixel ceiling, the provider's figure for a request carrying several images —
+#: which an observation-accumulating prompt is. One oversized image makes the provider refuse
+#: the WHOLE message, so it is checked before the request.
 NATIVE_MEDIA_MAX_PIXELS_PER_SIDE = 2000
 
 #: Said AT every refusal: audio and especially video meet the byte ceiling almost at once, so a
@@ -86,14 +76,26 @@ def read_media_b64(path: str | Path) -> str:
     return base64.b64encode(Path(path).read_bytes()).decode("ascii")
 
 
+def attachment_b64(item: dict) -> str:
+    """One `media` entry's bytes as base64: those the engine captured when it verified the
+    file, else the file as it is now. The captured ones win, because a later overwrite or
+    cleanup must not change an attachment already promised to the model. Raises OSError.
+    """
+    return item.get("b64") or read_media_b64(item["path"])
+
+
+def unavailable_note(item: dict, exc: OSError) -> str:
+    """The text that stands in for a `media` entry whose file can no longer be read."""
+    return (f"[Attachment unavailable: {item['path']}: {exc}. "
+            "The earlier observation remains in the conversation.]")
+
+
 def supports_media_type(mime: str, *, multimodal: bool, pdf: bool, audio: bool,
                         video: bool) -> bool:
-    """Shared `supports_media` core: images when the model is multimodal; a PDF, audio or video
-    file only where the matching bit is ALSO true. Everything else → the caller's fallback.
-
-    `multimodal` is the master gate (a text-only model takes nothing). `pdf`, `audio` and
-    `video` are per-modality permissions on top: the adapter states what its WIRE carries and,
-    for audio/video, ANDs in the per-model catalog bit.
+    """The core of every adapter's `supports_media`: `multimodal` is the master gate (a
+    text-only model takes nothing); an image then always rides, a PDF, audio or video file only
+    where its own bit is true as well — the adapter's wire fact, ANDed for audio and video
+    with the model's catalog bit.
     """
     if not multimodal:
         return False
@@ -110,10 +112,9 @@ def supports_media_type(mime: str, *, multimodal: bool, pdf: bool, audio: bool,
 
 
 def model_modalities(ref: object) -> dict[str, bool]:
-    """A resolved model's modality bits as the keywords `supports_media` takes.
-
-    One spelling of "what this model can be shown", so a new modality changes no call site.
-    `getattr` with a default keeps a minimal stand-in ref working.
+    """A resolved model's modality bits as the keywords `supports_media` takes, so a new
+    modality changes no call site. A missing bit reads False, which keeps a minimal stand-in
+    ref working.
     """
     return {"multimodal": bool(getattr(ref, "multimodal", False)),
             "audio": bool(getattr(ref, "audio", False)),
@@ -190,12 +191,11 @@ def _jpeg_dimensions(fh) -> tuple[int, int] | None:
 
 
 def oversize_reason(path: str | Path, mime: str) -> str | None:
-    """Why this file may NOT ride a message natively, as a sentence naming the LIMIT and the
-    file's own measured size — or None when it may (F623).
+    """Why this file may NOT ride a message natively, as a sentence naming the limit and the
+    file's own measured size — or None when it may.
 
-    One predicate, shared by `view_image` and conversation auto-attach. Only an IMAGE is
-    measured in pixels; the rest by bytes alone, and an audio/video byte refusal carries
-    NATIVE_MEDIA_LIMIT_NOTE.
+    Only an image is measured in pixels; the rest by bytes alone, and an audio or video byte
+    refusal carries `NATIVE_MEDIA_LIMIT_NOTE`.
     """
     try:
         size = Path(path).stat().st_size

@@ -11,7 +11,7 @@ import yaml
 from helpers import tmp_server
 from rsched.config import EndpointConfig, GatewayConfig, ModelConfig, load_server_config
 from rsched.endpoints import EndpointRegistry
-from rsched.endpoints.catalog import catalogs, limits, routecatalogs, routes
+from rsched.endpoints.catalog import limits, providers, routes
 
 ROUTES = {
     "providers": {
@@ -71,15 +71,15 @@ def _answer(monkeypatch, *, cliproxy=CLIPROXY, openrouter=OPENROUTER, nanogpt=NA
 
     def get(url, headers=None):
         seen.append(url)
-        if url == routecatalogs.CLIPROXY_CATALOG_URL:
+        if url == providers.CLIPROXY_CATALOG_URL:
             return cliproxy
-        if url == catalogs.REFERENCE_URL:
+        if url == providers.REFERENCE_URL:
             return openrouter
-        if url.startswith(catalogs.NANOGPT_ORIGIN):
+        if url.startswith(providers.NANOGPT_ORIGIN):
             return nanogpt
         return GATEWAY_LISTING
 
-    monkeypatch.setattr(catalogs, "get_json", get)
+    monkeypatch.setattr(providers, "get_json", get)
     return seen
 
 
@@ -170,8 +170,8 @@ def test_each_catalog_is_read_once_per_refresh(tmp_path, monkeypatch):
     server = _gateway(tmp_path, *ROUTES["aliases"])
     seen = _answer(monkeypatch)
     limits.refresh(server, force=True)
-    assert seen.count(routecatalogs.CLIPROXY_CATALOG_URL) == 1
-    assert seen.count(catalogs.REFERENCE_URL) == 1        # the OpenRouter route AND the prices
+    assert seen.count(providers.CLIPROXY_CATALOG_URL) == 1
+    assert seen.count(providers.REFERENCE_URL) == 1        # the OpenRouter route AND the prices
 
 
 def test_plans_that_disagree_leave_the_route_unknown(tmp_path, monkeypatch):
@@ -224,7 +224,7 @@ def test_an_edited_routing_file_makes_the_cache_stale(tmp_path, monkeypatch):
     ((1_048_576, 131_072), False), ((1_310_720, 943_718), False), ((200_000, None), False),
 ])
 def test_the_placeholder_shapes(figures, placeholder):
-    assert routecatalogs.is_placeholder(figures) is placeholder
+    assert routes.is_placeholder(figures) is placeholder
 
 
 @pytest.mark.parametrize(("model_id", "name"), [
@@ -238,7 +238,7 @@ def test_the_placeholder_shapes(figures, placeholder):
 ])
 def test_ids_reduce_to_the_name_vendors_share(model_id, name):
     """The name a placeholder's real figure is looked up under in the other catalogs."""
-    assert catalogs.reference_name(model_id) == name
+    assert providers.reference_name(model_id) == name
 
 
 # ---- config ------------------------------------------------------------------------------------

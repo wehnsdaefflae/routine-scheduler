@@ -10,8 +10,8 @@ import rsched.endpoints.wire.anthropic_api as anth_mod
 import rsched.endpoints.wire.openai_compat as oai_mod
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.endpoints import decisions_systemone
-from rsched.endpoints.catalog import catalogs, prices
+from rsched.endpoints import decisions
+from rsched.endpoints.catalog import prices, providers
 from rsched.endpoints.decisions import DecisionQuestion
 from rsched.endpoints.usage import dollars_spent, reported_cost, summed
 from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
@@ -150,9 +150,9 @@ def _decide(monkeypatch, usage: dict):
     def fake(url, payload, headers, timeout, *, name):
         return httpx.Response(200, request=httpx.Request("POST", url), json={
             "answers": {"q": {"type": "noul", "noul": 0.9}}, "usage": usage})
-    monkeypatch.setattr(decisions_systemone, "post_json", fake)
+    monkeypatch.setattr(decisions, "post_json", fake)
     from rsched.config.decisions import DecisionEndpointConfig
-    endpoint = decisions_systemone.SystemOneDecisions(DecisionEndpointConfig(
+    endpoint = decisions.SystemOneDecisions(DecisionEndpointConfig(
         name="otari", protocol="systemone", base_url=f"{GATEWAY}/v1", api_key="k"))
     return endpoint.decide("x", [], [DecisionQuestion("q", "yes_no", "?")], model="m", timeout=5)
 
@@ -171,7 +171,7 @@ def test_every_adapter_normalises_its_usage_through_the_one_implementation(monke
         seen.append(str(counts))
         return real(raw, **counts)
 
-    for module in (anth_mod, oai_mod, decisions_systemone):
+    for module in (anth_mod, oai_mod, decisions):
         monkeypatch.setattr(module, "usage_reading", spy)
     monkeypatch.setattr(anth_mod.httpx, "post", _post(_anth_reply(ANTHROPIC_USAGE)))
     _anth().complete(MESSAGES, model="claude-opus-5-metered", schema={"type": "object"})
@@ -222,7 +222,7 @@ def test_the_one_implementation_keeps_the_rules_each_copy_had_to_remember():
     ("claude-opus-5-unmetered", "claude-opus-5-unmetered"),
 ])
 def test_a_metered_gateway_id_reduces_to_its_models_name(model_id, name):
-    assert catalogs.reference_name(model_id) == name
+    assert providers.reference_name(model_id) == name
 
 
 REFERENCE = {"data": [

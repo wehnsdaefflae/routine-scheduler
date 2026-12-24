@@ -1,33 +1,44 @@
-"""How the engine's message list becomes a Messages API request's content — role merging, media
-blocks, NATIVE tool turns and cache markers. Pure functions of the list: the transport
-(`anthropic_api.py`) decides which apply to a call and posts what they return.
+"""How the engine's message list becomes a Messages API request: the system split, role merging,
+media blocks, native tool turns and cache markers. Pure functions of what they are given; the
+transport (`anthropic_api`) decides which apply to a call.
 
-**Native tool turns** (`native_turns`). The engine keeps every past action as an assistant
-message holding its JSON and every observation as a user message. A thinking model on `auto` that
-reads its own history as JSON TEXT imitates it — it writes an action as text, which ends nothing,
-then makes a call narrating the first as done (R2443-R2445). So a schema'd call on `auto` renders
-each past action as a `tool_use` of the offered tool and the message after it as its
-`tool_result`; a reply then ends at its one call.
-
-No signed thinking block needs passing back, so nothing beyond the engine's list is stored. The
-rendering is deterministic and positional — a call's id is its index in the merged list — so the
-cached prefix holds. A message that is not exactly one JSON object stays text, and so does the
-message after it. A forced call (`tool_choice: forced`) keeps text history: forcing already
-allows one call and nothing else.
+Every rendering is deterministic and positional — a past call's id is its index in the merged
+list — so the cached prefix holds and nothing beyond the engine's own list is stored.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 
 from rsched.endpoints.base import Message
-from rsched.endpoints.media_types import modality_of, read_media_b64
+from rsched.endpoints.media_types import attachment_b64, modality_of, unavailable_note
+
+#: How much leading text a one-shot call's placement claim may cover: ~250 tokens, below the
+#: minimum prefix any current Claude model caches at all, so the claim itself writes nothing.
+CLAIM_SLICE_CHARS = 1_000
+
+EPHEMERAL = {"type": "ephemeral"}
+
+
+def split_system(messages: list[Message]) -> tuple[str, list[Message]]:
+    """The leading system message(s) joined, and the rest: this API takes the system prompt as
+    its own field.
+    """
+    system_parts: list[str] = []
+    rest: list[Message] = []
+    for m in messages:
+        if m["role"] == "system" and not rest:
+            system_parts.append(m["content"])
+        else:
+            rest.append(m)
+    return "\n\n".join(system_parts), rest
 
 
 def merge_consecutive(messages: list[Message]) -> list[Message]:
-    """The Messages API requires alternating roles; the engine legitimately produces
-    consecutive user messages (observation + injection, compaction digests). Merge them —
-    concatenating text content and carrying any `media` forward.
+    """`messages` with each run of one role merged into a single message, text joined and
+    `media` carried forward: the API requires alternating roles, and the engine legitimately
+    produces consecutive user messages (an observation and an injection).
     """
     merged: list[Message] = []
     for m in messages:
@@ -44,20 +55,16 @@ def merge_consecutive(messages: list[Message]) -> list[Message]:
 
 
 def content_blocks(content: str, media: list[dict]) -> list[dict]:
-    """A message's string content + its media list → Anthropic content blocks (text first,
-    then each file as a base64 image or document block).
+    """A message's text and `media` list as content blocks: the text first, then each file as
+    a base64 image or document block.
     """
     blocks: list[dict] = [{"type": "text", "text": content}] if content else []
     for item in media:
         mime = item["media_type"]
         try:
-            # R1493: prefer bytes captured at verification — the file may have changed since;
-            # only entries with none (conversation auto-attach) are read from disk.
-            data = item.get("b64") or read_media_b64(item["path"])
+            data = attachment_b64(item)
         except OSError as exc:
-            blocks.append({"type": "text", "text":
-                           f"[Attachment unavailable: {item['path']}: {exc}. "
-                           "The earlier observation remains in the conversation.]"})
+            blocks.append({"type": "text", "text": unavailable_note(item, exc)})
             continue
         source = {"type": "base64", "media_type": mime, "data": data}
         blocks.append({"type": "document" if modality_of(mime) == "pdf" else "image",
@@ -66,8 +73,8 @@ def content_blocks(content: str, media: list[dict]) -> list[dict]:
 
 
 def render_media(messages: list[Message]) -> list[Message]:
-    """Turn any message carrying `media` into block-form content; text-only messages keep
-    their plain string content (cache-stable). Drops the engine-side `media` key.
+    """`messages` with each `media` list rendered into block-form content and the engine-side
+    key dropped. A text-only message keeps its plain string content, which is cache-stable.
     """
     out: list[Message] = []
     for m in messages:
@@ -105,10 +112,13 @@ def _result_of(call_id: str, content: object) -> list[dict]:
 
 
 def native_turns(messages: list[Message], tool: str) -> list[Message]:
-    """`messages` (merged, media rendered) with each past action as a call of `tool` and the
-    message after it as that call's result — the module docstring says why. Every other
-    message is returned as it was; a call with no message after it stays text, because the API
-    refuses a call without its result.
+    """`messages` (merged, media rendered) with each past action as a `tool_use` of `tool` and
+    the message after it as that call's `tool_result`.
+
+    A model on `auto` that reads its own history as JSON TEXT imitates it and writes its next
+    action as text, which ends nothing; shown calls, it ends its reply at one. A message that
+    is not exactly one JSON object stays text, and so does a call with no message after it —
+    the API refuses a call without its result.
     """
     out: list[Message] = []
     call_id: str | None = None
@@ -130,11 +140,9 @@ def native_turns(messages: list[Message], tool: str) -> list[Message]:
 
 
 def mark_tail(messages: list[Message]) -> list[Message]:
-    """Moving cache breakpoint on the LAST message: each turn the lookup matches the
-    previous turn's breakpoint (the prefix is append-only) and re-reads everything before
-    it from cache; only the newest exchange is fresh input. Handles both a plain string tail
-    and an already-rendered block list (a media message, a tool result) — the breakpoint rides
-    its last block either way.
+    """`messages` with the moving cache breakpoint on the LAST one — on its last block when it
+    is already a block list. The prefix is append-only, so each turn matches the previous
+    turn's breakpoint and only the newest exchange is fresh input.
     """
     if not messages:
         return messages
@@ -150,14 +158,6 @@ def mark_tail(messages: list[Message]) -> list[Message]:
         blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
         out[-1] = {"role": last["role"], "content": blocks}
     return out
-
-
-#: How much leading text a one-shot call's placement claim may cover: ~250 tokens, below the
-#: minimum prefix any current Claude model caches at all (1,024 tokens at the smallest), so the
-#: claim itself writes nothing.
-CLAIM_SLICE_CHARS = 1_000
-
-EPHEMERAL = {"type": "ephemeral"}
 
 
 def _claimed_text(text: str) -> list[dict]:
@@ -180,14 +180,14 @@ def _claimed_text(text: str) -> list[dict]:
 
 
 def claim_placement(body: dict) -> dict:
-    """A ONE-SHOT body with one cache marker on the SMALLEST prefix it has — the tool definition
-    when there is one (tools lead the prefix, so nothing smaller exists), else a short leading
-    slice of the system prompt, else of the first message (`_claimed_text`).
+    """A ONE-SHOT body with one cache marker on the SMALLEST prefix it has: the tool definition
+    when there is one (tools lead the prefix), else a short leading slice of the system prompt,
+    else of the first message — its opening image when it opens with one.
 
-    No marker is not "no caching" on every wire: CLIProxyAPI adds its own breakpoints to a
-    request carrying none, billing one-shot prefixes as cache WRITES at 1.25x. One marker of the
-    caller's own tells it placement is taken, on a prefix below the API's minimum cacheable size,
-    so the claim writes nothing. A message opening with an image marks that image.
+    Sending no marker is not "no caching" on every wire: a proxy that adds its own breakpoints
+    to a request carrying none bills a one-shot prefix as a cache WRITE. One marker of the
+    caller's own, on a prefix below the minimum cacheable size, claims placement and writes
+    nothing.
     """
     if body.get("tools"):
         return {**body, "tools": [{**body["tools"][0], "cache_control": dict(EPHEMERAL)},
@@ -209,8 +209,10 @@ def claim_placement(body: dict) -> dict:
 
 
 def strip_cache_control(body: dict) -> dict:
-    """Degraded request without any cache markers (for gateways that reject them)."""
-    out = json.loads(json.dumps(body))
+    """`body` without any cache marker, for a gateway that rejects them; a block-form system
+    prompt collapses back into its string.
+    """
+    out = copy.deepcopy(body)
 
     def scrub(node):
         if isinstance(node, dict):
@@ -221,7 +223,7 @@ def strip_cache_control(body: dict) -> dict:
             for v in node:
                 scrub(v)
     scrub(out)
-    if isinstance(out.get("system"), list):   # collapse block-form system back to a string
+    if isinstance(out.get("system"), list):
         # joined with NOTHING: the only multi-block system is one `_claimed_text` cut out of a
         # single string, and any separator would insert text at the cut
         out["system"] = "".join(b.get("text", "") for b in out["system"])

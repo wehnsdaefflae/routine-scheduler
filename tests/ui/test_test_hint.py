@@ -4,7 +4,7 @@ raw detail (a model its proxy lists but its upstream has not enabled for the acc
 from playwright.sync_api import expect
 
 from rsched.endpoints.base import EndpointError
-from rsched.endpoints.catalog import model_ids
+from rsched.endpoints.catalog import providers
 from rsched.endpoints.instrument import InstrumentedEndpoint
 from rsched.web.settings import failure_hints
 
@@ -13,7 +13,7 @@ RAW = 'proxy: HTTP 404: {"error":{"message":"Requested entity was not found."}}'
 
 
 def test_the_card_shows_the_hint_above_the_raw_error(ui, ui_page, monkeypatch):
-    monkeypatch.setattr(model_ids, "list_ids", lambda ep: {"ok": True, "ids": ["gem-4"]})
+    monkeypatch.setattr(providers, "list_ids", lambda ep: {"ok": True, "ids": ["gem-4"]})
 
     def refuse(self, *a, **k):
         raise EndpointError(RAW)

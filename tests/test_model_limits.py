@@ -14,7 +14,7 @@ from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig
 from rsched.core.paths import atomic_write_json
 from rsched.endpoints import EndpointRegistry
-from rsched.endpoints.catalog import catalogs, limits, prices
+from rsched.endpoints.catalog import limits, prices, providers
 
 
 def _server(tmp_path, *, endpoints=None, models=None) -> ServerConfig:
@@ -77,7 +77,7 @@ def test_resolution_never_touches_the_network(tmp_path, monkeypatch):
 # ---- the output cap is the route's published MAXIMUM ---------------------------------------------
 
 def _published(monkeypatch, window, top):
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: {"data": [
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: {"data": [
         {"id": "moonshot/kimi-k3", "context_length": window, "top_provider": top}]})
 
 
@@ -141,7 +141,7 @@ def test_nanogpt_is_read_from_its_detailed_listing(tmp_path, monkeypatch):
         seen.setdefault("url", url)
         return {"data": [{"id": "z-ai/glm-5.2", "context_length": 1_048_576,
                           "max_output_tokens": 96_000}]}
-    monkeypatch.setattr(catalogs, "get_json", fake)
+    monkeypatch.setattr(providers, "get_json", fake)
     limits.refresh(server, force=True)
     assert seen["url"] == "https://nano-gpt.com/api/v1/models?detailed=true"
     row = limits.lookup(server.routines_home, "ng", "z-ai/glm-5.2")
@@ -154,7 +154,7 @@ def test_anthropics_own_api_is_sized_by_the_static_table(tmp_path, monkeypatch):
     server = _server(tmp_path, endpoints={
         "claude": EndpointConfig(name="claude", kind="anthropic", context_tokens=2_000_000)},
         models={"opus": ModelConfig(name="opus", endpoint="claude", model="claude-opus-4-8")})
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: None)
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: None)
     limits.refresh(server, force=True)
     row = limits.lookup(server.routines_home, "claude", "claude-opus-4-8")
     assert row["context_tokens"] == 1_000_000 and row["source"] == "table"
@@ -172,7 +172,7 @@ def test_a_failed_probe_keeps_what_was_already_known(tmp_path, monkeypatch):
     server = _server(tmp_path)
     _cache(server, **{"or|moonshot/kimi-k3": {"context_tokens": 262_144,
                                               "max_output_tokens": 32_000, "source": "openrouter"}})
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: None)
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: None)
     out = limits.refresh(server, force=True)
     assert out["misses"] == ["or/moonshot/kimi-k3"]
     assert limits.lookup(server.routines_home, "or", "moonshot/kimi-k3")["context_tokens"] \
@@ -195,7 +195,7 @@ def test_the_ttl_stops_a_refresh_per_tick(tmp_path, monkeypatch):
         "rows": {}, "checked": [f"{m.endpoint}|{m.model}" for m in server.models.values()]})
     assert limits.stale(server) is False
     calls = []
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: calls.append(1) or None)
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: calls.append(1) or None)
     limits.refresh(server)                       # inside the TTL → no fetch at all
     assert calls == []
 
@@ -213,14 +213,14 @@ def test_the_ttl_stops_a_refresh_per_tick(tmp_path, monkeypatch):
     ("http://127.0.0.1:8317", "anthropic", "openai"),
 ])
 def test_the_provider_is_sniffed_from_the_endpoint(base, kind, want):
-    assert catalogs.provider_of(EndpointConfig(name="x", kind=kind, base_url=base)) == want
+    assert providers.provider_of(EndpointConfig(name="x", kind=kind, base_url=base)) == want
 
 
 def test_new_model_refreshes_inside_global_ttl(tmp_path, monkeypatch):
     server = _server(tmp_path)
     _cache(server, **{"old|id": {"context_tokens": 200000}})
     assert limits.stale(server)
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: None)
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: None)
     limits.refresh(server)
     # Missing metadata is retried after the TTL, not on every scheduler tick.
     assert not limits.stale(server)
@@ -259,8 +259,8 @@ def test_an_anthropic_base_url_gets_the_catalog_one_segment_deeper():
     """
     anth = EndpointConfig(name="p", kind="anthropic", base_url="http://cliproxy:8317")
     oai = EndpointConfig(name="o", kind="openai", base_url="https://openrouter.ai/api/v1")
-    assert catalogs.models_url(anth) == "http://cliproxy:8317/v1/models"
-    assert catalogs.models_url(oai) == "https://openrouter.ai/api/v1/models"
+    assert providers.models_url(anth) == "http://cliproxy:8317/v1/models"
+    assert providers.models_url(oai) == "https://openrouter.ai/api/v1/models"
 
 
 def test_a_listed_id_with_no_published_limits_is_served_but_undiscovered(tmp_path, monkeypatch):
@@ -276,7 +276,7 @@ def test_a_listed_id_with_no_published_limits_is_served_but_undiscovered(tmp_pat
         seen.setdefault("url", url)     # the proxy listing is asked first; the reference after
         return {"data": [{"id": "gpt-6-astra", "object": "model", "owned_by": "openai"},
                          {"id": "gpt-5.6-terra", "object": "model", "owned_by": "openai"}]}
-    monkeypatch.setattr(catalogs, "get_json", fake)
+    monkeypatch.setattr(providers, "get_json", fake)
     out = limits.refresh(server, force=True)
 
     assert seen["url"] == "http://cliproxy:8317/v1/models"
@@ -293,7 +293,7 @@ def test_a_claude_id_on_a_proxy_is_not_given_the_apis_window(tmp_path, monkeypat
     """
     server = _proxy_server(tmp_path, {
         "sonnet": ModelConfig(name="sonnet", endpoint="codex-proxy", model="claude-sonnet-5")})
-    monkeypatch.setattr(catalogs, "get_json",
+    monkeypatch.setattr(providers, "get_json",
                         lambda *a, **k: {"data": [{"id": "claude-sonnet-5"}]})
     assert limits.refresh(server, force=True)["misses"] == ["codex-proxy/claude-sonnet-5"]
     assert limits.lookup(server.routines_home, "codex-proxy", "claude-sonnet-5") is None
@@ -305,9 +305,9 @@ def test_an_unanswered_catalog_keeps_the_previous_served_set(tmp_path, monkeypat
     """
     server = _proxy_server(tmp_path, {
         "astra": ModelConfig(name="astra", endpoint="codex-proxy", model="gpt-6-astra")})
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: {"data": [{"id": "gpt-6-astra"}]})
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: {"data": [{"id": "gpt-6-astra"}]})
     limits.refresh(server, force=True)
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: None)
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: None)
     limits.refresh(server, force=True)
     assert limits.serves(server.routines_home, "codex-proxy", "gpt-6-astra") is True
 
@@ -320,7 +320,7 @@ def test_no_catalog_at_all_leaves_the_question_unanswered(tmp_path, monkeypatch)
         "claude": EndpointConfig(name="claude", kind="anthropic",
                                  base_url="https://api.anthropic.com")},
         models={"opus": ModelConfig(name="opus", endpoint="claude", model="claude-opus-4-8")})
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: None)
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: None)
     limits.refresh(server, force=True)
     assert limits.serves(server.routines_home, "claude", "claude-opus-4-8") is None
 
@@ -329,5 +329,5 @@ def test_the_served_key_is_not_counted_as_a_model_row(tmp_path, monkeypatch):
     """`written`/`skipped` mean model rows; the cache also carries fetched/checked_models/served."""
     server = _proxy_server(tmp_path, {
         "astra": ModelConfig(name="astra", endpoint="codex-proxy", model="gpt-6-astra")})
-    monkeypatch.setattr(catalogs, "get_json", lambda *a, **k: {"data": [{"id": "gpt-6-astra"}]})
+    monkeypatch.setattr(providers, "get_json", lambda *a, **k: {"data": [{"id": "gpt-6-astra"}]})
     assert limits.refresh(server, force=True)["written"] == 0     # served, but no figures

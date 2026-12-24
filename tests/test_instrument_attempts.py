@@ -7,8 +7,9 @@ import json
 import pytest
 
 from rsched.daemon.llm_tasks import TaskCenter
-from rsched.endpoints.base import Completion, EndpointError, with_retries
+from rsched.endpoints.base import Completion, EndpointError
 from rsched.endpoints.instrument import FileSink, InstrumentedEndpoint, set_sink
+from rsched.endpoints.transport import with_retries
 
 
 class RetryingEndpoint:

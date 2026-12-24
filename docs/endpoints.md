@@ -118,7 +118,7 @@ system_uncensored_model: ""       # fleet default for the uncensored role; blank
   for `openai`, `ANTHROPIC_API_KEY` for `anthropic` — set it explicitly for an aggregator
   (e.g. `OPENROUTER_API_KEY`). Over the API the inline `api_key` has three states, not two:
   absent and `""` keep whatever is stored, `null` clears it
-  (`endpoints/endpoint_keys.py`).
+  (`endpoints/credentials.py`).
 - `schema_mode` — how the endpoint enforces the one-JSON-action-per-turn contract:
   - `json_schema` (default): strict `response_format` — OpenRouter, OpenAI, vLLM.
     Providers that reject it — with a 400, or a generic 503 that hides a schema-incapable
@@ -474,16 +474,16 @@ turn loop.
 
 The retry loop reports each boundary from INSIDE itself, and it has to be inside: instrumentation
 wraps an adapter from the OUTSIDE (`endpoints/instrument.InstrumentedEndpoint`) while
-`base.with_retries` sits within the adapter's own `complete()`. So one `started` record covered
+`transport.with_retries` sits within the adapter's own `complete()`. So one `started` record covered
 however many attempts a call took — worst case three attempts of `DEFAULT_TIMEOUT` (600 s) behind
 a single row, which is how a retrying run became indistinguishable from a frozen one. The
 operator hit exactly that: a resumed run's first call never got an answer, the 600 s read timeout
 cut it, the retry answered in 1m10s, and for 11 minutes nothing anywhere said so.
 
-- `endpoints/attempts.py` is the one-way channel: `with_retries` calls `attempts.boundary(...)`
-  before each sleep and imports nothing from `instrument`; `instrument` installs a reporter for
-  the duration of one call and knows nothing about tenacity. The reporter is a **ContextVar**, so
-  parallel subrun threads each report to their own call's record.
+- `endpoints/transport.py` holds the one-way channel: `with_retries` reports each boundary before
+  its sleep and imports nothing from `instrument`; `instrument` installs a reporter for the
+  duration of one call (`reporting_attempts`) and knows nothing about tenacity. The reporter is a
+  **ContextVar**, so parallel subrun threads each report to their own call's record.
 - The record is an **`attempt` phase on the same call id** (a retry is the same call), carrying
   `attempt` (the one now starting), `tries`, `after` (what ended the previous attempt) and
   `retry_in` (the wait). It lands in `runs/<ts>/llm-tasks.jsonl` and on the `llm_task` bus event
@@ -658,7 +658,7 @@ What can be discovered, per endpoint:
 **Both knobs are the route's published maximum** (operator, 2026-11-20: *"not below"*). The window
 is adopted verbatim and so is the output maximum the route publishes — 128,000 on a Claude or
 Codex subscription route, 65,536 on Gemini's. The engine subtracts `max_tokens` from the input
-budget (`compaction.window_ceiling_tokens`), so a large reservation means a run compacts earlier,
+budget (`window.window_ceiling_tokens`), so a large reservation means a run compacts earlier,
 never that a request overflows. A row that publishes a window and no maximum claims no output
 figure at all: the model takes the endpoint's `max_tokens`, then the engine default, and the card
 flags it.
@@ -668,7 +668,7 @@ flags it.
 (`z-ai/glm-5.3` and `google/gemini-4-argon` both read 943,718 on a 1,048,576 window, where
 Nano-GPT publishes 131,072 and Google 65,536), and a few rows restate the window itself. Providers
 validate `input + requested_output <= window`, so asking for either leaves the prompt nothing.
-Such a figure (`routecatalogs.is_placeholder`) is replaced by the real maximum the other catalogs
+Such a figure (`routes.is_placeholder`) is replaced by the real maximum the other catalogs
 agree on under the name vendors share — Nano-GPT's listing and every CLIProxyAPI plan — and is
 left unknown when they disagree or say nothing. The card keeps what was published beside it.
 
@@ -696,7 +696,7 @@ endpoints:
 At each refresh the routing file is read (`endpoints/catalog/routes.py`) and every name resolves to
 `<provider>:<upstream id>` — an alias, or a name that is already a selector
 (`openrouter:z-ai/glm-5.3`). A routing POLICY name resolves to no single route and stays unknown.
-The provider then names the catalog (`endpoints/catalog/routecatalogs.py`), each read once per refresh:
+The provider then names the catalog (`endpoints/catalog/routes.py`), each read once per refresh:
 
 - a provider with `plans` is a CLIProxyAPI login → **CLIProxyAPI's model catalog**
   (`router-for-me/models`), the plan groups listed. The plan is CONFIG because nothing on the

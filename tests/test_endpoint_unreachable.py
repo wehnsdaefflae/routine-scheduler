@@ -2,7 +2,8 @@
 
 import pytest
 
-from rsched.endpoints.base import EndpointError, with_retries
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.transport import with_retries
 
 
 def test_a_refused_connection_is_waited_out_not_failed_over(monkeypatch):
@@ -12,7 +13,7 @@ def test_a_refused_connection_is_waited_out_not_failed_over(monkeypatch):
     capped at UNREACHABLE_STEP; any other retryable error keeps its three tries."""
     import httpx
 
-    from rsched.endpoints import base
+    from rsched.endpoints import transport
 
     monkeypatch.delenv("RSCHED_RETRY_BASE_DELAY", raising=False)  # production units
     clock = [0.0]
@@ -27,13 +28,13 @@ def test_a_refused_connection_is_waited_out_not_failed_over(monkeypatch):
         return httpx.Response(200, json={})
 
     monkeypatch.setattr(httpx, "post", refused)
-    resp = with_retries(lambda: base.post_json("http://gw", {}, None, 5, name="otari"))
+    resp = with_retries(lambda: transport.post_json("http://gw", {}, None, 5, name="otari"))
     assert resp.status_code == 200 and len(calls) > 3
     # a gateway that never comes back is given up on after the patience window
     monkeypatch.setattr(httpx, "post", lambda *_a, **_k: (_ for _ in ()).throw(
         httpx.ConnectError("refused")))
     clock[0] = 0.0
     with pytest.raises(EndpointError) as ei:
-        with_retries(lambda: base.post_json("http://gw", {}, None, 5, name="otari"))
-    assert ei.value.unreachable and base.UNREACHABLE_PATIENCE <= clock[0] \
-        <= base.UNREACHABLE_PATIENCE + base.UNREACHABLE_STEP
+        with_retries(lambda: transport.post_json("http://gw", {}, None, 5, name="otari"))
+    assert ei.value.unreachable and transport.UNREACHABLE_PATIENCE <= clock[0] \
+        <= transport.UNREACHABLE_PATIENCE + transport.UNREACHABLE_STEP

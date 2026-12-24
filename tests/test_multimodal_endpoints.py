@@ -10,7 +10,6 @@ import base64
 from rsched.config import EndpointConfig
 from rsched.endpoints.media_types import (
     MEDIA_MODALITIES,
-    MODALITIES,
     NATIVE_MEDIA_LIMIT_NOTE,
     NATIVE_MEDIA_MAX_BYTES,
     guess_media_type,
@@ -66,7 +65,7 @@ def test_supports_media_type_matrix():
 def test_the_allowlist_is_one_structure_tagged_by_modality():
     """The old shape was IMAGE_MIMES + a lone PDF_MIME, so a third modality meant a third
     constant and finding every reading of the first two. One mapping, one vocabulary."""
-    assert set(MEDIA_MODALITIES.values()) == set(MODALITIES)
+    assert set(MEDIA_MODALITIES.values()) == {"image", "pdf", "audio", "video"}
     assert modality_of("image/png") == "image"
     assert modality_of(PDF_MIME) == "pdf"
     assert modality_of(WAV_MIME) == "audio"

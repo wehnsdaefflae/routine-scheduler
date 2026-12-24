@@ -1,19 +1,11 @@
-"""Instrumentation seam: every ChatEndpoint.complete() the registry hands out is observed,
-so a central task manager can show exactly what LLM work is in flight — without any adapter
-knowing about it and without touching the prompt.
+"""The seam every model call passes through: its lifecycle is recorded, its usage priced, and a
+hard failure cools its provider.
 
-`EndpointRegistry.get()` returns an `InstrumentedEndpoint(inner)`. Its `complete()` emits a
-`started` record, runs the real adapter, then a `finished`/`failed` record to a
-process-global sink. The default sink is None — pure passthrough, so tests and one-shot CLI
-runs behave exactly as before. The daemon sets a sink that publishes to the event bus + task
-center; an engine subprocess sets a `FileSink` that appends to `runs/<ts>/llm-tasks.jsonl`
-for the daemon to tail.
-
-Bookkeeping is strictly out-of-band: `complete()` returns the inner `Completion` with ONE
-addition — its usage PRICED (`usage["notional"]`, `prices.price_usage`), because this is the one
-seam that knows the endpoint and model of every completion — re-raises the inner exception, and
-never mutates `messages`, so the engine's prompt-caching contract is untouched. A sink failure
-never breaks a real LLM call (recording is guarded).
+`EndpointRegistry.get` hands out an `InstrumentedEndpoint` around each adapter. A call emits
+`started`, an `attempt` per retry, then `finished` or `failed` to one process-global sink (None:
+nothing is recorded). Bookkeeping is out of band: the wrapper returns the adapter's own
+`Completion` with its usage priced, re-raises its exception, never touches `messages`, and a
+sink that raises never breaks the call.
 """
 
 from __future__ import annotations
@@ -22,33 +14,42 @@ import contextlib
 import json
 import threading
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import IO
+from typing import IO, Any, Protocol
 
 from rsched.core.ids import now_iso
 
-from . import attempts, failover
+from . import failover
 from .base import DEFAULT_TIMEOUT, ChatEndpoint, Completion, EndpointError, Message
 from .catalog import prices
+from .transport import Reporter, reporting_attempts
 
 #: Task kinds whose prompt is a CONVERSATION — the only ones a cache breakpoint can pay for.
-#: Everything else here is one-shot: a fresh prefix never sent again, so a cache write costs
-#: 1.25x for a read that never comes.
-#:
-#: Derived HERE, the one seam every completion passes through, rather than as a per-call-site
-#: flag; adapters still default `cacheable=True`, so a path bypassing instrumentation keeps
-#: caching. How a one-shot call stays OUT of the cache is each adapter's business
-#: (`anthropic_messages.claim_placement`).
+#: Every other call is one-shot: its prefix is never sent again, so a cache write is pure
+#: surcharge. Derived here, where the kind of every completion is known, not at each call site.
 CACHEABLE_KINDS = frozenset({"turn"})
 
 
-# --- records -----------------------------------------------------------------
+class Sink(Protocol):
+    """Where lifecycle records go: the daemon's task centre, or an engine process's sidecar."""
+
+    def record(self, rec: dict) -> None: ...
+
+
+class _Answer(Protocol):
+    """What an observed call returns: a `Completion`, or a decision model's `Decision`."""
+
+    usage: dict
+    provider: str
+
+
 def make_record(phase: str, *, id: str, endpoint: str, model: str, purpose: str,
                 kind: str | None = None, process_id: str | None = None,
                 usage: dict | None = None, provider: str | None = None,
                 error: str | None = None) -> dict:
-    """One lifecycle line. The descriptive fields ride every phase so a record is
-    self-describing even if an earlier phase's event was dropped by a full bus queue.
+    """One lifecycle line. The descriptive fields ride every phase, so a record is
+    self-describing even when an earlier phase's event was dropped by a full bus queue.
     """
     rec: dict = {"id": id, "phase": phase, "ts": now_iso(), "endpoint": endpoint,
                  "model": model, "purpose": purpose}
@@ -65,27 +66,10 @@ def make_record(phase: str, *, id: str, endpoint: str, model: str, purpose: str,
     return rec
 
 
-def _attempt_reporter(sink, common: dict):
-    """The hook `base.with_retries` calls from inside its own loop, bound to ONE call's record.
-
-    An `attempt` record is the SAME call — same id — on its Nth try: `attempt` is the try now
-    STARTING, `tries` the total allowed, `after` what ended the previous one, `retry_in` the
-    wait before this one. The terminal failure is not reported here — the wrapper's own
-    `failed` record covers it.
-    """
-    def report(attempt: int, tries: int, error: BaseException, retry_in: float) -> None:
-        rec = make_record("attempt", **common)
-        rec.update(attempt=attempt + 1, tries=tries, after=str(error)[:300], retry_in=retry_in)
-        _emit(sink, rec)
-    return report
-
-
-# --- sinks (process-global) --------------------------------------------------
 class FileSink:
-    """Engine-subprocess sink: append each record as one JSON line to a sidecar the daemon
-    tails. Same discipline as Transcript (append, line-buffered, flush, no fsync); a lock
-    keeps parallel subrun threads — which share this one process-global sink — from
-    interleaving partial lines. Opens lazily so a run with no LLM call writes no file.
+    """An engine process's sink: each record appended as one JSON line to a sidecar the daemon
+    tails. A lock keeps parallel child-run threads, which share the sink, from interleaving
+    lines; the file opens lazily, so a run with no model call writes none.
     """
 
     def __init__(self, path: str | Path):
@@ -98,7 +82,6 @@ class FileSink:
         with self._lock:
             if self._fh is None:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                # deliberately long-lived (append-per-record); closed in close()
                 self._fh = self.path.open("a", encoding="utf-8", buffering=1)
             self._fh.write(line)
             self._fh.flush()
@@ -111,36 +94,36 @@ class FileSink:
                 self._fh = None
 
     def __del__(self) -> None:
-        # The engine does NOT close its sink explicitly at exit — process teardown (and
-        # this backstop for a replaced sink) releases the append handle; the file is
-        # line-buffered + flushed per record, so nothing is lost either way.
+        # The engine never closes its sink at exit; every record is already flushed, so this
+        # only releases the handle of a sink that was replaced.
         try:
             self.close()
         except Exception:
             pass
 
 
-_sink = None  # None = no bookkeeping configured (pure passthrough)
+_sink: Sink | None = None
 
-#: The calls this process has STARTED and not yet terminated, by id → its `started` record.
-#: Tracked because a call can die without unwinding (archival's completion runs in a DAEMON
-#: thread, killed at process exit), which would leave a permanently-`running` task. A caller
-#: that knows it is giving up terminates them through `abandon_open_calls`.
+#: The calls this process STARTED and has not terminated, id → its `started` record. A call can
+#: die without unwinding (a daemon thread killed at process exit), which would leave a task
+#: running forever; a caller that gives up terminates them with `abandon_open_calls`.
 _open: dict[str, dict] = {}
 _open_lock = threading.Lock()
 
 
-def set_sink(sink) -> None:
-    """Install the process-global sink (a `.record(rec)` object). Call once at boot."""
+def set_sink(sink: Sink | None) -> None:
+    """Install the process-global sink, once at boot. The open calls are forgotten with the old
+    one: a new sink observes a new process's calls.
+    """
     global _sink  # noqa: PLW0603 — the one process-global seam, set once at boot by design
     _sink = sink
     with _open_lock:
-        _open.clear()      # a new sink observes a new process's calls, never the old one's
+        _open.clear()
 
 
 def note_started(rec: dict) -> None:
-    """Register a `started` record as an OPEN call. Called by the wrapper; public because the
-    tests describe calls the wrapper never started (a daemon thread killed mid-call).
+    """Register a `started` record as an OPEN call. Public for a caller describing a call the
+    wrapper never started.
     """
     cid = rec.get("id")
     if cid:
@@ -148,18 +131,15 @@ def note_started(rec: dict) -> None:
             _open[cid] = dict(rec)
 
 
-def _note_terminal(cid: str | None) -> None:
-    if cid:
-        with _open_lock:
-            _open.pop(cid, None)
+def _note_terminal(cid: str) -> None:
+    with _open_lock:
+        _open.pop(cid, None)
 
 
 def abandon_open_calls(*, error: str, purpose: str | None = None) -> int:
-    """Write a `failed` record for every call still open, and return how many.
-
-    How a caller that abandons work on purpose keeps the books honest without knowing the call
-    id (minted inside `complete()`). Idempotent. `purpose` narrows it to the caller's own kind
-    of work, leaving other in-flight calls alone.
+    """Write a `failed` record for every call still open and return how many — how a caller
+    abandoning work keeps the books honest without knowing the call ids. Idempotent; `purpose`
+    narrows it to that kind of work.
     """
     sink = _sink
     if sink is None:
@@ -177,25 +157,78 @@ def abandon_open_calls(*, error: str, purpose: str | None = None) -> int:
     return len(victims)
 
 
-# --- the wrapper -------------------------------------------------------------
+def _emit(sink: Sink, rec: dict) -> None:
+    """Recording must never break a real model call (a full disk, a slow subscriber)."""
+    try:
+        sink.record(rec)
+    except Exception:
+        pass
+
+
+def _attempt_reporter(sink: Sink, common: dict[str, Any]) -> Reporter:
+    """The retry loop's reporter for ONE call. An `attempt` record is the same call — same id —
+    on its next try: `attempt` is the try now starting, `after` what ended the previous one,
+    `retry_in` the wait before this one.
+    """
+    def report(attempt: int, tries: int, error: BaseException, retry_in: float) -> None:
+        rec = make_record("attempt", **common)
+        rec.update(attempt=attempt + 1, tries=tries, after=str(error)[:300], retry_in=retry_in)
+        _emit(sink, rec)
+    return report
+
+
+def _observed[A: _Answer](call: Callable[[], A], *, endpoint: str, model: str, purpose: str,
+                          kind: str | None, routines_home: Path | None,
+                          on_endpoint_error: Callable[[EndpointError], None] | None = None) -> A:
+    """Run `call` under the lifecycle: recorded when a sink is set, its usage priced either way,
+    its exception re-raised. `on_endpoint_error` sees a transport failure before it propagates.
+    """
+    sink = _sink
+    # No `process_id`: the daemon stamps it on the way into the task centre.
+    common: dict[str, Any] = {"id": uuid.uuid4().hex[:12], "endpoint": endpoint, "model": model,
+                              "purpose": purpose, "kind": kind}
+    if sink is not None:
+        started = make_record("started", **common)
+        note_started(started)
+        _emit(sink, started)
+    try:
+        if sink is None:
+            answer = call()
+        else:
+            with reporting_attempts(_attempt_reporter(sink, common)):
+                answer = call()
+    except BaseException as exc:
+        if on_endpoint_error is not None and isinstance(exc, EndpointError):
+            on_endpoint_error(exc)
+        if sink is not None:
+            _note_terminal(common["id"])
+            _emit(sink, make_record("failed", **common, error=str(exc)[:300]))
+        raise
+    if sink is not None:
+        _note_terminal(common["id"])
+    prices.price_usage(routines_home, endpoint, model, answer.usage)
+    if sink is not None:
+        _emit(sink, make_record("finished", **common, usage=answer.usage,
+                                provider=answer.provider or None))
+    return answer
+
+
 class InstrumentedEndpoint:
-    """Transparent decorator over a ChatEndpoint. Records each complete() to the current
-    sink and otherwise behaves exactly like `inner` — same Completion, same exceptions,
-    all standard kwargs forwarded untouched.
+    """A transparent wrapper over an adapter: same `Completion`, same exceptions, every standard
+    keyword forwarded; adapter-specific attributes fall through to the wrapped endpoint.
     """
 
     def __init__(self, inner: ChatEndpoint, routines_home: Path | None = None):
-        object.__setattr__(self, "_inner", inner)
-        # where the reference price cache lives; None prices from the static table alone
-        object.__setattr__(self, "_home", routines_home)
+        self._inner = inner
+        # where the price cache lives; None leaves a completion priced only by a reported bill
+        self._home = routines_home
 
     @property
     def name(self) -> str:
         return self._inner.name
 
-    def __getattr__(self, item):
-        # adapter-specific attributes fall through to the wrapped endpoint. Guard `_inner`
-        # so a missing attribute never recurses into itself.
+    def __getattr__(self, item: str) -> Any:
+        # Reached only for a name this object lacks; its own two must never recurse into here.
         if item in ("_inner", "_home"):
             raise AttributeError(item)
         return getattr(self._inner, item)
@@ -207,91 +240,37 @@ class InstrumentedEndpoint:
                  temperature: float | None = None,
                  purpose: str | None = None,
                  kind: str | None = None) -> Completion:
-        inner_kwargs = {"model": model, "schema": schema, "effort": effort,
-                        "max_tokens": max_tokens, "timeout": timeout,
-                        "temperature": temperature, "cacheable": kind in CACHEABLE_KINDS}
-        sink = _sink
-        if sink is None:                       # fast path: nothing observing
-            try:
-                comp = self._inner.complete(messages, **inner_kwargs)
-            except EndpointError as exc:
-                self._mark_health(exc, model)
-                raise
-            prices.price_usage(self._home, self._inner.name, model, comp.usage)
-            return comp
-        # No `process_id` here: the daemon stamps it on the way into the task centre.
-        common = {"id": uuid.uuid4().hex[:12], "endpoint": self._inner.name, "model": model,
-                  "purpose": purpose or "LLM call", "kind": kind}
-        started = make_record("started", **common)
-        note_started(started)          # so an abandoning caller can terminate it
-        _emit(sink, started)
-        try:
-            # the adapter's retry loop reports its boundaries through the `attempts` seam
-            with attempts.reporting(_attempt_reporter(sink, common)):
-                comp = self._inner.complete(messages, **inner_kwargs)
-        except BaseException as exc:
-            if isinstance(exc, EndpointError):
-                self._mark_health(exc, model)
-            _note_terminal(common["id"])
-            _emit(sink, make_record("failed", **common, error=str(exc)[:300]))
-            raise
-        _note_terminal(common["id"])
-        prices.price_usage(self._home, self._inner.name, model, comp.usage)
-        _emit(sink, make_record("finished", **common, usage=comp.usage,
-                                provider=comp.provider or None))
-        return comp
+        """The adapter's completion. `purpose` and `kind` describe the call in its records and
+        never reach the adapter; `kind` decides whether the prompt is cacheable.
+        """
+        return _observed(
+            lambda: self._inner.complete(messages, model=model, schema=schema, effort=effort,
+                                         max_tokens=max_tokens, timeout=timeout,
+                                         temperature=temperature,
+                                         cacheable=kind in CACHEABLE_KINDS),
+            endpoint=self._inner.name, model=model, purpose=purpose or "LLM call", kind=kind,
+            routines_home=self._home,
+            on_endpoint_error=lambda exc: self._mark_health(exc, model))
 
     def _mark_health(self, exc: EndpointError, model: str) -> None:
-        """Cooldowns are a PROVIDER-HEALTH signal: start one only when the adapter's own
-        transport retries were exhausted on a retryable-class failure. A deterministic failure
-        (bad key, malformed request) is a CONFIG error, and cooling it would outlast the fix.
-        A `Retry-After` is honoured as a minimum. (A model abandoned MID-TURN is cooled by the
-        engine regardless — engine/models/degrade.py.)
+        """Cool the provider when the adapter's own retries were exhausted on a retryable-class
+        failure. A deterministic one (a bad key, a malformed request) is a CONFIG error, and
+        cooling it would outlast the fix. A model abandoned mid-turn is cooled by the engine
+        regardless.
         """
         if exc.retryable:
-            # `durable` says the cooldown's EXPIRY will mean nothing (a spent allowance, an
-            # unpayable account): the mark is the same, but the last-resort reach-back in
-            # `failover.next_after` must not read this member as recovered.
             failover.mark_failed(self._inner.name, model,
                                  cooldown_s=failover.cooldown_for(exc),
                                  durable=failover.durable_for(exc))
 
 
-def observe_call(call, *, endpoint: str, model: str, purpose: str, kind: str):
-    """Record a transport call that is not a chat completion — a decision model's
-    (endpoints/decisions.py) — with the same started/finished/failed lifecycle, so it shows in
-    the activity dock like any other model call. `call()` returns an object carrying `usage`
-    and `provider`; it is returned with its usage priced (see below), and its exception re-raised.
+def observe_call[A: _Answer](call: Callable[[], A], *, endpoint: str, model: str, purpose: str,
+                             kind: str) -> A:
+    """Run a transport call that is not a chat completion — a decision model's — under the same
+    lifecycle, so it shows like any other model call.
+
+    A decision model is configured apart from the catalog, so only a bill its provider REPORTED
+    prices it; nothing is looked up.
     """
-    sink = _sink
-    if sink is None:
-        out = call()
-        prices.price_usage(None, endpoint, model, out.usage)
-        return out
-    common: dict = {"id": uuid.uuid4().hex[:12], "endpoint": endpoint, "model": model,
-                    "purpose": purpose, "kind": kind}
-    started = make_record("started", **common)
-    note_started(started)
-    _emit(sink, started)
-    try:
-        with attempts.reporting(_attempt_reporter(sink, common)):
-            out = call()
-    except BaseException as exc:
-        _note_terminal(common["id"])
-        _emit(sink, make_record("failed", **common, error=str(exc)[:300]))
-        raise
-    _note_terminal(common["id"])
-    # a decision model is configured apart from the catalog, so only what its provider
-    # REPORTED billing prices it (prices.price_usage); nothing is looked up for it
-    prices.price_usage(None, endpoint, model, out.usage)
-    _emit(sink, make_record("finished", **common, usage=out.usage,
-                            provider=out.provider or None))
-    return out
-
-
-def _emit(sink, rec: dict) -> None:
-    """Recording must never break a real LLM call (disk full, a slow subscriber…)."""
-    try:
-        sink.record(rec)
-    except Exception:
-        pass
+    return _observed(call, endpoint=endpoint, model=model, purpose=purpose, kind=kind,
+                     routines_home=None)

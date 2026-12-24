@@ -4,14 +4,14 @@ when it cannot say, with the reason beside it — and a model has no effort cont
 from playwright.sync_api import expect
 
 from rsched.config import load_server_config
-from rsched.endpoints.catalog import model_ids
+from rsched.endpoints.catalog import providers
 
 HEADERS = {"Authorization": "Bearer ui-test-token"}
 
 
 def _catalog(ui, ui_page, monkeypatch, listing):
     """One openai endpoint with one catalog model; `listing` is what the endpoint says."""
-    monkeypatch.setattr(model_ids, "list_ids", lambda ep: listing)
+    monkeypatch.setattr(providers, "list_ids", lambda ep: listing)
     assert ui_page.request.post(f"{ui.url}/api/settings/endpoints", headers=HEADERS,
         data={"name": "pick-ep", "kind": "openai", "base_url": "http://127.0.0.1:1/v1"}).ok
     assert ui_page.request.post(f"{ui.url}/api/settings/models", headers=HEADERS,

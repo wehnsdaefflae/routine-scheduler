@@ -22,7 +22,7 @@ from rsched.config.decisions import multimodal_effective
 from rsched.config.routine import RoutineConfig
 from rsched.config.server import ServerConfig
 from rsched.connections.providers import PROVIDERS
-from rsched.endpoints.model_fit import model_window_problem
+from rsched.endpoints.window import model_window_problem
 from rsched.permissions import fsroots
 from rsched.reminders import curated
 

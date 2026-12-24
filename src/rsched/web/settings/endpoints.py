@@ -22,12 +22,8 @@ from rsched.config import (
 )
 from rsched.config.store import rewrite_block
 from rsched.endpoints.catalog import limits
-from rsched.endpoints.endpoint_keys import (
-    key_source,
-    refuse_a_credential_nobody_holds,
-    resolve_inline_key,
-)
-from rsched.endpoints.model_fit import effective_window_pair, fit_fields
+from rsched.endpoints.credentials import credential_problem, key_source, resolve_inline_key
+from rsched.endpoints.window import effective_window_pair, fit_fields
 
 router = APIRouter()
 
@@ -194,7 +190,7 @@ class EndpointBody(BaseModel):
     name: str
     kind: str
     base_url: str = ""
-    # THREE states, and the distinction is the point (D208, settings/endpoint_keys.py):
+    # THREE states, and the distinction is the point (D208, endpoints/credentials.py):
     # absent or "" keep a stored inline key (the editor submits the field blank on every
     # unrelated edit); an explicit null CLEARS it. Read via model_fields_set, never a dump.
     api_key: str | None = ""
@@ -239,7 +235,8 @@ def upsert_endpoint(request: Request, body: EndpointBody, name: str | None = Non
         # Last, on the ASSEMBLED spec: every preserved field is in it, so the check reads the
         # endpoint as it would be loaded. It raises, which aborts the whole read-modify-write
         # inside the config lock — nothing is written on a refusal.
-        refuse_a_credential_nobody_holds(key, spec, prev)
+        if problem := credential_problem(key, spec, prev):
+            raise HTTPException(400, problem)
         endpoints[key] = spec
 
     return _rewrite_endpoints(request, mutate)

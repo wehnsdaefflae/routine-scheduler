@@ -1749,7 +1749,7 @@ def test_endpoints_prefer_inline_key(monkeypatch):
 
     ep = make_endpoint(EndpointConfig(name="x", kind="openai", api_key="inline-123",
                                       key_env_file="/nonexistent.env", key_var="K"))
-    assert ep._resolve_key() == "inline-123"
+    assert ep.resolve_key() == "inline-123"
 
 
 def test_secrets_store(client, tmp_path, monkeypatch):
@@ -1792,7 +1792,7 @@ def test_secrets_injected_into_utils_and_endpoints(tmp_path, monkeypatch):
     from rsched.config import EndpointConfig
     from rsched.endpoints import make_endpoint
     ep = make_endpoint(EndpointConfig(name="or", kind="openai", key_var="OPENROUTER_KEY"))
-    assert ep._resolve_key() == "sk-or-xyz"          # the endpoint picks it up from the store
+    assert ep.resolve_key() == "sk-or-xyz"          # the endpoint picks it up from the store
 
 
 def test_github_device_poll_unknown_flow(client):

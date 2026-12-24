@@ -1,13 +1,8 @@
-"""A message's `media` list → OpenAI-compatible content PARTS, one part shape per modality.
-
-A pure mapping from the modality allowlist (`media_types.MEDIA_MODALITIES`) to the four part
-shapes this wire knows — OpenAI's published shape, or where none exists the one
-OpenAI-compatible servers agree on:
+"""A message's `media` list as OpenAI-compatible content PARTS, one part shape per modality:
 
 * image → `image_url` with a base64 data URI
 * pdf   → `file` / `file_data` with a base64 data URI
-* audio → `input_audio` with raw base64 `data` plus a bare `format` word ("wav", "mp3") — the
-  only part here that does NOT take a data URI, which is why format is derived separately
+* audio → `input_audio` with raw base64 `data` and a bare `format` word, never a data URI
 * video → `video_url` with a base64 data URI, mirroring `image_url`
 
 Whether a file reaches a provider at all is `supports_media`'s decision, made earlier.
@@ -18,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.endpoints.base import Message
-from rsched.endpoints.media_types import modality_of, read_media_b64
+from rsched.endpoints.media_types import attachment_b64, modality_of, unavailable_note
 
 #: mime → the bare `format` word OpenAI's `input_audio` part wants — explicit, because it is not
 #: always the subtype (audio/mpeg is "mp3") and the API rejects an unknown word.
@@ -49,7 +44,6 @@ def media_part(item: dict, b64: str) -> dict:
         return {"type": "file", "file": {"filename": Path(item["path"]).name,
                                          "file_data": f"data:{mime};base64,{b64}"}}
     if modality == "audio":
-        # The one part that carries raw base64 rather than a data URI (OpenAI's own shape).
         return {"type": "input_audio", "input_audio": {"data": b64, "format": audio_format(mime)}}
     if modality == "video":
         return {"type": "video_url", "video_url": {"url": f"data:{mime};base64,{b64}"}}
@@ -57,27 +51,23 @@ def media_part(item: dict, b64: str) -> dict:
 
 
 def content_parts(content: str, media: list[dict]) -> list[dict]:
-    """A message's string content + media list → OpenAI content parts: text first, then one
-    part per file, built from bytes the engine captured when it verified the file.
+    """A message's text and `media` list as content parts: the text first, then one part per
+    file.
     """
     parts: list[dict] = [{"type": "text", "text": content}] if content else []
     for item in media:
         try:
-            # Prefer bytes the engine captured when it verified the file: a later overwrite or
-            # cleanup must not invalidate an attachment already promised to the model.
-            b64 = item.get("b64") or read_media_b64(item["path"])
+            b64 = attachment_b64(item)
         except OSError as exc:
-            parts.append({"type": "text", "text":
-                          f"[Attachment unavailable: {item['path']}: {exc}. "
-                          "The earlier observation remains in the conversation.]"})
+            parts.append({"type": "text", "text": unavailable_note(item, exc)})
             continue
         parts.append(media_part(item, b64))
     return parts
 
 
 def render_media(messages: list[Message]) -> list[Message]:
-    """Rewrite any message carrying `media` into OpenAI content-array form; text-only
-    messages keep their plain string content. Drops the engine-side `media` key.
+    """`messages` with each `media` list rendered into content-array form and the engine-side
+    key dropped; a text-only message keeps its plain string content.
     """
     return [{"role": m["role"], "content": content_parts(m.get("content", ""), m["media"])}
             if m.get("media") else {"role": m["role"], "content": m["content"]}

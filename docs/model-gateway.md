@@ -110,7 +110,7 @@ subscription route's cost budget read ([run analytics](run-analytics.md#what-a-r
 **`-metered` names the paid route of the SAME model.** Where one model is reachable both on a
 subscription and pay-per-use, the gateway names the paid route `<name>-metered`
 (`claude-opus-5-metered`, served by OpenRouter's `anthropic/claude-opus-5`). The scheduler reads a
-trailing `-metered` as that suffix and nothing else (`catalogs.reference_name`), so the id looks
+trailing `-metered` as that suffix and nothing else (`providers.reference_name`), so the id looks
 up `<name>`'s list price in the reference catalog — the fallback for a call whose bill was not
 reported. Only the suffix counts: an id with `metered` elsewhere in it is its own name. Its
 WINDOW is its route's like any other name's: `claude-opus-5-metered` is read from OpenRouter's

@@ -1,4 +1,4 @@
-"""Decision-model transports (endpoints/decisions*.py) and their config (config/decisions.py)."""
+"""Decision-model transports (endpoints/decisions.py) and their config (config/decisions.py)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import yaml
 
 from rsched.config import ServerConfig, load_server_config
 from rsched.config.decisions import DecisionEndpointConfig, DecisionModelConfig
-from rsched.endpoints import decisions_systemone, instrument
+from rsched.endpoints import decisions, instrument
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import (
     DecisionImage,
@@ -121,7 +121,7 @@ def test_catalog_rows_mark_the_defaults():
 def test_systemone_sends_and_reads_jevs_shape(monkeypatch):
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"OPENROUTER_API_KEY": "or-key"})
     seen: list = []
-    _respond(monkeypatch, decisions_systemone, {
+    _respond(monkeypatch, decisions, {
         "model": "typesafe/jev-1.13-20260917", "provider": "TypeSafe",
         "answers": {"is_bug": {"type": "noul", "noul": 0.96},
                     "team": {"type": "choice", "choice": "payments", "confidence": 0.67,
@@ -157,7 +157,7 @@ def test_systemone_sends_images_as_data_urls(monkeypatch, tmp_path):
     img = tmp_path / "a.png"
     img.write_bytes(b"\x89PNG")
     seen: list = []
-    _respond(monkeypatch, decisions_systemone,
+    _respond(monkeypatch, decisions,
              {"answers": {"is_bug": {"type": "noul", "noul": 0.9}}}, seen=seen)
     s = _server()
     s.decision_endpoints["otari"] = DecisionEndpointConfig(
@@ -171,7 +171,7 @@ def test_systemone_sends_images_as_data_urls(monkeypatch, tmp_path):
     assert seen[0]["body"]["images"] == ["data:image/png;base64,iVBORw=="]
     assert out.answers[0].probability == 0.9
     assert "images" not in endpoint.body("x", [], QS[:1], "m")
-    too_many = [DecisionImage(img, "image/png")] * (decisions_systemone.MAX_IMAGES + 1)
+    too_many = [DecisionImage(img, "image/png")] * (decisions.MAX_IMAGES + 1)
     with pytest.raises(EndpointError, match="at most 16 images"):
         endpoint.decide("x", too_many, QS[:1], model=ref.model, timeout=30)
     assert len(seen) == 1, "an over-long request reached the wire"
@@ -186,7 +186,7 @@ def test_systemone_needs_a_key(monkeypatch):
 
 
 def test_an_auth_failure_says_so(monkeypatch):
-    _respond(monkeypatch, decisions_systemone, {"error": {"message": "bad key"}}, status=401)
+    _respond(monkeypatch, decisions, {"error": {"message": "bad key"}}, status=401)
     endpoint, ref = pick_decision_model(_server(), "vl8b", images=False)
     with pytest.raises(EndpointError) as err:
         endpoint.decide("x", [], QS, model=ref.model, timeout=30)
@@ -203,7 +203,7 @@ def test_a_decision_is_recorded_like_a_completion(monkeypatch):
 
     instrument.set_sink(Sink())
     try:
-        _respond(monkeypatch, decisions_systemone, {
+        _respond(monkeypatch, decisions, {
             "answers": {"is_bug": {"type": "noul", "noul": 0.5}},
             "usage": {"input_tokens": 9}})
         from rsched.endpoints.decisions import decide

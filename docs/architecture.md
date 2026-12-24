@@ -556,13 +556,14 @@ the limits (single-writer status.json preserved).
 
 ## Endpoints (endpoints/) — transports, not agents
 
-Chat-completion adapters implementing one `ChatEndpoint.complete(...)` (`base.py` — tenacity retries on
-retryable `EndpointError`s; a 200 with an unparseable body is one of them). Both honor
+Chat-completion adapters implementing one `ChatEndpoint.complete(...)` (`base.py`; `transport.py`
+holds the one POST and the tenacity retries on retryable `EndpointError`s — a 200 with an
+unparseable body is one of them). Both honor
 `ModelRef.effort` and report prompt-cache traffic as usage `cached_in`/`cache_write` (kept out of `in`).
-The credential ladder (`resolve_api_key`: inline api_key → key_var in Secrets → key_env_file) has label-only mirrors BESIDE the resolvers
+The credential ladder (`credentials.resolve_api_key`: inline api_key → key_var in Secrets → key_env_file) has a label-only mirror over the same walk
 (`api_key_source`) feeding the Settings card's "credential in use" line — which rung is
 live, plus a shadow warning when an inline key hides a set secret; key values never leave the server.
-The WRITE side of the same ladder is `endpoints/endpoint_keys.py`: an endpoints save reads
+The WRITE side of the same ladder lives beside it: an endpoints save reads
 the submitted `api_key` in three states (absent and `""` keep a stored inline key, since the
 editor submits the field blank; an explicit `null` clears it) and refuses a save that would
 leave the endpoint with no rung resolving at all — but only when that save is what changed the
@@ -615,7 +616,7 @@ surprise. A run's TURN completion is not a subcall — it keeps `engine/models/c
 which carries the contract delivery the retry loop needs.
 
 Whether that caching is actually WORKING is a measured reading, not an assumption:
-`endpoints.base.cache_read_share` divides reads by all cache traffic, the Stats tab carries it on
+`endpoints.usage.cache_read_share` divides reads by all cache traffic, the Stats tab carries it on
 every slice, and a run finishing below half raises a `cache_read_degraded` health event. Reads on
 their own cannot answer it — a transport that stopped resuming its session still serves the static
 prefix from cache while re-writing the conversation every turn, which reads as healthy and bills
@@ -687,14 +688,14 @@ event type) and stamping each turn's `usage.model` with the model that actually 
 status.json (`ctx.main_model`) and spend attribution stay truthful. Advancing is forward-only
 within a run, with ONE exception: with nothing usable left ahead of it the chain looks back once
 rather than reporting itself exhausted, taking a member whose cooldown has lapsed and whose
-failure was not an allowance it cannot get back (`failover._last_resort`; such a switch is marked
+failure was not an allowance it cannot get back (`failover.next_after`; such a switch is marked
 `last_resort: true` in the payload). Nothing reachable in either direction → the run fails exactly
 as before; models without `fallbacks` behave exactly as before.
 
 **Decision models** are a separate catalog (`config/decisions.py`: `decision_endpoints`,
 `decision_models`, the `decision_model` / `decision_media_model` defaults) with a separate
 transport contract — evidence + typed questions in, probabilities out (`endpoints/decisions.py`,
-one adapter for the one wire protocol: `decisions_systemone.py` for TypeSafe's Jev, direct, through
+one adapter for the one wire protocol: `SystemOneDecisions` for TypeSafe's Jev, direct, through
 OpenRouter or an Otari gateway, and the predator server). No chat role
 resolves into one and a typed question (`endpoints/decisions.py`) reaches nothing else; an
 instance with none configured never shows a run the kind. A call is recorded through

@@ -5,7 +5,8 @@ from __future__ import annotations
 import pytest
 
 from rsched.endpoints import errorsignal
-from rsched.endpoints.base import EndpointError, raise_for_status
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.transport import raise_for_status
 from rsched.engine.models import degrade, overflow
 
 #: A billing cap whose MESSAGE carries overflow vocabulary. `error.code` says what it is.

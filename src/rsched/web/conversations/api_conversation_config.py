@@ -16,7 +16,7 @@ from fastapi import APIRouter, Request
 from rsched.config import ROUTINE_MODEL_ROLES
 from rsched.config.base import DEFAULT_LADDER, TUNING_KEYS
 from rsched.core.paths import atomic_write_yaml, read_yaml
-from rsched.endpoints.model_fit import window_meta
+from rsched.endpoints.window import window_meta
 from rsched.engine.oversight.ladder import DEFAULT_TURN_INTERVAL, oversight_turns_for
 from rsched.machines import privilege
 from rsched.readmodels import playbook_offer

@@ -106,7 +106,7 @@ writing `.control/decision-shadow.jsonl` — each model's answer wherever both s
 
 ## The protocol
 
-Every provider speaks one wire shape; its adapter (`endpoints/decisions_systemone.py`)
+Every provider speaks one wire shape; its adapter (`endpoints/decisions.py`)
 normalises it to the engine's answers. OpenAI's Decisions API (`POST {base}/decisions`) had an
 adapter of its own until it was removed: no configured endpoint used it.
 

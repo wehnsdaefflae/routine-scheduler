@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.endpoints.base import EndpointError, raise_for_status
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.transport import raise_for_status
 
 CONCURRENCY_402 = (
     '{"error":{"message":"This request would exceed your available credits given your '

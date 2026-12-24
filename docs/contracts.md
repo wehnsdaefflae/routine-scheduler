@@ -1087,7 +1087,7 @@ by a test, by the engine, or by a past incident.
   that stops resuming its session still serves the static system+tools prefix from cache,
   so `cached_in` stays large and the token count actually FALLS — while the whole
   conversation is re-WRITTEN every turn at 1.25x instead of re-read at 0.1x. Only reads ÷
-  (reads + writes) shows it (`endpoints.base.cache_read_share`), which is why every Stats
+  (reads + writes) shows it (`endpoints.usage.cache_read_share`), which is why every Stats
   slice carries both halves and a run finishing under 0.5 raises `cache_read_degraded`. Read the
   SLICE as well as the ratio: the four days that burned a weekly subscription limit were ONE
   endpoint going bad beside healthy ones.
@@ -1158,8 +1158,8 @@ by a test, by the engine, or by a past incident.
   refreshing on a 24h TTL from the scheduler tick (new model keys, or an edited gateway routing
   file, refresh immediately). A figure belongs to the ROUTE a call takes, never to the model's
   name: an endpoint behind a gateway (`gateway:` → `gateways:` in config.yaml) resolves each name
-  through Otari's own `config.yml` aliases (`endpoints/catalog/routes.py`) and reads that route's catalog
-  (`endpoints/catalog/routecatalogs.py`) — CLIProxyAPI's catalog for the subscription PLAN the config
+  through Otari's own `config.yml` aliases and reads that route's catalog
+  (`endpoints/catalog/routes.py`) — CLIProxyAPI's catalog for the subscription PLAN the config
   names (`plans:`, never guessed: Codex Plus serves gpt-5.6-luna at 372,000, the API 1,050,000),
   OpenRouter by exact id via `top_provider`, Nano-GPT's detailed listing, the static Claude table
   for Anthropic's own API alone. Any other endpoint is read from its own listing. Nothing falls
@@ -1169,7 +1169,7 @@ by a test, by the engine, or by a past incident.
   BOTH knobs are the route's published maximum (operator, 2026-11-20: "not below" — this reversed
   the old 32,000 / quarter-window output clamp), with ONE guard: a published output figure that is
   the window restated (OpenRouter's ⌊0.9 × window⌋ placeholder, or the window itself;
-  `routecatalogs.is_placeholder`) is not a maximum — providers validate
+  `routes.is_placeholder`) is not a maximum — providers validate
   `input + requested_output <= window` — and is replaced by the figure the other catalogs agree on,
   or left unknown. A row with a window and no published maximum claims no output figure.
   **And a window the RUN was told must stay true.** The `CAPABILITIES` line states

@@ -24,7 +24,8 @@ from rsched.config.decisions import (
     multimodal_effective,
 )
 from rsched.config.store import reload_into, rewrite_block, update_config
-from rsched.endpoints.base import EndpointError, api_key_source
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.credentials import api_key_source
 from rsched.endpoints.decisions import (
     DEFAULT_BASE_URLS,
     DecisionQuestion,

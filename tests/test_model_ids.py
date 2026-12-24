@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from rsched.config import EndpointConfig
-from rsched.endpoints.catalog import model_ids
+from rsched.endpoints.catalog import providers
 
 SECRET = "proxy-client-secret"
 
@@ -29,7 +29,7 @@ def served(monkeypatch):
             return result
         monkeypatch.setattr(httpx, "get", fake)
         return asked
-    monkeypatch.setattr(model_ids, "resolve_api_key", lambda **kw: SECRET)
+    monkeypatch.setattr(providers, "resolve_api_key", lambda **kw: SECRET)
     return install
 
 
@@ -42,7 +42,7 @@ def test_an_anthropic_proxy_is_asked_on_v1_models_with_the_endpoints_own_key(ser
                                                       {"id": "claude-opus-5"},
                                                       {"id": "gpt-oss-120b-medium"},
                                                       {"object": "model"}]}))
-    out = model_ids.list_ids(_proxy())
+    out = providers.list_ids(_proxy())
     assert out == {"ok": True, "ids": ["claude-opus-5", "gemini-3-pro", "gpt-oss-120b-medium"]}
     (url, headers), = asked
     assert url == "http://cliproxy:8317/v1/models"
@@ -52,7 +52,7 @@ def test_an_anthropic_proxy_is_asked_on_v1_models_with_the_endpoints_own_key(ser
 def test_an_openai_endpoint_is_asked_on_models_beneath_its_own_v1(served):
     asked = served(httpx.Response(200, json={"data": [{"id": "b"}, {"id": "a"}]}))
     ep = EndpointConfig(name="vllm", kind="openai", base_url="http://host:8000/v1")
-    assert model_ids.list_ids(ep) == {"ok": True, "ids": ["a", "b"]}
+    assert providers.list_ids(ep) == {"ok": True, "ids": ["a", "b"]}
     assert asked[0][0] == "http://host:8000/v1/models"
     assert "x-api-key" not in asked[0][1]
 
@@ -62,14 +62,14 @@ def test_openrouter_and_nanogpt_use_their_own_catalog_readers(served):
         {"data": [{"id": "z-ai/glm-5.2", "context_length": 100}]} if "openrouter" in url
         else {"data": [{"id": "nano/one"}, {"id": "nano/two", "context_length": 5}]})))
     ep = EndpointConfig(name="or", kind="openai", base_url="https://openrouter.ai/api/v1")
-    assert model_ids.list_ids(ep) == {"ok": True, "ids": ["z-ai/glm-5.2"]}
+    assert providers.list_ids(ep) == {"ok": True, "ids": ["z-ai/glm-5.2"]}
     nano = EndpointConfig(name="nano", kind="openai", base_url="https://nano-gpt.com/api/v1")
-    assert model_ids.list_ids(nano) == {"ok": True, "ids": ["nano/one", "nano/two"]}
+    assert providers.list_ids(nano) == {"ok": True, "ids": ["nano/one", "nano/two"]}
 
 
 def test_a_listing_with_no_models_is_ok_and_empty_not_an_error(served):
     served(httpx.Response(200, json={"data": []}))
-    assert model_ids.list_ids(_proxy()) == {"ok": True, "ids": []}
+    assert providers.list_ids(_proxy()) == {"ok": True, "ids": []}
 
 
 @pytest.mark.parametrize("reply", [
@@ -80,14 +80,14 @@ def test_a_listing_with_no_models_is_ok_and_empty_not_an_error(served):
 ])
 def test_every_failure_is_a_soft_fixed_sentence_that_never_carries_the_key(served, reply):
     served(reply)
-    out = model_ids.list_ids(_proxy())
+    out = providers.list_ids(_proxy())
     assert out["ok"] is False and out["error"]
     assert SECRET not in json.dumps(out)
 
 
 def test_an_endpoint_without_a_base_url_is_told_so_before_any_request(served):
     asked = served(httpx.Response(200, json={"data": []}))
-    out = model_ids.list_ids(EndpointConfig(name="bare", kind="anthropic"))
+    out = providers.list_ids(EndpointConfig(name="bare", kind="anthropic"))
     assert out["ok"] is False and "base URL" in out["error"] and not asked
 
 
@@ -97,7 +97,7 @@ def test_an_endpoint_without_a_base_url_is_told_so_before_any_request(served):
 def test_the_route_is_soft_404s_an_unknown_endpoint_and_refuses_the_routine_token(
         api_client, monkeypatch):
     c, _tmp = api_client
-    monkeypatch.setattr(model_ids, "list_ids", lambda ep: {"ok": True, "ids": ["m-1"]})
+    monkeypatch.setattr(providers, "list_ids", lambda ep: {"ok": True, "ids": ["m-1"]})
     assert c.get("/api/settings/endpoints/dummy/model-ids").json() == {"ok": True, "ids": ["m-1"]}
     assert c.get("/api/settings/endpoints/nope/model-ids").status_code == 404
     c.app.state.server.routine_token = "routine-only"

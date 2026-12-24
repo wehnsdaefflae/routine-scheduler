@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict
 
 from rsched.config import DEFAULT_DELIBERATION, DELIBERATION_LEVELS, load_routine
 from rsched.core.paths import atomic_write_json
-from rsched.endpoints.model_fit import model_window_problem
+from rsched.endpoints.window import model_window_problem
 from rsched.library.workflows import library
 from rsched.runs import conversations as conv_mod
 from rsched.settings.config_fields import validate_efforts, validate_models, validate_roots

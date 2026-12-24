@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 
+from rsched.endpoints.window import window_ceiling_tokens
 from rsched.engine.actions.actionschema import brief_value
 
 COMPACT_AT_FRACTION = 0.6
@@ -46,11 +47,6 @@ def input_cap_tokens(context_tokens: int, max_output_tokens: int, *, cached: boo
     """Compaction trigger in estimated input tokens, with output reserved separately."""
     fraction = COMPACT_AT_FRACTION_CACHED if cached else COMPACT_AT_FRACTION
     return min(fraction * context_tokens, window_ceiling_tokens(context_tokens, max_output_tokens))
-
-
-def window_ceiling_tokens(context_tokens: int, max_output_tokens: int) -> int:
-    """Available input tokens. Input estimates carry their own conservative packing margin."""
-    return max(0, context_tokens - max_output_tokens)
 
 
 def turn_record(turn: int, action: dict) -> dict:

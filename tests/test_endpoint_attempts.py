@@ -5,8 +5,13 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from rsched.endpoints import attempts
-from rsched.endpoints.base import CONNECT_TIMEOUT, EndpointError, post_json, with_retries
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.transport import (
+    CONNECT_TIMEOUT,
+    post_json,
+    reporting_attempts,
+    with_retries,
+)
 
 
 def _flaky(n_failures: int, exc=None):
@@ -30,7 +35,7 @@ def test_each_boundary_is_reported_from_inside_the_loop(monkeypatch):
     seen: list[tuple] = []
 
     fn, calls = _flaky(2)
-    with attempts.reporting(lambda attempt, tries, error, retry_in:
+    with reporting_attempts(lambda attempt, tries, error, retry_in:
                             seen.append((attempt, tries, str(error), retry_in))):
         assert with_retries(fn) == "ok"
     assert len(calls) == 3
@@ -45,7 +50,7 @@ def test_an_exhausted_loop_reports_every_boundary_but_not_the_last_failure(monke
     monkeypatch.setattr("time.sleep", lambda s: None)
     seen: list[int] = []
     fn, calls = _flaky(9)
-    with attempts.reporting(lambda attempt, tries, error, retry_in: seen.append(attempt)), \
+    with reporting_attempts(lambda attempt, tries, error, retry_in: seen.append(attempt)), \
             pytest.raises(EndpointError, match="boom"):
         with_retries(fn)
     assert len(calls) == 3 and seen == [1, 2]
@@ -54,7 +59,7 @@ def test_an_exhausted_loop_reports_every_boundary_but_not_the_last_failure(monke
 def test_a_non_retryable_error_reports_no_boundary(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     seen: list[int] = []
-    with attempts.reporting(lambda attempt, tries, error, retry_in: seen.append(attempt)), \
+    with reporting_attempts(lambda attempt, tries, error, retry_in: seen.append(attempt)), \
             pytest.raises(EndpointError):
         with_retries(lambda: (_ for _ in ()).throw(EndpointError("fatal")))
     assert seen == []
@@ -68,7 +73,7 @@ def test_no_reporter_is_the_default_and_a_broken_one_never_breaks_the_call(monke
     assert with_retries(fn) == "ok" and len(calls) == 2      # nothing installed: unchanged
 
     fn2, calls2 = _flaky(1)
-    with attempts.reporting(lambda *_a: (_ for _ in ()).throw(RuntimeError("reporter down"))):
+    with reporting_attempts(lambda *_a: (_ for _ in ()).throw(RuntimeError("reporter down"))):
         assert with_retries(fn2) == "ok"
     assert len(calls2) == 2
 
@@ -76,7 +81,7 @@ def test_no_reporter_is_the_default_and_a_broken_one_never_breaks_the_call(monke
 def test_the_reporter_does_not_leak_out_of_its_scope(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     seen: list[int] = []
-    with attempts.reporting(lambda attempt, *_rest: seen.append(attempt)):
+    with reporting_attempts(lambda attempt, *_rest: seen.append(attempt)):
         pass
     fn, _calls = _flaky(1)
     assert with_retries(fn) == "ok"

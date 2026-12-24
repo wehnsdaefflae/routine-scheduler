@@ -1,7 +1,7 @@
 """D318. A failover chain may reach BACK to a recovered member, but only when the alternative is
 reporting itself exhausted and killing the run — forward-only stays the rule everywhere else, so
 the reach-back is reachable only through the branch `next_after` takes when nothing forward is
-left (`failover._last_resort`), and the quota half of the forward-only argument is defended here
+left, and the quota half of the forward-only argument is defended here
 as hard as the reach-back itself: a cooldown expires, an allowance does not, and both stop
 reading as cooling on the same schedule, so a member whose failure was DURABLE must stay
 unreachable even as a last resort or this exception becomes the five-minute flap forward-only was
@@ -100,7 +100,7 @@ def test_an_unknown_member_is_not_a_reach_back():
 
 
 def test_the_head_itself_failing_has_nowhere_to_reach_back_to():
-    """A one-member chain, and the first rung of any chain: `_last_resort` looks at the
+    """A one-member chain, and the first rung of any chain: the reach-back looks at the
     members BEFORE the failure, and there are none."""
     assert failover.next_after([_ref("only")], _ref("only")[1], **ANY_REQUEST) is None
 

@@ -74,7 +74,7 @@ from rsched.endpoints.catalog.prices import price_for
 #: costs nothing beside a silently partial measurement.
 HEAD_LINES = 200
 
-#: The token counts a usage row carries (`endpoints.prices.USAGE_KEYS`). A row holding any of
+#: The token counts a usage row carries (`endpoints.usage.TOKEN_KEYS`). A row holding any of
 #: them is a metered turn — whether or not it also names its model.
 _TOKEN_KEYS = ("in", "out", "cached_in", "cache_write")
 

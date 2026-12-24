@@ -1,38 +1,10 @@
-"""Anthropic Messages API adapter.
+"""The Anthropic Messages adapter — a WIRE, not a provider: the same transport serves the API, a
+subscription proxy and a gateway.
 
-Schema enforcement via tool use: one tool named "action" whose input_schema is the requested
-schema, offered on plain `auto` (`_AUTO`), so a reply may chain CALLS. Without one it is a plain
-messages call.
-
-**Why not forced.** The Messages API allows thinking only on `auto`, so a forced `tool_choice`
-makes a configured EFFORT meaningless (the subscription proxy strips it), and the newest Claude
-models refuse forcing outright. An `auto` reply no action can be read from is RE-ASKED once,
-forced (`_reask_forced`), inside the same call; the completion marks it in
-`stop_details["forced_reask"]`. An endpoint validated on the forced route keeps it with
-`tool_choice: forced` on its config.
-
-Every optional field a model may refuse — the forced `tool_choice`, `output_config` (effort),
-`temperature`, the `cache_control` markers — rides the body, and a 400 that NAMES one degrades
-it for a retry (`_degrade`). This adapter's KIND is a WIRE, not a provider. On `auto` a reply may
-carry SEVERAL calls: they are READ in reply order (`parsed` + `parsed_rest`) and
-`engine/actions/chain.py` runs them in that order.
-
-**Past actions are sent as CALLS** (`anthropic_messages.native_turns`): a model reading its own
-history as JSON text writes its next action as text too, which ends nothing. So each past action
-renders as a `tool_use` of the action tool and the message after it as that call's
-`tool_result`.
-
-A reply no action can be read from says what it DID carry: `stop_details["unread"]` lists its
-content blocks (types and a call's input type, never a value).
-
-Prompt caching: cache_control breakpoints on the tools block and the system prompt plus a moving
-breakpoint on the last message. A ONE-SHOT call (`cacheable=False`) must not write a cache it
-will never read; since the proxy places its own breakpoints on a request carrying none, it sends
-ONE on its smallest prefix (`anthropic_messages.claim_placement`). Cache traffic is reported as
-usage "cached_in" / "cache_write" (kept out of "in"); a billed figure the wire reports as "cost".
-
-Multimodal: images and PDFs in a message's `media` list become base64 content blocks. Every
-message-level rendering lives in `anthropic_messages.py`; this module is the transport.
+A schema is enforced through one tool, `action`, offered on `auto` so thinking and effort reach
+the model and a reply may chain calls; every readable call is kept, in reply order. An `auto`
+reply no action can be read from is re-asked ONCE, forced. Each optional field a model may
+refuse rides the body and is degraded when a 400 names it. Rendering is `anthropic_messages`.
 """
 
 from __future__ import annotations
@@ -42,28 +14,21 @@ import logging
 import httpx
 
 from rsched.config import DEFAULT_MODEL_MAX_TOKENS, EndpointConfig
-from rsched.endpoints.base import (
-    DEFAULT_TIMEOUT,
-    Completion,
-    EndpointError,
-    Message,
-    json_or_raise,
-    post_json,
-    raise_for_status,
-    resolve_api_key,
-    split_system,
-    with_retries,
-)
+from rsched.endpoints.base import DEFAULT_TIMEOUT, Completion, EndpointError, Message
+from rsched.endpoints.credentials import resolve_api_key
 from rsched.endpoints.media_types import supports_media_type
+from rsched.endpoints.transport import json_or_raise, post_json, raise_for_status, with_retries
 from rsched.endpoints.usage import reading as usage_reading
 from rsched.endpoints.usage import summed
 
 from .anthropic_messages import (
+    EPHEMERAL,
     claim_placement,
     mark_tail,
     merge_consecutive,
     native_turns,
     render_media,
+    split_system,
     strip_cache_control,
 )
 
@@ -71,12 +36,14 @@ log = logging.getLogger("rsched.endpoints.anthropic")
 
 API_VERSION = "2023-06-01"
 
-#: What THIS WIRE carries, independent of any model (D192): no audio or video blocks exist.
+#: What THIS WIRE carries, whatever the model: it has no audio or video block.
 WIRE_AUDIO = False
 WIRE_VIDEO = False
 
-#: Optional top-level fields and the words in a 400's body that name each (the 400 is
-#: non-retryable, the same wire serves models that accept them). `cache_control` and
+#: The tool a schema is offered as.
+ACTION_TOOL = "action"
+
+#: Optional top-level fields and the words in a 400's body that name each. `cache_control` and
 #: `tool_choice` are handled in `_degrade` itself.
 _DROPPABLE = (
     ("output_config", ("effort", "output_config")),
@@ -84,21 +51,17 @@ _DROPPABLE = (
 )
 
 #: The forced tool_choice: what an endpoint configured `tool_choice: forced` sends, and the
-#: one re-ask of an unreadable `auto` reply.
-_FORCED = {"type": "tool", "name": "action"}
+#: one re-ask of an unreadable `auto` reply. Thinking is allowed only on `auto`, so forcing
+#: makes a configured effort meaningless, and the newest models refuse it outright.
+_FORCED = {"type": "tool", "name": ACTION_TOOL}
 
-#: The tool_choice every schema'd call sends by default: the API default, which lets a reply
-#: carry SEVERAL calls (the engine chains them).
+#: The tool_choice a schema'd call sends by default: a reply may carry SEVERAL calls.
 _AUTO = {"type": "auto"}
 
 
 def _usage(raw: dict) -> dict:
-    """The Messages API's usage block → our usage dict, via the one `usage.reading`.
-
-    This wire's own fact, and all this function adds: `input_tokens` already EXCLUDES cache
-    traffic here, so it IS the fresh input — unlike the OpenAI shape, where the prompt count is
-    a total the adapter subtracts from. The shape of the result, the zero-is-absent rule and
-    the reported bill are `endpoints/usage.py`'s, which owns that vocabulary.
+    """The Messages API's usage block as a reading. This wire's own fact: `input_tokens`
+    already EXCLUDES cache traffic, so it is the fresh input as it stands.
     """
     return usage_reading(raw,
                          fresh_in=int(raw.get("input_tokens") or 0),
@@ -108,9 +71,9 @@ def _usage(raw: dict) -> dict:
 
 
 def _describe(blocks: list[dict]) -> str:
-    """What a reply no action could be read from carried, for the empty-completion error:
-    each block's type, plus a tool call's name and the TYPE of its input — never a value, so
-    nothing a model wrote or thought reaches the transcript through this line.
+    """What a reply no action could be read from carried: each block's type, plus a tool
+    call's name and the TYPE of its input — never a value, so nothing a model wrote or thought
+    reaches the transcript through this line.
     """
     parts = []
     for block in blocks:
@@ -124,10 +87,9 @@ def _describe(blocks: list[dict]) -> str:
 
 def _degrade(body: dict, error: str) -> dict | None:
     """`body` with every optional field this 400 names degraded, or None when it names none
-    that is still being sent — then the 400 stands. A forced tool_choice is first unforced
-    (`_AUTO`) and dropped only if that is refused too; every other field is
-    dropped. Each call changes at least one field and none comes back, so a caller looping on
-    it ends after at most five degraded requests.
+    still being sent — then the 400 stands. A forced tool_choice is first unforced and dropped
+    only if that is refused too; every other field is dropped. Each call changes at least one
+    field and none comes back, so a caller looping on it ends.
     """
     low = error.lower()
     out = {key: value for key, value in body.items()
@@ -144,10 +106,8 @@ def _degrade(body: dict, error: str) -> dict | None:
 
 
 class AnthropicEndpoint:
-    """Anthropic-compatible Messages adapter; billing belongs to the upstream, which may report
-    it (`_usage`). Schema via a single tool on `auto` (forced only where the endpoint says so);
-    effort via `output_config` and `temperature` when configured — each optional field degraded
-    on a 400 naming it.
+    """One configured `kind: anthropic` endpoint. Effort rides `output_config`; the endpoint's
+    `tool_choice: forced` keeps a model validated on the forced route there.
     """
 
     def __init__(self, cfg: EndpointConfig):
@@ -161,16 +121,14 @@ class AnthropicEndpoint:
 
     def supports_media(self, media_type: str, *, multimodal: bool, audio: bool,
                        video: bool) -> bool:
-        """The Messages API takes images AND PDFs (document blocks) natively when the resolved
-        model is multimodal.
-
-        It takes NEITHER audio nor video (D192), however the catalog model is configured.
+        """Images and PDFs (document blocks) when the resolved model is multimodal; never audio
+        or video, however the catalog model is configured.
         """
         return supports_media_type(media_type, multimodal=multimodal, pdf=True,
                                    audio=audio and WIRE_AUDIO, video=video and WIRE_VIDEO)
 
-    def _api_key(self) -> str:
-        # A direct provider key or proxy client key is required; a miss raises auth-flagged.
+    def resolve_key(self) -> str:
+        """The key a request authenticates with. This wire requires one: a miss raises."""
         return resolve_api_key(name=self.name, api_key=self.api_key, key_var=self.key_var,
                                key_env_file=self.key_env_file, required=True)
 
@@ -181,39 +139,37 @@ class AnthropicEndpoint:
         system, rest = split_system(messages)
         rendered = render_media(merge_consecutive(rest))
         if schema is not None and self.tool_choice != "forced":
-            # past actions as calls of the offered tool, so a reply ends at its one call
-            # (anthropic_messages.native_turns says why, and why not on a forced route)
-            rendered = native_turns(rendered, "action")
+            # A forced route keeps text history: forcing already allows one call and nothing else.
+            rendered = native_turns(rendered, ACTION_TOOL)
         body: dict = {
             "model": model,
-            # the catalog's shared fallback — a call that passes no cap (a Settings
-            # probe) gets the same 16_384 an unset catalog model resolves to
+            # a call that passes no cap gets what an unset catalog model resolves to
             "max_tokens": max_tokens or DEFAULT_MODEL_MAX_TOKENS,
             "messages": (mark_tail(rendered) if cacheable else rendered),
         }
-        temp = temperature if temperature is not None else self.temperature  # model wins
+        temp = temperature if temperature is not None else self.temperature  # the model's wins
         if temp is not None:
             body["temperature"] = temp
         if system:
-            # static per run → a cache breakpoint; block form is what cache_control needs
+            # static per run, so a cache breakpoint — which needs the block form
             body["system"] = ([{"type": "text", "text": system,
-                                "cache_control": {"type": "ephemeral"}}] if cacheable
+                                "cache_control": dict(EPHEMERAL)}] if cacheable
                               else system)
         if effort:
-            # the role's effort → `output_config.effort`; a refusal degrades below
             body["output_config"] = {"effort": effort}
         if schema is not None:
-            tool: dict = {"name": "action",
+            tool: dict = {"name": ACTION_TOOL,
                           "description": "Return the next action as structured data.",
                           "input_schema": schema}
             if cacheable:
-                tool["cache_control"] = {"type": "ephemeral"}   # static per run → a breakpoint
+                tool["cache_control"] = dict(EPHEMERAL)   # static per run, so a breakpoint
             body["tools"] = [tool]
             body["tool_choice"] = dict(_FORCED if self.tool_choice == "forced"
                                        else _AUTO)
         if not cacheable:
+            # a one-shot call must not write a cache it will never read
             body = claim_placement(body)
-        headers = {"x-api-key": self._api_key(), "anthropic-version": API_VERSION}
+        headers = {"x-api-key": self.resolve_key(), "anthropic-version": API_VERSION}
         sent = body
 
         def call() -> Completion:
@@ -235,8 +191,9 @@ class AnthropicEndpoint:
     def _reask_forced(self, sent: dict, headers: dict, timeout: int,
                       unread: Completion) -> Completion:
         """An `auto` reply no action could be read from, asked ONCE more with the tool forced.
-        The forced answer runs at the proxy's default effort, so it is marked; when the re-ask
-        fails or is unreadable too, the first reply is returned as it was.
+        A forced answer may run at the upstream's default effort, so it is marked
+        (`stop_details["forced_reask"]`) and its usage is both requests'; when the re-ask fails
+        or is unreadable too, the first reply is returned as it was.
         """
         what = unread.stop_details["unread"]
         log.warning("%s: an auto reply carried no readable action (%s) — re-asking forced",
@@ -264,7 +221,7 @@ class AnthropicEndpoint:
         data = json_or_raise(resp, self.name)
         blocks = data.get("content") or []
         calls = [b.get("input") for b in blocks
-                 if b.get("type") == "tool_use" and b.get("name") == "action"]
+                 if b.get("type") == "tool_use" and b.get("name") == ACTION_TOOL]
         texts = [b.get("text", "") for b in blocks if b.get("type") == "text"]
         # Every readable call is kept — `parsed` the first, `parsed_rest` the rest — never
         # dropped, or the false-claim guard goes blind on this channel.
@@ -275,8 +232,7 @@ class AnthropicEndpoint:
             log.info("%s: a reply chained %d action calls despite the one-call choice — all of "
                      "them run, in wire order (F754)", self.name, len(objects))
         stop = str(data.get("stop_reason") or "")
-        # stop_details is populated only on a "refusal" (an HTTP 200); surfaced verbatim so
-        # the transcript can name WHY a classifier declined.
+        # the API fills stop_details only on a "refusal"; it says WHY a classifier declined
         raw = data.get("stop_details")
         details = raw if isinstance(raw, dict) else {}
         if parsed is None and not "".join(texts).strip() and stop != "refusal":
@@ -285,7 +241,7 @@ class AnthropicEndpoint:
             text="\n".join(texts),
             parsed=parsed,
             parsed_rest=rest,
-            usage=_usage(data.get("usage") or {}),  # reads ~0.1x, writes ~1.25x
+            usage=_usage(data.get("usage") or {}),
             stop_reason=stop,
             stop_details=details,
         )

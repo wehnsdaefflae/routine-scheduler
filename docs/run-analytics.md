@@ -855,7 +855,7 @@ a 12.5x multiplier on identical work, and in September 2026 it ran for four days
 (read share 95% → ~49%) and exhausted a weekly subscription limit before anyone saw it;
 the run's prompt tokens actually FELL 4x over the window.
 
-- `endpoints.base.cache_read_share(usage)` computes reads ÷ (reads + writes) for one usage
+- `endpoints.usage.cache_read_share(usage)` computes reads ÷ (reads + writes) for one usage
   record, and returns `None` when the transport reports no cache traffic at all — an
   endpoint that does not cache is absent from this reading, never degraded by it.
 - The Stats tab shows the instance-wide share as a headline card and per-row shares in

@@ -236,7 +236,7 @@ def _log_chain_exhausted(loop, chain, failed_ref, exc: EndpointError) -> None:
     # without parsing the list.
     #
     # What a non-zero count MEANS changed with the last-resort reach-back
-    # (endpoints/failover._last_resort): a member whose mark lapsed and whose failure was not
+    # (endpoints/failover.next_after): a member whose mark lapsed and whose failure was not
     # durable is now taken rather than skipped, so a chain only reports itself exhausted when
     # nothing behind it is reachable. A member still counted here is one the reach-back
     # deliberately refused — its `durable` flag in the list says so — or one forward of the
@@ -277,7 +277,7 @@ def _switch_to_fallback(loop, chain, failed_ref, exc: EndpointError):
     exhausted, or it kept returning empty completions). Advance to the next chain member
     not in cooldown — or, when nothing forward is left, BACK to a member whose cooldown has
     lapsed and whose failure was not durable, which is the only alternative to killing the run
-    (endpoints/failover._last_resort) — and log the switch VISIBLY: a transcript `error` event whose
+    (endpoints/failover.next_after) — and log the switch VISIBLY: a transcript `error` event whose
     `failover` payload names both models — so the run records which model serves from here
     (status.json follows via ctx.main_model). None = chain exhausted. What the SUBSTITUTED
     model is told about its situation is `engine/models/substitution.py`, hence `chain` travels
@@ -304,7 +304,7 @@ def _switch_to_fallback(loop, chain, failed_ref, exc: EndpointError):
         return None
     _, n_ref = nxt
     loop.ctx.failover_rungs += 1
-    # A reach-back is the ONE switch that moves UP the chain (failover._last_resort), taken
+    # A reach-back is the ONE switch that moves UP the chain (failover.next_after), taken
     # only when the alternative was reporting the chain exhausted. It is marked, because
     # "failing over to" reads as a step down and because a reader comparing this against the
     # forward-only rule needs to see which of the two happened. Absent on a forward switch, so

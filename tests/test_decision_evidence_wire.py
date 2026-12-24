@@ -14,10 +14,10 @@ from rsched.endpoints.decisions import (
     EVIDENCE_HEADER,
     DecisionOption,
     DecisionQuestion,
+    SystemOneDecisions,
     evidence_text,
     make_decision_endpoint,
 )
-from rsched.endpoints.decisions_systemone import SystemOneDecisions
 
 PLAIN = [
     "cannot log in",

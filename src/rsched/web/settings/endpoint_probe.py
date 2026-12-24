@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from rsched.core.schema_guard import SchemaViolation, parse_reply
 from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.base import EndpointError
-from rsched.endpoints.catalog import model_ids
+from rsched.endpoints.catalog import providers
 
 from . import failure_hints
 from .endpoints import CREDIT_MANAGE_URLS, TEST_SCHEMA
@@ -64,7 +64,7 @@ async def endpoint_credits(request: Request, name: str) -> dict:
 
         from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
-        key = OpenAICompatEndpoint(ep)._resolve_key()
+        key = OpenAICompatEndpoint(ep).resolve_key()
         try:
             if provider == "openrouter":
                 resp = httpx.get(f"{ep.base_url.rstrip('/')}/credits",
@@ -119,9 +119,9 @@ def _endpoint(request: Request, name: str):
 async def endpoint_model_ids(request: Request, name: str) -> dict:
     """The model ids this endpoint itself says it serves, for the model-id pickers. Soft
     errors: `{"ok": false, "error": …}` and the page falls back to a text box. The endpoint's
-    key is resolved here and never leaves (endpoints/catalog/model_ids.py).
+    key is resolved here and never leaves (endpoints/catalog/providers.py).
     """
-    return await asyncio.to_thread(model_ids.list_ids, _endpoint(request, name))
+    return await asyncio.to_thread(providers.list_ids, _endpoint(request, name))
 
 
 class TestBody(BaseModel):

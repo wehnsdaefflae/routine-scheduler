@@ -8,14 +8,10 @@ import rsched.endpoints.wire.anthropic_api as anth_mod
 import rsched.endpoints.wire.openai_compat as oai_mod
 from rsched.config import EndpointConfig
 from rsched.endpoints import EndpointRegistry, make_endpoint
-from rsched.endpoints.base import (
-    EndpointError,
-    retry_base_delay,
-    split_system,
-    with_retries,
-)
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.transport import retry_base_delay, with_retries
 from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
-from rsched.endpoints.wire.anthropic_messages import merge_consecutive
+from rsched.endpoints.wire.anthropic_messages import merge_consecutive, split_system
 from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
 MESSAGES = [
@@ -65,7 +61,7 @@ def test_retry_base_delay_is_the_only_reader_of_the_knob(monkeypatch):
     src = Path(__file__).resolve().parents[1] / "src" / "rsched"
     readers = [p.name for p in src.rglob("*.py")
                if "RSCHED_RETRY_BASE_DELAY" in p.read_text(encoding="utf-8")]
-    assert readers == ["base.py"]
+    assert readers == ["transport.py"]
 
 
 def test_with_retries_backoff(monkeypatch):
@@ -91,7 +87,7 @@ def test_retry_after_hint_honored_and_capped(monkeypatch):
     """F220: a 429 carrying a Retry-After header makes with_retries wait exactly that many
     seconds (capped) rather than its generic 1s/2s exponential, so a rate limit asking for a
     longer pause is honored instead of exhausting retries and failing over prematurely."""
-    from rsched.endpoints.base import RETRY_AFTER_CAP_S, raise_for_status
+    from rsched.endpoints.transport import RETRY_AFTER_CAP_S, raise_for_status
 
     monkeypatch.delenv("RSCHED_RETRY_BASE_DELAY", raising=False)  # production delays
     # raise_for_status parses the header onto the error
@@ -795,7 +791,7 @@ def test_extra_body_merged_and_provider_captured(monkeypatch):
 def test_api_key_source_ladder(tmp_path, monkeypatch):
     """The Settings credential-source labels mirror resolve_api_key's precedence exactly —
     inline wins (flagged when it shadows a set secret) → secret → env file → none."""
-    from rsched.endpoints.base import api_key_source
+    from rsched.endpoints.credentials import api_key_source
 
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"K": "sk-stored"})
     assert api_key_source(api_key="sk-inline", key_var="K", key_env_file="") == {

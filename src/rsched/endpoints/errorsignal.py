@@ -1,29 +1,17 @@
 """What a failed call DECLARED about itself — the one structural reading of a provider error.
 
-Retry, failover and prompt-window policy (`base.py`, `engine/models/overflow.py`,
-`engine/models/degrade.py`) all ask this module instead of matching English sentences in an error
-body (R3108).
-
-A provider's `error.code` / `type` / `param` / `metadata.limit_source` are a DECLARED ENUM the
-provider commits to; its `message` is prose for a human. Reading the enum is structural; reading
-the sentence is guessing, and a phrase list is silently disarmed for any vendor whose wording
-nobody added.
-
-The tables carry what is KNOWN; the fallback under them is structural, not prose: a structured
-400/413 stating a token figure is an overflow whatever enum it names (`is_overflow`), and a
-class falls back to the HTTP status (`failover_class`). A new enum token is an improvement,
-never the difference between armed and disarmed.
-
-A body with NO JSON (a proxy relaying an upstream failure bare) keeps two structural readings:
-the HTTP status, and a known enum token appearing bare (`_declared_token`), with
-`structured=False` so a caller can tell. Each undecidable site states which way it fails.
+A provider's `error.code` / `type` / `param` / `metadata.limit_source` are an enum it commits
+to; its `message` is prose. Retry, failover and window policy read the enum and the HTTP status
+here, never a sentence, so a vendor whose wording nobody listed is still classified. A body with
+no JSON keeps the status and any known token appearing bare, marked `structured=False`. Every
+undecidable case states which way it fails.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 #: Declared enum tokens meaning "the input did not fit the context window".
@@ -55,19 +43,13 @@ BILLING_CODES = frozenset({
 NEVER_OVERFLOW_CODES = RATE_LIMIT_CODES | AUTH_CODES | BILLING_CODES
 
 #: Declared enum tokens whose refusal OUTLASTS a cooldown: a spent allowance, an account that
-#: cannot pay, a credential that was rejected. The distinction matters because a cooldown is a
-#: GUESS at when a provider will serve again, and these say it will not — waiting out five
-#: minutes and asking again buys a second identical refusal.
-#: A per-minute or per-hour throttle is deliberately NOT here: `rate_limit_exceeded`,
-#: `tokens_per_minute_exceeded` and a bare 429 all clear by waiting, which is what the cooldown
-#: is for. `resource_exhausted` is left out too — gRPC-derived providers send it for ordinary
-#: throttling as well as for a spent quota, so reading it as durable would strand a model that
-#: was only busy.
+#: cannot pay, a rejected credential. A throttle is deliberately absent — it clears by waiting,
+#: which is what a cooldown is for — and so is `resource_exhausted`, which gRPC-derived
+#: providers send for ordinary throttling as well as for a spent quota.
 DURABLE_CODES = frozenset({
     "insufficient_quota", "quota_exceeded", "usage_limit_reached",
 }) | AUTH_CODES | BILLING_CODES
-#: …and the statuses that say the same thing without an enum: a rejected credential, an unpaid
-#: account. 429 is absent for the reason above — it is the throttle's own status.
+#: …and the statuses that say the same without an enum. 429 is the throttle's own status.
 DURABLE_STATUSES = frozenset({401, 402, 403})
 
 #: Statuses that are never a context fault whatever they say: a quota, a balance, a credential.
@@ -75,8 +57,12 @@ NEVER_OVERFLOW_STATUSES = frozenset({401, 402, 403, 429})
 #: …and the two a provider answers when the input itself was too big.
 OVERFLOW_STATUSES = frozenset({400, 413})
 
-#: What the ENGINE itself found, declared on the error at the raise rather than written into a
-#: sentence (a provider quoting the same words must not be filed as a refusal).
+#: Statuses that mean "the request never got a verdict", so sending it again can work: 408 (a
+#: proxy's dropped upstream stream), 409, 429. Every 5xx joins them in `retryable`.
+RETRYABLE_STATUSES = frozenset({408, 409, 429})
+
+#: What the ENGINE itself found, declared on the error at the raise and mapped to its failover
+#: class: a provider quoting the same words must not be filed as a refusal.
 ENGINE_CLASSES = {"refusal": "refusal", "empty": "empty", "transport": "server"}
 
 _STATUS_RE = re.compile(r"HTTP\s+(\d{3})")
@@ -151,10 +137,8 @@ def _tokens_stated(text: str) -> tuple[int | None, int | None]:
 
 
 def from_body(status: int | None, text: str, *, engine: str = "") -> ErrorSignal:
-    """The signal for a response, read from the WHOLE body at the raise.
-
-    It must be taken here: the raised message carries only `resp.text[:300]`, which can miss
-    an error object that comes after the prose.
+    """The signal for a response, read from the WHOLE body: the raised message keeps only its
+    first characters, which can miss an error object that follows prose.
     """
     body: Any = None
     opens = _JSON_RE.search(text or "")
@@ -233,33 +217,21 @@ def failover_class(signal: ErrorSignal) -> str:
 
 
 def durable_exhaustion(signal: ErrorSignal) -> bool:
-    """Whether this failure will STILL refuse once a cooldown has lapsed.
+    """Whether this failure will STILL refuse once a cooldown has lapsed: a spent allowance, an
+    unpayable account, a rejected credential.
 
-    A cooldown is a guess at when a provider will serve again; a spent allowance, an unpayable
-    account and a rejected credential are the provider saying it will not. Only that difference
-    justifies treating an expired mark as meaningful, so the registry records it per member
-    (`failover.mark_failed(durable=...)`) and never reaches back to one that carries it.
-
-    Undecidable → False, deliberately: a member wrongly held durable is unreachable for the
-    whole run even as a last resort, while a member wrongly treated as transient costs one
-    attempt that fails the way it already failed. The honest bucket is the recoverable one.
+    Undecidable is False, deliberately: a member wrongly held durable is unreachable for the
+    whole run even as a last resort, while one wrongly held transient costs one attempt that
+    fails the way it already failed.
     """
     if signal.engine:
         return False                   # the engine's own findings (refusal, empty) are not quota
     declared = signal.declared
     if signal.status == 402 or any(t in BILLING_CODES for t in declared):
-        return not retryable_402(ErrorSignal(status=402, code=signal.code, type=signal.type,
-                                             param=signal.param,
-                                             limit_source=signal.limit_source,
-                                             structured=signal.structured))
+        # a billing token under another status is judged as the 402 it amounts to
+        return not retryable_402(replace(signal, status=402))
     return (any(t in DURABLE_CODES for t in declared)
             or signal.status in DURABLE_STATUSES)
-
-
-#: Statuses that mean "the request never got a verdict", so sending it again can work: 408 (a
-#: proxy's dropped upstream stream — a transient, not worth a model switch), 409, 429. Every 5xx
-#: joins them in `retryable`.
-RETRYABLE_STATUSES = frozenset({408, 409, 429})
 
 
 def retry_after_seconds(headers: Any) -> float | None:

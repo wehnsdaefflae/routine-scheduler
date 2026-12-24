@@ -15,7 +15,8 @@ import json
 import time
 
 from rsched.core.schema_guard import SchemaViolation, extract_json, retry_message, validate
-from rsched.endpoints.base import EndpointError, retry_base_delay
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.transport import retry_base_delay
 from rsched.endpoints.usage import fold_usage as base_fold
 from rsched.engine.actions import denialmemo, kindaliases, paramsalvage, schemamemo, writeform
 from rsched.engine.actions.actions import normalize_action, validate_action
@@ -219,7 +220,7 @@ def next_action(loop) -> tuple[dict | None, dict]:
             if switched is None:
                 if attempt == MAX_SCHEMA_ATTEMPTS - 1:
                     schema = None
-                # Same knob as endpoints.base.with_retries (zeroed in the suite).
+                # Same knob as endpoints.transport.with_retries (zeroed in the suite).
                 time.sleep(1.5 * attempt * retry_base_delay())
                 continue
         if switched is not None:

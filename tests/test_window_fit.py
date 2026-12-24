@@ -1,19 +1,21 @@
-"""web/model_fit: the picker-side window-fit derivation (R112/R128). Effective figures
+"""endpoints/window: the picker-side window-fit derivation (R112/R128). Effective figures
 resolve like EndpointRegistry (model value, else endpoint default) without a transport;
 fit classifies against the engine's own window_ceiling_tokens math, so what the picker
 labels "impossible" is exactly what dies with context_length_exceeded on turn one."""
 
 from types import SimpleNamespace
 
+from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.endpoints.model_fit import (
+from rsched.endpoints import EndpointRegistry
+from rsched.endpoints.window import (
     TIGHT_INPUT_TOKENS,
     effective_window_pair,
     fit_fields,
     model_window_problem,
+    window_ceiling_tokens,
     window_meta,
 )
-from rsched.engine.context.compaction import window_ceiling_tokens
 
 
 def _server(models: dict, endpoints: dict) -> SimpleNamespace:
@@ -30,6 +32,17 @@ def test_effective_window_resolves_like_the_registry():
     assert effective_window_pair(inherit, EP) == (25_000, 8_192)
     # no endpoint config at all → the codebase's standing defaults, never a crash
     assert effective_window_pair(inherit, None) == (25_000, 16_384)
+
+
+def test_the_engine_resolves_the_window_the_picker_shows(tmp_path):
+    """An endpoint whose `context_tokens` is 0 sizes nothing, so the floor answers — for the
+    registry's `ModelRef` exactly as for the picker, or a run would start on a zero window
+    while Settings showed 25,000."""
+    ep = EndpointConfig(name="e", kind="openai", context_tokens=0)
+    mc = ModelConfig(name="m", endpoint="e", model="x")
+    server = tmp_server(tmp_path, endpoints={"e": ep}, models={"m": mc})
+    _endpoint, ref = EndpointRegistry(server).resolve("m")
+    assert (ref.context_tokens, ref.max_tokens) == effective_window_pair(mc, ep) == (25_000, 16_384)
 
 
 def test_fit_classification_tracks_the_engine_ceiling():

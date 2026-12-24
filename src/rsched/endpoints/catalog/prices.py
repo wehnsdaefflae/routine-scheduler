@@ -1,34 +1,10 @@
-"""What a completion costs in dollars — the NOTIONAL figure every cost ranking reads.
+"""What a completion costs in dollars — the NOTIONAL figure every cost ranking reads: its whole
+context volume, each token class at its own rate, whatever transport carried it.
 
-A subscription transport bills nothing per token, and `tokens` leaves the prompt cache out, so
-neither says where the money goes. This module gives every completion a dollar figure for its
-WHOLE context volume — fresh input, output, cache reads and cache writes, each at its own rate —
-whatever transport carried it.
-
-## One source per model, decided by its ROUTE — never a chain of guesses
-
-- **A metered route** — the provider bills this call — is priced by the provider: the `cost` it
-  REPORTED on the completion when it reports one (OpenRouter's `cost`, an Otari gateway's
-  `cost_usd` — `usage.reported_cost`), else the prices it PUBLISHES for that exact model id
-  (OpenRouter's `/models`, Nano-GPT's own `/api/models`).
-- **A subscription route** (every endpoint that is neither OpenRouter nor Nano-GPT) is priced at
-  the model's LIST price from the public reference catalog under the name vendors share
-  (`price_name`) — what the same tokens cost when bought. A reported zero bill is kept as its
-  `cost` but is not a price. A gateway id ending `-metered` is the PAID route of the same model
-  and is read under that model's name.
-
-What is not published is NOT priced. A model no source prices, or a completion that used a token
-class whose rate its source does not publish (a cache write on a model listing no cache-write
-rate), gets no `notional` at all — it is UNPRICED, and `unpriced` names every such configured
-model so the gap is visible. Nothing is estimated, defaulted or borrowed from another model.
-
-## Kept fresh, recorded at the time
-
-The rates are re-read from the providers on `limits.refresh`'s daily tick into
-`<routines_home>/.control/model-prices.json` (derived state, never config). A completion is
-priced the moment it finishes (`price_usage`, called at the instrumentation seam), so a run's
-recorded figure is what its tokens cost THEN — a later price change never rewrites history.
-`price_for` reads the cache and never fetches: it sits on the per-call path.
+One source per model, decided by its ROUTE: a metered route by the cost the provider REPORTED,
+else the prices it publishes for that exact id; a subscription route at the model's LIST price
+in the reference catalog. What is not published is NOT priced — never estimated or borrowed.
+Rates are cached in `.control/model-prices.json`; a completion is priced the moment it finishes.
 """
 
 from __future__ import annotations
@@ -37,18 +13,22 @@ import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.endpoints.usage import TOKEN_KEYS
 
-from . import catalogs
+from . import providers
+
+if TYPE_CHECKING:
+    from rsched.config import ServerConfig
 
 log = logging.getLogger("rsched.prices")
 
 PRICES_FILE = Path(".control") / "model-prices.json"
 
-#: The usage keys, in the order a rates list carries them (USD per million tokens). A rate a
-#: source does not publish is None — never a guess.
-USAGE_KEYS = ("in", "out", "cached_in", "cache_write")
+#: One model's rates in USD per million tokens, in `usage.TOKEN_KEYS` order. A rate a source
+#: does not publish is None — never a guess.
 Rates = tuple[float | None, float | None, float | None, float | None]
 
 #: A trailing snapshot date (`claude-haiku-4-5-20251001`): the price belongs to the model.
@@ -61,11 +41,11 @@ def cache_path(routines_home: Path) -> Path:
 
 def price_name(model_id: str) -> str:
     """The name a model is priced under in the reference catalog: the vendors' shared name
-    (`catalogs.reference_name`, which also drops a gateway's `-metered`), its snapshot date
-    dropped and its version written with dashes — the proxy's `claude-haiku-4-5-20251001` and
-    OpenRouter's `anthropic/claude-haiku-4.5` are the same model.
+    (`providers.reference_name`), its snapshot date dropped and its version written with dashes
+    — a proxy's `claude-haiku-4-5-20251001` and OpenRouter's `anthropic/claude-haiku-4.5` are
+    one model.
     """
-    return _SNAPSHOT.sub("", catalogs.reference_name(model_id)).replace(".", "-")
+    return _SNAPSHOT.sub("", providers.reference_name(model_id)).replace(".", "-")
 
 
 def _per_mtok(value: object) -> float | None:
@@ -105,7 +85,9 @@ def _nanogpt_rates(row: dict) -> Rates | None:
 
 def _model_rates(provider: str, model_id: str, *, reference: dict[str, dict],
                  by_name: dict[str, dict], nanogpt: dict[str, dict]) -> tuple[Rates | None, str]:
-    """(rates, source) for one configured model, from the one source its route has."""
+    """`(rates, source)` for one configured model, from the one source its route has: the
+    provider's own prices for its exact id, else the reference catalog's by shared name.
+    """
     if provider == "openrouter":
         row = reference.get(model_id)
         return (_openrouter_rates(row) if row else None), "provider"
@@ -116,11 +98,11 @@ def _model_rates(provider: str, model_id: str, *, reference: dict[str, dict],
     return (_openrouter_rates(row) if row else None), "reference"
 
 
-def refresh(server, reference_body: dict | None) -> dict:
-    """Re-read every configured model's prices into the cache. `reference_body` is the public
-    catalog's listing as `limits.refresh` already read it. Returns `{priced, unpriced}`. A source
-    that did not answer keeps that model's previous row: a published price does not stop being
-    published because one fetch failed.
+def refresh(server: ServerConfig, reference_body: dict | None) -> dict:
+    """Re-read every configured model's prices into the cache. `reference_body` is the reference
+    catalog's listing as `limits.refresh` already read it. Returns `{priced, unpriced}`; the
+    cache names every unpriced model too. A source that did not answer keeps a model's previous
+    row: a published price does not stop being published because one fetch failed.
     """
     home = server.routines_home
     previous = read_json(cache_path(home))
@@ -136,9 +118,9 @@ def refresh(server, reference_body: dict | None) -> dict:
         ep = server.endpoints.get(mc.endpoint)
         if ep is None:
             continue
-        provider = catalogs.provider_of(ep)
+        provider = providers.provider_of(ep)
         if provider == "nanogpt" and not nanogpt:
-            nanogpt = catalogs.nanogpt_models(ep)
+            nanogpt = providers.nanogpt_models(ep)
         answered = bool(nanogpt) if provider == "nanogpt" else bool(rows_in)
         key = f"{mc.endpoint}|{mc.model}"
         rates, source = _model_rates(provider, mc.model, reference=reference,
@@ -159,10 +141,9 @@ def refresh(server, reference_body: dict | None) -> dict:
     return {"priced": len(rows), "unpriced": unpriced}
 
 
-def missing(server) -> bool:
-    """Has a configured model never been through a price refresh? Read by `limits.stale`, so a
-    deploy that brings this cache, or a model added in Settings, is priced at the next tick
-    rather than at the limits cache's next daily expiry.
+def missing(server: ServerConfig) -> bool:
+    """Whether a configured model has never been through a price refresh — so a newly added one
+    is priced at the next tick rather than at the limits cache's next expiry.
     """
     data = read_json(cache_path(server.routines_home))
     checked = data.get("checked") if isinstance(data, dict) else None
@@ -178,16 +159,9 @@ def price_for(routines_home: Path | None, endpoint: str, model: str) -> Rates | 
     data = read_json(cache_path(routines_home))
     row = (data.get("rows") or {}).get(f"{endpoint}|{model}") if isinstance(data, dict) else None
     rates = row.get("rates") if isinstance(row, dict) else None
-    if not isinstance(rates, list) or len(rates) != len(USAGE_KEYS):
+    if not isinstance(rates, list) or len(rates) != len(TOKEN_KEYS):
         return None
     return (rates[0], rates[1], rates[2], rates[3])
-
-
-def unpriced(routines_home: Path) -> list[str]:
-    """Every configured `endpoint/model` the last refresh could not price."""
-    data = read_json(cache_path(routines_home))
-    names = data.get("unpriced") if isinstance(data, dict) else None
-    return [str(n) for n in names] if isinstance(names, list) else []
 
 
 def notional(usage: dict, rates: Rates | None) -> float | None:
@@ -197,7 +171,7 @@ def notional(usage: dict, rates: Rates | None) -> float | None:
     if rates is None:
         return None
     total = 0.0
-    for key, rate in zip(USAGE_KEYS, rates, strict=True):
+    for key, rate in zip(TOKEN_KEYS, rates, strict=True):
         count = int(usage.get(key) or 0)
         if not count:
             continue
@@ -209,7 +183,8 @@ def notional(usage: dict, rates: Rates | None) -> float | None:
 
 def price_usage(routines_home: Path | None, endpoint: str, model: str, usage: dict) -> None:
     """Stamp `usage["notional"]` in place — the one writer, called at the completion seam. A
-    provider that REPORTED what it billed is taken at its word; otherwise the route's rates.
+    provider that REPORTED what it billed is taken at its word; otherwise the route's rates,
+    and nothing at all when those leave it unpriced.
     """
     if usage.get("cost"):
         usage["notional"] = round(float(usage["cost"]), 6)

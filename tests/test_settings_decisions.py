@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import yaml
 
-from rsched.endpoints import decisions_systemone
+from rsched.endpoints import decisions
 from rsched.endpoints.decisions import Decision, DecisionAnswer
 
 
@@ -100,7 +100,7 @@ def test_the_probe_asks_one_obvious_question(api_client, monkeypatch):
                                         probability=0.99)], usage={"in": 42, "out": 0},
                         model="qwen3-vl-8b-instruct")
 
-    monkeypatch.setattr(decisions_systemone.SystemOneDecisions, "decide", fake)
+    monkeypatch.setattr(decisions.SystemOneDecisions, "decide", fake)
     r = c.post("/api/settings/decision-models/vl8b/test").json()
     assert r["ok"]
     assert r["probability"] == 0.99

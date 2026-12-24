@@ -1,16 +1,10 @@
-"""Decision-model transports: evidence and typed questions in, probabilities out.
+"""Decision models: evidence and typed questions in, probabilities over the offered answers out
+— never text, so there is no empty reply, prose refusal or malformed JSON to handle.
 
-The decision counterpart of `ChatEndpoint` (docs/decision-models.md). A decision model answers
-only what it was asked, over only the answers it was offered: a yes/no as P(yes), a choice as a
-distribution over the declared options, a score as a probability-weighted position on declared
-levels. There is no text to parse, so no empty reply, prose refusal or malformed JSON.
-
-One wire protocol, `systemone` (decisions_systemone.py — TypeSafe's Jev, direct or via a
-gateway), normalised to the dataclasses below so nothing above this layer reads its wire
-shape. Whether a MODEL is sent images is its catalog `multimodal` flag.
-
-Transports, never a harness: one stateless request per call, no retries beyond the shared
-`with_retries`, recorded through the same instrumentation seam as every chat completion.
+Holds the typed question/answer vocabulary, the one wire protocol (`systemone`), and how a call
+finds its model. A transport, never a harness: one stateless request per call, retried only by
+the shared loop, recorded and priced like a chat completion. Images are read and encoded at
+send time and never stored; whether a model is sent any is its catalog `multimodal` flag.
 """
 
 from __future__ import annotations
@@ -18,43 +12,26 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
+
+from rsched.config import ServerConfig
+from rsched.config.decisions import DecisionEndpointConfig, multimodal_effective
 
 from .base import EndpointError
-
-if TYPE_CHECKING:
-    from rsched.config.decisions import DecisionEndpointConfig
+from .credentials import resolve_api_key
+from .instrument import observe_call
+from .media_types import read_media_b64
+from .transport import json_or_raise, post_json, raise_for_status, with_retries
+from .usage import reading as usage_reading
 
 #: Where a protocol is served when `base_url` is blank — each vendor's own API root.
 DEFAULT_BASE_URLS = {"systemone": "https://api.typesafe.ai/v1"}
-#: Prefix announcing structured evidence as text, so no evidence field is refused as a raw JSON
-#: document (see `evidence_text`).
+#: Prefix announcing structured evidence as text (`evidence_text`).
 EVIDENCE_HEADER = "EVIDENCE (JSON):\n"
-
-
-def _is_bare_json_document(text: str) -> bool:
-    """Whether this text IS a JSON object/array and nothing else — the ambiguous case.
-
-    A number, a quoted string or ordinary prose is not: only a dict or a list collides.
-    """
-    if text.lstrip()[:1] not in ("{", "["):
-        return False
-    try:
-        return isinstance(json.loads(text), (dict, list))
-    except ValueError:
-        return False
-
-
-def evidence_text(evidence: str | dict | list) -> str:
-    """Structured evidence as announced text — what every decision protocol sends.
-
-    The gateway refuses a raw JSON object as evidence (HTTP 400) on every protocol but answers
-    the same content announced as text. A caller's own string that is itself a bare JSON
-    document gets the same treatment.
-    """
-    text = evidence if isinstance(evidence, str) else json.dumps(evidence, ensure_ascii=False,
-                                                                 indent=1)
-    return EVIDENCE_HEADER + text if _is_bare_json_document(text) else text
+#: The most images one `systemone` request may carry — the limit its servers enforce.
+MAX_IMAGES = 16
+#: A question type in the `systemone` wire's vocabulary.
+_WIRE_TYPE = {"yes_no": "noul", "choice": "choice", "score": "score"}
 
 
 @dataclass
@@ -87,7 +64,7 @@ class DecisionImage:
 
 @dataclass
 class DecisionAnswer:
-    """One question's typed answer, normalised across protocols.
+    """One question's typed answer, the same whatever protocol produced it.
 
     `probabilities` is keyed by the option VALUES that were sent (yes_no: "yes"/"no"), in the
     order sent. `probability` is P(yes) for a yes_no; `choice` the most probable value for a
@@ -115,17 +92,6 @@ class Decision:
     provider: str = ""
 
 
-class DecisionEndpoint(Protocol):
-    """What both adapters implement: one stateless decision request."""
-
-    name: str
-
-    def decide(self, evidence: str | dict | list, images: list[DecisionImage],
-               questions: list[DecisionQuestion], *, model: str, timeout: int) -> Decision:
-        """Answer every question over the evidence (and images, where the protocol takes them)."""
-        ...
-
-
 @dataclass
 class DecisionRef:
     """A resolved catalog entry: what to call, where, and whether it may be sent images."""
@@ -137,20 +103,156 @@ class DecisionRef:
     multimodal: bool
 
 
+class DecisionEndpoint(Protocol):
+    """What a decision adapter implements: one stateless decision request."""
+
+    name: str
+
+    def decide(self, evidence: str | dict | list, images: list[DecisionImage],
+               questions: list[DecisionQuestion], *, model: str, timeout: int) -> Decision:
+        """Answer every question over the evidence (and images, where the protocol takes them)."""
+        ...
+
+
+# ---- the `systemone` wire -----------------------------------------------------------------
+
+def _is_bare_json_document(text: str) -> bool:
+    """Whether this text IS a JSON object or array and nothing else. A number, a quoted string
+    or ordinary prose is not.
+    """
+    if text.lstrip()[:1] not in ("{", "["):
+        return False
+    try:
+        return isinstance(json.loads(text), (dict, list))
+    except ValueError:
+        return False
+
+
+def evidence_text(evidence: str | dict | list) -> str:
+    """Evidence as the text a request carries. Structured evidence is serialised and ANNOUNCED
+    (`EVIDENCE_HEADER`), and so is a caller's own string that is itself a bare JSON document: a
+    gateway refuses a raw JSON object as evidence while answering the same content as text.
+    """
+    text = evidence if isinstance(evidence, str) else json.dumps(evidence, ensure_ascii=False,
+                                                                 indent=1)
+    return EVIDENCE_HEADER + text if _is_bare_json_document(text) else text
+
+
+def wire_question(q: DecisionQuestion) -> dict:
+    """One question in the wire's vocabulary. A choice's criteria map every option to its
+    meaning (the option itself when none was given); a score's are the levels, lowest first.
+    """
+    out: dict = {"type": _WIRE_TYPE[q.type], "instructions": q.question}
+    if q.type == "choice":
+        out["criteria"] = {o.value: o.description or o.value for o in q.options}
+    elif q.type == "score":
+        out["criteria"] = [f"{o.value}: {o.description}" if o.description else o.value
+                           for o in q.options]
+    return out
+
+
+def _answer(q: DecisionQuestion, raw: dict, name: str) -> DecisionAnswer:
+    """One wire answer as a `DecisionAnswer`; a shape the question's type does not have raises."""
+    try:
+        if q.type == "yes_no":
+            p = float(raw["noul"])
+            return DecisionAnswer(q.name, q.type, {"yes": p, "no": round(1 - p, 6)},
+                                  probability=p, confidence=max(p, 1 - p))
+        rows = raw.get("probabilities") or {}
+        conf = raw.get("confidence")
+        confidence = float(conf) if isinstance(conf, (int, float)) else None
+        if q.type == "choice":
+            return DecisionAnswer(q.name, q.type, {str(k): float(v) for k, v in rows.items()},
+                                  choice=str(raw["choice"]), confidence=confidence)
+        probs = {q.options[int(k)].value: float(v) for k, v in rows.items()}
+        return DecisionAnswer(q.name, q.type, probs, score=float(raw["score"]),
+                              confidence=confidence)
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError) as exc:
+        raise EndpointError(f"{name}: answer {q.name!r} does not have the {q.type} shape "
+                            f"({exc!r}): {json.dumps(raw)[:300]}") from exc
+
+
+# POST {base}/systemone
+#   {"model": …, "state": <evidence text>, "images"?: [<data URL>, …],
+#    "questions": {"<name>": {"type": "noul" | "choice" | "score", "instructions": …,
+#                             "criteria": {"<option>": "<meaning>"} | ["<level>", …]}}}
+#   → {"answers": {"<name>": {"noul": P(yes)}
+#                            | {"choice", "confidence", "probabilities": {"<option>": p}}
+#                            | {"score", "confidence", "probabilities": {"<index>": p}}},
+#      "usage": {"input_tokens", "output_tokens", "cost"?, "cost_usd"?}}
+
+class SystemOneDecisions:
+    """The `systemone` protocol: one POST carrying the evidence and every question."""
+
+    def __init__(self, cfg: DecisionEndpointConfig):
+        self.name = cfg.name
+        self.base_url = (cfg.base_url or DEFAULT_BASE_URLS["systemone"]).rstrip("/")
+        self.cfg = cfg
+
+    def resolve_key(self) -> str:
+        """The key a request authenticates with. This wire requires one: a miss raises."""
+        return resolve_api_key(name=self.name, api_key=self.cfg.api_key, key_var=self.cfg.key_var,
+                               key_env_file=self.cfg.key_env_file, required=True)
+
+    @staticmethod
+    def body(evidence: str | dict | list, images: list[DecisionImage],
+             questions: list[DecisionQuestion], model: str) -> dict:
+        """The request body. A text-only call carries no `images` key at all, so no server sees
+        an empty one.
+        """
+        out: dict = {"model": model, "state": evidence_text(evidence),
+                     "questions": {q.name: wire_question(q) for q in questions}}
+        if images:
+            out["images"] = [f"data:{img.media_type};base64,{read_media_b64(img.path)}"
+                             for img in images]
+        return out
+
+    def decide(self, evidence: str | dict | list, images: list[DecisionImage],
+               questions: list[DecisionQuestion], *, model: str, timeout: int) -> Decision:
+        """POST the questions; answers come back under the names they were asked by."""
+        if len(images) > MAX_IMAGES:
+            raise EndpointError(f"{self.name}: the systemone protocol takes at most "
+                                f"{MAX_IMAGES} images per request — {len(images)} were given")
+        body = self.body(evidence, images, questions, model)
+        headers = {"Authorization": f"Bearer {self.resolve_key()}"}
+
+        def call() -> dict:
+            resp = post_json(f"{self.base_url}/systemone", body, headers, timeout,
+                             name=self.name)
+            raise_for_status(resp, self.name)
+            return json_or_raise(resp, self.name)
+
+        data = with_retries(call)
+        raw = data.get("answers")
+        answers: dict = raw if isinstance(raw, dict) else {}
+        missing = [q.name for q in questions if not isinstance(answers.get(q.name), dict)]
+        if missing:
+            raise EndpointError(f"{self.name}: no answer came back for {', '.join(missing)}: "
+                                f"{json.dumps(data)[:300]}")
+        usage_raw = data.get("usage") or {}
+        # this protocol reports no cache traffic
+        usage = usage_reading(usage_raw,
+                              fresh_in=int(usage_raw.get("input_tokens") or 0),
+                              out=int(usage_raw.get("output_tokens") or 0))
+        return Decision([_answer(q, answers[q.name], self.name) for q in questions], usage,
+                        model=str(data.get("model") or ""),
+                        provider=str(data.get("provider") or ""))
+
+
+_ADAPTERS: dict[str, type[SystemOneDecisions]] = {"systemone": SystemOneDecisions}
+
+
+# ---- which model a call goes to -----------------------------------------------------------
+
 def make_decision_endpoint(cfg: DecisionEndpointConfig) -> DecisionEndpoint:
-    """The adapter for one configured decision endpoint."""
-    from .decisions_systemone import SystemOneDecisions
-
-    adapters: dict[str, type] = {"systemone": SystemOneDecisions}
-    if cfg.protocol not in adapters:
+    """The adapter for one configured decision endpoint, by its protocol."""
+    if cfg.protocol not in _ADAPTERS:
         raise EndpointError(f"{cfg.name}: unknown decision protocol {cfg.protocol!r}")
-    return adapters[cfg.protocol](cfg)
+    return _ADAPTERS[cfg.protocol](cfg)
 
 
-def resolve_decision(server, name: str) -> tuple[DecisionEndpoint, DecisionRef]:
-    """A decision-catalog NAME → its adapter and resolved ref."""
-    from rsched.config.decisions import multimodal_effective
-
+def resolve_decision(server: ServerConfig, name: str) -> tuple[DecisionEndpoint, DecisionRef]:
+    """A decision-catalog NAME as its adapter and resolved ref."""
     mc = server.decision_models.get(name)
     if mc is None:
         raise EndpointError(f"decision model {name!r} is not configured")
@@ -163,7 +265,14 @@ def resolve_decision(server, name: str) -> tuple[DecisionEndpoint, DecisionRef]:
     return make_decision_endpoint(ep), ref
 
 
-def default_decision_model(server, roles: dict | None, *, images: bool) -> str:
+def _takes_images(server: ServerConfig, name: str) -> bool:
+    try:
+        return resolve_decision(server, name)[1].multimodal
+    except EndpointError:
+        return False
+
+
+def default_decision_model(server: ServerConfig, roles: dict | None, *, images: bool) -> str:
     """The model a call that names none goes to, or "" when none is configured.
 
     The routine's own roles come before the instance defaults, and the first configured model
@@ -185,12 +294,12 @@ def default_decision_model(server, roles: dict | None, *, images: bool) -> str:
     return named[0] if named else ""
 
 
-def pick_decision_model(server, name: str | None, *, images: bool, roles: dict | None = None
-                        ) -> tuple[DecisionEndpoint, DecisionRef]:
+def pick_decision_model(server: ServerConfig, name: str | None, *, images: bool,
+                        roles: dict | None = None) -> tuple[DecisionEndpoint, DecisionRef]:
     """The model a call goes to: the one it names, else `default_decision_model` for its payload
     under the routine's `roles` (its `models:` map).
 
-    Raises a TEACHING EndpointError — every alternative named — when the choice cannot carry the
+    Raises a TEACHING `EndpointError`, every alternative named, when the choice cannot carry the
     call: a name not in the catalog, no default configured, or images for a text-only model.
     """
     catalog = server.decision_models
@@ -215,16 +324,9 @@ def pick_decision_model(server, name: str | None, *, images: bool, roles: dict |
     return endpoint, ref
 
 
-def _takes_images(server, name: str) -> bool:
-    try:
-        return resolve_decision(server, name)[1].multimodal
-    except EndpointError:
-        return False
-
-
-def decision_catalog(server, roles: dict | None = None) -> list[dict]:
-    """Every decision model as one row — what `list_models` and CAPABILITIES show a run. The
-    `default` marks are what a call naming no model gets under these routine `roles`.
+def decision_catalog(server: ServerConfig, roles: dict | None = None) -> list[dict]:
+    """Every decision model as one row — what a run is shown. The `default` marks are what a
+    call naming no model gets under these routine `roles`.
     """
     text_default = default_decision_model(server, roles, images=False)
     image_default = default_decision_model(server, roles, images=True)
@@ -248,8 +350,6 @@ def decide(endpoint: DecisionEndpoint, ref: DecisionRef, evidence: str | dict | 
            images: list[DecisionImage], questions: list[DecisionQuestion], *, timeout: int,
            purpose: str) -> Decision:
     """One decision request, recorded like a chat completion while it is in flight."""
-    from .instrument import observe_call
-
     return observe_call(lambda: endpoint.decide(evidence, images, questions, model=ref.model,
                                                 timeout=timeout),
                         endpoint=ref.endpoint, model=ref.model, purpose=purpose, kind="decide")

@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Request
 
 from rsched.config import schedule
-from rsched.endpoints.catalog.prices import USAGE_KEYS
+from rsched.endpoints.usage import TOKEN_KEYS
 from rsched.fleet import lanes
 from rsched.readmodels.attention import attention_for_runs
 from rsched.readmodels.decisions.decisions_read import _snooze_active
@@ -124,7 +124,7 @@ def _card(request: Request, info: registry.RoutineInfo, *, monthly: dict,
         # the heartbeat strip, newest first: state + finish outcome (partial) + flat hover stats
         "recent_runs": [{"run_id": r.run_id, "ts": r.ts, "state": r.state,
                          "outcome": r.outcome, "turns": r.turn, "elapsed_s": r.elapsed_s,
-                         "volume": sum(int(r.usage.get(k) or 0) for k in USAGE_KEYS),
+                         "volume": sum(int(r.usage.get(k) or 0) for k in TOKEN_KEYS),
                          "notional": r.usage.get("notional"), "cost": r.usage.get("cost") or 0}
                         for r in info.runs[:HEARTBEAT_RUNS_N]],
         "open_questions": len(_awaiting_questions(info)),

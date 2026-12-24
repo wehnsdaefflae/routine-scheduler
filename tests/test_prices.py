@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.endpoints.catalog import catalogs, prices
+from rsched.core.paths import read_json
+from rsched.endpoints.catalog import prices, providers
 from rsched.runs.usage_stream import spend
 
 REFERENCE = {"data": [
@@ -45,7 +46,7 @@ def test_a_subscription_model_is_priced_at_its_list_price(tmp_path):
     assert prices.price_for(home, "proxy", "nobody-prices-me") is None
     # a variable-price route (-1) has no list price either: its reported bill prices each call
     assert set(out["unpriced"]) == {"proxy/nobody-prices-me", "or/openrouter/auto-beta"}
-    assert prices.unpriced(home) == out["unpriced"]
+    assert read_json(prices.cache_path(home))["unpriced"] == out["unpriced"]
 
 
 def test_a_metered_model_is_priced_by_its_own_provider_for_its_exact_id(tmp_path):
@@ -93,7 +94,7 @@ def test_nanogpt_publishes_its_own_prices(tmp_path, monkeypatch):
         endpoints={"nano": EndpointConfig(name="nano", kind="openai",
                                           base_url="https://nano-gpt.com/api/v1")},
         models={"glmu": ModelConfig(endpoint="nano", model="z-ai/glm-5.3-uncensored")})
-    monkeypatch.setattr(catalogs, "nanogpt_models", lambda ep: {"z-ai/glm-5.3-uncensored": {
+    monkeypatch.setattr(providers, "nanogpt_models", lambda ep: {"z-ai/glm-5.3-uncensored": {
         "pricing": {"prompt_per_million": 1.25, "completion_per_million": 2.25,
                     "cacheReadInputPer1kTokens": 0.0003}}})
     prices.refresh(server, REFERENCE)
