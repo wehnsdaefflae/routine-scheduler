@@ -33,9 +33,9 @@ TTL = timedelta(hours=24)
 #: `anthropic` route — whose listing needs a key only the gateway holds. Never a proxy's figure.
 #: Shown in Settings as `source: table`; it carries no output maxima.
 STATIC_WINDOWS: dict[str, int] = {
-    # From Anthropic's published models overview. A key matches every id that STARTS with it
-    # (dated snapshots, 5-series point revisions); the 4-series changed window between
-    # revisions, so each is keyed on its own. Retired models are not listed.
+    # https://platform.claude.com/docs/en/about-claude/models/overview. A key matches every id
+    # that STARTS with it (dated snapshots, 5-series point revisions); the 4-series changed
+    # window between revisions, so each is keyed on its own. Retired models are not listed.
     "claude-opus-4-6": 1_000_000, "claude-opus-4-7": 1_000_000,
     "claude-opus-4-8": 1_000_000, "claude-opus-5": 1_000_000,
     "claude-sonnet-4-6": 1_000_000, "claude-sonnet-5": 1_000_000,
