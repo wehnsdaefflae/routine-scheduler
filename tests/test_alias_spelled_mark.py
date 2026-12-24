@@ -11,7 +11,7 @@ from rsched.engine.loop.history import replay_messages
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
 from rsched.runs.transcript import read_events
-from rsched.utils import utils_lib
+from rsched.utils import catalog, library
 from scripted_endpoint import finish, util
 
 
@@ -21,8 +21,8 @@ def _reply(*actions):
 
 
 def _run(make_routine, scripted, monkeypatch, replies, slug):
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_lib, "list_utils", lambda home: [])
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
     monkeypatch.setattr(utils_run, "run_util", lambda home, name, args, **_kw: (0, "hit", ""))
     d = make_routine(slug=slug)
     scripted(replies)
@@ -59,8 +59,8 @@ def test_the_same_call_written_as_a_util_lands_unmarked(make_routine, scripted, 
 
 def test_a_replayed_leg_hands_back_the_util_call_alone(make_routine, scripted, monkeypatch):
     d = make_routine(slug="spelled3")
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_lib, "list_utils", lambda home: [])
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
     monkeypatch.setattr(utils_run, "run_util", lambda home, name, args, **_kw: (0, "hit", ""))
     scripted([{"say": "s", "kind": "websearch", "args": ["q"]}, finish()])
     _status, run_dir = run_routine(d, server_for(d), run_ts="20261121-090100")

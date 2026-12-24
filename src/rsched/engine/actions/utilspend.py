@@ -9,9 +9,9 @@ own meter, from the usage stream, and from the per-routine cost the operator rea
 
 HOW IT TRAVELS: the engine hands the util a SINK PATH in the environment — through the same
 `extra_secrets` channel `RSCHED_API_TOKEN` and `RSCHED_ROUTINE` already ride
-(`exec_env._extra_secrets`), so the util RUNNER needs no parameter of its own; it is at its size
-ceiling and `_child_env` moved out of it (R2622) for that reason. A util that made model calls
-appends one JSON object per call to that file. The engine reads it after the call and folds what
+(`exec_env._extra_secrets`), so the util RUNNER needs no parameter of its own. A util that made
+model calls appends one JSON object per call to that file. The engine reads it after the call and
+folds what
 it finds through `ctx.add_usage`, which is the single writer of a run's usage and already handles
 the background-thread parking D167 requires. A util that makes no model call writes nothing and
 the file never exists, which is the overwhelming majority of calls.
@@ -81,8 +81,7 @@ def run_and_book(ctx: object, run: Callable[..., tuple[int, str, str]], /,
     THE SINK TRAVELS AS AN ENGINE-INJECTED ENV VALUE, through `extra_secrets` — the same channel
     `RSCHED_API_TOKEN` and `RSCHED_ROUTINE` already ride (`exec_env._extra_secrets`), which
     reaches every util unconditionally and under the declared-only gate's own merge. So the util
-    RUNNER needs no parameter of its own: it is at its size ceiling, and `_child_env` moved out of
-    it (R2622) for exactly that reason.
+    RUNNER needs no parameter of its own.
 
     `ctx.add_usage` is read with `getattr` and FAILS OPEN: this path runs for every util call and
     some callers hand in a CONTEXT STAND-IN carrying only what their own subject needs. An

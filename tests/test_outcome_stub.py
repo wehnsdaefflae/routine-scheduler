@@ -149,7 +149,7 @@ def test_the_stubs_header_is_the_one_the_engine_reads(tmp_path):
     """A routine script's docstring header is its only machine-read surface (rsched/execution/scripts.py):
     a stub born without `net:`/`secrets:` would be a second defect on the same page.
     """
-    from rsched.utils.utils_header import parse_header
+    from rsched.utils.header import parse_header
 
     header = parse_header(render(_declared()))
 

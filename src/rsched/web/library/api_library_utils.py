@@ -15,7 +15,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.core.ids import is_slug
-from rsched.utils import utils_header
+from rsched.utils import headercheck
 
 
 def delete_util(request: Request, name: str) -> dict:
@@ -23,12 +23,12 @@ def delete_util(request: Request, name: str) -> dict:
     git history. Routines discover utils live; the catalog shrinks at their next run.
     """
     from rsched.git import libgit
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     server = request.app.state.server
-    if not utils_lib.exists(server.libraries_home, name):
+    if not library.exists(server.libraries_home, name):
         raise HTTPException(404, f"no util {name!r}")
-    utils_lib.remove_util_file(server.libraries_home, name)   # atomic rename-aside + delete
+    library.remove_util_file(server.libraries_home, name)   # atomic rename-aside + delete
     libgit.commit(server.libraries_home, f"delete util {name} via web",
                   routines_home=server.routines_home, paths=[f"utils/{name}"])
     return {"ok": True}
@@ -37,10 +37,10 @@ def delete_util(request: Request, name: str) -> dict:
 def util_detail(request: Request, name: str) -> dict:
     # reached via /library/{kind}/{slug} with kind="utils" (library_doc_detail dispatches
     # here) — a direct route registration would be shadowed by that pattern anyway
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     server = request.app.state.server
-    content = utils_lib.read_util(server.libraries_home, name)
+    content = library.read_util(server.libraries_home, name)
     if content is None:
         raise HTTPException(404, f"no util {name!r}")
     return {"name": name, "content": content}
@@ -69,21 +69,21 @@ def put_util(request: Request, name: str, body: UtilBody,
     from rsched.engine.observations.observations import truncate
     from rsched.execution import utils_stage
     from rsched.sandbox import sandbox
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     server = request.app.state.server
     if not is_slug(name):   # write_util_file's backstop would raise it as a 500
         raise HTTPException(400, f"invalid util name {name!r} — lowercase a-z, 0-9 and -")
-    if name.startswith(utils_lib.STAGING_PREFIX):
+    if name.startswith(library.STAGING_PREFIX):
         # The prefix a candidate is selftested under is hidden from the catalog and swept by
         # the next author's stale sweep, so a util may not be named that way.
-        raise HTTPException(400, f"{utils_lib.STAGING_PREFIX!r} is reserved for utils being "
+        raise HTTPException(400, f"{library.STAGING_PREFIX!r} is reserved for utils being "
                                  "selftested before install — pick another name")
-    problems = utils_header.header_problems(body.content)
+    problems = headercheck.header_problems(body.content)
     if problems:
         raise HTTPException(422, "header problems (not saved): " + "; ".join(problems))
     require_digest(request, "utils", name, body.content, body.impact_digest)
-    utils_lib.ensure_library(server.libraries_home, remote=server.libraries_remote)
+    library.ensure_library(server.libraries_home, remote=server.libraries_remote)
     ok, output = utils_stage.write_selftested(
         server.libraries_home, name, body.content, policy=sandbox.base_policy(server),
         message=f"revise {name} via web", routines_home=server.routines_home)

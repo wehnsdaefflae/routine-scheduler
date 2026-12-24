@@ -157,7 +157,7 @@ def test_engine_injects_the_routine_token_for_the_reserved_name(monkeypatch):
     assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == "routine-tok"
     ctx.server.routine_token = ""              # tier off → the name still cannot come from the store
     assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == ""
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"RSCHED_API_TOKEN": "the-primary-console-token"})
     env = scoped_env({"RSCHED_API_TOKEN"}, _extra_secrets(ctx))
     assert env["RSCHED_API_TOKEN"] == ""
@@ -1756,8 +1756,8 @@ def test_secrets_store(client, tmp_path, monkeypatch):
     """Central secrets: write-only via the API (values never echoed), readable by the engine."""
     c, _ = client
     store = tmp_path / "secrets.env"
-    monkeypatch.setattr("rsched.secrets.secrets.secrets_path", lambda: store)
-    from rsched.secrets.secrets import load_secrets
+    monkeypatch.setattr("rsched.secrets.store.secrets_path", lambda: store)
+    from rsched.secrets.store import load_secrets
 
     assert c.get("/api/settings/secrets").json()["keys"] == []
     assert c.put("/api/settings/secrets", json={"key": "FOO_TOKEN", "value": "abc123"}).status_code == 200
@@ -1772,16 +1772,16 @@ def test_secrets_store(client, tmp_path, monkeypatch):
 def test_secrets_injected_into_utils_and_endpoints(tmp_path, monkeypatch):
     """Store → util env, but SCOPED: only the vars a util DECLARES on `secrets:` reach it;
     LLM keys stay stripped unconditionally; endpoints read their key_var from the store."""
-    monkeypatch.setattr("rsched.secrets.secrets.secrets_path", lambda: tmp_path / "secrets.env")
-    from rsched.secrets.secrets import set_secret
+    monkeypatch.setattr("rsched.secrets.store.secrets_path", lambda: tmp_path / "secrets.env")
+    from rsched.secrets.store import set_secret
     set_secret("FOO_TOKEN", "tok")
     set_secret("BAR_TOKEN", "other")
     set_secret("OPENROUTER_KEY", "sk-or-xyz")
 
-    from rsched.utils import utils_lib
+    from rsched.utils import library
     home = tmp_path / "library"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "declarer", (
+    library.ensure_library(home)
+    library.write_util_file(home, "declarer", (
         "# /// script\n# ///\n"
         '"""declarer — d.\n\nusage: gu declarer\nsecrets: FOO_TOKEN\ntags: t\nnet: none\nfs: roots\n"""\n'))
     env = utils_run._child_env(home, "declarer")

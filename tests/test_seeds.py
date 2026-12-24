@@ -17,7 +17,7 @@ from rsched.library.workflows.pyworkflow import parse_py
 from rsched.lint.lint import lint_all
 from rsched.permissions.fsroots import guarded_roots
 from rsched.scheduling.gates.gate_prepare import ADMIT
-from rsched.utils.utils_header import header_problems
+from rsched.utils.headercheck import header_problems
 
 REPO = Path(__file__).resolve().parent.parent
 LIBRARY_SEED = REPO / "library-seed"

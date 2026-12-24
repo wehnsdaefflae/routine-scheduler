@@ -11,7 +11,7 @@ from pathlib import Path
 
 from rsched.core.paths import atomic_write, file_lock, repo_lock_path
 from rsched.git import libgit
-from rsched.utils import utils_lib
+from rsched.utils import library
 from run_builders import git_in
 
 #: This checkout's package, never the installed one (F495: a bare pytest in a worktree imports
@@ -30,7 +30,7 @@ def _head_files(home) -> list[str]:
 def test_commit_scoped_add_does_not_sweep_sibling(tmp_path):
     """The core race fix: writer B committing its own path must NOT sweep writer A's
     just-written-but-uncommitted file into B's commit."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     (tmp_path / "utils" / "adder").mkdir(parents=True)
     (tmp_path / "utils" / "adder" / "main.py").write_text("# a\n", encoding="utf-8")
     (tmp_path / "playbooks" / "brief").mkdir(parents=True)
@@ -46,7 +46,7 @@ def test_commit_scoped_add_does_not_sweep_sibling(tmp_path):
 
 def test_commit_scoped_add_stages_a_deletion(tmp_path):
     """`-A -- <path>` inside the scope stages removals too (remove_util's case)."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     d = tmp_path / "utils" / "gone"
     d.mkdir(parents=True)
     (d / "main.py").write_text("# x\n", encoding="utf-8")
@@ -58,7 +58,7 @@ def test_commit_scoped_add_stages_a_deletion(tmp_path):
 
 
 def test_commit_unscoped_stages_everything(tmp_path):
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     (tmp_path / "one.txt").write_text("1\n", encoding="utf-8")
     (tmp_path / "two.txt").write_text("2\n", encoding="utf-8")
     assert libgit.commit(tmp_path, "both", routines_home=None).status == "committed"
@@ -79,7 +79,7 @@ def test_commit_exclude_leaves_a_path_unstaged(tmp_path):
 def test_commit_says_clean_and_unversioned_apart_from_failed(tmp_path):
     """Nothing to commit and no repo at all are answers, not failures: a path that never
     existed stages nothing; a directory outside any repo has no history to write."""
-    utils_lib.ensure_library(tmp_path / "lib")
+    library.ensure_library(tmp_path / "lib")
     assert libgit.commit(tmp_path / "lib", "empty", paths=["utils/nope"],
                          routines_home=None).status == "clean"
     assert libgit.commit(tmp_path / "lib", "again", routines_home=None).status == "clean"
@@ -91,7 +91,7 @@ def test_a_worktrees_lock_lives_in_its_git_dir_not_in_its_tree(tmp_path):
     """A linked worktree (or a submodule) has a `.git` FILE naming its git dir elsewhere. The
     lock beside that file was a file IN the work tree, so every commit's `add -A` staged it."""
     main = tmp_path / "main"
-    utils_lib.ensure_library(main)
+    library.ensure_library(main)
     wt = tmp_path / "wt"
     assert libgit.git(main, "worktree", "add", "--detach", "-q", str(wt)).returncode == 0
     lock = repo_lock_path(wt / "sub")
@@ -180,13 +180,13 @@ def test_ensure_library_refuses_to_reinit_a_repo_that_lost_its_git(tmp_path):
     that `.gitignore` existed to exclude. A loud refusal beats a silent rewrite.
     """
     lib = tmp_path / "lib"
-    utils_lib.ensure_library(lib)
+    library.ensure_library(lib)
     (lib / "utils" / "keeper").mkdir(parents=True)
     (lib / "utils" / "keeper" / "main.py").write_text("# mine\n", encoding="utf-8")
     (lib / ".gitignore").write_text(".active/\nINDEX.md\n.venv/\n", encoding="utf-8")
     subprocess.run(["rm", "-rf", str(lib / ".git")], check=True)
 
-    utils_lib.ensure_library(lib)
+    library.ensure_library(lib)
 
     assert not (lib / ".git").exists()                                  # no re-init
     assert (lib / "utils" / "keeper" / "main.py").exists()              # nothing swept
@@ -200,14 +200,14 @@ def test_ensure_library_clones_its_remote_into_an_empty_bind_mount(tmp_path):
     with no history in common with the remote it then pushes to."""
     remote = tmp_path / "remote.git"
     seed = tmp_path / "seed"
-    utils_lib.ensure_library(seed)
+    library.ensure_library(seed)
     (seed / "kept.md").write_text("from the remote\n", encoding="utf-8")
     libgit.commit(seed, "a library with history", routines_home=None)
     subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(remote)], check=True)
     lib = tmp_path / "mounted"
     lib.mkdir()                                            # what a fresh bind mount leaves
 
-    utils_lib.ensure_library(lib, remote=str(remote))
+    library.ensure_library(lib, remote=str(remote))
 
     assert (lib / "kept.md").read_text(encoding="utf-8") == "from the remote\n"
     assert _git(lib, "log", "-1", "--format=%s").strip() == "a library with history"
@@ -215,7 +215,7 @@ def test_ensure_library_clones_its_remote_into_an_empty_bind_mount(tmp_path):
 
 #: EMPTY, and C1.10 is finished. The set held the pass-throughs the first increment left to be
 #: judged before the move was repeated — `library_docs.py:git_commit` (3 call sites) and
-#: `utils_lib.py:git_commit` (3). Both are converted and deleted, so from here the test below
+#: the util library's `git_commit` (3). Both are converted and deleted, so from here the test below
 #: is a plain prohibition: no forwarder may stand in front of the primitive at all. The set
 #: stays here rather than being removed, because it is the shrink-only ratchet that refuses a
 #: re-introduction — an empty frozenset cannot grow without a deliberate edit a reviewer sees.
@@ -300,6 +300,6 @@ def test_ensure_library_still_creates_one_over_a_populated_but_never_used_dir(tm
     lib = tmp_path / "fresh"
     (lib / "permissions").mkdir(parents=True)
     (lib / "permissions" / "memory.md").write_text("# permission: memory — x\n", encoding="utf-8")
-    utils_lib.ensure_library(lib)
+    library.ensure_library(lib)
     assert (lib / ".git").is_dir()
     assert (lib / "permissions" / "memory.md").exists()

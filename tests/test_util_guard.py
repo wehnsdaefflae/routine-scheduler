@@ -16,7 +16,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.git import libgit
 from rsched.library import bootstrap
 from rsched.runs.transcript import read_events
-from rsched.utils import utils_lib
+from rsched.utils import library
 from scripted_endpoint import finish
 
 TS = "20260717-120000"
@@ -40,10 +40,10 @@ print("hi")
 
 
 def _seed_deleted_util(home, name="doomed"):
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, name, UTIL_BODY)
+    library.ensure_library(home)
+    library.write_util_file(home, name, UTIL_BODY)
     libgit.commit(home, f"create {name}", routines_home=None)
-    shutil.rmtree(utils_lib.util_dir(home, name))
+    shutil.rmtree(library.util_dir(home, name))
     libgit.commit(home, f"delete util {name} via web", routines_home=None)
 
 
@@ -60,7 +60,7 @@ def test_recreate_denial_matrix(tmp_path):
     from rsched.permissions.grantpolicy import GrantPolicy
 
     _seed_deleted_util(tmp_path)
-    utils_lib.write_util_file(tmp_path, "alive", UTIL_BODY)
+    library.write_util_file(tmp_path, "alive", UTIL_BODY)
 
     assert recreate_denial(_loop(tmp_path), {"say": "s", "kind": "util", "name": "doomed"}) == []
     assert recreate_denial(_loop(tmp_path), _wu("alive")) == []          # revision, not recreate
@@ -142,7 +142,7 @@ def test_ask_then_recreate_flow(make_routine, scripted):
     wu_obs = [e for e in events if e["type"] == "observation"
               and e["payload"].get("kind") == "write_util"]
     assert len(wu_obs) == 1 and wu_obs[0]["payload"].get("selftest_ok") is True
-    assert utils_lib.exists(server.libraries_home, "doomed")
+    assert library.exists(server.libraries_home, "doomed")
 
 
 def test_seed_sync_never_resurrects_deleted(tmp_path, monkeypatch):
@@ -153,14 +153,14 @@ def test_seed_sync_never_resurrects_deleted(tmp_path, monkeypatch):
     (seed / "main.py").write_text(UTIL_BODY, encoding="utf-8")
     monkeypatch.setattr(bootstrap, "repo_root", lambda: fake_repo)
     home = tmp_path / "library"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     libgit.commit(home, "init", routines_home=None)
 
     assert bootstrap.sync_seed_utils(home, routines_home=tmp_path) == 1            # lands like any new seed
-    shutil.rmtree(utils_lib.util_dir(home, "doomed"))
+    shutil.rmtree(library.util_dir(home, "doomed"))
     libgit.commit(home, "delete util doomed via web", routines_home=None)
     assert bootstrap.sync_seed_utils(home, routines_home=tmp_path) == 0            # never resurrected
-    assert not utils_lib.exists(home, "doomed")
+    assert not library.exists(home, "doomed")
 
 
 def test_write_util_path_validation():
@@ -216,4 +216,4 @@ def test_write_util_path_installs_exact_bytes(make_routine):
     res = handle_write_util(loop, {"kind": "write_util", "name": "from-file",
                                    "path": "state/draft-util.py"}, 0.01)
     assert res.get("selftest_ok") is True, res
-    assert utils_lib.read_util(server.libraries_home, "from-file") == UTIL_BODY
+    assert library.read_util(server.libraries_home, "from-file") == UTIL_BODY

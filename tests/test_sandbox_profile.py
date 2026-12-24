@@ -7,9 +7,9 @@ already declares rather than from a flag someone has to remember to set.
 """
 
 from helpers import stats_server, write_usage_stream
-from rsched.execution import utils_run
 from rsched.readmodels.util_stats import util_stats
 from rsched.sandbox import sandboxprofile
+from rsched.utils import calltree
 
 
 def _util(server, name, header):
@@ -21,7 +21,7 @@ def _util(server, name, header):
 
 def _profile(server, name):
     return sandboxprofile.profile_for_needs(
-        utils_run.util_needs(server.libraries_home, name))
+        calltree.util_needs(server.libraries_home, name))
 
 
 def test_off_is_the_default_so_an_upgrade_changes_no_deployments_posture(tmp_path):
@@ -168,7 +168,7 @@ def test_a_private_session_directory_counts_as_a_credential(tmp_path):
     """
     server = stats_server(tmp_path)
     _util(server, "chatter", "net: outbound\nfs: roots, rw $CHATTER_SESSION_DIR\n")
-    needs = utils_run.util_needs(server.libraries_home, "chatter")
+    needs = calltree.util_needs(server.libraries_home, "chatter")
     assert not needs.secrets, "the point of this case is a util declaring NO secrets: name"
     assert needs.fs_paths, "the private path is what carries the session"
     assert _profile(server, "chatter") is None
@@ -184,7 +184,7 @@ def test_granted_roots_alone_do_not_exclude_a_call(tmp_path):
     """
     server = stats_server(tmp_path)
     _util(server, "rooted-fetcher", "net: outbound\nfs: roots\n")
-    needs = utils_run.util_needs(server.libraries_home, "rooted-fetcher")
+    needs = calltree.util_needs(server.libraries_home, "rooted-fetcher")
     assert needs.fs_roots and not needs.fs_paths
     assert _profile(server, "rooted-fetcher") == sandboxprofile.UNTRUSTED_INPUT
 
@@ -224,7 +224,7 @@ def test_an_optional_secret_still_counts_as_a_credential(tmp_path):
     """
     server = stats_server(tmp_path)
     _util(server, "maybe-keyed", "net: outbound\nsecrets: NANO_GPT_API_KEY?\n")
-    needs = utils_run.util_needs(server.libraries_home, "maybe-keyed")
+    needs = calltree.util_needs(server.libraries_home, "maybe-keyed")
     assert needs.secrets, "an optional secret must still be a declared secret"
     assert _profile(server, "maybe-keyed") is None
 

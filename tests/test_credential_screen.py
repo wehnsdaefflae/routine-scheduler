@@ -9,6 +9,7 @@ import hashlib
 import json
 
 import pytest
+import yaml
 
 from credscreenkit import (
     ALL_VALUES,
@@ -21,8 +22,8 @@ from credscreenkit import (
     seed_stores,
     seeded_client,
 )
-from rsched.redaction import credneedles, credscreen
-from rsched.secrets import secrets
+from rsched.redaction import filescreen, needles
+from rsched.secrets import store as secrets
 
 
 @pytest.fixture
@@ -113,7 +114,7 @@ def test_a_json_escaped_credential_is_found(client, inside):
 def test_a_credential_straddling_a_chunk_boundary_is_found(client, inside, monkeypatch):
     """The failure a chunked reader has by default: a 40-byte token split across a read
     boundary is in neither chunk. The overlap is `longest needle - 1` for exactly this."""
-    monkeypatch.setattr(credscreen, "CHUNK_BYTES", 64)
+    monkeypatch.setattr(filescreen, "CHUNK_BYTES", 64)
     leaky = inside / "straddle.bin"
     half = 64 - len(CENTRAL_VALUE) // 2
     leaky.write_bytes(b"x" * half + CENTRAL_VALUE.encode() + b"y" * 64)
@@ -125,7 +126,7 @@ def test_a_file_past_the_byte_bound_is_truncated_and_never_clean(client, inside,
     """A screen must bound what it reads, and a bounded read has not seen the whole file — so
     the verdict is `unknown`, never `clean`. A mirror that published on a truncated `clean`
     would publish exactly the oversize files nothing has ever compared."""
-    monkeypatch.setattr(credscreen, "MAX_SCREEN_BYTES", 128)
+    monkeypatch.setattr(filescreen, "MAX_SCREEN_BYTES", 128)
     big = inside / "big.bin"
     big.write_bytes(b"z" * 4096)
     result = screen_one(client, big)
@@ -137,7 +138,7 @@ def test_a_file_past_the_byte_bound_is_truncated_and_never_clean(client, inside,
 def test_the_bound_is_above_the_exports_own_exclusion():
     """The export skips files >= 10 MiB, so those are the ones never compared by value. A
     screen bounded BELOW that cutoff could not help with any of them."""
-    assert credscreen.MAX_SCREEN_BYTES > 10 * 1024 * 1024
+    assert filescreen.MAX_SCREEN_BYTES > 10 * 1024 * 1024
 
 
 # ------------------------------------------------------------------------------- the race
@@ -149,15 +150,15 @@ def test_a_file_replaced_while_it_was_read_is_reported_changed(inside, stores, m
     target = inside / "swapped.txt"
     target.write_text("original content here", encoding="utf-8")
     roots = (inside.parents[1].resolve(),)
-    real_scan = credscreen._scan
+    real_scan = filescreen._scan
 
     def swap_then_scan(fd, needles):
         out = real_scan(fd, needles)
         target.write_text(f"replaced with {CENTRAL_VALUE}", encoding="utf-8")
         return out
 
-    monkeypatch.setattr(credscreen, "_scan", swap_then_scan)
-    result = credscreen.screen(target, roots)
+    monkeypatch.setattr(filescreen, "_scan", swap_then_scan)
+    result = filescreen.screen(target, roots)
     assert result.changed is True
     assert result.disposition == "unknown"
 
@@ -176,7 +177,7 @@ def test_an_unreadable_store_makes_coverage_partial_and_forbids_clean(inside, st
     monkeypatch.setattr(secrets, "load_secrets", denied)
     ordinary = inside / "plain.txt"
     ordinary.write_text("nothing of note", encoding="utf-8")
-    result = credscreen.screen(ordinary, (inside.parents[1].resolve(),))
+    result = filescreen.screen(ordinary, (inside.parents[1].resolve(),))
     assert result.coverage == "partial"
     assert "central_store" in result.unreadable_sources
     assert result.disposition == "unknown"
@@ -188,12 +189,12 @@ def test_a_denied_store_directory_is_unreadable_not_empty(tmp_path, stores):
     assert scoped.is_dir()                       # seeded by the fixture, readable until now
     scoped.chmod(0o000)
     try:
-        needles = credneedles.collect(config_path=tmp_path / "config.yaml")
-        assert needles.read["scoped_stores"] == "unreadable", needles.read
-        assert needles.coverage == "partial"
-        assert "PermissionError" in needles.denied["scoped_stores"]
+        found = needles.collect(config_path=tmp_path / "config.yaml")
+        assert found.read["scoped_stores"] == "unreadable", found.read
+        assert found.coverage == "partial"
+        assert "PermissionError" in found.denied["scoped_stores"]
         # and the readable sources are still read: one denial must not sink the rest
-        assert needles.read["central_store"] is True, needles.read
+        assert found.read["central_store"] is True, found.read
     finally:
         scoped.chmod(0o755)
 
@@ -203,10 +204,10 @@ def test_a_denied_parent_of_every_store_is_unreadable_too(tmp_path, stores):
     to it — must also read as unreadable rather than as a clean empty instance."""
     stores.chmod(0o000)
     try:
-        needles = credneedles.collect(config_path=tmp_path / "config.yaml")
-        assert needles.coverage == "partial"
-        assert set(needles.unreadable()) >= {"central_store", "scoped_stores",
-                                             "oauth_connections"}, needles.read
+        found = needles.collect(config_path=tmp_path / "config.yaml")
+        assert found.coverage == "partial"
+        assert set(found.unreadable()) >= {"central_store", "scoped_stores",
+                                             "oauth_connections"}, found.read
     finally:
         stores.chmod(0o755)
 
@@ -220,6 +221,45 @@ def test_the_coverage_statement_names_sources_and_no_values(client, inside):
     assert sources["coverage"] in ("full", "partial")
     assert set(sources) == {"coverage", "unreadable", "denied", "credentials_matched_against"}
     assert isinstance(sources["credentials_matched_against"], int)
+
+
+# ---------------------------------------------------------------------------- webhook tokens
+
+WEBHOOK_VALUE = "hook-token-value-71c0de"
+
+
+def _give_alpha_a_webhook(tmp_path):
+    """Write a webhook trigger into routine `alpha`'s own config, as the routine page does."""
+    path = tmp_path / "routines" / "alpha" / "routine.yaml"
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["triggers"] = [{"id": "t-1", "type": "webhook", "token": WEBHOOK_VALUE}]
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+def test_a_routines_webhook_token_is_found_in_a_screened_tree(client, inside, tmp_path):
+    """The one credential the scheduler writes into a routine's own tree is a needle too: the
+    batch screen sweeps the roots it screens, so a copy of the token is reported by the
+    routine it belongs to."""
+    _give_alpha_a_webhook(tmp_path)
+    leaky = inside / "hook-url.txt"
+    leaky.write_text(f"POST /api/webhooks/alpha/{WEBHOOK_VALUE}", encoding="utf-8")
+    result = screen_one(client, leaky)
+    assert result["disposition"] == "carries"
+    assert result["carries"] == ["routine alpha's webhook token"]
+
+
+def test_a_single_screen_sweeps_its_own_roots_for_webhook_tokens(stores, tmp_path, make_routine):
+    """A screen that collects its own needles reads the webhook tokens of the roots it was
+    given. Collected without them, the sweep looks beside the config file, finds no routine,
+    and the file carrying a live token is called `clean` over `full` coverage."""
+    make_routine(slug="alpha")
+    _give_alpha_a_webhook(tmp_path)
+    inside = inside_root(tmp_path)
+    leaky = inside / "hook-url.txt"
+    leaky.write_text(f"POST /api/webhooks/alpha/{WEBHOOK_VALUE}", encoding="utf-8")
+    result = filescreen.screen(leaky, (inside.parents[1].resolve(),))
+    assert result.disposition == "carries"
+    assert result.carries == ["routine alpha's webhook token"]
 
 
 # ----------------------------------------------------------------------------------- pruning

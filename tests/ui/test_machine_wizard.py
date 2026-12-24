@@ -9,7 +9,7 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"
 

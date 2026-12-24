@@ -22,6 +22,7 @@ from typing import Any
 
 from rsched.endpoints.base import EndpointError
 from rsched.engine.actions import actionroute, chain, eventmarks, sidefields
+from rsched.engine.actions.actionschema import brief_value
 from rsched.engine.actions.replyactions import unexecuted_note, unexecuted_row
 from rsched.engine.assists import assist
 from rsched.engine.background import background
@@ -309,14 +310,14 @@ class EngineLoop:
             # cancelled call is indistinguishable from one that failed fast.
             ctx.transcript.event("action_cancelled",
                                  {"kind": action["kind"],
-                                  "brief": commandscreen.screened_brief(action),
+                                  "brief": commandscreen.screened_capped(brief_value(action)),
                                   "exit": obs.get("exit")}, turn=ctx.turn)
         if self.admin_leg:
             # D62: the capability bypass is never silent — one audit line per action.
             from rsched.permissions.admin import log_admin_action
             log_admin_action(ctx.server.routines_home, run_id=ctx.run_id,
                              kind=action["kind"],
-                             brief=commandscreen.screened_brief(action))
+                             brief=commandscreen.screened_capped(brief_value(action)))
         text = live_observation(obs, ctx) + tails
         msg: dict = {"role": "user", "content": text}
         if obs.get("media"):  # view_image / auto-attach: the model sees it next turn

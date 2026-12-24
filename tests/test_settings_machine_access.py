@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.machines import access
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 BOX = {"name": "box", "host": "10.0.0.9", "user": "mark",
        "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"}

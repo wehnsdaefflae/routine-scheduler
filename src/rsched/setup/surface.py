@@ -83,9 +83,9 @@ def routine_surface(server: Any, cfg: RoutineConfig) -> dict:
     `nodes` are typed, each carrying WHY it is needed and what an unmet need costs. `verdict`
     counts them so a caller can decide at a glance whether to shout.
     """
-    from rsched.execution import utils_run
     from rsched.library import library_reads
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
+    from rsched.utils import calltree
 
     lib_home = server.libraries_home
     catalog = library_reads.utils(lib_home)
@@ -126,7 +126,7 @@ def routine_surface(server: Any, cfg: RoutineConfig) -> dict:
         if name not in by_name:
             nodes.append(_absent_util_node(cfg, lib_requires, name))
             continue
-        needs = utils_run.util_needs(lib_home, name)
+        needs = calltree.util_needs(lib_home, name)
         for secret in sorted(needs.secrets - needs.optional):
             secret_needs.setdefault(secret, []).append(name)
         for mode, path in needs.fs_paths:

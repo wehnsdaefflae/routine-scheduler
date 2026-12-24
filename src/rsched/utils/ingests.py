@@ -1,20 +1,17 @@
-"""A util's `ingests:` header line — whether its output carries content from OUTSIDE (D259).
-
-A util that fetches a web page, reads a mailbox or a chat, or pulls a news group hands the run
-text nobody on this instance wrote, and that text can carry instructions. The line names the
-kind of outside content (`ingests: web` / `mail` / `chat` / `news` / `docs`, comma-separated,
-or `none`); an absent line means the util brings nothing in. The engine reads it, transitively
-over `calls:` like `net:`, to know when outside content has ENTERED a run
-(`engine/reminders/provenance.py`), and nothing else reads it.
-
-Declared by the util's author because only the author knows what the output is: a `net:
-outbound` util can as well only send (a notifier) or only fetch numbers from a trusted API.
+"""A util's `ingests:` header line — whether its output carries content from OUTSIDE: text
+nobody on this instance wrote, which can carry instructions. The line names the kinds
+(`ingests: web, mail`, or `none`); an absent line means the util brings nothing in. Its author
+declares it, because `net: outbound` cannot say whether a util fetches or only sends. The
+engine reads it over the call tree to know when outside content has entered a run.
 """
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
+
+from . import calltree, library
+from .header import parse_header
 
 #: The kinds of outside content. A closed set, so a typo is refused at `write_util` instead of
 #: reading as a declaration that never matches anything.
@@ -36,7 +33,7 @@ def declared(doc: str) -> tuple[str, ...]:
 
 
 def problems(doc: str) -> list[str]:
-    """What is wrong with the line, for `utils_header.header_problems` — [] when it is fine."""
+    """What is wrong with the line, for `headercheck.header_problems` — [] when it is fine."""
     values = _values(doc)
     if values is None:
         return []
@@ -52,14 +49,9 @@ def of_util(home: Path, name: str) -> tuple[str, ...]:
     """What a CALL of `name` brings in — its own declaration and every `calls:` sibling's, since
     a caller hands back whatever its callees fetched. Empty for an unknown util.
     """
-    from rsched.execution.utils_run import util_needs
-
-    from .utils_header import parse_header
-    from .utils_lib import read_util
-
     found: list[str] = []
-    for util in util_needs(home, name).tree:
-        src = read_util(home, util)
+    for util in calltree.util_needs(home, name).tree:
+        src = library.read_util(home, util)
         if src is not None:
             found += [k for k in declared(parse_header(src)["doc"]) if k not in found]
     return tuple(found)

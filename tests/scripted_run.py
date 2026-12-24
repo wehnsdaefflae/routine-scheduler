@@ -38,7 +38,7 @@ def _server(routine_dir, *, util_authoring: str | None = "never") -> ServerConfi
     # here (the legacy "false") so write_util tests don't block on approval; pass
     # util_authoring=None to switch write_util off entirely. Both halves, as the shipped
     # util-authoring doc requires them: create-only would refuse every REVISION these tests
-    # simulate by patching `utils_lib.exists`.
+    # simulate by patching `library.exists`.
     s = server_for(routine_dir)
     caps_actions = ["memory_read", "memory_write"]
     if util_authoring is not None:

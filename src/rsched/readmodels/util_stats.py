@@ -37,12 +37,12 @@ from rsched.config import ServerConfig
 from rsched.core import memo
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
-from rsched.execution import utils_run
 from rsched.git import libgit
 from rsched.library import library_reads
 from rsched.runs.transcript import read_events
 from rsched.sandbox import sandboxprofile
-from rsched.utils.utils_lib import USAGE_ERROR_EXIT
+from rsched.utils import calltree
+from rsched.utils.header import USAGE_ERROR_EXIT
 
 log = logging.getLogger("rsched.util_stats")
 
@@ -262,7 +262,7 @@ def util_stats(server: ServerConfig) -> dict:
             # checked against. A name no longer in the library gets None: its header is
             # gone, so there is nothing to derive and no call left to select.
             "isolation_profile": (
-                sandboxprofile.profile_for_needs(utils_run.util_needs(home, name))
+                sandboxprofile.profile_for_needs(calltree.util_needs(home, name))
                 if name in catalog else None),
         })
     rows.sort(key=lambda r: (-r["executed"], r["name"]))

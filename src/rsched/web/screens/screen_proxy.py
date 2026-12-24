@@ -195,7 +195,7 @@ def auth_headers(secret_key: str) -> dict[str, str]:
     Returns an empty mapping when the store has no such key, so a misconfigured instance gets
     the door's own 401 — which names what is missing — rather than a confusing failure here.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     try:
         token = (load_secrets().get(secret_key) or "").strip()
     except OSError:

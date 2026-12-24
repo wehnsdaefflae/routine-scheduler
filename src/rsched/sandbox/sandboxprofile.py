@@ -5,7 +5,7 @@ UNTRUSTED-INPUT or MODEL-AUTHORED-CODE profile — affordable for a few calls pe
 of them (docs/sandboxing.md § Which calls deserve MORE than the jail holds the measurements).
 
 THE CRITERION is a property of the call, never a flag: net AND no credential of any kind,
-read from the `UtilNeeds` `utils_run.util_needs` already resolves transitively over `calls:`. A
+read from the `UtilNeeds` `calltree.util_needs` already resolves transitively over `calls:`. A
 credentialed call speaks to a counterparty the operator chose — a `secrets:` name, or a private
 session directory (`fs: rw $…_SESSION_DIR`), which is a signed-in account stored as a file. A
 local call with no network, a routine's own `script` and `shell` are not selected either.
@@ -160,7 +160,7 @@ def effective(profile: str | None, *, mode: str) -> dict:
 def profile_for_needs(needs) -> str | None:
     """The isolation profile of a call to a util declaring `needs`, or None for the default.
 
-    `needs` is a `utils_run.UtilNeeds` — already resolved transitively over `calls:`. None
+    `needs` is a `calltree.UtilNeeds` — already resolved transitively over `calls:`. None
     means "the Landlock jail, exactly as today": that is the answer for 95% of the live call
     stream and the only answer this module gives about an unselected call.
 

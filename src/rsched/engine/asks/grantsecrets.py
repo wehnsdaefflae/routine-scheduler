@@ -34,18 +34,17 @@ def carried(ctx, entry: str) -> list[str]:
     Declarations are resolved over the whole `calls:` tree, since one call tree runs inside
     one env.
     """
-    from rsched.execution import utils_run
     from rsched.permissions.capabilities import split_util_verb
-    from rsched.utils import utils_lib
-    from rsched.utils.utils_verbs import verb_scope
+    from rsched.utils import calltree, library
+    from rsched.utils.verbs import verb_scope
 
     from . import secretgate
 
     home = ctx.server.libraries_home
     bare, verb = split_util_verb(entry)
-    if not utils_lib.exists(home, bare):
+    if not library.exists(home, bare):
         return []                      # nothing is declared by a util that does not exist
-    needs = utils_run.util_needs(home, bare)
+    needs = calltree.util_needs(home, bare)
     scope = verb_scope(home, bare)
     out: list[str] = []
     for name in secretgate._exposable(ctx, needs.secrets, needs.optional):

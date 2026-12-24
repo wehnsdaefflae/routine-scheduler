@@ -14,7 +14,7 @@ from rsched.connections import exchange, store
 from rsched.connections.store import Connection
 from rsched.daemon.oauth_refresh import OAuthRefreshManager
 from rsched.health.stream import HEALTH_EVENTS_FILE
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 
 class _Resp:

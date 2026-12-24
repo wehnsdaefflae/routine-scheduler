@@ -17,7 +17,7 @@ from pathlib import Path
 
 from rsched.config import MachineConfig, ServerConfig
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 from . import remote
 
@@ -125,7 +125,7 @@ def ensure_probed(server: ServerConfig, names: list[str]) -> None:
     one engine process is one run. Called at run start and by the root command check, so an
     unprivileged box is learned without anyone asking.
     """
-    if not utils_lib.exists(server.libraries_home, remote.REMOTE_UTIL):
+    if not library.exists(server.libraries_home, remote.REMOTE_UTIL):
         return                               # nothing could connect to it anyway
     for name in names:
         mac = (server.machines or {}).get(name)

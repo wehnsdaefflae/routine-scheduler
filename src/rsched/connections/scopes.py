@@ -1,17 +1,8 @@
-"""A scoped provider's consent scopes as a LIST — read, normalized, judged (2026-11-09).
-
-`<PROVIDER>_OAUTH_SCOPES` in the Secrets store is the one source of what a consent asks for
-(`providers.authorize_scopes`), and editing it meant retyping a write-only 48-entry secret before
-a reconnect on another card. The Connections editor reads and writes it through here instead.
-
-Judgement is in two strengths. An ERROR refuses the save: a scope a provider may not carry
-(`scope_prefixes` — the Health connection takes `googlehealth.*` alone, because the Health API
-refuses a token carrying anything else), or more than `max_scopes` (Google's consent hangs past
-50 — observed, undocumented). A WARNING saves and says so: a `googlehealth.*` scope on the
-general Google connection is one the Health API will refuse to honour on that token.
-
-No catalogue of scopes lives here — Google publishes the list (`DOCS_URL`), and a copy would be
-a frozen guess. A scope is grouped by the API its own URL names.
+"""A scoped provider's consent scopes as a LIST — read from `<PROVIDER>_OAUTH_SCOPES`,
+normalized and judged for the Connections editor. An ERROR refuses the save (a scope the
+provider may not carry, or more than its consent can hold); a WARNING saves and says so (a
+scope the API will refuse to honour on this token). No catalogue of scopes lives here: the
+provider publishes the list, and a scope is grouped by the API its own URL names.
 """
 
 from __future__ import annotations
@@ -81,23 +72,22 @@ def judge(provider_id: str, scopes: list[str]) -> tuple[list[str], list[str]]:
 
 
 def google_project(provider_id: str) -> str:
-    """The Google Cloud project NUMBER a provider's OAuth client belongs to, read off the client
-    id itself (`746057774400-….apps.googleusercontent.com`) — or "" when it is not one.
+    """The Google Cloud project NUMBER a provider's OAuth client belongs to, read off the
+    client id itself (`<number>-….apps.googleusercontent.com`) — or "" when it is not one.
     """
     creds = providers.client_creds(provider_id)
     head = creds.client_id.split("-", 1)[0] if creds else ""
     return head if head.isdigit() else ""
 
 
-def console_links(provider_id: str, groups: set[str]) -> dict:
-    """Where in the Cloud console this provider's project is managed (2026-11-10: a scope is
-    useless until its API is ENABLED in the project — Docs answered SERVICE_DISABLED with the
-    scope granted). Empty unless the provider is a Google one with a readable project.
+def console_links(provider_id: str, groups: set[str]) -> dict[str, object]:
+    """Where in the Cloud console this provider's project is managed — a granted scope is
+    useless until its API is ENABLED in the project. Empty unless the provider is a Google one
+    with a readable project.
 
-    An API row links to the project's API library SEARCHED for the group's name rather than to
-    one API's page: a scope's URL does not name the API's service (`documents` scopes belong to
-    docs.googleapis.com, `calendar` to calendar-json.googleapis.com), and a mapping kept here would
-    be a copy of Google's catalogue that goes stale.
+    An API row links to the project's API library SEARCHED for the group's name, not to one
+    API's page: a scope's URL does not name the API's service (`documents` scopes belong to
+    docs.googleapis.com), and a mapping kept here would be a stale copy of Google's catalogue.
     """
     prov = providers.get_provider(provider_id)
     project = google_project(provider_id) if prov and "googleapis" in prov.scope_base else ""

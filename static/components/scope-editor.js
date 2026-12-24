@@ -11,7 +11,7 @@ import { act, chip, el, toast } from "/static/util.js";
 
 const BARE = new Set(["openid", "email", "profile"]);
 
-/** `drive.readonly` → the provider's full scope URL, mirroring `oauth/scopes.normalize`. */
+/** `drive.readonly` → the provider's full scope URL, mirroring `connections/scopes.normalize`. */
 function normalize(p, raw) {
   const s = raw.trim();
   return (!p.scope_base || !s || s.includes("://") || BARE.has(s)) ? s : p.scope_base + s;

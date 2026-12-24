@@ -157,11 +157,11 @@ async def test_crashed_task_delivers_failure(tmp_path):
 async def test_delivery_makes_no_outbound_send(tmp_path, monkeypatch):
     """0.230.0: the durable message in the owner's inbox IS the delivery. The daemon pings
     no channel — not Discord, not anything — whatever permissions the owner holds."""
-    from rsched.utils import utils_lib
+    from rsched.utils import library
     sent = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, **kw: sent.append((name, args)) or (0, "", ""))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
 
     server = _server(tmp_path)
     owner = _owner(server, "c-yes", permissions=("memory", "messaging-discord"))

@@ -12,9 +12,9 @@ import pytest
 import yaml
 
 from rsched.connections import store as oauth_store
-from rsched.redaction import captured_output
+from rsched.redaction import marker
 from rsched.scheduling import triggers
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 SOURCE = Path(__file__).resolve().parents[1] / "util-seed/utils/instance-export/main.py"
 CONFIG = ('token: "console-token-abcdef"\nroutine_token: "routine-token-abcdef"\n'
@@ -54,7 +54,7 @@ def test_it_reads_the_stores_where_and_how_the_scheduler_keeps_them(export, inst
     assert export.SECRETS_FILE == secrets.SECRETS_FILE
     assert export.SCOPED_DIR == secrets.SCOPED_DIR
     assert export.CONNECTIONS_FILE == oauth_store.CONNECTIONS_FILE
-    assert export.MIN_SECRET_CHARS == captured_output.REDACT_MIN_CHARS
+    assert export.MIN_SECRET_CHARS == marker.REDACT_MIN_CHARS
     secrets.set_secret("AGENT_KEY", PEM)              # the multi-line (JSON-quoted) form
     secrets.set_secret("PLAIN_TOKEN", "plain-token-123")
     secrets.set_routine_secret("demo", "OWN_PASS", "own-pass-123")

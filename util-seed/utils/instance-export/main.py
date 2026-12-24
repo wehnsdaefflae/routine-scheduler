@@ -85,9 +85,9 @@ SECRET_KEY_RE = re.compile(r"(?:^|_)(?:token|api_key|secret|password)$")
 CREDENTIAL_NAME_RE = re.compile(
     r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|PWD|HASH|API|AUTH|CREDENTIAL)S?$", re.IGNORECASE)
 URL_PASSWORD_RE = re.compile(r"(\b[a-z][a-z0-9+.-]*://[^\s/:@]+:)([^\s/@]+)(@)", re.IGNORECASE)
-MIN_SECRET_CHARS = 8                  # the engine's REDACT_MIN_CHARS (rsched/redaction/captured_output.py)
-SECRETS_FILE = "secrets.env"          # the central store (rsched/secrets/secrets.py)
-SCOPED_DIR = "secrets.d"              # one <slug>.env per routine (rsched/secrets/secrets.py)
+MIN_SECRET_CHARS = 8                  # the engine's REDACT_MIN_CHARS (rsched/redaction/marker.py)
+SECRETS_FILE = "secrets.env"          # the central store (rsched/secrets/store.py)
+SCOPED_DIR = "secrets.d"              # one <slug>.env per routine (rsched/secrets/store.py)
 CONNECTIONS_FILE = "connections.json"  # the OAuth grants (rsched/connections/store.py)
 MAX_FILE_BYTES = 10 * 1024 * 1024   # a mirror carries files people read; nothing they read is 10 MiB
 
@@ -141,7 +141,7 @@ def _wanted_files(routine_dir: Path) -> tuple[list[Path], list[str]]:
 
 
 def _decode_store_value(raw: str) -> str:
-    """rsched/secrets/secrets.py's reading of one value: a double-quoted value is JSON-decoded (the
+    """rsched/secrets/store.py's reading of one value: a double-quoted value is JSON-decoded (the
     multi-line escape a pasted private key is stored in); anything else is stripped of
     whitespace and simple wrapping quotes."""
     s = raw.strip()

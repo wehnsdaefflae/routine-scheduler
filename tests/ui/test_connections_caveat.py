@@ -6,7 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from rsched.connections import store
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 from .helpers import until
 

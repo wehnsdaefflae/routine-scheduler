@@ -138,7 +138,7 @@ class _Ctx:
 
 
 def _util_ctx(monkeypatch, tmp_path, src):
-    monkeypatch.setattr("rsched.utils.utils_lib.read_util", lambda home, name: src)
+    monkeypatch.setattr("rsched.utils.library.read_util", lambda home, name: src)
     return _Ctx(tmp_path)
 
 
@@ -179,7 +179,7 @@ def test_an_unreadable_source_leaves_the_exit_counting(monkeypatch, tmp_path):
     def boom(home, name):
         raise OSError("gone")
 
-    monkeypatch.setattr("rsched.utils.utils_lib.read_util", boom)
+    monkeypatch.setattr("rsched.utils.library.read_util", boom)
     assert failure_tally_key(_Ctx(tmp_path), {"kind": "util", "name": "probe"},
                              {"kind": "util", "exit": 2}) == "util:probe"
 

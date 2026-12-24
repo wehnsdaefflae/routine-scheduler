@@ -96,7 +96,7 @@ def test_an_unset_env_var_in_a_declaration_is_not_a_gap(tmp_path, monkeypatch):
 ])
 def test_a_declared_secret_reports_what_its_state_will_cost(tmp_path, monkeypatch, grant,
                                                             severity, needle):
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"FOO_TOKEN": "x"})
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"FOO_TOKEN": "x"})
     server = _server(tmp_path)
     write_util(server, "poster", secrets="FOO_TOKEN")
     grants = {} if grant is None else {"secret:FOO_TOKEN": grant}

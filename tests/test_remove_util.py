@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.authoring import handle_remove_util
 from rsched.permissions.grantpolicy import GrantPolicy, load_policy
-from rsched.utils import utils_lib
+from rsched.utils import catalog, library
 
 UTIL = '''# /// script
 # dependencies = []
@@ -30,7 +30,7 @@ AUTHORING = ("---\ntags: [t]\nrequires:\n  actions: [write_util, remove_util]\n-
 
 def _write(home, name, calls=""):
     body = UTIL.format(name=name, calls=(f"calls: {calls}\n" if calls else ""))
-    utils_lib.write_util_file(home, name, body)
+    library.write_util_file(home, name, body)
 
 
 def _loop(home, *, depth=0, grants=None):
@@ -45,19 +45,19 @@ def _grants():
     return GrantPolicy(actions=frozenset({"remove_util"}), confirm="never")
 
 
-# --------------------------------------------------------------------- utils_lib helpers
+# ------------------------------------------------------------------ util library helpers
 
 
 def test_referenced_by_and_remove_util_file(tmp_path):
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write(tmp_path, "base")
     _write(tmp_path, "caller", calls="base")
-    assert utils_lib.referenced_by(tmp_path, "base") == ["caller"]   # reverse-dependent
-    assert utils_lib.referenced_by(tmp_path, "caller") == []
-    utils_lib.remove_util_file(tmp_path, "caller")
-    assert not utils_lib.exists(tmp_path, "caller")
-    assert utils_lib.referenced_by(tmp_path, "base") == []           # caller gone → unreferenced
-    utils_lib.remove_util_file(tmp_path, "nope")                     # no-op, no raise
+    assert catalog.referenced_by(tmp_path, "base") == ["caller"]   # reverse-dependent
+    assert catalog.referenced_by(tmp_path, "caller") == []
+    library.remove_util_file(tmp_path, "caller")
+    assert not library.exists(tmp_path, "caller")
+    assert catalog.referenced_by(tmp_path, "base") == []           # caller gone → unreferenced
+    library.remove_util_file(tmp_path, "nope")                     # no-op, no raise
 
 
 # ------------------------------------------------------------------------- schema validation
@@ -89,35 +89,35 @@ def test_remove_util_capability_gate(tmp_path):
 
 
 def test_handle_remove_util_removes(tmp_path):
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write(tmp_path, "gone")
     obs = handle_remove_util(_loop(tmp_path, grants=_grants()),
                              {"kind": "remove_util", "name": "gone"}, poll_s=0.0)
     assert obs["removed"] is True
-    assert not utils_lib.exists(tmp_path, "gone")
+    assert not library.exists(tmp_path, "gone")
 
 
 def test_handle_remove_util_refuses_callers(tmp_path):
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write(tmp_path, "dep")
     _write(tmp_path, "user", calls="dep")
     obs = handle_remove_util(_loop(tmp_path, grants=_grants()),
                              {"kind": "remove_util", "name": "dep"}, poll_s=0.0)
     assert obs.get("callers") == ["user"]
-    assert utils_lib.exists(tmp_path, "dep")            # refused → still present
+    assert library.exists(tmp_path, "dep")            # refused → still present
 
 
 def test_handle_remove_util_missing(tmp_path):
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     obs = handle_remove_util(_loop(tmp_path, grants=_grants()),
                              {"kind": "remove_util", "name": "ghost"}, poll_s=0.0)
     assert obs.get("missing") is True
 
 
 def test_handle_remove_util_subrun_declines(tmp_path):
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write(tmp_path, "sub")
     obs = handle_remove_util(_loop(tmp_path, depth=1),
                              {"kind": "remove_util", "name": "sub"}, poll_s=0.0)
     assert obs.get("declined") is True
-    assert utils_lib.exists(tmp_path, "sub")            # sub-workflow can't curate
+    assert library.exists(tmp_path, "sub")            # sub-workflow can't curate

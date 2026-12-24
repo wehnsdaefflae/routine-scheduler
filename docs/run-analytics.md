@@ -1124,7 +1124,7 @@ The event itself (`engine/loop/wrongturn.py`, R2652): `wrong_turn_detected` is a
 came back WELL-FORMED AND WRONG, filed with `reason`, `turn`, `model` and `effort` as structured
 fields, plus `action_line` — the rejected action's own canonical one-line rendering
 (`engine/actionschema.canon`, screened for stored credentials and capped at 200 characters by
-`engine/commandscreen.screened_canon`; absent, never null, when the reply parsed to no action
+`commandscreen.screened_capped`; absent, never null, when the reply parsed to no action
 object at all). The ROW is durable and the specimen it describes is not: the rejected action
 itself lives only on the run's transcript, which retention removes with the run directory past
 `keep_runs`, so a study of this corpus could recover the action for a fifth of the rows it

@@ -10,8 +10,8 @@ from helpers import server_config
 from jail_builders import _base_spec, _run_jailed, needs_landlock
 from rsched.core.paths import within
 from rsched.engine.files import docread, fileops
-from rsched.execution import utils_run
 from rsched.sandbox import ownseal, sandbox
+from rsched.utils import calltree
 
 MARKDOWN = "<!-- page 1 of 1 -->\nClause one applies.\n"
 
@@ -48,9 +48,9 @@ def _converter(routine_dir: Path, monkeypatch):
                               "chars": len(MARKDOWN), "out": str(out)}), ""
 
     monkeypatch.setattr(docread.utils_run, "run_util", fake)
-    monkeypatch.setattr(docread.utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds(set(), True, set(), True, ()))
-    monkeypatch.setattr(docread.utils_lib, "exists", lambda home, name: name == "doc-read")
+    monkeypatch.setattr(docread.calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds(set(), True, set(), True, ()))
+    monkeypatch.setattr(docread.library, "exists", lambda home, name: name == "doc-read")
     monkeypatch.setattr(docread.sandbox, "policy_for_ctx", lambda ctx: "the run's policy")
     return state
 

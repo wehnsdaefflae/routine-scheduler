@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from rsched.connections import exchange, store
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 from rsched.web.connections import oauth as oauth_mod
 from run_builders import hammer
 

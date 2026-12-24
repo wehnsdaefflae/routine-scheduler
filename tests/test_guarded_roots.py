@@ -75,7 +75,7 @@ def test_every_guarded_config_entry_is_a_name_its_owning_module_still_uses():
     """
     from rsched.connections import store as oauth_store
     from rsched.daemon import push
-    from rsched.secrets import secrets
+    from rsched.secrets import store as secrets
 
     owned = {secrets.SECRETS_FILE, secrets.SCOPED_DIR, oauth_store.CONNECTIONS_FILE,
              push._VAPID_FILE, ".mounts"}

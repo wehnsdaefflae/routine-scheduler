@@ -112,7 +112,7 @@ def test_the_probe_asks_one_obvious_question(api_client, monkeypatch):
 def test_a_failed_probe_says_why(api_client, monkeypatch):
     c, _ = api_client
     _seed(c)
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
     r = c.post("/api/settings/decision-models/jev/test").json()
     assert r["ok"] is False
     assert r["auth"] is True

@@ -12,8 +12,8 @@ import pytest
 from rsched.core.paths import read_json
 from rsched.engine.asks import grantsecrets, secretgate
 from rsched.engine.asks.interact import handle_ask
-from rsched.secrets import secrets
-from rsched.utils import utils_lib
+from rsched.secrets import store as secrets
+from rsched.utils import library
 
 TS = "20261022-010000"
 
@@ -32,9 +32,9 @@ def _util(name: str = "probe", *, declares: str = "(none)",
 
 def _lib(tmp_path: Path, **utils: str) -> Path:
     home = tmp_path / "lib"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     for name, src in utils.items():
-        utils_lib.write_util_file(home, name, src)
+        library.write_util_file(home, name, src)
     return home
 
 
@@ -113,7 +113,7 @@ def test_a_decided_secret_is_never_put_to_the_operator_again(tmp_path):
 
 
 def test_the_calls_tree_counts_because_one_tree_is_one_env(tmp_path):
-    """A `calls:` edge hands a callee's credentials to its caller (utils_run.util_needs), so a
+    """A `calls:` edge hands a callee's credentials to its caller (calltree.util_needs), so a
     secret reached that way is part of what the grant really exposes."""
     secrets.set_secret("CALLEE_KEY", "c")
     home = _lib(tmp_path, probe=_util(calls="helper"),

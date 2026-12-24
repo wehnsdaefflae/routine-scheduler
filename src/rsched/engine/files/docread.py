@@ -44,7 +44,7 @@ from rsched.core.paths import atomic_write_json, ensure_gitignored, read_json
 from rsched.engine.loop.run_context import work_dir
 from rsched.execution import utils_run
 from rsched.sandbox import sandbox
-from rsched.utils import utils_lib
+from rsched.utils import calltree, library
 
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
@@ -107,7 +107,7 @@ def _run_util(ctx: RunContext, src: Path, out: Path) -> tuple[int, str, str]:
     return utils_run.run_util(
         home, DOC_UTIL, [str(src), "--out", str(out), "--max-pages", str(MAX_PAGES), "--json"],
         timeout=CONVERT_TIMEOUT_S, policy=sandbox.policy_for_ctx(ctx),
-        withhold_secrets=utils_run.util_needs(home, DOC_UTIL).secrets, offline=True,
+        withhold_secrets=calltree.util_needs(home, DOC_UTIL).secrets, offline=True,
         cwd=work_dir(ctx), aborted=ctx.aborted)
 
 
@@ -180,7 +180,7 @@ def converted(ctx: RunContext, path: Path, kind: str) -> Conversion | str:
         except OSError:
             pass
         return Conversion(text, meta)
-    if not utils_lib.exists(ctx.server.libraries_home, DOC_UTIL):
+    if not library.exists(ctx.server.libraries_home, DOC_UTIL):
         return f"the `{DOC_UTIL}` util that converts {FORMATS[kind]} is not installed"
     try:
         ensure_gitignored(ctx.routine.dir, CACHE_DIR,

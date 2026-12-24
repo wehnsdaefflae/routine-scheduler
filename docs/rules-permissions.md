@@ -605,7 +605,7 @@ routine — the catalog is fail-open, so a new channel becomes a permission nami
 
 ### The gate follows `calls:` too
 
-A util's docstring `calls:` line is a declaration with consequences: `utils_run.util_needs`
+A util's docstring `calls:` line is a declaration with consequences: `calltree.util_needs`
 unions every callee's `secrets:`, `net:` and `fs:` into the caller's ONE jail and ONE env, and
 the library root is on PATH for every util, so naming a sibling both receives that sibling's
 credentials and lets the caller exec it. Gating only the name the model typed left the edge as

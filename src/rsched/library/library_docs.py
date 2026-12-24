@@ -50,7 +50,7 @@ def doc_body(raw: str) -> str:
 
 def ensure_dir(home: Path) -> None:
     """rules/ and permissions/ live in the library repo — the repo itself is managed by
-    utils_lib.ensure_library; here we only make sure the directory exists.
+    library.ensure_library; here we only make sure the directory exists.
     """
     home.mkdir(parents=True, exist_ok=True)
 

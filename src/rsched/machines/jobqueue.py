@@ -17,7 +17,7 @@ from pathlib import Path
 
 from rsched.config import ServerConfig
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 
 from . import remote
 

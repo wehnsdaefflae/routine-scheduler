@@ -199,7 +199,7 @@ def test_do_view_image_batched_mixed(tmp_path):
 def _vision_ctx(tmp_path, monkeypatch, *, grants=None):
     """A run context carrying what a util call's environment is assembled from, over a
     library whose `vision` util declares one required key, and tmp secret stores."""
-    from rsched.secrets import secrets
+    from rsched.secrets import store as secrets
 
     monkeypatch.setattr(secrets, "secrets_path", lambda: tmp_path / "store" / "secrets.env")
     home = tmp_path / "lib"
@@ -217,7 +217,7 @@ def _vision_ctx(tmp_path, monkeypatch, *, grants=None):
 
 
 def test_vision_describe_parses_and_errors(tmp_path, monkeypatch):
-    from rsched.utils import utils_lib
+    from rsched.utils import library
     ctx = _vision_ctx(tmp_path, monkeypatch)
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, n, args, timeout=300, policy=None, **_kw:
@@ -225,7 +225,7 @@ def test_vision_describe_parses_and_errors(tmp_path, monkeypatch):
     assert mediaops.vision_describe(ctx, "/x.png", "?") == "hi"
     monkeypatch.setattr(utils_run, "run_util", lambda *a, **k: (1, "", "boom"))
     assert mediaops.vision_describe(ctx, "/x.png", "?").startswith("error:")
-    monkeypatch.setattr(utils_lib, "exists", lambda home, n: False)
+    monkeypatch.setattr(library, "exists", lambda home, n: False)
     assert "not installed" in mediaops.vision_describe(ctx, "/x.png", "?")
 
 
@@ -233,7 +233,7 @@ def test_the_vision_fallback_runs_with_the_routines_own_secret_standing(tmp_path
     """The engine's call asks nothing, but it is made in the run's environment: a DECLINED
     key is not handed over (R17: the refusal counts, it does not name), and the routine's
     own scoped key shadows the central one (D103) exactly as on a util the run called."""
-    from rsched.secrets import secrets
+    from rsched.secrets import store as secrets
 
     ctx = _vision_ctx(tmp_path, monkeypatch, grants={"secret:VISION_KEY": False})
     secrets.set_secret("VISION_KEY", "central")

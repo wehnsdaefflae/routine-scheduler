@@ -22,7 +22,7 @@ The envelope is deliberately NARROWER than a util call's:
   call would (engine/secretgate.gate_script_secrets). Everything else in the store is scrubbed.
 - UTILS: declared-only, exactly the sibling rule utils themselves follow. A `calls:`
   header line puts the `gu` dispatcher on PATH and folds every named util's `secrets:`
-  and `net:` into THIS script's env and jail (`utils_run.util_needs` — one call tree, one
+  and `net:` into THIS script's env and jail (`calltree.util_needs` — one call tree, one
   jail, one env). A script declaring no calls gets no library handle at all; one that
   execs an undeclared sibling is refused, not silently under-granted.
 - NO MODEL ACCESS: there is no LLM channel — a judgment call belongs in the recipe.
@@ -47,7 +47,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from rsched.sandbox import sandbox
-from rsched.utils import utils_header, utils_lib
+from rsched.utils import calltree, library
+from rsched.utils.header import GU_CALL_RE, parse_header
 
 from . import scriptenv, utils_run
 
@@ -85,7 +86,7 @@ def list_scripts(routine_dir: Path) -> list[dict]:
     out: list[dict] = []
     for p in sorted(d.glob("*.py")) if d.is_dir() else []:
         try:
-            header = utils_header.parse_header(p.read_text(encoding="utf-8"))
+            header = parse_header(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):   # a broken script must not hide its siblings
             header = {"summary": "", "usage": ""}
         out.append({"name": p.stem, "summary": header.get("summary", ""),
@@ -103,7 +104,7 @@ def usage(routine_dir: Path, name: str) -> str:
 
 def _header(routine_dir: Path, name: str) -> dict | None:
     try:
-        return utils_header.parse_header(
+        return parse_header(
             script_path(routine_dir, name).read_text(encoding="utf-8"))
     except OSError:
         return None
@@ -120,7 +121,7 @@ def needs(routine_dir: Path, name: str,
     """(declared secret env vars, net-outbound?, the OPTIONAL subset) for one script,
     resolved TRANSITIVELY across the `calls:` utils its header declares — the script and
     every util it shells out to share ONE jail and ONE env, the same rule a util's own
-    siblings obey (`utils_run.util_needs`, which walks each callee's subtree). So a script
+    siblings obey (`calltree.util_needs`, which walks each callee's subtree). So a script
     calling a `net: outbound` util needs the network open too, and inherits that util's
     credentials without redeclaring them. Optionality follows the same precedence as a util's:
     a `?` on THIS script's own `secrets:` line wins (it knows which of its code paths run),
@@ -134,7 +135,7 @@ def needs(routine_dir: Path, name: str,
     required = declared - own_optional
     net = header["net"] == "outbound"
     for callee in header["calls"]:
-        callee_needs = utils_run.util_needs(libraries_home, callee)
+        callee_needs = calltree.util_needs(libraries_home, callee)
         c_secrets, c_net, c_optional = (callee_needs.secrets, callee_needs.net,
                                         callee_needs.optional)
         declared |= c_secrets
@@ -161,7 +162,7 @@ def callee_fs_paths(routine_dir: Path, name: str,
         return ()
     out: list[tuple[str, str]] = []
     for callee in header["calls"]:
-        for pair in utils_run.util_needs(libraries_home, callee).fs_paths:
+        for pair in calltree.util_needs(libraries_home, callee).fs_paths:
             if pair not in out:
                 out.append(pair)
     return tuple(out)
@@ -181,11 +182,11 @@ def call_problems(routine_dir: Path, name: str, libraries_home: Path) -> list[st
     src = script_path(routine_dir, name).read_text(encoding="utf-8")
     declared = set(header["calls"])
     problems = []
-    if undeclared := sorted(set(utils_header.GU_CALL_RE.findall(src)) - declared):
+    if undeclared := sorted(set(GU_CALL_RE.findall(src)) - declared):
         problems.append("execs util(s) the docstring's 'calls:' line does not name: "
                         + ", ".join(undeclared))
     if unknown := sorted(c for c in declared
-                         if not utils_lib.exists(libraries_home, c)):
+                         if not library.exists(libraries_home, c)):
         problems.append("declares util(s) the library does not have: " + ", ".join(unknown))
     return problems
 

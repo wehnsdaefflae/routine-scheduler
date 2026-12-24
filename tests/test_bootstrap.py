@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 from rsched.library import bootstrap
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 # ------------------------------------------------------------------ seed syncing
 
@@ -204,7 +204,7 @@ def test_a_fresh_instance_boots_with_the_library_whole(tmp_path):
     leaves an empty library holding workflows, rules, permissions and utils, in git."""
     home, routines = tmp_path / "libraries", tmp_path / "routines"
     routines.mkdir()
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     assert bootstrap.sync_seed_library_docs(home, routines_home=routines) > 0
     assert bootstrap.sync_seed_utils(home, routines_home=routines) > 0
     assert list((home / "workflows").glob("*.py")) and list((home / "rules").glob("*.md"))

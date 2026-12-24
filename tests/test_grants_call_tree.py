@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 RESERVED = '''"""vault — the reserved channel.
 
@@ -70,12 +70,12 @@ calls: (none)
 def _library(tmp_path):
     home = tmp_path / "library"
     (home / "utils").mkdir(parents=True)
-    utils_lib.write_util_file(home, "vault", RESERVED)
-    utils_lib.write_util_file(home, "helper", CALLER)
-    utils_lib.write_util_file(home, "plain", PLAIN)
-    utils_lib.write_util_file(home, "plainvault", PLAINVAULT)
-    utils_lib.write_util_file(home, "execer", EXECER)
-    utils_lib.write_util_file(home, "mentioner", MENTIONER)
+    library.write_util_file(home, "vault", RESERVED)
+    library.write_util_file(home, "helper", CALLER)
+    library.write_util_file(home, "plain", PLAIN)
+    library.write_util_file(home, "plainvault", PLAINVAULT)
+    library.write_util_file(home, "execer", EXECER)
+    library.write_util_file(home, "mentioner", MENTIONER)
     return home
 
 
@@ -86,7 +86,7 @@ def _policy(home, **kw) -> GrantPolicy:
 
 
 def test_the_call_tree_is_part_of_what_a_util_declares(tmp_path):
-    from rsched.execution.utils_run import util_needs
+    from rsched.utils.calltree import util_needs
 
     home = _library(tmp_path)
     assert util_needs(home, "helper").tree == ("helper", "vault")

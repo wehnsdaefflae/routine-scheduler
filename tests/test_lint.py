@@ -96,7 +96,7 @@ def test_python_workflow_parse_and_lint():
 def test_tags_on_library_elements():
     from rsched.library import library_docs
     from rsched.library.workflows.library import list_workflows
-    from rsched.utils import utils_lib
+    from rsched.utils import catalog
 
     wfs = {w["slug"]: w for w in list_workflows(SEED)}
     # The two the system itself depends on must always ship: General Task (the user-facing
@@ -142,7 +142,7 @@ def test_tags_on_library_elements():
     raw = (SEED / "rules" / "web-research.md").read_text()
     assert raw.startswith("---") and library_docs.doc_body(raw).lstrip().startswith("# rule:")
 
-    utils = {u["name"]: u for u in utils_lib.list_utils(SEED.parent / "util-seed")}
+    utils = {u["name"]: u for u in catalog.list_utils(SEED.parent / "util-seed")}
     for u in utils.values():
         assert len(u["tags"]) >= 3, (u["name"], u["tags"])
     assert utils["pytest-run"]["tags"] == ["dev", "testing", "code"]
@@ -163,16 +163,16 @@ def test_bootstrap_generates_config_with_token(tmp_path, monkeypatch):
 
 def test_util_declares_secrets(tmp_path):
     """A util's `secrets:` header line is parsed → the UI can tell users which vars to set."""
-    from rsched.utils import utils_lib
+    from rsched.utils import catalog
     d = tmp_path / "utils" / "foo"
     d.mkdir(parents=True)
     (d / "main.py").write_text(
         '"""foo — does foo.\n\nusage: gu foo\nsecrets: FOO_TOKEN, FOO_USER\ntags: a, b, c\n"""\n')
-    u = utils_lib.list_utils(tmp_path)[0]
+    u = catalog.list_utils(tmp_path)[0]
     assert u["secrets"] == ["FOO_TOKEN", "FOO_USER"] and u["tags"] == ["a", "b", "c"]
     # a util with no secrets (or "(none)") declares none
     (d / "main.py").write_text('"""foo — x.\n\nusage: gu foo\nsecrets: (none)\n"""\n')
-    assert utils_lib.list_utils(tmp_path)[0]["secrets"] == []
+    assert catalog.list_utils(tmp_path)[0]["secrets"] == []
 
 
 def _py_workflow(tags: str) -> str:

@@ -14,7 +14,7 @@ from rsched.execution import utils_run
 from rsched.reminders import store
 from rsched.reminders.store import Reminder
 from rsched.runs.transcript import read_events
-from rsched.utils import utils_lib
+from rsched.utils import calltree, library
 from scripted_endpoint import WORKFLOW_MD, finish, util, write_file
 
 TS = "20260708-070000"
@@ -64,13 +64,13 @@ def _arm(case: str, d, monkeypatch) -> tuple[dict, list]:
         return ({"say": "the shared store would carry this", "kind": "ask_user",
                  "mode": "blocking", "question": "May I keep this caution in the shared store?",
                  "request": "reminders:global"}, ran)
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     monkeypatch.setattr(utils_run, "run_util", lambda _home, name, _args, **_kw:
                         (ran.append(name) or (0, "ran", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda _home, _name: True)
-    monkeypatch.setattr(utils_run, "util_needs", lambda _home, _name:
-                        utils_run.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda _home, _name: True)
+    monkeypatch.setattr(calltree, "util_needs", lambda _home, _name:
+                        calltree.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     return util("frob"), ran
 
@@ -122,7 +122,7 @@ def test_an_ask_back_reaches_the_run_as_the_observation_of_the_action_that_asked
     assert not list(server.reminders_home.glob("*.json"))
     assert ran == []
     if case == "util-approval":
-        assert not utils_lib.exists(server.libraries_home, "frob")
+        assert not library.exists(server.libraries_home, "frob")
     answers = [e["payload"] for e in read_events(run_dir / "transcript.jsonl")[0]
                if e["type"] == "answer"]
     assert [a["text"] for a in answers] == [WORDS] and answers[0]["intermediate"] is True

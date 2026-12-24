@@ -17,7 +17,7 @@ from rsched.engine.actions.exec_env import _decision_env, _extra_secrets, _llm_e
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.models.llmaction import do_list_models
 from rsched.execution import utils_run
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 DECLARING = '''"""llmish — declares the endpoint vars.
 
@@ -231,11 +231,11 @@ def test_an_undeclaring_util_receives_neither(tmp_path, monkeypatch):
 
 
 def test_the_keys_var_is_credential_shaped_so_the_authoring_gate_forces_its_declaration():
-    """`RSCHED_LLM_KEYS` ends in KEYS, which `utils_header._SECRET_HINT` reads as a credential:
+    """`RSCHED_LLM_KEYS` ends in KEYS, which `headercheck._SECRET_HINT` reads as a credential:
     a util that reads it without declaring it is rejected. That is not a convention, it is what
     makes the name safe to carry a key.
     """
-    from rsched.utils.utils_header import undeclared_secrets
+    from rsched.utils.headercheck import undeclared_secrets
 
     body = 'import os\nos.environ["RSCHED_LLM_KEYS"]\n'
     assert "RSCHED_LLM_KEYS" in undeclared_secrets('"""u — t.\n\nsecrets: (none)\n"""\n' + body)

@@ -17,7 +17,7 @@ def test_a_conversation_sets_its_own_secret(ui, ui_page):
     """Set a name through the conversation's card: it lands in THIS conversation's scoped
     store, and one that also exists centrally is labelled as shadowing it — the value never
     returns to the browser, because the API answers with names."""
-    from rsched.secrets import secrets
+    from rsched.secrets import store as secrets
 
     secrets.set_secret("IMMICH_EMAIL", "the-shared-one")
     slug, _conv = start_conversation(ui, ui_page, "sort the photo library")
@@ -38,7 +38,7 @@ def test_a_conversation_sets_its_own_secret(ui, ui_page):
 def test_a_conversation_removes_its_own_secret(ui, ui_page):
     """And takes it away again — the DELETE reaches the conversation router, not the routine
     one, which is the whole parity: before this card the same press 404'd."""
-    from rsched.secrets import secrets
+    from rsched.secrets import store as secrets
 
     slug, _conv = start_conversation(ui, ui_page, "draft the quarterly note")
     _open_secrets(ui_page)

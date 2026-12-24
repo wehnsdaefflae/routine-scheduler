@@ -1,22 +1,23 @@
-"""OAuth provider registry — the per-provider metadata the connect flow and the refresh manager
-key off. Only NON-secret endpoints + flags live here; the OAuth app credentials live in the
-central Secrets store as `<PROVIDER>_OAUTH_CLIENT_ID` / `<PROVIDER>_OAUTH_CLIENT_SECRET`, so the
-UI's one secrets surface manages them and they never sit in config or code.
+"""The OAuth provider registry — the endpoints and quirks the connect flow and the refresh pass
+key off — and the names under which a provider's app credentials, consent scopes and access
+token live. Only NON-secret metadata is in code: the app credentials and the scopes are read
+from the central Secrets store per call, so the console's one secrets surface manages them
+and neither has a code default.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from rsched.secrets.secrets import load_secrets
+from rsched.secrets.store import load_secrets
 
 
 @dataclass(frozen=True)
 class Provider:
-    """One OAuth provider. `expiring` drives the refresh manager (False = long-lived token,
-    no refresh — Notion); `uses_pkce` = auth-code with an S256 code challenge; `scoped` = the
-    consent's OAuth scopes are read per-request from the `<PROVIDER>_OAUTH_SCOPES` secret (set
-    False when a provider's scopes are fixed on the app itself, e.g. Notion — then no scope param
-    is sent and no secret is required).
+    """One OAuth provider. `expiring` drives the refresh pass (False = a long-lived token,
+    never refreshed); `uses_pkce` = auth-code with an S256 code challenge; `scoped` = the
+    consent's scopes are read per request from the `<PROVIDER>_OAUTH_SCOPES` secret (False when
+    the scopes are fixed on the provider's app itself: no scope param is sent and no secret is
+    needed).
     """
 
     id: str
@@ -42,16 +43,14 @@ class Provider:
     max_scopes: int = 0
 
 
-#: Google's consent page hangs (spinner after "Weiter", an `RpcError` in the console, no error
-#: page) past 50 scopes on this instance's unverified app — measured 2026-11-08: 52 hung twice,
-#: 48 completed at once. Google documents no such limit, so it is an OBSERVED ceiling.
+#: The most scopes one Google consent may carry: past it the consent page hangs without an
+#: error. Google documents no such limit, so this is an OBSERVED ceiling for an unverified app.
 GOOGLE_MAX_SCOPES = 50
 _GOOGLE_AUTH = "https://www.googleapis.com/auth/"
 
 
-# Notion is fully implemented and verified; google/slack are scaffolds that prove the registry
-# shape — their endpoints are correct, but a provider only goes live once its client creds are set
-# in Settings and the flow is exercised. Add a provider by adding an entry here (+ creds).
+#: A provider goes live once its client credentials are set in Settings; adding one is an
+#: entry here plus those credentials.
 PROVIDERS: dict[str, Provider] = {
     "notion": Provider(
         id="notion",
@@ -80,10 +79,9 @@ PROVIDERS: dict[str, Provider] = {
         max_scopes=GOOGLE_MAX_SCOPES,
     ),
     # The Google Health API refuses a token that carries ANY scope outside its own (403
-    # DISALLOWED_OAUTH_SCOPES naming every other scope on it — deficit-coach, 2026-11-08/09, with
-    # the googlehealth scopes present on the token). So Health is its own connection: the same
-    # Google OAuth app, consented for `googlehealth.*` alone, injected as
-    # GOOGLE_HEALTH_ACCESS_TOKEN beside a routine's ordinary Google token.
+    # DISALLOWED_OAUTH_SCOPES), so Health is its own connection: the same Google OAuth app,
+    # consented for `googlehealth.*` alone, injected as GOOGLE_HEALTH_ACCESS_TOKEN beside a
+    # routine's ordinary Google token.
     "google_health": Provider(
         id="google_health",
         name="Google Health",
@@ -120,6 +118,8 @@ def provider_ids() -> list[str]:
 
 @dataclass(frozen=True)
 class ClientCreds:
+    """A provider's OAuth app credentials, as the Secrets store holds them."""
+
     client_id: str
     client_secret: str    # may be "" for a pure public/PKCE client
 
@@ -156,9 +156,9 @@ def scopes_secret_key(provider_id: str) -> str:
 
 def authorize_scopes(provider_id: str) -> str:
     """The space-joined scope string for a scoped provider's consent request, read from
-    `<PROVIDER>_OAUTH_SCOPES` in the Secrets store (space / newline / comma separators all
-    accepted). Empty string when the secret is unset — a scoped provider treats that as an error.
-    There is NO hardcoded fallback: OAuth scopes are the user's config, never a code default.
+    `<PROVIDER>_OAUTH_SCOPES` in the Secrets store (space, newline and comma all separate).
+    "" when the secret is unset, which a scoped provider treats as an error: scopes are the
+    user's config and have no code default.
     """
     raw = load_secrets().get(scopes_secret_key(provider_id), "")
     return " ".join(raw.replace(",", " ").split())
@@ -170,7 +170,7 @@ def access_token_var(provider_id: str) -> str:
 
 
 def connection_token_vars() -> set[str]:
-    """Every provider's access-token env var — these are ENGINE-INJECTED from a connection, so the
-    Settings 'needed secrets' list must not prompt for them as user-set store secrets.
+    """Every provider's access-token env var. The engine injects these from a connection, so
+    Settings must not prompt for them as store secrets.
     """
     return {access_token_var(pid) for pid in provider_ids()}

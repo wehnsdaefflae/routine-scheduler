@@ -1,7 +1,7 @@
 """First-boot bootstrap for a fresh deploy, and the top-ups every boot runs. There is no install
 step, so the daemon's boot (rsched.cli.cli_daemon) does it: generate a config with fresh
 tokens if none exists (a fresh deploy must never serve an OPEN API), create the library repo
-(utils_lib.ensure_library), then install every seed util and doc it lacks (`sync_seed_utils`,
+(library.ensure_library), then install every seed util and doc it lacks (`sync_seed_utils`,
 `sync_seed_library_docs`) — add-only, which is also how a seed added later reaches an existing
 instance.
 """
@@ -224,7 +224,7 @@ def sync_seed_utils(libraries_home: Path, *, routines_home: Path) -> int:
     dest = libraries_home / "utils"
     if not src.is_dir() or not dest.is_dir():
         return 0   # no library yet — the daemon's boot creates it (ensure_library) before this
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     installed = []
     for d in sorted(p for p in src.iterdir() if p.is_dir()):
@@ -234,7 +234,7 @@ def sync_seed_utils(libraries_home: Path, *, routines_home: Path) -> int:
         # Never resurrect a util the USER deleted (the library's git history knows) — the
         # same rule the engine enforces on write_util (authoring.recreate_denial). A missing
         # seed util with no deletion history is genuinely new and lands normally.
-        if utils_lib.was_deleted(libraries_home, d.name):
+        if library.was_deleted(libraries_home, d.name):
             continue
         shutil.copytree(d, target)
         installed.append(d.name)

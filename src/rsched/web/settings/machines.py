@@ -19,7 +19,7 @@ from rsched.execution import utils_run
 from rsched.machines import bindings, privilege
 from rsched.machines.remote import REMOTE_UTIL
 from rsched.sandbox import sandbox
-from rsched.secrets.secrets import load_secrets
+from rsched.secrets.store import load_secrets
 
 router = APIRouter()
 

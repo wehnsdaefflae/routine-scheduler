@@ -1,6 +1,6 @@
 """A routine's or a conversation's OWN secrets (D103 — R497;
 D216 rank 1 for conversations): the write surface for `secrets.d/<slug>.env`, the per-slug half
-of the two-scope store (rsched/secrets/secrets.py). One router serves both homes, because the store
+of the two-scope store (rsched/secrets/store.py). One router serves both homes, because the store
 is keyed by the RUN's slug and a conversation's slug is its directory name exactly as a routine's is
 — `engine/prompt/capabilities.py` and `engine/secretgate._own_secrets` read it the same way for
 both.
@@ -31,7 +31,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 from rsched.web.conversations.conversations_common import conversation_info
 
 from .routines_common import _info

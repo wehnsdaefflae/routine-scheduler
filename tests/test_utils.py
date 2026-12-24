@@ -9,7 +9,7 @@ from helpers import needs_uv
 from rsched.execution import utils_run
 from rsched.git import libgit
 from rsched.sandbox import sandbox
-from rsched.utils import utils_header, utils_lib
+from rsched.utils import calltree, catalog, header, headercheck, library
 from util_call_ctx import _ctx
 
 pytestmark = needs_uv
@@ -80,23 +80,23 @@ if __name__ == "__main__":
 
 def test_ensure_library_and_dispatcher(tmp_path):
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     assert (home / "gu").exists() and (home / ".git").is_dir()
-    assert utils_lib.list_utils(home) == []
-    assert "no global utils yet" in utils_lib.catalog_text(home)
+    assert catalog.list_utils(home) == []
+    assert "no global utils yet" in catalog.catalog_text(home)
 
 
 def test_write_run_selftest_and_catalog(tmp_path):
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "adder", ADDER)
+    library.ensure_library(home)
+    library.write_util_file(home, "adder", ADDER)
 
     ok, out = utils_run.selftest(home, "adder", policy=OFF)
     assert ok, out
     code, stdout, _ = utils_run.run_util(home, "adder", ["2", "3", "--json"], policy=OFF)
     assert code == 0 and '"sum": 5' in stdout
-    catalog = utils_lib.catalog_text(home)
-    assert "adder — add two integers." in catalog
+    listing = catalog.catalog_text(home)
+    assert "adder — add two integers." in listing
 
 
 def test_failed_selftest_surfaces_exit_and_both_streams(tmp_path):
@@ -104,7 +104,7 @@ def test_failed_selftest_surfaces_exit_and_both_streams(tmp_path):
     plus BOTH stdout and stderr. The old `(err or out)` dropped the exit code and hid
     stdout whenever stderr was non-empty, losing detail a script printed to stdout."""
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     body = '''# /// script
 # dependencies = []
 # ///
@@ -117,7 +117,7 @@ if "--selftest" in sys.argv:
     sys.exit(4)
 print("ok")
 '''
-    utils_lib.write_util_file(home, "failer", body)
+    library.write_util_file(home, "failer", body)
     ok, out = utils_run.selftest(home, "failer", policy=OFF)
     assert ok is False
     assert "exit 4" in out                       # the exit code is surfaced…
@@ -130,10 +130,10 @@ def test_selftest_prewarms_deps_for_net_outbound(tmp_path, monkeypatch):
     prewarms only net:none/undeclared, so without this a heavy-dep outbound util paid its
     first dependency install INSIDE the selftest timeout and failed while correct."""
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     outbound = ADDER.replace('usage: gu adder A B [--json]"""',
                              'usage: gu adder A B [--json]\nnet: outbound"""')
-    utils_lib.write_util_file(home, "adder", outbound)
+    library.write_util_file(home, "adder", outbound)
     prewarmed: list[str] = []
     monkeypatch.setattr(utils_run, "prewarm_script_deps",
                         lambda script, policy, _home, **_kw: prewarmed.append(script))
@@ -147,10 +147,10 @@ def test_selftest_leaves_prewarm_to_run_util_for_net_none(tmp_path, monkeypatch)
     """A net:none util's deps are prewarmed inside run_util already (R40) — the selftest
     must not add a second install pass on top."""
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     none_net = ADDER.replace('usage: gu adder A B [--json]"""',
                              'usage: gu adder A B [--json]\nnet: none"""')
-    utils_lib.write_util_file(home, "adder", none_net)
+    library.write_util_file(home, "adder", none_net)
     prewarmed: list[str] = []
     monkeypatch.setattr(utils_run, "prewarm_script_deps",
                         lambda script, policy, _home, **_kw: prewarmed.append(script))
@@ -162,9 +162,9 @@ def test_selftest_leaves_prewarm_to_run_util_for_net_none(tmp_path, monkeypatch)
 
 def test_util_composition(tmp_path):
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "adder", ADDER)
-    utils_lib.write_util_file(home, "doubler", DOUBLER)
+    library.ensure_library(home)
+    library.write_util_file(home, "adder", ADDER)
+    library.write_util_file(home, "doubler", DOUBLER)
     # PERMISSIVE: on a Landlock kernel this whole chain (uv → doubler → gu → adder) runs
     # inside the real jail — the composition test doubles as the sandbox-compat canary.
     ok, out = utils_run.selftest(home, "doubler", policy=PERMISSIVE)
@@ -175,7 +175,7 @@ def test_util_composition(tmp_path):
 
 def test_run_missing_and_invalid(tmp_path):
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     code, _, err = utils_run.run_util(home, "ghost", [], policy=OFF)
     assert code == 2 and "no util named" in err
     code, _, err = utils_run.run_util(home, "Bad Name", [], policy=OFF)
@@ -183,7 +183,7 @@ def test_run_missing_and_invalid(tmp_path):
 
 
 def test_catalog_text_includes_usage_and_call_shape(tmp_path):
-    from rsched.utils.utils_lib import catalog_text
+    from rsched.utils.catalog import catalog_text
     d = tmp_path / "utils" / "demo"
     d.mkdir(parents=True)
     (d / "main.py").write_text('"""demo — does a demo thing.\n\n'
@@ -215,7 +215,7 @@ def test_usage_block_keeps_every_verb_and_stops_at_the_header(tmp_path):
     """F505: `usage:` is a BLOCK. Keeping only its first line taught one verb of a
     multi-verb util on every discovery surface — 65 of 111 live utils list continuation
     lines, and the fleet paid ~1 100 usage errors for the guesses that followed."""
-    usage = utils_header.parse_header(VERB_UTIL)["usage"]
+    usage = header.parse_header(VERB_UTIL)["usage"]
     lines = usage.splitlines()
     assert lines[0] == "usage: gu verbs <verb> [verb args] [--json]"
     assert "gu verbs read FILE [--pages SPEC] [--json]" in usage    # the verb the caller needs
@@ -224,7 +224,7 @@ def test_usage_block_keeps_every_verb_and_stops_at_the_header(tmp_path):
     assert "NOT part of the usage block" not in usage               # stops at the blank line
     assert "tags:" not in usage                                     # …and at the next header key
     # a block that runs straight into the next key ends there, with no blank line between
-    tight = utils_header.parse_header(
+    tight = header.parse_header(
         '"""x — y.\n\nusage: gu x A\n  gu x B\ncalls: (none)\ntags: t\nnet: none\nfs: none\n"""\n')
     assert tight["usage"] == "usage: gu x A\n  gu x B"
     assert tight["tags"] == ["t"]
@@ -234,7 +234,7 @@ def test_usage_label_with_no_invocation_is_a_header_problem():
     """A bare `usage:` label is a defect ONLY when nothing follows it: nine live utils write
     the label alone and list every verb underneath, and flagging those would turn `gu lint`
     and write_util red for a header that is more complete than a single-line one."""
-    from rsched.utils.utils_header import header_problems
+    from rsched.utils.headercheck import header_problems
 
     listed = VERB_UTIL.replace("usage: gu verbs <verb> [verb args] [--json]\n", "usage:\n")
     assert header_problems(listed) == []
@@ -249,13 +249,13 @@ def test_catalog_counts_the_forms_it_elides_and_search_shows_them(tmp_path):
     """The whole-library listing stays a listing — first form plus a count of the rest — and
     both the search hits and a single-util entry carry the block, indented under their entry
     so a multi-verb table cannot run into the next util."""
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "verbs", VERB_UTIL)
-    catalog = utils_lib.catalog_text(tmp_path)
-    assert "usage: gu verbs <verb> [verb args] [--json]" in catalog
-    assert 'more form(s): list args=["verbs"]' in catalog
-    assert "gu verbs read FILE" not in catalog
-    listing = utils_lib.search_listing(tmp_path, "verbs")
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "verbs", VERB_UTIL)
+    whole = catalog.catalog_text(tmp_path)
+    assert "usage: gu verbs <verb> [verb args] [--json]" in whole
+    assert 'more form(s): list args=["verbs"]' in whole
+    assert "gu verbs read FILE" not in whole
+    listing = catalog.search_listing(tmp_path, "verbs")
     assert "    usage: gu verbs <verb> [verb args] [--json]" in listing
     assert "      gu verbs read FILE [--pages SPEC] [--json]" in listing
 
@@ -276,8 +276,8 @@ def test_util_show_returns_source(tmp_path):
     from rsched.engine.actions.executor import do_util
     from rsched.engine.observations.observations import format_observation
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "demo", '"""demo — demo.\n\nusage: gu demo\n"""\nX = 1\n')
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "demo", '"""demo — demo.\n\nusage: gu demo\n"""\nX = 1\n')
     obs = do_util({"kind": "util", "name": "show", "args": ["demo"]}, _ctx(tmp_path))
     assert obs["target"] == "demo" and "X = 1" in obs["source"]
     text = format_observation(obs)
@@ -308,8 +308,8 @@ def test_failed_util_teaches_repair_and_keeps_trace_tail(tmp_path):
     ask_user for environmental walls) and preserves the traceback's END through truncation."""
     from rsched.engine.actions.executor import do_util
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "boomer", FAILING_UTIL)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "boomer", FAILING_UTIL)
     obs = do_util({"kind": "util", "name": "boomer", "args": []}, _ctx(tmp_path))
     assert obs["exit"] == 3
     assert '"show"' in obs["hint"] and "write_util" in obs["hint"] and "ask_user" in obs["hint"]
@@ -344,8 +344,8 @@ def test_missing_connection_is_named_as_a_requestable_entity(tmp_path):
     """
     from rsched.engine.actions.exec_env import _unbound_connection_request
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
     route = _unbound_connection_request(_ctx(tmp_path), "gapi")
     assert "connection:google" in route
     assert "GOOGLE_ACCESS_TOKEN" in route and "ask_user" in route
@@ -359,8 +359,8 @@ def test_a_bound_connection_produces_no_request_route(tmp_path):
 
     from rsched.engine.actions.exec_env import _unbound_connection_request
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
     ctx = _ctx(tmp_path)
     ctx.routine = SimpleNamespace(slug="demo", dir=tmp_path, fs_read_roots=[],
                                   fs_write_roots=[], connections={"google": "personal"},
@@ -378,8 +378,8 @@ def test_a_util_needing_no_connection_produces_no_route(tmp_path):
     """Every other failing util keeps the plain repair hint — no grant noise."""
     from rsched.engine.actions.exec_env import _unbound_connection_request
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "boomer", FAILING_UTIL)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "boomer", FAILING_UTIL)
     assert _unbound_connection_request(_ctx(tmp_path), "boomer") == ""
 
 
@@ -389,8 +389,8 @@ def test_the_failing_util_hint_carries_the_connection_route(tmp_path, monkeypatc
     from rsched.engine.actions.executor import do_util
 
     monkeypatch.delenv("GOOGLE_ACCESS_TOKEN", raising=False)
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
     obs = do_util({"kind": "util", "name": "gapi", "args": []}, _ctx(tmp_path))
     assert obs["exit"] != 0
     assert obs["hint"].startswith("This util needs a bound google connection")
@@ -416,7 +416,7 @@ def test_header_problems_gate():
     var the code reads must be DECLARED in the docstring's secrets: line (a comment-form
     `# secrets:` above the docstring is invisible — the deepgram failure mode), and a
     net: declaration is required (the sandbox keys off it)."""
-    from rsched.utils.utils_header import header_problems
+    from rsched.utils.headercheck import header_problems
 
     assert header_problems(GOOD_UTIL) == []
     no_tags = GOOD_UTIL.replace("tags: demo, testing\n", "")
@@ -463,35 +463,35 @@ def test_header_problems_gate():
 
 
 def test_parse_header_net_and_calls():
-    h = utils_header.parse_header(GOOD_UTIL)
+    h = header.parse_header(GOOD_UTIL)
     assert h["net"] == "none" and h["calls"] == [] and h["secrets"] == ["DEMO_API_KEY"]
     with_calls = GOOD_UTIL.replace("calls: (none)\n", "calls: adder, page-fetch\n")
-    assert utils_header.parse_header(with_calls)["calls"] == ["adder", "page-fetch"]
+    assert header.parse_header(with_calls)["calls"] == ["adder", "page-fetch"]
     # a header without the lines parses as undeclared — fail closed downstream
     bare = '"""x — y.\n\nusage: gu x\n"""\n'
-    h = utils_header.parse_header(bare)
+    h = header.parse_header(bare)
     assert h["net"] == "" and h["calls"] == [] and h["secrets"] == []
     assert h["optional_secrets"] == []
     # msg-5 (2026-08-31): `secrets: none` is an explicit "no secrets" declaration (symmetric with
     # `net: none` / `calls: none`) — it must NOT surface a phantom secret literally named "none" on
     # the Settings page (six utils write it: archive-extract, fs-ops, random-strings, …).
     for spelling in ("secrets: none\n", "secrets: (none)\n", "secrets: NONE\n"):
-        hn = utils_header.parse_header(GOOD_UTIL.replace("secrets: DEMO_API_KEY\n", spelling))
+        hn = header.parse_header(GOOD_UTIL.replace("secrets: DEMO_API_KEY\n", spelling))
         assert hn["secrets"] == [], spelling
     # D51: a trailing '?' marks a secret OPTIONAL — the name (marker stripped) still appears in
     # `secrets` (injection + undeclared-read gate unchanged) and is ALSO listed in optional_secrets.
     opt = GOOD_UTIL.replace("secrets: DEMO_API_KEY\n", "secrets: DEMO_API_KEY, EXTRA_TOKEN?\n")
-    ho = utils_header.parse_header(opt)
+    ho = header.parse_header(opt)
     assert ho["secrets"] == ["DEMO_API_KEY", "EXTRA_TOKEN"]
     assert ho["optional_secrets"] == ["EXTRA_TOKEN"]
     # an optional-marked secret is still caught and injected (the child_env/header_problems
     # suites prove both); here only the parse split is asserted.
-    assert utils_header.parse_header(GOOD_UTIL)["optional_secrets"] == []
+    assert header.parse_header(GOOD_UTIL)["optional_secrets"] == []
 
 
 def _write_header_util(home, name, *, secrets="(none)", net="none", calls="(none)",
                        fs="none"):
-    utils_lib.write_util_file(home, name, (
+    library.write_util_file(home, name, (
         "# /// script\n# dependencies = []\n# ///\n"
         f'"""{name} — fixture.\n\nusage: gu {name}\ncalls: {calls}\n'
         f"secrets: {secrets}\ntags: t\nnet: {net}\nfs: {fs}\n"
@@ -502,28 +502,28 @@ def _write_header_util(home, name, *, secrets="(none)", net="none", calls="(none
 def test_util_needs_transitive_closure(tmp_path):
     """Secrets and network resolve across the docstring `calls:` graph: the whole call
     tree runs inside ONE jail and ONE env, so a caller inherits its callees' needs."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write_header_util(tmp_path, "leaf", secrets="LEAF_TOKEN", net="outbound")
     _write_header_util(tmp_path, "middle", calls="leaf")
     _write_header_util(tmp_path, "top", calls="middle", secrets="TOP_KEY")
     _write_header_util(tmp_path, "loner")
-    secrets, net, optional, *_ = utils_run.util_needs(tmp_path, "top")
+    secrets, net, optional, *_ = calltree.util_needs(tmp_path, "top")
     assert secrets == {"TOP_KEY", "LEAF_TOKEN"} and net is True and optional == set()
-    secrets, net, optional, *_ = utils_run.util_needs(tmp_path, "loner")
+    secrets, net, optional, *_ = calltree.util_needs(tmp_path, "loner")
     assert secrets == set() and net is False
     # the TREE is the fifth thing a call declares (the reserved-util gate reads it: a
     # `calls:` edge hands the caller that util's jail and credentials)
-    assert utils_run.util_needs(tmp_path, "top").tree == ("leaf", "middle", "top")
+    assert calltree.util_needs(tmp_path, "top").tree == ("leaf", "middle", "top")
     # cycles terminate; a missing callee contributes nothing — but IS walked, so it shows
     _write_header_util(tmp_path, "a", calls="b")
     _write_header_util(tmp_path, "b", calls="a, ghost")
-    assert utils_run.util_needs(tmp_path, "a") == (set(), False, set(), False, (),
+    assert calltree.util_needs(tmp_path, "a") == (set(), False, set(), False, (),
                                                    ("a", "b", "ghost"))
     # `?`-marked names resolve as OPTIONAL across the tree — unless ANY declarer
     # requires them (one required declaration wins, F290)
     _write_header_util(tmp_path, "opt-leaf", secrets="SHARED?, ONLY_OPT?")
     _write_header_util(tmp_path, "opt-top", calls="opt-leaf", secrets="SHARED")
-    secrets, _net, optional, *_ = utils_run.util_needs(tmp_path, "opt-top")
+    secrets, _net, optional, *_ = calltree.util_needs(tmp_path, "opt-top")
     assert secrets == {"SHARED", "ONLY_OPT"} and optional == {"ONLY_OPT"}
 
 
@@ -533,25 +533,25 @@ def test_root_optional_marker_wins_over_a_callee_required_one(tmp_path):
     wins — three live utils (frame-fill, corpus-build, ngf-build-data) demanded a credential
     on every call because a sibling they reach under one flag rightly requires its own key.
     Between callees the strict rule is unchanged: one required declaration wins."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write_header_util(tmp_path, "scorer", secrets="SCORE_KEY")          # rightly required
     _write_header_util(tmp_path, "filler", calls="scorer", secrets="OWN_KEY, SCORE_KEY?")
-    secrets, _net, optional, *_ = utils_run.util_needs(tmp_path, "filler")
+    secrets, _net, optional, *_ = calltree.util_needs(tmp_path, "filler")
     assert secrets == {"OWN_KEY", "SCORE_KEY"}
     assert optional == {"SCORE_KEY"}, "the root's ? decides — no exposure prompt for a plain call"
     # calling the scorer directly still requires its key
-    assert utils_run.util_needs(tmp_path, "scorer").optional == set()
+    assert calltree.util_needs(tmp_path, "scorer").optional == set()
     # and a MIDDLE util's ? does not soften what its own callee requires
     _write_header_util(tmp_path, "middle-opt", calls="scorer", secrets="SCORE_KEY?")
     _write_header_util(tmp_path, "outer", calls="middle-opt")
-    assert utils_run.util_needs(tmp_path, "outer").optional == set()
+    assert calltree.util_needs(tmp_path, "outer").optional == set()
 
 
 def test_calls_line_prose_is_a_header_problem():
     """R1818: `calls: (none — standalone; sibling of page-fetch)` parsed as "calls nothing"
     because the slug filter dropped the prose — right by accident until one of those words is
     a util name. The gate names the junk instead of ignoring it."""
-    from rsched.utils.utils_header import header_problems
+    from rsched.utils.headercheck import header_problems
 
     prose = GOOD_UTIL.replace("calls: (none)\n",
                               "calls: (none — standalone; sibling of page-fetch)\n")
@@ -563,9 +563,9 @@ def test_calls_line_prose_is_a_header_problem():
 def test_child_env_scopes_secrets(tmp_path, monkeypatch):
     """The central store injects ONLY declared secrets; undeclared store keys are scrubbed
     even out of the inherited daemon environment; STRIP_VARS go unconditionally."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write_header_util(tmp_path, "scoped", secrets="MY_TOKEN")
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"MY_TOKEN": "t-1", "OTHER_KEY": "o-1"})
     monkeypatch.setenv("OTHER_KEY", "leaked-via-daemon-env")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "never")
@@ -580,20 +580,20 @@ def test_child_env_scopes_secrets(tmp_path, monkeypatch):
 def test_optional_secret_injected_when_present_absent_otherwise(tmp_path, monkeypatch):
     """D51: an optional secret (`NAME?`) obeys the same declared-only injection rule — it is
     injected when the store has it and simply absent (no error) when it does not."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write_header_util(tmp_path, "optu", secrets="REQ_KEY, OPT_KEY?")
     # store has both → both injected
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"REQ_KEY": "r-1", "OPT_KEY": "o-1"})
     env = utils_run._child_env(tmp_path, "optu")
     assert env["REQ_KEY"] == "r-1" and env["OPT_KEY"] == "o-1"
     # store lacks the optional one → it is absent, the required one still injected, no error
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"REQ_KEY": "r-2"})
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"REQ_KEY": "r-2"})
     env = utils_run._child_env(tmp_path, "optu")
     assert env["REQ_KEY"] == "r-2" and "OPT_KEY" not in env
     # F290: a withheld declared secret is scrubbed even when the store has it — the
     # engine's not-granted OPTIONAL secrets ride this; grant-free callers pass nothing
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"REQ_KEY": "r-3", "OPT_KEY": "o-3"})
     env = utils_run._child_env(tmp_path, "optu", withhold={"OPT_KEY"})
     assert env["REQ_KEY"] == "r-3" and "OPT_KEY" not in env
@@ -602,29 +602,29 @@ def test_optional_secret_injected_when_present_absent_otherwise(tmp_path, monkey
 def test_was_deleted_reads_git_history(tmp_path):
     """The never-recreate rule's probe: a deletion anywhere in the library's history
     counts; a slug that never existed (or a fresh recreate) reads as expected."""
-    utils_lib.ensure_library(tmp_path)
+    library.ensure_library(tmp_path)
     _write_header_util(tmp_path, "doomed")
     libgit.commit(tmp_path, "create doomed", routines_home=None)
-    assert utils_lib.was_deleted(tmp_path, "doomed") is False
-    assert utils_lib.was_deleted(tmp_path, "never-existed") is False
-    shutil.rmtree(utils_lib.util_dir(tmp_path, "doomed"))
+    assert library.was_deleted(tmp_path, "doomed") is False
+    assert library.was_deleted(tmp_path, "never-existed") is False
+    shutil.rmtree(library.util_dir(tmp_path, "doomed"))
     libgit.commit(tmp_path, "delete util doomed via web", routines_home=None)
-    assert utils_lib.was_deleted(tmp_path, "doomed") is True
+    assert library.was_deleted(tmp_path, "doomed") is True
     # recreating does not erase the history — the guard still consults the user
     _write_header_util(tmp_path, "doomed")
     libgit.commit(tmp_path, "recreate doomed", routines_home=None)
-    assert utils_lib.was_deleted(tmp_path, "doomed") is True
+    assert library.was_deleted(tmp_path, "doomed") is True
 
 
 def test_write_and_remove_reject_non_slug_names(tmp_path):
     """Backstop under validate_action's slug gate: a traversal-shaped name must never
     resolve to a path outside utils/."""
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     with pytest.raises(ValueError, match="invalid util name"):
-        utils_lib.write_util_file(home, "../../evil", "# x")
+        library.write_util_file(home, "../../evil", "# x")
     with pytest.raises(ValueError, match="invalid util name"):
-        utils_lib.remove_util_file(home, "../adder")
+        library.remove_util_file(home, "../adder")
 
 
 def test_dispatcher_list_skips_non_util_entries(tmp_path):
@@ -633,8 +633,8 @@ def test_dispatcher_list_skips_non_util_entries(tmp_path):
     import sys
 
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "adder", ADDER)
+    library.ensure_library(home)
+    library.write_util_file(home, "adder", ADDER)
     (home / "utils" / "__pycache__").mkdir()
     (home / "utils" / ".ghost.removing.123").mkdir()
     (home / "utils" / "stray.txt").write_text("junk", encoding="utf-8")
@@ -653,8 +653,8 @@ def test_dispatcher_list_survives_an_oddly_written_util(tmp_path):
     import sys
 
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "adder", ADDER)
+    library.ensure_library(home)
+    library.write_util_file(home, "adder", ADDER)
     for name, body in (("blank", b'"""   \n"""\n'), ("latin", b'"""caf\xe9 \xe9t\xe9."""\n')):
         (home / "utils" / name).mkdir()
         (home / "utils" / name / "main.py").write_bytes(body)
@@ -673,7 +673,7 @@ def test_run_util_timeout_kills_grandchildren(tmp_path):
     import time as _time
 
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     pidfile = tmp_path / "grandchild.pid"
     sleeper = f'''# /// script
 # dependencies = []
@@ -686,7 +686,7 @@ print("diagnostic-before-hang", flush=True)   # F226: must survive the timeout k
 pathlib.Path({str(pidfile)!r}).write_text(str(__import__("os").getpid()))
 time.sleep(120)
 '''
-    utils_lib.write_util_file(home, "sleeper", sleeper)
+    library.write_util_file(home, "sleeper", sleeper)
     start = _time.monotonic()
     code, _out, err = utils_run.run_util(home, "sleeper", [], timeout=3, policy=OFF)
     elapsed = _time.monotonic() - start
@@ -729,9 +729,9 @@ def test_header_problems_flags_undeclared_gu_calls():
             'secrets: (none)\n{calls_line}net: none\nfs: none\n"""\n'
             'import subprocess\n'
             'subprocess.run(["gu", "adder", "1", "2"])\n')
-    problems = utils_header.header_problems(base.format(calls_line=""))
+    problems = headercheck.header_problems(base.format(calls_line=""))
     assert any("adder" in p and "calls:" in p for p in problems)
-    assert not utils_header.header_problems(base.format(calls_line="calls: adder\n"))
+    assert not headercheck.header_problems(base.format(calls_line="calls: adder\n"))
 
 
 PWD_UTIL = '''# /// script
@@ -755,8 +755,8 @@ def test_run_util_cwd_routes_to_given_dir(tmp_path):
     defaults to the library home (CLI, selftest, notify, settings)."""
     from pathlib import Path
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "pwd-util", PWD_UTIL)
+    library.ensure_library(home)
+    library.write_util_file(home, "pwd-util", PWD_UTIL)
     routine_dir = tmp_path / "a-routine"
     routine_dir.mkdir()
 
@@ -788,8 +788,8 @@ def test_run_util_exports_the_callers_deadline(tmp_path):
     expired together, the process group was killed, and an exec that had already printed its
     job's PID returned nothing at all."""
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "deadline-util", DEADLINE_UTIL)
+    library.ensure_library(home)
+    library.write_util_file(home, "deadline-util", DEADLINE_UTIL)
     code, out, _err = utils_run.run_util(home, "deadline-util", [], timeout=90, policy=OFF)
     assert code == 0 and out.strip() == "90"
 
@@ -803,16 +803,16 @@ def test_write_selftested_commits_a_pass_and_never_installs_a_failure(tmp_path):
     from rsched.git import libgit
 
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     kw = {"policy": OFF, "routines_home": tmp_path / "routines"}
     ok, _ = utils_stage.write_selftested(home, "adder", ADDER, message="create adder", **kw)
-    assert ok and utils_lib.read_util(home, "adder") == ADDER
+    assert ok and library.read_util(home, "adder") == ADDER
     assert libgit.git(home, "log", "-1", "--format=%s").stdout.strip() == "create adder"
     head = libgit.git(home, "rev-parse", "HEAD").stdout
 
     ok, out = utils_stage.write_selftested(home, "adder", FAILING_UTIL, message="revise", **kw)
     assert not ok and "exit 3" in out
-    assert utils_lib.read_util(home, "adder") == ADDER          # never replaced at all
+    assert library.read_util(home, "adder") == ADDER          # never replaced at all
     ok, _ = utils_stage.write_selftested(home, "boomer", FAILING_UTIL, message="create", **kw)
-    assert not ok and not utils_lib.util_dir(home, "boomer").exists()
+    assert not ok and not library.util_dir(home, "boomer").exists()
     assert libgit.git(home, "rev-parse", "HEAD").stdout == head  # nothing committed

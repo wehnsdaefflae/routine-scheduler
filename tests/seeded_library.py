@@ -13,7 +13,7 @@ from rsched.library.bootstrap import SEED_DOC_KINDS
 
 def seed_libraries(home: Path) -> None:
     """Every SEED_DOC_KINDS kind, the playbooks/ subfolders and utils/, committed. The `gu`
-    dispatcher is installed by utils_lib.ensure_library on first use."""
+    dispatcher is installed by library.ensure_library on first use."""
     seed = repo_root() / "library-seed"
     home.mkdir(parents=True, exist_ok=True)
     for kind, pattern in SEED_DOC_KINDS:

@@ -26,7 +26,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.execution import scripts
-from rsched.utils import utils_header
+from rsched.utils.header import parse_fs, parse_header
 
 #: The gate predicate's script name — `daemon/gate_prepare.ADMIT`, named here too so a
 #: read-only checker never pulls the daemon in behind it.
@@ -56,14 +56,14 @@ def header_problems(routine_dir: Path, libraries_home: Path) -> list[str]:
     except (OSError, UnicodeDecodeError) as exc:
         return [f"scripts/admit.py cannot be read: {exc}"]
 
-    header = utils_header.parse_header(text)
+    header = parse_header(text)
     doc_lines = [line.strip().lower() for line in header["doc"].splitlines()]
     problems: list[str] = []
     fs_lines = [line for line in doc_lines if line.startswith("fs:")]
     if len(fs_lines) > 1:
         problems.append("duplicate gate fs declaration")
     elif fs_lines:
-        _, _, bad = utils_header.parse_fs(header["fs"])
+        _, _, bad = parse_fs(header["fs"])
         if bad:
             problems.append("invalid gate filesystem declaration: " + "; ".join(bad))
     if header["calls"] or any(line.startswith("calls:") for line in doc_lines):

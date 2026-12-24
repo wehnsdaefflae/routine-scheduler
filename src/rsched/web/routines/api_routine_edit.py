@@ -236,7 +236,7 @@ def archive_routine(request: Request, slug: str) -> dict:
     # D103: the routine's OWN secrets die with it. They live under the config dir, so the
     # move would otherwise leave live credentials behind with nothing entitled to them —
     # and a later routine reusing the slug would silently inherit them.
-    from rsched.secrets.secrets import drop_routine_secrets
+    from rsched.secrets.store import drop_routine_secrets
     dropped = drop_routine_secrets(slug)
     lanes_left = _leave_lanes(home, slug)
     # A queued mid-run edit for a routine that no longer exists can only fail at replay.

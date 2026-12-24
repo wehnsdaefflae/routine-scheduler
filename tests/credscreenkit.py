@@ -9,7 +9,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from rsched.connections import store as conn_store
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 from rsched.web.app import create_app
 from servers import TEST_TOKEN, make_test_server
 

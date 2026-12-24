@@ -4,7 +4,7 @@ device flow), and client creds resolve from the central Secrets store."""
 from __future__ import annotations
 
 from rsched.connections import providers
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 
 def test_notion_provider_shape():

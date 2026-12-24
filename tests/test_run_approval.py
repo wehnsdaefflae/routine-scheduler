@@ -27,9 +27,9 @@ def test_approval_scope_and_fresh_run(tmp_path, monkeypatch, answer, expected):
         libraries_home=tmp_path, libraries_remote="", sandbox="off", vm_isolation="off", routines_home=None),
         grants=GrantPolicy(confirm="always"), granted_now=set(), aborted=lambda: False)
     loop = SimpleNamespace(ctx=ctx)
-    monkeypatch.setattr(authoring.utils_lib, "ensure_library", lambda *a, **k: None)
-    monkeypatch.setattr(authoring.utils_lib, "exists", lambda *a: False)
-    monkeypatch.setattr(authoring.utils_lib, "write_util_file", lambda *a: None)
+    monkeypatch.setattr(authoring.library, "ensure_library", lambda *a, **k: None)
+    monkeypatch.setattr(authoring.library, "exists", lambda *a: False)
+    monkeypatch.setattr(authoring.library, "write_util_file", lambda *a: None)
     monkeypatch.setattr(authoring.libgit, "commit", lambda *a, **k: None)
     monkeypatch.setattr(authoring, "_impact_note", lambda *a: "")
 

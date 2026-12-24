@@ -25,7 +25,7 @@ from rsched.engine.observations.observations import truncate
 from rsched.execution import utils_run
 from rsched.permissions.rundepth import read_gate as _runs_read_gate
 from rsched.sandbox import sandbox
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 from .fileops import UTIL_DEFAULT_TIMEOUT_S, _memory_gate
 
@@ -50,7 +50,7 @@ def vision_describe(ctx: RunContext, abspath: str, prompt: str) -> str:
     from rsched.engine.asks.secretgate import declined_secrets, withheld_optional_secrets
 
     home = ctx.server.libraries_home
-    if not utils_lib.exists(home, VISION_UTIL):
+    if not library.exists(home, VISION_UTIL):
         return "error: the `vision` util is not installed, so this file cannot be described"
     if declined := declined_secrets(ctx, VISION_UTIL):
         # REFUSE, do not withhold (see docstring). A decline enumerates nothing — a count,

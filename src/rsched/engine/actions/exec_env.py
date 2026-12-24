@@ -13,9 +13,9 @@ import logging
 
 from rsched.connections import store as oauth_store
 from rsched.engine.loop.run_context import RunContext
-from rsched.execution import utils_run
 from rsched.machines import bindings
 from rsched.machines.remote import REMOTE_UTIL
+from rsched.utils import calltree
 
 log = logging.getLogger("rsched.engine.actions.exec_env")
 
@@ -80,7 +80,7 @@ def _routine_secrets(ctx: RunContext) -> dict[str, str]:
     """This routine's own scoped store (D103). A conversation or background task has a slug
     too, so the same mechanism serves them; a routine with no store contributes nothing.
     """
-    from rsched.secrets.secrets import load_routine_secrets
+    from rsched.secrets.store import load_routine_secrets
 
     try:
         return load_routine_secrets(ctx.routine.slug)
@@ -154,7 +154,7 @@ def _unbound_connection_request(ctx: RunContext, name: str) -> str:
     """
     from rsched.connections.providers import access_token_var, provider_ids
 
-    declared = utils_run.util_needs(ctx.server.libraries_home, name).secrets
+    declared = calltree.util_needs(ctx.server.libraries_home, name).secrets
     upper = {d.upper() for d in declared}
     bound = _bound_connections(ctx)
     wanted = [pid for pid in provider_ids() if access_token_var(pid) in upper]

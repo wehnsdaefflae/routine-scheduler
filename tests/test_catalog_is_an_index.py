@@ -6,7 +6,7 @@ from typing import ClassVar
 
 from rsched.engine.prompt.utilcatalog import util_catalog_block
 
-#: A util as `utils_lib.list_utils` yields it, with the fields the catalog block reads.
+#: A util as `catalog.list_utils` yields it, with the fields the catalog block reads.
 _UTILS = [
     {"name": "websearch", "summary": "websearch — web search via DuckDuckGo (keyless): a query "
                                      "in, ranked results out.", "tags": ["web", "search"]},

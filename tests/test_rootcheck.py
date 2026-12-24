@@ -20,7 +20,7 @@ from rsched.engine.asks import rootcheck
 from rsched.engine.observations.observations import format_observation
 from rsched.machines import privilege
 from rsched.permissions import rootmodes
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 from rsched.web.questions.root_check_answer import apply_general
 
 TS = "20261123-120000"

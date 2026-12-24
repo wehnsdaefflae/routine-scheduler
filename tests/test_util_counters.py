@@ -35,12 +35,12 @@ def _ctx(make_routine, tmp_path, slug="counter") -> RunContext:
 
 
 def test_do_util_counts_outcomes(make_routine, tmp_path, monkeypatch):
-    from rsched.utils import utils_lib
+    from rsched.utils import catalog, library
 
     ctx = _ctx(make_routine, tmp_path)
     codes = iter([0, 2, 3])
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: name != "ghost")
-    monkeypatch.setattr(utils_lib, "list_utils", lambda home: [])
+    monkeypatch.setattr(library, "exists", lambda home, name: name != "ghost")
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, **_kw: (next(codes), "out", "err"))
     for _ in range(3):
@@ -55,10 +55,10 @@ def test_a_miss_on_a_name_that_cannot_be_a_util_is_not_counted(make_routine, tmp
     """A FIELD SHIFT can be schema-valid (`name: "300"`), so it reaches the executor's miss
     without any rejection — and a `missing` tick there mints the same permanent phantom row
     F546 closed at the validation seam. A real-looking miss is still counted."""
-    from rsched.utils import utils_lib
+    from rsched.utils import catalog
 
     ctx = _ctx(make_routine, tmp_path)
-    monkeypatch.setattr(utils_lib, "list_utils", lambda home: [])
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
     for shifted in ("300", "Your leaner days pack eating into a tighter span."):
         assert dispatch({"kind": "util", "name": shifted, "args": []}, ctx)["missing"]
     dispatch({"kind": "util", "name": "ghost-util", "args": []}, ctx)

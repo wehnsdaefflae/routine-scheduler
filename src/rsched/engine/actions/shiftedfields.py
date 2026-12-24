@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 from .actionschema import ACTION_SCHEMA, KINDS, PSEUDO_UTILS
 
@@ -105,7 +105,7 @@ def unkind_diagnosis(obj: dict, loop=None) -> str:
     * a FIELD used as a kind (`kind: "note"`) — the intent was a rider, not an action.
     * a UTIL used as a kind (`kind: "code-search"`) — the shape is `kind="util", name=…`.
 
-    The util branch asks the INSTANCE'S OWN CATALOG first (`utils_lib.exists`), and only falls
+    The util branch asks the INSTANCE'S OWN CATALOG first (`library.exists`), and only falls
     back to the hyphen rule — NO action kind contains a hyphen — for a name no util carries;
     many utils have no hyphen. The field branch reads `ACTION_SCHEMA` at call time, and a word
     that is both a real kind and a field name (`delete`) is never diagnosed. Returns "" for
@@ -128,7 +128,7 @@ def unkind_diagnosis(obj: dict, loop=None) -> str:
                 f"belongs beside `kind`, never in it.{said} Re-send the action whose kind is "
                 f"the thing you are actually doing, with `{kind}` as one of its fields.")
     if could_be_util(kind):
-        if (home := _catalog_home(loop)) is not None and utils_lib.exists(home, kind):
+        if (home := _catalog_home(loop)) is not None and library.exists(home, kind):
             return (f"`{kind}` IS A UTIL, NOT A KIND — it is in this instance's catalog. "
                     f'To run it: kind="util", name="{kind}", args=[…]. '
                     f'`util name=list args=["{kind}"]` shows its exact usage first.')

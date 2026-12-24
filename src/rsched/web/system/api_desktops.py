@@ -52,7 +52,7 @@ def _broker_headers() -> dict[str, str]:
     """Both of the broker's credentials, from the central secrets store — or a 503 that names
     the missing one, which is the only thing that can be done about it.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
 
     try:
         store = load_secrets()

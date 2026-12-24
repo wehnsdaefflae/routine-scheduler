@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 
 from rsched.config import MachineConfig
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 
 #: The two env vars. Nobody SETS them: they are assembled from the catalog and each machine's
 #: `key_var` secret, so the "needed secrets" prompt must not ask for them.

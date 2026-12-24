@@ -13,7 +13,7 @@ from helpers import server_for, transcript_events
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
-from rsched.utils import utils_lib
+from rsched.utils import calltree, library
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
@@ -268,15 +268,15 @@ def test_util_secret_gate_files_one_request_covering_the_run(make_routine, scrip
     `request`); an allow-now decision runs the util and covers every later call THIS run
     — no re-ask, and NOTHING persisted (a forever decision is the WEB layer's write, at
     click time; the engine never touches routine.yaml)."""
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
                         **_kw: (ran.append((name, list(args))) or (0, "ran", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     d = make_routine(slug="secgate", budgets={"ask_timeout_min": 1})
 
@@ -318,7 +318,7 @@ def test_optional_secret_never_asks_and_is_withheld(make_routine, scripted, monk
     the call — the engine withholds it from the child env instead, and the observation
     names the undecided withheld secret so an auth-needing call can request it. The
     page-fetch case: a public fetch runs prompt-free."""
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     seen_withhold = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -326,9 +326,9 @@ def test_optional_secret_never_asks_and_is_withheld(make_routine, scripted, monk
                         withhold_secrets=None,
                         **_kw: (seen_withhold.append(set(withhold_secrets or set()))
                                 or (0, "fetched", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds({"WEB_AUTH_SOURCES"}, True, {"WEB_AUTH_SOURCES"}, True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds({"WEB_AUTH_SOURCES"}, True, {"WEB_AUTH_SOURCES"}, True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"WEB_AUTH_SOURCES": "x"})
     d = make_routine(slug="optsec")
     scripted([
@@ -350,14 +350,14 @@ def test_secret_grant_row_covers_runs_without_asking(make_routine, scripted, mon
     """A persisted `grants: {secret:<NAME>: true}` row — written by the WEB when the user
     clicked allow-forever (or set on the routine page) — runs the util with NO question
     at all: once the user has said yes durably, the routine never re-asks."""
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     ran: list[tuple[str, list]] = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
                         **_kw: (ran.append((name, list(args))) or (0, "ran", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs", lambda home, name: utils_run.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs", lambda home, name: calltree.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     d = make_routine(slug="secgate2", budgets={"ask_timeout_min": 1})
     import yaml as _yaml
@@ -378,15 +378,15 @@ def test_util_secret_gate_recorded_decline_withholds_without_asking(make_routine
     (the mapping is the routine page's to change) — and that credential is WITHHELD from the
     call, which runs without it. Until F756 the whole util was refused, so one declined name
     disabled every call of it, including a call needing none of it."""
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None, **_kw:
                         (ran.append((name, list(args))) or (0, "ran", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     d = make_routine(slug="secdeny")
     import yaml as _yaml
@@ -413,15 +413,15 @@ def test_a_util_slash_command_passes_the_same_secret_gate(make_routine, scripted
     which injects every required secret a util declares — a secret the user had DECLINED
     for this routine reached a util the chat ran. It now rides the model's routing table, so
     the recorded decline refuses it exactly as it refuses the model's call."""
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
                         **_kw: (ran.append(name) or (0, "ran", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     d = make_routine(slug="seccmd")
     import yaml as _yaml
@@ -446,15 +446,15 @@ def test_secret_decline_observation_names_no_secrets(make_routine, scripted, mon
     0.119.0, so this is not secrecy — a refusal must simply never read as a consolation
     listing of exactly what the user just declined."""
     from rsched.engine.observations.observations import format_observation
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
                         **_kw: (ran.append(name) or (0, "ran", "")))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds({"FOO_KEY", "BAR_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds({"FOO_KEY", "BAR_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x", "BAR_KEY": "y"})
     d = make_routine(slug="secmute")
     import yaml as _yaml
@@ -478,13 +478,13 @@ def test_secret_decline_after_ask_stays_generic(make_routine, scripted, monkeypa
     the refusing observation must not hand the names back either; it carries the count
     plus the shared decision phrase (deny_forever's 'never request it again')."""
     from rsched.engine.observations.observations import format_observation
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
                         **_kw: (0, "ran", ""))
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs", lambda home, name: utils_run.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs", lambda home, name: calltree.UtilNeeds({"FOO_KEY"}, False, set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
     d = make_routine(slug="secmute2", budgets={"ask_timeout_min": 1})
 

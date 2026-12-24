@@ -19,7 +19,7 @@ thing, and everything it is entitled to is keyed on (library home, util name):
   resolves siblings from the dispatcher's OWN directory (`util-seed/gu`), which
   `utils_run.run_util` puts on PATH as `GLOBAL_UTILS_HOME`;
 * its declared needs — secrets, `net:`, `fs:` and verb scope come from
-  `utils_run.util_needs(home, name)` / `utils_verbs`, which READ THE SOURCE under that name.
+  `calltree.util_needs(home, name)` / `utils/verbs.py`, which READ THE SOURCE under that name.
   Staged inside the library they are read from the CANDIDATE, so a creation is tested under
   the declarations it brings rather than under those of a util that does not exist yet;
 * the jail — `sandbox.wrap` mounts `libraries_home` read-only and subtracts the private
@@ -28,7 +28,7 @@ thing, and everything it is entitled to is keyed on (library home, util name):
 A separate temporary home would have to reproduce all of that — the dispatcher, every sibling,
 the private-store subtraction — and a good util failing its selftest because a sibling went
 missing is a worse defect than the one this fixes. A staged dir is hidden from every discovery
-surface instead (`utils_lib.list_utils` and the `gu` dispatcher both skip the prefix), so no
+surface instead (`catalog.list_utils` and the `gu` dispatcher both skip the prefix), so no
 caller meets a candidate in the catalog, and the install is `write_util_file`'s atomic
 tmp+rename: `gu <name>` goes from the old selftested script to the new selftested one with
 nothing in between.
@@ -52,9 +52,9 @@ TWO CONSEQUENCES OF THE CANDIDATE NAME, named because they are real and a reader
   were checked when this shipped and none declares itself on its `calls:` line (a self-call is
   a strange shape anyway: `--selftest` is the entry point under test). If one ever does, it is
   testing the old code and the header check is the place to catch it.
-* the catalog hiding here covers `utils_lib.list_utils` (the engine's catalog, the library
+* the catalog hiding here covers `catalog.list_utils` (the engine's catalog, the library
   impact report, `sandbox.private_store_paths`) and the `gu` dispatcher THIS module installs.
-  A library root carrying its OWN richer `gu` keeps it (`utils_lib._install_dispatcher` never
+  A library root carrying its OWN richer `gu` keeps it (`library._install_dispatcher` never
   overwrites one), so on such an instance a `gu list` made from inside another util can still
   see a `staging--…` entry for the seconds its selftest runs. Nothing calls that name, and
   `utils/<name>` — the thing F584 is about — is untouched throughout.
@@ -77,7 +77,7 @@ from pathlib import Path
 
 from rsched.git import libgit
 from rsched.sandbox import sandbox
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 from . import utils_run
 
@@ -92,12 +92,12 @@ STALE_AFTER_S = 3600
 def staging_name(name: str) -> str:
     """The throwaway slug this attempt stages its candidate for `name` under.
 
-    A slug (`utils_lib.write_util_file` and `utils_run.run_util` both refuse anything else),
+    A slug (`library.write_util_file` and `utils_run.run_util` both refuse anything else),
     carrying the util's own name so crash residue says what it was, plus the pid and a random
     token so no two attempts can collide — including two in one process, which is what the web
     editor's PUT is.
     """
-    return f"{utils_lib.STAGING_PREFIX}{name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    return f"{library.STAGING_PREFIX}{name}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
 
 
 def sweep_stale(home: Path, *, now: float | None = None) -> list[str]:
@@ -108,12 +108,12 @@ def sweep_stale(home: Path, *, now: float | None = None) -> list[str]:
     cutoff = (now if now is not None else time.time()) - STALE_AFTER_S
     try:
         stale = [d.name for d in (home / "utils").iterdir()
-                 if d.is_dir() and d.name.startswith(utils_lib.STAGING_PREFIX)
+                 if d.is_dir() and d.name.startswith(library.STAGING_PREFIX)
                  and d.stat().st_mtime <= cutoff]
     except OSError:
         return []
     for staged in stale:
-        utils_lib.remove_util_file(home, staged)
+        library.remove_util_file(home, staged)
     if stale:
         log.warning("swept %d stale util staging dir(s): %s", len(stale), ", ".join(stale))
     return stale
@@ -136,18 +136,18 @@ def write_selftested(home: Path, name: str, content: str, *, policy: sandbox.San
     sweep_stale(home)
     staged = staging_name(name)
     try:
-        utils_lib.write_util_file(home, staged, content)
+        library.write_util_file(home, staged, content)
         ok, output = utils_run.selftest(home, staged, policy=policy, aborted=aborted)
     finally:
         # The one exit every failure path shares — a failing assertion, the 120 s deadline, an
         # aborted run, an exception inside the runner. The library needs no repair because it
         # was never changed.
-        utils_lib.remove_util_file(home, staged)
+        library.remove_util_file(home, staged)
     # The author must not be told to fix a path that does not exist: a traceback and a log line
     # name the staged dir, so they are read back as the util the author wrote.
     output = output.replace(staged, name)
     if not ok:
         return False, output
-    utils_lib.write_util_file(home, name, content)
+    library.write_util_file(home, name, content)
     libgit.commit(home, message, routines_home=routines_home, paths=[f"utils/{name}"])
     return True, output

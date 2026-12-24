@@ -2,8 +2,9 @@
 
 from pathlib import Path
 
+from rsched.execution import utils_run
 from rsched.sandbox import uvtoolchain
-from rsched.utils import utils_lib, utils_verbs
+from rsched.utils import library
 
 UTIL = (
     "# /// script\n# dependencies = []\n# ///\n"
@@ -40,11 +41,11 @@ def test_the_default_follows_the_env_s_own_home():
 
 
 def test_every_util_subprocess_inherits_it(tmp_path, monkeypatch):
-    """The seam, not the helper: `utils_verbs.child_env` composes every util's environment."""
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "plainish", UTIL)
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
-    env = utils_verbs.child_env(tmp_path, "plainish", ["list"])
+    """The seam, not the helper: `utils_run._child_env` composes every util's environment."""
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "plainish", UTIL)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
+    env = utils_run._child_env(tmp_path, "plainish", args=["list"])
     assert env["UV_PYTHON_INSTALL_DIR"].endswith("/.cache/uv/python")
 
 

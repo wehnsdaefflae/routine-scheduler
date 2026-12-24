@@ -20,7 +20,7 @@ from rsched.engine.loop.history import seen_paths
 from rsched.engine.observations.obs_files import format_files
 from rsched.execution import utils_run
 from rsched.sandbox import sandbox
-from rsched.utils import utils_lib
+from rsched.utils import calltree, library
 
 REPO = Path(__file__).resolve().parents[1]
 UTIL = REPO / "util-seed" / "utils" / "doc-read" / "main.py"
@@ -111,7 +111,7 @@ def converter(monkeypatch):
         return 0, json.dumps(meta), ""
 
     monkeypatch.setattr(docread, "_run_util", fake)
-    monkeypatch.setattr(docread.utils_lib, "exists", lambda home, name: name == "doc-read")
+    monkeypatch.setattr(docread.library, "exists", lambda home, name: name == "doc-read")
     return state
 
 
@@ -182,7 +182,7 @@ def test_a_failed_conversion_falls_back_to_the_binary_refusal(tmp_path, converte
 
 
 def test_a_missing_util_is_said_and_nothing_runs(tmp_path, converter, monkeypatch):
-    monkeypatch.setattr(docread.utils_lib, "exists", lambda home, name: False)
+    monkeypatch.setattr(docread.library, "exists", lambda home, name: False)
     _pdf(tmp_path / "a.pdf", ["Hello"])
     obs = fileops._read_one("a.pdf", {}, _ctx(tmp_path))
     assert "the `doc-read` util that converts a PDF is not installed" in obs["error"]
@@ -283,9 +283,9 @@ fs: none
 
 def test_offline_narrows_a_tree_the_engine_will_not_take_online(tmp_path, monkeypatch):
     home = tmp_path / "libraries"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "caller", CALLER)
-    utils_lib.write_util_file(home, "pinger", PINGER)
+    library.ensure_library(home)
+    library.write_util_file(home, "caller", CALLER)
+    library.write_util_file(home, "pinger", PINGER)
     wrapped, prewarmed = [], []
     monkeypatch.setattr(utils_run.shutil, "which", lambda _b: "/usr/bin/uv")
     monkeypatch.setattr(utils_run, "prewarm_script_deps",
@@ -309,8 +309,8 @@ def test_the_engine_call_is_offline_and_hands_over_no_secret(tmp_path, monkeypat
         return 0, "", ""
 
     monkeypatch.setattr(docread.utils_run, "run_util", fake_run_util)
-    monkeypatch.setattr(docread.utils_run, "util_needs",
-                        lambda home, name: utils_run.UtilNeeds({"OPENROUTER_VISION_KEY"}, True,
+    monkeypatch.setattr(docread.calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds({"OPENROUTER_VISION_KEY"}, True,
                                                                {"OPENROUTER_VISION_KEY"}, True,
                                                                ()))
     monkeypatch.setattr(docread.sandbox, "policy_for_ctx", lambda ctx: "the run's policy")
@@ -330,8 +330,8 @@ def test_the_engine_call_is_offline_and_hands_over_no_secret(tmp_path, monkeypat
 @needs_uv
 def test_the_real_util_converts_a_pdf_through_the_engine(make_routine, tmp_path, monkeypatch):
     home = tmp_path / "libraries"
-    utils_lib.ensure_library(home)
-    utils_lib.write_util_file(home, "doc-read", UTIL.read_text(encoding="utf-8"))
+    library.ensure_library(home)
+    library.write_util_file(home, "doc-read", UTIL.read_text(encoding="utf-8"))
     d = make_routine()
     _pdf(d / "contract.pdf", ["Clause one applies.", ""])
     ctx = run_context(d, "20261008-070000", server=server_config(libraries_home=home))

@@ -29,8 +29,8 @@ from rsched.core.paths import read_json
 from rsched.execution import scriptenv, scripts, utils_run
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.sandbox import sandbox
-from rsched.secrets import secrets
-from rsched.utils import utils_header
+from rsched.secrets import store as secrets
+from rsched.utils.header import parse_header
 
 from . import gate_builtin, gatecompose, gateheader
 from . import kit as gatekit
@@ -187,7 +187,7 @@ def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str],
         raise GateError("scripts/admit.py must be a contained regular file")
     if path.stat().st_size > 262144:
         raise GateError("gate source exceeds 256 KiB")
-    header = utils_header.parse_header(path.read_text(encoding="utf-8"))
+    header = parse_header(path.read_text(encoding="utf-8"))
     # The same questions `rsched validate` asks of this header BEFORE a fire needs the answer
     # (rsched/scheduling/gates/gateheader.py) — one implementation, so a routine called flyable
     # there is one admission will really prepare. Here the first problem ends it: preparation runs

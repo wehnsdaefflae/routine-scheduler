@@ -24,8 +24,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from rsched.engine.actions.actionschema import PSEUDO_UTILS
-from rsched.execution import utils_run
-from rsched.utils import utils_lib
+from rsched.utils import calltree, library
 
 from .askback import still_pending
 from .interact import handle_ask
@@ -51,7 +50,7 @@ def _own_secrets(ctx) -> set[str]:
     exposure decision about the central store must skip them or it asks about a value this
     run will never be handed.
     """
-    from rsched.secrets.secrets import load_routine_secrets
+    from rsched.secrets.store import load_routine_secrets
 
     try:
         return set(load_routine_secrets(ctx.routine.slug))
@@ -64,7 +63,7 @@ def _exposable(ctx, needed: set[str], optional: set[str]) -> list[str]:
     central store holds and the routine's own store does not shadow (D103). A declared name
     the store lacks needs no decision — the call fails visibly inside instead.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
 
     required = needed - optional
     return sorted((required & set(load_secrets())) - _own_secrets(ctx)) if required else []
@@ -76,7 +75,7 @@ def declined_secrets(ctx, name: str) -> list[str]:
     For a call the ENGINE makes on the run's behalf (the view_image vision fallback): it asks
     nothing, but must still honour a decline already given.
     """
-    needs = utils_run.util_needs(ctx.server.libraries_home, name)
+    needs = calltree.util_needs(ctx.server.libraries_home, name)
     return [s for s in _exposable(ctx, needs.secrets, needs.optional)
             if secret_state(ctx, s) == "denied"]
 
@@ -86,7 +85,7 @@ def withheld_optional(ctx, optional: set[str]) -> list[str]:
     They never block or ask: the executor withholds them from the child env and the
     observation says so.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     own = _own_secrets(ctx)
     return sorted(s for s in (optional & set(load_secrets())) - own
                   if secret_state(ctx, s) != "granted")
@@ -134,9 +133,9 @@ def withheld_for_call(ctx, needed: set[str], optional: set[str]) -> Withheld:
 def withheld_for_util(ctx, name: str) -> Withheld:
     """`withheld_for_call` over a UTIL's transitive declarations."""
     home = ctx.server.libraries_home
-    if not utils_lib.exists(home, name):
+    if not library.exists(home, name):
         return Withheld()
-    needs = utils_run.util_needs(home, name)
+    needs = calltree.util_needs(home, name)
     return withheld_for_call(ctx, needs.secrets, needs.optional)
 
 
@@ -148,9 +147,9 @@ def withheld_verb_scoped(ctx, name: str, args: list) -> dict:
     Reported because, inside the util, a withheld secret looks exactly like an unprovisioned
     one. A call naming NO verb (default path, `--selftest`) withholds every bound name.
     """
-    from rsched.utils.utils_verbs import withheld_for_verb
+    from rsched.utils.verbs import withheld_for_verb
     home = ctx.server.libraries_home
-    if not utils_lib.exists(home, name):
+    if not library.exists(home, name):
         return {}
     withheld, verb = withheld_for_verb(home, name, [str(a) for a in (args or [])])
     return {"withheld_verb_scoped": {"verb": verb, "secrets": withheld}} if withheld else {}
@@ -159,9 +158,9 @@ def withheld_verb_scoped(ctx, name: str, args: list) -> dict:
 def withheld_optional_secrets(ctx, name: str) -> list[str]:
     """`withheld_optional` over a UTIL's transitive declarations."""
     home = ctx.server.libraries_home
-    if not utils_lib.exists(home, name):
+    if not library.exists(home, name):
         return []
-    optional = utils_run.util_needs(home, name).optional
+    optional = calltree.util_needs(home, name).optional
     return withheld_optional(ctx, optional)
 
 
@@ -175,9 +174,9 @@ def gate_util_secrets(loop, action: dict, poll_s: float) -> dict | None:
     ctx = loop.ctx
     name = str(action.get("name") or "")
     home = ctx.server.libraries_home
-    if name in PSEUDO_UTILS or not utils_lib.exists(home, name):
+    if name in PSEUDO_UTILS or not library.exists(home, name):
         return None                     # discovery / missing-util paths expose no secrets
-    needs = utils_run.util_needs(home, name)
+    needs = calltree.util_needs(home, name)
     needed, optional = needs.secrets, needs.optional
     return _gate_secrets(loop, kind="util", name=name, needed=needed, optional=optional,
                          poll_s=poll_s)

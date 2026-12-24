@@ -8,7 +8,7 @@ routine nobody touched can stop working overnight.
 
 Two thirds of the machinery was already here and pointed at one question each. `write_rule`'s
 approval computes `_rule_holders` and says "It binds: …" — WHO, never what it breaks.
-`remove_util` refuses when `utils_lib.referenced_by()` is non-empty — util→util only, never
+`remove_util` refuses when `catalog.referenced_by()` is non-empty — util→util only, never
 util→routine. This is the join between them.
 
 The break analysis is deliberately NOT a per-kind diff of headers and frontmatter. It computes
@@ -196,8 +196,8 @@ def reach(server: Any, kind: str, name: str) -> dict | None:
 
 def _calls_closure(lib: Path, name: str) -> set[str]:
     """Every util reachable from `name` over declared `calls:` lines — one jail, one env."""
-    from rsched.utils.utils_header import parse_header
-    from rsched.utils.utils_lib import read_util
+    from rsched.utils.header import parse_header
+    from rsched.utils.library import read_util
 
     seen: set[str] = set()
     stack = [name]

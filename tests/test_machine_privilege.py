@@ -92,7 +92,7 @@ def test_a_run_asks_each_unknown_box_once(tmp_path, monkeypatch):
     process — an unreachable box costs one attempt per run, a known one none."""
     asked: list[str] = []
     monkeypatch.setattr(mp, "_asked", set())
-    monkeypatch.setattr("rsched.utils.utils_lib.exists", lambda home, name: True)
+    monkeypatch.setattr("rsched.utils.library.exists", lambda home, name: True)
     monkeypatch.setattr(mp, "probe", lambda server, name, timeout: asked.append(name) or {})
     server = _server(tmp_path)
     server.machines |= {"known": _mac()}
@@ -108,7 +108,7 @@ def test_a_probe_that_cannot_read_the_secrets_store_is_unknown_not_a_crash(tmp_p
     def unreadable():
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", unreadable)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", unreadable)
     server = _server(tmp_path)
     got = mp.probe(server, "box")
     assert got["privileged"] is None and got["why"].startswith("probe failed")

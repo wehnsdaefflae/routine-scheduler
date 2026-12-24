@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from rsched.core.ids import is_slug
 from rsched.core.paths import expand
-from rsched.secrets.secrets import KEY_RE
+from rsched.secrets.store import KEY_RE
 
 from .capabilities import GATED_KINDS, REMINDER_LEVELS, RUN_HISTORY_LEVELS, is_util_entry
 

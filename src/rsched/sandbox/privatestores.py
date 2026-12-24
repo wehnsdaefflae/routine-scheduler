@@ -24,7 +24,7 @@ from rsched.core.paths import expand
 def _cached(libraries_home: str, stamp: float) -> frozenset[Path]:  # noqa: ARG001
     # `stamp` is the CACHE KEY, not an input: it is the newest util-dir mtime, so a
     # write_util revision produces a different key and the scan reruns.
-    from rsched.utils.utils_lib import list_utils
+    from rsched.utils.catalog import list_utils
     out: set[Path] = set()
     try:
         for util in list_utils(Path(libraries_home)):

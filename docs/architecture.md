@@ -700,7 +700,7 @@ instance with none configured never shows a run the kind. A call is recorded thr
 `instrument.observe_call`, so it shows in the activity dock like a completion, and its usage folds
 into the run's budget. See docs/decision-models.md.
 
-## OAuth connections (oauth/)
+## OAuth connections (connections/)
 
 A **connection** lets a routine act against a third-party service (Notion first) on behalf of an
 external account. It is a RESOURCE binding like models/fs_roots — the routine.yaml `connections:`
@@ -750,7 +750,7 @@ and passes them to `utils_run.run_util` as `extra_secrets`; `_child_env` injects
 util declares the var — so a token reaches a util iff the routine binds the connection AND the util
 declares the var (the `notion` util declares `NOTION_ACCESS_TOKEN`). See docs/oauth-connections.md.
 
-## Secrets — two scopes (secrets.py)
+## Secrets — two scopes (secrets/store.py)
 
 `secrets.env` beside config.yaml is the CENTRAL store: instance-wide names, so exposing one
 to a routine is a decision (the four-state `secret:<NAME>` grant). `secrets.d/<slug>.env` is
@@ -974,7 +974,7 @@ and the capabilities digest's catalog listing):
   PEP 723 + the util docstring-header standard minus the catalog lines. There is no model
   channel — a judgment call belongs in the recipe — but the library IS reachable: the utils
   a script names on its `calls:` line resolve through `gu` exactly as a util's own siblings
-  do, and `utils_run.util_needs` folds their `secrets:`, `net:` and `fs:` into the script's single
+  do, and `calltree.util_needs` folds their `secrets:`, `net:` and `fs:` into the script's single
   jail and env (`scripts.needs`). Access is DECLARED-ONLY: a script naming no calls gets no
   `GLOBAL_UTILS_HOME` and no `gu` on PATH, and `scripts.call_problems` refuses one that
   execs an undeclared sibling or declares a util the library does not have, rather than let
@@ -1009,7 +1009,7 @@ and the capabilities digest's catalog listing):
   to call.
 - `.util_outputs/<run-ts>/t<turn>-<util>.out|.err` (`engine/observations/outputs.py`) — util output too large for
   the observation that carried it, saved in full instead of destroyed. A util's stdout is captured up
-  to 1 MB (`utils_lib.OUTPUT_CAP`) and then cut to its 8k head for the observation (stderr keeps
+  to 1 MB (`utils_run.OUTPUT_CAP`) and then cut to its 8k head for the observation (stderr keeps
   head and tail), and the
   transcript records the TRUNCATED payload — so that band had no survivor, and re-running is not the
   same data for a fetch, a paid call, or a mailbox read. ONLY truncated output is kept: an output the
@@ -1771,7 +1771,7 @@ rules + permissions + playbooks),
 what every `util` action ultimately invokes and the reader of a util's `net:`/`secrets:` header —
 the declarations that decide which network access and which credentials fold into its sandbox — so
 it is repo code with a test suite (`tests/test_dispatcher_seed.py`) and the release gate, not an
-unversioned file beside the library. `utils_lib.ensure_library` installs it on a fresh library
+unversioned file beside the library. `utils/library.py` `ensure_library` installs it on a fresh library
 and never overwrites an existing dispatcher. There is NO routine seed: a meta routine is authored like any other
 routine, through the scaffold path, and a fresh instance starts with none — the dashboard shows
 a notice while every meta routine it does have is disabled. `self-audit`
@@ -1845,7 +1845,7 @@ isolation is NOT loosened — no value appears in any response field. The residu
 stated rather than papered over: since needles are whole stored values of at least 8 characters,
 a caller who already knows a value in full can have its presence in a file confirmed; no prefix
 and no shorter fragment ever matches, and no caller-supplied bytes are screened at all
-(`credneedles.py` builds the needle set from each store's OWNING module, `credscreen.py` does
+(`redaction/needles.py` builds the needle set from each store's OWNING module, `redaction/filescreen.py` does
 the rooted bounded scan, `web/system/api_credential_screen.py` serves it). `bootstrap.py` seeds on
 first boot. Everything in the library is user-EDITABLE from
 the Library tab, and DELETABLE except permission docs (the capability layer's conduct surface) and
@@ -2080,7 +2080,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   every other non-zero still counts. `engine/observations/exitgate.py`, F711; a routine's own `scripts/` helper
   declares it the same way) — the docstring is the ONLY machine-read surface;
   comment-form declarations above it are invisible), and a `--selftest` the engine runs before
-  saving. `write_util` is gated twice: `utils_header.header_problems` rejects a missing `tags:`/`net:`
+  saving. `write_util` is gated twice: `headercheck.header_problems` rejects a missing `tags:`/`net:`
   line or a credential env var the code reads but `secrets:` doesn't declare (the Settings page can
   only prompt for declared secrets), then the selftest; approval rides the routine's write_util
   `confirm:` capability level. The selftest runs on the candidate OUT of the live path
@@ -2100,7 +2100,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   R40/R20), so a heavy dependency tree never spends the selftest timeout on toolchain install.
   A slug with a DELETION in the library's git history is a user
   decision: `write_util` on it is rejected inside the schema-retry cycle until the user allows the
-  `recreate:<slug>` access request this run (`authoring.recreate_denial` / `utils_lib.was_deleted`;
+  `recreate:<slug>` access request this run (`authoring.recreate_denial` / `utils/library.py` `was_deleted`;
   no allow-forever — a fresh deletion outranks any old grant), and the boot
   seed-sync never resurrects a deleted seed util. Discover with the `util` action `name: list`.
 - **Every util subprocess is SANDBOXED** (docs/sandboxing.md): `utils_run.run_util` takes a

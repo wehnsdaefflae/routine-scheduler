@@ -31,9 +31,9 @@ _ENTRY_RE = re.compile(r"^(\d{1,3})\s*(?:[(\[\-—:].*)?$", re.DOTALL)
 def declared_informational(src: str) -> frozenset[int]:
     """The exit codes a util's or script's docstring header declares as informational.
 
-    Read off the DOCSTRING (`utils_header.parse_header`'s `doc`), never by executing anything.
+    Read off the DOCSTRING (`header.parse_header`'s `doc`), never by executing anything.
     """
-    from rsched.utils.utils_header import parse_header
+    from rsched.utils.header import parse_header
 
     try:
         doc = str(parse_header(src).get("doc") or "")
@@ -60,14 +60,14 @@ def _callee_source(ctx, action: dict) -> str:
     """
     from rsched.engine.actions.executor import script_home
     from rsched.execution import scripts
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     kind, name = str(action.get("kind") or ""), str(action.get("name") or "")
     if kind not in ("util", "script") or not name:
         return ""
     try:
         if kind == "util":
-            return utils_lib.read_util(ctx.server.libraries_home, name) or ""
+            return library.read_util(ctx.server.libraries_home, name) or ""
         home = script_home(ctx, name)
         return scripts.script_path(home, name).read_text(encoding="utf-8") if home else ""
     except Exception:       # the tally yields, never the turn
@@ -90,7 +90,7 @@ def is_usage_refusal(ctx, obs: dict) -> bool:
 
     Never a judgement about whether the CALL was reasonable: a refusal is a refusal.
     """
-    from rsched.utils.utils_lib import (
+    from rsched.utils.header import (
         USAGE_ERROR_EXIT,  # lazily, as `_callee_source` imports its own
     )
 

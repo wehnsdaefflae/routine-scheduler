@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.config.common import server_of
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 
 router = APIRouter()
 

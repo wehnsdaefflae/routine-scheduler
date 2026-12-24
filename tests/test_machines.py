@@ -19,7 +19,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
 from rsched.machines import bindings, mounts
 from rsched.machines.hostkeys import known_hosts_lines
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 from scripted_endpoint import finish, write_file
 
 DECLARING = '''"""remoteish — declares the machine vars.

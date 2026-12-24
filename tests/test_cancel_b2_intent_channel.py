@@ -14,7 +14,7 @@ from helpers import server_for
 from rsched.engine.actions.executor import _ended_by_cancel, do_shell, do_util
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.execution import utils_run
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
 
@@ -171,8 +171,8 @@ def test_a_cancelled_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     _write_control(run_dir, {"cancel_action": 6})
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)
     ticks: list = []
     obs = do_util({"kind": "util", "name": "slowpoke", "args": []},
                   _util_ctx(tmp_path, run_dir, 6, ticks))

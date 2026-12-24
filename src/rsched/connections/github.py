@@ -1,6 +1,8 @@
-"""GitHub connect: device flow driven from the web UI, then handed to `gh` in the container.
-The user never needs a container terminal: the UI shows a one-time code, they authorize in their
-own browser, and the backend stores the token via `gh` (persisted in the mounted ~/.config/gh).
+"""GitHub connect: the device flow driven from the console (`/settings/github…`), then handed
+to the `gh` CLI. The console shows a one-time code, the user authorizes in their own browser,
+and the token is stored through `gh` (in its own config dir) and wired into git — no terminal
+on the host is needed. Pending flows live in one in-process table, reached only through the
+three helpers that take its lock.
 """
 
 from __future__ import annotations
@@ -21,11 +23,11 @@ from rsched.config.common import server_of
 router = APIRouter()
 
 GH_CLI_CLIENT_ID = "178c6fc778ccc68e1d6a"   # GitHub CLI's public OAuth app (device flow on)
+#: flow id → the pending device flow (its codes, client id, poll interval and expiry).
 _device_flows: dict[str, dict] = {}
-# The handlers are sync, so FastAPI runs them on worker THREADS at once: device-start's prune
-# iterated the table while a poll or a resume popped from it ("dictionary changed size during
-# iteration" — a 500). The same discipline as settings/oauth's flow table: these three helpers
-# are the only way in.
+# The handlers are sync, so they run on worker threads at once, and a prune iterating the
+# table while a poll pops from it raises: `_remember`, `_pending` and `_forget` are the only
+# way in.
 _lock = threading.Lock()
 
 
@@ -57,8 +59,7 @@ def _forget(flow_id: str) -> None:
 
 def _gh_login() -> str | None:
     """The login `gh` is signed in as, or None — also when github.com does not answer in
-    time: `gh api user` goes over the network, and its timeout escaping the status read made
-    the Settings page's GitHub card a 500 instead of "not connected".
+    time, so a slow network reads as "not connected" rather than as an error.
     """
     if not shutil.which("gh"):
         return None
@@ -95,8 +96,8 @@ def github_device_start(request: Request) -> dict:
     flow_id = secrets.token_urlsafe(8)
     verification_uri = d.get("verification_uri", "https://github.com/login/device")
     interval = d.get("interval", 5)
-    # Keep the display fields so a reloaded UI can resume the SAME flow via GET (below) instead of
-    # losing the one-time code — the device-flow state is then addressable as #/settings?flow=<id>.
+    # the display fields are kept so a reloaded console can resume the SAME flow by its id
+    # instead of losing the one-time code
     _remember(flow_id, {"device_code": d["device_code"], "client_id": client_id,
                         "user_code": d["user_code"], "verification_uri": verification_uri,
                         "interval": interval,
@@ -107,8 +108,8 @@ def github_device_start(request: Request) -> dict:
 
 @router.get("/settings/github/device-flow/{flow_id}")
 def github_device_flow(_request: Request, flow_id: str) -> dict:
-    """Resume a pending device flow after a reload: return its still-valid code + URL, or 404 if
-    it's unknown/expired (the UI then just shows the normal connect button).
+    """Resume a pending device flow after a reload: its still-valid code and URL, or 404
+    when it is unknown or expired.
     """
     flow = _pending(flow_id)
     remaining = int(flow["expires_at"] - time.time()) if flow else 0
@@ -126,7 +127,9 @@ class DevicePoll(BaseModel):
 
 @router.post("/settings/github/device-poll")
 def github_device_poll(_request: Request, body: DevicePoll) -> dict:
-    """Called by the UI every few seconds until the user authorizes; then store the token via gh."""
+    """Ask GitHub whether the user has authorized yet — the console polls this — and store
+    the token through `gh` once they have.
+    """
     flow = _pending(body.flow_id)
     if flow is None:
         raise HTTPException(404, "unknown or expired flow — start again")
@@ -149,7 +152,7 @@ def github_device_poll(_request: Request, body: DevicePoll) -> dict:
 
 
 def _gh_store_token(token: str) -> str:
-    """Store the OAuth token via gh (into the mounted ~/.config/gh) and wire git to use it."""
+    """Store the token through `gh`, wire git to use it, and return the signed-in login."""
     env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN")}
     login = subprocess.run(
         ["gh", "auth", "login", "--hostname", "github.com", "--git-protocol", "https",

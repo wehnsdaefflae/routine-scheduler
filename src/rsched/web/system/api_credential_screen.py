@@ -6,7 +6,7 @@ THE GAP IT CLOSES. D171 gave `rsched export` the NAMES of every stored credentia
 cannot be matched against file content — there is no value to compare — so the export has been
 reporting `withheld_coverage: partial` and exiting 0 having compared NOTHING by value for the
 central store and the OAuth connections. The daemon can compare, because it reads those stores
-already; this route is that comparison, and `credscreen`'s module docstring holds the threat
+already; this route is that comparison, and `filescreen`'s module docstring holds the threat
 model it was built against.
 
 WHY A GET, AND WHY IT MATTERS. A screen reads; it writes nothing and prunes nothing — the
@@ -33,7 +33,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from rsched.redaction.credscreen import authorized_roots, screen_report
+from rsched.redaction.filescreen import authorized_roots, screen_report
 
 router = APIRouter(tags=["settings"])
 

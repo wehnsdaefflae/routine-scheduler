@@ -27,7 +27,7 @@ uncovered with the coverage limit named in the payload.
 WHAT IT KEEPS. Bounded metadata only: the channel, the verdict, the reason, the turn, the
 matched invocation's kind and name, and a clipped screened QUOTE of the claiming sentence. No
 request body and no credential value — a value carried on a `name=value` pair in prose is
-replaced with the house redaction vocabulary (`captured_output.redaction`) before the quote is
+replaced with the house redaction vocabulary (`marker.redaction`) before the quote is
 clipped, so a screened value cannot survive as a prefix of the clip.
 
 WHY THE REJECTION CHRONOLOGY IS PART OF THE PAYLOAD. The failure this answers came with a
@@ -48,7 +48,7 @@ from pathlib import Path
 
 from rsched.core import memo
 from rsched.engine.observations.observations import is_failure
-from rsched.redaction.captured_output import REDACT_MIN_CHARS, redaction
+from rsched.redaction.marker import REDACT_MIN_CHARS, redaction
 from rsched.runs.transcript import read_events
 
 from . import claim_transport
@@ -79,8 +79,8 @@ PROSE_FIELDS = ("say", "note")
 REJECTION_KEYS = ("rejected", "declined", "declined_secrets")
 
 #: A `name=value` pair in prose whose NAME says the value grants access — the suffix rule
-#: `credneedles.SECRET_KEY_RE` applies to config keys, read here over free text. The length floor
-#: is the engine's own (`captured_output.REDACT_MIN_CHARS`): masking every short word would
+#: `needles.SECRET_KEY_RE` applies to config keys, read here over free text. The length floor
+#: is the engine's own (`marker.REDACT_MIN_CHARS`): masking every short word would
 #: corrupt the quote without protecting anything a guess could not reach.
 _KEYED_SECRET = re.compile(
     r"\b([A-Za-z][\w-]*(?:key|token|secret|password|passwd|pass|pwd|hash|auth)s?)\b"

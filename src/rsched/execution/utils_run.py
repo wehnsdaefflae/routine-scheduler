@@ -1,10 +1,10 @@
 """RUNNING a util — the subprocess env, the sandbox, and the selftest.
 
-Split out of `utils_lib.py` (F393): holding a library (paths, catalog, git) and EXECUTING from
+Holding a library (`rsched.utils`: paths, catalog, git) and EXECUTING from
 it are different jobs, and this is the one with the blast radius. Every util subprocess runs
 inside a Landlock jail scoped to the run's permissions (docs/sandboxing.md) and carries ONLY
 the secrets its header declares — `scoped_env` is the declared-only injection gate, and it is
-the reason an undeclared secret is unreachable (a VERB-bound one narrows that: `utils_verbs`).
+the reason an undeclared secret is unreachable (a VERB-bound one narrows that: `utils/verbs.py`).
 
 `run_jailed` is the ONE process runner all three callable kinds use — a util here, a routine's own
 `scripts/<name>.py` (scripts.py) and the `shell` action (shellrun.py). The jail COMPOSITION still
@@ -23,16 +23,15 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple
 
 from rsched.core import procgroup
 from rsched.core.ids import is_slug
 from rsched.redaction.captured_output import CapturedOutput, read_capped
-from rsched.sandbox import browsercache, sandbox, sandboxprofile
+from rsched.sandbox import browsercache, sandbox, sandboxprofile, uvtoolchain
 from rsched.sandbox.microvm import microvm
-from rsched.utils import utils_verbs
-from rsched.utils.utils_header import parse_header
-from rsched.utils.utils_lib import OUTPUT_CAP, exists, list_utils, read_util, util_dir
+from rsched.utils import calltree, verbs
+from rsched.utils.catalog import list_utils
+from rsched.utils.library import exists, util_dir
 
 log = logging.getLogger("rsched.execution.utils_run")
 
@@ -68,78 +67,14 @@ ABORT_POLL_S = 0.25
 # SSH agent: a forwarded agent in the daemon's env would let ANY net-capable util authenticate
 # to hosts outside the machine catalog, routing around the per-routine binding — so the agent
 # socket never reaches a util (remote machines carry their own scoped keys).
+#: Cap on captured stdout/stderr per jailed call. Observations truncate far below it; the cap
+#: only stops a runaway printer from ballooning engine memory.
+OUTPUT_CAP = 1_000_000
+
 STRIP_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_KEY", "ANTHROPIC_AUTH_TOKEN",
               "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
               "OPENROUTER_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY",
               "SSH_AUTH_SOCK", "SSH_AGENT_PID")
-
-
-class UtilNeeds(NamedTuple):
-    """What one util's whole call tree declares it needs — the inputs the jail is built from.
-
-    `tree` is the CALL TREE itself (the root plus every sibling reached through `calls:`,
-    sorted). The jail terms above are what the tree declares; `tree` is who declared them,
-    which is what the reserved-util gate needs — a `calls:` edge hands the callee's jail and
-    its engine-injected credentials to the caller, so an ungated util reaching a gated one is
-    a second door into that channel (grantpolicy._deny_util).
-    """
-
-    secrets: set[str]
-    net: bool
-    optional: set[str]
-    fs_roots: bool
-    fs_paths: tuple[tuple[str, str], ...]
-    tree: tuple[str, ...] = ()
-
-
-def util_needs(home: Path, name: str) -> UtilNeeds:
-    """What one util declares, resolved TRANSITIVELY across its docstring `calls:` siblings —
-    the whole call tree runs inside ONE jail and ONE env, so a caller inherits what its callees
-    declared (gmail-body-dump calls gmail → gets the GMAIL_* secrets; anything calling a
-    net: outbound sibling needs the network open too, and anything calling a sibling that
-    declares a private path needs that path mounted). Undeclared = not granted: an unknown
-    net line, a missing fs line, or none at all contributes nothing.
-
-    OPTIONALITY IS THE ROOT'S CALL. A callee's `required` means "required when I run"; only the
-    util actually being CALLED knows whether the code path that reaches that callee is taken.
-    So a `?` on the ROOT's own `secrets:` line wins over a callee's required declaration, while
-    among callees the strict rule still holds — one required declaration makes it required.
-    Without this, three live utils demanded a credential on every call because a sibling they
-    reach only under one flag rightly requires its own key (frame-fill → pangram under
-    `--score`, R1818), and the caller met a secret-exposure prompt for work that never uses it.
-
-    The fs half only ever names what the jail MAY mount. Whether it actually does is decided
-    in `sandbox.wrap`, against the grants the run holds — a declaration narrows, never widens.
-    """
-    secrets: set[str] = set()
-    required: set[str] = set()
-    root_optional: set[str] = set()
-    net = False
-    fs_roots = False
-    fs_paths: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    stack = [name]
-    while stack:
-        current = stack.pop()
-        if current in seen:
-            continue
-        seen.add(current)
-        src = read_util(home, current)
-        if src is None:
-            continue
-        header = parse_header(src)
-        opt = {s.upper() for s in header["optional_secrets"]}
-        declared = {s.upper() for s in header["secrets"]}
-        if current == name:
-            root_optional |= opt
-        secrets.update(declared)
-        required.update(declared - opt)
-        net = net or header["net"] == "outbound"
-        fs_roots = fs_roots or header["fs_roots"]
-        fs_paths += [p for p in header["fs_paths"] if p not in fs_paths]
-        stack += header["calls"]
-    return UtilNeeds(secrets, net, secrets - (required - root_optional), fs_roots,
-                     tuple(fs_paths), tuple(sorted(seen)))
 
 
 def scoped_env(declared: set[str], extra_secrets: dict[str, str] | None = None,
@@ -157,7 +92,7 @@ def scoped_env(declared: set[str], extra_secrets: dict[str, str] | None = None,
     OPTIONAL secrets (F290) so a public call runs without prompting; grant-free callers
     (CLI, selftest, notify, settings) pass nothing and inject every declared var as before.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     inject = {d.upper() for d in declared} - {w.upper() for w in (withhold or set())}
     env = {**os.environ}
     for key, value in {**load_secrets(), **(extra_secrets or {})}.items():
@@ -175,17 +110,21 @@ def injected_secrets(env: Mapping[str, str],
     """The credentials `scoped_env` actually put into `env` — every store or engine-resolved
     key it carries, name → value. What `run_jailed` redacts from the command's output.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     keys = set(load_secrets()) | set(extra_secrets or {})
     return {k: v for k, v in env.items() if k in keys}
 
 
 def _child_env(home: Path, name: str, extra_secrets: dict[str, str] | None = None,
                withhold: set[str] | None = None, args: Sequence[str] = ()) -> dict:
-    """A util subprocess's environment: the util's transitive declarations (`calls:` siblings
-    included — one jail, one env) MINUS the verb-bound names this argv may not see (R2622).
+    """A util subprocess's environment: `scoped_env` over the util's transitive declarations
+    (`calls:` siblings included — one jail, one env) MINUS the verb-bound names this argv may
+    not see (`utils/verbs.py`), with the toolchain defaults filled in.
     """
-    return utils_verbs.child_env(home, name, args, extra_secrets, withhold)
+    verb_withheld, _verb = verbs.withheld_for_verb(home, name, args)
+    return uvtoolchain.with_defaults(
+        scoped_env(calltree.util_needs(home, name).secrets, dict(extra_secrets or {}),
+                   set(withhold or set()) | set(verb_withheld)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -445,7 +384,7 @@ def run_util(home: Path, name: str, args: list[str], *, timeout: int = 300,  # n
     # together, the runner's kill won, and a remote exec that had already printed its job's PID
     # returned nothing at all (R1813, funscript-trainer 2026-09-21).
     env["RSCHED_UTIL_TIMEOUT_S"] = str(timeout)
-    needs = util_needs(home, name)
+    needs = calltree.util_needs(home, name)
     net = needs.net and not offline
     script = str(util_dir(home, name) / "main.py")
     # Dependency install is a SEPARATE phase (R40): a `net: none` util still needs PyPI for its
@@ -489,7 +428,7 @@ def selftest(home: Path, name: str, *, timeout: int = 120,
     # timeout on the toolchain and fail a correct util. Prewarm here (same best-effort
     # jail as the run path) so the timed window below covers the selftest, never the
     # install. A selftest run inside a run (write_util) ends with it, like any util call.
-    net = util_needs(home, name).net
+    net = calltree.util_needs(home, name).net
     if net:
         prewarm_script_deps(str(util_dir(home, name) / "main.py"), policy, home,
                             aborted=aborted)

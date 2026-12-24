@@ -89,7 +89,7 @@ def _secret_notes(ctx: RunContext) -> list[str]:
     only — a util receives just what it declares, so nothing here can leak a value.
     """
     try:
-        from rsched.secrets.secrets import routine_secret_keys, secret_keys
+        from rsched.secrets.store import routine_secret_keys, secret_keys
 
         provisioned = secret_keys()
     except Exception:
@@ -161,7 +161,7 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
     capability notes, and the util catalog. Exact usage flags come from `util name=list`.
     """
     from rsched.engine.actions.kindsurface import effective_kinds
-    from rsched.utils import utils_lib
+    from rsched.utils import catalog
 
     from . import utilcatalog
 
@@ -322,7 +322,7 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
                          "is in the library (workflows/<slug>), read it when the choice is not "
                          "obvious from the name:\n"
                          + ", ".join(w["slug"] for w in patterns))
-    parts.append(utilcatalog.util_catalog_block(utils_lib.list_utils(ctx.server.libraries_home),
+    parts.append(utilcatalog.util_catalog_block(catalog.list_utils(ctx.server.libraries_home),
                                                kinds, g,
                                                multimodal=multimodal))
     return "\n\n".join(parts)

@@ -12,8 +12,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from rsched.utils import utils_lib
-from rsched.utils.utils_header import GU_CALL_RE
+from rsched.utils import calltree, library
+from rsched.utils.header import GU_CALL_RE
 
 from .capabilities import split_util_verb
 
@@ -64,17 +64,15 @@ def _deny_call_tree(policy: GrantPolicy, name: str) -> str | None:
     """
     if policy.libraries_home is None or not (policy.gated_utils or policy.gated_verbs):
         return None
-    # deferred: execution imports the sandbox, which imports this package
-    from rsched.execution.utils_run import util_needs
 
-    for reached in util_needs(policy.libraries_home, name).tree:
+    for reached in calltree.util_needs(policy.libraries_home, name).tree:
         if reached == name or not (reached in policy.gated_utils
                                    or reached in policy.gated_verbs):
             continue
         if reached in policy.utils or any(split_util_verb(u)[0] == reached
                                           for u in policy.utils):
             continue
-        confers = ("its credentials" if util_needs(policy.libraries_home, reached).secrets
+        confers = ("its credentials" if calltree.util_needs(policy.libraries_home, reached).secrets
                    else "a way to run it" if _execs(policy.libraries_home, name, reached)
                    else "")
         if not confers:
@@ -93,5 +91,5 @@ def _execs(libraries_home: Path, caller: str, callee: str) -> bool:
     """Does `caller`'s source shell out to `gu <callee>`? Declaring a sibling and running it
     are different acts.
     """
-    src = utils_lib.read_util(libraries_home, caller)
+    src = library.read_util(libraries_home, caller)
     return src is not None and callee in GU_CALL_RE.findall(src)

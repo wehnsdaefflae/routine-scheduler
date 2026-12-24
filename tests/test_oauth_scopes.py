@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.connections import providers, scopes, store
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 G = "https://www.googleapis.com/auth/"
 
@@ -87,11 +87,11 @@ def test_a_util_with_one_of_its_connections_bound_is_not_sent_to_ask_for_the_oth
     from types import SimpleNamespace
 
     from rsched.engine.actions.exec_env import _unbound_connection_request
-    from rsched.utils import utils_lib
+    from rsched.utils import library
     from util_call_ctx import _ctx
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "gapi2", GAPI)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "gapi2", GAPI)
     ctx = _ctx(tmp_path)
     ctx.routine = SimpleNamespace(slug="demo", dir=tmp_path, fs_read_roots=[], fs_write_roots=[],
                                   connections={"google": "personal"}, machines=[])

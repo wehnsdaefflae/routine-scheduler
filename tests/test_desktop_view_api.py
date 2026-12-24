@@ -31,7 +31,7 @@ FLEET = {"slots": 2, "idle_limit_s": 1200, "desktops": [
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: dict(SECRETS))
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: dict(SECRETS))
     server = make_test_server(tmp_path, routine_token=ROUTINE_TOKEN,
                               background_home=str(tmp_path / "background"),
                               desktop_broker_url="http://172.30.7.20:8790/",
@@ -118,7 +118,7 @@ def test_a_broker_refusal_is_reported_with_what_it_said(client, monkeypatch):
 
 
 def test_missing_secrets_are_named(client, monkeypatch):
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"DESKTOP_VM_TOKEN": "vm"})
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"DESKTOP_VM_TOKEN": "vm"})
     calls = _broker(monkeypatch)
     r = client.get("/api/desktops", headers=OPERATOR)
     assert r.status_code == 503 and "DESKTOP_OPERATOR_TOKEN" in r.text

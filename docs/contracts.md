@@ -518,8 +518,8 @@ entry for what you are about to touch.
   file or the search index sees it. **So is the COMMAND TEXT a record stores** (D317,
   `redaction/commandscreen.py`): the shell observation's `command`, the `assistant_action` event
   and the `ungated_write` health row are screened against the instance's own needle set
-  (`credneedles.collect` — `shell` is handed no secret, so the handed set could never screen it),
-  in the one `[secret NAME redacted]` vocabulary (`captured_output.redaction`) and above the one
+  (`needles.collect` — `shell` is handed no secret, so the handed set could never screen it),
+  in the one `[secret NAME redacted]` vocabulary (`marker.redaction`) and above the one
   floor. What RUNS is never screened, only the recorded copy; only a credential the instance
   STORES is a needle, so one typed into a command line stays verbatim; and the screen is on the
   way IN, so older records keep what they hold. A slash command (`/util …`) goes through the same
@@ -889,7 +889,7 @@ by a test, by the engine, or by a past incident.
   where that lands. A WRITER calls it directly — never through a per-module `git_commit`
   pass-through, which hides which primitive was reached and is where a divergent default
   (`routines_home=None`, an unscoped stage) would spread unseen. C1.10 is FINISHED: all three
-  wrappers are gone (`workflows.library`, then `library_docs` and `utils_lib` with their 6 call
+  wrappers are gone (`workflows.library`, then `library_docs` and `utils/library.py` with their 6 call
   sites), and `tests/test_libgit.py::test_no_pass_through_forwarder_stands_in_front_of_libgit_commit`
   is now a plain prohibition — its held-back set is empty and shrink-only, so a re-introduced
   forwarder reds the gate.
@@ -1447,7 +1447,7 @@ by a test, by the engine, or by a past incident.
   both. New ignores need the same one-line justification the existing ones carry. The two
   seed trees are excluded (`extend-exclude`): `library-seed/workflows` are never-executed
   ast-parsed pattern files gated by `lint/lint.py`, `util-seed` are PEP 723 scripts
-  gated by `utils_header.header_problems` + their `--selftest`. The one file there that is
+  gated by `headercheck.header_problems` + their `--selftest`. The one file there that is
   neither is `util-seed/gu`, the DISPATCHER every util runs through (D225): a stdlib-only
   executable, excluded for the same single-file-script reason and gated instead by
   `tests/test_dispatcher_seed.py`, which pins what it decides about a util's `net:`/`secrets:`

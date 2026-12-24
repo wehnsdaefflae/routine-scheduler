@@ -31,7 +31,7 @@ def cmd_daemon(_args) -> int:
         sync_seed_library_docs,
         sync_seed_utils,
     )
-    from rsched.utils.utils_lib import ensure_library
+    from rsched.utils.library import ensure_library
     ensure_config()   # fresh deploy: generate config+token so the API isn't open
     server, problems = load_server_config()
     # The library repo exists BEFORE the syncs fill it. A container has no install step and its

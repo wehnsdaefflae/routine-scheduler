@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 
 from rsched.connections import store
 from rsched.connections.store import Connection
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 from .helpers import release, unfold, until
 

@@ -8,7 +8,7 @@ from helpers import needs_uv
 from rsched.engine.actions import authoring
 from rsched.execution import utils_run, utils_stage
 from rsched.sandbox import sandbox
-from rsched.utils import utils_lib
+from rsched.utils import catalog, library
 
 pytestmark = needs_uv
 
@@ -108,12 +108,12 @@ def _kw(tmp_path):
 
 def _staging_dirs(home):
     return [d.name for d in (home / "utils").iterdir()
-            if d.name.startswith(utils_lib.STAGING_PREFIX)]
+            if d.name.startswith(library.STAGING_PREFIX)]
 
 
 def _library(tmp_path):
     home = tmp_path / "utils-home"
-    utils_lib.ensure_library(home)
+    library.ensure_library(home)
     return home
 
 
@@ -133,7 +133,7 @@ def test_live_library_never_holds_a_failing_revision_while_it_is_tested(tmp_path
     assert not ok and "exit 3" in out
     assert "live-holds-candidate: no" in out      # the window the finding named is closed
     assert "live-exists: yes" in out              # …and the working util kept serving callers
-    assert utils_lib.read_util(home, "adder") == ADDER
+    assert library.read_util(home, "adder") == ADDER
     assert not _staging_dirs(home)                 # nothing left behind
 
 
@@ -148,14 +148,14 @@ def test_the_probe_does_see_the_candidate_under_the_old_install_first_order(tmp_
     assert utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
                                         **_kw(tmp_path))[0]
 
-    previous = utils_lib.read_util(home, "adder")          # the pre-F584 sequence, verbatim
-    utils_lib.write_util_file(home, "adder", PROBE_REVISION)
+    previous = library.read_util(home, "adder")          # the pre-F584 sequence, verbatim
+    library.write_util_file(home, "adder", PROBE_REVISION)
     ok, out = utils_run.selftest(home, "adder", policy=OFF)
-    utils_lib.write_util_file(home, "adder", previous)
+    library.write_util_file(home, "adder", previous)
 
     assert not ok
     assert "live-holds-candidate: yes" in out              # the exposure window, observed
-    assert utils_lib.read_util(home, "adder") == ADDER     # …and the end state looks clean
+    assert library.read_util(home, "adder") == ADDER     # …and the end state looks clean
 
 
 def test_live_library_never_holds_a_failing_creation_while_it_is_tested(tmp_path):
@@ -166,7 +166,7 @@ def test_live_library_never_holds_a_failing_creation_while_it_is_tested(tmp_path
                                            message="create fresh-util", **_kw(tmp_path))
     assert not ok and "exit 4" in out
     assert "live-exists: no" in out
-    assert not utils_lib.util_dir(home, "fresh-util").exists()
+    assert not library.util_dir(home, "fresh-util").exists()
     assert not _staging_dirs(home)
 
 
@@ -179,7 +179,7 @@ def test_a_green_candidate_is_installed_and_committed(tmp_path):
     ok, out = utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
                                            **_kw(tmp_path))
     assert ok, out
-    assert utils_lib.read_util(home, "adder") == ADDER
+    assert library.read_util(home, "adder") == ADDER
     assert libgit.git(home, "log", "-1", "--format=%s").stdout.strip() == "create adder"
     code, stdout, _ = utils_run.run_util(home, "adder", ["2", "3"], policy=OFF)
     assert code == 0 and '"sum": 5' in stdout     # installed under its REAL name, runnable
@@ -197,7 +197,7 @@ def test_a_staged_candidate_still_reaches_its_siblings(tmp_path):
     ok, out = utils_stage.write_selftested(home, "doubler", SIBLING_CALLER,
                                            message="create doubler", **_kw(tmp_path))
     assert ok, out
-    assert utils_lib.read_util(home, "doubler") == SIBLING_CALLER
+    assert library.read_util(home, "doubler") == SIBLING_CALLER
 
 
 def test_a_candidates_own_declarations_are_what_the_staged_run_uses(tmp_path, monkeypatch):
@@ -214,7 +214,7 @@ def test_a_candidates_own_declarations_are_what_the_staged_run_uses(tmp_path, mo
                                          **_kw(tmp_path))
     assert ok
     assert len(prewarmed) == 1
-    assert utils_lib.STAGING_PREFIX in prewarmed[0]   # the candidate's path, not the live one
+    assert library.STAGING_PREFIX in prewarmed[0]   # the candidate's path, not the live one
     assert prewarmed[0].endswith("/main.py")
 
 
@@ -234,7 +234,7 @@ def test_an_exception_inside_the_selftest_leaves_the_library_untouched(tmp_path,
     with pytest.raises(OSError, match="the runner died"):
         utils_stage.write_selftested(home, "adder", PROBE_REVISION, message="revise",
                                      **_kw(tmp_path))
-    assert utils_lib.read_util(home, "adder") == ADDER
+    assert library.read_util(home, "adder") == ADDER
     assert not _staging_dirs(home)
 
 
@@ -243,9 +243,9 @@ def test_a_staged_candidate_is_invisible_to_every_discovery_surface(tmp_path):
     `list_utils` is what the catalog, the library impact report and the sandbox's
     private-store subtraction all read."""
     home = _library(tmp_path)
-    utils_lib.write_util_file(home, utils_stage.staging_name("adder"), ADDER)
-    assert utils_lib.list_utils(home) == []
-    assert "adder" not in utils_lib.catalog_text(home)
+    library.write_util_file(home, utils_stage.staging_name("adder"), ADDER)
+    assert catalog.list_utils(home) == []
+    assert "adder" not in catalog.catalog_text(home)
 
 
 def test_two_concurrent_authors_cannot_collide_or_see_each_other(tmp_path):
@@ -254,7 +254,7 @@ def test_two_concurrent_authors_cannot_collide_or_see_each_other(tmp_path):
     as another's."""
     names = {utils_stage.staging_name("adder") for _ in range(50)}
     assert len(names) == 50
-    assert all(n.startswith(utils_lib.STAGING_PREFIX) for n in names)
+    assert all(n.startswith(library.STAGING_PREFIX) for n in names)
     from rsched.core.ids import is_slug
     assert all(is_slug(n) for n in names)        # write_util_file/run_util refuse a non-slug
 
@@ -267,15 +267,15 @@ def test_crash_residue_is_swept_but_a_live_candidate_is_not(tmp_path):
     old = utils_stage.staging_name("adder")
     fresh = utils_stage.staging_name("other")
     for staged in (old, fresh):
-        utils_lib.write_util_file(home, staged, ADDER)
+        library.write_util_file(home, staged, ADDER)
     import os
-    aged = utils_lib.util_dir(home, old)
+    aged = library.util_dir(home, old)
     stale_stamp = aged.stat().st_mtime - utils_stage.STALE_AFTER_S - 60
     os.utime(aged, (stale_stamp, stale_stamp))
 
     assert utils_stage.sweep_stale(home) == [old]
-    assert not utils_lib.util_dir(home, old).exists()
-    assert utils_lib.util_dir(home, fresh).exists()
+    assert not library.util_dir(home, old).exists()
+    assert library.util_dir(home, fresh).exists()
 
 
 def test_the_staging_prefix_is_refused_as_a_util_name():
@@ -283,7 +283,7 @@ def test_the_staging_prefix_is_refused_as_a_util_name():
     and swept by the next author's stale sweep."""
     loop = SimpleNamespace(ctx=SimpleNamespace(depth=0))
     result = authoring.handle_write_util(
-        loop, {"kind": "write_util", "name": f"{utils_lib.STAGING_PREFIX}sneaky",
+        loop, {"kind": "write_util", "name": f"{library.STAGING_PREFIX}sneaky",
                "content": ADDER}, 0.0)
     assert result["declined"] is True
     assert "reserved" in result["reason"]

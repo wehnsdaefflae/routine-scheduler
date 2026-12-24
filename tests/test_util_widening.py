@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from rsched.engine.actions import authoring
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.utils import utils_header, utils_lib
+from rsched.utils import headercheck, library
 
 
 def _util(secrets="(none)", net="none", fs="none", calls="(none)", body="print('hi')"):
@@ -14,13 +14,13 @@ def _util(secrets="(none)", net="none", fs="none", calls="(none)", body="print('
 
 def test_widening_names_what_is_new():
     base = _util()
-    assert utils_header.widening(base, _util(body="print('changed')")) == []
-    assert utils_header.widening(base, _util(secrets="API_KEY?")) == ["the secret API_KEY"]
-    assert utils_header.widening(base, _util(net="outbound")) == ["the network"]
-    assert utils_header.widening(base, _util(fs="roots")) == ["the routine's folders"]
-    assert utils_header.widening(base, _util(fs="rw ~/x")) == ["writing ~/x"]
-    assert utils_header.widening(_util(fs="rw ~/x"), _util(fs="ro ~/x")) == []   # narrower
-    assert utils_header.widening(_util(net="outbound"), base) == []
+    assert headercheck.widening(base, _util(body="print('changed')")) == []
+    assert headercheck.widening(base, _util(secrets="API_KEY?")) == ["the secret API_KEY"]
+    assert headercheck.widening(base, _util(net="outbound")) == ["the network"]
+    assert headercheck.widening(base, _util(fs="roots")) == ["the routine's folders"]
+    assert headercheck.widening(base, _util(fs="rw ~/x")) == ["writing ~/x"]
+    assert headercheck.widening(_util(fs="rw ~/x"), _util(fs="ro ~/x")) == []   # narrower
+    assert headercheck.widening(_util(net="outbound"), base) == []
 
 
 def _loop(home, confirm):
@@ -51,14 +51,14 @@ def _write(tmp_path, monkeypatch, confirm, content):
 
 
 def test_a_widening_revision_asks_even_when_revisions_are_autonomous(tmp_path, monkeypatch):
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "probe", _util())
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "probe", _util())
     out, asked = _write(tmp_path, monkeypatch, "never", _util(net="outbound"))
     assert out.get("pending_approval") and "reach the network" in asked[0]
 
 
 def test_a_revision_reaching_nothing_new_follows_the_setting(tmp_path, monkeypatch):
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "probe", _util())
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "probe", _util())
     out, asked = _write(tmp_path, monkeypatch, "creations", _util(body="print('fixed')"))
     assert asked == [] and out.get("selftest_ok")

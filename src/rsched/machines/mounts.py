@@ -21,7 +21,7 @@ from pathlib import Path
 
 from rsched.config import MachineConfig, RoutineConfig, ServerConfig
 from rsched.core.paths import config_file, ensure_gitignored
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 
 from .hostkeys import known_hosts_lines
 

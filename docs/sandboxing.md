@@ -545,7 +545,7 @@ already authorizes everything; the routine bearer reads no wider than its own sa
 `_child_env` injects from the stores ONLY the vars the util (or a `calls:`
 sibling, transitively) declares on `secrets:`; every other store key is scrubbed even
 when the daemon's own environment carries it. A declared name may narrow further to ONE
-VERB — `secrets: DEEPL_API@credentials` (R2622, `utils_verbs`) — and is then injected only
+VERB — `secrets: DEEPL_API@credentials` (R2622, `utils/verbs.py`) — and is then injected only
 while that verb runs; the verb vocabulary is the util's own `usage:` block, the running verb
 is argv's first token, and a call that names no verb (a default path, `--selftest`) gets none
 of the bound names. That withholding is always reported to the run
@@ -630,9 +630,9 @@ records the same action, the `ungated_write` health row — so HTTP basic auth i
 (`curl -u user:pass`), URL userinfo and `--password=` survived in retained run records beside
 the output they had already been removed from. Screening the command needs a secret set the
 handed one cannot supply (`shell` is handed nothing), so the set is the instance's OWN needle
-set, `credneedles.collect`: the daemon-side credential VALUES, held in the engine process for
+set, `needles.collect`: the daemon-side credential VALUES, held in the engine process for
 the length of a run, matched but never rendered — only the NAME reaches a record, in the same
-`[secret NAME redacted]` vocabulary (`captured_output.redaction`) and above the same
+`[secret NAME redacted]` vocabulary (`marker.redaction`) and above the same
 8-character floor. WHAT RUNS IS NEVER SCREENED: the command executes as the run wrote it and
 only the recorded copy is substituted, so a redacted record is not replayable as a command.
 TWO LIMITS, both deliberate: only a credential this instance STORES is a needle, so one typed
@@ -691,7 +691,7 @@ convenience): `write_util` for a slug whose `utils/<name>/main.py` has a **delet
 the library's git history** is rejected inside the schema-retry cycle (never costs a
 turn). The correction routes to a blocking ACCESS REQUEST for the entity
 `recreate:<slug>` (docs/rules-permissions.md); an allow-now decision in the same run
-unblocks the recreate (`authoring.recreate_denial`, probe: `utils_lib.was_deleted`) —
+unblocks the recreate (`authoring.recreate_denial`, probe: `utils/library.py` `was_deleted`) —
 deliberately with no allow-forever, so a fresh deletion always outranks an old grant. Any prior deletion counts — the web UI is the only deliberate
 delete path, so every deletion is user intent. The boot seed-sync obeys the same rule:
 a user-deleted seed util is never resurrected (`bootstrap.sync_seed_utils`).

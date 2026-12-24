@@ -16,8 +16,8 @@ from rsched.connections import providers
 from rsched.connections import store as oauth_store
 from rsched.core.paths import within
 from rsched.engine.actions.actionschema import KINDS
-from rsched.secrets import secrets as secret_store
-from rsched.utils import utils_lib
+from rsched.secrets import store as secret_store
+from rsched.utils import library
 
 from . import entities, fsroots
 from .capabilities import (
@@ -119,7 +119,7 @@ def _util(loop: Any, _cls: str, name: str, eid: str) -> list[str]:
         if name in g.utils or bare in g.utils:
             return [f"{eid} is already enabled — call the util directly"]
     if g is None or not (bare in g.gated_utils or bare in g.gated_verbs):
-        if utils_lib.exists(loop.ctx.server.libraries_home, bare):
+        if library.exists(loop.ctx.server.libraries_home, bare):
             return [(f"util {name!r} is not reserved — every routine may call it; no "
                      "request needed")]
         return [(f"no util {name!r} exists — there is nothing to unlock; create it "
@@ -204,9 +204,9 @@ def _reminders(loop: Any, _cls: str, name: str, eid: str) -> list[str]:
 def _recreate(loop: Any, _cls: str, name: str, _eid: str) -> list[str]:
     """Meaningful only for a slug that existed and was deleted by the user."""
     home = loop.ctx.server.libraries_home
-    if utils_lib.exists(home, name):
+    if library.exists(home, name):
         return [f"util {name!r} exists — nothing to recreate; revise it with write_util"]
-    if not utils_lib.was_deleted(home, name):
+    if not library.was_deleted(home, name):
         return [(f"util {name!r} never existed — no unlock needed; create it with "
                  "write_util directly")]
     return []

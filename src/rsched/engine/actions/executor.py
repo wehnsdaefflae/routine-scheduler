@@ -32,8 +32,8 @@ from rsched.engine.observations.output_compression import command_output
 from rsched.execution import utils_run
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes as _jail_notes
-from rsched.utils import utils_lib
-from rsched.utils.utils_lib import USAGE_ERROR_EXIT
+from rsched.utils import catalog, library
+from rsched.utils.header import USAGE_ERROR_EXIT
 
 from .exec_env import _extra_secrets, _unbound_connection_request
 from .shellaction import do_shell
@@ -147,25 +147,25 @@ def do_util(action: dict, ctx: RunContext) -> dict:  # noqa: PLR0911 — many sm
         # already in CAPABILITIES.
         target = next((a for a in args if not a.startswith("-")), "")
         if target and target != "all":
-            entry = next((u for u in utils_lib.list_utils(home) if u["name"] == target), None)
+            entry = next((u for u in catalog.list_utils(home) if u["name"] == target), None)
             if entry is None:
                 return {"kind": "util", "name": "list", "target": target, "missing": True,
-                        "available": [u["name"] for u in utils_lib.list_utils(home)]}
+                        "available": [u["name"] for u in catalog.list_utils(home)]}
             # the WHOLE usage block: a verb-dispatched util's first line names one verb only
-            lines = utils_lib.entry_lines(entry, full_usage=True)
+            lines = catalog.entry_lines(entry, full_usage=True)
             if entry.get("tags"):
                 lines.append(f"    tags: {', '.join(entry['tags'])}")
             if entry.get("secrets"):
                 lines.append(f"    secrets: {', '.join(entry['secrets'])}")
             return {"kind": "util", "name": "list", "target": target,
                     "listing": "\n".join(lines)}
-        return {"kind": "util", "name": "list", "listing": utils_lib.catalog_text(home)}
+        return {"kind": "util", "name": "list", "listing": catalog.catalog_text(home)}
     if name == "show":  # read a util's SOURCE — write_util's counterpart (repair needs read)
         target = str(args[0]) if args else ""
-        source = utils_lib.read_util(home, target) if target and is_slug(target) else None
+        source = library.read_util(home, target) if target and is_slug(target) else None
         if source is None:
             return {"kind": "util", "name": "show", "target": target, "missing": True,
-                    "available": [u["name"] for u in utils_lib.list_utils(home)]}
+                    "available": [u["name"] for u in catalog.list_utils(home)]}
         # Repairing a big util needs the COMPLETE source (D42-A): --full returns everything;
         # --range FIRST LAST pages by 1-based inclusive line numbers.
         flags = [str(a) for a in args[1:]]
@@ -203,13 +203,13 @@ def do_util(action: dict, ctx: RunContext) -> dict:  # noqa: PLR0911 — many sm
                                '"search", "args": ["send", "email"]}. The full catalog is '
                                "always in your CAPABILITIES section."}
         return {"kind": "util", "name": "search", "query": query,
-                "listing": utils_lib.search_listing(home, query)}
-    if not utils_lib.exists(home, name):
+                "listing": catalog.search_listing(home, query)}
+    if not library.exists(home, name):
         # A schema-valid FIELD SHIFT (`name: "300"`) is not a util and must not mint a Stats row.
         if could_be_util(name):
             ctx.count_util(name, "missing")
         obs = {"kind": "util", "name": name, "missing": True,
-               "available": [u["name"] for u in utils_lib.list_utils(home)]}
+               "available": [u["name"] for u in catalog.list_utils(home)]}
         # the name may be a ROUTINE-LOCAL script: hand back the exact `script` call, args included
         if script_home(ctx, name) is not None:
             obs.update(script_match=True, args=args)
@@ -240,7 +240,7 @@ def do_util(action: dict, ctx: RunContext) -> dict:  # noqa: PLR0911 — many sm
     elif code != 0:
         # A failed call teaches the correct one — and the repair path, so a broken util is
         # fixed or escalated instead of silently worked around.
-        entry = next((u for u in utils_lib.list_utils(home) if u["name"] == name), None)
+        entry = next((u for u in catalog.list_utils(home) if u["name"] == name), None)
         if entry and entry.get("usage"):
             obs["usage"] = entry["usage"]
         # With util authoring, fix it in place; without, escalate.
@@ -275,7 +275,7 @@ def do_script(action: dict, ctx: RunContext) -> dict:
     """
     from rsched.engine.asks.secretgate import secret_state, withheld_for_call
     from rsched.execution import scripts
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     name = str(action.get("name") or "")
     args = [str(a) for a in action.get("args") or []]
     home = script_home(ctx, name)

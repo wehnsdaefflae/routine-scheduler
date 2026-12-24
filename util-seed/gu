@@ -53,7 +53,7 @@ SHELL_FORM_RE = re.compile(r"""["'][^"'\n]*\bgu\s+([a-z0-9][a-z0-9-]*)""")
 # and `secrets:` decides which credentials are injected (undeclared = scrubbed, even when the
 # daemon's own environment carries them). A util that omits them lints clean here and then
 # fails mysteriously *there* — no network, no credentials — so lint enforces them too.
-# `rsched.utils.utils_lib.header_problems` is the authoritative spec; keep this in step with it.
+# `rsched.utils.headercheck.header_problems` is the authoritative spec; keep this in step with it.
 NET_VALUES = {"outbound", "none"}
 # Credential-shaped env var names read by the code, in the two shapes worth catching:
 #   direct    os.environ["X_TOKEN"] / os.getenv("X_TOKEN")
@@ -185,7 +185,7 @@ def parse_util(home: Path, name: str) -> dict:
             # A trailing "?" marks an OPTIONAL secret (D51/F290 — the scheduler withholds
             # it instead of asking when the routine may not see it). It is part of the
             # DECLARATION, not of the variable name, so strip it before any name compare —
-            # rsched.utils.utils_lib does exactly this, and not matching it here made every
+            # rsched.utils.header does exactly this, and not matching it here made every
             # correctly-declared optional secret read as undeclared.
             info["secrets"] = [] if value.lower() == "(none)" else [
                 s.strip().rstrip("?").strip() for s in value.split(",") if s.strip()

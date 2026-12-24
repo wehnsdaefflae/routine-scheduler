@@ -129,7 +129,7 @@ def test_the_config_directory_is_hermetic_in_process_and_in_a_child(tmp_path):
     which a spawned child inherits, where no monkeypatch reaches.
     """
     from rsched.connections.store import connections_path
-    from rsched.secrets.secrets import scoped_path, secrets_path
+    from rsched.secrets.store import scoped_path, secrets_path
 
     for path in (config_file(), secrets_path(), scoped_path("x"), connections_path()):
         assert tmp_path in path.parents, path

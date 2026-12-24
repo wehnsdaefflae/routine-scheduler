@@ -9,7 +9,7 @@ from helpers import server_for, transcript_events
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
-from rsched.utils import utils_lib
+from rsched.utils import calltree, library
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
@@ -21,7 +21,7 @@ STORE = {GRANTED: "gmail-secret-value", DECLINED: "fau-secret-value"}
 def _mailish(monkeypatch, calls: list, optional: set | None = None) -> None:
     """`gu mail`'s shape: one util declaring both credentials as REQUIRED, recording every
     call the engine dispatches with the exact withhold set it was given."""
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     def fake_run_util(home, name, args, timeout=0, policy=None, extra_secrets=None,
                       withhold_secrets=None, **_kw):
@@ -30,8 +30,8 @@ def _mailish(monkeypatch, calls: list, optional: set | None = None) -> None:
         return 0, "ran", ""
 
     monkeypatch.setattr(utils_run, "run_util", fake_run_util)
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_run, "util_needs", lambda home, name: utils_run.UtilNeeds(
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs", lambda home, name: calltree.UtilNeeds(
         {GRANTED, DECLINED}, False, optional or set(), True, ()))
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: dict(STORE))
 
@@ -83,7 +83,7 @@ def test_the_declined_value_cannot_reach_the_child_env(make_routine, scripted, m
     name while the granted value is still injected. Moving a refusal must not expose a
     credential.
     """
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     calls: list = []
     _mailish(monkeypatch, calls)
@@ -182,7 +182,7 @@ def test_a_declined_secret_a_script_declares_is_withheld_too(make_routine, scrip
     `secret_state`, so the only thing that refused it was this gate.
     """
     from rsched.execution import scripts as scripts_mod
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     ran: list = []
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: dict(STORE))
@@ -225,7 +225,7 @@ def _vision_library(tmp_path, monkeypatch, *, grants: dict):
     """
     from types import SimpleNamespace
 
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     home = tmp_path / "lib"
     (home / "utils" / "vision").mkdir(parents=True)

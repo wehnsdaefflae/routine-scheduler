@@ -73,8 +73,8 @@ def assists(rules_home: Path):
 
 
 def utils(libraries_home: Path) -> list[dict]:
-    """`utils_lib.list_utils` — every global util's parsed header (110 of them live)."""
-    from rsched.utils.utils_lib import list_utils
+    """`catalog.list_utils` — every global util's parsed header (110 of them live)."""
+    from rsched.utils.catalog import list_utils
 
     return memo.memoized_shared(f"library-utils:{libraries_home}",
                                 memo.tree_paths(libraries_home / "utils", "*/main.py"),

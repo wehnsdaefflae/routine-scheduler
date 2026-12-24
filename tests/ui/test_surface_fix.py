@@ -18,7 +18,7 @@ from rsched.config import MachineConfig
 from rsched.connections import store as oauth_store
 from rsched.connections.store import Connection
 from rsched.fleet import lanes
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 from rsched.setup.remedies import REMEDIES
 
 from .helpers import GATE_ROW, configure, seed_gate, seed_overhead, stored_config, unfold

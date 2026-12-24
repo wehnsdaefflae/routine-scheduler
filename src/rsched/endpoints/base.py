@@ -170,7 +170,7 @@ def api_key_source(*, api_key: str, key_var: str, key_env_file: str) -> dict:
     `shadowed_secret` flags the confusing case: an inline key wins while `key_var` is also
     set in the secrets store — editing the secret then changes nothing.
     """
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     secret_set = bool(key_var and load_secrets().get(key_var))
     if api_key:
         return {"source": "inline", "var": key_var or None, "shadowed_secret": secret_set}
@@ -195,7 +195,7 @@ def resolve_api_key(*, name: str, api_key: str, key_var: str, key_env_file: str,
     """
     if api_key:
         return api_key
-    from rsched.secrets.secrets import load_secrets
+    from rsched.secrets.store import load_secrets
     if key_var and (key := load_secrets().get(key_var)):
         return key
     if key_env_file and (key := key_from_env_file(key_env_file, key_var)):

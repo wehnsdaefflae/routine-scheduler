@@ -1,4 +1,4 @@
-"""The `wrong_turn_detected` row carries its own SPECIMEN, bounded: a health row is durable and the action it describes is not — the rejected action lives only on the run's transcript, which retention deletes with the run directory, so a study of this corpus counted nineteen rows of one reason and could recover five of the actions. The row therefore keeps `action_line`, the rejected action's canonical one-line rendering (`engine/actionschema.canon`, the engine's only renderer, screened and capped by `engine/commandscreen.screened_canon`), and a reply that was not an action object at all carries no such field rather than a null every reader must handle.
+"""The `wrong_turn_detected` row carries its own SPECIMEN, bounded: a health row is durable and the action it describes is not — the rejected action lives only on the run's transcript, which retention deletes with the run directory, so a study of this corpus counted nineteen rows of one reason and could recover five of the actions. The row therefore keeps `action_line`, the rejected action's canonical one-line rendering (`engine/actionschema.canon`, the engine's only renderer, screened and capped by `commandscreen.screened_capped`), and a reply that was not an action object at all carries no such field rather than a null every reader must handle.
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from rsched.engine.loop import wrongturn
 from rsched.engine.loop.runtime import run_routine
 from rsched.health.vocab import EVENTS
 from rsched.redaction import commandscreen
-from rsched.redaction.captured_output import redaction
-from rsched.secrets import secrets
+from rsched.redaction.marker import redaction
+from rsched.secrets import store as secrets
 from scripted_endpoint import finish
 
 TS = "20261205-120000"
@@ -112,7 +112,7 @@ def test_a_non_object_candidate_renders_nothing():
 
 def test_a_credential_in_the_rejected_action_is_screened_out():
     """This row outlives the run directory, so an unscreened specimen is a credential kept
-    forever. `screened_canon` screens BEFORE it caps, so a marker is never cut in half."""
+    forever. `screened_capped` screens BEFORE it caps, so a marker is never cut in half."""
     name, value = "FAU_PASSWORD", "synthetic-pw-7c41de90"
     secrets.set_secret(name, value)
     commandscreen.reset()

@@ -1,14 +1,16 @@
-"""Connection store — the daemon/web process is the SINGLE writer of the OAuth tokens a routine
-run reads. One `connections.json` next to `config.yaml`, keyed `"<provider>:<account>"`, written
-atomically at mode 0600. Values are write-only through the API (`list_connections` returns
-metadata, never tokens), mirroring the Secrets store. A run is a pure READER: `tokens_for_routine`
-turns a routine's `connections:` bindings into the env vars its utils receive.
+"""The connection store: one `connections.json` beside `config.yaml`, keyed
+`"<provider>:<account>"`, holding the OAuth tokens a routine run reads. The daemon/web process
+is its SINGLE writer and writes atomically at mode 0600; a run only reads, through
+`tokens_for_routine`. Token values are write-only through the API: `list_connections` returns
+metadata, never tokens.
 """
 from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
 from rsched.core.paths import atomic_write_json, config_file, read_json
 
@@ -16,30 +18,32 @@ from .providers import access_token_var
 
 CONNECTIONS_FILE = "connections.json"
 _KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")   # provider id + account label shape
-# The daemon/web process is the single WRITER, but two coroutines/threads in it can mutate the
-# store (the web connect callback and the refresh manager's worker thread). Serialize the
-# read-modify-write so neither clobbers the other; cross-process readers rely on atomic_write.
+# One process writes, but two of its threads do (the connect callback and the refresh pass),
+# so every read-modify-write holds this lock; other processes read whole files, written
+# atomically.
 _WRITE_LOCK = threading.Lock()
 
 
-def connections_path():
+def connections_path() -> Path:
     return config_file().parent / CONNECTIONS_FILE
 
 
 @dataclass
 class Connection:
+    """One connected account and its tokens, as `connections.json` holds it."""
+
     provider: str
     account: str
     access_token: str = ""
     refresh_token: str = ""
-    expires_at: float = 0.0                    # unix seconds; 0 = non-expiring (e.g. Notion)
+    expires_at: float = 0.0                    # unix seconds; 0 = non-expiring
     scopes: list[str] = field(default_factory=list)
     obtained_at: float = 0.0
-    label: str = ""                            # provider-supplied display (e.g. Notion workspace)
+    label: str = ""                            # provider-supplied display name
     needs_reauth: bool = False
 
     def key(self) -> str:
-        return f"{self.provider}:{self.account}"
+        return _conn_key(self.provider, self.account)
 
     def public(self) -> dict:
         """Metadata safe to return over the API — NEVER the tokens."""
@@ -63,8 +67,8 @@ def _conn_key(provider: str, account: str) -> str:
 
 
 def load_connections() -> dict[str, Connection]:
-    """All connections keyed `<provider>:<account>`; missing/corrupt file → {}. Unknown record
-    keys are dropped (forward-compatible), malformed records skipped.
+    """All connections keyed `<provider>:<account>`; {} for a missing or corrupt file. A
+    record's unknown keys are dropped and a malformed record is skipped.
     """
     raw = read_json(connections_path(), default={})
     out: dict[str, Connection] = {}
@@ -80,14 +84,12 @@ def load_connections() -> dict[str, Connection]:
 
 
 def get_connection(provider: str, account: str) -> Connection | None:
-    """One record, read fresh — the seam the tests assert the store through. Production paths
-    read the whole map once (`tokens_for_routine`) or under the lock (`update_connection`).
-    """
+    """One record, read fresh."""
     return load_connections().get(_conn_key(provider, account))
 
 
 def list_connections() -> list[dict]:
-    """Metadata only — never token values (what the UI is allowed to see)."""
+    """Every connection's metadata, sorted by key — never a token value."""
     return [c.public() for c in sorted(load_connections().values(), key=lambda c: c.key())]
 
 
@@ -100,13 +102,13 @@ def set_connection(conn: Connection) -> None:
         _write(conns)
 
 
-def update_connection(provider: str, account: str, mutate) -> bool:
-    """Load-mutate-write ONE record under the store lock — for writers whose new value
-    was computed OUTSIDE the lock (the refresh manager's token exchange takes seconds;
-    writing its stale snapshot back via set_connection could clobber a re-authorization
-    that landed meanwhile). `mutate(current | None) -> Connection | None`; returning
-    None aborts the write (record gone, or the caller's compare failed — the current
-    record is fresher than the caller's work). Returns True when written.
+def update_connection(provider: str, account: str,
+                      mutate: Callable[[Connection | None], Connection | None]) -> bool:
+    """Load-mutate-write ONE record under the store lock — for a writer whose new value was
+    computed OUTSIDE the lock, such as a token exchange that takes seconds: writing its
+    snapshot back with `set_connection` could undo a re-authorization that landed meanwhile.
+    `mutate` gets the current record (None when gone) and returns the one to write, or None
+    to write nothing. Whether a record was written.
     """
     with _WRITE_LOCK:
         conns = load_connections()
@@ -129,10 +131,9 @@ def delete_connection(provider: str, account: str) -> bool:
 
 
 def tokens_for_routine(connections: dict[str, str]) -> tuple[dict[str, str], list[str]]:
-    """Resolve a routine's `connections:` map ({provider: account}) into the env vars its utils
-    receive — `{"<PROVIDER>_ACCESS_TOKEN": access_token}`. Returns (env, warnings); a binding
-    whose connection is missing, empty, or flagged needs_reauth is skipped with a warning so the
-    caller can surface it (the util then simply won't see that token).
+    """`(env, warnings)` for a routine's `connections:` map ({provider: account}): the env
+    vars its utils receive, `{"<PROVIDER>_ACCESS_TOKEN": access_token}`, and one warning per
+    binding skipped because its connection is missing, empty or flagged `needs_reauth`.
     """
     env: dict[str, str] = {}
     warnings: list[str] = []

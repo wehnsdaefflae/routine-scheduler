@@ -10,12 +10,13 @@ from __future__ import annotations
 import pytest
 
 from helpers import health_events, run_context, server_config
+from rsched.engine.actions.actionschema import brief_value
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.loop.loop import EngineLoop
 from rsched.permissions.grantpolicy import GrantPolicy
-from rsched.redaction import commandscreen, credneedles
-from rsched.redaction.captured_output import REDACT_MIN_CHARS, redaction
-from rsched.secrets import secrets
+from rsched.redaction import commandscreen, needles
+from rsched.redaction.marker import REDACT_MIN_CHARS, redaction
+from rsched.secrets import store as secrets
 
 #: A stored credential, and the name it is stored under. The name matters: the marker names it.
 PASSWORD_NAME = "FAU_PASSWORD"
@@ -54,8 +55,7 @@ def shell_ctx(make_routine, tmp_path):
 
 def test_a_stored_value_is_replaced_by_the_name_it_is_stored_under():
     """The shape that escaped every pattern: HTTP basic auth inline on a command line."""
-    needles = credneedles.collect()
-    out = needles.redact(f'curl -sS -u "user:{PASSWORD}" https://example.invalid')
+    out = needles.collect().redact(f'curl -sS -u "user:{PASSWORD}" https://example.invalid')
     assert PASSWORD not in out
     assert out == f'curl -sS -u "user:{redaction(PASSWORD_NAME)}" https://example.invalid'
 
@@ -66,19 +66,19 @@ def test_the_marker_vocabulary_is_the_one_the_output_seam_uses():
 
 
 def test_a_value_under_the_shared_floor_is_not_a_needle():
-    """The floor is `captured_output.REDACT_MIN_CHARS`, shared with the output seam: masking
+    """The floor is `marker.REDACT_MIN_CHARS`, shared with the output seam: masking
     every short word would corrupt records without protecting anything a guess could not reach.
     """
     secrets.set_secret("TINY_TOKEN", "abc")
     commandscreen.reset()
     assert len("abc") < REDACT_MIN_CHARS
-    assert credneedles.collect().redact("echo abc") == "echo abc"
+    assert needles.collect().redact("echo abc") == "echo abc"
 
 
 def test_a_value_the_instance_does_not_store_stays_verbatim():
     """THE LIMIT, stated as a test rather than left to be discovered: only a credential this
     instance holds is a needle, so one typed into a command line is matched by nothing."""
-    assert credneedles.collect().redact(f"curl -u u:{FOREIGN} x") == f"curl -u u:{FOREIGN} x"
+    assert needles.collect().redact(f"curl -u u:{FOREIGN} x") == f"curl -u u:{FOREIGN} x"
 
 
 def test_the_longest_match_wins_so_no_remainder_is_left_behind():
@@ -87,7 +87,7 @@ def test_the_longest_match_wins_so_no_remainder_is_left_behind():
     secrets.set_secret("OUTER_TOKEN", "abcdefgh-inner-xyz")
     secrets.set_secret("INNER_TOKEN", "inner-xyz")
     commandscreen.reset()
-    out = credneedles.collect().redact("run abcdefgh-inner-xyz now")
+    out = needles.collect().redact("run abcdefgh-inner-xyz now")
     assert out == f"run {redaction('OUTER_TOKEN')} now"
 
 
@@ -157,11 +157,12 @@ def test_a_recorded_brief_is_screened_and_capped_after_the_screen():
     action, and for a `shell` action the brief IS the command — so an unscreened brief is the
     same exposure, and capping before screening could cut a marker in half.
     """
-    brief = commandscreen.screened_brief(
-        {"kind": "shell", "command": f'curl -sS -u "user:{PASSWORD}" https://example.invalid'})
+    brief = commandscreen.screened_capped(brief_value(
+        {"kind": "shell", "command": f'curl -sS -u "user:{PASSWORD}" https://example.invalid'}))
     assert PASSWORD not in brief
     assert redaction(PASSWORD_NAME) in brief
-    assert len(commandscreen.screened_brief({"kind": "shell", "command": "x" * 500})) == 200
+    long_command = {"kind": "shell", "command": "x" * 500}
+    assert len(commandscreen.screened_capped(brief_value(long_command))) == 200
 
 
 def test_an_action_with_no_command_text_is_recorded_unchanged():
@@ -173,7 +174,7 @@ def test_an_action_with_no_command_text_is_recorded_unchanged():
 def test_a_collection_that_fails_screens_nothing_and_costs_no_turn(monkeypatch):
     """A needle set that cannot be read must not raise into the turn loop — the behaviour that
     preceded this seam, logged rather than silent."""
-    monkeypatch.setattr(credneedles, "collect",
+    monkeypatch.setattr(needles, "collect",
                         lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("no store")))
     commandscreen.reset()
     assert commandscreen.screened("curl -u u:p x") == "curl -u u:p x"

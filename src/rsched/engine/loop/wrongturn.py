@@ -71,14 +71,15 @@ def specimen(action: object) -> str | None:
 
     None is what `health.log.log_health_event` DROPS, so a turn that came back as prose
     carries no field rather than a null every reader has to handle. The rendering itself is
-    `engine/commandscreen.screened_canon`, which screens stored credentials and then caps —
+    `commandscreen.screened_capped`, which screens stored credentials and then caps —
     this row outlives the specimen it describes, so it may not carry an unbounded one.
     """
     if not isinstance(action, dict):
         return None
-    from rsched.redaction.commandscreen import screened_canon
+    from rsched.engine.actions.actionschema import canon
+    from rsched.redaction.commandscreen import screened_capped
 
-    return screened_canon(action) or None
+    return screened_capped(canon(action)) or None
 
 
 def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",

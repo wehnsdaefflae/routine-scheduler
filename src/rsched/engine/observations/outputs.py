@@ -1,7 +1,7 @@
 """The command-output spill store — `.util_outputs/`, the engine's copy of output too large
 for the observation that carried it (`util`, `script`, `shell`, and any other kind that spills).
 
-Output is captured up to `utils_lib.OUTPUT_CAP` and cut to `OBS_CAP_CHARS` for the observation;
+Output is captured up to `utils_run.OUTPUT_CAP` and cut to `OBS_CAP_CHARS` for the observation;
 the transcript records only the truncated text, and re-running is no recovery for anything
 non-deterministic, paid or time-bound. This store keeps exactly the band between the two caps
 and NOTHING else — an output the observation carried whole is already in the transcript.

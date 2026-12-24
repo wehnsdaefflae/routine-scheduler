@@ -21,7 +21,7 @@ from rsched.execution import scripts, shellrun, utils_run
 from rsched.readmodels import util_stats
 from rsched.runs.transcript import Transcript, read_events
 from rsched.sandbox import sandbox
-from rsched.utils import utils_lib
+from rsched.utils import library
 from scripted_endpoint import finish
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
@@ -244,8 +244,8 @@ def test_an_aborted_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     from rsched.engine.actions.executor import do_util
     from rsched.engine.observations.observations import format_observation
 
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)
     ticks: list = []
     obs = do_util({"kind": "util", "name": "slowpoke", "args": []}, _util_ctx(tmp_path, ticks))
     assert obs["exit"] == utils_run.ABORT_EXIT

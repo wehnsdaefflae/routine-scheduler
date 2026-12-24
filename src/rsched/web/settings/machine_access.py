@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from rsched.config import MachineConfig
 from rsched.config.common import rewrite_block, server_of
 from rsched.machines import access
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 
 router = APIRouter()
 

@@ -1025,10 +1025,10 @@ def test_sync_seed_library_docs_never_resurrects_a_deleted_doc(tmp_path):
     """
     from rsched.git import libgit
     from rsched.library.bootstrap import sync_seed_library_docs
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     lib = tmp_path / "lib"
-    utils_lib.ensure_library(lib)
+    library.ensure_library(lib)
     assert sync_seed_library_docs(lib, routines_home=tmp_path) > 0
     libgit.commit(lib, "seed", routines_home=None)
 

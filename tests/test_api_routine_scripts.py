@@ -33,7 +33,7 @@ def test_the_rail_reads_the_same_catalog_the_run_is_given(api_client):
     names = [r["name"] for r in rows]
     assert names == ["tidy_up", "zz_broken"], names
     tidy = rows[0]
-    # `utils_header.parse_header` keeps the docstring's WHOLE first line as the summary —
+    # `header.parse_header` keeps the docstring's WHOLE first line as the summary —
     # name included, exactly as a run is shown it ("tidy-up — delete …"). The rail strips
     # that leading `<name> —` itself (components/runscripts.js) rather than the route
     # editing the header: one reader, one text, and the console does its own layout.

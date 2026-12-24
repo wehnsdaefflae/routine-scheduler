@@ -183,7 +183,7 @@ def test_openai_schema_mode_degradation(monkeypatch):
 
 
 def test_openai_key_from_env_file(monkeypatch, tmp_path):
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)   # hermetic: ignore the machine's real secrets store
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)   # hermetic: ignore the machine's real secrets store
     keyfile = tmp_path / "openrouter.env"
     keyfile.write_text("# key\nOPENROUTER_API_KEY='sk-or-test'\n")
     ep = OpenAICompatEndpoint(EndpointConfig(
@@ -797,12 +797,12 @@ def test_api_key_source_ladder(tmp_path, monkeypatch):
     inline wins (flagged when it shadows a set secret) → secret → env file → none."""
     from rsched.endpoints.base import api_key_source
 
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"K": "sk-stored"})
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"K": "sk-stored"})
     assert api_key_source(api_key="sk-inline", key_var="K", key_env_file="") == {
         "source": "inline", "var": "K", "shadowed_secret": True}
     assert api_key_source(api_key="", key_var="K", key_env_file="") == {
         "source": "secret", "var": "K"}
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
     envf = tmp_path / "creds.env"
     envf.write_text("K=sk-file\n", encoding="utf-8")
     assert api_key_source(api_key="", key_var="K", key_env_file=str(envf)) == {

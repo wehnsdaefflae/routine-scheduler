@@ -5,7 +5,7 @@ notify channel) runs inside a Landlock jail (landlock.py) whose visible filesyst
 from the RUN's permissions: the routine's working dir + its fs_read_roots/fs_write_roots,
 plus the fixed toolchain a util needs to execute at all (interpreter, uv + its cache, the
 util library, system trees). Network is a per-util declaration (docstring `net:` line —
-utils_run.util_needs): `none` (or undeclared) denies all TCP. FILESYSTEM is a per-util
+calltree.util_needs): `none` (or undeclared) denies all TCP. FILESYSTEM is a per-util
 declaration on the same terms (docstring `fs:` line): `roots` takes the run's granted roots,
 `rw`/`ro <path>` names a private store, and either way the declaration is INTERSECTED with what
 the run was granted — it narrows, never widens. Secrets scoping (declared-only env injection,
@@ -57,7 +57,7 @@ class SandboxRefusal(Exception):  # noqa: N818 — a refusal decision, not an er
 class SandboxPolicy:
     """One caller's sandbox inputs: the server mode + the RUN-derived filesystem roots.
     Per-util facts (declared net, declared secrets, declared fs) are resolved inside
-    utils_lib at dispatch — this carries only what the run/permission layer knows.
+    `rsched.utils` at dispatch — this carries only what the run/permission layer knows.
 
     `own_dir` is not a grant but is still NARROWED — `ownseal` withholds the children the
     engine's write gate refuses (D179), which is what `recipe_unlocked` is for, and withholds
@@ -312,7 +312,7 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
     toolchain + the routine's own dir.
 
     What varies per callable is the GRANTED roots, and `fs_roots` / `fs_paths` are the
-    caller's declaration of which of them it needs (utils_run.util_needs, resolved over the
+    caller's declaration of which of them it needs (calltree.util_needs, resolved over the
     `calls:` tree). `fs_roots` takes the run's granted roots wholesale — right for a util
     acting on caller-supplied paths, and what every util got before this axis existed.
     `fs_paths` names private stores (a messenger's session directory) that are mounted only

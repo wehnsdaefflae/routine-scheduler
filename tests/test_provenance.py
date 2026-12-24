@@ -13,8 +13,8 @@ from rsched.engine.reminders import provenance
 from rsched.execution import utils_run
 from rsched.reminders import assist_stats
 from rsched.runs.transcript import read_events
-from rsched.utils import ingests, utils_lib
-from rsched.utils.utils_header import header_problems
+from rsched.utils import catalog, ingests, library
+from rsched.utils.headercheck import header_problems
 from scripted_endpoint import finish, util
 
 
@@ -47,8 +47,8 @@ def test_a_caller_brings_in_what_its_callees_fetch(tmp_path):
 
 
 def _run(make_routine, scripted, monkeypatch, replies, slug):
-    monkeypatch.setattr(utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(utils_lib, "list_utils", lambda home: [])
+    monkeypatch.setattr(library, "exists", lambda home, name: True)
+    monkeypatch.setattr(catalog, "list_utils", lambda home: [])
     monkeypatch.setattr(utils_run, "run_util", lambda home, name, args, **_kw: (0, "ok", ""))
     d = make_routine(slug=slug)
     server = server_for(d)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.connections import redirecturi, store
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 from rsched.web.connections import oauth as oauth_mod
 
 

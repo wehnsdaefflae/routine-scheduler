@@ -59,7 +59,7 @@ class _FakeLoop:
 
 
 def _catalog(tmp_path, *names):
-    """A library home whose utils/ holds `names` — what `utils_lib.exists` reads."""
+    """A library home whose utils/ holds `names` — what `library.exists` reads."""
     for n in names:
         d = tmp_path / "utils" / n
         d.mkdir(parents=True)

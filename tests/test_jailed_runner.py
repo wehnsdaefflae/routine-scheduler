@@ -12,8 +12,8 @@ import pytest
 
 from rsched.core import procgroup
 from rsched.execution import scripts, shellrun, utils_run
+from rsched.execution.utils_run import OUTPUT_CAP
 from rsched.sandbox import sandbox
-from rsched.utils.utils_lib import OUTPUT_CAP
 from run_builders import git_in
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "rsched"
@@ -253,7 +253,7 @@ def test_a_script_hands_its_injected_secrets_to_the_redaction(tmp_path, make_rou
 
 
 def test_injected_secrets_names_only_what_the_env_carries(monkeypatch):
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     monkeypatch.setattr(secrets_mod, "load_secrets",
                         lambda: {"A": "a-value-1", "B": "b-value-2"})

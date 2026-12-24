@@ -39,7 +39,7 @@ class Condition:
 def _usage_block(doc: str) -> str:
     """A util docstring's `usage:` block — every line up to the next header key.
 
-    Mirrors how the catalog itself reads a util header (`utils_header`): the block is the
+    Mirrors how the catalog itself reads a util header (`utils/header.py`): the block is the
     invocation surface, and a verb named only on a continuation line is part of the condition.
     """
     lines = doc.splitlines()

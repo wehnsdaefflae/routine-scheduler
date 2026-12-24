@@ -1,32 +1,27 @@
-"""Bounded subprocess capture with explicit, parseable loss metadata."""
+"""The capture seam every util, script and shell call passes: a command's output read under a
+cap, with the credentials the command was handed redacted BEFORE any copy of the output exists,
+and a loss that stays parseable. The read reaches one longest-value past the cap and the cut
+never splits a value, so a secret crossing the cap cannot survive as a prefix in the preview.
+"""
 from __future__ import annotations
 
 import json
 import re
 from collections.abc import Mapping
-from typing import TextIO
+from typing import Self, TextIO
 
-#: The shortest secret VALUE that is redacted from captured output. A shorter one is too
-#: likely to be an ordinary word or number the command printed for its own reasons — masking
-#: every "true" or "8080" would corrupt output without protecting anything a guess could not.
-REDACT_MIN_CHARS = 8
-
-
-def redaction(name: str) -> str:
-    """What stands in a record where a credential value was — ONE vocabulary for every seam
-    that screens one, so a reader meets the same string whether the value was PRINTED by a
-    command (here) or part of the command itself (`redaction/commandscreen.py`).
-    """
-    return f"[secret {name} redacted]"
+from .marker import REDACT_MIN_CHARS, redaction
 
 
 class CapturedOutput(str):
-    """String-compatible transport carrying capture provenance outside user content."""
+    """Captured text that also says whether the capture cut it: `capture_truncated` rides
+    beside the content, never inside it.
+    """
 
     __slots__ = ("capture_truncated",)
     capture_truncated: bool
 
-    def __new__(cls, text: str, *, truncated: bool = False):
+    def __new__(cls, text: str, *, truncated: bool = False) -> Self:
         obj = super().__new__(cls, text)
         obj.capture_truncated = truncated
         return obj
@@ -34,9 +29,9 @@ class CapturedOutput(str):
 
 def _secret_pattern(secrets: Mapping[str, str] | None) -> tuple[re.Pattern[str] | None,
                                                                dict[str, str], int]:
-    """The one regex over every redactable value (longest first, so a value that contains
-    another is replaced whole), the value → name map its replacement reads, and the longest
-    value's length — the read-ahead that keeps a value from straddling the capture's cut.
+    """One regex over every redactable value (longest first, so a value containing another is
+    replaced whole), the value → name map its replacement reads, and the longest value's
+    length — the read-ahead that keeps a value from straddling the cut.
     """
     by_value = {v: k for k, v in (secrets or {}).items() if len(v) >= REDACT_MIN_CHARS}
     if not by_value:
@@ -47,16 +42,11 @@ def _secret_pattern(secrets: Mapping[str, str] | None) -> tuple[re.Pattern[str] 
 
 def read_capped(stream: TextIO, limit: int, *, diagnostic: str = "",
                 secrets: Mapping[str, str] | None = None) -> CapturedOutput:
-    """Keep ordinary output unchanged; bound the serialized envelope after overflow.
+    """`stream`'s content with each of `secrets` (name → value) replaced by its marker.
 
-    `secrets` (name → value) are the credentials the command was handed. A command that
-    prints one — a util echoing its request headers, a script dumping its env on a crash —
-    would otherwise carry the value verbatim into the observation, the transcript, the spill
-    file and full-text search, where every later run and every reader can see it. Each value
-    of at least REDACT_MIN_CHARS is replaced by `[secret NAME redacted]` HERE, the one seam
-    every util, script and shell capture passes, before any of those copies exists. The read
-    reaches one longest-value past the cut and the cut never splits a value, so a secret
-    crossing the cap cannot survive as a prefix in the preview.
+    Output within `limit` comes back unchanged apart from the redaction (and `diagnostic`,
+    appended in brackets). Output past it comes back as a JSON envelope no longer than `limit`
+    that says so and carries the longest preview that fits.
     """
     pattern, by_value, pad = _secret_pattern(secrets)
     stream.seek(0)

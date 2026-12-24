@@ -20,7 +20,7 @@ from rsched.engine.observations.observations import truncate
 from rsched.execution import utils_stage
 from rsched.git import libgit
 from rsched.sandbox import sandbox
-from rsched.utils import utils_header, utils_lib
+from rsched.utils import catalog, headercheck, library
 
 
 def recreate_denial(loop, action: dict) -> list[str]:
@@ -37,7 +37,7 @@ def recreate_denial(loop, action: dict) -> list[str]:
     if ctx.depth > 0 or not name or not is_slug(name):
         return []   # subruns can't write utils at all — handle_write_util declines them
     home = ctx.server.libraries_home
-    if utils_lib.exists(home, name) or not utils_lib.was_deleted(home, name):
+    if library.exists(home, name) or not library.was_deleted(home, name):
         return []   # a revision, or a slug that never existed — no recreation involved
     eid = f"recreate:{name}"
     g = loop.grants
@@ -83,19 +83,19 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     if ctx.depth > 0:
         return {"kind": "write_util", "name": name, "declined": True,
                 "reason": "sub-workflows cannot create/revise utils — use existing ones"}
-    if name.startswith(utils_lib.STAGING_PREFIX):
+    if name.startswith(library.STAGING_PREFIX):
         # The selftest staging prefix is hidden from the catalog and swept as stale.
         return {"kind": "write_util", "name": name, "declined": True,
-                "reason": f"{utils_lib.STAGING_PREFIX!r} is reserved for utils being "
+                "reason": f"{library.STAGING_PREFIX!r} is reserved for utils being "
                           "selftested before install — pick a name without that prefix"}
     home = ctx.server.libraries_home
-    utils_lib.ensure_library(home, remote=ctx.server.libraries_remote)
+    library.ensure_library(home, remote=ctx.server.libraries_remote)
     src_path = str(action.get("path") or "")
     edit_mode = raw_content is None and not src_path
     if edit_mode:
         # Edit mode (D42-B): anchor-patch the EXISTING source engine-side, so a small fix
         # never re-emits a big script through one reply. Same gate as a full rewrite.
-        source = utils_lib.read_util(home, name)
+        source = library.read_util(home, name)
         if source is None:
             return {"kind": "write_util", "name": name, "edit_failed": True,
                     "reason": f"no util {name!r} exists to edit — edit mode patches an "
@@ -120,16 +120,16 @@ def handle_write_util(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
         content = str(raw_content)
     # Doc-standard gate BEFORE the approval ask: a util without tags or with undeclared
     # secrets never reaches the user or the library — the observation names the fix.
-    problems = utils_header.header_problems(content)
+    problems = headercheck.header_problems(content)
     if problems:
         return {"kind": "write_util", "name": name, "header_ok": False,
                 "problems": problems}
-    creating = not utils_lib.exists(home, name)
+    creating = not library.exists(home, name)
     # Approval policy is the routine's write_util level (always / creations / never; no grants
     # = confirm everything). A revision that WIDENS the util's reach is always asked: it is a
     # new grant for every routine that calls it.
     widened = ([] if creating
-               else utils_header.widening(utils_lib.read_util(home, name) or "", content))
+               else headercheck.widening(library.read_util(home, name) or "", content))
     approved_for_run = ("approval:write_util" in ctx.granted_now
                         and not widened)
     if widened or (not approved_for_run
@@ -284,10 +284,10 @@ def handle_remove_util(loop, action: dict, poll_s: float) -> dict:
         return {"kind": "remove_util", "name": name, "declined": True,
                 "reason": "sub-workflows cannot remove utils — curation is a top-level action"}
     home = ctx.server.libraries_home
-    utils_lib.ensure_library(home, remote=ctx.server.libraries_remote)
-    if not utils_lib.exists(home, name):
+    library.ensure_library(home, remote=ctx.server.libraries_remote)
+    if not library.exists(home, name):
         return {"kind": "remove_util", "name": name, "missing": True}
-    if callers := utils_lib.referenced_by(home, name):
+    if callers := catalog.referenced_by(home, name):
         return {"kind": "remove_util", "name": name, "callers": callers}
     # Removal is destructive — approve it unless write_util is fully autonomous ('never').
     if ctx.grants is None or ctx.grants.needs_confirm(creating=True):
@@ -301,7 +301,7 @@ def handle_remove_util(loop, action: dict, poll_s: float) -> dict:
             return {"kind": "remove_util", "name": name, **still_pending(ask)}
         if not is_approval(ask["answer"]):
             return {"kind": "remove_util", "name": name, "declined": True}
-    utils_lib.remove_util_file(home, name)
+    library.remove_util_file(home, name)
     libgit.commit(home, f"remove {name}", routines_home=ctx.server.routines_home,
                   paths=[f"utils/{name}"])
     return {"kind": "remove_util", "name": name, "removed": True}

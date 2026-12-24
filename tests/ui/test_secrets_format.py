@@ -62,7 +62,7 @@ def test_plain_secret_value_keeps_newlines(ui, ui_page):
     its newlines intact — the old <input type=password> silently stripped them on paste
     (F149, operator report 2026-07-23). The store itself has round-tripped PEMs since
     0.85.2; the input element was the corruption point."""
-    from rsched.secrets import secrets
+    from rsched.secrets import store as secrets
 
     ui_page.goto(f"{ui.url}/#/settings?section=secrets")
     ui_page.wait_for_selector('textarea[placeholder="value"]')

@@ -399,7 +399,7 @@ def test_write_util_header_gate_blocks_bad_docs(make_routine, scripted, monkeypa
     """A util without tags, or reading a credential env var its secrets: line does not
     declare, is rejected BEFORE the approval ask and before any write — the observation
     names the fix (this is what lets the Settings page prompt for every needed secret)."""
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     wrote = []
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -428,7 +428,7 @@ def test_write_util_header_gate_blocks_bad_docs(make_routine, scripted, monkeypa
 
 def test_write_util_gating_and_commit(make_routine, scripted, monkeypatch):
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     seen = {}
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -451,7 +451,7 @@ def test_write_util_gating_and_commit(make_routine, scripted, monkeypatch):
 
 def test_write_util_selftest_failure_not_committed(make_routine, scripted, monkeypatch):
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     committed = []
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -473,7 +473,7 @@ def test_write_util_selftest_failure_output_keeps_the_tail(make_routine, scripte
     """R93: a LONG selftest log is truncated head+tail, never head-sliced — the traceback's
     END (the AssertionError that explains the failure) must reach the observation."""
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     long_output = ("exit 1\nstdout:\n" + "filler line\n" * 400
                    + "stderr:\nTraceback (most recent call last):\nAssertionError: THE-CAUSE")
@@ -492,7 +492,7 @@ def test_write_util_selftest_failure_output_keeps_the_tail(make_routine, scripte
     assert out.endswith("AssertionError: THE-CAUSE")      # …but the tail survived
     assert "truncated" in out                             # and says so (head+tail marker)
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
     monkeypatch.setattr(ul, "exists", lambda home, name: False)
@@ -570,7 +570,7 @@ def test_write_util_autonomous_revisions(make_routine, scripted, monkeypatch):
     """confirm: revisions-only — revising an existing util skips the approval round
     (the selftest still gates the commit); the grants unit tests cover create-still-asks."""
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
     monkeypatch.setattr(ul, "exists", lambda home, name: True)          # a revision…
@@ -2916,7 +2916,7 @@ def test_write_util_failure_never_installs_creation(make_routine, scripted, monk
     """F584/D161: a failed selftest never installs the script at all — only the STAGED name is
     written, so `utils/bad` never exists for a concurrent `gu` caller, not even mid-selftest."""
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     written, removed = [], []
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -2939,7 +2939,7 @@ def test_write_util_failure_leaves_revision_uninstalled(make_routine, scripted, 
     """Revising an existing util: a failed selftest leaves the PREVIOUS working text in place
     — since F584/D161 without a restore, because `utils/adder` was never written."""
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     writes = []
     old_source = util_src("adder") + "# the old working body\n"      # same header: no widening
@@ -3090,7 +3090,7 @@ def test_write_util_edit_mode_patches_in_place(make_routine, scripted, monkeypat
     """D42-B/F187: an anchor/replacement write_util patches the EXISTING source engine-side
     — no 50KB re-emit — and the synthesized script rides the same selftest+commit gate."""
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     source = util_src("adder") + "print('old behaviour')\n"
     seen = {}
@@ -3118,7 +3118,7 @@ def test_write_util_edit_mode_patches_in_place(make_routine, scripted, monkeypat
 def test_write_util_edit_mode_teaches_on_bad_anchor(make_routine, scripted, monkeypatch):
     """A missed anchor must not write anything — the observation teaches the verbatim-copy
     route (util show --full); an ambiguous anchor names the count and the all: escape."""
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     source = util_src("adder") + "x = 1\nx = 1\n"
     wrote = []
@@ -3165,7 +3165,7 @@ def test_write_util_edit_mode_needs_an_existing_util(make_routine, scripted, mon
     """Edit mode cannot create — a missing util yields a teaching edit_failed, and the
     ambiguous-anchor escape hatch all: true replaces every occurrence when set."""
     import rsched.execution.utils_run as ur
-    import rsched.utils.utils_lib as ul
+    import rsched.utils.library as ul
 
     source = util_src("adder") + "x = 1\nx = 1\n"
     seen = {}

@@ -17,8 +17,8 @@ CONFIG is never written here: forever-decisions are persisted by the web layer a
 
 from __future__ import annotations
 
-from rsched.execution import utils_run
 from rsched.permissions import entities
+from rsched.utils import calltree
 
 DECISIONS = ("allow_now", "allow_once", "allow_forever", "deny_now", "deny_forever")
 
@@ -123,7 +123,7 @@ def _once_match(eid: str, action: dict, ctx) -> bool:
     if cls == "secret":     # spent by the util call the var is actually injected into:
         if kind != "util":  # only utils DECLARING it (calls: tree included) receive it
             return False
-        needed = utils_run.util_needs(ctx.server.libraries_home,
+        needed = calltree.util_needs(ctx.server.libraries_home,
                                       str(action.get("name") or "")).secrets
         return name in needed
     if cls in ("fs-read", "fs-write"):

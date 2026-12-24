@@ -275,7 +275,7 @@ def cli_server(tmp_path, monkeypatch):
 @pytest.fixture
 def empty_store(monkeypatch):
     """No secrets in the store unless a test says otherwise — the readers read the live one."""
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)
 
 
 @pytest.fixture

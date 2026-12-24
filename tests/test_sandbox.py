@@ -188,11 +188,11 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
 def test_strict_refusal_reaches_util_observation(tmp_path, monkeypatch):
     """run_util turns a strict refusal into the util's error observation — the model sees
     an actionable message, the util never runs."""
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     _force_abi(monkeypatch, 0)
-    utils_lib.ensure_library(tmp_path)
-    utils_lib.write_util_file(tmp_path, "demo", '"""demo — d.\n\nusage: gu demo\n"""\n')
+    library.ensure_library(tmp_path)
+    library.write_util_file(tmp_path, "demo", '"""demo — d.\n\nusage: gu demo\n"""\n')
     code, _out, err = utils_run.run_util(tmp_path, "demo", [],
                                          policy=sandbox.SandboxPolicy(mode="strict"))
     assert code == 2 and "strict" in err and "unsandboxed" in err

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from rsched.sandbox import sealtable
-from rsched.utils import utils_lib
+from rsched.utils import library
 
 from . import utilgate
 from .capabilities import (
@@ -262,7 +262,7 @@ class GrantPolicy:
         if {"write_util", "revise_util"} <= self.actions or self.libraries_home is None:
             return False
         try:
-            return utils_lib.exists(self.libraries_home, name)
+            return library.exists(self.libraries_home, name)
         except OSError:      # an unreadable library: a creation, as a missing name would be
             return False
 

@@ -4,7 +4,7 @@ from playwright.sync_api import expect
 
 from rsched.connections import providers, store
 from rsched.connections.store import Connection
-from rsched.secrets import secrets
+from rsched.secrets import store as secrets
 
 G = "https://www.googleapis.com/auth/"
 

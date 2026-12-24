@@ -84,9 +84,9 @@ def test_a_structural_kind_is_never_put_to_the_user(tmp_path):
 
 
 def test_request_denial_names_unreserved_and_missing_utils(tmp_path):
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
-    utils_lib.ensure_library(tmp_path / "lib")
+    library.ensure_library(tmp_path / "lib")
     problems = request_denial(_loop(tmp_path), _ask("util:no-such-util"))
     assert problems and "nothing to unlock" in problems[0]
 
@@ -120,7 +120,7 @@ def test_request_denial_guards_fs_entities(tmp_path):
 
 def test_request_denial_checks_secret_connection_machine_registries(tmp_path, monkeypatch):
     from rsched.connections import store as oauth_store
-    from rsched.secrets import secrets as secrets_mod
+    from rsched.secrets import store as secrets_mod
 
     lp = _loop(tmp_path, machines={"omen": object()})
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
@@ -311,7 +311,7 @@ def _seed_util(home, name, docstring):
 
 def test_consume_once_secret_spent_only_by_a_declaring_util(tmp_path):
     """D76: a once-granted secret is spent by the next util call whose script declares
-    it (the injection surface — utils_run.util_needs, calls: tree included); an
+    it (the injection surface — calltree.util_needs, calls: tree included); an
     undeclaring util neither receives nor spends it."""
     from rsched.engine.asks.requests import consume_once_grants
 
@@ -452,6 +452,7 @@ def test_web_decision_mid_run_bridges_into_the_live_overlay(make_routine, script
     file actions kept rejecting the path and every later util call's sandbox was built
     without the new root (EACCES until the next run rebuilt it from config)."""
     from rsched.engine.actions import executor as executor_mod
+    from rsched.utils import calltree
 
     target = tmp_path / "granted-target"
     target.mkdir()
@@ -459,10 +460,9 @@ def test_web_decision_mid_run_bridges_into_the_live_overlay(make_routine, script
     monkeypatch.setattr(executor_mod.utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
                         **_kw: (policies.append(policy) or (0, "ran", "")))
-    monkeypatch.setattr(executor_mod.utils_lib, "exists", lambda home, name: True)
-    monkeypatch.setattr(executor_mod.utils_run, "util_needs",
-                        lambda home, name: executor_mod.utils_run.UtilNeeds(
-                            set(), False, set(), True, ()))
+    monkeypatch.setattr(executor_mod.library, "exists", lambda home, name: True)
+    monkeypatch.setattr(calltree, "util_needs",
+                        lambda home, name: calltree.UtilNeeds(set(), False, set(), True, ()))
     d = make_routine(slug="livegrant")
     qid = f"q-{TS}-2"
     scripted([
@@ -606,8 +606,8 @@ def test_capabilities_digest_teaches_once_grants_and_tombstones(make_routine, tm
     ctx.grants = GrantPolicy(gated_utils={"discord": ("messaging-discord",)},
                              denied=frozenset({"util:discord"})).with_overlay(
         {"fs-write:/tmp/granted"}, set())
-    from rsched.utils import utils_lib
-    utils_lib.ensure_library(server.libraries_home)
+    from rsched.utils import library
+    library.ensure_library(server.libraries_home)
     digest = capabilities_digest(ctx)
     assert "Granted for THIS RUN only" in digest
     assert "fs-write:/tmp/granted" in digest
@@ -622,13 +622,13 @@ def test_capabilities_digest_names_write_rule_with_its_own_dial(make_routine, tm
     from rsched.engine.loop.run_context import RunContext
     from rsched.engine.prompt.capabilities import capabilities_digest
     from rsched.runs.transcript import Transcript
-    from rsched.utils import utils_lib
+    from rsched.utils import library
 
     d = make_routine(slug="ruler")
     cfg, _ = load_routine(d)
     server = ServerConfig()
     server.libraries_home = tmp_path / "lib"
-    utils_lib.ensure_library(server.libraries_home)
+    library.ensure_library(server.libraries_home)
     ctx = RunContext(routine=cfg, server=server, registry=None, run_ts=TS,
                      run_dir=d / "runs" / TS, transcript=Transcript(tmp_path / "t3.jsonl"),
                      budgets=Budgets.from_config(cfg.budgets))

@@ -36,7 +36,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from rsched.connections import store as conn_store
-from rsched.secrets import secrets as secret_store
+from rsched.secrets import store as secret_store
 
 router = APIRouter(tags=["settings"])
 

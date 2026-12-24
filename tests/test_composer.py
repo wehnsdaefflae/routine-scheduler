@@ -443,7 +443,7 @@ def test_capabilities_digest_surfaces_provisioned_secret_names_never_values(make
     knows which credentials exist up front — NAMES only, never a value, no consent prompt."""
     from rsched.engine.prompt.capabilities import capabilities_digest
     from rsched.permissions.grantpolicy import GrantPolicy
-    from rsched.secrets import secrets as secret_store
+    from rsched.secrets import store as secret_store
 
     ctx = _ctx(make_routine, tmp_path, slug="secdig")
     ctx.grants = GrantPolicy()

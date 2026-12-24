@@ -68,7 +68,7 @@ def _routine(tmp_path):
 
 
 def _lib(tmp_path, utils=()):
-    """A minimal util library: <home>/utils/<name>/main.py, the layout utils_lib reads,
+    """A minimal util library: <home>/utils/<name>/main.py, the layout `utils/library.py` reads,
     plus the `gu` dispatcher that sits at the library root — what a script's declared
     `calls:` line puts on PATH. The stub just echoes the util it was asked for, which is
     all the scripts side needs to prove: the handle resolved.
@@ -114,7 +114,7 @@ def test_list_and_needs_from_own_header(tmp_path):
 def test_needs_resolves_declared_util_calls(tmp_path):
     """A script and the utils it declares share ONE jail and ONE env, so the script
     inherits their secrets and their network without redeclaring either — the same
-    transitive rule a util's own `calls:` siblings obey (utils_run.util_needs). And the
+    transitive rule a util's own `calls:` siblings obey (calltree.util_needs). And the
     optional/required merge is the strict one: one REQUIRED declaration anywhere in the
     tree makes a name required, even where another declarer marked it `?`.
     """
@@ -206,7 +206,7 @@ def test_run_script_declared_env_and_venv(tmp_path, monkeypatch):
     else in the store is scrubbed, and a script declaring NO `calls:` gets no library
     handle at all (no GLOBAL_UTILS_HOME, no gu on PATH) — util access is declared-only."""
     d = _routine(tmp_path)
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"OTHER_KEY": "not-granted"})
     monkeypatch.setenv("OTHER_KEY", "leaked-via-daemon-env")
     policy = sandbox.SandboxPolicy(mode="off")
@@ -307,7 +307,7 @@ def test_script_action_end_to_end(make_routine, scripted, monkeypatch):
     (d / "routine.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     (d / "scripts").mkdir()
     (d / "scripts" / "probe.py").write_text(SCRIPT, encoding="utf-8")
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"PROC_TOKEN": "g-1", "OPT_TOKEN": "d-1",
                                  "GRANTED_UNDECLARED": "u-1"})
     calls = []

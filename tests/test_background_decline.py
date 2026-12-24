@@ -29,10 +29,10 @@ def _declaring_util(monkeypatch, record):
     import rsched.engine.actions.executor as executor_mod
 
     monkeypatch.setitem(executor_mod.DISPATCH, "util", record)
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {SECRET: "v-1"})
-    monkeypatch.setattr("rsched.utils.utils_lib.exists", lambda _home, _name: True)
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {SECRET: "v-1"})
+    monkeypatch.setattr("rsched.utils.library.exists", lambda _home, _name: True)
     monkeypatch.setattr(
-        "rsched.execution.utils_run.util_needs",
+        "rsched.utils.calltree.util_needs",
         lambda _home, _name: type("N", (), {"secrets": {SECRET}, "optional": set()})())
 
 

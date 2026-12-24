@@ -203,7 +203,7 @@ def test_cwd_defaults_to_the_routine_dir_and_path_moves_it(shell_ctx):
 def test_no_store_secret_reaches_the_command(shell_ctx, monkeypatch):
     """The retired util declared no `secrets:` header, so declared-only injection handed it
     nothing and scrubbed the daemon's own copy. Parity is the whole safety claim of the move."""
-    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"SHELL_TEST_TOKEN": "s3cret"})
+    monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"SHELL_TEST_TOKEN": "s3cret"})
     monkeypatch.setenv("SHELL_TEST_TOKEN", "s3cret")
     obs = dispatch({"kind": "shell", "command": 'echo "[${SHELL_TEST_TOKEN:-absent}]"'},
                    shell_ctx)
@@ -211,11 +211,11 @@ def test_no_store_secret_reaches_the_command(shell_ctx, monkeypatch):
 
 
 def test_output_is_capped_per_stream_and_spilled_in_full(shell_ctx):
-    """ONE capture envelope for all three callable kinds (`utils_lib.OUTPUT_CAP`, read through
+    """ONE capture envelope for all three callable kinds (`utils_run.OUTPUT_CAP`, read through
     `captured_output.read_capped`), and the band between that and the (much smaller)
     observation cap is saved to `.util_outputs/` like a util's."""
     from rsched.engine.observations.observations import OBS_CAP_CHARS
-    from rsched.utils.utils_lib import OUTPUT_CAP
+    from rsched.execution.utils_run import OUTPUT_CAP
 
     shell_ctx.turn = 7
     obs = dispatch({"kind": "shell",
