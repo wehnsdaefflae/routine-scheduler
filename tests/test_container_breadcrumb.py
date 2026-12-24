@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
-from rsched.daemon import containerbirth
+from rsched.daemon.reap import containerbirth
 
 HZ = 100
 

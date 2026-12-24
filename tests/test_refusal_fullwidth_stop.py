@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.refusal import _HEAD_CAP, _opening_sentence, looks_like_refusal
+from rsched.engine.models.refusal import _HEAD_CAP, _opening_sentence, looks_like_refusal
 
 #: One per codepoint the fix adds, with the character's name — a regression that drops any
 #: single one of them fails here by name rather than as "the fullwidth test".

@@ -2,7 +2,7 @@
 
 import pytest
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 

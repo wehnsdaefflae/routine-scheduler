@@ -25,9 +25,11 @@ import uuid
 from pathlib import Path
 from typing import IO
 
-from ..ids import now_iso
-from . import attempts, failover, prices
+from rsched.core.ids import now_iso
+
+from . import attempts, failover
 from .base import DEFAULT_TIMEOUT, ChatEndpoint, Completion, EndpointError, Message
+from .catalog import prices
 
 #: Task kinds whose prompt is a CONVERSATION — the only ones a cache breakpoint can pay for.
 #: Everything else here is one-shot: a fresh prefix never sent again, so a cache write costs
@@ -244,7 +246,7 @@ class InstrumentedEndpoint:
         transport retries were exhausted on a retryable-class failure. A deterministic failure
         (bad key, malformed request) is a CONFIG error, and cooling it would outlast the fix.
         A `Retry-After` is honoured as a minimum. (A model abandoned MID-TURN is cooled by the
-        engine regardless — engine/degrade.py.)
+        engine regardless — engine/models/degrade.py.)
         """
         if exc.retryable:
             # `durable` says the cooldown's EXPIRY will mean nothing (a spent allowance, an

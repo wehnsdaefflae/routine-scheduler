@@ -14,11 +14,12 @@ import yaml
 from playwright.sync_api import expect
 
 from helpers import write_util
-from rsched import lanes, secrets
 from rsched.config import MachineConfig
-from rsched.oauth import store as oauth_store
-from rsched.oauth.store import Connection
-from rsched.readmodels.remedies import REMEDIES
+from rsched.connections import store as oauth_store
+from rsched.connections.store import Connection
+from rsched.fleet import lanes
+from rsched.secrets import secrets
+from rsched.setup.remedies import REMEDIES
 
 from .helpers import GATE_ROW, configure, seed_gate, seed_overhead, stored_config, unfold
 
@@ -383,7 +384,7 @@ def test_no_fix_kind_reaches_the_console_without_a_case_here():
     # ignores is a remedy an operator gets on a terminal and not on the page that owns the dial.
     served = {k.split(":")[0] for k in REMEDIES}     # `:any` is one kind's wording, not a kind
     assert console == served, (
-        "the console and readmodels/remedies.py disagree about the fix vocabulary — "
+        "the console and setup/remedies.py disagree about the fix vocabulary — "
         f"console only: {sorted(console - served)}; remedies only: {sorted(served - console)}")
 
 

@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-import rsched.endpoints.openai_compat as oai_mod
+import rsched.endpoints.wire.openai_compat as oai_mod
 from rsched.config import EndpointConfig
 from rsched.endpoints.base import EndpointError
-from rsched.endpoints.openai_compat import OpenAICompatEndpoint
+from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
 MESSAGES = [{"role": "system", "content": "sys"}, {"role": "user", "content": "go"}]
 OTARI_REFUSAL = json.dumps({"error": {

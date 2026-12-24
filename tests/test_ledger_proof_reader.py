@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 from helpers import seed_report
-from rsched import proofs
-from rsched.web.decisions_ledger import _audit_decisions_fresh, _ledger_proof
+from rsched.messages import proofs
+from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh, _ledger_proof
 
 OPTIONS = ["build the reader", "leave as-is"]
 
@@ -14,7 +14,7 @@ OPTIONS = ["build the reader", "leave as-is"]
 def _proof(state: str = proofs.OPEN) -> dict:
     """A well-formed two-option proof map, in the shape self-audit files."""
     return {
-        "build the reader": {"predicate": "file_contains", "reads": "web/decisions_read.py",
+        "build the reader": {"predicate": "file_contains", "reads": "readmodels/decisions/decisions_read.py",
                              "category": "routine_act", "state": state},
         "leave as-is": {"predicate": "never", "reads": "nothing",
                         "category": "routine_act", "state": proofs.DECLINED},

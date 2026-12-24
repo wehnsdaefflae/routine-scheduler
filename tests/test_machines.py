@@ -12,11 +12,13 @@ import pytest
 
 from ctx_builders import make_ctx
 from helpers import server_config, server_for, util_library
-from rsched import machine_mounts, machines, secrets, utils_run
 from rsched.config import MachineConfig, RoutineConfig, load_server_config
-from rsched.engine import runtime
-from rsched.engine.exec_env import _extra_secrets, _machine_env
-from rsched.engine.runtime import run_routine
+from rsched.engine.actions.exec_env import _extra_secrets, _machine_env
+from rsched.engine.loop import runtime
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.machines import machine_mounts, machines
+from rsched.secrets import secrets
 from scripted_endpoint import finish, write_file
 
 DECLARING = '''"""remoteish — declares the machine vars.
@@ -224,7 +226,7 @@ def test_a_hung_unmount_is_given_up_on_and_the_next_helper_tried(tmp_path, monke
 
 
 def test_ensure_gitignore_idempotent(tmp_path):
-    from rsched.paths import ensure_gitignored
+    from rsched.core.paths import ensure_gitignored
 
     (tmp_path / ".gitignore").write_text("runs/\n", encoding="utf-8")
     ensure_gitignored(tmp_path, machine_mounts.MOUNT_SUBDIR, "remote-machine share mounts")

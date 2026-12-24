@@ -8,14 +8,14 @@ import jsonschema
 import pytest
 
 from helpers import health_events, run_context, server_config
-from rsched import utils_run
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.executor import dispatch
-from rsched.engine.kindsurface import effective_kinds, schema_for_kinds
-from rsched.engine.observations import format_observation
-from rsched.grantpolicy import GrantPolicy
-from rsched.grants import GATED_KINDS
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.executor import dispatch
+from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.observations.observations import format_observation
+from rsched.execution import utils_run
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grants import GATED_KINDS
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def shell_ctx(make_routine, tmp_path):
 # -- the contract -----------------------------------------------------------------------
 
 def test_shell_is_a_gated_kind_with_the_shell_permission_as_its_source():
-    from rsched.grants import _DEFAULT_KIND_SOURCE
+    from rsched.permissions.grants import _DEFAULT_KIND_SOURCE
     assert "shell" in GATED_KINDS
     assert _DEFAULT_KIND_SOURCE["shell"] == "shell"
 
@@ -72,8 +72,8 @@ def test_the_permission_doc_requires_the_action_not_the_util():
     one; a `requires: utils:` here would reserve a util that no longer exists."""
     from pathlib import Path
 
-    from rsched.grants import normalize_capabilities
-    from rsched.library_docs import parse_lenient
+    from rsched.library.library_docs import parse_lenient
+    from rsched.permissions.grants import normalize_capabilities
 
     doc = (Path(__file__).resolve().parents[1] / "library-seed" / "permissions" / "shell.md")
     meta, body = parse_lenient(doc.read_text(encoding="utf-8"))
@@ -90,7 +90,7 @@ def test_command_runs_and_captures_both_streams(shell_ctx):
                    shell_ctx)
     assert obs["exit"] == 0
     assert (obs["stdout"].strip(), "oops" in obs["stderr"]) == ("2", True)
-    assert format_observation(obs).startswith(   # whose 0 it is: engine/exitattr.py
+    assert format_observation(obs).startswith(   # whose 0 it is: engine/observations/exitattr.py
         "OBSERVATION (shell, exit 0 — the exit of `echo`, the last command, not of `wc`):")
 
 
@@ -141,7 +141,7 @@ def test_an_oom_kill_names_the_cause_the_peak_and_the_way_out(shell_ctx, tmp_pat
     signal_kill the run-wide high-water mark says nothing about this death, and a number
     there would send the author diagnosing memory for a deploy or a manual stop.
     """
-    import rsched.daemon.deathcause as reap
+    import rsched.runs.deathcause as reap
 
     monkeypatch.setattr(reap, "_host_ram_kb", lambda: 8 * 1024 * 1024)   # 8 GB host
     monkeypatch.setattr("resource.getrusage",
@@ -161,7 +161,7 @@ def test_a_peak_far_below_the_ceiling_is_not_called_an_oom(shell_ctx, tmp_path, 
     is not evidence of an out-of-memory kill, and claiming it would be a confident wrong
     diagnosis — worse than none. No peak is quoted in that case either.
     """
-    import rsched.daemon.deathcause as reap
+    import rsched.runs.deathcause as reap
 
     monkeypatch.setattr(reap, "_host_ram_kb", lambda: 8 * 1024 * 1024)
     monkeypatch.setattr("resource.getrusage",
@@ -203,7 +203,7 @@ def test_cwd_defaults_to_the_routine_dir_and_path_moves_it(shell_ctx):
 def test_no_store_secret_reaches_the_command(shell_ctx, monkeypatch):
     """The retired util declared no `secrets:` header, so declared-only injection handed it
     nothing and scrubbed the daemon's own copy. Parity is the whole safety claim of the move."""
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"SHELL_TEST_TOKEN": "s3cret"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"SHELL_TEST_TOKEN": "s3cret"})
     monkeypatch.setenv("SHELL_TEST_TOKEN", "s3cret")
     obs = dispatch({"kind": "shell", "command": 'echo "[${SHELL_TEST_TOKEN:-absent}]"'},
                    shell_ctx)
@@ -214,8 +214,8 @@ def test_output_is_capped_per_stream_and_spilled_in_full(shell_ctx):
     """ONE capture envelope for all three callable kinds (`utils_lib.OUTPUT_CAP`, read through
     `captured_output.read_capped`), and the band between that and the (much smaller)
     observation cap is saved to `.util_outputs/` like a util's."""
-    from rsched.engine.observations import OBS_CAP_CHARS
-    from rsched.utils_lib import OUTPUT_CAP
+    from rsched.engine.observations.observations import OBS_CAP_CHARS
+    from rsched.utils.utils_lib import OUTPUT_CAP
 
     shell_ctx.turn = 7
     obs = dispatch({"kind": "shell",
@@ -247,7 +247,7 @@ def test_the_jail_is_composed_on_the_retired_utils_own_terms(shell_ctx, monkeypa
         seen.update(policy=policy, net=net, fs_roots=fs_roots, fs_paths=fs_paths, cmd=cmd)
         return list(cmd)
 
-    monkeypatch.setattr("rsched.sandbox.wrap", fake_wrap)
+    monkeypatch.setattr("rsched.sandbox.sandbox.wrap", fake_wrap)
     shell_ctx.server.sandbox = "permissive"
     dispatch({"kind": "shell", "command": "true"}, shell_ctx)
     assert seen["net"] is True and seen["fs_roots"] is True and seen["fs_paths"] == ()
@@ -258,12 +258,12 @@ def test_the_jail_is_composed_on_the_retired_utils_own_terms(shell_ctx, monkeypa
 
 
 def test_a_strict_mode_refusal_becomes_an_observation_not_a_crash(shell_ctx, monkeypatch):
-    from rsched import sandbox
+    from rsched.sandbox import sandbox
 
     def refuse(*_a, **_k):
         raise sandbox.SandboxRefusal("the jail cannot engage")
 
-    monkeypatch.setattr("rsched.sandbox.wrap", refuse)
+    monkeypatch.setattr("rsched.sandbox.sandbox.wrap", refuse)
     obs = dispatch({"kind": "shell", "command": "true"}, shell_ctx)
     assert obs["exit"] == 2
     assert "the jail cannot engage" in obs["stderr"]
@@ -307,11 +307,11 @@ def test_each_ending_has_its_code_defined_in_exactly_one_place(name):
                 if any(isinstance(n, ast.Name) and n.id == name
                        and isinstance(n.ctx, ast.Store)
                        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))))]
-    assert definers == ["utils_run.py"], definers
+    assert definers == ["execution/utils_run.py"], definers
 
 
 # --- D158-C: a shell write is an UNGATED write, and the transcript must say so ----------------
-# R1980/D158: the engine's write protections live in the file-action gate (`engine/fileops.py`
+# R1980/D158: the engine's write protections live in the file-action gate (`engine/files/fileops.py`
 # `_write_gate`) — the `.memory/` seal, the engine-ownership of `runs/` and `.util_outputs/`, the
 # `routine.yaml` config refusal and the recipe-authoring boundary. Only the FILE actions call it,
 # so a `shell` redirect walks past all four. The operator chose option C: document it as a

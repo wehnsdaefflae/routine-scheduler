@@ -15,7 +15,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
-from rsched import playbooks
+from rsched.library.playbooks import playbooks
 
 from .helpers import open_playbooks
 

@@ -4,19 +4,19 @@ import json
 
 import pytest
 
-import rsched.endpoints.anthropic_api as anth_mod
-import rsched.endpoints.openai_compat as oai_mod
+import rsched.endpoints.wire.anthropic_api as anth_mod
+import rsched.endpoints.wire.openai_compat as oai_mod
 from rsched.config import EndpointConfig
 from rsched.endpoints import EndpointRegistry, make_endpoint
-from rsched.endpoints.anthropic_api import AnthropicEndpoint
-from rsched.endpoints.anthropic_messages import merge_consecutive
 from rsched.endpoints.base import (
     EndpointError,
     retry_base_delay,
     split_system,
     with_retries,
 )
-from rsched.endpoints.openai_compat import OpenAICompatEndpoint
+from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
+from rsched.endpoints.wire.anthropic_messages import merge_consecutive
+from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
 MESSAGES = [
     {"role": "system", "content": "be brief"},
@@ -183,7 +183,7 @@ def test_openai_schema_mode_degradation(monkeypatch):
 
 
 def test_openai_key_from_env_file(monkeypatch, tmp_path):
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)   # hermetic: ignore the machine's real secrets store
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)   # hermetic: ignore the machine's real secrets store
     keyfile = tmp_path / "openrouter.env"
     keyfile.write_text("# key\nOPENROUTER_API_KEY='sk-or-test'\n")
     ep = OpenAICompatEndpoint(EndpointConfig(
@@ -574,7 +574,7 @@ def test_a_one_shot_claim_covers_only_a_short_slice_of_a_long_text():
     long system prompt or single-message prompt, which would write exactly what the claim keeps
     out. The cut falls at a line break, else a space, else the slice's end, and the blocks join
     back into the original text byte for byte."""
-    from rsched.endpoints.anthropic_messages import (
+    from rsched.endpoints.wire.anthropic_messages import (
         CLAIM_SLICE_CHARS,
         _claimed_text,
         claim_placement,
@@ -769,7 +769,7 @@ def test_extra_body_merged_and_provider_captured(monkeypatch):
     """extra_body (aggregator routing) lands in every request body; the serving provider
     reported by the aggregator is captured on the Completion."""
     from rsched.config import EndpointConfig
-    from rsched.endpoints.openai_compat import OpenAICompatEndpoint
+    from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
     cfg = EndpointConfig(name="orx", kind="openai", base_url="http://x/v1", api_key="k",
                          extra_body={"provider": {"ignore": ["StreamLake"]}})
     ep = OpenAICompatEndpoint(cfg)
@@ -797,12 +797,12 @@ def test_api_key_source_ladder(tmp_path, monkeypatch):
     inline wins (flagged when it shadows a set secret) → secret → env file → none."""
     from rsched.endpoints.base import api_key_source
 
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"K": "sk-stored"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"K": "sk-stored"})
     assert api_key_source(api_key="sk-inline", key_var="K", key_env_file="") == {
         "source": "inline", "var": "K", "shadowed_secret": True}
     assert api_key_source(api_key="", key_var="K", key_env_file="") == {
         "source": "secret", "var": "K"}
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
     envf = tmp_path / "creds.env"
     envf.write_text("K=sk-file\n", encoding="utf-8")
     assert api_key_source(api_key="", key_var="K", key_env_file=str(envf)) == {
@@ -1098,7 +1098,7 @@ def test_anthropic_a_reask_that_reads_nothing_either_returns_the_first_reply(mon
 def test_anthropic_a_reply_carries_its_text_beside_its_call_and_the_first_of_two_calls(monkeypatch):
     """The live shape behind R2443-R2445: a thinking Opus writes its FIRST action as JSON text
     and the next as the call. Both must reach the engine — the text action used to vanish here,
-    and the call narrating it as done ran (engine/replyactions.py decides which runs). A wire
+    and the call narrating it as done ran (engine/actions/replyactions.py decides which runs). A wire
     ignoring the one-call choice keeps BOTH, in order: `parsed` then `parsed_rest` (F754)."""
     first = {"say": "Adding the fields.", "kind": "edit_file", "path": "m.py",
              "anchor": "a", "replacement": "b"}

@@ -67,7 +67,7 @@ def mk_run(routine_dir: Path, ts: str, state: str, *, turn: int = 3, pid: int | 
            transcript: list[dict] | None = None) -> Path:
     """One run-dir factory: runs/<ts>/status.json plus optional result.md / transcript
     lines. Callers pass only the fields their assertions need."""
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
 
     run_dir = routine_dir / "runs" / ts
     run_dir.mkdir(parents=True, exist_ok=True)

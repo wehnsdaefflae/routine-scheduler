@@ -113,7 +113,7 @@ def test_the_distiller_names_silence_instead_of_failing_on_empty_json(monkeypatc
     save-as-playbook button reported a JSON decode error about a reply that did not exist.
     Silence is non-retryable, so the chain is NOT walked — a model that said nothing has not
     failed as a transport."""
-    from rsched import playbook_distill
+    from rsched.library.playbooks import playbook_distill
 
     ep = _Recorder(Completion(text=""))
 
@@ -142,7 +142,7 @@ def test_the_distiller_names_silence_instead_of_failing_on_empty_json(monkeypatc
 
 def test_the_refusal_classifier_fails_open_on_a_silent_model(tmp_path):
     """A classifier that said nothing has not found a refusal, and the same fail-open answer this path already gives a dead endpoint is the right one — what changes is that silence reaches the handler at all instead of being parsed as "no refusal", and that a reply which never came is not booked as one (F1063: the context is real, so `usage` is the engine's own fold rather than a stand-in's raising stub)."""
-    from rsched.engine import refusal
+    from rsched.engine.models import refusal
 
     ep = _Recorder(Completion(text=""))
 
@@ -161,9 +161,10 @@ def test_no_engine_subcall_site_can_accept_silence_by_omission():
     """The structural claim. Every module that buys a completion for the ENGINE either goes
     through the route (which decides silence for it) or consults the predicate itself; a new
     site added with neither is exactly how F921 happened five times over."""
-    sites = ["engine/refusal.py", "engine/verifier.py", "engine/historyarchive.py",
-             "engine/completion.py", "workflows/pipeline.py", "workflows/suggest.py",
-             "workflows/generate.py", "playbook_distill.py", "conversations.py"]
+    sites = ["engine/models/refusal.py", "engine/finish/verifier.py", "engine/loop/historyarchive.py",
+             "engine/models/completion.py", "authoring/pipeline.py", "authoring/suggest.py",
+             "authoring/generate.py", "library/playbooks/playbook_distill.py",
+             "runs/conversations.py"]
     undecided = []
     for site in sites:
         src = (REPO / "src" / "rsched" / site).read_text(encoding="utf-8")

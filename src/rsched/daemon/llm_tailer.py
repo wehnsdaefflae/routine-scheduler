@@ -16,7 +16,7 @@ import asyncio
 from collections.abc import Callable
 from pathlib import Path
 
-from ..engine.transcript import read_events
+from rsched.runs.transcript import read_events
 
 POLL_S = 0.5
 

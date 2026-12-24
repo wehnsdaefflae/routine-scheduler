@@ -1,7 +1,7 @@
-"""Is THIS INSTANCE's config flyable? (R2196 — rsched/conformance.py)"""
+"""Is THIS INSTANCE's config flyable? (R2196 — rsched/config/conformance.py)"""
 
 from helpers import server_config
-from rsched.conformance import chain_problems, system_model_problems
+from rsched.config.conformance import chain_problems, system_model_problems
 
 
 def _server(models: dict, endpoints: dict, **attrs):
@@ -232,7 +232,7 @@ def test_a_single_domain_chain_prints_a_note_and_never_changes_the_exit_code(
     call. A check that turned that judgement into a failed command would be switched off
     inside a week (the reasoning `cmd_validate` already gives for the recipe notes).
     """
-    from rsched import cli_validate
+    from rsched.cli import cli_validate
     from rsched.config.modelconf import EndpointConfig, ModelConfig
 
     home = tmp_path / "routines"

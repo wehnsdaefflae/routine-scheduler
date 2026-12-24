@@ -87,7 +87,7 @@ def test_one_named_row_is_written_and_every_other_row_survives(conv):
 def test_the_row_it_writes_is_the_row_a_decisions_allow_forever_writes(tmp_path):
     """Pre-exposure and an `allow_forever` click must leave the SAME row, or the engine would
     honour one and not the other (`web/grants_apply.apply_forever` is the Decisions path)."""
-    from rsched.web import grants_apply
+    from rsched.permissions import grants_apply
 
     server = _server(tmp_path)
     by_click = _conversation(server, slug="c-20261105-130000")

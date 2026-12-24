@@ -70,7 +70,7 @@ export function gateEditor({ slug, value, onChange }) {
       checked: gate.enabled || null,
       disabled: gate.checks.length ? null : "",
       onchange: () => { gate.enabled = enabled.checked; change(); } });
-    // whether the LAST RUN may write the next fire's checks (rsched/gatecompose.py) — on by
+    // whether the LAST RUN may write the next fire's checks (rsched/scheduling/gates/gatecompose.py) — on by
     // default; off, the checks below are asked on every fire and no run is asked for its own
     const written = el("input", { type: "checkbox", "data-gate-run-written": "",
       checked: gate.run_written ? "" : null,

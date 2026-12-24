@@ -1,6 +1,6 @@
 // The claim judge measured on its own past calls (D259): every objection it raised against a
 // finish, the person's label on who was right, and what each judge model scored against those
-// labels (`rsched judge-evals`, `rsched/judgeevals.py`).
+// labels (`rsched judge-evals`, `rsched/measures/judgeevals.py`).
 //
 // A person labels from the claim, the objection and what the run did next; the run itself is one
 // click away at the deferral's turn when that is not enough. A label is a later row, never an

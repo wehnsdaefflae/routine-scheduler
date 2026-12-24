@@ -6,9 +6,9 @@ import json
 
 import pytest
 
+from rsched.daemon.llm_tasks import TaskCenter
 from rsched.endpoints.base import Completion, EndpointError, with_retries
 from rsched.endpoints.instrument import FileSink, InstrumentedEndpoint, set_sink
-from rsched.llm_tasks import TaskCenter
 
 
 class RetryingEndpoint:
@@ -132,7 +132,7 @@ def test_a_retrying_task_still_ages_out_and_still_counts_as_live(monkeypatch):
     retrying call must be covered by BOTH halves: the age backstop that terminates an
     abandoned task, and the liveness check that keeps its process from pruning under it.
     """
-    import rsched.llm_tasks as m
+    import rsched.daemon.llm_tasks as m
 
     bus = FakeBus()
     tc = TaskCenter(bus)

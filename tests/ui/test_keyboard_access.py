@@ -28,7 +28,7 @@ def test_a_filter_chip_toggles_from_the_keyboard(ui, ui_page):
 def test_a_lane_row_expands_from_the_keyboard(ui, ui_page):
     """The lane row expands on a click anywhere in its cell; its name is the keyboard's way to
     the same toggle — and keeps the focus across the repaint the toggle causes."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     lanes.create(ui.routines, name="Morning", on_failure="stop", members=[{"slug": "uir"}])
     ui_page.goto(f"{ui.url}/#/routines")

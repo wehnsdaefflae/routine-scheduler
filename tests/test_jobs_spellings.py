@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 
-from rsched import jobs
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.completion import diagnose
-from rsched.engine.renamedkinds import hint
-from rsched.gatekit import validate as validate_checks
-from rsched.grants import effective_settings, normalize_capabilities
-from rsched.schema_guard import validate
+from rsched.core.schema_guard import validate
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.renamedkinds import hint
+from rsched.engine.models.completion import diagnose
+from rsched.fleet import jobs
+from rsched.permissions.grants import effective_settings, normalize_capabilities
+from rsched.scheduling.gates.kit import validate as validate_checks
 
 # ── the run-gate check key ─────────────────────────────────────────────────────────────────
 

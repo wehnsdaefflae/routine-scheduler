@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from ctx_builders import make_ctx
 from helpers import server_config
-from rsched.engine import claim_screen, verifier
+from rsched.engine.finish import claim_screen, verifier
 
 SCREENED = "folder-reorg"            # in the operator's six
 EXCLUDED = "global-utils-review"     # in his three
@@ -130,7 +130,7 @@ def test_the_recorded_row_says_the_judge_was_skipped(tmp_path, monkeypatch):
     import json
 
     from rsched.endpoints.decisions import Decision, DecisionAnswer
-    from rsched.engine import decision_shadow as shadow
+    from rsched.engine.models import decision_shadow as shadow
 
     high = claim_screen.THRESHOLD + 0.01
     answered = Decision(

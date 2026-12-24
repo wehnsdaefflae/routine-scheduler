@@ -4,9 +4,9 @@ leaves alone one a run read later, an access decision, and anything already in f
 import json
 from types import SimpleNamespace
 
-from rsched import answerfile
-from rsched.migrate_stranded_answers import RECORD, run_migration
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.daemon.migrate_stranded_answers import RECORD, run_migration
+from rsched.messages import answerfile
 
 NOTE = ("this run already ENDED (status partial) and is resumed for a RECIPE REVISION only — "
         "not a follow-up.")

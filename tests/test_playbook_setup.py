@@ -16,8 +16,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from rsched import playbook_distill, playbook_setup, playbooks
 from rsched.config.routine import RoutineConfig
+from rsched.library.playbooks import playbook_distill, playbook_setup, playbooks
 from servers import authed_client, seeded_server
 
 LIB_RULES = ["ask-policy", "fix-the-cause", "verify-independently"]

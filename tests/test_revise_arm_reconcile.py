@@ -12,13 +12,14 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_for
-from rsched import pending
+from rsched.core.paths import atomic_write_json, read_json
 from rsched.endpoints.base import EndpointError
-from rsched.engine import recipeproposal, revisearm, transcript
-from rsched.engine.inbox import file_message
-from rsched.engine.revise import NARROW, write_revise_marker
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json, read_json
+from rsched.engine.finish import recipeproposal
+from rsched.engine.loop.runtime import run_routine
+from rsched.messages import pending
+from rsched.messages.inbox import file_message
+from rsched.runs import revisearm, transcript
+from rsched.runs.revise import NARROW, write_revise_marker
 from run_builders import mk_run
 from scripted_endpoint import finish
 

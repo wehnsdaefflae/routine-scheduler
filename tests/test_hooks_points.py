@@ -1,11 +1,12 @@
-"""The HOOK POINT REGISTRY — `rsched/hooks/points.py` and the one evaluator over it."""
+"""The HOOK POINT REGISTRY — `rsched/engine/assists/points.py` and the one evaluator over it."""
 
 from __future__ import annotations
 
 import pytest
 
-from rsched import assists, reminders
-from rsched.hooks import dispatch, points
+from rsched.engine.assists import dispatch, points
+from rsched.library import assists
+from rsched.reminders import reminders
 
 
 def test_every_assist_moment_is_a_point_and_carries_the_same_payloads():

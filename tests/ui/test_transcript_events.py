@@ -50,7 +50,7 @@ EVENTS = [
                  "user_message": "why does it need this key?"}},
     {"type": "observation", "turn": 8,
      "payload": {"kind": "script", "name": "tool", "declined_secrets": ["A_KEY", "B_KEY"]}},
-    # The escalation ladder's four shapes (engine/ladder.py). Three are its own event types,
+    # The escalation ladder's four shapes (engine/oversight/ladder.py). Three are its own event types,
     # which had NO renderer and were therefore dropped by add() — an oversight mechanism whose
     # records the page cannot show is not auditable. The fourth is the directive's PROSE, which
     # arrives as an ordinary `user_injection` on the `oversight` channel and read as the
@@ -76,7 +76,7 @@ EVENTS = [
     # A BATCH ask (D212): one action, one dispatch, N decision records. The row has to COUNT
     # them — rendered as the singular "filed as deferred" it would tell the operator one card
     # is waiting on his Decisions page while three are. The payload is the engine's own
-    # (engine/askbatch.py `handle`: the batch id, `count` = len(filed), `blocking` = how many
+    # (engine/asks/askbatch.py `handle`: the batch id, `count` = len(filed), `blocking` = how many
     # of the filed records are classed blocking).
     {"type": "assistant_action", "turn": 13,
      "payload": {"kind": "ask_user", "say": "three things I cannot settle myself",
@@ -91,7 +91,7 @@ EVENTS = [
     {"type": "assistant_action", "turn": 14,
      "payload": {"kind": "ask_user", "say": "one thing", "question": "Ship it?"}},
     {"type": "observation", "turn": 14, "payload": {"kind": "ask_user"}},
-    # a wait that ENDED on a background call's landing (engine/waitop.py): no child finished,
+    # a wait that ENDED on a background call's landing (engine/children/waitop.py): no child finished,
     # so without the handle the row read "nothing new finished" about the one thing that did
     {"type": "assistant_action", "turn": 15, "payload": {"kind": "wait", "say": "the gate"}},
     {"type": "observation", "turn": 15,
@@ -146,7 +146,7 @@ def test_the_transcript_renders_every_event_shape_in_words(ui, ui_page):
     # the two side fields ride the turn beside the note pin instead of hiding in the json fold
     assert "^util:fs-ops mv " in body and "would_have" in body
 
-    # a hold is once per run — per reply, in a conversation (engine/guardscope.py)
+    # a hold is once per run — per reply, in a conversation (engine/loop/guardscope.py)
     assert "one hold per action string per run — per reply, in a conversation" in body
     # a wait names the background call whose landing ended it
     assert "background call bg3 landed" in body
@@ -189,7 +189,7 @@ def test_a_batch_ask_row_counts_its_records_instead_of_reading_as_one(ui, ui_pag
 def test_an_oversight_directive_is_not_shown_as_the_operator_speaking(ui, ui_page):
     """A rung's directive binds the run it supervises, which no other child's output does — and
     it reaches the worker through the SAME `user_injection` event the operator's own messages
-    use (engine/ladder.py files it via the `oversight` channel). Before the channel rode the
+    use (engine/oversight/ladder.py files it via the `oversight` channel). Before the channel rode the
     event payload, the page labelled it "📨 user:" and a reader could not tell whether the
     operator or a rung above had redirected the run. The DIRECTIVE is what is asserted here, in
     the words the page shows, not the attribute pointing at it."""

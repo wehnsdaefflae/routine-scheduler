@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import yaml
 
 from helpers import declare_outcome
-from rsched import cli
-from rsched.paths import atomic_write_json
+from rsched.cli import cli
+from rsched.core.paths import atomic_write_json
 
 
 def _args(**kw):

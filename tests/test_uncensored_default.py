@@ -7,10 +7,10 @@ from pathlib import Path
 
 import yaml
 
+from rsched.authoring import uncensored_default
+from rsched.authoring.scaffold import scaffold
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig, load_routine
 from rsched.endpoints import EndpointRegistry
-from rsched.workflows import uncensored_default
-from rsched.workflows.scaffold import scaffold
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 

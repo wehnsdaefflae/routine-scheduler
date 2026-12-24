@@ -9,8 +9,9 @@ import ast
 import subprocess
 from pathlib import Path
 
-from rsched import libgit, utils_lib
-from rsched.paths import atomic_write, file_lock, repo_lock_path
+from rsched.core.paths import atomic_write, file_lock, repo_lock_path
+from rsched.git import libgit
+from rsched.utils import utils_lib
 from run_builders import git_in
 
 #: This checkout's package, never the installed one (F495: a bare pytest in a worktree imports
@@ -130,7 +131,7 @@ def _init_repo(path) -> None:
 def test_autocommit_takes_the_repo_lock(tmp_path):
     """The routine-dir autocommit runs under the same per-repo lock `git sync` takes,
     so a target's autocommit and the improver's `git sync` of that target take turns."""
-    from rsched.engine.autocommit import autocommit
+    from rsched.engine.finish.autocommit import autocommit
 
     _init_repo(tmp_path)
     (tmp_path / "state.txt").write_text("x\n", encoding="utf-8")
@@ -140,7 +141,7 @@ def test_autocommit_takes_the_repo_lock(tmp_path):
 
 
 def test_recipe_snapshot_takes_the_repo_lock(tmp_path):
-    from rsched.recipes import current_recipe_commit
+    from rsched.library.recipes import current_recipe_commit
 
     _init_repo(tmp_path)
     (tmp_path / "main.md").write_text("# recipe\n", encoding="utf-8")   # a dirty recipe file

@@ -250,7 +250,7 @@ Its options are *approve*, *decline*, and — for each OTHER mode — *approve, 
 this run* or *… from now on*. A switch approves the call and changes the mode: for this run
 the engine applies it (read back from the transcript, so a resumed leg keeps it); "from now
 on" is also written into routine.yaml by the web at click time, like an access request's
-forever-decision (`web/root_check_answer.py`). *decline*, or the ask timing out, leaves the call
+forever-decision (`web/questions/root_check_answer.py`). *decline*, or the ask timing out, leaves the call
 unrun and the run reads `OBSERVATION (<kind> NOT run): root command check (…): …`. A child or
 detached run cannot ask, so its flagged call is refused outright. A mid-run edit of the
 setting on the routine page is adopted at the next turn and replaces a switch made earlier.
@@ -269,8 +269,8 @@ setting on the routine page is adopted at the next turn and replaces a switch ma
   util whose `calls:` names `remote`, receives the machine's metadata but not its key, since the
   commands it would send are ones the check never sees.
 
-The pieces: `rsched/rootmodes.py` (the modes and the warning's options), `rsched/machine_privilege.py`
-(the probe, the record, `is_root`), `engine/rootcheck.py` (the gate, called by
+The pieces: `rsched/permissions/rootmodes.py` (the modes and the warning's options), `rsched/machines/machine_privilege.py`
+(the probe, the record, `is_root`), `engine/asks/rootcheck.py` (the gate, called by
 `actionroute.dispatch_checked` for every action the run takes — a `background: true` call on
 its starting turn — while an operator's slash command goes unchecked). Settings patterns do not
 govern `root_check`: like action chaining it is the operator's own switch. Like the queue it

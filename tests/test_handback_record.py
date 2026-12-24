@@ -11,10 +11,10 @@ import json
 import pytest
 import yaml
 
-from rsched import branches, registry
-from rsched.engine import inbox
-from rsched.paths import atomic_write_json
-from rsched.web.conversations_common import _item
+from rsched.core.paths import atomic_write_json
+from rsched.messages import inbox
+from rsched.runs import branches, registry
+from rsched.web.conversations.conversations_common import _item
 from servers import seeded_server
 
 PARENT_EVENTS = [

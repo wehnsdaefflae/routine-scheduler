@@ -5,13 +5,14 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_for
-from rsched import pending
+from rsched.core.paths import read_json
 from rsched.endpoints.base import EndpointError
-from rsched.engine import recipeproposal, revisearm
-from rsched.engine.inbox import file_message
-from rsched.engine.revise import NARROW, REVISE_MARKER, write_revise_marker
-from rsched.engine.runtime import run_routine
-from rsched.paths import read_json
+from rsched.engine.finish import recipeproposal
+from rsched.engine.loop.runtime import run_routine
+from rsched.messages import pending
+from rsched.messages.inbox import file_message
+from rsched.runs import revisearm
+from rsched.runs.revise import NARROW, REVISE_MARKER, write_revise_marker
 from run_builders import mk_run
 from scripted_endpoint import finish
 from servers import authed_client, make_test_server
@@ -237,7 +238,7 @@ def test_a_leg_that_spends_its_window_without_finishing_keeps_the_approval(make_
                                                                           scripted):
     """Not only a dead chain: a leg the engine ends at its turn backstop never authored a
     finish either, so the approval it was given is still the operator's to spend."""
-    from rsched.engine import reviseleg
+    from rsched.engine.finish import reviseleg
 
     d = make_routine(slug="runsout")
     server = server_for(d)

@@ -37,8 +37,8 @@ def _catalog_server(routines_home) -> ServerConfig:
 def _wire(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoint]:
     """run_routine over the REAL EndpointRegistry chain/pick logic, with each configured
     endpoint served by its own ScriptedEndpoint (the transport is the only fake)."""
-    import rsched.engine.loop as loop_mod
-    import rsched.engine.runtime as runtime_mod
+    import rsched.engine.loop.loop as loop_mod
+    import rsched.engine.loop.runtime as runtime_mod
 
     monkeypatch.setattr(loop_mod, "POLL_S", 0.02)
     eps = {}

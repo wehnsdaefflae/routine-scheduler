@@ -7,10 +7,11 @@ import threading
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched.engine import background_status, obs_children
-from rsched.engine.background import Pending
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.background import background_status
+from rsched.engine.background.background import Pending
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations import obs_children
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
 
 TS = "20260708-090000"
@@ -82,7 +83,7 @@ def test_subruns_surfaces_a_live_background_call_in_a_real_run(make_routine, scr
                                                                monkeypatch):
     """Through the real loop: turn 1 backgrounds a slow util, turn 2 asks `subruns`, and the
     answer names the handle instead of denying the work exists."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     gate = threading.Event()
 

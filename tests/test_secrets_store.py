@@ -1,6 +1,6 @@
 """Secrets store round-trips — including multi-line values (SSH private keys)."""
 
-from rsched import secrets
+from rsched.secrets import secrets
 
 PEM = ("-----BEGIN OPENSSH PRIVATE KEY-----\n"
        "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB\n"

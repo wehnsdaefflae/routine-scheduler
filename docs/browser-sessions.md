@@ -127,7 +127,7 @@ difference lives in one place, `mountScreenDock`'s `newTab` option, so the dock'
 "open the full page" retry link can never disagree; the desktop dock does not take it.
 
 Both load through the console's OWN origin — `/browser-view/…`, relayed by
-`web/api_screen_view.py` to the sidecar's websockify — never from the configured address
+`web/screens/api_screen_view.py` to the sidecar's websockify — never from the configured address
 directly. That is what makes it work over https: a page served over https may not open an
 insecure `ws://`, so an embedded raw screen stayed blank exactly where the operator uses it.
 Same-origin means the browser upgrades to `wss://` by itself under the TLS the console already

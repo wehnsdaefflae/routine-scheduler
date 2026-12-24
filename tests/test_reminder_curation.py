@@ -5,10 +5,10 @@ import json
 import yaml
 
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
-from rsched import remind_dead
-from rsched import reminders as store
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.reminders import remind_dead
+from rsched.reminders import reminders as store
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from scripted_run import TS
 
@@ -173,8 +173,8 @@ def test_a_row_marked_dead_is_not_served_by_the_stream_read(make_routine, script
                "remind": {"op": "dead", "target": "funscript-trainer", "id": rid,
                           "description": "premise disproved at the source"}}, finish()])
     assert run_routine(a, server_for(a), run_ts=TS)[0] == "ok"
-    from rsched.hooks import reminderread
     from rsched.hooks import store as hookstore
+    from rsched.reminders import reminderread
 
     last = [h for h in hookstore.read_hooks(holder.parent) if h.id == rid][-1]
     assert (last.disposition, last.addressee) == ("dead", "routine:funscript-trainer")
@@ -313,8 +313,8 @@ def test_a_dead_row_does_not_hold_the_holders_own_action(make_routine, scripted)
 # --- the grammar, checked inside the schema-retry cycle ------------------------------------
 
 def test_the_dead_op_needs_a_target_an_id_and_a_reason(tmp_path):
-    from rsched.engine.actions import validate_action
-    from rsched.policyload import load_policy
+    from rsched.engine.actions.actions import validate_action
+    from rsched.permissions.policyload import load_policy
 
     policy = load_policy(tmp_path, [], {"reminders": "global"})
     for op, fragment in (

@@ -1,10 +1,11 @@
 """An engine process ranks itself first for the OOM killer, so a memory cgroup that runs out
-takes a run and never the daemon holding every run (rsched/oomrank.py)."""
+takes a run and never the daemon holding every run (rsched/core/oomrank.py)."""
 from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched import cli, oomrank
+from rsched.cli import cli
+from rsched.core import oomrank
 
 
 def test_it_writes_the_kernel_maximum(tmp_path):

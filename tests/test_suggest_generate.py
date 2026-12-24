@@ -71,11 +71,11 @@ def _seed_pattern_text() -> str:
 
 
 def test_generate_lints_writes_and_uniquifies_the_slug(server, monkeypatch):
-    from rsched.workflows import generate as gen_mod
+    from rsched.authoring import generate as gen_mod
 
     # a known-lint-clean pattern as the draft, fenced — the fence must be stripped
     ep = _SysEndpoint(["```python\n" + _seed_pattern_text() + "\n```"])
-    _patch_system_model(monkeypatch, "rsched.workflows.generate", ep)
+    _patch_system_model(monkeypatch, "rsched.authoring.generate", ep)
     spent = []
     slug, note = gen_mod.generate(server, "Watch the arxiv feed for new grammar papers",
                                   hint="a poll-and-digest shape", on_usage=spent.append)
@@ -89,10 +89,10 @@ def test_generate_lints_writes_and_uniquifies_the_slug(server, monkeypatch):
 
 
 def test_generate_repairs_a_bad_draft_once(server, monkeypatch):
-    from rsched.workflows import generate as gen_mod
+    from rsched.authoring import generate as gen_mod
 
     ep = _SysEndpoint(["this is not python at all", _seed_pattern_text()])
-    _patch_system_model(monkeypatch, "rsched.workflows.generate", ep)
+    _patch_system_model(monkeypatch, "rsched.authoring.generate", ep)
     spent = []
     slug, note = gen_mod.generate(server, "instruction", on_usage=spent.append)
     assert slug == "general-task-2" and note == ""
@@ -102,10 +102,10 @@ def test_generate_repairs_a_bad_draft_once(server, monkeypatch):
 
 
 def test_generate_raises_when_lint_never_passes(server, monkeypatch):
-    from rsched.workflows import generate as gen_mod
+    from rsched.authoring import generate as gen_mod
 
     ep = _SysEndpoint(["garbage one", "garbage two"])
-    _patch_system_model(monkeypatch, "rsched.workflows.generate", ep)
+    _patch_system_model(monkeypatch, "rsched.authoring.generate", ep)
     before = sorted(p.name for p in (server.libraries_home / "workflows").glob("*.py"))
     with pytest.raises(RuntimeError, match="failed lint twice"):
         gen_mod.generate(server, "instruction")
@@ -120,10 +120,10 @@ _SCHEMA = {"type": "object", "additionalProperties": False, "required": ["slug",
 
 
 def test_ask_json_retries_once_on_a_malformed_reply(server, monkeypatch):
-    from rsched.workflows import suggest as sug_mod
+    from rsched.authoring import suggest as sug_mod
 
     ep = _SysEndpoint(["not json at all", {"slug": "general-task", "confidence": 0.8}])
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
     obj, why = sug_mod._ask_json(server, "pick one", _SCHEMA, purpose="test")
     assert obj == {"slug": "general-task", "confidence": 0.8} and why == ""
     assert len(ep.calls) == 2
@@ -136,10 +136,10 @@ def test_a_natively_parsed_reply_is_held_to_the_schema_too(server, monkeypatch):
     """A provider's native schema mode (Anthropic tool use) hands back `parsed` without the
     schema enforced; trusting it unchecked let a reply without a required field raise out of
     a suggester — a 500 in the form a person is waiting on — instead of costing one retry."""
-    from rsched.workflows import suggest as sug_mod
+    from rsched.authoring import suggest as sug_mod
 
     ep = _SysEndpoint([{"slug": "general-task"}, {"slug": "general-task", "confidence": 0.7}])
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
     obj, _why = sug_mod._ask_json(server, "pick one", _SCHEMA, purpose="test")
     assert obj == {"slug": "general-task", "confidence": 0.7}
     assert len(ep.calls) == 2
@@ -149,10 +149,10 @@ def test_a_natively_parsed_reply_is_held_to_the_schema_too(server, monkeypatch):
 
 
 def test_ask_json_says_malformed_when_replies_stay_malformed(server, monkeypatch):
-    from rsched.workflows import suggest as sug_mod
+    from rsched.authoring import suggest as sug_mod
 
     ep = _SysEndpoint(["nope", "still nope"])
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
     assert sug_mod._ask_json(server, "pick one", _SCHEMA, purpose="test") == (None, "malformed")
 
 
@@ -162,8 +162,8 @@ def test_ask_json_says_malformed_when_replies_stay_malformed(server, monkeypatch
 def test_generate_description_returns_the_generated_text(server, monkeypatch):
     ep = _SysEndpoint([{"description": "Polls the arxiv grammar feed each run and publishes a "
                         "deduped digest; needs the websearch util; writes digest.html."}])
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
-    from rsched.workflows import suggest as sug_mod
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
+    from rsched.authoring import suggest as sug_mod
 
     out = sug_mod.generate_description(
         server, name="Arxiv Digest",
@@ -176,8 +176,8 @@ def test_generate_description_returns_the_generated_text(server, monkeypatch):
 
 def test_generate_description_falls_back_to_name_when_no_endpoint(server, monkeypatch):
     ep = _SysEndpoint([RuntimeError("no endpoint")])
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
-    from rsched.workflows import suggest as sug_mod
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
+    from rsched.authoring import suggest as sug_mod
 
     assert sug_mod.generate_description(server, name="Fallback Name",
                                         instruction="do a thing") == "Fallback Name"
@@ -185,8 +185,8 @@ def test_generate_description_falls_back_to_name_when_no_endpoint(server, monkey
 
 def test_generate_description_empty_task_never_calls_the_model(server, monkeypatch):
     ep = _SysEndpoint([])            # would raise "ran out of replies" if the model were called
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
-    from rsched.workflows import suggest as sug_mod
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
+    from rsched.authoring import suggest as sug_mod
 
     assert sug_mod.generate_description(server, name="Just A Name", instruction="  ") == "Just A Name"
     assert ep.calls == []
@@ -199,8 +199,8 @@ def test_generate_description_survives_a_routine_yaml_that_is_no_mapping(server,
         (server.routines_home / slug).mkdir()
         (server.routines_home / slug / "routine.yaml").write_text(text, encoding="utf-8")
     ep = _SysEndpoint([{"description": "It watches things."}])
-    _patch_system_model(monkeypatch, "rsched.workflows.suggest", ep)
-    from rsched.workflows import suggest as sug_mod
+    _patch_system_model(monkeypatch, "rsched.authoring.suggest", ep)
+    from rsched.authoring import suggest as sug_mod
 
     assert sug_mod.generate_description(server, name="N", instruction="watch") == (
         "It watches things.")

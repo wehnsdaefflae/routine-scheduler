@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from rsched import abortmark
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.runs import abortmark
 
 
 @pytest.fixture(autouse=True)
@@ -109,7 +109,7 @@ def test_the_interval_rides_the_finish_payload_and_the_health_row(tmp_path, monk
     F751's `actor`/`cause`) and the health row. A number computed and not filed is the defect
     this item is about, one layer up.
     """
-    from rsched.engine import loopend
+    from rsched.engine.finish import loopend
 
     when = datetime.now(UTC) - timedelta(seconds=37)
     _mark(tmp_path, ts=when.isoformat(timespec="seconds"))

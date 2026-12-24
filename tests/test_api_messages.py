@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from rsched import reports
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.messages.reports import reports
 from servers import authed_client, make_test_server
 
 
@@ -77,8 +77,8 @@ def test_an_edit_racing_the_drain_never_resurrects_the_consumed_message(client, 
     """A drain that takes the file between the edit's resolve and its write must turn the
     edit into a 404, not a rewrite: `atomic_write` CREATES a missing path, so the old
     resolve-then-write re-queued the consumed message and the run received it twice."""
-    from rsched.engine import inbox as inbox_mod
-    from rsched.web import routines_common
+    from rsched.messages import inbox as inbox_mod
+    from rsched.web.routines import routines_common
 
     c, tmp = client
     rdir = tmp / "routines" / "apir"
@@ -133,7 +133,7 @@ def test_an_inbox_message_carries_its_attachments_and_serves_them_back(client):
     / view_image inside the run's own working dir), the record carries them under
     `attachments` — which is what drives the engine's auto-attach — the text carries the
     `[attached files]` block, and each one is served back for the Messages page."""
-    from rsched.engine.inbox import drain_messages
+    from rsched.messages.inbox import drain_messages
 
     c, tmp = client
     rdir = tmp / "routines" / "apir"
@@ -160,7 +160,7 @@ def test_an_inbox_message_carries_its_attachments_and_serves_them_back(client):
     assert rec["attachments"] == rels and rec["text"] == "actually: compare it with yesterday's"
 
     # the run really receives them: the drain reads `attachments` off ANY msg-* record
-    # (engine/inbox.py), so this channel needed nothing engine-side
+    # (messages/inbox.py), so this channel needed nothing engine-side
     drained = drain_messages(rdir, rdir / "runs" / "r1" / "consumed")
     assert [d["attachments"] for d in drained] == [rels]
 
@@ -201,7 +201,7 @@ def test_an_attachment_with_no_words_is_a_message(client):
     with a truthy `text`, so an empty-text record would be logged "not a message file" and
     consumed without the run ever seeing the file, which reads as a broken upload. Nothing
     at all (no words, no file) is still the 400 it is today."""
-    from rsched.engine.inbox import drain_messages
+    from rsched.messages.inbox import drain_messages
 
     c, tmp = client
     rdir = tmp / "routines" / "apir"

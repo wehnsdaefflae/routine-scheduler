@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 from playwright.sync_api import expect
 
-from rsched import playbooks
+from rsched.library.playbooks import playbooks
 
 from .helpers import open_playbooks
 
@@ -70,7 +70,7 @@ def _config(ui, slug: str) -> dict:
     """The conversation's routine.yaml — what reply #1 actually boots with.
 
     This is the read-back the acceptance check asks for rather than a convenience: the rules and
-    the folder access a conversation holds are PRE-START (web/api_conversation_create.py says
+    the folder access a conversation holds are PRE-START (web/conversations/api_conversation_create.py says
     so in its own words — a rule bound afterwards never governs reply #1, which has already
     fired). So the effective first-reply settings ARE this file.
     """

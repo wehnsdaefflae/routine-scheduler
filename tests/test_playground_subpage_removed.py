@@ -2,7 +2,7 @@
 The operator's order (2026-11-25) was "Remove the playground subpage. We don't need it after
 all", so this file asserts the ABSENCE of the page, its HTTP surface, its served flag and the
 modules nothing but that page reached — and, in the same breath, the PRESENCE of what the page
-was not: the engine's in-run experimental seam (`engine/tails.py` ->
+was not: the engine's in-run experimental seam (`engine/prompt/tails.py` ->
 `playground.runtime.at_observation`, gated by a conversation's own `playground: true` block) and
 the stored-history reader beside it. Written as absence assertions on purpose: a removal that
 leaves a route registered, a status key served or a nav id in the markup is a page that comes
@@ -71,7 +71,7 @@ def test_only_the_pages_half_of_the_lab_went():
 
 
 def test_the_engines_in_run_seam_is_not_part_of_the_removal(tmp_path):
-    from rsched.engine import tails
+    from rsched.engine.prompt import tails
     from rsched.playground import features, runtime
 
     assert tails.playground_runtime is runtime

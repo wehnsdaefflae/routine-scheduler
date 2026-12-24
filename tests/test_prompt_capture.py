@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.engine import promptcapture
-from rsched.readmodels import memo, promptsegtext
+from rsched.core import memo
+from rsched.engine.prompt import promptcapture
+from rsched.readmodels.run_view import promptsegtext
 
 SECTIONS = [("harness", "H" * 2000), ("schema", "S" * 500),
             ("instruction", "do the thing"), ("digest", "state: fresh")]
@@ -79,7 +80,7 @@ def test_the_capture_is_written_from_the_same_tuples_the_measurement_reads(tmp_p
     """
     from types import SimpleNamespace
 
-    from rsched.engine import promptsegments
+    from rsched.engine.prompt import promptsegments
 
     ctx = SimpleNamespace(run_dir=tmp_path)
     chars, tokens = promptsegments.note_sections(ctx, SECTIONS)

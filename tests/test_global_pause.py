@@ -7,10 +7,10 @@ from types import SimpleNamespace
 
 from detached_fakes import DetachedFakeRunner, _owner, _request, _server, _task
 from rsched.config import ServerConfig
-from rsched.daemon import pause
-from rsched.daemon.detached import DetachedManager
-from rsched.engine.control import pause_gate
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.daemon.background.detached import DetachedManager
+from rsched.engine.loop.control import pause_gate
+from rsched.scheduling import pause
 
 
 def test_global_pause_gate_preserves_manual_pause(tmp_path, monkeypatch):
@@ -32,7 +32,7 @@ def test_global_pause_gate_preserves_manual_pause(tmp_path, monkeypatch):
         else:
             atomic_write_json(root / "control.json", {"scheduling_pause": True, "pause": False})
 
-    monkeypatch.setattr("rsched.engine.control.time.sleep", release)
+    monkeypatch.setattr("rsched.engine.loop.control.time.sleep", release)
     pause_gate(loop, poll_s=0)
     assert len(polls) == 2
     assert statuses == ["paused", "running"]
@@ -51,7 +51,7 @@ def test_global_pause_gate_holds_marked_run_until_resume(tmp_path, monkeypatch):
     ctx = SimpleNamespace(root_run_dir=root, server=server,
                           write_status=statuses.append, credit_suspended=suspended.append)
     loop = SimpleNamespace(ctx=ctx, _aborted=lambda: False)
-    monkeypatch.setattr("rsched.engine.control.time.sleep", lambda _: pause.set_paused(server, False))
+    monkeypatch.setattr("rsched.engine.loop.control.time.sleep", lambda _: pause.set_paused(server, False))
     pause_gate(loop, poll_s=0)
     assert statuses == ["paused", "running"]
     assert len(suspended) == 1
@@ -131,7 +131,8 @@ def test_pause_holds_the_reaps_post_finish_wake(tmp_path, monkeypatch):
     """The reap's stranded-message wake is an AUTOMATIC run leg, so a pause holds it."""
     from types import SimpleNamespace
 
-    from rsched.daemon import pause, reap_resume
+    from rsched.daemon.reap import reap_resume
+    from rsched.scheduling import pause
 
     server = SimpleNamespace(routines_home=tmp_path)
     spawned: list[object] = []
@@ -158,7 +159,7 @@ def test_pause_holds_the_reaps_post_finish_wake(tmp_path, monkeypatch):
 
 
 def test_pause_scope_is_documented_where_both_readers_look():
-    """`daemon/pause.py` ENUMERATES what the pause holds, so it has to stay true; and
+    """`scheduling/pause.py` ENUMERATES what the pause holds, so it has to stay true; and
     docs/background-tasks.md is the page a reader of this feature reaches. F721 was silent on
     both — the doc contained no 'paus' at all."""
     assert "detached" in (pause.__doc__ or "").lower()

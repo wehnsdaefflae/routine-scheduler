@@ -7,7 +7,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from rsched.endpoints.media_types import supports_media_type
-from rsched.engine import mediaops
+from rsched.engine.files import mediaops
 
 
 class _Endpoint:

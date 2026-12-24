@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import health_events, health_vocab, migration_markers
-from rsched.daemon import marker_watch
-from rsched.readmodels import health_stream
+from rsched.core import migration_markers
+from rsched.daemon.watches import marker_watch
+from rsched.health import health_events, health_stream, health_vocab
 
 EVENTS = ("migration_due_soon", "migration_expired")
 
@@ -132,6 +132,6 @@ async def test_a_raising_read_does_not_reach_the_tick(tmp_path, monkeypatch):
 def test_the_watch_is_mounted_beside_the_other_off_tick_checks():
     """A watch nothing calls is prose. It runs on the off-tick path (`_off_tick`), never inside
     the tick, like the backup check it copies: a file read must not hold a fire behind it."""
-    source = Path(marker_watch.__file__).with_name("scheduler.py").read_text(encoding="utf-8")
+    source = Path(marker_watch.__file__).parent.with_name("scheduler.py").read_text(encoding="utf-8")
     assert "MarkerWatch(server)" in source
     assert '_off_tick("marker-watch", self.markers.tick)' in source

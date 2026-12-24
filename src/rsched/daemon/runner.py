@@ -16,13 +16,15 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from .. import registry, rolecatalog
-from ..config import RoutineConfig, ServerConfig
-from ..health_events import log_health_event
-from ..ids import now_iso
-from ..ids import run_ts as make_run_ts
-from ..paths import atomic_write_json, read_json
-from . import active_map, run_gate, runner_reap, runner_state, statusview
+from rsched.config import RoutineConfig, ServerConfig, rolecatalog
+from rsched.core.ids import now_iso
+from rsched.core.ids import run_ts as make_run_ts
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.health.health_events import log_health_event
+from rsched.runs import registry
+from rsched.scheduling.gates import run_gate
+
+from . import active_map, runner_reap, runner_state, statusview
 from .events import EventBus
 from .llm_tailer import tail_llm_sidecar
 from .runner_state import (
@@ -166,7 +168,7 @@ class Runner:
         The same one-source-of-truth shape as `resume_blocker`, and for the same reason: every
         caller of `fire` gets only `None` back, so each invented its own sentence and the
         console told an operator "already has an active run" whatever the real cause was
-        (`web/api_routine_edit.py`). `cause` is the short token the health event records;
+        (`web/routines/api_routine_edit.py`). `cause` is the short token the health event records;
         `why` is the operator's sentence.
 
         The stale-role check is F643, and it asks only about `FIRE_BLOCKING_ROLES` — a role the
@@ -196,7 +198,7 @@ class Runner:
                    brief: str = "") -> str | None:
         """Queue a run unless one is already active for this routine. The subprocess is
         spawned only once a concurrency slot is held. Returns the run_id. `brief` is the
-        operator's one line for a run they start by hand (engine/brief.py), written into the
+        operator's one line for a run they start by hand (runs/brief.py), written into the
         run dir before the engine exists so it reads it at boot.
         """
         if blocker := self.fire_blocker(cfg):
@@ -207,7 +209,7 @@ class Runner:
             return None
         ts, run_dir = _claim_run_dir(cfg.dir / "runs")
         if brief.strip():
-            from ..engine import brief as brief_mod
+            from rsched.runs import brief as brief_mod
 
             brief_mod.write(run_dir, brief)
         run = ActiveRun(slug=cfg.slug, run_id=f"{cfg.slug}:{ts}", run_ts=ts, run_dir=run_dir,

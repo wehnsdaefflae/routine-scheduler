@@ -6,7 +6,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.readmodels import library_reads, memo
+from rsched.core import memo
+from rsched.library import library_reads
 
 
 def _library(tmp_path: Path) -> Path:
@@ -32,7 +33,7 @@ def test_the_library_is_parsed_once_per_change_not_once_per_request(tmp_path, mo
     lib = _library(tmp_path)
     memo.reset()
     parses = []
-    import rsched.library_docs as library_docs_mod
+    import rsched.library.library_docs as library_docs_mod
     real = library_docs_mod.list_docs
     monkeypatch.setattr(library_docs_mod, "list_docs",
                         lambda home: (parses.append(home), real(home))[1])

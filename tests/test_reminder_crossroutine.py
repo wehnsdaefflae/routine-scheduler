@@ -5,9 +5,9 @@ import json
 import pytest
 
 from helpers import seed_local_reminders
-from rsched import reminders as store
 from rsched.hooks import store as hookstore
-from rsched.reminders import Reminder
+from rsched.reminders import reminders as store
+from rsched.reminders.reminders import Reminder
 
 
 def _rem(rid="rem-1", regex="^util:danger", desc="it deletes the target", kind="action",

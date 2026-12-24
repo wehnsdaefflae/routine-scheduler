@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from rsched.paths import read_yaml
+from rsched.core.paths import read_yaml
 
 
 @pytest.fixture

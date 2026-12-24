@@ -20,11 +20,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from .. import pidident
-from ..config import ServerConfig
-from ..ids import now_iso
-from ..paths import config_file, read_json
-from ..registry import homes_fingerprint
+from rsched.config import ServerConfig
+from rsched.core import pidident
+from rsched.core.ids import now_iso
+from rsched.core.paths import config_file, read_json
+from rsched.runs.registry import homes_fingerprint
+
 from .active_map import DEFAULT_HOME
 
 # WARNING/ERROR/CRITICAL/traceback markers in an engine subprocess's stderr. The engine's
@@ -44,7 +45,7 @@ def _stranded_user_messages(routine_dir: Path) -> bool:
     scan live with the engine's inbox (`engine.inbox`) because the resume-boot drain (F359)
     keys on the same channels, so wake policy and consumption policy stay ONE rule.
     """
-    from ..engine import inbox
+    from rsched.messages import inbox
     return inbox.has_pending_messages(routine_dir, vias=inbox.USER_MESSAGE_VIAS)
 
 
@@ -239,7 +240,7 @@ async def abort_process(pid: int | None, started: float | None = None) -> bool:
     that id since, and signalling its group SIGTERMed and then SIGKILLed the daemon itself.
 
     `started` is the process START TIME the run recorded beside that pid (D257,
-    `rsched/pidident.py`): the one thing that does not repeat when an id does. Given it, a pid
+    `rsched/core/pidident.py`): the one thing that does not repeat when an id does. Given it, a pid
     the kernel has since handed to something else is refused here rather than signalled —
     which is what the caller-group check above could only do for the daemon itself. A run
     recorded without one (anything before D257) keeps the liveness-only behaviour exactly.

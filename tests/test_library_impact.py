@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from helpers import util_src, write_util
-from rsched.library_impact import holders, impact, impact_lines
+from rsched.setup.library_impact import holders, impact, impact_lines
 
 
 def _server(tmp_path: Path) -> SimpleNamespace:
@@ -35,7 +35,7 @@ def client_lib(api_client, monkeypatch):
     from types import SimpleNamespace
 
     client, _tmp = api_client
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"NEW_PIN": "x"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"NEW_PIN": "x"})
     server = client.app.state.server
     shim = SimpleNamespace(libraries_home=server.libraries_home,
                            routines_home=server.routines_home)
@@ -75,7 +75,7 @@ def test_a_new_secret_declaration_names_who_it_breaks(tmp_path, monkeypatch):
     """The headline case: routine-improver revises a util, adds a secret, and a routine nobody
     touched stops working at its next run.
     """
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"NEW_PIN": "x"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"NEW_PIN": "x"})
     server = _server(tmp_path)
     write_util(server, "signal")
     _routine(server, "granted", capabilities={"utils": ["signal"]},
@@ -97,7 +97,7 @@ def test_a_new_secret_declaration_names_who_it_breaks(tmp_path, monkeypatch):
 @pytest.mark.usefixtures("empty_store")
 def test_a_declined_holder_is_named_as_declined_and_never_as_broken(tmp_path, monkeypatch):
     """D222, the operator's answer (2026-10-30) to the cost F609 left behind."""
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"NEW_PIN": "x"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"NEW_PIN": "x"})
     server = _server(tmp_path)
     write_util(server, "signal")
     _routine(server, "granted", capabilities={"utils": ["signal"]},

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from rsched.config.base import DEFAULT_BUDGETS
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.turnwindow import (
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.turnwindow import (
     DERIVE,
     TOTAL_TURN_MULTIPLE,
     run_row,
@@ -86,7 +86,7 @@ def test_an_unlimited_window_derives_no_total_cap():
     """max_turns = -1 lifts the window ceiling; 3 x unlimited is not a number, so the
     run-spanning cap stays unlimited rather than becoming -3."""
     assert total_turn_cap(-1, DERIVE) == -1
-    from rsched.conversations import CONVERSATION_BUDGETS
+    from rsched.runs.conversations import CONVERSATION_BUDGETS
 
     # a conversation has NO ceilings by default (operator, 2026-10-08) — half B must not
     # quietly give every conversation a 3-reply life

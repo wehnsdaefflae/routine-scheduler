@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched import item_records
-from rsched.readmodels import items as items_model
-from rsched.readmodels import memo
+from rsched.core import memo
+from rsched.items import item_records
+from rsched.readmodels.items import items as items_model
 
 
 def _home(tmp_path: Path) -> tuple[Path, Path]:
@@ -48,7 +48,7 @@ def test_the_deferral_orphans_come_from_the_stream_with_the_file_gone(tmp_path):
     list below it did not show — and a banner built from a half-written rewrite describes work
     that never left the ledger.
     """
-    from rsched.readmodels import orphans
+    from rsched.readmodels.items import orphans
 
     home, rd = _home(tmp_path)
     # The shape `find` looks for: a row that DEFERS to a carrier, and a carrier that CLOSED
@@ -69,7 +69,7 @@ def test_the_decisions_ledger_comes_from_the_stream_with_the_file_gone(tmp_path)
     rows the operator is ASKED about, so they must be the rows the index lists — reading them
     off a file a routine rewrites whole is how he comes to be asked a decision no surface shows.
     """
-    from rsched.web.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
@@ -87,7 +87,7 @@ def test_a_row_that_left_the_report_reaches_neither_new_reader(tmp_path):
     carried, so a reader that ignored the `left` stamp would offer the operator decision cards
     self-audit retired months ago — the opposite failure to the one the cutover fixes.
     """
-    from rsched.web.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
@@ -105,8 +105,8 @@ def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeyp
     """The cutover's own pin. A reading that still opened the file would keep working for as
     long as the file agreed with the stream, which is exactly how this divergence went unseen.
     """
-    from rsched.readmodels import orphans
-    from rsched.web.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.decisions.decisions_ledger import _audit_decisions_fresh
+    from rsched.readmodels.items import orphans
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)

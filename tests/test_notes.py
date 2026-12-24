@@ -1,4 +1,4 @@
-"""The note channel (engine/notes.py): the per-action `note` field is engine-filed to
+"""The note channel (engine/memory/notes.py): the per-action `note` field is engine-filed to
 state/notes.md — stamped, truncated, best-effort, at no turn cost — and its tail reaches
 the next run through the state digest.
 """
@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 from helpers import run_context
 from rsched.config import ServerConfig
-from rsched.engine import notes
-from rsched.engine.composer import state_digest
-from rsched.engine.run_context import RunContext
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.memory import notes
+from rsched.engine.prompt.composer import state_digest
 
 
 def _ctx(make_routine, slug="noter", turn=3, phase="gather") -> RunContext:
@@ -98,7 +98,7 @@ def test_capture_never_raises(tmp_path):
 def test_loop_files_notes_during_a_run(make_routine, scripted):
     """End-to-end through the engine loop: an action carrying a note lands in
     state/notes.md before the run finishes, stamped with the live turn."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
     from scripted_endpoint import finish, write_file
 
     d = make_routine(slug="noter5")

@@ -6,13 +6,13 @@ import pytest
 import yaml
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched import reminder_checks as checks
-from rsched import reminders as store
-from rsched.engine.actions import validate_action
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.grants import capabilities_for, floor_capabilities, read_library_requires
-from rsched.policyload import load_policy
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.grants import capabilities_for, floor_capabilities, read_library_requires
+from rsched.permissions.policyload import load_policy
+from rsched.reminders import reminder_checks as checks
+from rsched.reminders import reminders as store
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 
 TS = "20260905-090000"
@@ -435,7 +435,7 @@ def test_a_hold_does_not_spend_an_allow_once_grant(make_routine, scripted, monke
     """D65/D76: a once-grant is spent by USE, not by attempt — and a hold is the purest
     attempt-without-use there is. Spending it would deny the re-emitted action that the
     hold's own contract calls the confirmation to proceed."""
-    from rsched.engine import requests as requests_mod
+    from rsched.engine.asks import requests as requests_mod
 
     seen: list[str] = []
     real = requests_mod.consume_once_grants
@@ -531,8 +531,8 @@ def test_two_asks_in_one_turn_get_two_decision_records(tmp_path):
     """
     from types import SimpleNamespace
 
-    from rsched.engine.inbox import file_question, resolve_question
-    from rsched.engine.interact import _free_qid
+    from rsched.engine.asks.interact import _free_qid
+    from rsched.messages.inbox import file_question, resolve_question
 
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path), run_ts=TS, turn=5,
                           root_routine_dir=tmp_path)
@@ -556,7 +556,7 @@ def test_a_grant_that_lands_mid_run_does_not_truncate_the_store(make_routine, sc
     """The set is read once at boot — and at level `none` it is not read at all. A
     `reminders:*` grant arriving mid-run must re-read it, or the run's first write rebuilds
     state/reminders.json from an empty in-memory set and drops everything already there."""
-    from rsched.engine import requests as requests_mod
+    from rsched.engine.asks import requests as requests_mod
 
     d = make_routine(slug="remr")
     set_capabilities(d, reminders="none")        # the config level: the layer is OFF at boot
@@ -569,7 +569,7 @@ def test_a_grant_that_lands_mid_run_does_not_truncate_the_store(make_routine, sc
         requests_mod.rebuild_policy(loop)
 
     monkeypatch.setattr(requests_mod, "apply_deferred_decisions", grant_at_boot)
-    monkeypatch.setattr("rsched.engine.control.inbox.collect_deferred_answers",
+    monkeypatch.setattr("rsched.engine.loop.control.inbox.collect_deferred_answers",
                         lambda *a, **k: [{"question": "may I?", "answer": "allow"}])
     ep = scripted([{**write_file("state/a.txt"),
                     "remind": {"op": "add", "regex": "^util:c", "description": "brand new"}},

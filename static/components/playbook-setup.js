@@ -22,7 +22,7 @@
 // unselected field applies nothing at all.
 //
 // WHAT IT NEVER CARRIES: an account. `setup.connections` arrives from the server as provider
-// NAMES (rsched/playbook_setup.py) — there is no account label to pre-fill and no field here
+// NAMES (rsched/library/playbooks/playbook_setup.py) — there is no account label to pre-fill and no field here
 // that could hold one, so a confirmed proposal cannot bind an identity. The panel says which
 // providers the procedure needs and points at the composer's own connections card, where the
 // accounts actually connected are picked.

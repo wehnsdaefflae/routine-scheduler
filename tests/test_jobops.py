@@ -1,4 +1,4 @@
-"""GATED PROCESSING end to end (engine/jobops.py): a routine with the job layer on opens each
+"""GATED PROCESSING end to end (engine/jobs/jobops.py): a routine with the job layer on opens each
 due job, works in its workspace, checkpoints it — and cannot finish until every due job is
 checkpointed; whatever it was owed and never checkpointed is carried to the next run.
 """
@@ -9,11 +9,11 @@ import json
 
 import yaml
 
-from rsched import jobs
 from rsched.config import ServerConfig
-from rsched.engine.actions import validate_action
-from rsched.engine.runtime import run_routine
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.fleet import jobs
+from rsched.permissions.grantpolicy import GrantPolicy
 from scripted_endpoint import finish, write_file
 
 TS = "20261007-080000"

@@ -1,16 +1,17 @@
-"""The observation renderer's two floors (engine/obs_floor.py) and the suite's render guard."""
+"""The observation renderer's two floors (engine/observations/obs_floor.py) and the suite's render guard."""
 
 import pytest
 
 import render_guard
 from helpers import health_events, run_context, server_config, server_for
-from rsched.engine import executor, obs_files, obs_floor, observations
-from rsched.engine.actionschema import KINDS
-from rsched.engine.history import replay_messages
-from rsched.engine.memops import MEMORY_NOTE_ADVISED_LINES
-from rsched.engine.observations import format_observation
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions import executor
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.loop.history import replay_messages
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.memory.memops import MEMORY_NOTE_ADVISED_LINES
+from rsched.engine.observations import obs_files, obs_floor, observations
+from rsched.engine.observations.observations import format_observation
+from rsched.runs.transcript import read_events
 
 TS = "20261011-120001"
 SENTINEL = "E-7f3a: the action could not do what it was asked"
@@ -51,7 +52,7 @@ def test_the_own_errors_list_names_only_real_kinds():
     RECORDED results are still rendered and floor 1 runs before the per-kind chain, so dropping its
     name here would make an old error read differently than it did live; the guard keeps its force,
     since the set may hold no name that is not one or the other."""
-    from rsched.engine.renamedkinds import RETIRED
+    from rsched.engine.actions.renamedkinds import RETIRED
 
     assert set(KINDS) | set(RETIRED) >= obs_floor.OWN_ERRORS
     assert obs_floor.OWN_ERRORS & set(RETIRED) == {"llm", "decide"}
@@ -161,7 +162,7 @@ def test_a_live_defect_is_recorded_once_and_a_replay_records_nothing(make_routin
 
 
 def test_the_event_is_an_incident_not_a_standing_condition():
-    from rsched.health_events import REPEAT_COOLDOWN_HOURS
+    from rsched.health.health_events import REPEAT_COOLDOWN_HOURS
     assert obs_floor.EVENT not in REPEAT_COOLDOWN_HOURS
 
 

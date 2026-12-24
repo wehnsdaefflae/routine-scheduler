@@ -5,9 +5,9 @@ note or a resumed leg's arrival, a failure tally reaching two."""
 
 from __future__ import annotations
 
-from rsched.assists import Assist
-from rsched.engine import gatereplay_assists as ga
-from rsched.engine.assist_predicates import PREDICATES
+from rsched.engine.assists.assist_predicates import PREDICATES
+from rsched.library.assists import Assist
+from rsched.readmodels import gatereplay_assists as ga
 
 
 def _assist(predicate: str, moment: str) -> Assist:

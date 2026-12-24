@@ -55,7 +55,7 @@ def test_a_reply_whose_later_object_arrived_is_not_empty():
 def test_the_turn_loop_reads_the_same_predicate():
     """One definition of silence: the loop's branch inlined `parsed is None and not
     text.strip()`, and that is the copy which drifted from `parsed_rest`."""
-    src = (REPO / "src" / "rsched" / "engine" / "completion.py").read_text(encoding="utf-8")
+    src = (REPO / "src" / "rsched" / "engine" / "models" / "completion.py").read_text(encoding="utf-8")
     assert "completion.is_empty()" in src
     assert "parsed is None and not completion.text.strip()" not in src
 
@@ -63,7 +63,7 @@ def test_the_turn_loop_reads_the_same_predicate():
 def test_compaction_says_the_model_answered_with_nothing(tmp_path):
     """Not "non-JSON": that sends the next reader after a parse bug that is not there. Both
     paths let deterministic compaction take the pass, so the message is the whole difference."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     middle = [{"role": "user", "content": "a turn worth archiving"}]
     with pytest.raises(RuntimeError) as exc:
@@ -75,7 +75,7 @@ def test_compaction_says_the_model_answered_with_nothing(tmp_path):
 def test_compaction_still_calls_a_non_json_reply_non_json(tmp_path):
     """The case that was already handled keeps its own wording — the new branch must not have
     swallowed it, or one diagnosis would have replaced the other rather than joined it."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     middle = [{"role": "user", "content": "a turn worth archiving"}]
     with pytest.raises(RuntimeError) as exc:
@@ -87,7 +87,7 @@ def test_suggest_reports_empty_rather_than_malformed(monkeypatch, tmp_path):
     """A reworded prompt cannot fix a silent model, so a caller retrying on "malformed" would
     retry the one thing that cannot help — and `_ask_json` would spend its repair round asking
     a silent model to try again."""
-    from rsched.workflows import suggest as sug_mod
+    from rsched.authoring import suggest as sug_mod
 
     ep = _Silent()
 
@@ -112,7 +112,7 @@ def test_generate_does_not_blame_the_lint_for_a_silent_model(monkeypatch, tmp_pa
     repair round would ask it to fix a file that does not exist."""
     import shutil
 
-    from rsched.workflows import generate as gen_mod
+    from rsched.authoring import generate as gen_mod
 
     lib = tmp_path / "library"
     for kind in ("workflows", "rules", "permissions"):
@@ -142,7 +142,7 @@ def test_the_claim_judge_logs_silence_as_silence():
     """The verifier fails OPEN either way — the run's word stands — so the log line is the only
     place a silent judge can be told from one that answered badly, and a judge that has stopped
     answering is a fleet fact worth seeing."""
-    src = (REPO / "src" / "rsched" / "engine" / "verifier.py").read_text(encoding="utf-8")
+    src = (REPO / "src" / "rsched" / "engine" / "finish" / "verifier.py").read_text(encoding="utf-8")
     assert "completion.is_empty()" in src and "EMPTY completion" in src
 
 
@@ -151,11 +151,11 @@ def test_every_engine_reader_of_a_reply_can_name_the_case():
     a caller that reads a completion's text must be ABLE to tell silence apart, so each one
     either consults the predicate or hands the reply to something that does. A new caller
     added without it is what put `llm-complete` at rc=0 on an empty reply for months."""
-    # `engine/compaction.py` is NOT here: the split that paid its size breach moved every
-    # model-reply reader into `engine/historyarchive.py`, leaving compaction the deterministic
+    # `engine/context/compaction.py` is NOT here: the split that paid its size breach moved every
+    # model-reply reader into `engine/loop/historyarchive.py`, leaving compaction the deterministic
     # window arithmetic, which never sees a completion.
-    readers = ["engine/completion.py", "engine/historyarchive.py", "engine/verifier.py",
-               "workflows/suggest.py", "workflows/generate.py"]
+    readers = ["engine/models/completion.py", "engine/loop/historyarchive.py", "engine/finish/verifier.py",
+               "authoring/suggest.py", "authoring/generate.py"]
     missing = [r for r in readers
                if "is_empty()" not in (REPO / "src" / "rsched" / r).read_text(encoding="utf-8")]
     assert not missing, f"these read a model reply without being able to name silence: {missing}"

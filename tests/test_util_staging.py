@@ -5,8 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import needs_uv
-from rsched import sandbox, utils_lib, utils_run, utils_stage
-from rsched.engine import authoring
+from rsched.engine.actions import authoring
+from rsched.execution import utils_run, utils_stage
+from rsched.sandbox import sandbox
+from rsched.utils import utils_lib
 
 pytestmark = needs_uv
 
@@ -171,7 +173,7 @@ def test_live_library_never_holds_a_failing_creation_while_it_is_tested(tmp_path
 def test_a_green_candidate_is_installed_and_committed(tmp_path):
     """The other half of the gate: on green the text IS installed at `utils/<name>` and
     committed, so the transaction still does its job."""
-    from rsched import libgit
+    from rsched.git import libgit
 
     home = _library(tmp_path)
     ok, out = utils_stage.write_selftested(home, "adder", ADDER, message="create adder",
@@ -253,7 +255,7 @@ def test_two_concurrent_authors_cannot_collide_or_see_each_other(tmp_path):
     names = {utils_stage.staging_name("adder") for _ in range(50)}
     assert len(names) == 50
     assert all(n.startswith(utils_lib.STAGING_PREFIX) for n in names)
-    from rsched.ids import is_slug
+    from rsched.core.ids import is_slug
     assert all(is_slug(n) for n in names)        # write_util_file/run_util refuse a non-slug
 
 

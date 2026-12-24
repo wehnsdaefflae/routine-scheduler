@@ -17,7 +17,7 @@ from pathlib import Path
 # Three knobs, each cleared by the test that pins the real path: the lifespan's docs build
 # (teardown per app test, test_docs_build), the endpoint retry backoff clock (the 3-try
 # LOGIC stays, test_with_retries_backoff), and the post-run review leg — one more model call a
-# scripted run's reply list never wrote (engine/reviewleg.py, test_review_leg).
+# scripted run's reply list never wrote (engine/finish/reviewleg.py, test_review_leg).
 os.environ.setdefault("RSCHED_SKIP_DOCS_BUILD", "1")
 os.environ.setdefault("RSCHED_RETRY_BASE_DELAY", "0.01")
 os.environ.setdefault("RSCHED_SKIP_REVIEW_LEG", "1")
@@ -130,7 +130,7 @@ def _hermetic_home(tmp_path, monkeypatch):
     "~" expansion in rsched.config (field defaults + HomePath validation, both resolved at call
     time) is redirected into this test's tmp dir.
     """
-    from rsched import paths as _paths
+    from rsched.core import paths as _paths
     fake_home = tmp_path / "hermetic-home"
     real = _paths.expand
     def expand(v):
@@ -199,9 +199,9 @@ def make_routine(tmp_path):
 def scripted(monkeypatch):
     """Returns a factory: scripted([replies]) → ScriptedEndpoint wired into run_routine
     (runtime.EndpointRegistry is monkeypatched) with fast polling."""
-    import rsched.engine.actionroute as actionroute_mod
-    import rsched.engine.loop as loop_mod
-    import rsched.engine.runtime as runtime_mod
+    import rsched.engine.actions.actionroute as actionroute_mod
+    import rsched.engine.loop.loop as loop_mod
+    import rsched.engine.loop.runtime as runtime_mod
 
     # BOTH readers of the constant. loop imports POLL_S for the pause gate and the reminder
     # ops; actionroute imports its own bound name and passes it to every blocking wait there
@@ -255,8 +255,9 @@ def setup_gate(tmp_path, monkeypatch):
 @pytest.fixture
 def cli_server(tmp_path, monkeypatch):
     """Tmp homes wired into every cmd_* via each holding module's load_server_config seam."""
-    from rsched import cli, cli_census, cli_gatereplay, cli_postdeploy, cli_runctl, cli_validate
+    from rsched.cli import cli, cli_census, cli_gatereplay, cli_runctl, cli_validate
     from rsched.config import load_server_config
+    from rsched.daemon import cli_postdeploy
     lib = tmp_path / "library"
     for kind in ("workflows", "rules", "permissions"):
         shutil.copytree(LIBRARY_SEED / kind, lib / kind)
@@ -274,7 +275,7 @@ def cli_server(tmp_path, monkeypatch):
 @pytest.fixture
 def empty_store(monkeypatch):
     """No secrets in the store unless a test says otherwise — the readers read the live one."""
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
 
 
 @pytest.fixture

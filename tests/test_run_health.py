@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from helpers import write_usage_stream
 from rsched.config import ServerConfig
-from rsched.readmodels.run_health import (
+from rsched.measures.run_health import (
     BALLOON_RATIO,
     FAIL_RATE_JUMP,
     MIN_RUNS,
@@ -155,7 +155,7 @@ def test_buckets_by_stamp_and_by_date(tmp_path):
     """Stamped records bucket exactly; pre-stamp records are date-attributed (inferred);
     the newest change is regression-evaluated against the runs before it."""
     server, d = _setup(tmp_path)
-    from rsched.recipes import recipe_log
+    from rsched.library.recipes import recipe_log
     v1 = recipe_log(d)[0]["commit"]
     (d / "main.md").write_text("# v2\n", encoding="utf-8")
     _git(d, "add", "-A")
@@ -237,7 +237,7 @@ def test_payload_carries_the_time_trend_and_the_budget_endings(tmp_path):
     """A cost jump with NO recipe change: `regression` cannot see it (one bucket, nothing
     to compare), `trend` does — and `endings` says a budget forced the partial finishes the
     usage stream files indistinguishably from the ones the model chose."""
-    from rsched.readmodels import memo
+    from rsched.core import memo
 
     server, d = _setup(tmp_path)
     cheap = [{"routine": "gitr", "run_id": f"gitr:c{i}", "depth": 0, "status": "ok",
@@ -265,7 +265,7 @@ def test_a_continued_run_is_one_run_not_three():
     """Legs of one run are bookkeeping, not cost, and the two halves of a usage record
     disagree about which: `turns` is cumulative across legs while `tokens` is per leg.
     """
-    from rsched.readmodels.usage_stream import fold_legs
+    from rsched.runs.usage_stream import fold_legs
 
     legs = [
         {"run_id": "r1", "turns": 100, "tokens": 40_000, "cost": 0.1, "status": "ok",
@@ -293,7 +293,7 @@ def test_a_continued_run_is_one_run_not_three():
 def test_the_leg_fold_never_raises_on_a_malformed_number():
     """The fold sits behind one memo every usage reader shares, so a raise there would take the
     Stats tab, the routine page's health and the cost-trend flag down together."""
-    from rsched.readmodels.usage_stream import fold_legs
+    from rsched.runs.usage_stream import fold_legs
 
     folded = fold_legs([{"run_id": "r1", "tokens": "lots", "cost": None,
                          "compression": {"applied": "two"}},
@@ -305,7 +305,7 @@ def test_the_leg_fold_never_raises_on_a_malformed_number():
 def test_folding_legs_is_what_stops_a_steady_routine_flagging():
     """The live shape that cried wolf: a routine whose real cost never moved, but whose
     window held a short continuation leg."""
-    from rsched.readmodels.run_health import recent_trend
+    from rsched.measures.run_health import recent_trend
 
     def run(rid, turns, volume, legs=1):
         out = [{"run_id": rid, "turns": turns, "volume": volume, "status": "ok", "depth": 0}]
@@ -334,7 +334,7 @@ def test_version_buckets_count_runs_not_legs(tmp_path):
     """The routine page's per-version table reports `runs`, `fail_rate` and both medians —
     and every one of them must be per RUN.
     """
-    from rsched.readmodels import memo
+    from rsched.core import memo
 
     server, d = _setup(tmp_path)
     write_usage_stream(server.routines_home, [
@@ -367,7 +367,7 @@ def test_a_continued_partial_is_not_one_failure_and_one_success(tmp_path):
     continued to `ok` tallied into BOTH columns of its bucket, so one run moved the fail
     rate by a whole run in each direction at once. Only the final leg's status is the run's
     outcome."""
-    from rsched.readmodels import memo
+    from rsched.core import memo
 
     server, d = _setup(tmp_path)
     write_usage_stream(server.routines_home, [

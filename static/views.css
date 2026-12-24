@@ -319,7 +319,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 /* the ruling still in force, under a headline reporting something else — secondary, not a
    second lead (seen in the render: two bold lines read as two competing verdicts) */
 .ladderstrip .ls-ruling { opacity: 0.85; }
-/* An escalation ladder's rung speaking (engine/ladder.py). A rung is a child run, so it takes
+/* An escalation ladder's rung speaking (engine/oversight/ladder.py). A rung is a child run, so it takes
    the subrun palette — but its DIRECTIVE binds the run it supervises, which no other child's
    output does, so the injection variant keeps the injection's weight and swaps in that colour.
    A reader must be able to tell a rung redirecting the run from the operator doing it. */
@@ -1333,7 +1333,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
    Held abilities are CARDS with their whole requirement stack; everything else is a compact
    catalogue row. An ability that is off has nothing outstanding, so it gets no stack and no
    status dots — painting its requirements red said the opposite of the truth.
-   A card's states are the surface's own (readmodels/surface_nodes.py), read in the setup
+   A card's states are the surface's own (setup/surface_nodes.py), read in the setup
    strip's palette: `blocks` is err, `interrupts` — the run will stop and ask a person — is
    SUMMONS. The strip moved interrupts from amber to coral in 0.365.0; the cards here had not. */
 .ability-panel .lbl { margin: 16px 0 8px; }

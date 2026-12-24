@@ -307,7 +307,7 @@ def test_a_host_zone_zoneinfo_cannot_load_is_never_the_default(tmp_path, monkeyp
     zone (UTC when none names one) — never the unloadable string."""
     from zoneinfo import ZoneInfo
 
-    from rsched.schedule import server_tz
+    from rsched.config.schedule import server_tz
 
     monkeypatch.setenv("TZ", "Not/A_Zone")
     cfg, problems = load_routine(_mk_routine(tmp_path, {"description": "x"}))

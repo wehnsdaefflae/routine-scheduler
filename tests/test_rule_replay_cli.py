@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import cli_rulereplay as cr
-from rsched.engine import rulereplay
+from rsched.cli import cli_rulereplay as cr
+from rsched.engine.loop import rulereplay
 
 SLUG = "verify-independently"
 

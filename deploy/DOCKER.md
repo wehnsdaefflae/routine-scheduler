@@ -317,7 +317,7 @@ backup failure matters. Separately the daemon reads the `.rsched-backup-complete
 `backup_stale` health event when the last COMPLETE snapshot is more than three days old — or at
 once when an attempt (`.rsched-backup-started`, the script's first act) began after it and is
 older than the unit's time limit, so a killed night is reported the next morning
-(`src/rsched/daemon/backup_watch.py`), which the console's blocked-work surface renders. Before
+(`src/rsched/daemon/watches/backup_watch.py`), which the console's blocked-work surface renders. Before
 0.374.3 neither existed: this unit failed every night from 2026-09-12 to 2026-10-01, nothing in the
 product read backup state at all, and nineteen unbacked nights passed in silence until someone
 happened to read the journal.
@@ -374,7 +374,7 @@ systemctl --user disable --now routine-scheduler.service
   container. An unused endpoint definition can stay in `config.yaml` if you re-add Ollama later.
 - **OOM rank:** every engine process raises its own `oom_score_adj` to 1000 at start, inherited by
   everything a run spawns, so when the engine container's memory cgroup runs out the kernel takes
-  a run rather than the daemon, whose death ends the container (`rsched/oomrank.py`).
+  a run rather than the daemon, whose death ends the container (`rsched/core/oomrank.py`).
 - **restart:** `restart: unless-stopped` + `stop_grace_period: 20s` reproduce the old
   `Restart=always` / `TimeoutStopSec=20`. Self-audit's drain-and-exit restart just exits 0 and Docker
   relaunches it — same as before.

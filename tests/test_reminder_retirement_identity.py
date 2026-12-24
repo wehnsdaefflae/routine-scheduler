@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 
 from helpers import prompt_text, server_for, set_capabilities
-from rsched import remind_dead
-from rsched import reminders as store
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
+from rsched.reminders import remind_dead
+from rsched.reminders import reminders as store
 from scripted_endpoint import finish, write_file
 from scripted_run import TS
 

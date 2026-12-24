@@ -1,16 +1,16 @@
-"""Searching a routine's PAST RUNS (`memory_read` with `args`, engine/runsearch.py) and counting
-which notes its runs READ (engine/notereads.py)."""
+"""Searching a routine's PAST RUNS (`memory_read` with `args`, engine/memory/runsearch.py) and counting
+which notes its runs READ (engine/memory/notereads.py)."""
 
 from __future__ import annotations
 
 import json
 
 from helpers import server_for
-from rsched.engine import notereads, runsearch
-from rsched.engine.actions import validate_action
-from rsched.engine.observations import format_observation
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.memory import notereads, runsearch
+from rsched.engine.observations.observations import format_observation
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
 
@@ -67,7 +67,7 @@ def test_no_match_teaches_the_query_and_any_word_is_the_fallback(tmp_path):
 def test_memory_read_must_address_something_and_both_fields_address_one_note():
     """`args` alone is this module's subject — a search of the past runs. The claim kept here
     is that it stays that: naming a note TOO is a search inside the note (D337,
-    engine/notegrep.py), not a contradiction, and the only impossible read is one addressing
+    engine/memory/notegrep.py), not a contradiction, and the only impossible read is one addressing
     neither store."""
     base = {"say": "s", "kind": "memory_read"}
     assert any("pass 'name'" in p for p in validate_action(base))

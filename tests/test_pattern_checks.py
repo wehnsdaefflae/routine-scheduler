@@ -6,11 +6,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from rsched.authoring import pipeline
 from rsched.endpoints.base import Completion
-from rsched.engine import exitchecks
-from rsched.workflows import patternchecks, pipeline
-from rsched.workflows.lint import lint_workflow_py
-from rsched.workflows.pyworkflow import parse_py
+from rsched.engine.finish import exitchecks
+from rsched.library.workflows.pyworkflow import parse_py
+from rsched.lint import patternchecks
+from rsched.lint.lint import lint_workflow_py
 
 GATE = {"path": "state/gate.json", "check": "written_this_run"}
 

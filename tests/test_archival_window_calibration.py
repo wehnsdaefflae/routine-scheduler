@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from rsched.config import ModelRef
-from rsched.engine import window
+from rsched.engine.prompt import window
 
 #: A million-token window — the shape the operator's failure actually happened on. The tool-call
 #: candidate is the same model, so the ONLY difference between the two refs below is which of

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.engine import artsnap
-from rsched.engine.rewind import rewind_transcript
+from rsched.runs import artsnap
+from rsched.runs.rewind import rewind_transcript
 
 
 def _conv(tmp_path: Path, files: dict[str, str]) -> Path:

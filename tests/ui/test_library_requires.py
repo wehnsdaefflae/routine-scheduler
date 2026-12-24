@@ -5,7 +5,7 @@ from __future__ import annotations
 import frontmatter
 from playwright.sync_api import expect
 
-from rsched.grants import CAPABILITY_ACTIONS
+from rsched.permissions.grants import CAPABILITY_ACTIONS
 
 from .helpers import until
 

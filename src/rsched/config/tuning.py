@@ -12,7 +12,8 @@ from pathlib import Path
 
 import yaml
 
-from ..paths import atomic_write_yaml, read_yaml
+from rsched.core.paths import atomic_write_yaml, read_yaml
+
 from .base import DELIBERATION_LEVELS, TUNING_KEYS
 
 TUNING_FILE = "tuning.yaml"

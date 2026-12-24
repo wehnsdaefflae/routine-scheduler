@@ -8,10 +8,11 @@ import threading
 import pytest
 
 from rsched.config import load_routine
-from rsched.daemon import closeout, runner_reap
+from rsched.core.paths import read_json
+from rsched.daemon import runner_reap
 from rsched.daemon.events import EventBus
+from rsched.daemon.reap import closeout
 from rsched.daemon.runner import Runner
-from rsched.paths import read_json
 from run_builders import mk_run
 from servers import make_test_server
 

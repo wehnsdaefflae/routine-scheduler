@@ -9,10 +9,10 @@ import sys
 import pytest
 import yaml
 
-from rsched.cli import main
+from rsched.cli.cli import main
 from rsched.config import ServerConfig, load_server_config
 from rsched.daemon.runner_state import engine_cmd
-from rsched.registry import homes_fingerprint
+from rsched.runs.registry import homes_fingerprint
 
 
 def _write_config(tmp_path, **overrides):
@@ -129,8 +129,8 @@ def test_engine_run_accepts_the_matching_pair(tmp_path, monkeypatch, make_routin
         seen["dir"], seen["home"] = routine_dir, srv.routines_home
         return "ok", None
 
-    monkeypatch.setattr("rsched.engine.runtime.run_routine", fake_run_routine)
-    monkeypatch.setattr("rsched.cli.signal.signal", lambda *a: None)
+    monkeypatch.setattr("rsched.engine.loop.runtime.run_routine", fake_run_routine)
+    monkeypatch.setattr("rsched.cli.cli.signal.signal", lambda *a: None)
     code = main(["engine-run", str(d), "--run-ts", "20260827-190000",
                  "--config", str(server.source), "--homes", homes_fingerprint(server)])
     assert code == 0

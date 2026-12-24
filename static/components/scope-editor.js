@@ -4,7 +4,7 @@
 // grouped by the API each scope's own URL names, edited in place, counted against the provider's
 // consent ceiling, and compared with what each connected account was actually GRANTED — saving
 // changes no token, only a reconnect does, so the gap between the two is the thing to see.
-// The server owns every rule (`oauth/scopes.py`): it normalizes, refuses and warns; this renders.
+// The server owns every rule (`connections/scopes.py`): it normalizes, refuses and warns; this renders.
 
 import { api } from "/static/api.js";
 import { act, chip, el, toast } from "/static/util.js";

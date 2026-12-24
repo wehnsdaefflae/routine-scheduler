@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from rsched.engine import oversight
+from rsched.engine.oversight import oversight
 
 
 def _write_transcript(path, events):

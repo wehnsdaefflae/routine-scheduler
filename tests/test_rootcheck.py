@@ -1,4 +1,4 @@
-"""The root command check (engine/rootcheck.py): while a run holds a root login, its routine's
+"""The root command check (engine/asks/rootcheck.py): while a run holds a root login, its routine's
 `root_check` picks what the decision model rates — the remote commands sent there, every tool
 call, or nothing — with the five calls before it; a risky call waits for the operator, whose
 answer can also switch the mode for this run or from now on."""
@@ -11,15 +11,17 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_for
-from rsched import machine_privilege, rootmodes, secrets
 from rsched.config import MachineConfig
 from rsched.config.decisionconf import DecisionEndpointConfig
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import Decision, DecisionAnswer
-from rsched.engine import rootcheck
-from rsched.engine.exec_env import _extra_secrets
-from rsched.engine.observations import format_observation
-from rsched.web.root_check_answer import apply_general
+from rsched.engine.actions.exec_env import _extra_secrets
+from rsched.engine.asks import rootcheck
+from rsched.engine.observations.observations import format_observation
+from rsched.machines import machine_privilege
+from rsched.permissions import rootmodes
+from rsched.secrets import secrets
+from rsched.web.questions.root_check_answer import apply_general
 
 TS = "20261123-120000"
 

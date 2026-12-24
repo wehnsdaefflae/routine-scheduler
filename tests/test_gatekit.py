@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from rsched import gatekit
 from rsched.config.routine import RunGateConfig
-from rsched.daemon import gate_prepare
-from rsched.gatekit import run as kit
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.scheduling.gates import gate_prepare
+from rsched.scheduling.gates import kit as gatekit
+from rsched.scheduling.gates.kit import run as kit
 
 NOW = datetime(2026, 9, 29, 9, 0, tzinfo=UTC)
 
@@ -307,7 +307,7 @@ class Inbox:
 def test_a_mailbox_too_full_to_read_whole_is_work():
     """Only the newest messages are read. When none of them counts and older ones went unread,
     the watched mail may be among those — that is not knowing, so it is work."""
-    from rsched.gatekit.kit_net import UnknownError, _count
+    from rsched.scheduling.gates.kit.kit_net import UnknownError, _count
 
     watch = {"from_any": ["w@x.example"]}
     assert _count(Inbox(400, watched=1), "INBOX", watch, None, [], []) == 1
@@ -322,7 +322,7 @@ def test_a_folded_or_encoded_header_is_matched_as_the_reader_sees_it():
     and an address folded under its display name escaped the sender lists."""
     import base64
 
-    from rsched.gatekit.kit_net import _matches
+    from rsched.scheduling.gates.kit.kit_net import _matches
 
     check = {"subject_any": ["ARDS"], "from_any": ["jürgen"]}
     folded = "From: A <a@x.example>\r\nSubject: Re: the long thread about\r\n the ARDS report\r\n"
@@ -470,7 +470,7 @@ def test_json_paths_map_over_lists(tmp_path, routine):
 def test_a_mail_watch_list_counts_any_of_its_entries():
     """A reply from a new address that names the project is still work: the positive filters
     are one watch list; only the excluded domains take a message away."""
-    from rsched.gatekit.kit_net import _matches
+    from rsched.scheduling.gates.kit.kit_net import _matches
 
     check = {"from_any": ["bertermann"], "subject_any": ["ARDS"],
              "from_domains_not": ["fau.de"]}
@@ -530,7 +530,7 @@ def test_done_items_that_are_not_records_are_work(tmp_path, routine):
 
 
 def test_a_special_use_folder_is_found_whatever_the_server_calls_it():
-    from rsched.gatekit.kit_net import (  # the kit's own class, as it raises it
+    from rsched.scheduling.gates.kit.kit_net import (  # the kit's own class, as it raises it
         UnknownError,
         _resolve,
     )

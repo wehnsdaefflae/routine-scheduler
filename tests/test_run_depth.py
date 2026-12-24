@@ -8,10 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_config
-from rsched import ownseal, rundepth, sandbox
-from rsched.engine.executor import dispatch
-from rsched.engine.jailnotes import jail_notes
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.executor import dispatch
+from rsched.permissions import rundepth
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.sandbox import ownseal, sandbox
+from rsched.sandbox.jailnotes import jail_notes
 
 OLD, MID, NEW = "20260101-000000", "20260102-000000", "20260103-000000"
 CURRENT = "20260104-000000"
@@ -129,7 +130,7 @@ def test_depth_none_mounts_no_prior_run_but_keeps_the_current_one(tmp_path):
 
 def test_the_second_door_carves_too_without_a_run_behind_it(tmp_path):
     """BOTH doors into `sandbox.wrap`. The daemon's admission jails build their own
-    `SandboxPolicy` (daemon/gate_prepare.py) before a run exists, so they carry no depth —
+    `SandboxPolicy` (scheduling/gates/gate_prepare.py) before a run exists, so they carry no depth —
     and a change covering only the util path would leave that door open, which is exactly the
     shape of half-fix the obvious test sweep misses. A policy with a routine dir and no run
     falls to the CLOSED `last` floor, never to the old mount-everything shape.
@@ -149,7 +150,7 @@ def test_wrap_drops_the_routine_dir_from_the_wholesale_roots_mount(tmp_path):
     """
     import json
 
-    from rsched import landlock
+    from rsched.sandbox import landlock
 
     own = _tree(tmp_path, OLD, NEW, CURRENT)
     (tmp_path / "lib" / "utils").mkdir(parents=True)

@@ -13,9 +13,9 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from rsched.configdial import LEVELS as CONFIG_DIAL_LEVELS
-from rsched.grants import CONFIRM_LEVELS, RUN_HISTORY_LEVELS, SETTING_DEFAULTS
-from rsched.reminders import LEVELS as REMINDER_LEVELS
+from rsched.permissions.configdial import LEVELS as CONFIG_DIAL_LEVELS
+from rsched.permissions.grants import CONFIRM_LEVELS, RUN_HISTORY_LEVELS, SETTING_DEFAULTS
+from rsched.reminders.reminders import LEVELS as REMINDER_LEVELS
 
 from .helpers import configure, start_conversation, until
 
@@ -269,7 +269,7 @@ def test_the_dials_offer_exactly_the_values_the_server_accepts(ui, ui_page):
     assert data["runs"] == list(RUN_HISTORY_LEVELS)
     assert data["reminders"] == list(REMINDER_LEVELS)
     # `config_confirm` has its OWN ladder, not CONFIRM_LEVELS: `own_fields` is a declared field
-    # allow-list, not a create-vs-revise rung (rsched/configdial.py).
+    # allow-list, not a create-vs-revise rung (rsched/permissions/configdial.py).
     assert data["config_confirm"] == list(CONFIG_DIAL_LEVELS), data["config_confirm"]
     assert data["defaults"] == SETTING_DEFAULTS
 

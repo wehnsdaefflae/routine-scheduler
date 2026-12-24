@@ -1,4 +1,4 @@
-// The routine's JOBS (rsched/jobs.py, docs/jobs.md), in the overview zone beside its runs:
+// The routine's JOBS (rsched/fleet/jobs.py, docs/jobs.md), in the overview zone beside its runs:
 // every job with its state, whether the current or last run owed it and what came of it, the
 // workspace it works in, and the gate checks that watch it. Only for a routine whose job layer
 // is on (its Abilities settings) — the run creates, checkpoints and deletes jobs as work comes

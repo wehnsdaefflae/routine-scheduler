@@ -11,9 +11,9 @@ import pytest
 
 from helpers import tmp_server
 from rsched.config import ServerConfig
+from rsched.daemon import push
 from rsched.daemon.events import EventBus
-from rsched.engine import inbox
-from rsched.web import push
+from rsched.messages import inbox
 
 
 @pytest.fixture
@@ -118,14 +118,14 @@ def test_a_standing_proposal_is_pushed_and_withdrawn_once_decided(tmp_path, monk
     a question does. The sender counted none of them, so a scheduled run's proposal reached
     nobody away from the console; it is pushed once, keyed by its `pc-` id, and retracted
     when the operator decides it (the record leaves the queue)."""
-    from rsched import pending
+    from rsched.messages import pending
 
     server = _server(tmp_path)
     # written to the queue DIRECTLY: `pending.queue` judges a record's vocabulary against the
     # live library (D229), and this test is about the SENDER, not about what is proposable —
     # its server has no library at all.
-    from rsched.ids import now_iso
-    from rsched.paths import atomic_write_json
+    from rsched.core.ids import now_iso
+    from rsched.core.paths import atomic_write_json
 
     rec = {"id": pending.new_id(), "kind": "create_routine", "routine": "scout",
            "run_id": "scout:20260712-070000", "created_at": now_iso(),

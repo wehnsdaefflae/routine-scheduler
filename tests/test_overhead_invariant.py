@@ -1,6 +1,6 @@
 """The process-overhead INVARIANT: each run's measured split (engine/overhead.py) read back as a
-routine's median over its last runs (readmodels/overhead_reading.py), and the four places that
-reading reaches — the health event (engine/overhead_alarm.py), the setup surface's row, `rsched
+routine's median over its last runs (measures/overhead_reading.py), and the four places that
+reading reaches — the health event (measures/overhead_alarm.py), the setup surface's row, `rsched
 validate` through that row, and the boot digest's FINISH block — plus the one-shot backfill."""
 
 from __future__ import annotations
@@ -11,10 +11,12 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from helpers import health_events, measured_run, write_usage_stream
-from rsched import cli
-from rsched.engine import finish_digest, overhead, overhead_alarm
-from rsched.readmodels import memo, overhead_reading
-from rsched.readmodels.surface_overhead import _overhead_nodes
+from rsched.cli import cli
+from rsched.core import memo
+from rsched.engine import overhead
+from rsched.engine.prompt import finish_digest
+from rsched.measures import overhead_alarm, overhead_reading
+from rsched.setup.surface_overhead import _overhead_nodes
 
 
 def _row(i: int, share: float | None, *, slug: str = "r", depth: int = 0,

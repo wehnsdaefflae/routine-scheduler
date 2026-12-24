@@ -1,4 +1,4 @@
-// The finish ACCOUNTING as the console reads it (`engine/accounting.py`) — the two sentences a
+// The finish ACCOUNTING as the console reads it (`engine/finish/accounting.py`) — the two sentences a
 // transcript says about it: why a finish was DEFERRED for its accounting, and what a finish
 // that stood RECORDED.
 //

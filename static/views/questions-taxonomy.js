@@ -11,7 +11,7 @@
 //
 // The groups split BY CLASS, not by whose process is parked — D212 increment (c), the operator's
 // *"Both axes: subject decides the default, the run may override it when the work is genuinely
-// blocked"*. `class` (engine/askclass.py) answers "could the run do the work it was fired to do
+// blocked"*. `class` (messages/askclass.py) answers "could the run do the work it was fired to do
 // without this?"; `mode` only "did its process sit and wait?". Grouping by `mode` made the band
 // that promised "a run is waiting on you" structurally empty — measured over the 282 records
 // this instance had filed, `mode: "blocking"` was used 0 times — while a run that said
@@ -27,7 +27,7 @@ import { TERMINAL } from "/static/states.js";
  *
  *  DERIVED, never declared: the question record carries no "I am a proposal" field and R2425
  *  settled that it must not grow one. The signal is the ASKING RUN's liveness, which
- *  /api/questions already carries: web/decisions_read.py links a deferred record to the run
+ *  /api/questions already carries: readmodels/decisions/decisions_read.py links a deferred record to the run
  *  whose ts equals its `asked` and copies that run's `run_state` onto the row. A routine's
  *  deferred ask whose filing run has ENDED — or whose run dir is gone, so there is no
  *  `run_state` at all — has nobody waiting on it right now. It is the same derivation the
@@ -76,7 +76,7 @@ export const QTYPE_CHIPS = {
 };
 
 /** The proof state a decision's options have reached, or "" — the client's reading of the map
- *  `rsched/proofs.py` stores on the record (D220). The RANK is that module's `_RANK`: a
+ *  `rsched/messages/proofs.py` stores on the record (D220). The RANK is that module's `_RANK`: a
  *  positive proof clears the row, so it outranks everything; `negative` is the loud case;
  *  `declined` says nothing about the decision, because nobody chose that option.
  *

@@ -12,14 +12,16 @@ import pytest
 import yaml
 
 from helpers import pid_alive, server_for
-from rsched import sandbox, scripts, shellrun, utils_lib, utils_run
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.control import request_abort
-from rsched.engine.run_context import RunContext
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import Transcript, read_events
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.loop.control import request_abort
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import scripts, shellrun, utils_run
 from rsched.readmodels import util_stats
+from rsched.runs.transcript import Transcript, read_events
+from rsched.sandbox import sandbox
+from rsched.utils import utils_lib
 from scripted_endpoint import finish
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
@@ -187,8 +189,8 @@ def test_the_loop_installs_its_own_check_a_childs_kill_included(make_routine, mo
     parent's `kill`, or the parent finishing) without the process-wide flag ever moving, and
     its jailed calls must hear that too.
     """
-    from rsched.engine import control
-    from rsched.engine.loop import EngineLoop
+    from rsched.engine.loop import control
+    from rsched.engine.loop.loop import EngineLoop
 
     monkeypatch.setitem(control._ABORT, "flag", False)
 
@@ -239,8 +241,8 @@ def test_an_aborted_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     """Exit 130 is not the util failing: no `[hint]` sending a resumed run off to repair a
     util that is fine, no `[usage]`, and no reliability tick on the Stats tab.
     """
-    from rsched.engine.executor import do_util
-    from rsched.engine.observations import format_observation
+    from rsched.engine.actions.executor import do_util
+    from rsched.engine.observations.observations import format_observation
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)

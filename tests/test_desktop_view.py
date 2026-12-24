@@ -7,9 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from rsched.web import api_screen_view, screen_proxy
 from rsched.web.app import create_app
-from rsched.web.screen_proxy import BROWSER, DESKTOP
+from rsched.web.screens import api_screen_view, screen_proxy
+from rsched.web.screens.screen_proxy import BROWSER, DESKTOP
 from servers import TEST_TOKEN, make_test_server
 
 AUTH = {"Authorization": f"Bearer {TEST_TOKEN}"}

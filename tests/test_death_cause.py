@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rsched.daemon import deathcause
+from rsched.runs import deathcause
 
 
 def test_classify_cause_separates_the_deaths_that_need_different_investigations():

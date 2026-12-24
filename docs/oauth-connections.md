@@ -22,7 +22,7 @@ OAuth has two halves that live in different places, because a routine run is hea
 
 ## Pieces
 
-- **`oauth/providers.py`** — the provider registry (`PROVIDERS`): non-secret endpoints + flags per
+- **`connections/providers.py`** — the provider registry (`PROVIDERS`): non-secret endpoints + flags per
   provider. Notion is implemented (auth-code + PKCE, long-lived token, no device flow); Google and
   Slack are scaffold entries. OAuth *app* credentials live in the central Secrets store as
   `<PROVIDER>_OAUTH_CLIENT_ID` / `<PROVIDER>_OAUTH_CLIENT_SECRET`.
@@ -37,7 +37,7 @@ OAuth has two halves that live in different places, because a routine run is hea
   URL, the count is held against the provider's consent ceiling (Google's consent page hangs past
   50 scopes — observed 2026-11-08, undocumented), each connected account's GRANTED scopes are
   compared with the list as edited, and *save* writes `<PROVIDER>_OAUTH_SCOPES`
-  (`PUT /api/settings/oauth/{provider}/scopes`, judged by `oauth/scopes.py`). Saving changes no
+  (`PUT /api/settings/oauth/{provider}/scopes`, judged by `connections/scopes.py`). Saving changes no
   token — *save & reconnect <account>* (or the row's *reconnect*) is what does. A scope is also
   useless until its API is ENABLED in the Google Cloud project (Docs answered `SERVICE_DISABLED`
   with its scope granted, 2026-11-10), so the editor links the project's console — read off the
@@ -59,17 +59,17 @@ OAuth has two halves that live in different places, because a routine run is hea
   that serves several connections is routed to request one only when NONE of them is bound
   (`exec_env._unbound_connection_request`): with Google bound, a Drive 403 is not a missing
   Health connection.
-- **`oauth/store.py`** — the connection store: one `connections.json` next to `config.yaml`, keyed
+- **`connections/store.py`** — the connection store: one `connections.json` next to `config.yaml`, keyed
   `"<provider>:<account>"`, written atomically at mode 0600 (modeled on the Secrets store). Values
   are write-only over the API (`list_connections` returns metadata only, never tokens). The
   daemon/web process is the single writer (a lock serializes the connect callback vs. the refresh
   worker). `tokens_for_routine` turns a routine's bindings into the env vars its utils receive.
-- **`web/settings/oauth.py`** — the flow. `authorize-start` (authed) mints a `state` + PKCE verifier
+- **`web/connections/oauth.py`** — the flow. `authorize-start` (authed) mints a `state` + PKCE verifier
   and returns the provider authorize URL; the user consents in a new tab; the provider redirects to
   the **public `GET /oauth/callback`** (mounted without the bearer dependency, like the webhook
   route — the unguessable per-flow `state` is the CSRF guard), which exchanges the code and writes
   the connection. The Settings tab polls the flow until the callback reports `connected`.
-- **`oauth/redirecturi.py`** — `private_host_caveat(redirect_uri)`: one sentence when the target
+- **`connections/redirecturi.py`** — `private_host_caveat(redirect_uri)`: one sentence when the target
   resolves into a range a provider will refuse (RFC1918, loopback, link-local, and the IPv6
   equivalents), "" otherwise. An unresolvable name says nothing — a guess is not a cause.
 - **`daemon/oauth_refresh.py`** — `OAuthRefreshManager`, started by each scheduler tick but run

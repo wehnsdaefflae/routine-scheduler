@@ -9,10 +9,10 @@ import pytest
 from ctx_builders import make_ctx
 from helpers import set_capabilities
 from rsched.config import ServerConfig
+from rsched.core.paths import atomic_write_json, read_json
 from rsched.endpoints.base import EndpointError
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json, read_json
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import (
     WORKFLOW_MD,
     ScriptedRegistry,
@@ -34,11 +34,11 @@ def test_apply_model_switch(make_routine):
     """The engine applies a mid-run model switch from control.json, edge-triggered on its ts, and
     ignores an unknown endpoint. for_model re-resolves every turn, so the next turn uses it."""
     from rsched.config import ModelConfig, load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.loop import EngineLoop
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.switches import apply_model_switch
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.loop.switches import apply_model_switch
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="sw")
     server = _server(d)
@@ -74,10 +74,10 @@ def test_apply_model_switch(make_routine):
 def test_ensure_decomposed_builds_main_on_run(make_routine, monkeypatch):
     """A routine created as (workflow + instruction) with no main.md — the wizard's clarify session —
     is decomposed on run: main.md + stages written, carrying the workflow's tools allowlist through."""
+    from rsched.authoring import adapt as adapt_mod
     from rsched.config import load_routine
-    from rsched.engine import runtime as runtime_mod
-    from rsched.workflows import adapt as adapt_mod
-    from rsched.workflows import library as lib_mod
+    from rsched.engine.loop import runtime as runtime_mod
+    from rsched.library.workflows import library as lib_mod
 
     d = make_routine(slug="clarifyish")
     (d / "main.md").unlink()                                   # make it un-decomposed
@@ -136,7 +136,7 @@ def test_inbox_unreadable_message_logged_and_left(tmp_path, caplog, monkeypatch)
     import logging
     from pathlib import Path
 
-    from rsched.engine import inbox as inbox_mod
+    from rsched.messages import inbox as inbox_mod
 
     d = tmp_path / "r"
     (d / "inbox").mkdir(parents=True)
@@ -315,7 +315,7 @@ def test_resume_after_engine_forced_end_keeps_interruption_framing(make_routine,
 
 
 def test_orphaned_children_detection():
-    from rsched.engine.history import orphaned_children
+    from rsched.engine.loop.history import orphaned_children
 
     events = [
         {"type": "child_start", "payload": {"n": 1, "label": "seq", "mode": "sequential"}},
@@ -399,7 +399,7 @@ def test_write_util_header_gate_blocks_bad_docs(make_routine, scripted, monkeypa
     """A util without tags, or reading a credential env var its secrets: line does not
     declare, is rejected BEFORE the approval ask and before any write — the observation
     names the fix (this is what lets the Settings page prompt for every needed secret)."""
-    import rsched.utils_lib as ul
+    import rsched.utils.utils_lib as ul
 
     wrote = []
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -419,7 +419,7 @@ def test_write_util_header_gate_blocks_bad_docs(make_routine, scripted, monkeypa
     # R93: the RENDERED observation reports a header violation AS a header violation —
     # naming each problem — never as the generic "selftest FAILED" (which sent authors
     # debugging their test logic instead of adding a header line)
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
     rendered = format_observation(wu["payload"])
     assert "docstring HEADER violations" in rendered
     assert "FOO_API_KEY" in rendered and "tags" in rendered
@@ -427,8 +427,8 @@ def test_write_util_header_gate_blocks_bad_docs(make_routine, scripted, monkeypa
 
 
 def test_write_util_gating_and_commit(make_routine, scripted, monkeypatch):
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     seen = {}
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -436,7 +436,7 @@ def test_write_util_gating_and_commit(make_routine, scripted, monkeypatch):
     monkeypatch.setattr(ul, "write_util_file",
                         lambda home, name, content: seen.update(name=name, content=content))
     monkeypatch.setattr(ur, "selftest", lambda home, name, **k: (True, "selftest: ok"))
-    monkeypatch.setattr("rsched.libgit.commit",
+    monkeypatch.setattr("rsched.git.libgit.commit",
                         lambda home, msg, **kw: seen.update(commit=msg) or True)
     _d, _ep, status, _run_dir, events = _run(make_routine, scripted, [
         {"say": "No util fits — creating one.", "kind": "write_util", "name": "adder",
@@ -450,15 +450,15 @@ def test_write_util_gating_and_commit(make_routine, scripted, monkeypatch):
 
 
 def test_write_util_selftest_failure_not_committed(make_routine, scripted, monkeypatch):
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     committed = []
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
     monkeypatch.setattr(ul, "exists", lambda home, name: False)
     monkeypatch.setattr(ul, "write_util_file", lambda home, name, content: None)
     monkeypatch.setattr(ur, "selftest", lambda home, name, **k: (False, "AssertionError: boom"))
-    monkeypatch.setattr("rsched.libgit.commit", lambda home, m, **kw: committed.append(m) or True)
+    monkeypatch.setattr("rsched.git.libgit.commit", lambda home, m, **kw: committed.append(m) or True)
     _d, ep, status, _run_dir, events = _run(make_routine, scripted, [
         {"say": "Create it.", "kind": "write_util", "name": "bad", "content": util_src("bad")},
         finish(status="partial", summary="util did not pass selftest"),
@@ -472,8 +472,8 @@ def test_write_util_selftest_failure_not_committed(make_routine, scripted, monke
 def test_write_util_selftest_failure_output_keeps_the_tail(make_routine, scripted, monkeypatch):
     """R93: a LONG selftest log is truncated head+tail, never head-sliced — the traceback's
     END (the AssertionError that explains the failure) must reach the observation."""
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     long_output = ("exit 1\nstdout:\n" + "filler line\n" * 400
                    + "stderr:\nTraceback (most recent call last):\nAssertionError: THE-CAUSE")
@@ -491,8 +491,8 @@ def test_write_util_selftest_failure_output_keeps_the_tail(make_routine, scripte
     assert len(out) < len(long_output)                    # it WAS truncated…
     assert out.endswith("AssertionError: THE-CAUSE")      # …but the tail survived
     assert "truncated" in out                             # and says so (head+tail marker)
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
     monkeypatch.setattr(ul, "exists", lambda home, name: False)
@@ -518,7 +518,7 @@ def test_write_util_selftest_failure_output_keeps_the_tail(make_routine, scripte
 def test_is_approval_accepts_natural_affirmatives():
     """F161: approval answers arrive as free text over Discord — 'Do it. The mail is …'
     was recorded as a DECLINE because only a narrow word list counted as approval."""
-    from rsched.engine.interact import is_approval
+    from rsched.engine.asks.interact import is_approval
 
     assert is_approval("Do it. The mail is x@example.org")
     assert is_approval("ja, mach das")
@@ -533,7 +533,7 @@ def test_approval_settles_only_on_clear_words():
     """D38: a blocking approval is settled by a clear approve OR a clear decline —
     anything else is not an answer (the wait loop holds it as a delayed user message
     and keeps the question open)."""
-    from rsched.engine.interact import _settles_approval
+    from rsched.engine.asks.interact import _settles_approval
 
     assert _settles_approval("Approve")
     assert _settles_approval("Do it. The mail is x@example.org")
@@ -569,8 +569,8 @@ def test_write_util_denied_without_grant(make_routine, scripted):
 def test_write_util_autonomous_revisions(make_routine, scripted, monkeypatch):
     """confirm: revisions-only — revising an existing util skips the approval round
     (the selftest still gates the commit); the grants unit tests cover create-still-asks."""
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
     monkeypatch.setattr(ul, "exists", lambda home, name: True)          # a revision…
@@ -578,7 +578,7 @@ def test_write_util_autonomous_revisions(make_routine, scripted, monkeypatch):
     monkeypatch.setattr(ul, "read_util", lambda home, name: util_src("adder"))
     monkeypatch.setattr(ul, "write_util_file", lambda home, name, content: None)
     monkeypatch.setattr(ur, "selftest", lambda home, name, **k: (True, "selftest: ok"))
-    monkeypatch.setattr("rsched.libgit.commit", lambda home, msg, **kw: True)
+    monkeypatch.setattr("rsched.git.libgit.commit", lambda home, msg, **kw: True)
     d = make_routine(slug="wuauto")
     scripted([
         {"say": "Fix it.", "kind": "write_util", "name": "adder", "content": util_src("adder")},
@@ -673,7 +673,7 @@ def test_finish_with_pending_user_message_defers_and_delivers(make_routine, scri
     """R108/F268: a user message landing in the window between the turn's inbox drain and
     the model's `finish` is never silently swallowed — the finish is set aside (a rejected
     observation) and the message is delivered as the next actionable turn."""
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="finrace")
 
@@ -746,7 +746,7 @@ def test_finish_gate_rejects_an_incomplete_accounting(make_routine, scripted, mo
     that skips one, or gives a verdict with nothing after it, is set aside for one turn (the
     R108 deferral shape). The engine checks presence and shape, never the semantics.
     """
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
 
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     d = make_routine(slug="stopper", workflow_md=DONE_WHEN_MD)
@@ -771,7 +771,7 @@ def test_finish_gate_rejects_an_incomplete_accounting(make_routine, scripted, mo
     assert upd["payload"]["judged"] == {"d1": "met", "d2": "unmet"}
     assert upd["payload"]["met"] == []                  # a Done-when line never retires anything
     # …and the next run opens with the residual rather than a verdict
-    from rsched.engine.finish_digest import digest_section
+    from rsched.engine.prompt.finish_digest import digest_section
     assert "d2 — Reuters returns 403" in digest_section(d)
 
 
@@ -779,7 +779,8 @@ def test_a_briefed_run_answers_for_its_brief_not_the_recipe(make_routine, script
                                                             monkeypatch):
     """A run the operator started for one job accounts for that job — `b1` — instead of every
     line of its recipe's Done when."""
-    from rsched.engine import brief, verifier
+    from rsched.engine.finish import verifier
+    from rsched.runs import brief
 
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     d = make_routine(slug="briefrun", workflow_md=DONE_WHEN_MD)
@@ -817,7 +818,8 @@ def test_verifier_challenges_once_then_the_run_keeps_the_last_word(make_routine,
     Without the once-only rule a stubborn model and a stubborn judge trade refutations until
     the budget dies.
     """
-    from rsched.engine import finishline, verifier
+    from rsched.engine.finish import verifier
+    from rsched.runs import finishline
 
     d = make_routine(slug="verif")
     finishline.save(d, {"outcomes": [{"text": "the PDF is verified", "judge": "run"}]},
@@ -857,7 +859,7 @@ def test_a_line_whose_stage_was_never_entered_goes_to_the_judge_with_that_as_a_h
     and filed a false `unmet` about its own work. Now ONE judge sees every claim, with the stage
     signal as a note it weighs.
     """
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
 
     seen = []
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: (
@@ -893,7 +895,7 @@ def test_a_judge_refuting_a_stage_keyed_line_still_challenges_it_once(make_routi
     """The hint demotion must not cost the check its teeth: when the judge — now reading the
     actions — does refute, the line is challenged exactly once and the run keeps the last word.
     """
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
 
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [
         {"id": c["id"], "text": c["text"], "evidence": "no action published anything"}
@@ -927,7 +929,8 @@ def test_a_judge_refuting_a_stage_keyed_line_still_challenges_it_once(make_routi
 def test_a_verifier_that_accepts_never_touches_the_finish(make_routine, scripted, monkeypatch):
     """The common path: nothing refuted, so the finish lands on the first try and the finish
     line records no dispute."""
-    from rsched.engine import finishline, verifier
+    from rsched.engine.finish import verifier
+    from rsched.runs import finishline
 
     d = make_routine(slug="verif2")
     finishline.save(d, {"outcomes": [{"text": "the PDF is verified", "judge": "run"}]},
@@ -947,7 +950,7 @@ def test_reserved_finish_surfaces_still_queued_message(make_routine, scripted):
     """The spent reserved-finish turn cannot defer (the next boundary would force-finish
     with an engine string) — the finish goes through, and the summary tells BOTH sides the
     message is still queued; the next leg's boot drain delivers it."""
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="finrace2", budgets={"max_turns": 1})
 
@@ -1241,7 +1244,7 @@ def test_wait_returns_at_once_when_nothing_left_to_wait_for(make_routine, script
 
 
 def test_kill_child(make_routine, scripted, monkeypatch):
-    from rsched.engine import subruns
+    from rsched.engine.children import subruns
 
     # The kill and the parent's exit each JOIN the child (KILL_JOIN_S). A child asleep on a
     # 30 s clock therefore cost this one test two full joins — 24 s of the fast gate, its
@@ -1593,7 +1596,7 @@ def test_boot_inbox_message_lands_in_system_prompt(make_routine, scripted):
 
 
 def test_abort_flag(make_routine, scripted):
-    import rsched.engine.loop as loop_mod
+    import rsched.engine.loop.loop as loop_mod
 
     def act_then_abort():
         loop_mod._ABORT["flag"] = True
@@ -1766,7 +1769,7 @@ def test_own_recipe_writes_need_the_recipe_authoring_capability(make_routine, sc
     access to its own working directory silently handed it the right to reword its own task.
     routine.yaml stays blocked either way.
     """
-    from rsched.engine.transcript import read_events as _read
+    from rsched.runs.transcript import read_events as _read
 
     d = make_routine(slug="frozen")
     scripted([
@@ -1808,7 +1811,7 @@ def test_a_write_root_over_the_own_dir_no_longer_unlocks_the_recipe(make_routine
     different decisions and the second one now has its own switch."""
     import yaml as _yaml
 
-    from rsched.engine.transcript import read_events as _read
+    from rsched.runs.transcript import read_events as _read
 
     d = make_routine(slug="rooted")
     cfg = _yaml.safe_load((d / "routine.yaml").read_text())
@@ -1992,7 +1995,7 @@ def test_a_handler_that_raises_becomes_an_error_observation(make_routine, script
     run, the model never told which action broke. dispatch_action now turns it into an error
     observation (the traceback in the log and the transcript's error stream) and the run
     carries on to its own finish."""
-    from rsched.engine import executor
+    from rsched.engine.actions import executor
 
     def _boom(_action, _ctx):
         msg = "handler exploded"
@@ -2073,7 +2076,7 @@ def test_previous_runs_ride_the_run_history_permission(make_routine, scripted):
     run-history permission's 'all' depth; the live run's own tree stays readable."""
     import yaml as _yaml
 
-    from rsched.engine.transcript import read_events as _read
+    from rsched.runs.transcript import read_events as _read
 
     d = make_routine(slug="historian")
     for ts, text in (("20250101-000000", "OLDEST RESULT"), ("20260101-000000", "ANCIENT RESULT")):
@@ -2157,8 +2160,8 @@ def test_second_shed_disables_provider_schema_for_the_run(make_routine, scripted
 def test_unlimited_token_budget_never_trips():
     """max_total_tokens = -1 (the default) disables the token ceiling: no violation, no 85%
     warning, no compaction pressure — and a child inherits unlimited, not garbage halves."""
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)   # only budget fields matter here
     ctx._budget_warned = set()             # …including which warning lines were said
@@ -2187,8 +2190,8 @@ def test_unlimited_time_and_cost_budgets_honor_minus_one():
     finite time/cost caps still trip exactly as before."""
     import time as _t
 
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)
     ctx._budget_warned = set()
@@ -2226,8 +2229,8 @@ def test_conversation_total_turn_budget_caps_the_whole_conversation():
     conversation's whole life), independent of the per-reply max_turns window."""
     import time as _t
 
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)
     ctx._budget_warned = set()
@@ -2267,8 +2270,8 @@ def test_unlimited_turn_budget_honors_minus_one():
     finite max_turns still trips exactly as before."""
     import time as _t
 
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)
     ctx._budget_warned = set()
@@ -2293,7 +2296,7 @@ def test_unlimited_turn_budget_honors_minus_one():
 def test_usage_accounting_cache_keys_and_resume_base(tmp_path):
     """add_usage folds cache traffic in (kept out of "in" so token budgets keep meaning);
     usage_total() adds earlier legs' spend — budgets stay on the fresh window."""
-    from rsched.engine.budgets_config import Budgets
+    from rsched.engine.budgets.budgets_config import Budgets
 
     # A REAL context (F1063 step 3 removed the two accessors that let `RunContext.__new__` book
     # at all); only the budgets are pinned, because the ceiling is what this test is about.
@@ -2465,14 +2468,14 @@ def test_compaction_antithrash(make_routine, monkeypatch):
     """Head + tail are an incompressible floor: once the middle is a handful of messages, or
     the prompt hasn't grown since the last archive, compact_if_needed must SKIP — each attempt
     costs a full-prompt LLM call (seen live: 4 compactions/run, the last saving 5k chars)."""
-    import rsched.engine.window as window_mod
+    import rsched.engine.prompt.window as window_mod
     from rsched.config import load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
-    from rsched.engine.loop import EngineLoop
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
-    from rsched.engine.window import compact_if_needed
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.prompt.window import compact_if_needed
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="cmp")
     run_dir = d / "runs" / TS
@@ -2519,13 +2522,13 @@ def test_failed_archival_degrades_without_error_card(make_routine, monkeypatch):
     takes the pass and the reason rides the neutral `compaction` event; no red `error`
     event may be emitted for it."""
     from rsched.config import load_routine
-    from rsched.engine import window as window_mod
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
-    from rsched.engine.loop import EngineLoop
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript, read_events
-    from rsched.engine.window import compact_if_needed
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.prompt import window as window_mod
+    from rsched.engine.prompt.window import compact_if_needed
+    from rsched.runs.transcript import Transcript, read_events
 
     d = make_routine(slug="cmpdeg")
     run_dir = d / "runs" / TS
@@ -2540,7 +2543,7 @@ def test_failed_archival_degrades_without_error_card(make_routine, monkeypatch):
         raise RuntimeError("proxy: call timed out after 599s")
     # the archival call is what fails, and it now fails inside its own thread — the run
     # carries on with the digest and the reason is recorded, never raised at the loop
-    from rsched.engine import historyarchive as archive_mod
+    from rsched.engine.loop import historyarchive as archive_mod
     monkeypatch.setattr(archive_mod, "archive_middle", _boom)
 
     class _Tiny:
@@ -2703,7 +2706,7 @@ def test_parallel_cap_guard_counts_only_running_children():
     guard returns the documented reason; a finished child frees its slot."""
     from types import SimpleNamespace
 
-    from rsched.engine.subruns import MAX_PARALLEL, SubrunManager
+    from rsched.engine.children.subruns import MAX_PARALLEL, SubrunManager
 
     parent = SimpleNamespace(ctx=SimpleNamespace(
         sub_counter=[MAX_PARALLEL], depth=0,
@@ -2723,7 +2726,7 @@ def test_fifth_concurrent_spawn_rejected_at_the_parallel_cap(make_routine, scrip
     parent releases only after the rejection."""
     import threading
 
-    from rsched.engine.subruns import MAX_PARALLEL
+    from rsched.engine.children.subruns import MAX_PARALLEL
 
     release = threading.Event()
 
@@ -2788,8 +2791,8 @@ def test_loop_compaction_archives_middle_to_history(make_routine, scripted, monk
     """
     import yaml as _yaml
 
-    import rsched.engine.runtime as runtime_mod
-    from rsched.engine.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
+    import rsched.engine.loop.runtime as runtime_mod
+    from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
 
     d = make_routine(slug=f"cmp-{(archival_model or 'none').split('-')[0]}",
                      budgets={"max_turns": 40})
@@ -2878,11 +2881,11 @@ def test_revise_marker_unlocks_recipe_for_the_leg(make_routine):
     leg (one-shot, cleared on read); an ordinary run keeps its recipe sealed, and routine.yaml
     stays sealed even under revise (config is never recipe)."""
     from rsched.config import load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.loop import EngineLoop
-    from rsched.engine.revise import REVISE_MARKER, write_revise_marker
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.runs.revise import REVISE_MARKER, write_revise_marker
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="rv")
     server = _server(d)
@@ -2912,8 +2915,8 @@ def test_revise_marker_unlocks_recipe_for_the_leg(make_routine):
 def test_write_util_failure_never_installs_creation(make_routine, scripted, monkeypatch):
     """F584/D161: a failed selftest never installs the script at all — only the STAGED name is
     written, so `utils/bad` never exists for a concurrent `gu` caller, not even mid-selftest."""
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     written, removed = [], []
     monkeypatch.setattr(ul, "ensure_library", lambda home, remote="": None)
@@ -2935,8 +2938,8 @@ def test_write_util_failure_never_installs_creation(make_routine, scripted, monk
 def test_write_util_failure_leaves_revision_uninstalled(make_routine, scripted, monkeypatch):
     """Revising an existing util: a failed selftest leaves the PREVIOUS working text in place
     — since F584/D161 without a restore, because `utils/adder` was never written."""
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     writes = []
     old_source = util_src("adder") + "# the old working body\n"      # same header: no widening
@@ -2978,11 +2981,11 @@ def test_write_util_path_name_rejected_in_schema_cycle(make_routine, scripted):
 def test_build_child_carries_tools_allowlist(make_routine, monkeypatch):
     """A child materialized from a pattern with a `tools:` allowlist gets that allowlist on
     its EngineLoop — the restriction must not be dropped between materialize and the loop."""
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.childrun import build_child, claim_child
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
-    from rsched.workflows import adapt
+    from rsched.authoring import adapt
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.children.childrun import build_child, claim_child
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="childtools")
     monkeypatch.setattr(adapt, "materialize", lambda home, slug: (
@@ -3034,7 +3037,7 @@ def test_a_missing_child_refusal_names_the_action_that_lists_them(tmp_path):
     import threading
     from types import SimpleNamespace
 
-    from rsched.engine.subruns import SubrunManager
+    from rsched.engine.children.subruns import SubrunManager
 
     sub = SimpleNamespace(n=1, label="t", status="", mode="parallel", summary="",
                           done=threading.Event(), announced=False, collected_paths=(),
@@ -3056,7 +3059,7 @@ def test_wait_timeout_reports_timed_out():
     import threading
     from types import SimpleNamespace
 
-    from rsched.engine.subruns import SubrunManager
+    from rsched.engine.children.subruns import SubrunManager
 
     sub = SimpleNamespace(n=1, label="t", status="", mode="parallel", summary="",
                           done=threading.Event(), announced=False,
@@ -3086,8 +3089,8 @@ def test_wait_timeout_reports_timed_out():
 def test_write_util_edit_mode_patches_in_place(make_routine, scripted, monkeypatch):
     """D42-B/F187: an anchor/replacement write_util patches the EXISTING source engine-side
     — no 50KB re-emit — and the synthesized script rides the same selftest+commit gate."""
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     source = util_src("adder") + "print('old behaviour')\n"
     seen = {}
@@ -3097,7 +3100,7 @@ def test_write_util_edit_mode_patches_in_place(make_routine, scripted, monkeypat
     monkeypatch.setattr(ul, "write_util_file",
                         lambda home, name, content: seen.update(name=name, content=content))
     monkeypatch.setattr(ur, "selftest", lambda home, name, **k: (True, "selftest: ok"))
-    monkeypatch.setattr("rsched.libgit.commit",
+    monkeypatch.setattr("rsched.git.libgit.commit",
                         lambda home, msg, **kw: seen.update(commit=msg) or True)
     _d, _ep, status, _run_dir, events = _run(make_routine, scripted, [
         {"say": "3-line fix, no re-emit.", "kind": "write_util", "name": "adder",
@@ -3115,7 +3118,7 @@ def test_write_util_edit_mode_patches_in_place(make_routine, scripted, monkeypat
 def test_write_util_edit_mode_teaches_on_bad_anchor(make_routine, scripted, monkeypatch):
     """A missed anchor must not write anything — the observation teaches the verbatim-copy
     route (util show --full); an ambiguous anchor names the count and the all: escape."""
-    import rsched.utils_lib as ul
+    import rsched.utils.utils_lib as ul
 
     source = util_src("adder") + "x = 1\nx = 1\n"
     wrote = []
@@ -3143,7 +3146,7 @@ def test_edit_mode_is_one_rule_for_both_library_kinds():
     empty anchor is the case in point: "" occurs between every two characters, and counted it
     reads as "occurs N× … set all: true", after which `all: true` would weave the replacement
     between every character."""
-    from rsched.engine.authoring import anchor_edit
+    from rsched.engine.actions.authoring import anchor_edit
 
     kw = {"current": "the util's current source", "verbatim_from": "<show>",
           "whole": "'content'"}
@@ -3161,8 +3164,8 @@ def test_edit_mode_is_one_rule_for_both_library_kinds():
 def test_write_util_edit_mode_needs_an_existing_util(make_routine, scripted, monkeypatch):
     """Edit mode cannot create — a missing util yields a teaching edit_failed, and the
     ambiguous-anchor escape hatch all: true replaces every occurrence when set."""
-    import rsched.utils_lib as ul
-    import rsched.utils_run as ur
+    import rsched.execution.utils_run as ur
+    import rsched.utils.utils_lib as ul
 
     source = util_src("adder") + "x = 1\nx = 1\n"
     seen = {}
@@ -3173,7 +3176,7 @@ def test_write_util_edit_mode_needs_an_existing_util(make_routine, scripted, mon
     monkeypatch.setattr(ul, "write_util_file",
                         lambda home, name, content: seen.update(content=content))
     monkeypatch.setattr(ur, "selftest", lambda home, name, **k: (True, "selftest: ok"))
-    monkeypatch.setattr("rsched.libgit.commit", lambda home, msg, **kw: True)
+    monkeypatch.setattr("rsched.git.libgit.commit", lambda home, msg, **kw: True)
     _d, _ep, status, _run_dir, events = _run(make_routine, scripted, [
         {"say": "edit a ghost", "kind": "write_util", "name": "ghost",
          "anchor": "x = 1", "replacement": "x = 2"},

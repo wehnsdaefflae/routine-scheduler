@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from rsched import lanes, schedule
+from rsched.config import schedule
+from rsched.fleet import lanes
 
 
 def _card(c, slug: str) -> dict:

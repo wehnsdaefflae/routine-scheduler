@@ -83,7 +83,7 @@ it; and when a conversation **did substantial work** (eight turns or more, finis
 do more, the prompt appears above the composer button instead: *"This conversation did real
 work — 23 turns — distil the procedure that satisfied it into a playbook?"* One prompt at the
 right moment, not a nag on every conversation. Started from a playbook, both offer the
-refinement instead. The server decides which (`src/rsched/web/playbook_offer.py`); the ghost
+refinement instead. The server decides which (`src/rsched/readmodels/playbook_offer.py`); the ghost
 button under the composer stays for the conversations neither reason covers.
 
 Save always creates a **new** playbook (the slug is suffixed if it collides). A toast tells you the

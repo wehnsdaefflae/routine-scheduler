@@ -8,8 +8,8 @@ import pytest
 from playwright.sync_api import expect
 
 from helpers import PRODUCES
-from rsched.engine import obligations
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.goals import obligations
 
 #: One record per card kind on the band: (the kind, the fields it needs to render, the locator
 #: that finds its card, the button whose click reaches the route). Read off each kind's own

@@ -1,5 +1,5 @@
 // A BACKGROUND call's rows, and the kill confirmation that ends one (D118, D176) — the one
-// place the console turns `engine/background.py`'s payloads into sentences.
+// place the console turns `engine/background/background.py`'s payloads into sentences.
 //
 // Its own module for two reasons. `transcript.js` is over the repo's 350-line house bar and
 // frozen at its ratchet ceiling, so an addition belongs in a new file (CLAUDE.md Standards,
@@ -30,7 +30,7 @@ function cancelEnding(o) {
     : "only its delivery stopped; the work runs to its own end unread";
 }
 
-// The cancelled call's OWN observation row (engine/background.py `cancel`, the `observation`
+// The cancelled call's OWN observation row (engine/background/background.py `cancel`, the `observation`
 // event it writes). Before F723 this payload matched no background branch and fell through to
 // the ordinary util branch, where it rendered `undefined → exit undefined` — a row that existed,
 // carried no state, and told the reader nothing true: not that the call was cancelled, not which
@@ -124,7 +124,7 @@ export function killText(o) {
 /** The ACTION line's brief for a kill, or null to leave it to `BRIEF_FIELD`.
  *
  * `BRIEF_FIELD.kill` is `n` and must stay so: `transcript.js` holds that map in lockstep with
- * `engine/actionschema.py` (tests/test_actions.py parses the JS literal). So a handle-addressed
+ * `engine/actions/actionschema.py` (tests/test_actions.py parses the JS literal). So a handle-addressed
  * kill rendered a BLANK brief — the same defect as the sentence above, one line earlier in the
  * same row — and the fix belongs here rather than in the mirrored map.
  */

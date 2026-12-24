@@ -9,10 +9,10 @@ from datetime import UTC, datetime, timedelta
 
 import rsched.daemon.scheduler as sched_mod
 from helpers import health_events
-from rsched import lane_runs, lanes, schedule_once
-from rsched.daemon import pause
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
+from rsched.fleet import lane_runs, lanes
+from rsched.scheduling import pause, schedule_once
 from run_builders import FakeRunner
 from servers import authed_client, make_test_server
 

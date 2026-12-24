@@ -13,12 +13,14 @@ from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ... import machine_privilege, sandbox, utils_run
-from ... import machines as machines_mod
-from ...config import MachineConfig
-from ...machine_queue import REMOTE_UTIL
-from ...secrets import load_secrets
-from .common import rewrite_block, server_of
+from rsched.config import MachineConfig
+from rsched.config.common import rewrite_block, server_of
+from rsched.execution import utils_run
+from rsched.machines import machine_privilege
+from rsched.machines import machines as machines_mod
+from rsched.machines.machine_queue import REMOTE_UTIL
+from rsched.sandbox import sandbox
+from rsched.secrets.secrets import load_secrets
 
 router = APIRouter()
 

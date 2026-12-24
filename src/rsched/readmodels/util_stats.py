@@ -33,13 +33,16 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from .. import libgit, sandboxprofile, utils_run
-from ..config import ServerConfig
-from ..engine.transcript import read_events
-from ..ids import now_iso
-from ..paths import atomic_write_json
-from ..utils_lib import USAGE_ERROR_EXIT
-from . import library_reads, memo
+from rsched.config import ServerConfig
+from rsched.core import memo
+from rsched.core.ids import now_iso
+from rsched.core.paths import atomic_write_json
+from rsched.execution import utils_run
+from rsched.git import libgit
+from rsched.library import library_reads
+from rsched.runs.transcript import read_events
+from rsched.sandbox import sandboxprofile
+from rsched.utils.utils_lib import USAGE_ERROR_EXIT
 
 log = logging.getLogger("rsched.util_stats")
 
@@ -47,7 +50,7 @@ OUTCOMES = ("ok", "error", "usage_error", "missing", "denied", "rejected")
 _EXECUTED = ("ok", "error", "usage_error")   # outcomes where the util actually ran
 _PSEUDO = ("list", "show")                   # catalog discovery, not execution
 
-# A stat-validated memo (see rsched/registry.py): re-decided from the filesystem on every
+# A stat-validated memo (see rsched/runs/registry.py): re-decided from the filesystem on every
 # lookup, so the disk stays the source of truth, and terminal transcripts never change, so
 # each is parsed exactly once per process. Its own dict rather than `memo.memoized`, whose
 # bound is sized for read models and would be flooded by one entry per transcript. Each
@@ -111,7 +114,7 @@ def _stream_utils(server: ServerConfig) -> tuple[dict, set[str], int]:
     from the leg before it, so each leg's record carries the run's CUMULATIVE histogram, and
     summing the legs counted a ten-reply conversation's ten calls as 55.
     """
-    from .usage_stream import usage_runs
+    from rsched.runs.usage_stream import usage_runs
 
     agg: dict[str, dict] = {}
     covered: set[str] = set()
@@ -319,10 +322,10 @@ def write_util_stats_snapshot(server: ServerConfig) -> dict:
     """Compute `util_stats(server)` once and persist it (atomic replace) to
     `snapshot_path()`, stamped with a `generated` ISO timestamp. Returns the snapshot dict.
 
-    ONE caller: `daemon/util_stats_watch.py`, debounced on run events, in a thread. It used to
-    be every engine at its own run end, which made each run in the fleet pay for a git walk,
-    a parse of the whole usage stream and a scan of every un-counted transcript — to produce a
-    file no engine reads.
+    ONE caller: `daemon/watches/util_stats_watch.py`, debounced on run events, in a thread. It used
+    to be every engine at its own run end, which made each run in the fleet pay for a git walk, a
+    parse of the whole usage stream and a scan of every un-counted transcript — to produce a file no
+    engine reads.
 
     Best-effort on the WRITE — an I/O error is swallowed so a caller for whom this is only
     telemetry can never be broken by it — but the computed data is always returned.

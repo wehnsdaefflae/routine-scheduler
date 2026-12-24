@@ -1,4 +1,4 @@
-"""Creation collects the OUTCOME contract (engine/outcome_words.py): `create_routine` creates or
+"""Creation collects the OUTCOME contract (authoring/outcome_words.py): `create_routine` creates or
 queues nothing without `produces`, writes it into the new routine.yaml as declared, and the
 recipe it builds names the measures in `## Done when` — so a routine is born answering "what is
 this for, counted how", the question freelance-radar was never asked."""
@@ -10,12 +10,13 @@ import yaml
 
 from create_routine_builders import ACTION, _approve, _ctx, _server
 from helpers import PRODUCES
+from rsched.authoring import outcome_words, pipeline
 from rsched.config.outcome import OutcomeConfig
 from rsched.endpoints.base import Completion
-from rsched.engine import create_confirm, create_routine, donewhen, outcome_words
-from rsched.engine.create_routine import DRAFT_RELPATH
-from rsched.readmodels.surface_outcome import names_a_measure
-from rsched.workflows import pipeline
+from rsched.engine.actions.create_routine import create_confirm, create_routine
+from rsched.engine.actions.create_routine.create_routine import DRAFT_RELPATH
+from rsched.library import donewhen
+from rsched.setup.surface_outcome import names_a_measure
 
 
 def _confirmed(ctx, action: dict) -> dict:
@@ -73,7 +74,7 @@ def test_a_malformed_contract_is_refused_at_the_draft(tmp_path):
 
 
 def test_a_scheduled_run_queues_nothing_without_it(tmp_path):
-    from rsched import pending
+    from rsched.messages import pending
 
     server = _server(tmp_path)
     bare = {k: v for k, v in ACTION.items() if k != "produces"}
@@ -84,7 +85,7 @@ def test_a_scheduled_run_queues_nothing_without_it(tmp_path):
 
 def test_the_created_routine_declares_it_and_its_recipe_names_it(tmp_path):
     from rsched.config import load_routine
-    from rsched.readmodels.surface_outcome import _outcome_nodes
+    from rsched.setup.surface_outcome import _outcome_nodes
 
     server = _server(tmp_path)
     obs = _confirmed(_ctx(server, home="conversations_home"), dict(ACTION))
@@ -113,7 +114,7 @@ def test_the_generator_is_told_the_measures_and_the_line_to_write():
 
 
 def test_a_hand_made_proposal_without_it_is_not_materialized(tmp_path):
-    from rsched import pending
+    from rsched.messages import pending
     from servers import authed_client, seeded_server
 
     server = seeded_server(tmp_path)
@@ -132,7 +133,7 @@ def test_a_recipe_whose_done_when_names_no_measure_is_regenerated(monkeypatch):
     names no measure is refused and asked again — and the second answer is the one kept."""
     from types import SimpleNamespace
 
-    from rsched.engine import donewhen as dw
+    from rsched.library import donewhen as dw
 
     cfg = outcome_words.contract(PRODUCES)
     outline = {"stages": [{"name": "work", "scope": "do it", "inputs": "-", "outputs": "-"}]}

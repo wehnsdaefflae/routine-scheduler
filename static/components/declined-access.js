@@ -18,7 +18,7 @@
 //   because the draft is re-read when a decision lands while the page is open (F193);
 // * a CONVERSATION's capabilities panel has no draft and no accept — every card writes on
 //   click — so its press clears ONE named row through the conversation router
-//   (`web/api_conversation_grants.py`). A wholesale replace from a page that cannot re-read
+//   (`web/conversations/api_conversation_grants.py`). A wholesale replace from a page that cannot re-read
 //   first would drop whatever row arrived in between, and the rows in that same mapping
 //   include `secret:` allow-forever grants.
 //

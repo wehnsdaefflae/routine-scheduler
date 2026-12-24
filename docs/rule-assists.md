@@ -75,11 +75,11 @@ assists:
 ```
 
 Named `assists:` and not `triggers:` because `routine.yaml` already has a `triggers:` key —
-the events that FIRE a run (`rsched/triggers.py`). Different concept, same word; one name per
+the events that FIRE a run (`rsched/scheduling/triggers.py`). Different concept, same word; one name per
 concept is worth more than matching the note this was designed from.
 
 A rule declares a check by NAME. The predicate itself lives in
-`engine/assist_predicates.py`, because a rule is prose in a git-synced multi-writer
+`engine/assists/assist_predicates.py`, because a rule is prose in a git-synced multi-writer
 directory and must never be able to ship code. The registry is what the linter validates
 against, so a predicate removed from the engine turns every rule declaring it into a loud lint
 error rather than a silently dead assist. Each predicate declares the moment it answers at,
@@ -167,7 +167,7 @@ negotiate over it.
 ### The shared hold seam
 
 `pre-action` feeds the SAME interception the [consequence reminders](reminders.md) use —
-`engine/hold.py`, extracted when this second caller appeared. Two things go wrong if each
+`engine/loop/hold.py`, extracted when this second caller appeared. Two things go wrong if each
 layer owns its own:
 
 **The ledger key.** A hold is remembered so re-emitting the action is the confirmation to
@@ -184,7 +184,7 @@ specific-before-general: a reminder is evidence THIS routine gathered about THIS
 rule is a standing principle that applies to everyone, so when both fire the run hears the one
 it learned itself.
 
-**A third source: provenance** (`engine/provenance.py`, D259). Once a util whose header
+**A third source: provenance** (`engine/reminders/provenance.py`, D259). Once a util whose header
 declares `ingests:` has brought outside content into the run, the FIRST outbound action — a
 sending verb, a reserved channel, a `shell` — is held once per guard scope, naming where the
 content came from. It is asked last (specific before general, and it knows nothing about the
@@ -203,7 +203,7 @@ per claimed line) already apply to their own interventions, and it exists for th
 reason: a trigger that can fire twice on one situation livelocks a stubborn model into a dead
 budget.
 
-"Once" is per GUARD SCOPE, defined once in `engine/guardscope.py` (operator decision,
+"Once" is per GUARD SCOPE, defined once in `engine/loop/guardscope.py` (operator decision,
 2026-10-01): a routine's whole run, every leg of it, and a conversation's current REPLY — each
 reply is a new task, so the leg after an authored finish starts the guards fresh, while a reply
 interrupted and resumed is still that reply. The ledgers live in memory, so a resumed leg
@@ -219,7 +219,7 @@ A predicate that raises is **inert, never fatal**. A library document names the 
 run's work is not this layer's to lose.
 
 Every fire is counted, per assist, in `state/assists.json` — engine-written, in the same stat
-fields a reminder's tally keeps: `fires` plus the four-way outcome label (`rsched/assist_stats.py`
+fields a reminder's tally keeps: `fires` plus the four-way outcome label (`rsched/reminders/assist_stats.py`
 owns the file and is its only writer). At the free rungs the count alone answers the question
 precision is reviewed by — which assists fire, and how often — so a trigger that fires
 constantly is visible before anyone promotes it to a rung that costs turns. At the `hold` rung
@@ -231,7 +231,7 @@ read `reminders.STAT_FIELDS`, so there is no second spelling of `could_not` to l
 
 `rsched gate-replay <routine> [--rule SLUG]` also replays the rule assists — those of the rules
 the routine holds, plus a CANDIDATE rule named with `--rule` — over its archived runs
-(`engine/gatereplay_assists.py`, pure, beside the reminder and exit-check halves in
+(`readmodels/gatereplay_assists.py`, pure, beside the reminder and exit-check halves in
 docs/reminders.md). Each predicate is asked through its own code over a situation rebuilt from
 the transcript up to that moment, under the live guards: once per run, one pre-finish deferral,
 the user-replies watermark re-seeded at every leg's arrival (a resumed leg opens with an engine
@@ -253,7 +253,7 @@ routine practises this rule — `effect.when` is exactly that decision — and a
 only WHEN its line is read, never what the routine may do. Nothing here can reach a routine
 that does not hold the rule — mid-run included: a rule the user binds to a live run brings its
 assists with the note that delivers its prose, and one they unbind takes its assists with it
-(`assist.rules_bound` / `rules_unbound`, called from `engine/switches.py`). An unbind that left
+(`assist.rules_bound` / `rules_unbound`, called from `engine/loop/switches.py`). An unbind that left
 them firing had the rule still holding actions and deferring the finish of a run it no longer
 bound.
 
@@ -265,12 +265,12 @@ assists cost a turn (the one `hold` and the three `pre-finish` reminders).
 
 `remind → hold`, ascending, plus `note` for the moments with no model to remind (`run-end`,
 `restart`). Each rung needed a channel that had to exist first: `remind` the observation tail and
-the engine note, `hold` the pre-action seam (`engine/hold.py`, shared with the reminder layer),
+the engine note, `hold` the pre-action seam (`engine/loop/hold.py`, shared with the reminder layer),
 `note` the next leg's `state/notes.md`. The design note's middle rungs — `scaffold` (pre-filling
 a draft for the model to work from) and `do` (performing an authored action) — are deliberately
 absent: an enum value the engine does not honour would be a lie in the library's own contract.
 `PAYLOADS` names what works. (Performing an authored action at a hook point is the HOOK seam's
-`action` payload, `hooks/perform.py`, not a rule's.)
+`action` payload, `engine/actions/perform.py`, not a rule's.)
 
 ## Reaching a live instance
 
@@ -278,7 +278,7 @@ The seed sync is ADD-ONLY: it installs a rule the live library is missing and ne
 one, so a local edit always wins. Every seeded rule already exists live, which means **a
 frontmatter block added to `library-seed/rules/*.md` reaches zero instances on its own.**
 
-What carries it across is `rsched/seed_assists.py`, run at every daemon boot from
+What carries it across is `rsched/library/seed_assists.py`, run at every daemon boot from
 `cli_daemon` right after the file-level sync: a RECURRING carry at the granularity the problem
 has, the ENTRY. It inserts the seed entries a live rule is missing and never touches one it
 has, never resurrects an id the rule's git history shows somebody removed, never creates a
@@ -300,14 +300,14 @@ live instance, which the entry carry deliberately never touches.
 
 | rule | moment | predicate | why this moment |
 |---|---|---|---|
-| `decision-record` | pre-finish | `notes-outgrew-memory` | the run's notes have piled up faster than its memory took them in — `state/notes.md` has gained ≥ 40 stamped lines since the newest `.memory/` note was written, or `.memory/INDEX.md` catalogs more than 25 notes (D260a, `engine/assist_memory.py`). The finish is the last moment the knowledge is still in context, and the run's OWN `memory_write` this run silences it, so a run that already consolidated is never nagged. The two numbers are set off the live fleet, where 30 of 32 routines carry a zero backlog and the median index holds 9 entries — a healthy notebook never reaches either |
+| `decision-record` | pre-finish | `notes-outgrew-memory` | the run's notes have piled up faster than its memory took them in — `state/notes.md` has gained ≥ 40 stamped lines since the newest `.memory/` note was written, or `.memory/INDEX.md` catalogs more than 25 notes (D260a, `engine/assists/assist_memory.py`). The finish is the last moment the knowledge is still in context, and the run's OWN `memory_write` this run silences it, so a run that already consolidated is never nagged. The two numbers are set off the live fleet, where 30 of 32 routines carry a zero backlog and the median index holds 9 entries — a healthy notebook never reaches either |
 | `git-checkpoint` | pre-action | `uncheckpointed-repo-write` | the first edit into a git repo the ENGINE does not version — it commits its own working directory at run end, a granted project repo has no undo point unless the run makes one |
-| `fix-the-cause` | observation | `repeated-failure` | the same step has now failed twice; a third attempt at the same route would be tuning rather than diagnosing. A util or script may DECLARE a documented non-zero exit as informational (`informational-exits: 2` on its docstring header, read from source without running it) and those codes never count — a status poll of a detached gate returning its documented "not finished yet" is the tool working as designed, and a rule that fires on healthy behaviour trains a run to dismiss it (F711, `engine/exitgate.py`). Only the exact declared codes stop counting, and only when the exit is the ONLY thing wrong with the observation |
+| `fix-the-cause` | observation | `repeated-failure` | the same step has now failed twice; a third attempt at the same route would be tuning rather than diagnosing. A util or script may DECLARE a documented non-zero exit as informational (`informational-exits: 2` on its docstring header, read from source without running it) and those codes never count — a status poll of a detached gate returning its documented "not finished yet" is the tool working as designed, and a rule that fires on healthy behaviour trains a run to dismiss it (F711, `engine/observations/exitgate.py`). Only the exact declared codes stop counting, and only when the exit is the ONLY thing wrong with the observation |
 | `fix-the-cause` | boundary | `user-corrected` | a correction has just landed; "what standing preference does this imply" is answerable now and stale later |
 | `ask-policy` | observation | `capability-denied` | a call was just refused for a missing grant; the access request is the next step — never a reason to finish partial |
 | `ask-policy` | boundary | `asks-piling-up` | several decisions are waiting on the user, which is the shape the rule is about |
 | `interface-craft` | pre-finish | `rendered-output-unseen` | the run wrote a page, a picture or a document people will look at and never looked at the rendered result |
-| `outcome-first` | boundary | `outcome-questioned` | a person's words — at boot, between runs, or mid-run — question what the routine PRODUCES ("do you even…", "zero interviews", "you need to get better"); answered then with the outcome and a change to what produces it, never with another self-check, which is what every such complaint had turned into before (engine/assist_outcome.py — a plain vocabulary over the person's own words, read only when they spoke) |
+| `outcome-first` | boundary | `outcome-questioned` | a person's words — at boot, between runs, or mid-run — question what the routine PRODUCES ("do you even…", "zero interviews", "you need to get better"); answered then with the outcome and a change to what produces it, never with another self-check, which is what every such complaint had turned into before (engine/assists/assist_outcome.py — a plain vocabulary over the person's own words, read only when they spoke) |
 | `problem-routing` | pre-finish | `unclosed-delivered-report` | the run was handed work by another routine and is ending without answering it — after the finish nothing is left that can close the row but a person reading the ledger |
 
 `git-checkpoint` is the rung the design note reserves for HOLD: a crisp pre-action predicate
@@ -350,19 +350,19 @@ a turn-costing rung.
 It is four coupled parts, and had to be all four together, because until every one landed the
 label had nowhere to go:
 
-- **`remind_feedback` routed by id SHAPE** (`engine/assist_label.py`). One side field carries
+- **`remind_feedback` routed by id SHAPE** (`engine/assists/assist_label.py`). One side field carries
   both layers' labels: a reminder id cannot contain `/` and an assist key always does
   (`<rule>/<assist id>`), so the shape decides the route and an id of neither keeps the
   reminder layer's refusal. Before this it answered an assist key with "no reminder … is live
   for this run".
-- **`state/assists.json` in a reminder's stat fields** (`rsched/assist_stats.py`), grown from
+- **`state/assists.json` in a reminder's stat fields** (`rsched/reminders/assist_stats.py`), grown from
   an int per key by a one-shot boot migration that kept the int as `fires` — the fires already
   counted are the denominator the labels are read against.
 - **the health read model and its table** carry the four columns beside `fires`
   (`readmodels/health_cautions.cautions`, `static/views/routine-health.js`), the same columns a
   reminder's row shows and reusing its classes.
 - **the `assist_hold` observation asks for the label** the way `reminder_hold` does
-  (`engine/obs_hold.py`): the hold names the assist key to carry, the four labels and their
+  (`engine/observations/obs_hold.py`): the hold names the assist key to carry, the four labels and their
   gloss, on the turn the run is re-deciding the action anyway.
 
 A label answers one hold, once (`loop.assist_owed`, rebuilt across a resume beside the hold
@@ -377,7 +377,7 @@ unlabelled fires.
 pre-finish assist that deferred a finish until the run had appended to `LEDGER.md` — which put
 the engine's own voice behind a bookkeeping write, overruled recipes that said "no ledger", and
 cost a turn on every run that changed anything. The engine now writes that entry itself, from
-the finish summary (`engine/ledgerentry.py`), and seals the file against the run, so the moment
+the finish summary (`engine/finish/ledgerentry.py`), and seals the file against the run, so the moment
 the assist watched no longer exists; the predicate, its declaration in the seed and live copies
 of the rule, and its tests were removed together. A predicate that reads the message list
 silently stops working on exactly the long runs that need it most — still the reason the

@@ -2,7 +2,7 @@
 // each turn which model was used").
 //
 // The engine stamps the resolved model and the role that resolved to it on the turn's usage
-// (engine/completion.py, `usage["model"]` / `usage["role"]`), and the one honest reading of
+// (engine/models/completion.py, `usage["model"]` / `usage["role"]`), and the one honest reading of
 // "which model was used" is that stamp: deriving it from config at render time would answer
 // "which model WOULD be used now", which is exactly wrong for the run this exists to audit —
 // one that failed over, or whose refused turn the uncensored model took.

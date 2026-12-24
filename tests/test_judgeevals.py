@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 from tests.helpers import server_config
 
-from rsched import judgeevals
-from rsched.cli_judgeevals import collect
+from rsched.cli.cli_judgeevals import collect
+from rsched.cli.verifier_model import unscored_judge_problem
 from rsched.endpoints.base import Completion
-from rsched.engine import judgecases, verifier
-from rsched.verifier_model import unscored_judge_problem
+from rsched.engine.finish import judgecases, verifier
+from rsched.measures import judgeevals
 
 OBJECTION = {"id": "d1", "text": "the report is written", "evidence": "no write_file reached it"}
 

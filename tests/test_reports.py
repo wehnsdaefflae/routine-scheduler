@@ -11,23 +11,24 @@ import pytest
 
 from helpers import bare_routine, seed_reports
 from report_loops import _loop, _rows
-from rsched import jobs
-from rsched.engine.actions import ALWAYS_KINDS, ASK_OPTIONS_MAX, validate_action
-from rsched.engine.actionschema import KINDS
-from rsched.engine.admin_handlers import handle_report
-from rsched.engine.inbox import drain_messages
-from rsched.engine.kindexamples import KIND_EXAMPLES
-from rsched.engine.observations import format_observation
-from rsched.grantpolicy import GrantPolicy
-from rsched.grants import GATED_KINDS
-from rsched.readmodels import item_reports, items
-from rsched.reports import (
+from rsched.engine.actions.actions import ALWAYS_KINDS, ASK_OPTIONS_MAX, validate_action
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
+from rsched.engine.observations.observations import format_observation
+from rsched.fleet import jobs
+from rsched.items import item_reports
+from rsched.messages.inbox import drain_messages
+from rsched.messages.reports.reports import (
     Disposal,
     next_id,
     reports_path,
     retract_report,
     stamp_delivered,
 )
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grants import GATED_KINDS
+from rsched.readmodels.items import items
 
 # -- schema gate ---------------------------------------------------------------------------
 
@@ -106,7 +107,7 @@ def test_no_id_is_minted_without_the_ledger_lock(tmp_path, monkeypatch):
     handler surfaces that, an unaddressed one is best-effort anyway."""
     from contextlib import contextmanager
 
-    import rsched.reports as reports_mod
+    import rsched.messages.reports.reports as reports_mod
 
     loop, home = _loop(tmp_path, slug="self-audit")
     target = bare_routine(home, "routine-improver")
@@ -589,8 +590,8 @@ def test_discard_undelivered_report_clears_an_orphan(tmp_path):
     row with no inbox message (batch-appended, so no run can ever drain it). It appends a retracted
     event, so the row reads `dropped` and leaves the banner + backlog; it REFUSES a report whose
     delivery is still waiting (retract's job) and an unknown id."""
-    from rsched.readmodels.orphans import find_undelivered
-    from rsched.reports import discard_undelivered_report
+    from rsched.messages.reports.reports import discard_undelivered_report
+    from rsched.readmodels.items.orphans import find_undelivered
 
     loop, home = _loop(tmp_path, slug="self-audit")
     bare_routine(home, "routine-improver")
@@ -657,7 +658,7 @@ def test_options_on_a_report_file_an_open_decision_for_the_user(tmp_path):
     assert "R1" in rec["question"] and "self-audit" in rec["question"]
 
     # it is OPEN work owed by the user — the count the routine card and the badge read
-    from rsched.engine.inbox import open_questions
+    from rsched.messages.inbox import open_questions
     assert [q["qid"] for q in open_questions(home / "some-routine")] == [qid]
     assert loop.ctx.asks_deferred == 1          # counted as a decision thrown over the wall
     assert [k for k, _ in loop.events] == ["question"]   # asked in the transcript, like any ask

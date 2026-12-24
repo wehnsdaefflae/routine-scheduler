@@ -1,8 +1,8 @@
 """The recommender's semantic COVERAGE: every field it may propose is either checked against
 the accept route's own validator or named on a decided allowlist.
 """
-from rsched.patterns import fields
-from rsched.patterns.validate import (
+from rsched.settings import fields
+from rsched.settings.validate import (
     NO_SEMANTIC_CHECK,
     semantic_checks,
     valid,

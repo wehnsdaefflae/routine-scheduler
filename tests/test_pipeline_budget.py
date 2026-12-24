@@ -1,4 +1,4 @@
-"""The materialization pipeline's OUTPUT BUDGET (`workflows/pipeline.py`): what each call asks
+"""The materialization pipeline's OUTPUT BUDGET (`authoring/pipeline.py`): what each call asks
 for, against what the model can actually return.
 """
 
@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from rsched.authoring import pipeline
 from rsched.config import DEFAULT_MODEL_MAX_TOKENS
 from rsched.endpoints.base import Completion
-from rsched.workflows import pipeline
 
 OUTLINE = {"stages": [{"name": "work", "scope": "do it", "inputs": "-", "outputs": "-"}]}
 MAIN = {"main": "## Run flow\n\n1. **work** — `stages/work.md`\n\n## Done when\n\n- d1 — it ran\n"}
@@ -45,7 +45,7 @@ def test_a_model_that_cannot_return_the_constant_is_asked_for_what_it_can(tmp_pa
 
 def test_a_cap_above_the_constants_does_not_raise_the_request(tmp_path):
     """The constant is a CEILING, not a target — a 200k-cap model still gets one document's
-    worth. Maxing it out would starve the prompt (see endpoints/limits.py)."""
+    worth. Maxing it out would starve the prompt (see endpoints/catalog/limits.py)."""
     assert _asked(max_tokens=200_000) == CONSTANTS
 
 

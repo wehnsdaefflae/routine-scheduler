@@ -1,8 +1,8 @@
 """F768: the two surfaces that ask "can anything ever drain this row?" use ONE predicate."""
 from __future__ import annotations
 
-from rsched.readmodels import item_counts
-from rsched.readmodels.orphans import find_undelivered
+from rsched.readmodels.items import item_counts
+from rsched.readmodels.items.orphans import find_undelivered
 
 
 def _report_item(row: dict) -> dict:

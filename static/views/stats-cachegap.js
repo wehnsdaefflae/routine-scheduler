@@ -2,7 +2,7 @@
 // costs that nothing measured. Every other cost view on this tab reads WITHIN a run; this one
 // reads the interval BETWEEN two fires, where the provider's prompt cache expires and turn 1
 // re-writes the whole system+recipe+digest prefix at the cache-WRITE rate instead of reading it
-// back at the cache-READ rate. Served by /api/stats → readmodels/cache_gap.py, which prices the
+// back at the cache-READ rate. Served by /api/stats → readmodels/costs/cache_gap.py, which prices the
 // re-write from the engine's own recorded price table.
 //
 // `premium` is an UPPER BOUND, and the table says so: a warm turn 1 still writes part of its

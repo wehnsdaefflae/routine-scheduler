@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import waitop
-from rsched.engine.fileops import UTIL_DEFAULT_TIMEOUT_S
-from rsched.engine.waitop import WAIT_DEFAULT_TIMEOUT_S
-from rsched.scripts import SCRIPT_TIMEOUT_S
-from rsched.shellrun import SHELL_DEFAULT_TIMEOUT_S
-from rsched.web import actionlimits
+from rsched.engine.actions import actionlimits
+from rsched.engine.children import waitop
+from rsched.engine.children.waitop import WAIT_DEFAULT_TIMEOUT_S
+from rsched.engine.files.fileops import UTIL_DEFAULT_TIMEOUT_S
+from rsched.execution.scripts import SCRIPT_TIMEOUT_S
+from rsched.execution.shellrun import SHELL_DEFAULT_TIMEOUT_S
 
 
 def test_the_served_limits_are_the_engines_own_constants():

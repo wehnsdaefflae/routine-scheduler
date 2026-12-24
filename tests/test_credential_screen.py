@@ -21,7 +21,8 @@ from credscreenkit import (
     seed_stores,
     seeded_client,
 )
-from rsched import credneedles, credscreen, secrets
+from rsched.redaction import credneedles, credscreen
+from rsched.secrets import secrets
 
 
 @pytest.fixture

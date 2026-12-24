@@ -7,8 +7,8 @@ had clobbered a file's existing content.
 from __future__ import annotations
 
 from helpers import action_ctx
-from rsched.engine.fileops import do_write_file
-from rsched.engine.observations import format_observation
+from rsched.engine.files.fileops import do_write_file
+from rsched.engine.observations.observations import format_observation
 
 
 def test_write_file_append_reports_grown_total_size(make_routine, tmp_path):

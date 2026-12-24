@@ -12,12 +12,12 @@ import pytest
 import yaml
 
 from helpers import run_context, server_config
-from rsched.engine import schemaindex
-from rsched.engine.actions import KIND_FIELDS
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.composer import state_digest, system_sections
-from rsched.engine.kindsurface import schema_for_kinds
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.actions import KIND_FIELDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.kindsurface import schema_for_kinds
+from rsched.engine.prompt import schemaindex
+from rsched.engine.prompt.composer import state_digest, system_sections
+from rsched.permissions.grantpolicy import GrantPolicy
 
 #: "this chain was never configured", distinct from a mode of `None` (the anthropic wire).
 _MISSING = object()
@@ -233,7 +233,7 @@ def test_the_turn_head_is_wired_to_send_it():
     one function that knows which endpoint is about to serve, so both of its branches — the
     ordinary chain and the uncensored takeover — go through the same check.
     """
-    from rsched.engine import turntakeover
+    from rsched.engine.models import turntakeover
     source = Path(turntakeover.__file__).read_text(encoding="utf-8")
     assert source.count("_contract_if_unenforced(loop, endpoint)") == 3, (
         "both branches of serve_turn_head must ask, and the helper must exist: a turn served "

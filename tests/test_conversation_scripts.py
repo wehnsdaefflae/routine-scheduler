@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from helpers import bare_routine, run_context, server_config
-from rsched import ownseal
-from rsched.engine.executor import available_scripts, script_home
-from rsched.engine.fileops import _write_gate
+from rsched.engine.actions.executor import available_scripts, script_home
+from rsched.engine.files.fileops import _write_gate
+from rsched.sandbox import ownseal
 from servers import authed_client, make_test_server
 
 TS = "20261105-090000"

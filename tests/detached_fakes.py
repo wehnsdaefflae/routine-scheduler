@@ -8,9 +8,9 @@ import os
 import yaml
 
 from rsched.config import ServerConfig
+from rsched.core.ids import now_iso
+from rsched.core.paths import atomic_write_json
 from rsched.daemon.runner import Runner
-from rsched.ids import now_iso
-from rsched.paths import atomic_write_json
 from run_builders import FakeRunner
 
 

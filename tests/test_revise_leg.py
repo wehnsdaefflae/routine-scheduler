@@ -1,19 +1,19 @@
-"""The NARROW revise leg (engine/reviseleg.py): an approved recipe-revision card buys an EDIT."""
+"""The NARROW revise leg (engine/finish/reviseleg.py): an approved recipe-revision card buys an EDIT."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 
 from helpers import health_events, server_for
+from rsched.core.paths import atomic_write_json, read_json
 from rsched.endpoints.base import EndpointError
-from rsched.engine import finish_rungs, reviseleg
-from rsched.engine.inbox import file_message
-from rsched.engine.revise import NARROW, write_revise_marker
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json, read_json
-from rsched.readmodels.usage_stream import fold_legs, usage_records
-from rsched.usage_log import REVISE_LEG
+from rsched.engine.finish import finish_rungs, reviseleg
+from rsched.engine.loop.runtime import run_routine
+from rsched.messages.inbox import file_message
+from rsched.runs.revise import NARROW, write_revise_marker
+from rsched.runs.transcript import read_events
+from rsched.runs.usage_log import REVISE_LEG
+from rsched.runs.usage_stream import fold_legs, usage_records
 from scripted_endpoint import finish
 
 TS = "20261106-080000"
@@ -35,7 +35,7 @@ def _probe() -> dict:
 
 
 def _arm(routine_dir, run_dir, *, narrow: bool = True) -> None:
-    """What the card's approval files (web/api_recipe_revision.py): marker + live message."""
+    """What the card's approval files (web/pending/api_recipe_revision.py): marker + live message."""
     text = "The operator approved: trim the run flow's step 2."
     write_revise_marker(run_dir, text, leg=NARROW if narrow else "")
     file_message(routine_dir, text, via="web-converse")

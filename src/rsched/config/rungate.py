@@ -27,7 +27,7 @@ class RunGateConfig(BaseModel):
     @field_validator("checks")
     @classmethod
     def _known_checks(cls, v: list[dict]) -> list[dict]:
-        from ..gatekit import validate
+        from rsched.scheduling.gates.kit import validate
 
         if problems := validate(v):
             raise ValueError("; ".join(problems))

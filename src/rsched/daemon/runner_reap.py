@@ -17,7 +17,7 @@ and an OOM arrive identically. It now reads the cause instead (F480).
 
 Naming WHY a process is gone lives in `deathcause.py`, a module along: every function here takes
 the live `runner` and writes something, while that one takes an exit status and a memory sample
-and returns one word. It also has a caller in another layer — `engine/executor.py`'s `shell`
+and returns one word. It also has a caller in another layer — `engine/actions/executor.py`'s `shell`
 verdict uses the same classifier rather than a second one that could drift from it.
 """
 
@@ -27,13 +27,14 @@ import asyncio
 import contextlib
 import logging
 
-from .. import registry, retention
-from ..config import RoutineConfig
-from ..ids import now_iso
-from ..paths import atomic_write_json
-from . import containerbirth, reap_resume
-from .closeout import aclose_out, close_out
-from .deathcause import classify_cause
+from rsched.config import RoutineConfig
+from rsched.core.ids import now_iso
+from rsched.core.paths import atomic_write_json
+from rsched.daemon.reap.closeout import aclose_out, close_out
+from rsched.runs import registry, retention
+from rsched.runs.deathcause import classify_cause
+
+from .reap import containerbirth, reap_resume
 from .runner_state import (
     ActiveRun,
     _last_vm_hwm_kb,
@@ -165,7 +166,7 @@ def retry_sigkilled(runner, run: ActiveRun, cfg: RoutineConfig, hwm: int | None)
     via=background, the one channel a resumed leg's boot drains) makes the resumed
     leg STATE what happened instead of continuing as if nothing did.
     """
-    from ..engine.inbox import file_message
+    from rsched.messages.inbox import file_message
     marker = run.run_dir / "sigkill-retry.json"
     if marker.exists():
         log.warning("sigkill retry already spent for %s — run stays failed", run.run_id)
@@ -208,7 +209,7 @@ def apply_pending_edits(runner, cfg: RoutineConfig, slug: str) -> None:
     schedule/config change is picked up on the next tick, exactly like a between-run
     web edit.
     """
-    from .. import pending_edits
+    from rsched.settings import pending_edits
     try:
         rows = pending_edits.apply_pending(cfg.dir, runner.server.routines_home, slug)
     except OSError as exc:
@@ -239,7 +240,7 @@ def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
     `daemon_restart` when the mark says this exit was asked for. Where no mark exists, the
     container's own init still answers a narrower question than "why" — WAS this process tree
     replaced while the run was alive — so `unknown` is refined into `container_recreated` or
-    `daemon_died` (R2928, `daemon/containerbirth.py`). `unknown` survives only where neither
+    `daemon_died` (R2928, `daemon/reap/containerbirth.py`). `unknown` survives only where neither
     /proc nor the status stamp answers: an inference resting on nothing is worse than silence.
     """
     from . import restart

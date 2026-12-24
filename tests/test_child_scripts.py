@@ -6,12 +6,12 @@ from types import SimpleNamespace
 
 from helpers import run_context, server_config
 from rsched.config import ServerConfig
-from rsched.engine.childrun import _sub_routine
-from rsched.engine.executor import available_scripts, script_home
-from rsched.engine.reach import routine_root
-from rsched.engine.run_context import RunContext
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import Transcript, read_events
+from rsched.engine.actions.executor import available_scripts, script_home
+from rsched.engine.children.childrun import _sub_routine
+from rsched.engine.files.reach import routine_root
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import Transcript, read_events
 from scripted_endpoint import finish, subtask, wait_
 
 TS = "20261018-030000"
@@ -67,7 +67,7 @@ def test_a_subtask_runs_the_routines_script_from_the_routines_dir(make_routine, 
                                                                   monkeypatch):
     d = _routine(make_routine)
     calls = []
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, name, args, **kw: calls.append((rd, name)) or (0, "ok", ""))
     scripted([
         ("(no previous runs)", subtask("CHILD-A: test the change.", label="item")),

@@ -166,7 +166,7 @@ def test_filesink_thread_safe_appends(tmp_path):
 # F572, measured from the real sidecar of conversation c-20260915-074755 (884 call ids): 23 ids
 # carry a `started` record and no terminal one, and 17 of those 23 are `Compaction · archival`.
 # The wrapper's `except BaseException` does not cover them because archival runs in a DAEMON
-# thread (engine/archival.py:start) that the interpreter kills at process exit without unwinding
+# thread (engine/loop/archival.py:start) that the interpreter kills at process exit without unwinding
 # its stack — so the `failed` record is never written, the task center never sets `done_at`, and
 # `_prune` can never drop the task. `settle()` already KNOWS it is abandoning the archive; it
 # just had no way to say so, because the call id is minted inside complete() and never returned.

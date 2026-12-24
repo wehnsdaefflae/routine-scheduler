@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from rsched.paths import repo_root
+from rsched.core.paths import repo_root
 
 GU = repo_root() / "util-seed" / "gu"
 

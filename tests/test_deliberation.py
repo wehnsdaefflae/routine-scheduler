@@ -15,15 +15,15 @@ from rsched.config import (
     load_tuning,
     write_tuning,
 )
-from rsched.engine import deliberation
-from rsched.engine.editfile import do_edit_file
-from rsched.engine.fileops import do_write_file
-from rsched.engine.harness import harness_contract
-from rsched.engine.run_context import RunContext
-from rsched.engine.switches import apply_deliberation_switch
-from rsched.engine.transcript import read_events
-from rsched.grantpolicy import GrantPolicy
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.files.editfile import do_edit_file
+from rsched.engine.files.fileops import do_write_file
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.loop.switches import apply_deliberation_switch
+from rsched.engine.prompt import deliberation
+from rsched.engine.prompt.harness import harness_contract
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.runs.transcript import read_events
 
 
 def _ctx(make_routine, tmp_path, **kwargs) -> RunContext:
@@ -86,7 +86,7 @@ def test_the_old_rung_height_tuning_key_is_not_read(make_routine):
     must fall back to DEFAULT_TURN_INTERVAL rather than honour it.
     """
     from rsched.config.base import DEFAULT_TURN_INTERVAL
-    from rsched.engine.ladder import ladder_settings
+    from rsched.engine.oversight.ladder import ladder_settings
 
     d = make_routine(slug="ladder-tuning-old")
     (d / "tuning.yaml").write_text("ladder_rung_height: 7\n", encoding="utf-8")

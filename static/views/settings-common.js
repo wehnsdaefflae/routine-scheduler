@@ -13,7 +13,7 @@
 // section is its only consumer: the library repo has no settings surface at all, because the
 // library-sync routine manages that repo exclusively.
 //
-// `savedToast` is how a config-block save (endpoints, models, machines — web/settings/common.py
+// `savedToast` is how a config-block save (endpoints, models, machines — config/common.py
 // `rewrite_block`) reports. Those answer `{ok, problems}`: the write LANDED, and `problems` is
 // what the loader now says about the whole config — a model naming an endpoint that is gone, a
 // field it dropped. Endpoint and model saves ignored the array and read as plain success; the

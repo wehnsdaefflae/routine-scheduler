@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from rsched import secrets as sstore
+from rsched.secrets import secrets as sstore
 
 
 def test_map_secret_entry_crud(api_client):
@@ -52,7 +52,7 @@ def test_delete_missing_entry_404(api_client):
 def test_needed_marks_optional_secrets(api_client):
     """D51: /settings/secrets flags a needed secret `optional` ONLY when every util that
     declares it marks it `NAME?`; if any declaring util requires it, it stays required."""
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
     client, tmp_path = api_client
     home = tmp_path / "library"
     utils_lib.ensure_library(home)
@@ -68,7 +68,7 @@ def test_needed_marks_optional_secrets(api_client):
 
 
 def _hdr(home, name, *, secrets):
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
     utils_lib.write_util_file(home, name, (
         "# /// script\n# dependencies = []\n# ///\n"
         f'"""{name} — fixture.\n\nusage: gu {name}\n'

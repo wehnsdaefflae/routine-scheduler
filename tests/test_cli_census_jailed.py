@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched import cli, cli_census
+from rsched.cli import cli, cli_census
 
 
 def _refusing_iterdir(blocked: Path):

@@ -5,7 +5,7 @@
 export const UNLIMITED_BUDGETS = ["max_total_tokens", "max_wall_clock_min", "max_cost",
                                   "max_total_turns"];
 // …and the ones where 0 is not "no budget" but "DERIVE me": max_total_turns resolves to
-// 3x max_turns (src/rsched/engine/turnwindow.py), so 0 has to be enterable here.
+// 3x max_turns (src/rsched/engine/budgets/turnwindow.py), so 0 has to be enterable here.
 export const DERIVED_BUDGETS = ["max_total_turns"];
 
 export const BUDGET_FIELDS = [

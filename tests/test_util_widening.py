@@ -2,9 +2,9 @@
 new grant for every routine calling the util, in the shape of a fix."""
 from types import SimpleNamespace
 
-from rsched import utils_header, utils_lib
-from rsched.engine import authoring
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions import authoring
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.utils import utils_header, utils_lib
 
 
 def _util(secrets="(none)", net="none", fs="none", calls="(none)", body="print('hi')"):

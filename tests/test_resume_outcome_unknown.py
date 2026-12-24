@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_for, transcript_events
-from rsched.engine.donothing import grounding_from
-from rsched.engine.history import replay_messages, seen_paths
-from rsched.engine.runtime import run_routine
+from rsched.engine.finish.donothing import grounding_from
+from rsched.engine.loop.history import replay_messages, seen_paths
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish, util, write_file
 
 TS = "20260701-070000"
@@ -43,7 +43,7 @@ def _checks_then_finishes() -> list[dict]:
 
 def _interrupted(d, server, scripted, monkeypatch, action: dict):
     """Leg one: `action` lands, the process dies before its observation is written."""
-    import rsched.engine.actionroute as actionroute_mod
+    import rsched.engine.actions.actionroute as actionroute_mod
 
     scripted([action, finish()])
     monkeypatch.setattr(actionroute_mod, "dispatch_action", _die)

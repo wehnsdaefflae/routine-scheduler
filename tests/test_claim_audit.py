@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.readmodels import claim_audit, memo
+from rsched.core import memo
+from rsched.readmodels.claims import claim_audit
 
 #: A real archived run on this host: a fixture-only proof never meets real prose or real volume.
 REAL_RUN = Path("/home/mark/routines/library-sync/runs/20261206-233002")

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.paths import atomic_write_json
-from rsched.web import a2ui_decision
+from rsched.core.paths import atomic_write_json
+from rsched.web.questions import a2ui_decision
 from servers import authed_client, make_test_server
 
 

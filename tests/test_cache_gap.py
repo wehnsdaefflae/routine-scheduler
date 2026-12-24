@@ -1,9 +1,9 @@
-"""The between-runs prompt-cache gap read model (rsched.readmodels.cache_gap) — F507/D163."""
+"""The between-runs prompt-cache gap read model (rsched.readmodels.costs.cache_gap) — F507/D163."""
 
 import json
 
 from helpers import stats_server
-from rsched.readmodels.cache_gap import cache_gap
+from rsched.readmodels.costs.cache_gap import cache_gap
 
 # the rates this instance actually records for claude-proxy|claude-opus-5 on 2026-10-24:
 # in, out, cache_read, cache_write (USD per million tokens)

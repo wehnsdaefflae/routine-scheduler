@@ -4,7 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from rsched.engine.actionschema import KINDS
+from rsched.engine.actions.actionschema import KINDS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -57,7 +57,7 @@ _SUFFIXES = ("py", "js", "css", "md", "json", "toml", "yaml", "yml", "html", "sh
 #: A path-shaped token, with the line number when the prose cites one.
 _PATHCITE = re.compile(r"`([A-Za-z_][\w./-]*\.(?:" + "|".join(_SUFFIXES) + r"))(?::(\d+))?`")
 #: Where a doc's relative path can be rooted: the repo itself, the package (`rsched/x.py`), the
-#: package's own namespace (`engine/actions.py`), `static` (`views/run.js`) and `tests`
+#: package's own namespace (`engine/actions/actions.py`), `static` (`views/run.js`) and `tests`
 #: (`ui/test_flows.py`) — the five spellings these guides actually use.
 _ROOTS = ("", "src", "src/rsched", "static", "tests")
 
@@ -225,7 +225,7 @@ def test_the_identifier_finder_is_not_vacuous() -> None:
 
 
 def test_every_path_a_guide_cites_resolves_to_a_file() -> None:
-    """`engine/actions.py` in prose is a claim that the file is where the doc says it is."""
+    """`engine/actions/actions.py` in prose is a claim that the file is where the doc says it is."""
     missing = []
     for name, lineno, raw, _cited in _path_claims(line_cites=False):
         if not _resolve(raw):
@@ -258,9 +258,9 @@ def test_the_path_finder_is_not_vacuous() -> None:
     """Both path passes pinned to citations a reader can verify by hand."""
     paths = {raw for _n, _l, raw, _c in _path_claims(line_cites=False)}
     assert len(paths) > 150, f"only {len(paths)} distinct in-repo paths found — regex broken?"
-    for known in ("engine/actions.py", "src/rsched/docs_build.py", "views/help.js"):
+    for known in ("engine/actions/actions.py", "src/rsched/web/docs_build.py", "views/help.js"):
         assert known in paths or _resolve(known), f"`{known}` no longer resolves"
-    assert "engine/actions.py" in paths, "the path finder no longer sees the commonest spelling"
+    assert "engine/actions/actions.py" in paths, "the path finder no longer sees the commonest spelling"
     cites = _path_claims(line_cites=True)
     assert cites, ("no `path:line` citation found in docs/ — there were 2 when this check was "
                    "written; if the prose dropped them, this pass now proves nothing")

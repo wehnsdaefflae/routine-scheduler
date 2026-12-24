@@ -3,7 +3,7 @@ import json
 
 from playwright.sync_api import expect
 
-from rsched import lanes
+from rsched.fleet import lanes
 
 
 def test_lane_progress_tracks_run_transitions_without_schedule_refetch(ui, ui_page,

@@ -34,7 +34,7 @@ conversation continues normally.
 
 A **detached task** is a routine-shaped dir with a unique slug under a NEW `background_home` (a config
 peer to `routines_home` / `conversations_home`), whose `routine.yaml` records `owner: {slug, dir}` (the
-spawning conversation). The daemon's **`DetachedManager`** (`daemon/detached.py`, the SINGLE writer of
+spawning conversation). The daemon's **`DetachedManager`** (`daemon/background/detached.py`, the SINGLE writer of
 `background_home`, ticked from the scheduler after the cron-fire loop) runs the whole lifecycle, all on
 disk so it is restart-safe:
 
@@ -79,7 +79,7 @@ is idempotent and driven from disk, so a task that finished just before the exit
 
 ## What the global pause holds
 
-The operator's global pause (D34, `daemon/pause.py`) promises that **the scheduler starts nothing
+The operator's global pause (D34, `scheduling/pause.py`) promises that **the scheduler starts nothing
 on its own**. This lifecycle starts runs at exactly two points, and the pause is enforced
 per-phase inside `DetachedManager.tick` — not by its caller:
 
@@ -99,7 +99,7 @@ task dir a grace window after delivery: a pause lifted days later would hand bac
 whose artifacts had meanwhile been collected. The wake is the opposite — `resume_terminal` starts
 a run leg, and such a leg is **not** caught by the engine's own pause gate
 (`engine/control.pause_gate`), which holds only runs MARKED at the pause click
-(`web/settings/pause.py` stamps `scheduling_pause` into each then-active run's `control.json`).
+(`web/control/pause.py` stamps `scheduling_pause` into each then-active run's `control.json`).
 A freshly resumed leg carries no mark and would run to completion under a pause the operator
 believes stopped everything. So the pause holds it, and the delivery waits in the inbox — which
 is exactly where an undelivered result waits anyway while its owner is busy.
@@ -135,7 +135,7 @@ Pinned by `tests/test_global_pause.py` (intake, boot `reconcile`, and the delive
   takes the message box as the task's prompt, offers its first line as the label in a one-field
   dialog, and posts it. The conversation's own reply is NOT started — a person delegating a job
   is not a person asking the assistant something.
-- API (`web/api_background.py`): `GET /conversations/{slug}/background` lists them,
+- API (`web/conversations/api_background.py`): `GET /conversations/{slug}/background` lists them,
   `POST …/background` drops an intent (the human/composer/test analog of the engine action),
   `POST …/background/{id}/cancel` aborts one (`runner.abort` + a pid fallback for a task that outlived a
   restart). Deleting a conversation tears down its detached jobs. A row carries `started` (the
@@ -163,14 +163,14 @@ cannot offer.
   `mkdir`, `write_util`, `write_rule`): a later action must not read state a deferred write has
   not performed yet. A backgrounded `shell` or `util` CAN write and declares no target, so
   ordering what it writes stays the run's own.
-- **`wait` COVERS background calls** (`engine/waitop.py`): the any-mode wait returns on the next
+- **`wait` COVERS background calls** (`engine/children/waitop.py`): the any-mode wait returns on the next
   child exit OR background landing (naming the handle; the observation itself follows at that
   turn boundary through `collect`), `all` waits for every child and every call, and with no child
   at all it waits for the calls instead of refusing. Before, it saw children only: with none it
   answered "no sub-workflows have been spawned" at once (one run asked 8 times on one
   backgrounded gate), and with some it never woke on a landing, so a verdict that came back in
   two minutes sat unread through a 20-minute timeout.
-- **The mechanics** live in `engine/background.py`, shaped on `engine/archival.py` rather than on
+- **The mechanics** live in `engine/background/background.py`, shaped on `engine/loop/archival.py` rather than on
   the detached machinery above: `configure` / `start` / `collect` / `settle`. `actionroute.dispatch_action`
   intercepts the flagged action; `loop._turn_boundary` calls `collect`, which appends the real
   observation where every other boundary feed appends; `loopend.finish_run` calls `settle`.
@@ -193,7 +193,7 @@ cannot offer.
   run end is recorded `abandoned: true`, its in-flight model calls closed through
   `instrument.abandon_open_calls`.
 - **And no spend vanishes either — including a CANCELLED call's** (F722).
-  `engine/background_booking.py` is the one place that books what a background call parked, and
+  `engine/background/background_booking.py` is the one place that books what a background call parked, and
   it also keeps the ledger a cancel needs: a model call parks its reading only once the provider
   ANSWERS, so a call cancelled while still running had parked nothing at `cancel` time, and the
   reading that arrived afterwards sat in a parking slot whose `Pending` had already left the live
@@ -263,7 +263,7 @@ load, where its spend lands, and who gets it.
   ledger exactly, so a blanket "stale re-delivery" reading would have buried the one contradiction.
 - **A background call's tokens book ON COLLECTION, not from its thread** (D167). A handler knows
   nothing about having been backgrounded — `do_llm` books through `ctx.add_usage` at five sites
-  (two of its own, three in `engine/refusal.py`) and `do_decide` at one — so the deferral lives at
+  (two of its own, three in `engine/models/refusal.py`) and `do_decide` at one — so the deferral lives at
   the single booking point: `RunContext.add_usage` reads the name of the thread it is running on
   (`background_parking_key`, matching `BACKGROUND_THREAD_PREFIX`) and PARKS the reading instead of
   folding it. `background.collect` books it at the turn boundary and records `usage_booked` beside

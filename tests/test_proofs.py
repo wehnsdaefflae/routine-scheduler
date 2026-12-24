@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched import proofs
+from rsched.messages import proofs
 
 _PROOF = {
     "a: ship it": {"predicate": "release_names_item",

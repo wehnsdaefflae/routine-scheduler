@@ -240,14 +240,14 @@ message belongs to the transcript record.
 ## API summary
 
 ```
-GET    /api/routines/{slug}/messages              the four folders (rsched/web/api_messages.py)
+GET    /api/routines/{slug}/messages              the four folders (rsched/web/routines/api_messages.py)
 POST   /api/routines/{slug}/messages              create an inbox message — MULTIPART
                                                   (text + files), attachments included
 PUT    /api/routines/{slug}/messages/{msg_id}     edit a queued inbox message (text only)
 DELETE /api/routines/{slug}/messages/{msg_id}     withdraw a queued inbox message
 DELETE /api/routines/{slug}/outbox/{report_id}    retract an undelivered addressed report
 GET    /api/routines/{slug}/attachment?path=      serve one attached file back, attachments/
-                                                  only (rsched/web/api_routine_files.py)
+                                                  only (rsched/web/routines/api_routine_files.py)
 ```
 
 All writes take the operator's primary token (mutating routes are primary-only by default,

@@ -5,7 +5,7 @@ the operator's pause / resume between runs landing in the engine-owned store."""
 import yaml
 from playwright.sync_api import expect
 
-from rsched import jobs
+from rsched.fleet import jobs
 
 from .helpers import until
 

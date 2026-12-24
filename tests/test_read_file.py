@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import editfile, fileops, readwindow
-from rsched.engine.history import seen_paths
-from rsched.engine.obs_files import format_files
+from rsched.engine.files import editfile, fileops, readwindow
+from rsched.engine.loop.history import seen_paths
+from rsched.engine.observations.obs_files import format_files
 
 
 def _ctx(tmp_path):
@@ -240,7 +240,7 @@ def test_a_line_longer_than_the_cap_is_read_to_its_end(tmp_path):
     envelope — used to be cut at 8,000 chars with a marker pointing at the NEXT line, so the
     rest of it was unreachable without `shell`. The marker now names `start_char`, and
     following it page by page yields the line whole, in order."""
-    from rsched.engine.observations import OBS_CAP_CHARS
+    from rsched.engine.observations.observations import OBS_CAP_CHARS
 
     line = "".join(f"{i:06d}," for i in range(4_300))          # ~30k chars, one line
     (tmp_path / "spill.out").write_text(f"head\n{line}\ntail\n", encoding="utf-8")
@@ -271,7 +271,7 @@ def test_the_spill_marker_names_the_read_file_arguments_that_reach_the_rest():
     "from char 8000", an argument read_file never had. It now names the line and the char
     within it — counted the way read_file splits lines, where a lone carriage return (a
     progress bar) ends a line too."""
-    from rsched.engine.observations import OBS_CAP_CHARS, resume_at, truncate
+    from rsched.engine.observations.observations import OBS_CAP_CHARS, resume_at, truncate
 
     text = "progress 10%\rprogress 100%\n" + "y" * (2 * OBS_CAP_CHARS)
     out, _ = truncate(text, keep="head")

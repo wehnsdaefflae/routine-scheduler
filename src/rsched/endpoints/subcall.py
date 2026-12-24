@@ -10,7 +10,7 @@ and in the rest was read as an answer (F921 — the class, not one site).
 So the forwarding is not the point; the DECLARATION is. A caller passes `allow_empty` or it
 does not, and a caller that says nothing gets `EmptyReplyError` rather than a `Completion` holding
 nothing. The failure is an `EndpointError` of the engine's own `empty` class — the vocabulary
-`engine/degrade.py` already uses for a silent turn — because that is what every one of these
+`engine/models/degrade.py` already uses for a silent turn — because that is what every one of these
 callers already handles: the classifier fails open, the distiller re-raises a non-retryable
 error, the probe answers `ok: false`. A caller that WANTS the empty reply (one measuring the
 transport itself) asks for it in as many words.
@@ -22,7 +22,8 @@ site's surprise.
 
 from __future__ import annotations
 
-from ..config import ModelRef
+from rsched.config import ModelRef
+
 from . import errorsignal
 from .base import DEFAULT_TIMEOUT, Completion, EndpointError, Message
 

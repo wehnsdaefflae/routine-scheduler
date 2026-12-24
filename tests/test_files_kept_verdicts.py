@@ -10,10 +10,10 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from rsched.readmodels import memo
-from rsched.readmodels.fileactivity import file_activity
-from rsched.web import fileverdicts, netmounts, servable
-from rsched.web.filechecks import FileChecks
+from rsched.core import memo, netmounts
+from rsched.runs.fileactivity import file_activity
+from rsched.web.files import fileverdicts, servable
+from rsched.web.files.filechecks import FileChecks
 from run_builders import mk_run
 
 TS = "20261121-120000"

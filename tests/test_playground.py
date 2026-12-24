@@ -10,7 +10,7 @@ import json
 
 import yaml
 
-from rsched.engine import recall
+from rsched.engine.memory import recall
 from rsched.playground import features, scoring, stores
 from rsched.playground.scoring import LexicalBackend
 

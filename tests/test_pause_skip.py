@@ -26,7 +26,7 @@ async def test_a_paused_routine_skip_says_so_in_the_health_stream(make_routine, 
     event since F573, while a lane-less routine's skipped fire left only a `log.info` line —
     and the journal is the one surface this instance's own audit cannot read.
     """
-    from rsched.daemon import pause
+    from rsched.scheduling import pause
 
     make_routine(slug="ticker")               # the fixture's own cron: 0 7 * * 1 (weekly)
     monkeypatch.setattr(sched_mod, "TICK_S", 0.02)
@@ -57,8 +57,8 @@ def test_the_blocked_fleet_fold_can_see_a_paused_routine_skip():
     """The reader half: a `fire_paused` row means WORK THAT WAS DUE DID NOT HAPPEN, so it
     belongs in the blocked-fleet fold. This fails if the event is added to the writer's
     vocabulary but not to the reader's — the asymmetry that kept the console blind to all six
-    events `readmodels/health_stream.py`'s docstring describes."""
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    events `health/health_stream.py`'s docstring describes."""
+    from rsched.health.health_stream import BLOCKED_EVENTS
 
     assert "fire_paused" in BLOCKED_EVENTS
     assert BLOCKED_EVENTS["fire_paused"].strip()

@@ -3,7 +3,7 @@
 A `Completion.usage` reading uses these keys: "in" (fresh input) and "out" always; "cached_in"
 (prompt-cache reads) and "cache_write" when reported; "cost" (real $) — what the provider
 REPORTED it billed (`reported_cost`); "notional" ($ at list price, stamped by
-endpoints/prices.py). Adapters keep cache traffic OUT of "in", so a token budget keeps its
+endpoints/catalog/prices.py). Adapters keep cache traffic OUT of "in", so a token budget keeps its
 meaning.
 
 `reading` is where an adapter ASSEMBLES one of these dicts: each wire reads its own key names

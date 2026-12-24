@@ -11,9 +11,10 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import server_for
-from rsched import utils_lib, utils_run
-from rsched.engine.control import cancelled_for_turn
-from rsched.engine.executor import _ended_by_cancel, do_shell, do_util
+from rsched.engine.actions.executor import _ended_by_cancel, do_shell, do_util
+from rsched.engine.loop.control import cancelled_for_turn
+from rsched.execution import utils_run
+from rsched.utils import utils_lib
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
 
@@ -165,7 +166,7 @@ def test_a_cancelled_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     resumed run off to repair a util that is fine, no `[usage]`, and no reliability tick on the
     Stats tab — a call a person stopped says nothing about the util.
     """
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     run_dir = tmp_path / "run"
     run_dir.mkdir()
@@ -214,7 +215,7 @@ def test_every_runner_accepts_the_cancel_parameter(tmp_path):
     """
     import inspect
 
-    from rsched import scripts, shellrun
+    from rsched.execution import scripts, shellrun
 
     for fn in (utils_run.run_util, utils_run.run_jailed, scripts.run_script,
                shellrun.run_shell):

@@ -107,7 +107,7 @@
  * ended on the oversight strip, on the one surface that fix had not reached.
  *
  * Quiet ink, not the error palette: nothing failed — the run read the file, and the console
- * declining to serve a path outside its scope (D172, web/servable.py) is a limit, not a fault.
+ * declining to serve a path outside its scope (D172, web/files/servable.py) is a limit, not a fault.
  * The row stays legible; it reads as inert, which is what it is. The rule lives here rather
  * than beside `.file-row` in views.css because that sheet is frozen at its ratchet ceiling,
  * and the files card is a rail card.

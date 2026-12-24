@@ -100,7 +100,7 @@ def test_leaf_test_modules_owe_only_themselves_and_quality():
 
 
 @pytest.mark.parametrize("name", [
-    "src/rsched/engine/loop.py",          # source anything reaches
+    "src/rsched/engine/loop/loop.py",          # source anything reaches
     "static/components/transcript.js",    # the browser suite executes it
     "tests/conftest.py",                  # every test is handed its fixtures
     "tests/ui/conftest.py",               # the same, for the browser suite
@@ -126,7 +126,7 @@ def test_an_unmoved_main_owes_nothing_at_all():
 def test_the_class_is_the_most_expensive_file_in_the_delta():
     """A delta is answered as a whole: one source file among fifty prose files still owes the
     full suite, because the cheap answer would skip exactly the file that can break it."""
-    files = [f"docs/{n}.md" for n in range(50)] + ["src/rsched/engine/loop.py"]
+    files = [f"docs/{n}.md" for n in range(50)] + ["src/rsched/engine/loop/loop.py"]
     assert merge_to_main.classify(files).kind == "source"
 
 

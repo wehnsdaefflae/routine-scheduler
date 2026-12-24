@@ -5,8 +5,9 @@ import contextlib
 
 import yaml
 
-from rsched.daemon import reap_resume, restart
+from rsched.daemon import restart
 from rsched.daemon.events import EventBus
+from rsched.daemon.reap import reap_resume
 from rsched.daemon.runner import Runner
 from rsched.daemon.scheduler import Scheduler
 from run_builders import mk_run

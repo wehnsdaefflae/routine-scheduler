@@ -1,7 +1,7 @@
 // The deliberation slider — how much of the model's thinking lands ON PAPER (the
 // persistent say/notes prose channel; a model's `effort` is the ephemeral counterpart).
 // Four named stops, not a continuum: each stop is a qualitatively distinct say contract
-// (engine/deliberation.py owns the wording the model sees).
+// (engine/prompt/deliberation.py owns the wording the model sees).
 //
 // Dumb by design: paints on drag, fires onCommit on release; the consumer decides what a
 // commit means (PATCH config, POST to a live run, or just read .value at finalize).

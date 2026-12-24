@@ -7,10 +7,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import util_library
-from rsched import utils_run
-from rsched.engine.exec_env import _connection_env
-from rsched.oauth import store
-from rsched.oauth.store import Connection
+from rsched.connections import store
+from rsched.connections.store import Connection
+from rsched.engine.actions.exec_env import _connection_env
+from rsched.execution import utils_run
 
 DECLARING = '''"""notionish — declares the OAuth token var.
 

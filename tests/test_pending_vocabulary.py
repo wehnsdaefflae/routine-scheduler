@@ -7,9 +7,9 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import PRODUCES
-from rsched import pending, pendingvocab
-from rsched.engine.create_routine import handle_create_routine
-from rsched.engine.manage_lane import handle_manage_lane
+from rsched.engine.actions.create_routine.create_routine import handle_create_routine
+from rsched.engine.actions.manage_lane import handle_manage_lane
+from rsched.messages import pending, pendingvocab
 from servers import authed_client, seeded_server
 
 
@@ -47,8 +47,8 @@ def _unjudged_record(server, fields: dict, *, summary: str) -> str:
     by hand. It cannot come from `pending.queue` any more (the judge sits there now, D229 part
     2), and the accept path must still read it exactly as it did: the operator's click is the
     LAST line of defence, not the only one."""
-    from rsched.ids import now_iso
-    from rsched.paths import atomic_write_json
+    from rsched.core.ids import now_iso
+    from rsched.core.paths import atomic_write_json
 
     rec = {"id": pending.new_id(), "kind": "create_routine", "routine": "routine-improver",
            "run_id": "old-run", "created_at": now_iso(), "summary": summary, "fields": fields}
@@ -137,7 +137,7 @@ def test_a_lane_update_with_no_target_is_refused_at_filing_not_404d_on_the_click
 
 
 def test_a_sound_lane_proposal_still_queues_and_still_materializes(server, sched_ctx, client):
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     obs = handle_manage_lane(sched_ctx, {"verb": "create", "name": "FAU comms",
                                          "members": ["routine-improver"], "cron": "0 3 * * *",
@@ -197,7 +197,7 @@ def test_the_refusal_reaches_the_model_as_prose_naming_the_field(server, sched_c
     """The refusal is only useful if the FILING RUN reads it. F328's own lesson was that
     teaching the handlers and not the renderers makes an observation lie, so the rendered line
     — the model's whole view of this turn — is asserted, not just the dict."""
-    from rsched.engine.obs_admin import format_admin
+    from rsched.engine.observations.obs_admin import format_admin
 
     obs = handle_manage_lane(sched_ctx, {"verb": "create", "name": "Nightly",
                                          "members": ["routine-improver"], "cron": "nightly"})
@@ -285,7 +285,7 @@ def test_the_scaffold_names_the_pattern_field_rather_than_building_a_routine_wit
     """The raise is `scaffold`'s, where the drop was: every caller already turns a ValueError
     from it into a legible refusal (the CLI's `error:`, the conversation's error observation,
     the accept's 400), so one check serves all three."""
-    from rsched.workflows.scaffold import scaffold
+    from rsched.authoring.scaffold import scaffold
 
     with pytest.raises(ValueError, match="pattern"):
         scaffold(server, slug="patterned-one", name="Patterned one", instruction="do it",

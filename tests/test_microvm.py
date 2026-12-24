@@ -10,10 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from rsched import landlock, microvm, microvm_guest, microvm_launch, sandboxprofile
-from rsched.captured_output import CapturedOutput
-from rsched.sandbox import SandboxRefusal
-from rsched.utils_run import Jailed
+from rsched.execution.utils_run import Jailed
+from rsched.redaction.captured_output import CapturedOutput
+from rsched.sandbox import landlock, sandboxprofile
+from rsched.sandbox.microvm import microvm, microvm_guest, microvm_launch
+from rsched.sandbox.sandbox import SandboxRefusal
 
 
 @pytest.fixture

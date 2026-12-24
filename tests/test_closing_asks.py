@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.engine import askclass, closingasks
-from rsched.engine.inbox_questions import file_question
+from rsched.engine.asks import closingasks
+from rsched.messages import askclass
+from rsched.messages.inbox_questions import file_question
 
 
 def _ctx(tmp_path, run_ts: str = "20261101-140001"):

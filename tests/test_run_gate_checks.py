@@ -2,8 +2,8 @@
 import pytest
 
 from gate_admission import earlier, fake_engine, finish, ok_run, script, skip_body, use
+from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import runner_state
-from rsched.paths import atomic_write_json, read_json
 
 
 async def test_a_quiet_backstop_skips_after_a_fresh_ok_run(setup_gate, monkeypatch):
@@ -78,7 +78,7 @@ async def test_checks_and_a_script_must_both_agree_to_skip(setup_gate, monkeypat
 def test_the_vocabulary_endpoint_serves_the_kit(api_client):
     c, _ = api_client
     kinds = c.get("/api/gate/kinds").json()["kinds"]
-    assert set(kinds) == set(__import__("rsched.gatekit", fromlist=["KINDS"]).KINDS)
+    assert set(kinds) == set(__import__("rsched.scheduling.gates.kit", fromlist=["KINDS"]).KINDS)
     assert kinds["max_quiet"]["params"]["days"]["required"] is True
 
 
@@ -109,7 +109,7 @@ async def test_a_waiting_answer_is_work_for_a_scheduled_fire(setup_gate, monkeyp
 
 
 async def test_a_resume_keeps_the_admission_record(setup_gate, monkeypatch):
-    from rsched.daemon import run_gate
+    from rsched.scheduling.gates import run_gate
     cfg, _, runner = setup_gate
     run = type("R", (), {"user_cancel": False, "cancelled": False, "run_id": "x:1",
                          "run_dir": cfg.dir})()
@@ -121,7 +121,7 @@ async def test_a_resume_keeps_the_admission_record(setup_gate, monkeypatch):
 async def test_a_note_waiting_in_a_shared_store_admits_the_fire(setup_gate, monkeypatch):
     """A teammate's note is delivered at the next boot, so a gate that skipped would hold the
     hand-off until something else admitted a run."""
-    from rsched import sharedstores
+    from rsched.fleet import sharedstores
     cfg, _, runner = setup_gate
     use(cfg, {"kind": "max_quiet", "days": 30})
     ok_run(cfg, earlier())
@@ -137,7 +137,7 @@ async def test_a_note_waiting_in_a_shared_store_admits_the_fire(setup_gate, monk
 
 
 def test_a_stray_answer_whose_question_is_gone_is_not_work(tmp_path):
-    from rsched.daemon import gate_builtin
+    from rsched.scheduling.gates import gate_builtin
     (tmp_path / "inbox").mkdir()
     atomic_write_json(tmp_path / "inbox" / "answer-q-1.json", {"qid": "q-1", "text": "x"})
     assert not gate_builtin.pending_answers(tmp_path)
@@ -150,7 +150,7 @@ def test_a_changed_recipe_since_the_last_ok_run_is_work(tmp_path):
     import os
     import time
 
-    from rsched.daemon import gate_prepare
+    from rsched.scheduling.gates import gate_prepare
     (tmp_path / "main.md").write_text("recipe")
     past = time.time() - 3600
     os.utime(tmp_path / "main.md", (past, past))
@@ -169,7 +169,7 @@ def test_a_config_edit_is_not_a_reason_but_a_recipe_edit_still_is(tmp_path):
     import os
     import time
 
-    from rsched.daemon import gate_prepare
+    from rsched.scheduling.gates import gate_prepare
     past = time.time() - 3600
     since = __import__("datetime").datetime.fromtimestamp(past).astimezone().isoformat()
     base = {"started": since, "ended": since}
@@ -209,7 +209,7 @@ def test_the_last_ok_runs_own_finish_line_stamp_is_not_a_change(tmp_path):
     from datetime import UTC, datetime
 
     from rsched.config import RoutineConfig
-    from rsched.daemon import gate_prepare
+    from rsched.scheduling.gates import gate_prepare
 
     cfg = RoutineConfig(slug="me", dir=tmp_path)
     started = datetime(2026, 9, 28, 8, 0, tzinfo=UTC).timestamp()
@@ -237,7 +237,7 @@ async def test_a_routine_that_keeps_jobs_has_its_checks_answered_behind_a_builti
     """Inbox freight admits the fire before any check — but a routine that keeps JOBS needs to
     know WHICH jobs have work, so its checks are asked anyway and gate.json carries every
     answer (rsched/jobs.due_for_run reads them); the decision stays "run"."""
-    from rsched import jobs
+    from rsched.fleet import jobs
 
     cfg, _, runner = setup_gate
     cfg.capabilities = {"jobs": "on"}
@@ -260,7 +260,7 @@ async def test_a_routine_that_keeps_jobs_has_its_checks_answered_behind_a_builti
 
 async def test_a_job_due_by_its_own_clock_admits_a_fire_its_checks_would_skip(
         setup_gate, monkeypatch):
-    from rsched import jobs
+    from rsched.fleet import jobs
 
     cfg, _, runner = setup_gate
     cfg.capabilities = {"jobs": "on"}
@@ -321,7 +321,7 @@ async def test_a_check_declared_fail_closed_skips_when_it_cannot_be_read(setup_g
 def test_a_fail_policy_the_gate_does_not_have_is_refused():
     """A typo in `on_unknown` must be refused at config time: silently ignoring it would
     leave the routine believing a check fails closed while it admits every fire."""
-    from rsched import gatekit
+    from rsched.scheduling.gates import kit as gatekit
 
     good = [{"kind": "max_quiet", "days": 7, "on_unknown": "skip"}]
     assert gatekit.validate(good) == []

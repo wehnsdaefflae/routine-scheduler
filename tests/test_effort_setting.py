@@ -8,11 +8,11 @@ import pytest
 import yaml
 from fastapi import HTTPException
 
-from rsched.cli_overrides import parse_effort_overrides
+from rsched.cli.cli_overrides import parse_effort_overrides
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig, load_routine
+from rsched.core.paths import atomic_write_json
 from rsched.endpoints import EndpointRegistry
-from rsched.paths import atomic_write_json
-from rsched.web.config_fields import validate_efforts
+from rsched.settings.config_fields import validate_efforts
 from servers import authed_client, make_test_server, seeded_server
 
 # ---------------------------------------------------------------- the registry
@@ -95,7 +95,7 @@ def test_an_uncensored_effort_with_no_uncensored_model_is_reported_as_a_lost_rol
     """The shape a LOST role leaves behind (R3227/R3228), judged against the instance: with no
     fleet uncensored default the role resolves to nothing, so the routine's problem panel says so."""
     from helpers import server_config
-    from rsched.rolecatalog import config_problems
+    from rsched.config.rolecatalog import config_problems
 
     d = make_routine(slug="lost-role")
     _routine_yaml(d, efforts={"uncensored": "max"}, models={"main": "prime"})
@@ -268,11 +268,11 @@ def test_effort_overrides_parse_per_role_and_refuse_junk():
 
 
 def test_the_engine_applies_an_effort_switch_without_touching_the_model(make_routine):
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.loop import EngineLoop
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.switches import apply_model_switch
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.loop.switches import apply_model_switch
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="sw-effort")
     run_dir = d / "runs" / "20261014-120000"

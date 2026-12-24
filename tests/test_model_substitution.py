@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from rsched.config import EndpointConfig, ModelConfig, ModelRef, ServerConfig
 from rsched.endpoints import EndpointRegistry, InstrumentedEndpoint
 from rsched.endpoints.base import EndpointError
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import ScriptedEndpoint, finish, write_file
 
 TS = "20260717-081500"
@@ -36,7 +36,7 @@ def _notes(loop):
 # ---- the announcer -------------------------------------------------------------------------
 
 def test_a_downward_step_is_announced_with_both_windows():
-    from rsched.engine import substitution
+    from rsched.engine.models import substitution
 
     loop, events = _loop()
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 32_768)]
@@ -66,7 +66,7 @@ def test_a_downward_step_is_announced_with_both_windows():
     recorded = [e for e in events if e["type"] == "user_injection"]
     assert recorded and recorded[0]["source"] == "engine", (
         "it must go through the one engine-note seam, so a resumed leg replays it as an ENGINE "
-        "NOTE and not as a phantom user message (engine/enginenote.py)")
+        "NOTE and not as a phantom user message (engine/loop/enginenote.py)")
 
 
 def test_a_sideways_or_upward_step_says_nothing_about_the_window():
@@ -74,7 +74,7 @@ def test_a_sideways_or_upward_step_says_nothing_about_the_window():
     one) falsifies nothing, and a note per switch regardless would be the layer talking about
     itself — the reason `_warn_before_eviction` is once-per-run and this is per DOWNWARD step.
     """
-    from rsched.engine import substitution
+    from rsched.engine.models import substitution
 
     loop, _events = _loop()
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 200_000),
@@ -93,7 +93,7 @@ def test_the_step_is_measured_against_the_bound_model_not_the_previous_rung():
     that just failed hides a descent that is only visible against the model the operator bound
     and the CAPABILITIES line was composed from: 200k → 200k → 32k has no shrinking STEP, and a
     run served from the third rung is nevertheless 168k short of what it was told."""
-    from rsched.engine import substitution
+    from rsched.engine.models import substitution
 
     loop, _events = _loop(rungs=2)
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 200_000),
@@ -111,7 +111,7 @@ def test_the_correction_is_given_once_per_window_and_survives_a_resume():
     corrected down to — a note per switch regardless would be the layer talking about itself
     (`window._warn_before_eviction` is once-per-run for the same reason).
     """
-    from rsched.engine import substitution
+    from rsched.engine.models import substitution
 
     loop, events = _loop()
     chain = [_member("epA", "m-a", 200_000), _member("epB", "m-b", 100_000),
@@ -163,8 +163,8 @@ def _server(routines_home) -> ServerConfig:
 def _wire(monkeypatch, server, replies_by_endpoint) -> dict[str, ScriptedEndpoint]:
     """run_routine over the REAL registry chain/pick logic, each configured endpoint served by
     its own ScriptedEndpoint (the transport is the only fake)."""
-    import rsched.engine.loop as loop_mod
-    import rsched.engine.runtime as runtime_mod
+    import rsched.engine.loop.loop as loop_mod
+    import rsched.engine.loop.runtime as runtime_mod
 
     monkeypatch.setattr(loop_mod, "POLL_S", 0.02)
     eps = {}

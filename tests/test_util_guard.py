@@ -9,12 +9,14 @@ from types import SimpleNamespace
 
 from ctx_builders import make_ctx
 from helpers import needs_uv
-from rsched import bootstrap, libgit, utils_lib
+from rsched.core.paths import atomic_write_json
 from rsched.endpoints.base import Completion
-from rsched.engine.authoring import recreate_denial
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json
+from rsched.engine.actions.authoring import recreate_denial
+from rsched.engine.loop.runtime import run_routine
+from rsched.git import libgit
+from rsched.library import bootstrap
+from rsched.runs.transcript import read_events
+from rsched.utils import utils_lib
 from scripted_endpoint import finish
 
 TS = "20260717-120000"
@@ -55,7 +57,7 @@ def _wu(name):
 
 
 def test_recreate_denial_matrix(tmp_path):
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     _seed_deleted_util(tmp_path)
     utils_lib.write_util_file(tmp_path, "alive", UTIL_BODY)
@@ -80,7 +82,7 @@ def test_recreate_denial_matrix(tmp_path):
 def test_denial_rides_the_schema_retry_cycle(tmp_path):
     """action_candidate reports the denial as a validation problem — corrected in-cycle,
     never dispatched, exactly like a capability denial."""
-    from rsched.engine.completion import action_candidate
+    from rsched.engine.models.completion import action_candidate
 
     _seed_deleted_util(tmp_path)
     # A REAL Completion, not a hand-built stand-in: `reply_actions` reads every field an
@@ -109,7 +111,7 @@ def test_ask_then_recreate_flow(make_routine, scripted):
         while time.time() < deadline:
             recs = list((d / "questions" / "pending").glob("*.json"))
             if recs:
-                from rsched.paths import read_json
+                from rsched.core.paths import read_json
                 rec = read_json(recs[0])
                 assert rec["type"] == "request" and rec["request"] == ["recreate:doomed"]
                 atomic_write_json(d / "inbox" / f"answer-{rec['qid']}.json",
@@ -163,7 +165,7 @@ def test_seed_sync_never_resurrects_deleted(tmp_path, monkeypatch):
 
 def test_write_util_path_validation():
     """F280: 'path' is a third, byte-faithful content source — and stands ALONE."""
-    from rsched.engine.actions import validate_action
+    from rsched.engine.actions.actions import validate_action
 
     base = {"say": "s", "kind": "write_util", "name": "from-file"}
     assert validate_action({**base, "path": "state/draft.py"}) == []
@@ -176,7 +178,7 @@ def test_write_util_path_validation():
 
 def _path_loop(d, server):
     from rsched.config import load_routine
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     # A REAL context over the routine on disk (F1063), with a real GrantPolicy whose `confirm`
     # dial answers `needs_confirm` — `never` is this test's subject: the write is not asked about.
@@ -188,7 +190,7 @@ def _path_loop(d, server):
 
 def test_write_util_path_outside_roots_declines(make_routine):
     """The path source rides the run's OWN read sandbox — no reach outside the roots."""
-    from rsched.engine.authoring import handle_write_util
+    from rsched.engine.actions.authoring import handle_write_util
     from scripted_run import _server
 
     d = make_routine(slug="pathsrc")
@@ -203,7 +205,7 @@ def test_write_util_path_outside_roots_declines(make_routine):
 def test_write_util_path_installs_exact_bytes(make_routine):
     """F280 end-to-end: the library copy is byte-identical to the source file, and the
     normal header + selftest gate still ran."""
-    from rsched.engine.authoring import handle_write_util
+    from rsched.engine.actions.authoring import handle_write_util
     from scripted_run import _server
 
     d = make_routine(slug="pathsrc2")

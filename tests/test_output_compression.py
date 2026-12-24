@@ -5,11 +5,11 @@ import json
 import pytest
 
 from rsched.config import load_routine
-from rsched.engine import output_compression as compression
-from rsched.engine import outputs
-from rsched.engine.executor import dispatch
-from rsched.engine.history import replay_messages
-from rsched.engine.observations import format_observation
+from rsched.engine.actions.executor import dispatch
+from rsched.engine.loop.history import replay_messages
+from rsched.engine.observations import output_compression as compression
+from rsched.engine.observations import outputs
+from rsched.engine.observations.observations import format_observation
 from util_output_ctx import _ctx
 
 DATA = json.dumps([{"id": i, "status": "ok", "service": "scheduler"} for i in range(150)])
@@ -121,7 +121,7 @@ def test_json_is_encoded_losslessly(ctx, text):
     """JSON is minified and a uniform array of flat objects is written as a table — the
     preview must decode back to the ORIGINAL value, the middle included.
     """
-    from rsched.engine import lossless
+    from rsched.engine.observations import lossless
     obs = compression.command_output(ctx, "sample", text, "", 0)
     assert obs["compression"]["status"] == "applied"
     assert "minified JSON" in obs["stdout"] and "nothing removed" in obs["stdout"]
@@ -199,7 +199,7 @@ GREP = "\n".join(f"src/rsched/{f}.py:{n}:    value = compute({n})"
 
 
 def test_grep_hits_are_grouped_under_their_file_and_decode_exactly(ctx):
-    from rsched.engine import lossless
+    from rsched.engine.observations import lossless
     obs = compression.command_output(ctx, "code-search", GREP, "", 0)
     assert obs["compression"]["status"] == "applied" and obs["compression"]["kind"] == "grep"
     body = obs["stdout"].split("\n", 1)[1]
@@ -214,7 +214,7 @@ def test_grep_hits_are_grouped_under_their_file_and_decode_exactly(ctx):
     "\n".join(f"/abs/path/{i % 3}/file {i}" for i in range(30)),
 ], ids=["grep-hits-with-separator", "repeated-grep-line", "relative-paths", "absolute-paths"])
 def test_every_encoding_round_trips(text):
-    from rsched.engine import lossless
+    from rsched.engine.observations import lossless
     for encode, decode in ((lossless.encode_grep, lossless.decode_grep),
                            (lossless.encode_paths, lossless.decode_paths)):
         encoded = encode(text)
@@ -234,7 +234,7 @@ def test_a_second_original_under_the_same_turn_keeps_the_first(ctx, monkeypatch)
 
 
 def test_child_original_is_engine_owned(ctx, monkeypatch):
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     ctx.run_dir = ctx.run_dir / "sub" / "1"
     ctx.run_dir.mkdir(parents=True)

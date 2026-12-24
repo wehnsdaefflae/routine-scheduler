@@ -1,4 +1,4 @@
-"""The run's grant overlay lasts the whole RUN (engine/grantoverlay.py): an allow-now granted in
+"""The run's grant overlay lasts the whole RUN (engine/asks/grantoverlay.py): an allow-now granted in
 one leg still holds in a resumed leg of the same run — a conversation's next reply — with no new
 answer, a spent once-grant stays spent, and a new run starts empty."""
 
@@ -7,10 +7,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from request_loops import TS, _reserve_discord
-from rsched.engine import grantoverlay
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.asks import grantoverlay
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 from scripted_run import _server
 

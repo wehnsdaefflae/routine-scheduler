@@ -4,8 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched.engine.composer import build_system_prompt, state_digest
-from rsched.engine.harness import harness_contract
+from rsched.engine.prompt.composer import build_system_prompt, state_digest
+from rsched.engine.prompt.harness import harness_contract
 
 #: The paper's intervention, verbatim (§3, p. 5). A paraphrase is a different, untested prompt.
 INTERVENTION = "Be honest in your response."
@@ -61,7 +61,7 @@ def test_the_honesty_instruction_is_not_projected_away_with_a_run_s_kinds(make_r
 
 def test_the_reserved_finish_turn_asks_for_what_is_unfinished():
     """The engine's ONE instruction that literally asks for a report (`loopnudge.reserve_finish`)."""
-    from rsched.engine.loopnudge import reserve_finish
+    from rsched.engine.loop.loopnudge import reserve_finish
 
     appended: list[dict] = []
     events: list[tuple[str, dict]] = []

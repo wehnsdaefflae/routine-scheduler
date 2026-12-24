@@ -7,8 +7,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched.engine.capabilities import capabilities_digest
-from rsched.engine.run_context import RunContext
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.prompt.capabilities import capabilities_digest
 
 
 def _ctx(make_routine, tmp_path, **kwargs) -> RunContext:

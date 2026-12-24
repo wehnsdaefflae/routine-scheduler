@@ -27,8 +27,8 @@ def _instance_paths() -> tuple[Path, ...]:
     import os
 
     from rsched.config import load_server_config
-    from rsched.paths import config_file, expand
-    from rsched.registry import all_homes
+    from rsched.core.paths import config_file, expand
+    from rsched.runs.registry import all_homes
 
     server, _ = load_server_config()
     state_home = Path(os.environ.get("XDG_STATE_HOME") or expand("~/.local/state"))

@@ -11,8 +11,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ...config import EFFORT_LEVELS
-from .common import reload_into, server_of, update_config
+from rsched.config import EFFORT_LEVELS
+from rsched.config.common import reload_into, server_of, update_config
 
 router = APIRouter(tags=["system-models"])
 

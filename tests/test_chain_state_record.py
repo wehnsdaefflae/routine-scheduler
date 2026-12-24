@@ -66,7 +66,7 @@ def test_the_exhaustion_event_carries_the_members_and_the_usable_count(tmp_path)
     """
     from types import SimpleNamespace
 
-    from rsched.engine import degrade
+    from rsched.engine.models import degrade
 
     failover.reset()
     chain = [_ref("head"), _ref("mid"), _ref("tail")]

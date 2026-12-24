@@ -4,9 +4,9 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
-from rsched import schedule_once
-from rsched.hooks import TRIGGERS, scheduleproj
+from rsched.hooks import TRIGGERS
 from rsched.hooks import store as hookstore
+from rsched.scheduling import schedule_once, scheduleproj
 
 
 def _record(fire_at=None, **over):

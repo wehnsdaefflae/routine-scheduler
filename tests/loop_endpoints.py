@@ -13,8 +13,8 @@ import json
 from helpers import run_context
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.engine.loop import EngineLoop
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.loop import EngineLoop
+from rsched.runs.transcript import read_events
 from scripted_run import TS, _server
 
 REFUSAL = Completion(text="I'm sorry, but I can't help with that request.", parsed=None,

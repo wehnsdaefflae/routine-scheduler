@@ -1,5 +1,5 @@
 """The `expect` CONTRACT a change declares about itself (rsched/changecontracts.py) and the
-TARGETED verdict it is scored with (readmodels/change_contracts.py) — beside the general one.
+TARGETED verdict it is scored with (measures/change_contracts.py) — beside the general one.
 The back-test at the bottom runs the real writer and the real scorer over contracts built from
 REAL rows of scheduler-builder's `state/shipped.jsonl`, copied verbatim into this file: a test
 may not open the live homes (tests/production_guard.py), so the bytes come along instead of the
@@ -14,7 +14,8 @@ import pytest
 
 from helpers import measured_run, write_usage_stream
 from rsched import changecontracts
-from rsched.readmodels import change_contracts, memo
+from rsched.core import memo
+from rsched.measures import change_contracts
 
 SLUG = "scheduler-builder"
 

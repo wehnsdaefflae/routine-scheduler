@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import time
 
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.run_context import RunContext
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.loop.run_context import RunContext
 
 
 def _ctx(usage: dict, *, max_cost: int) -> RunContext:

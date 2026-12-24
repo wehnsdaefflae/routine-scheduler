@@ -1,4 +1,4 @@
-// Wrong turns, grouped by CAUSE (2026-11-19 · `readmodels/wrong_turns.py`).
+// Wrong turns, grouped by CAUSE (2026-11-19 · `readmodels/health/wrong_turns.py`).
 //
 // A wrong turn came back well-formed and WRONG — schema-rejected, repeated, out of attempts —
 // and the engine re-drove it. It used to be counted on the Blocked work panel, where ~230 a week

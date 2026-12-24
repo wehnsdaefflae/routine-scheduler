@@ -5,7 +5,7 @@ import threading
 import time
 from types import SimpleNamespace
 
-from rsched.engine import archival
+from rsched.engine.loop import archival
 
 
 def _loop(tmp_path, messages=None):
@@ -44,7 +44,7 @@ def _run_to_completion(loop):
 # --- the happy path ---------------------------------------------------------------------
 
 def test_the_run_keeps_its_turn_and_the_archive_lands_behind_it(tmp_path, monkeypatch):
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
         {"mode": "llm-history", "history_files": 3, "elided_messages": 8,
@@ -69,7 +69,7 @@ def test_the_note_is_appended_and_the_digest_is_left_alone(tmp_path, monkeypatch
     """Rewriting the digest would be a SECOND rewrite of the prefix and a second cache
     invalidation for one compaction. Appending costs nothing and keeps the message list
     append-only, which is the contract everywhere else."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
         {"mode": "llm-history", "history_files": 1, "elided_messages": 2}))
@@ -83,7 +83,7 @@ def test_the_note_is_appended_and_the_digest_is_left_alone(tmp_path, monkeypatch
 
 
 def test_collect_does_nothing_while_the_archive_is_still_running(tmp_path, monkeypatch):
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
         {"mode": "llm-history", "history_files": 1}, delay=5))
@@ -95,7 +95,7 @@ def test_collect_does_nothing_while_the_archive_is_still_running(tmp_path, monke
 
 
 def test_only_one_archival_runs_at_a_time(tmp_path, monkeypatch):
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
         {"mode": "llm-history", "history_files": 1}, delay=5))
@@ -111,7 +111,7 @@ def test_only_one_archival_runs_at_a_time(tmp_path, monkeypatch):
 def test_a_failed_archival_is_recorded_and_the_digest_stands(tmp_path, monkeypatch):
     """Exactly where the synchronous path landed on a failure — and visible, because a silent
     degrade is how a broken archival model goes unnoticed."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle",
                         _fake_archive(RuntimeError("archival model returned non-JSON")))
@@ -126,7 +126,7 @@ def test_a_failed_archival_is_recorded_and_the_digest_stands(tmp_path, monkeypat
 
 
 def test_an_empty_archive_is_a_degrade_not_a_success(tmp_path, monkeypatch):
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(None))
     loop = _loop(tmp_path)
@@ -143,7 +143,7 @@ def test_an_empty_archive_is_a_degrade_not_a_success(tmp_path, monkeypatch):
 def test_a_finishing_run_settles_an_archive_that_is_nearly_done(tmp_path, monkeypatch):
     """Without this a run that ends shortly after compacting drops its archive on the floor —
     and the archive still has readers after the run: the search index covers history/."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
         {"mode": "llm-history", "history_files": 2, "usage": {"in": 5, "out": 1}}, delay=0.05))
@@ -159,7 +159,7 @@ def test_a_finishing_run_settles_an_archive_that_is_nearly_done(tmp_path, monkey
 def test_a_finishing_run_abandons_an_archive_that_would_stall_it(tmp_path, monkeypatch):
     """Waiting the full archival timeout would put the 180-600s stall back, at the moment a
     conversation's reply is due. The digest and the transcript are what remain."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(archival, "SETTLE_SECONDS", 0.05)
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
@@ -178,7 +178,7 @@ def test_a_finishing_run_abandons_an_archive_that_would_stall_it(tmp_path, monke
 def test_abandoning_an_archive_terminates_its_open_llm_record(tmp_path, monkeypatch):
     """F572: the abandoned call must report back, because nothing else ever will."""
     from rsched.endpoints import instrument
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     records: list[dict] = []
     monkeypatch.setattr(instrument, "_sink", SimpleNamespace(record=records.append))
@@ -216,7 +216,7 @@ def test_settling_with_nothing_in_flight_is_a_no_op(tmp_path):
 def test_the_thread_is_a_daemon_so_it_cannot_outlive_the_process(tmp_path, monkeypatch):
     """_swap_in_history is two atomic renames with a restore on failure, so a thread killed
     at process exit cannot leave a half-written archive behind."""
-    from rsched.engine import historyarchive
+    from rsched.engine.loop import historyarchive
 
     monkeypatch.setattr(historyarchive, "archive_middle", _fake_archive(
         {"mode": "llm-history", "history_files": 1}, delay=5))

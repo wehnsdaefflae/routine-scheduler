@@ -1,11 +1,11 @@
-"""The notional cost of a completion (endpoints/prices.py) — one source per route, no guesses."""
+"""The notional cost of a completion (endpoints/catalog/prices.py) — one source per route, no guesses."""
 
 from __future__ import annotations
 
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.endpoints import catalogs, prices
-from rsched.usage_log import spend
+from rsched.endpoints.catalog import catalogs, prices
+from rsched.runs.usage_log import spend
 
 REFERENCE = {"data": [
     {"id": "anthropic/claude-opus-5", "pricing": {
@@ -128,7 +128,7 @@ def test_the_seam_prices_every_completion(tmp_path):
 def test_a_model_never_priced_makes_the_limits_cache_stale(tmp_path, monkeypatch):
     """0.428.0 shipped the price cache behind the limits TTL: a limits cache written before the
     deploy stayed fresh for a day, so no run was priced until it expired."""
-    from rsched.endpoints import limits
+    from rsched.endpoints.catalog import limits
     server = _server(tmp_path)
     monkeypatch.setattr(limits, "_missing_models", lambda *_: False)
     monkeypatch.setattr(limits, "load", lambda _h: {"fetched": "2999-01-01T00:00:00+00:00"})

@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched import ownseal, sandbox, scripts, utils_run
+from rsched.execution import scripts, utils_run
+from rsched.sandbox import ownseal, sandbox
 
 NO_DEPS = '''# /// script
 # requires-python = ">=3.11"
@@ -68,7 +69,7 @@ def test_the_venv_a_dependency_carrying_script_needs_is_mounted_writable(tmp_pat
     while `scripts/` is an
     ordinary unsealed child, mounted read-write for every routine.
     """
-    from rsched import scriptenv
+    from rsched.execution import scriptenv
 
     d = _home(tmp_path, WITH_DEPS, "fetcher")
     ro: list[str] = []
@@ -88,7 +89,7 @@ def test_the_kernel_refuses_the_old_placement_and_allows_the_new(tmp_path, monke
     """The one test here that is evidence rather than arithmetic: R2892's hand probe
     (`gu fs-ops mkdir <routine-dir>/venvtest` → Errno 13) as a test, in a REAL Landlock jail.
     """
-    from rsched import scriptenv
+    from rsched.execution import scriptenv
 
     if not sandbox.available():
         pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")

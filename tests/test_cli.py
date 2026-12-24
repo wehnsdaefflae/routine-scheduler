@@ -4,8 +4,8 @@ Assertions target information content (what a reader needs on the line), not exa
 
 import pytest
 
-from rsched.cli_overrides import parse_model_overrides
-from rsched.cli_render import _render_event
+from rsched.cli.cli_overrides import parse_model_overrides
+from rsched.cli.cli_render import _render_event
 
 # ---------------------------------------------------------------- _render_event
 
@@ -143,7 +143,7 @@ def test_every_transcript_event_type_renders_a_line():
     """The CLI is a third reader of the vocabulary (CLAUDE.md: extend the tuple and its readers
     together). `refusal`, `stopping_update` and `stages_skipped` printed NOTHING, so a run-once
     watcher never saw a refusal flagged, the finish's accounting or the stages it skipped."""
-    from rsched.engine.transcript import EVENT_TYPES
+    from rsched.runs.transcript import EVENT_TYPES
 
     for t in EVENT_TYPES:
         assert _render_event({"type": t, "payload": {}}), t

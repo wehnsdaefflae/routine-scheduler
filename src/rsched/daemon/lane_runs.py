@@ -1,6 +1,6 @@
 """LaneRunManager — advances an armed sequential lane fire, one member per tick (D53 Phase B).
 
-Phase A (`rsched.lanes`) is the lane DEFINITION store and its CRUD UI. Phase B makes a lane
+Phase A (`rsched.fleet.lanes`) is the lane DEFINITION store and its CRUD UI. Phase B makes a lane
 fire its members BACK-TO-BACK: fire a member, wait for it to reach a TERMINAL state, then —
 per its outcome and the lane's on_failure policy — fire the next.
 
@@ -10,13 +10,13 @@ before anyone else fires) and an outbound-sender member placed last (it reads th
 every earlier member staged and communicates).
 
 This manager, ticked from the Scheduler beside TriggerManager/OneShotManager after the
-cron-fire loop, is the ONLY thing that turns an armed chain (rsched.lane_runs.arm, written
+cron-fire loop, is the ONLY thing that turns an armed chain (rsched.fleet.lane_runs.arm, written
 by the API's "run lane now") into member runs — so run spawning, the one-run-per-routine
 rule, max_concurrent_runs and the restart drain stay the daemon's job, exactly as for cron,
 trigger and one-shot fires. A lane member draws from the normal cron slot pool.
 
 SEQUENTIAL, ACROSS TICKS: the tick is 5s but a member run takes minutes, so the chain's
-progress lives on disk (rsched.lane_runs) and each tick does at most one transition per
+progress lives on disk (rsched.fleet.lane_runs) and each tick does at most one transition per
 lane: "the in-flight member is still running → wait", "it terminated → record it, apply
 the policy", or "no member in flight → fire the member at the cursor, or end the chain
 once the cursor has run past the fire list". Nothing fires two members of one lane at once.
@@ -53,18 +53,20 @@ from __future__ import annotations
 
 import logging
 
-from .. import lane_runs, registry
-from ..config import ServerConfig
-from ..health_events import log_health_event
-from ..ids import now_iso
-from ..lanes import member_slugs
-from ..paths import read_json
+from rsched.config import ServerConfig
+from rsched.core.ids import now_iso
+from rsched.core.paths import read_json
+from rsched.fleet import lane_runs
+from rsched.fleet.lanes import member_slugs
+from rsched.health.health_events import log_health_event
+from rsched.runs import registry
+
 from . import restart
 from .runner import Runner
 from .runner_state import _pid_alive
 from .tickguard import ItemGuard
 
-log = logging.getLogger("rsched.lane_runs")
+log = logging.getLogger("rsched.fleet.lane_runs")
 
 
 class LaneRunManager:

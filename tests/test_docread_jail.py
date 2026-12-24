@@ -8,9 +8,10 @@ from types import SimpleNamespace
 from docread_builders import _ctx, _pdf
 from helpers import server_config
 from jail_builders import _base_spec, _run_jailed, needs_landlock
-from rsched import ownseal, sandbox, utils_run
-from rsched.engine import docread, fileops
-from rsched.paths import within
+from rsched.core.paths import within
+from rsched.engine.files import docread, fileops
+from rsched.execution import utils_run
+from rsched.sandbox import ownseal, sandbox
 
 MARKDOWN = "<!-- page 1 of 1 -->\nClause one applies.\n"
 

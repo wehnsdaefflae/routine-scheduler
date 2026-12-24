@@ -17,7 +17,7 @@
 // Switching to it starts the field from the cadence it replaces, ready to be extended.
 //
 // Also home to the client half of the friendly vocabulary: cronToFriendly mirrors the
-// server's rsched.schedule.cron_to_friendly (same shapes, same custom fallback), and
+// server's rsched.config.schedule.cron_to_friendly (same shapes, same custom fallback), and
 // specAtInstant re-times a spec to a dropped instant — what the week strip's drag-to-
 // reschedule sends back through the schedule.friendly PATCH both routines and lanes take.
 
@@ -176,7 +176,7 @@ function parseDow(dow) {
   return out.length && out.every((x) => x >= 0 && x <= 6) ? out : null;
 }
 
-// Friendly spec → cron, the client half of rsched.schedule.friendly_to_cron — only ever the
+// Friendly spec → cron, the client half of rsched.config.schedule.friendly_to_cron — only ever the
 // starting text of a Custom field, so a spec it cannot render starts that field blank.
 function friendlyToCron(s) {
   const [hh, mm] = String(s.time || "07:00").split(":").map(Number);
@@ -187,7 +187,7 @@ function friendlyToCron(s) {
   return "";
 }
 
-// Cron string → friendly spec, mirroring rsched.schedule.cron_to_friendly: the four simple
+// Cron string → friendly spec, mirroring rsched.config.schedule.cron_to_friendly: the four simple
 // cadences round-trip, anything else comes back {frequency: "custom", cron} (edited as cron
 // text in every editor, and not drag-reschedulable).
 export function cronToFriendly(cron) {

@@ -2,15 +2,15 @@
 
 > **Status: IMPLEMENTED in 0.71.0** (audit decision **D27 → A**, scope (a): any
 > `scheduling`-holder may target any routine, itself included). This document is
-> both the design rationale and the shipped design. Code: `src/rsched/schedule_once.py`
-> (spool), `src/rsched/daemon/schedule_once.py` (`OneShotManager`), the `schedule_run` action
-> (`engine/actions.py` + `engine/admin_handlers.py`), the `scheduling` permission
-> (`library-seed/permissions/scheduling.md`), the API (`web/api_schedule.py`), the routine
+> both the design rationale and the shipped design. Code: `src/rsched/scheduling/schedule_once.py`
+> (spool), `src/rsched/daemon/managers/schedule_once.py` (`OneShotManager`), the `schedule_run` action
+> (`engine/actions/actions.py` + `engine/actions/admin_handlers.py`), the `scheduling` permission
+> (`library-seed/permissions/scheduling.md`), the API (`web/routines/api_schedule.py`), the routine
 > page's *Schedule once* card (`static/components/schedule-once.js`) and the week strip's
 > one-shot points, with `tests/test_schedule_once.py` and `tests/ui/test_schedule_once.py`.
 > Where the shipped code departs from the original spec below, the text says what shipped.
-> Cross-refs: `docs/triggers.md` (event triggers), `src/rsched/schedule.py` (cron),
-> `src/rsched/grants.py` (capabilities), `src/rsched/daemon/triggers.py` (the fire manager
+> Cross-refs: `docs/triggers.md` (event triggers), `src/rsched/config/schedule.py` (cron),
+> `src/rsched/permissions/grants.py` (capabilities), `src/rsched/daemon/managers/triggers.py` (the fire manager
 > this mirrors).
 
 ## Motivation
@@ -42,7 +42,7 @@ gated engine action may write, and the daemon consumes.
 <routines_home>/.control/schedule-once/<slug>/state.json      # daemon fire ledger
 ```
 
-**Also on the hook stream, as a projection** (D152 gap 5, `rsched/hooks/scheduleproj.py`): an
+**Also on the hook stream, as a projection** (D152 gap 5, `rsched/scheduling/scheduleproj.py`): an
 armed one-shot IS a `schedule`-triggered hook — the campaign's fourth trigger kind, declared at
 step 1 and unused until this one — with its ending (`fired` · `cancelled` · `skipped`) written
 as a later row about the same id. **The spool above stays the SOURCE**, which is the one
@@ -60,7 +60,7 @@ reason and who armed it. One past its instant is shown as `overdue` rather than 
 request the daemon has not consumed yet.
 
 The week strip's per-routine `one_shots` still come from the spool — and the two readings are
-now COMPARED on every strip read (`rsched/hooks/scheduleparity.py`). It is report-only: the
+now COMPARED on every strip read (`rsched/readmodels/scheduleparity.py`). It is report-only: the
 spool's own instants are what is served, the stream's fold is read beside them, and a
 disagreement files `hook_stream_diverged` naming each request as `<slug>/<request id>` (the one
 identity both stores share). Both directions are a shortfall with different repairs — the spool
@@ -84,7 +84,7 @@ This keeps `routine.yaml` the user's, makes the one-shot *operational state* the
 owns, and reuses an idiom the codebase already trusts (crash-safe file spool + daemon
 ledger).
 
-The idiom is a MODULE, not a shape to copy: `rsched/spool.py` owns writing an entry, listing
+The idiom is a MODULE, not a shape to copy: `rsched/core/spool.py` owns writing an entry, listing
 one slug's entries, listing the slugs that have any (`slugs_with`), the fire ledger
 (`read_state` / `write_state`) and dropping entries that can never fire (`drop`). This module
 keeps only the one-shot VOCABULARY — the family name, the `req-` prefix, fire-time parsing and
@@ -94,7 +94,7 @@ tick, not a licence to re-implement the mechanics: `slugs_with_requests`, `read_
 
 ## Firing + auto-deactivate
 
-A new **`OneShotManager`** (`daemon/schedule_once.py`) mirrors `TriggerManager`, ticked by
+A new **`OneShotManager`** (`daemon/managers/schedule_once.py`) mirrors `TriggerManager`, ticked by
 the `Scheduler` after the cron loop and beside `triggers.tick` (`daemon/scheduler.py`,
 5 s tick). Each tick, for every `req-*.json` with `fire_at <= now`:
 
@@ -141,9 +141,10 @@ is a **new engine action** the engine executes un-sandboxed, exactly like `write
   Wire in `actions.py` (KINDS, REQUIRED_FIELDS, KIND_EXAMPLES, validate: `is_slug(target)`,
   `fire_at` parseable and in the future, non-empty `reason`).
 - **Gating.** Add `schedule_run` to `grants.GATED_KINDS`, sourced from a new conduct
-  permission doc `permissions/scheduling.md` whose `requires.actions: [schedule_run]` drives
-  the activation cascade; add to `_DEFAULT_KIND_SOURCE`.
-- **Dispatch.** `engine/actionroute.py` routes to `admin_handlers.handle_schedule_run`, which
+  permission doc `library-seed/permissions/scheduling.md` whose
+  `requires.actions: [schedule_run]` drives the activation cascade; add to
+  `_DEFAULT_KIND_SOURCE`.
+- **Dispatch.** `engine/actions/actionroute.py` routes to `admin_handlers.handle_schedule_run`, which
   resolves the target routine dir, writes the spool req atomically engine-side, and returns
   the created `id`; an unknown target gets the valid slugs and close matches back instead of a
   bare refusal. `cancel` removes the file. A CONVERSATION may target itself — the "remind me in

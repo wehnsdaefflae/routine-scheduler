@@ -7,11 +7,11 @@ import os
 
 import pytest
 
-from rsched import judgeevals
-from rsched.cli_judgeevals import answers, judge
+from rsched.cli.cli_judgeevals import answers, judge
 from rsched.config import load_routine, load_server_config
 from rsched.config.base import role_default_model
-from rsched.paths import config_file
+from rsched.core.paths import config_file
+from rsched.measures import judgeevals
 
 pytestmark = pytest.mark.skipif(os.environ.get("RSCHED_LIVE_TESTS") != "1",
                                 reason="set RSCHED_LIVE_TESTS=1 for the live judge eval")

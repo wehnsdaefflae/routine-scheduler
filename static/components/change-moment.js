@@ -1,4 +1,4 @@
-// The MOMENT TEST on a change (readmodels/change_frictions.py), beside its rate verdict: did
+// The MOMENT TEST on a change (measures/change_frictions.py), beside its rate verdict: did
 // the failures that repeated before it come back after it? One compact cell for the change's
 // row, and one table for its opened detail.
 //
@@ -75,7 +75,7 @@ export function momentDetail(f) {
   }
   return el("table", { class: "list stack sig-table mo-table" },
     el("thead", {}, el("tr", {},
-      el("th", { title: "a failure signature (engine/frictions.py)" }, "failure"),
+      el("th", { title: "a failure signature (measures/frictions.py)" }, "failure"),
       el("th", { class: "num", title: `runs carrying it: ${f.runs_before} judged before → ${f.runs_after} after` }, "runs before → after"),
       el("th", {}, confoundMark(f)))),
     el("tbody", {}, ...rows));

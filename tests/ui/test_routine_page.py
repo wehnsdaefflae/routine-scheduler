@@ -9,7 +9,7 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from rsched import reports
+from rsched.messages.reports import reports
 
 from .helpers import picker_ready, unfold, until, visible_toast
 
@@ -106,7 +106,7 @@ def test_own_secrets_set_shadow_and_remove(ui, ui_page):
     exists centrally is labelled as shadowing it — a value silently overriding a shared one
     is exactly the confusion the single flat namespace used to cause — and the API answers
     with NAMES, so the value never returns to the browser."""
-    from rsched import secrets
+    from rsched.secrets import secrets
 
     secrets.set_secret("SFTP_USER", "the-shared-one")
     ui_page.goto(f"{ui.url}#/routine/uir")
@@ -134,7 +134,7 @@ def test_an_own_secret_is_set_and_removed_once_per_press(ui, ui_page):
     """Both buttons sent their request again on a second press — a second PUT, and a second
     DELETE answering 404 over the success. They rest while it is out (util.js act), as the
     Settings → Secrets buttons do."""
-    from rsched import secrets
+    from rsched.secrets import secrets
 
     ui_page.goto(f"{ui.url}#/routine/uir")
     unfold(ui_page)

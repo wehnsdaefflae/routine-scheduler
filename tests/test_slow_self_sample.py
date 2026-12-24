@@ -13,9 +13,9 @@ import pytest
 from fastapi import FastAPI
 
 from helpers import tmp_server
-from rsched.web import slowsample
-from rsched.web.api_traces import traces_dir
-from rsched.web.slowsample import SlowWatch
+from rsched.web.diagnostics import slowsample
+from rsched.web.diagnostics.api_traces import traces_dir
+from rsched.web.diagnostics.slowsample import SlowWatch
 from servers import authed_client, make_test_server
 
 

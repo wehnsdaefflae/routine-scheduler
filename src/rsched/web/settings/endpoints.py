@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ...config import (
+from rsched.config import (
     DEFAULT_CONTEXT_TOKENS,
     DEFAULT_MODEL_MAX_TOKENS,
     EFFORT_LEVELS,
@@ -20,10 +20,14 @@ from ...config import (
     ModelConfig,
     SchemaMode,
 )
-from ...endpoints import limits
-from ..model_fit import effective_window_pair, fit_fields
-from .common import rewrite_block, server_of
-from .endpoint_keys import key_source, refuse_a_credential_nobody_holds, resolve_inline_key
+from rsched.config.common import rewrite_block, server_of
+from rsched.endpoints.catalog import limits
+from rsched.endpoints.endpoint_keys import (
+    key_source,
+    refuse_a_credential_nobody_holds,
+    resolve_inline_key,
+)
+from rsched.endpoints.model_fit import effective_window_pair, fit_fields
 
 router = APIRouter()
 
@@ -51,10 +55,10 @@ def _max_tokens_warning(mc: ModelConfig, ep: EndpointConfig | None,
                         found: dict | None = None, served: bool | None = None) -> str | None:
     """The audit flag in the Settings models list.
 
-    Re-aimed once limits are discovered (endpoints/limits.py): UNSET is now the normal, correct
-    state — it means "use what the provider says" — so it no longer warns. What is worth flagging
-    is a model riding the FLOOR because no provider would answer for it, an implausible hand
-    value, and a hand value that contradicts the window.
+    Re-aimed once limits are discovered (endpoints/catalog/limits.py): UNSET is now the normal,
+    correct state — it means "use what the provider says" — so it no longer warns. What is worth
+    flagging is a model riding the FLOOR because no provider would answer for it, an implausible
+    hand value, and a hand value that contradicts the window.
 
     `served` (limits.serves) splits the floor case in two, because the old single sentence asked
     the operator to check something the software already knows. A gateway that LISTS the id but
@@ -108,7 +112,7 @@ def _window_warning(mc: ModelConfig, found: dict | None) -> str | None:
 
 
 def _found(server, mc) -> dict:
-    """One model's PROVIDER-DISCOVERED limits row, or {} (endpoints/limits.py)."""
+    """One model's PROVIDER-DISCOVERED limits row, or {} (endpoints/catalog/limits.py)."""
     return limits.lookup(server.routines_home, mc.endpoint, mc.model) or {}
 
 

@@ -7,8 +7,10 @@ import yaml
 
 from helpers import util_src
 from library_world import _break_sig, _git, build_world
-from rsched import libgit, library_drift, pending
-from rsched.daemon.library_watch import LibraryWatch
+from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.git import libgit
+from rsched.library import library_drift
+from rsched.messages import pending
 from servers import authed_client, seeded_server
 
 
@@ -96,11 +98,11 @@ def test_a_settled_gap_that_closes_is_forgotten_so_it_can_be_asked_again(world, 
     _answer(routines, pending.load_all(routines)[0])
     assert len(library_drift.load(routines)) == 1
 
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
     LibraryWatch(server)._check()                    # a new process sweeps; the gap is closed
     assert library_drift.load(routines) == {}
 
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)   # the secret goes away again
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)   # the secret goes away again
     _unrelated(lib)
     watch._check()
     assert len(pending.load_all(routines)) == 1      # so it is asked again

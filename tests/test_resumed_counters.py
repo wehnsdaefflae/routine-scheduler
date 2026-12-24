@@ -6,9 +6,9 @@ import json
 
 from assist_builders import TS, _hold_rule, _rule
 from helpers import server_for, transcript_events
-from rsched import assists as lib
 from rsched.endpoints.base import EndpointError
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
+from rsched.library import assists as lib
 from scripted_endpoint import finish, util, write_file
 
 
@@ -67,7 +67,8 @@ def test_a_held_action_is_not_counted_as_a_failure_by_the_rebuild():
     """D243's defect, one level down: an action the engine never RAN must not be tallied as a
     failed call. The live loop gates its tally on `donothing.grounds_a_finish`, so a rebuild
     that forgot the gate would count holds the live run never counted."""
-    from rsched.engine import exitgate, resumedcounters
+    from rsched.engine.loop import resumedcounters
+    from rsched.engine.observations import exitgate
 
     held = {"kind": "reminder_hold", "reminders": [{"id": "rem-1"}]}
     events = [{"type": "assistant_action", "turn": 3, "payload": util("nope")},
@@ -80,7 +81,7 @@ def test_a_held_action_is_not_counted_as_a_failure_by_the_rebuild():
 def test_the_rebuilt_tally_counts_each_call_by_the_live_key():
     """Directly, over a transcript: the same key the live loop tallies under, so the predicate
     reading it cannot tell a rebuilt leg from a fresh one."""
-    from rsched.engine import resumedcounters
+    from rsched.engine.loop import resumedcounters
 
     def pair(turn, action, obs):
         return [{"type": "assistant_action", "turn": turn, "payload": action},
@@ -96,7 +97,7 @@ def test_the_rebuilt_tally_counts_each_call_by_the_live_key():
 def test_an_observation_with_no_action_before_it_is_skipped():
     """A transcript is not always well-formed: a leg killed between the two events leaves an
     observation with no action, and the rebuild may not guess which call it was."""
-    from rsched.engine import resumedcounters
+    from rsched.engine.loop import resumedcounters
 
     events = [{"type": "observation", "turn": 9,
                "payload": {"kind": "util", "exit": 2, "error": "boom"}}]
@@ -107,7 +108,7 @@ def test_schema_off_stays_off_across_a_resume():
     """The second half. Once shedding has rescued a run twice the provider schema is off for
     the REST of the run — and a restart is not the end of the run. The fact is already on the
     transcript as an `error` event; this reads it back."""
-    from rsched.engine import resumedcounters
+    from rsched.engine.loop import resumedcounters
 
     events = [{"type": "error", "turn": 7, "payload": {
         "where": "schema", "attempt": 0,
@@ -126,6 +127,6 @@ def test_the_rebuild_is_registered_in_the_guard_scope():
     leg's boot goes through, so the layer has to be in its list."""
     import inspect
 
-    from rsched.engine import guardscope
+    from rsched.engine.loop import guardscope
 
     assert "resumedcounters" in inspect.getsource(guardscope.rebuild)

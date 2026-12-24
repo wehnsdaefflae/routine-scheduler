@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta
 
-from rsched.readmodels.stamps import at_or_after, instant
+from rsched.core.stamps import at_or_after, instant
 
 
 def test_an_offset_stamp_compares_as_the_moment_it_names_not_as_text():

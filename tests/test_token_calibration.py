@@ -5,9 +5,9 @@ from __future__ import annotations
 from loop_endpoints import _FakeEndpoint
 from prompt_loops import REF, _loop_with_prompt
 from rsched.endpoints.base import Completion
-from rsched.engine.compaction import estimate_input_tokens
-from rsched.engine.completion import next_action
-from rsched.engine.window import compact_if_needed, note_prompt_size
+from rsched.engine.context.compaction import estimate_input_tokens
+from rsched.engine.models.completion import next_action
+from rsched.engine.prompt.window import compact_if_needed, note_prompt_size
 
 
 def test_estimate_alone_leaves_the_gate_shut(make_routine):

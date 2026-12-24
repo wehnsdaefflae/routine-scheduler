@@ -17,13 +17,19 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import bare_routine
-from rsched.daemon.gate_builtin import pending_inbox
-from rsched.engine.actions import validate_action
-from rsched.engine.admin_handlers import handle_report
-from rsched.engine.inbox import drain_messages
-from rsched.engine.observations import format_observation
-from rsched.report_detail import message_text
-from rsched.reports import Disposal, file_report, read_reports, reports_path, stamp_delivered
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.observations.observations import format_observation
+from rsched.messages.inbox import drain_messages
+from rsched.messages.reports.report_detail import message_text
+from rsched.messages.reports.reports import (
+    Disposal,
+    file_report,
+    read_reports,
+    reports_path,
+    stamp_delivered,
+)
+from rsched.scheduling.gates.gate_builtin import pending_inbox
 
 #: The sentence the correction MUST put in front of the run. Asserted whole: the explicitness
 #: is the behaviour here, so a wording that stops saying what was dropped is a regression.
@@ -159,7 +165,7 @@ def test_the_report_bullet_describes_the_drop_instead_of_a_refusal():
     """The always-on bullet is the first line of defence and must match the grammar: prose
     still promising a refusal would teach runs a rule that no longer exists.
     """
-    from rsched.engine.kindprose import kind_bullets
+    from rsched.engine.actions.schema.kindprose import kind_bullets
 
     bullet = kind_bullets({"report"}, util_confirm="", ask_timeout_min=480)
     assert "alone it is DROPPED" in bullet, bullet

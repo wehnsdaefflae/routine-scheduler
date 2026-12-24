@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from rsched import runledger
-from rsched.engine import digesttail, notemeta, notes
+from rsched.engine.memory import notemeta, notes
+from rsched.engine.prompt import digesttail
+from rsched.runs import runledger
 
 
 def test_a_block_that_fits_is_untouched():

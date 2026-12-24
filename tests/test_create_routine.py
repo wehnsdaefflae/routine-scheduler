@@ -11,10 +11,10 @@ import yaml
 
 from create_routine_builders import ACTION, SEED, _approve, _ctx, _server
 from helpers import PRODUCES
-from rsched.engine import create_confirm, create_routine
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import KINDS
-from rsched.engine.create_routine import DRAFT_RELPATH
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.actions.create_routine import create_confirm, create_routine
+from rsched.engine.actions.create_routine.create_routine import DRAFT_RELPATH
 
 
 def _age_draft(ctx, action=None):
@@ -45,7 +45,7 @@ def test_create_routine_registered_and_validated():
 def test_create_routine_queues_outside_a_root_conversation(tmp_path):
     """F328: no user in the loop means PROPOSE, not refuse — a scheduled run leaves a proposal
     for the Decisions page and creates nothing itself; a within-reply child is refused."""
-    from rsched import pending
+    from rsched.messages import pending
 
     server = _server(tmp_path)
     action = {"kind": "create_routine", "target": "x", "name": "X", "prompt": "p",
@@ -102,7 +102,7 @@ def test_the_model_reads_the_lists_its_draft_tells_it_to_offer(tmp_path):
     the design checks are what the clarification must cover — so the RENDERED observation, the
     text the model actually reads, has to carry them. They rode only the observation dict, and
     the model was told to offer options it could not see."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
@@ -131,7 +131,7 @@ def test_generate_drafts_the_fitted_pattern_then_builds_on_it(tmp_path, monkeypa
                     srv.libraries_home / "workflows" / "fitted-pattern.py")
         return "fitted-pattern", ""
 
-    monkeypatch.setattr("rsched.workflows.generate.generate", fake_generate)
+    monkeypatch.setattr("rsched.authoring.generate.generate", fake_generate)
     create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
     confirm = _age_draft(ctx, {**ACTION, "workflow": "generate"})
     obs = create_routine.handle_create_routine(ctx, confirm)
@@ -149,7 +149,7 @@ def test_generate_failure_creates_nothing_and_never_falls_back(tmp_path, monkeyp
     def boom(*_a, **_k):
         raise RuntimeError("the draft never linted clean")
 
-    monkeypatch.setattr("rsched.workflows.generate.generate", boom)
+    monkeypatch.setattr("rsched.authoring.generate.generate", boom)
     create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
     confirm = _age_draft(ctx, {**ACTION, "workflow": "generate"})
     obs = create_routine.handle_create_routine(ctx, confirm)
@@ -276,7 +276,7 @@ def test_create_routine_rejects_duplicate_slug(tmp_path):
 def test_draft_observation_never_reads_as_created(tmp_path):
     """0.222.0 (R476/R477/R478): the D92 preview obs fell through to the created-copy,
     telling the agent to announce a routine that did not exist."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     obs = create_routine.handle_create_routine(ctx, dict(ACTION))
@@ -292,7 +292,7 @@ def test_draft_observation_never_reads_as_created(tmp_path):
 def test_created_observation_names_rescan_cadence(tmp_path):
     """R477: 'shortly' was vague — the created obs now carries and renders the actual
     registry-rescan cadence."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
@@ -305,7 +305,7 @@ def test_mid_build_oserror_is_teaching_error_and_leaves_no_dir(tmp_path, monkeyp
     """R478: a filesystem shift during the slow decompose crashed the engine rc=1 and left
     an empty skeleton. Now: an error observation, and NO half-made dir — the routine dir is
     only created after decompose returns."""
-    from rsched.workflows import adapt
+    from rsched.authoring import adapt
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
@@ -323,7 +323,7 @@ def test_mid_build_oserror_is_teaching_error_and_leaves_no_dir(tmp_path, monkeyp
 def test_the_done_answer_becomes_the_recipe_s_done_when(tmp_path):
     """What the person said one finished run delivers lands in `## Done when` in their words,
     even on a degraded build (appended to the pattern's skeleton, before the outcome line)."""
-    from rsched.engine import donewhen
+    from rsched.library import donewhen
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
@@ -349,8 +349,8 @@ def test_the_never_answer_becomes_the_recipe_s_never_section(tmp_path):
 def test_the_finish_line_is_proposed_on_the_new_routine_s_page(tmp_path):
     """The finish line the person described is specific to this routine: it waits under "check
     the changes i recommend." instead of being written behind their back."""
-    from rsched.engine import finishline
-    from rsched.patterns import drafts
+    from rsched.runs import finishline
+    from rsched.settings import drafts
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
@@ -368,8 +368,8 @@ def test_the_finish_line_is_proposed_on_the_new_routine_s_page(tmp_path):
 
 def test_no_answers_seed_nothing(tmp_path):
     """An invented outcome is worse than none — every later run has to account for it."""
-    from rsched.engine import finishline
-    from rsched.patterns import drafts
+    from rsched.runs import finishline
+    from rsched.settings import drafts
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
@@ -420,7 +420,7 @@ def test_materialize_generates_a_comprehensive_description(tmp_path, monkeypatch
         def for_system(self):
             return _Ep(), ModelRef(endpoint="scripted", model="sys", name="system")
 
-    monkeypatch.setattr("rsched.workflows.suggest.EndpointRegistry", _Reg)
+    monkeypatch.setattr("rsched.authoring.suggest.EndpointRegistry", _Reg)
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
@@ -440,7 +440,7 @@ def test_harness_patterns_are_not_offered_as_buildable(tmp_path):
     and wizard suggestions"); the creation catalog was the one surface that never applied it,
     so it offered converse as a choice against the pattern's own instructions.
     """
-    from rsched.workflows.library import list_workflows
+    from rsched.library.workflows.library import list_workflows
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")

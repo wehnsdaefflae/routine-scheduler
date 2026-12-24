@@ -94,7 +94,7 @@ check's one objection per line, the warning before old context is archived — c
 REPLY here, because each reply is a new task: an action you saw held and confirmed in one reply
 can be held again in the next. A reply cut off before the agent could answer — a restart, a
 crash, an abort — and then resumed is still the same reply, and keeps what it already
-confirmed: the engine rebuilds those guards from the transcript (`engine/guardscope.py`)
+confirmed: the engine rebuilds those guards from the transcript (`engine/loop/guardscope.py`)
 instead of starting them over. A scheduled routine keeps them for its whole run, every leg of
 it.
 
@@ -173,8 +173,8 @@ belonging to a **different** cadence, is a **422 naming it** and nothing is writ
 reads only `time`, so `{"frequency": "daily", "weekdays": [1]}` once saved as a success and
 then fired every day, with nothing saying the day list had been dropped. A misspelled
 `frequency` is refused the same way rather than read as `manual`. The vocabulary itself lives
-in `src/rsched/schedule.py` (`SPEC_KEYS`), read by the translator and by the patch model
-(`src/rsched/web/schedule_spec.py`) alike, so the refusal and the save can never disagree.
+in `src/rsched/config/schedule.py` (`SPEC_KEYS`), read by the translator and by the patch model
+(`src/rsched/settings/schedule_spec.py`) alike, so the refusal and the save can never disagree.
 
 ## The working plan
 

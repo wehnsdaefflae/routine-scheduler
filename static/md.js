@@ -196,7 +196,7 @@ export function summaryLine(text, fallback = "") {
 
 // A run's finish summary in ONE line. The summary comes in two labelled parts — `**Process:**`
 // (how the run went) then `**Work:**` (the task's outcome, its conditions and consequences;
-// engine/actionschema.py) — and a one-line slot is for the outcome, so it shows the Work part
+// engine/actions/actionschema.py) — and a one-line slot is for the outcome, so it shows the Work part
 // when there is one and the first line otherwise (a reply, an engine-written ending).
 const WORK_LABEL = /^\s*\*\*Work:\*\*\s*/;
 

@@ -4,8 +4,8 @@ dir without .git (a conversation) is left untouched."""
 
 
 from rsched.config import ServerConfig
-from rsched.engine.autocommit import autocommit
-from rsched.engine.runtime import run_routine
+from rsched.engine.finish.autocommit import autocommit
+from rsched.engine.loop.runtime import run_routine
 from run_builders import git_in
 from scripted_endpoint import finish, write_file
 
@@ -53,7 +53,7 @@ def test_oversize_file_is_left_out_of_the_commit_and_reported(make_routine, tmp_
     push for days. The file stays on disk; a health event names it; the rest commits."""
     import json
 
-    from rsched.engine import autocommit as ac
+    from rsched.engine.finish import autocommit as ac
     d = make_routine(slug="bigstate")
     assert _git(d, "init", "-q").returncode == 0
     monkeypatch.setattr(ac, "OVERSIZE_BYTES", 64)
@@ -89,7 +89,7 @@ def test_the_same_oversize_file_is_reported_once_per_size_bucket(make_routine, t
     """
     import json
 
-    from rsched.engine import autocommit as ac
+    from rsched.engine.finish import autocommit as ac
     d = make_routine(slug="repeater")
     assert _git(d, "init", "-q").returncode == 0
     monkeypatch.setattr(ac, "OVERSIZE_BYTES", 1)      # every file counts; buckets do the work

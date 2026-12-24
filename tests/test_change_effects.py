@@ -1,12 +1,13 @@
-"""Did a change help? (readmodels/change_effects.py, change_signals.py, model_fit.py) — changes
+"""Did a change help? (measures/change_effects.py, change_signals.py, model_fit.py) — changes
 found from the runs' own fingerprints and judged on correctness, completeness and effectiveness,
 with nothing declared and nothing reverted."""
 
 from __future__ import annotations
 
 from helpers import measured_run, write_usage_stream
-from rsched.readmodels import change_effects, change_signals, memo
-from rsched.readmodels.model_fit import model_fit
+from rsched.core import memo
+from rsched.measures import change_effects, change_signals
+from rsched.measures.model_fit import model_fit
 from run_builders import git_in
 
 _run = measured_run

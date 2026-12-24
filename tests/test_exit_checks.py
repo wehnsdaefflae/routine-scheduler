@@ -6,8 +6,8 @@ import json
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched.engine import exitchecks
-from rsched.engine.transcript import read_events
+from rsched.engine.finish import exitchecks
+from rsched.runs.transcript import read_events
 from scripted_endpoint import NULL_VERDICT
 
 
@@ -145,7 +145,7 @@ def test_a_state_check_reads_the_key_and_its_value(make_routine, tmp_path):
 
 def test_equals_today_compares_against_the_run_date(make_routine, tmp_path):
     """The claim recipes write as prose ("dated TODAY is the proof it ran") as a check."""
-    from rsched.engine import finishline
+    from rsched.runs import finishline
 
     d = make_routine(slug="exitchecks-today")
     _stage(d, "record", "outputs:\n  - path: state/x.json\n    check: state\n"
@@ -260,7 +260,7 @@ def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routi
     """The whole point of D265: a `met` line whose declared output is missing is challenged
     deterministically, so the judge is never called for it.
     """
-    from rsched.engine import finishgate, verifier
+    from rsched.engine.finish import finishgate, verifier
 
     d = make_routine(slug="exitchecks-rung")
     _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n")
@@ -282,11 +282,11 @@ def test_the_sensors_run_before_the_verifier_and_without_a_model_call(make_routi
 
 
 def test_the_sensor_rung_is_declared_in_the_ladder():
-    """Its own rung, asked before the judge's: the console and `engine/frictions.py` read the
+    """Its own rung, asked before the judge's: the console and `measures/frictions.py` read the
     deferral key off this declaration, so a rung that defers under a key the ladder does not
     carry is counted as the fabrication rung instead of itself.
     """
-    from rsched.engine import finish_rungs
+    from rsched.engine.finish import finish_rungs
 
     keys = list(finish_rungs.RUNG_KEYS)
     assert keys.index("checks_failed") < keys.index("claims_unsupported")
@@ -298,7 +298,8 @@ def test_a_binding_check_turns_a_reasserted_met_into_unmet(make_routine, tmp_pat
     because it reads a tail and can be wrong about work it cannot see; a binding check read the
     filesystem, so a re-asserted `met` over it is recorded `unmet (check failed)`.
     """
-    from rsched.engine import finishgate, goals, verifier
+    from rsched.engine.finish import finishgate, verifier
+    from rsched.engine.goals import goals
 
     d = make_routine(slug="exitchecks-bound")
     _stage(d, "publish", "outputs:\n  - path: state/signal.json\n    check: written_this_run\n"

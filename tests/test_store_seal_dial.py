@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from helpers import run_context, server_config
-from rsched.engine import storeseal
-from rsched.engine.fileops import do_write_file
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.files import storeseal
+from rsched.engine.files.fileops import do_write_file
+from rsched.permissions.grantpolicy import GrantPolicy
 
 OWN_RECORD = '{"jobs": {"train-7b": {"state": "running"}}}'
 
@@ -81,7 +81,7 @@ def test_a_removal_of_the_tree_follows_the_dial_too(make_routine, tmp_path):
     """The removal gate asks the same question of everything a delete would take WITH it, and
     reads the same dial: a kept store cannot be removed by deleting its directory, while the
     routine that owns its own file may remove it."""
-    from rsched.engine.fileops import _write_gate
+    from rsched.engine.files.fileops import _write_gate
 
     for dial, expect_refusal in (("on", True), ("off", False)):
         d = make_routine(f"rm{dial}")

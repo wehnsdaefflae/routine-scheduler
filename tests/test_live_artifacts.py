@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 
 from helpers import run_context, server_config
-from rsched.engine import runrecord
-from rsched.engine.capabilities import capabilities_digest
+from rsched.engine.finish import runrecord
+from rsched.engine.prompt.capabilities import capabilities_digest
 
 REPO = Path(__file__).resolve().parents[1]
 VENDOR = REPO / "vendor"

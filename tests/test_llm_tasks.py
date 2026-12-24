@@ -3,8 +3,8 @@ publish bus events, reconcile via snapshot(), and prune after a linger."""
 
 from __future__ import annotations
 
-import rsched.llm_tasks as m
-from rsched.llm_tasks import DaemonSink, TaskCenter
+import rsched.daemon.llm_tasks as m
+from rsched.daemon.llm_tasks import DaemonSink, TaskCenter
 
 
 class FakeBus:

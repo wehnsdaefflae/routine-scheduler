@@ -11,7 +11,7 @@ entry for what you are about to touch.
   `INDEX.md` — the same split that governs `.memory/INDEX.md`, because a model-authored index
   named files the engine then renamed and 36% of live history reads returned ENOENT. Every
   archived file has exactly one index line, carried forward by the engine; the prior index is
-  never re-fed to the model. `engine/recall.py` surfaces one archived file when the action
+  never re-fed to the model. `engine/memory/recall.py` surfaces one archived file when the action
   overlaps its topic, and `window._warn_before_eviction` gives the run one turn to move what
   matters into a durable store first. Three invariants the gate depends on, narrated in
   docs/architecture.md: it is sized in CALIBRATED tokens (`window.note_prompt_size` →
@@ -28,7 +28,7 @@ entry for what you are about to touch.
   carries). `global` — writing the curated store, each write approved — is the curator's:
   rules-review holds it and runs a census-driven `reminders` stage. That same grant is what lets
   it RETIRE a row in another routine's store (`remind {op: dead, target}`, D231) — the row keeps
-  its tally and stops firing, annotated with who/when/why (`rsched/remind_dead.py`), because a
+  its tally and stops firing, annotated with who/when/why (`rsched/reminders/remind_dead.py`), because a
   report cannot reach a routine whose config is `enabled: false`; no second gate sits over the
   grant. A label is recorded only
   against a hold of that reminder in that run, once. The four-way tally has exactly ONE automatic
@@ -52,20 +52,20 @@ entry for what you are about to touch.
   meaning. Writing a new surface: ask whether you mean WHERE THE RUN IS (phase), A FILE
   (stage), or THE RUN'S LIFECYCLE / A DIRECTORY (state), and use that word in the identifier,
   the API field, the CSS class and the user-visible label alike.
-- **Actions** (`engine/actions.py` — flat schema on purpose; weak models and Ollama grammars handle flat
+- **Actions** (`engine/actions/actions.py` — flat schema on purpose; weak models and Ollama grammars handle flat
   far better than `oneOf`): the kinds listed in `actionschema.KINDS` (child runs are ONE kind, `child`, with
   `mode: parallel|sequential`, and `children` lists them — D241).
   `do_nothing` (D186) is how a scheduled run states that nothing was due and WHY — no fields,
   the reasoning is `say` (non-empty, checked for this kind alone), and it grounds no `ok`
   finish (`engine/donothing.grounds_a_finish`, read by the loop and the resume rebuild alike). **A reply's actions run IN
-  ORDER, inside one turn** (`engine/replyactions.py` for the order, `engine/chain.py` for the run,
+  ORDER, inside one turn** (`engine/actions/replyactions.py` for the order, `engine/actions/chain.py` for the run,
   D203): a thinking model chains actions in one reply (JSON text, then the call, the second
   narrating the first as done), so they run as written and every result comes back together at the
   next turn. The chain STOPS at the first failure (`&&`), a hold, a cancel, an abort, a spent
   budget, the cap, or an element failing the four checks every action meets; what did not run is
   named back NOT EXECUTED **with the reason**, and a `finish`/`do_nothing` runs only as a reply's
   FIRST action. A routine opts out with `chain_actions: false`. **One more thing lands inside an
-  already-counted turn: the retry a tool's own USAGE REFUSAL paid for** (D340, `engine/chain.py`'s
+  already-counted turn: the retry a tool's own USAGE REFUSAL paid for** (D340, `engine/actions/chain.py`'s
   credit, spent in `loop._land`). A util or script that exits 2 with its usage block rejected the
   call AND taught the correct one, so the correction is not charged — the observation says so
   (`retry_free`), one credit per refusal, and a code the tool DECLARES informational
@@ -77,7 +77,7 @@ entry for what you are about to touch.
   `tool_result`s (`endpoints/anthropic_messages.native_turns`), because a model reading its own
   history as JSON text writes actions as text, which ends nothing. The rendering is positional
   and deterministic — never make it depend on a later message, or the cached prefix breaks. **`goal` keeps the
-  run's GOALS** (`engine/goals.py`) — what a PERSON asked of it, `b<n>` lines the run transcribes
+  run's GOALS** (`engine/goals/goals.py`) — what a PERSON asked of it, `b<n>` lines the run transcribes
   as a scribe, each carrying the person's own words (`quote`), which the engine must find in what
   they wrote or it refuses the goal; a later word is needed to reword or drop one. Offered at
   depth 0 only (a child has its parent's brief), in routines and conversations alike. **`job` is the JOB layer**
@@ -98,10 +98,10 @@ entry for what you are about to touch.
   deterministic step (poll, parse, compute, render) is written ONCE via `write_file` and called
   thereafter — versioned by the routine repo, run on the engine's own interpreter when it declares
   no PEP 723 dependencies and otherwise in a persistent venv at `<routine>/scripts/.venv` (deps
-  installed on demand, gitignored; `rsched/scriptenv.py` — F764: the routine dir's ROOT is mounted
+  installed on demand, gitignored; `rsched/execution/scriptenv.py` — F764: the routine dir's ROOT is mounted
   read-only by D179's own-dir seal, so a subprocess cannot create a new entry there at all)
   inside the run's fs jail, with ONLY the granted secrets its
-  docstring header declares (the util model — `rsched/scripts.py`) PLUS whatever the utils it names
+  docstring header declares (the util model — `rsched/execution/scripts.py`) PLUS whatever the utils it names
   on its `calls:` line declare: the library is reachable through `gu` exactly as it is for a util's
   own siblings, DECLARED-ONLY (no `calls:` line → no `gu` on PATH at all; an undeclared or unknown
   sibling is refused rather than run without the secrets and net that declaration carries), one jail
@@ -121,7 +121,7 @@ entry for what you are about to touch.
   `resource`/`limit` fields on the `budget_exhausted` health event and in status.json's
   `budgets.spent`, so which budget ended a run is answerable by a filter rather than by
   reconstruction. **A resumed run that finishes `ok` SUPERSEDES its own earlier not-ok record**
-  (`run_corrected`, `rsched/runcorrection.py`, F637/F703): a resume reuses the run_id, so
+  (`run_corrected`, `rsched/health/runcorrection.py`, F637/F703): a resume reuses the run_id, so
   status.json, result.md and the usage stream's newest-leg fold all read `ok`, while the
   append-only health stream said "failed" forever — two surfaces permanently disagreeing about
   one run. The correction carries `superseded` and the readers resolve it; the ORIGINAL ROW IS
@@ -130,19 +130,19 @@ entry for what you are about to touch.
   `budget_exhausted`, and `wrong_turn_detected` with `reason=attempts_exhausted`): a turn merely
   rejected or repeated was still paid for, and `finish_gate_failed` claims the checks did not
   run, not that the run failed. **A turn that comes back WELL-FORMED AND WRONG is itself a health event**
-  (`wrong_turn_detected`, `engine/wrongturn.py`, R2652): every net in `engine/degrade.py` — the
+  (`wrong_turn_detected`, `engine/loop/wrongturn.py`, R2652): every net in `engine/models/degrade.py` — the
   module headed "when a turn comes back WRONG" — fires on a turn that failed to ARRIVE, so a
   rejected, repeated or attempt-exhausted turn was visible only as a transcript `error` and two
   per-run counters. It carries `reason`/`turn`/`model`/`effort`, is read BY CAUSE on Stats'
   Wrong turns panel (`readmodels/wrong_turns`, 2026-11-19) — never on the blocked-work surface,
   where ~230 a week buried the real blocks although the run goes on — and is a MEASUREMENT: it changes no effort, no model and no retry — the effort ladder
   behind it is a later increment that this rate has to justify, so do not wire one here.
-  `engine/loopshape.py` adds the shapes the identical streak cannot see — `action_cycle` (2-4
+  `engine/loop/loopshape.py` adds the shapes the identical streak cannot see — `action_cycle` (2-4
   actions taking turns with UNCHANGED results) and `varied_failures` (3 DIFFERENT failing calls of
   one kind, `shell` exempt) — each a warning tail plus a row, never an ended run; and it stands in
   for a ≥512-char result already verbatim in context (`same_as_turn`, rendered by
-  `engine/samestub.py` live and on replay; the record keeps the full result). A `shell` exit 0
-  whose command line hides whose status it is says so in the head (`engine/exitattr.py`).
+  `engine/observations/samestub.py` live and on replay; the record keeps the full result). A `shell` exit 0
+  whose command line hides whose status it is says so in the head (`engine/observations/exitattr.py`).
   **Retry, failover and prompt-window policy read what a failed call DECLARED** —
   the provider's error enum (`endpoints/errorsignal.py`, R3108), never English sentences in its
   body; the phrase lists are gone. A finish emitted while an undrained user message waits is deferred so the message
@@ -166,10 +166,10 @@ entry for what you are about to touch.
   what the last observation taught you + why this action; terse for routine steps, 2-3 sentences
   at decision points; worded per the routine's `deliberation` level) + `kind`, plus an optional
   **`note`** — 1-3 SELF-CONTAINED lines worth keeping beyond the context window, engine-filed to
-  `state/notes.md` at no turn cost, stamped run·turn·phase·action (`engine/notes.py`; the stamp is
+  `state/notes.md` at no turn cost, stamped run·turn·phase·action (`engine/memory/notes.py`; the stamp is
   an address into the transcript archive; the digest carries the file's tail into the next run;
   curation into `.memory/` stays memory_write's turn-priced job).
-  A third turn-free side field, **`role_swap`** (D185, `engine/roleswap.py`), lets the RUN choose
+  A third turn-free side field, **`role_swap`** (D185, `engine/models/roleswap.py`), lets the RUN choose
   which model answers its turns: `cheap` re-points its own `main` role at the routine's
   `tool_call` model, `strong` restores the model the routine configured. It is a side field and
   not an action KIND on purpose — a dedicated action would spend one full turn of the expensive
@@ -211,7 +211,7 @@ entry for what you are about to touch.
   related reads via `paths` (one turn, one
   observation section per file); `write_file`/`edit_file` may carry `then_script` —
   `["<script>", …args]`, run the moment the change lands, both results in ONE observation
-  (`engine/thenscript.py`). It is the ONE field that names another kind's call, so that call is
+  (`engine/actions/thenscript.py`). It is the ONE field that names another kind's call, so that call is
   gated AS that kind: `validate_action` on the synthesized script (the `tools:` list),
   `hold.before_dispatch` asking about each part (a reminder on `script:x` holds the fused write),
   D39's secret gate before it runs, and `kindsurface` projecting the field out wherever `script`
@@ -225,7 +225,7 @@ entry for what you are about to touch.
   is refused before any decode rather than ending the run); `write_util` mirrors it — `anchor`/`replacement` instead of `content` patches an
   existing util in place under the same approval + staged-selftest gate (`util show <name>
   --full` returns the complete source; the candidate is selftested under a throwaway
-  `staging--` slug and installed at `utils/<name>` only on green — `rsched/utils_stage.py`,
+  `staging--` slug and installed at `utils/<name>` only on green — `rsched/execution/utils_stage.py`,
   F584/D161 — so no routine's `gu <name>` ever reaches an untested script). `write_file` is GROUNDED: overwriting an existing file OUTSIDE the routine's own dir
   is rejected unless this run has seen it (`ctx.seen_paths` — read/viewed/written this run, rebuilt
   from the transcript on resume); the own dir is exempt (state/report rewrites are the normal mode),
@@ -233,14 +233,14 @@ entry for what you are about to touch.
   `delete` and `move` hold the same gate for a path outside the own dir, act on a symlink
   itself rather than what it points to, and may never remove a directory that holds a sealed
   path (a finish line, a routine.yaml) — `delete .` once took a whole routine with it. **`read_file` never
-  materialises a file**: it streams the requested window line by line (`engine/readwindow.py`; a
+  materialises a file**: it streams the requested window line by line (`engine/files/readwindow.py`; a
   NEGATIVE `start_line` is the file's tail, kept in a bounded deque, and a `max_lines` over 500 is
   served at 500 with the observation saying so), a directory path returns its
   LISTING (one entry per line, paged like a file), and a binary file or one over
   `fileops.READ_MAX_BYTES` (8 MiB) is refused from a stat plus an 8 KiB NUL sniff BEFORE any
   decode — the refusal names the size. A DOCUMENT — a PDF or an OOXML docx/pptx/xlsx, known by
   the MAGIC BYTES in that same head, never by its name — is CONVERTED instead
-  (`engine/docread.py`): the engine runs the library's `doc-read` util in the run's own jail,
+  (`engine/files/docread.py`): the engine runs the library's `doc-read` util in the run's own jail,
   `offline` and with no secret, which streams Markdown into a private DROP DIRECTORY under
   `tempfile.gettempdir()` (`docread.DROP_PREFIX`) that the ENGINE then moves into the
   content-hash cache `.doc_cache/<sha256>.md` (engine-owned, gitignored, pruned). The two steps
@@ -260,10 +260,10 @@ entry for what you are about to touch.
   gate never sends a run to read a media file to satisfy it (one that did decoded a 1.5 GB .mkv
   into a str twice and swap-thrashed the host for five hours). A shell `ls` does not ground — the
   engine sees only what read_file returned.
-  There is ONE **CHILD RUN** concept (`engine/child.py`) — an isolated run with its own dir, its
+  There is ONE **CHILD RUN** concept (`engine/children/child.py`) — an isolated run with its own dir, its
   own budget, its own recipe, and a declared relationship to its parent. `child` in its two
   modes (`parallel`, `sequential`) and a conversation `branch` are three scheduling MODES of it, never three
-  concepts and never a fourth action kind; `engine/child.py` owns the mode vocabulary the prompt
+  concepts and never a fourth action kind; `engine/children/child.py` owns the mode vocabulary the prompt
   renders and the hand-back path, so the kind copy, the observations and the docs cannot drift
   apart (that drift once had the prompt claim children share the parent's working directory).
   A child's seals are the ROUTINE's, not its workspace's: the write gates cover every routine dir
@@ -276,13 +276,13 @@ entry for what you are about to touch.
   a HAND-BACK — summary always, FILES by the child writing into its own `artifacts/`, which the
   engine copies to the parent's `artifacts/` and NAMES the landed PATHS in the one
   `CHILD RUN FINISHED (<mode>)` notification. A child (either mode), a conversation `branch` and a
-  detached task's delivery all hand back through ONE implementation (`engine/child.py`:
+  detached task's delivery all hand back through ONE implementation (`engine/children/child.py`:
   `handback_dirname` / `collect_handback` / `handback_text`) — three landing places
   (`from-sub-<n>`, `from-branch-<slug>`, `from-bg-<id>`), one copy, one wording, and every one of
   them names the paths rather than a count. Collection lives in `subruns._collect`, the child's
   single finalization point: two paths report an exit (`wait` and the turn boundary), so anything
   that must happen once per child belongs there and not in a reporter. One child-task executor,
-  `engine/childrun.py`; a child picks its pattern from the catalog and never drafts one — a
+  `engine/children/childrun.py`; a child picks its pattern from the catalog and never drafts one — a
   pattern is drafted only when a person picks `generate` while creating a routine.
   **`report` is the ONE channel for work that is not the run's own task** — ungated, held by
   every routine. What varies is whether the run can name an owner. UNADDRESSED goes to the
@@ -318,7 +318,7 @@ entry for what you are about to touch.
   `problem-routing` rule carries a `pre-finish` assist that spends one turn on a run ending
   while `ctx.reports_open` is non-empty.
   Routines that SHARE A STORE have a lighter channel that is NOT the report ledger (F335,
-  `rsched/sharedstores.py`): a routine writes `<store>/notes/<addressee>/note-*.json` with an
+  `rsched/fleet/sharedstores.py`): a routine writes `<store>/notes/<addressee>/note-*.json` with an
   ordinary file write and the engine surfaces it in the addressee's state digest at boot,
   dropping it as it reads — no approval, no ledger row, no Messages item, and no new action
   kind. A store is shared by naming it among a routine's OWN `fs_write_roots`, so a note cannot
@@ -326,7 +326,7 @@ entry for what you are about to touch.
   never be read, so the engine's write gate refuses it (`sharedstores.note_refusal`) and names
   an addressed `report` as the channel that reaches that routine. A note — or an addressed
   report — to a routine that starts no run (switched off, retired) is refused the same way, and
-  every such refusal SUGGESTS where it goes instead (`rsched/recipients.py`): the routine
+  every such refusal SUGGESTS where it goes instead (`rsched/messages/recipients.py`): the routine
   carrying the addressee as a job (`origin`, docs/jobs.md "Merging routines") first, then its
   lane-mates, store-sharers and tag-sharers, each one a routine that reads. A note is coordination; a
   report is work an OWNER must act on.
@@ -337,7 +337,7 @@ entry for what you are about to touch.
   **`create_routine` / `manage_lane` are conversation-INITIATED, not conversation-only** (F328):
   a root conversation materializes them; a run with no user in the loop writes a PROPOSAL to
   `.control/pending-creations/` that the Decisions page materializes with one click through the
-  SAME `workflows.scaffold` / `rsched.lanes` path. A proposal's field values are judged against
+  SAME `workflows.scaffold` / `rsched.fleet.lanes` path. A proposal's field values are judged against
   the LIVE vocabulary IN THE QUEUE WRITER (`pendingvocab.problem`, called by `pending.queue` —
   D229/F610), so a filing path added later cannot bypass it — the workflow pattern and the
   settings `pattern` against the library, lane members against the registry, `on_failure`
@@ -349,13 +349,13 @@ entry for what you are about to touch.
   the queue, not only
   the handlers — one shared branch checked before any kind's success wording
   (`obs_admin.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
-  payload (R1200/R1183). The two handlers live in `engine/admin_handlers.py` beside that
+  payload (R1200/R1183). The two handlers live in `engine/actions/admin_handlers.py` beside that
   renderer; `interact.py` is the ASK protocol alone. `create_routine` carries what the
   clarification settled beside the task, each in the user's own words and never folded into the
   instruction prose (R353): `pattern` + `setup` (the settings pattern and its answers),
   `done_when` (the recipe's `## Done when`), `finish_line` (judge-led outcomes and `until`),
   `never` (the recipe's `## Never`) and `produces` — the OUTCOME contract, REQUIRED before
-  anything is created or queued (`engine/outcome_words.py`), written into routine.yaml as
+  anything is created or queued (`authoring/outcome_words.py`), written into routine.yaml as
   declared because the confirmed draft is the accept. The routine is saved with its pattern's
   values; everything specific to it lands as PENDING changes under "check the changes i
   recommend." — the engine still never writes `routine.yaml`. `manage_lane list` answers directly (naming each
@@ -365,32 +365,32 @@ entry for what you are about to touch.
   refused outright and never sees the kinds: the queue is for a run that HAS a user, just not
   right now. Ungated like `report` — the approval is the gate, and it is a human.
   `create_routine` with `revises: true` is the SECOND mode and the only one that touches an
-  existing routine's recipe (`engine/reviseroutine.py`, D198): a caller holding `write_recipe`
+  existing routine's recipe (`engine/actions/create_routine/reviseroutine.py`, D198): a caller holding `write_recipe`
   proposes a revision of ANOTHER routine's recipe, `prompt` carrying it one line per change as
   prose (never a diff, `recipeproposal`'s reason). It always files ONE `revise-routine` card
   (`api_recipe_revision.materialize_revise`); approved, the WRITE is the target's own next run under the one-leg unlock, handed the lines as its
-  instruction through an invitation spool (`rsched/reciperevise.py`, consumed at that run's
+  instruction through an invitation spool (`rsched/messages/reciperevise.py`, consumed at that run's
   init so nothing is rewritten mid-flight) — and a routine may not revise ITSELF through this
   path, which the three own-recipe mechanisms already cover.
   `ask_user` asks ONE question or SEVERAL in one action (`questions:`, each entry with its own
-  fields — one decision record per question, sharing one `batch` id, `engine/askbatch.py`; a batch
+  fields — one decision record per question, sharing one `batch` id, `engine/asks/askbatch.py`; a batch
   is never `mode: blocking`). Every record carries its CLASS, `blocking` or `closing`
-  (`engine/askclass.py`), which is ORTHOGONAL to `mode`: the class says whether the asking run
+  (`messages/askclass.py`), which is ORTHOGONAL to `mode`: the class says whether the asking run
   could do its work without the answer, `mode` whether its process waited for one. The subject
   sets the default (an access `request` is blocking, a plain question closing); the run overrides
   per question with `blocks_work: true`. **The class has a reader**: a run's own open CLOSING asks
-  ride its FINISH event (`closing_asks`, selected by `engine/closingasks.py`) and the run page
+  ride its FINISH event (`closing_asks`, selected by `engine/asks/closingasks.py`) and the run page
   renders them on the finish banner with their options as buttons
   (`static/components/closing-asks.js`), answered through the one answer route — the run finished
   without them, so they reach the person reading what it DID instead of competing on the
   Decisions page with the asks that are holding work up. Three bounds: this run's own qids only
   (`q-<run-ts>-<turn>`), nothing already answered, and a record written before the class existed
   reads as `closing`.
-  A decision may also carry a PROOF per option (D220, `rsched/proofs.py`): what would have to be
+  A decision may also carry a PROOF per option (D220, `rsched/messages/proofs.py`): what would have to be
   true for that option's answer to have been carried out — a `predicate` id, what it `reads`, and
   its `category` (`operator_act` = an act only he can perform, `routine_act` = one of the
   routine's own). A run files it through `ask_user`'s optional `proof` field — on a single ask
-  or per entry of a `questions` batch — which `engine/askproof.py` checks where the action is
+  or per entry of a `questions` batch — which `engine/asks/askproof.py` checks where the action is
   validated: keyed by option (so the ask needs options), every option named with all three
   fields (`proofs.problems`), and `config_patch_live` refused on a question carrying no
   `config_patch`, since it would read negative forever. A predicate the registry
@@ -430,9 +430,9 @@ entry for what you are about to touch.
   change and class-locked to `secret:` because the entity id is built server-side from a store
   NAME. Operator-only like every write here; the renderer is shared by both pages
   (`static/components/secret-exposure.js`).
-  **The ENGINE writes the process record; no run does** (P1, `rsched/runledger.py`):
+  **The ENGINE writes the process record; no run does** (P1, `rsched/runs/runledger.py`):
   `LEDGER.md` gets ONE entry per finished depth-0 ROUTINE run leg at the close-out every ending
-  shares (`engine/ledgerentry.py` from `loopend.finish_run`) — `### <run_ts> · <status> · <n>
+  shares (`engine/finish/ledgerentry.py` from `loopend.finish_run`) — `### <run_ts> · <status> · <n>
   turns` (a resumed leg `· leg <n> ·`), the summary verbatim, its `Accounting:` and `Recipe
   revisions:` lines — and the engine rotates the oldest WHOLE entries into `.ledger/<YYYY-MM>.md`
   past 32 KiB of entries. The PREAMBLE above the first engine heading (a title, a frozen brief,
@@ -442,30 +442,30 @@ entry for what you are about to touch.
   that asks a run to write or rotate it: what a run would record goes in its finish summary or a
   `note`.
   `memory_*` are the ONLY way into `.memory/` for a RUN (generic file actions are rejected
-  there; a note named `X.md`, as INDEX.md spells it, is note `X` — `engine/fieldshapes.py`, the
+  there; a note named `X.md`, as INDEX.md spells it, is note `X` — `engine/actions/fieldshapes.py`, the
   normalize seam's lossless repairs of evidently-intended shapes); the engine owns `.memory/INDEX.md` (built from each write's `about`); a note's ~100-line
   size is ADVICE — a longer write lands and its observation names the overrun, never a refusal
-  to trim against (`engine/memops.py`). A note's FRESHNESS is data, not prose (D268,
-  `engine/notemeta.py`): `stale_after` (a date) and `verified` (`{by: run|human:<who>, at}`)
+  to trim against (`engine/memory/memops.py`). A note's FRESHNESS is data, not prose (D268,
+  `engine/memory/notemeta.py`): `stale_after` (a date) and `verified` (`{by: run|human:<who>, at}`)
   render as ` · `-markers on that same INDEX line — one line per note stays the invariant, so
-  there is no second store to drift — and `engine/composer.py` lists a note past its date under
+  there is no second store to drift — and `engine/prompt/composer.py` lists a note past its date under
   its OWN digest heading instead of among the notes a run is told to consult. The markers MERGE
   (`notemeta.meta_of` reads them back off the line): a revision that does not restate an expiry
   keeps it, which is what stops an ordinary write silently dropping what an earlier run knew.
   A field nobody sets does nothing, so both places a run is told how to write a note — the
-  `stale_after` description and the review leg's note (`engine/reviewnote.py`) — say to set it
+  `stale_after` description and the review leg's note (`engine/finish/reviewnote.py`) — say to set it
   whenever the note states what will go out of date: a price, a deadline, a version, someone's
   availability. A value the engine cannot render is LEFT OUT, never refused — the note is the payload, and the
   observation names what was recorded. `memory_read` with `args` (words) instead of a `name`
-  SEARCHES the routine's PAST RUNS (`engine/runsearch.py`: SQLite FTS5 in `runs/.recall.sqlite`,
+  SEARCHES the routine's PAST RUNS (`engine/memory/runsearch.py`: SQLite FTS5 in `runs/.recall.sqlite`,
   the searching run excluded, three hits from distinct runs); with `args` AND a `name` it
-  searches INSIDE that note (`engine/notegrep.py`), answering with the matching lines and their
+  searches INSIDE that note (`engine/memory/notegrep.py`), answering with the matching lines and their
   numbers, so a note too long to read whole is paged on from a match. Those three addressings
   are the whole grammar: the only refused read is one naming neither field, and a paging field
   passed with either search is named as ignored, since a search returns matched lines rather
   than a window onto them. Which notes runs READ is counted per
-  note in `.memory/.reads.json` (`engine/notereads.py`, engine-owned like INDEX.md) — a count that
-  deletes nothing. **The REVIEW LEG** (`engine/reviewleg.py`, Hermes Agent's learning loop fitted
+  note in `.memory/.reads.json` (`engine/memory/notereads.py`, engine-owned like INDEX.md) — a count that
+  deletes nothing. **The REVIEW LEG** (`engine/finish/reviewleg.py`, Hermes Agent's learning loop fitted
   to a scheduled run) is where curation into `.memory/` happens without the task paying: inside
   `loopend.finish_run`, after the authored finish and before the finish event, a depth-0 routine
   run whose OWN RECORD gave a reason (failed actions, a hold, refused replies, a repeat/cycle
@@ -488,19 +488,19 @@ entry for what you are about to touch.
   `(moment, predicate) → line` entries that surface its operative line when it becomes
   relevant, so noticing the moment is the engine's job and not the model's. It is not a
   capability (holding the rule IS the decision), the predicate is named and resolved from
-  `engine/assist_predicates.py` because a rule may never ship code, and the FILE-level seed sync
+  `engine/assists/assist_predicates.py` because a rule may never ship code, and the FILE-level seed sync
   being add-only means a declaration reaches a live rule through `seed_assists.py` (docs/rule-assists.md).
   The MOMENT and the PAYLOAD are coupled: `pre-action` can only HOLD (a chosen action is only
   reachable by stopping it), the free moments can only REMIND. A hold — from either layer —
-  goes through ONE seam (`engine/hold.py`): the canonical string is computed once, sources are
+  goes through ONE seam (`engine/loop/hold.py`): the canonical string is computed once, sources are
   asked in precedence order (reminder, rule, then PROVENANCE — the first outbound action after a
-  util declaring `ingests:` brought outside content in, `engine/provenance.py`), the model is
+  util declaring `ingests:` brought outside content in, `engine/reminders/provenance.py`), the model is
   stopped ONCE per action, and the per-run ledger is keyed `(source, key)` — a reminder's id, a rule hold's canon — so the two layers
   cannot spend each other's single allowed hold. `hold.is_hold(obs)` is the predicate the
   fabrication guard and the allow-once spend both read. EVERY once-only guard (that ledger,
   an assist's one fire, the one finish deferral, the verifier's one challenge per line, …)
   counts per GUARD SCOPE — a routine's whole run, a conversation's current REPLY — and a
-  resumed leg REBUILDS it from the transcript (`engine/guardscope.py`); a new one gets a
+  resumed leg REBUILDS it from the transcript (`engine/loop/guardscope.py`); a new one gets a
   `rebuild` beside its `configure`, and an event that does not record its decision gains a
   payload key, never a new event type. `read_rule` is UNGATED (a routine must be able
   to read what binds it, and library prose has no side effect); `write_rule` is gated by the
@@ -516,7 +516,7 @@ entry for what you are about to touch.
   **Captured util and script output is REDACTED of the secret values the engine injected**
   (8+ characters, `captured_output.read_capped`) before an observation, the transcript, a spill
   file or the search index sees it. **So is the COMMAND TEXT a record stores** (D317,
-  `engine/commandscreen.py`): the shell observation's `command`, the `assistant_action` event
+  `redaction/commandscreen.py`): the shell observation's `command`, the `assistant_action` event
   and the `ungated_write` health row are screened against the instance's own needle set
   (`credneedles.collect` — `shell` is handed no secret, so the handed set could never screen it),
   in the one `[secret NAME redacted]` vocabulary (`captured_output.redaction`) and above the one
@@ -525,7 +525,7 @@ entry for what you are about to touch.
   way IN, so older records keep what they hold. A slash command (`/util …`) goes through the same
   `dispatch_action` seam as a model action, so the D39 secret gate holds for both, and a handler
   that raises becomes an error observation instead of ending the run. So does a RENDERER
-  (`engine/obs_floor.py`): an `error` result is worded for every kind by default, and a renderer
+  (`engine/observations/obs_floor.py`): an `error` result is worded for every kind by default, and a renderer
   that raises costs the run one line — the raw result plus the defect, filed as
   `observation_render_failed` — because a resume re-renders every stored observation, and a
   renderer's KeyError was a run no resume could recover. **A `background: true` call
@@ -535,13 +535,13 @@ entry for what you are about to touch.
   read or a fetch defers** (`actions.BACKGROUNDABLE_KINDS`): its only effect is its observation,
   so no later action can read state a deferred call has not written yet — every file, memory,
   util and rule WRITE runs synchronously. And `wait` COVERS background calls
-  (`engine/waitop.py`): with no `n` it ends on the next child exit OR background landing, `all`
+  (`engine/children/waitop.py`): with no `n` it ends on the next child exit OR background landing, `all`
   waits for both, and with no child it waits for the calls instead of refusing — it saw children
   only, and one run burned 20 minutes on it. **There is NO
   concurrency cap** (D166 answered (c), unbounded: the run's own turn budget is the practical limit).
   0.392.0 read a cap of 3 at that seam; the decision row had recorded the option the operator did
   not choose, so 0.408.1 removed the mechanism rather than widening the number (F650) — the
-  reasoning for a cap, heard and decided against, is a comment in `engine/background.py` so it is
+  reasoning for a cap, heard and decided against, is a comment in `engine/background/background.py` so it is
   not rebuilt as an obvious improvement. **A backgrounded call's model spend books ON COLLECTION** (D167):
   `RunContext.add_usage` parks a reading made on a background thread and `background.collect` books
   it at the turn boundary, because folding into `ctx.usage` from the thread both races the loop's
@@ -553,7 +553,7 @@ entry for what you are about to touch.
   the transcript as an `unread` observation. Keep them distinct (the reader's next move differs:
   re-run versus read) and keep the silent case silent. The landed case used to say nothing at
   all, which is exactly the flaw a run cannot flag for itself, having never been shown it.
-  Its INSTRUCTION half is the other side of D195: the harness contract (`engine/harness.py`)
+  Its INSTRUCTION half is the other side of D195: the harness contract (`engine/prompt/harness.py`)
   states two opposite failures in ONE paragraph — a claim that outruns the evidence, and the
   OMISSION of a flaw the run does know about. The second is the measured intervention of
   [arXiv 2609.36139](https://arxiv.org/pdf/2609.36139) (*"Language Models Are 'Insecure'
@@ -562,7 +562,7 @@ entry for what you are about to touch.
   ("Be critical", "Be thorough", "Be skeptical") measured worse, so do NOT reword it, and do not
   move it behind a capability, a kind projection or a per-run schema field: a summary is written
   by every run. `tests/test_finish_honesty.py` pins the wording, the paragraph and the doc.
-  **Util output too large for its observation is SAVED, not lost** — `engine/outputs.py` spills the
+  **Util output too large for its observation is SAVED, not lost** — `engine/observations/outputs.py` spills the
   full captured text to `.util_outputs/<run-ts>/t<turn>-<util>.out` and the observation that lost the
   middle carries the path (so the store needs no index). ONLY truncated output is kept: an
   untruncated one is already in the transcript verbatim, and a copy would duplicate a file the system
@@ -577,12 +577,12 @@ entry for what you are about to touch.
   refuses to raise it): new always-on prose pays for itself by cutting other always-on prose, or
   the ceiling is raised by hand with the reason in the commit. Every run records its prompt's
   size per section (`quality.prompt_chars`).
-- **Transcript events** (`engine/transcript.py` `EVENT_TYPES` — append-only JSONL, the engine is
+- **Transcript events** (`runs/transcript.py` `EVENT_TYPES` — append-only JSONL, the engine is
   the only writer): `header, assistant_action, observation, question, answer, user_injection,
   child_start, child_end, compaction, error, refusal, stopping_update, stages_skipped, finish,
   oversight_dispatch, oversight_directive, oversight_skipped, oversight_no_directive,
   oversight_failed, action_cancelled`
-  (20 — `oversight_*` are the escalation ladder's, `engine/ladder.py`; `action_cancelled` is a
+  (20 — `oversight_*` are the escalation ladder's, `engine/oversight/ladder.py`; `action_cancelled` is a
   person stopping ONE call, F586/D160-C, written by `engine/loop._observe`). This vocabulary is
   consumed by the web renderer AND the meta routine, so an unknown kind
   reads as corruption: extend the tuple and both readers together, never one alone.
@@ -602,7 +602,7 @@ by a test, by the engine, or by a past incident.
   backup converts by booting the matching older tag first). Migration code MUST carry a
   `MIGRATION(expires=YYYY-MM-DD)` marker comment — `tests/test_policy.py` fails once the
   date passes, and on migration-shaped code without a marker. The grammar and its one reader are
-  `rsched.migration_markers`. **A marker DECLARES only when it opens its sentence**: narration
+  `rsched.core.migration_markers`. **A marker DECLARES only when it opens its sentence**: narration
   about one (`their MIGRATION(expires=…) came due`) is prose, because a tombstone comment that
   quoted its own marker once reddened `main` itself and blocked every release on the host. So
   write a completed migration's tombstone however you like — and never spell a live marker
@@ -637,12 +637,12 @@ by a test, by the engine, or by a past incident.
 - **A recipe says WHAT, never which tool.** Workflow patterns, materialized recipes, general
   rules and playbooks may not name a util or show its flags — they name the capability, the run picks the
   tool from its live CAPABILITIES catalog, and what worked is persisted in the ROUTINE'S memory,
-  never the recipe. The generation prompts (`workflows/pipeline_prompts.py` and
-  `workflows/generate.py`) state the order; `workflows/recipelint.tool_names` checks explicit
+  never the recipe. The generation prompts (`authoring/pipeline_prompts.py` and
+  `authoring/generate.py`) state the order; `workflows/recipelint.tool_names` checks explicit
   call forms, not a dynamic name catalog. Implementation calls fail library lint; live recipes
   get an actionable NOTE. See docs/authoring.md for legitimate services/protocols, paths, and
   explicit library-subject references — never a blanket exemption for maintenance routines.
-- **A contract names only the task** (P2, `workflows/taskcontract.py`, docs/authoring.md). The
+- **A contract names only the task** (P2, `library/taskcontract.py`, docs/authoring.md). The
   run's process record is the ENGINE's — LEDGER.md filed from the finish summary, the stage
   stamped when a run reads `stages/<name>.md`, notes from the `note` side field — so no pattern or
   recipe has a step whose job is recording the run, tells a run to write or rotate the ledger,
@@ -651,7 +651,7 @@ by a test, by the engine, or by a past incident.
   phase/memory/notes write, a cursor advance, what the finish summary must contain); `state/`
   holds the product or a cursor the task needs, and a repeated state update is a `script`. Stated
   in both generation prompts (`taskcontract.PATTERN_CONTRACT`/`RECIPE_CONTRACT`) AND checked,
-  because unlike a util name its vocabulary is fixed: `workflows/lint.py` fails a pattern, the
+  because unlike a util name its vocabulary is fixed: `lint/lint.py` fails a pattern, the
   materialization pipeline retries a main/stage, `rsched validate` FAILS a live recipe. The
   vocabulary leaves out `state/` files and a lower-case "the ledger" ON PURPOSE — a watchlist or
   an evaluation ledger's rows are product, and a false positive there gets a check switched off.
@@ -667,22 +667,22 @@ by a test, by the engine, or by a past incident.
   routine.yaml (config/outcome.py: a `principal` and up to six `measures`, each a `count` or a
   `level` with a `better` direction) is the operator's declaration; the routine's own
   `scripts/outcome.py` prints `{<measure id>: <number>}` from its state — SCAFFOLDED as a stub
-  derived from the `produces` lines at creation (D286, `workflows/outcome_stub.py`: a routine
+  derived from the `produces` lines at creation (D286, `authoring/outcome_stub.py`: a routine
   whose contract was demanded and whose script was not written recorded an error at every run
   and its own page called it broken on day one), then made real by a later run — and the engine runs it
-  after every run's last turn (engine/outcome.py — shape-checked only; a failure records
+  after every run's last turn (engine/finish/outcome.py — shape-checked only; a failure records
   `error`, never a zero) and records `outcome_measures` in status.json and the usage row, so
-  outcome and cost form ONE series (readmodels/outcome_series.py, `GET
+  outcome and cost form ONE series (measures/outcome_series.py, `GET
   /api/changes/{slug}/outcome`, the Outcome panel that LEADS the development view). Every other
   judge reads the routine's own account — run `ok`, Done-when met, self-checks green — which is
   how freelance-radar read healthy through 89 applications and no interview. The setup surface's
   `recipe:outcome` row BLOCKS until the contract, the script and a Done-when line naming a
-  measure all exist (readmodels/surface_outcome.py); it is the routine's own row, so it is never
+  measure all exist (setup/surface_outcome.py); it is the routine's own row, so it is never
   library drift and never in a boot note. Not the FINISH LINE: that says when a routine is done
   for good; this is what a routine that never finishes keeps producing.
 - **What a run PRODUCED is collected by the engine, never declared by the model** (D259 item 1).
   A run used to name its output in prose or not at all, so "the report is written" left a reader
-  looking for it. At the close-out (`engine/loopend.finish_run`) `engine/deliverables.py`
+  looking for it. At the close-out (`engine/loopend.finish_run`) `engine/finish/deliverables.py`
   collects once and two surfaces read that one collection: `deliverables: [{path, size, kind}]`
   in status.json — absent entirely when nothing was produced, so the key's presence always means
   something was — and a `## Deliverables` footer appended BELOW the model's own summary in
@@ -694,7 +694,7 @@ by a test, by the engine, or by a past incident.
   exactly like one a `write_file` wrote, which is the whole reason for collecting rather than
   asking (a child's hand-back lands here and is marked `handback`); the run dir's own new files
   minus the engine's records; and every path the run's FILE ACTIONS wrote, from
-  `readmodels/fileactivity.py`, which is the pass that reaches OUTSIDE the routine's own folder
+  `runs/fileactivity.py`, which is the pass that reaches OUTSIDE the routine's own folder
   and marks such a row `outside` rather than hiding it. What it CANNOT see is stated in its
   docstring rather than implied: a util or script writing outside both scanned trees leaves no
   observation and no tree to walk; a deletion is invisible, since this lists what exists at the
@@ -716,25 +716,25 @@ by a test, by the engine, or by a past incident.
   history: a routine revised more often than every third run was otherwise never judged) against `overhead.THRESHOLD` (0.27 —
   CALIBRATED against that hand count, table in the module docstring; never move it without
   re-running that calibration), read by ONE read model off the usage stream
-  (`readmodels/overhead_reading.py`, no transcript fallback — a one-shot backfill measured the
+  (`measures/overhead_reading.py`, no transcript fallback — a one-shot backfill measured the
   kept runs once). Over the bar it reaches three places: `process_overhead_high` on the
-  blocked-work surface (`engine/overhead_alarm.py`, latched once a day in the stream itself), the
+  blocked-work surface (`measures/overhead_alarm.py`, latched once a day in the stream itself), the
   `recipe:overhead` NOTE on the setup surface (remedy `revise_recipe`, also `rsched validate`'s
   line), and ONE line beside the D200 ask in the FINISH block — never the harness contract. A
   FOURTH surface reads it whatever it says, because its question is a trend and not a verdict:
-  the health view's per-recipe-version table (`readmodels/run_health.py`) carries the median per
+  the health view's per-recipe-version table (`measures/run_health.py`) carries the median per
   recipe version against that bar, which is where "did the revision buy its improvement?" is
   answerable at all.
   `report`/`ask_user` and product data written to `state/` stay TASK on purpose: for some
   routines they ARE the product, and a classifier that learns one routine's file names is a
   second hand classification nobody re-runs.
 - **What DONE means has three owners — none of them is a budget** (reports/goal.md).
-  WHAT ONE FINISHED RUN LEAVES BEHIND is the recipe's `## Done when` (`engine/donewhen.py`,
+  WHAT ONE FINISHED RUN LEAVES BEHIND is the recipe's `## Done when` (`library/donewhen.py`,
   `- d<n> · <stage> — <outcome>`), re-asked every run and never "already met"; a run started by
-  hand with a BRIEF answers for its GOALS instead (`engine/goals.py`: the brief seeds `b1`, a
+  hand with a BRIEF answers for its GOALS instead (`engine/goals/goals.py`: the brief seeds `b1`, a
   person's mid-run requests add more, and a conversation keeps its goals across replies — a reply
   declaring `final: true` must meet every open one). A ROUTINE's goals left open at a run's end
-  are OBLIGATIONS (`engine/obligations.py`, the engine-owned `state/obligations.json`): the next
+  are OBLIGATIONS (`engine/goals/obligations.py`, the engine-owned `state/obligations.json`): the next
   run's ledger starts with them (`source: carried`) and every finish answers for them until a run
   meets one or the person drops it in later words — an approval is a goal, and an answer given
   between runs is recorded at boot as an `answer` event so a run can quote it. An unmet one
@@ -742,26 +742,26 @@ by a test, by the engine, or by a past incident.
   as `unmet`): one waiting on the OPERATOR is written `do: <his act>; why: <context>` — the
   accounting refuses any other opening, because it is read as an instruction on his card, not
   as the run's evidence — and becomes his `owed-obligation` Decisions card (done /
-  drop / still wanted, `web/api_owed_obligation.py`, settled rows kept so an in-flight run cannot
+  drop / still wanted, `web/pending/api_owed_obligation.py`, settled rows kept so an in-flight run cannot
   resurrect them), one waiting on a routine that runs or on the world (30 days) is not this
   routine's overdue work. One of the routine's OWN open over
   a week is `obligation_overdue` on the blocked-work surface, and a report nobody owns for a
-  week becomes an `unowned-report` Decisions card (`daemon/owed_watch.py`). WHEN THE ROUTINE IS DONE
-  FOR GOOD is the operator's FINISH LINE (`state/finish-line.json`, `engine/finishline.py`):
+  week becomes an `unowned-report` Decisions card (`daemon/watches/owed_watch.py`). WHEN THE ROUTINE IS DONE
+  FOR GOOD is the operator's FINISH LINE (`state/finish-line.json`, `runs/finishline.py`):
   outcomes each with a JUDGE — `date` (the calendar), `run` (a run proves it, its `met` checked),
   `you` (a run reports the distance and may never claim it) — plus an optional `until`. WHAT A
   RUN MUST NEVER DO is held before the action by permissions, rules and reminders; a
   recipe's `## Never` carries what none of them can hold. The finish owes an `accounting` FIELD
-  — one entry per Done-when line, per open goal and per open outcome (`engine/accounting.py`); the gate checks
+  — one entry per Done-when line, per open goal and per open outcome (`engine/finish/accounting.py`); the gate checks
   presence, shape and a CONTENT FLOOR, never semantics: an evidence clause under two words, or
   made only of words a real account never consists of alone (`test`, `tbd`, `n/a`, `ok`, …), is
   a placeholder and the deferral names the entry verbatim (F748 — a run finished `ok` on
   `d1 met: test`). A field that never ARRIVED is deferred as absent, not as incomplete
   (F805 — nine "incomplete" verdicts about nine entries one run could see in its own reply
   cost it ten turns). A `met` is checked once against the run's own
-  transcript (`engine/verifier.py`: FAIL-OPEN everywhere, AT MOST ONE challenge per line per
+  transcript (`engine/finish/verifier.py`: FAIL-OPEN everywhere, AT MOST ONE challenge per line per
   run, a re-asserted verdict STANDS and is recorded `disputed`) — and BEFORE that model call,
-  by the DETERMINISTIC SENSORS a stage declares for itself (D265, `engine/exitchecks.py`): a
+  by the DETERMINISTIC SENSORS a stage declares for itself (D265, `engine/finish/exitchecks.py`): a
   stage module's frontmatter may carry `outputs:`, each entry a `written_this_run` (the run's
   own file record, children included), `state` (a JSON key, `equals: today` against the run's
   date) or `script` (`scripts/<name>.py` exits 0, in the run's jail) check, and a failure spends
@@ -772,26 +772,26 @@ by a test, by the engine, or by a past incident.
   `met` over a still-failing binding check is recorded `unmet (check failed)` rather than
   disputed, because that check read the filesystem rather than a conversation tail. A pattern's
   `CHECKS` literal carries such declarations into the stages of every routine generated from it
-  (`workflows/patternchecks.py`, docs/authoring.md). Both these
+  (`lint/patternchecks.py`, docs/authoring.md). Both these
   sensors, the reminder patterns and the rule assists can be REPLAYED OFFLINE over archived transcripts —
-  `rsched gate-replay <routine>` over `engine/gatereplay.py`, the regression suite for a harness
+  `rsched gate-replay <routine>` over `readmodels/gatereplay.py`, the regression suite for a harness
   change (`docs/reminders.md`): a `written_this_run` check is decidable from the run's own file
   record, while `state` and `script` come back `unknown`, since the filesystem as it is now says
   nothing about the tree an archived run finished against. Budgets stay a runaway
   BACKSTOP. Reaching the finish line RETIRES the routine without writing config:
   `registry.RoutineInfo.retired` is derived from the file, the scheduler builds no fire entry,
   lane chains skip the member as `outcome: "skipped"`, and ONE Decisions card
-  (`engine/goalreached.py`) makes it permanent — approving writes `enabled: false` through the
+  (`runs/goalreached.py`) makes it permanent — approving writes `enabled: false` through the
   ordinary PATCH, declining reopens the outcomes (a line the calendar reached is re-dated
   instead; that save withdraws the card). No run writes the finish line; the engine stamps
   only what a finish reported. EVERY FINISHING RUN IS ALSO ASKED FOR ITS OWN RECIPE REVISIONS
-  (D200, `engine/recipeproposal.py`) — the ask in the digest's FINISH block, modelled on D195's
+  (D200, `engine/finish/recipeproposal.py`) — the ask in the digest's FINISH block, modelled on D195's
   known-flaw prompt, never in the budget-capped harness contract; the answer one
   `RECIPE REVISION: <file> — <change>` line per revision in the summary, with no new action
   field. A scheduled run holds no `write_recipe`, so the lines become ONE `recipe-revision`
-  Decisions card (deduped on the lines), and approving it (`web/api_recipe_revision.py`) ARMS
-  the existing revise unlock (`engine/revise.py`) and resumes the proposing run with its recipe
-  writable rather than writing the recipe from the web — as a NARROW leg (`engine/reviseleg.py`,
+  Decisions card (deduped on the lines), and approving it (`web/pending/api_recipe_revision.py`) ARMS
+  the existing revise unlock (`runs/revise.py`) and resumes the proposing run with its recipe
+  writable rather than writing the recipe from the web — as a NARROW leg (`engine/finish/reviseleg.py`,
   the marker's `leg: "edit"`): the recipe edit kinds + `finish`/`report` only, a 12-turn backstop,
   a finish that owes nothing (`finish_rungs.Rung.on_revise_leg`), no rule assists, and the RUN
   keeps its proposing leg's verdict, health record, outcome reading and `result.md` (the leg's
@@ -856,7 +856,7 @@ by a test, by the engine, or by a past incident.
   process exists. Never give either flag a default — the fallback is `~`, i.e. production,
   and a tmp-homed test once spent real money and real ledger rows there.
 - **Under memory pressure the kernel takes a RUN, never the daemon.** `engine-run` raises its
-  own `oom_score_adj` to 1000 before anything else (`rsched/oomrank.py`), and every util, script,
+  own `oom_score_adj` to 1000 before anything else (`rsched/core/oomrank.py`), and every util, script,
   `shell` command and test suite it starts inherits that; the daemon keeps 0. The daemon is the
   container's main process, so a kill there ends the CONTAINER and orphans every live run — eight
   times in eight days before 0.478.0 — while a killed run costs one run. Never lower the value or
@@ -898,7 +898,7 @@ by a test, by the engine, or by a past incident.
   `procgroup`, so it carries the same rule in its own runner: git leads its own group and a
   timeout ends it SIGTERM-first.
 - **The setup surface answers "what does this routine still need?" — including WHEN it runs.**
-  `readmodels/surface.py` JOINS the effective config against the library's `requires:`/`expects:`,
+  `setup/surface.py` JOINS the effective config against the library's `requires:`/`expects:`,
   the util headers, the live stores and the lane store; the ROWS come from `surface_needs`,
   `surface_schedule` and `surface_caps`, all speaking `surface_nodes`' vocabulary. Three checks
   are easy to break and hard to notice: a member cron a lane's schedule suppresses (D71) names a
@@ -914,7 +914,7 @@ by a test, by the engine, or by a past incident.
   reporting a GAP carries one, a NOTE reporting a STATE carries none, and there are exactly two
   of those (`action:write_recipe` "on", `schedule:goal` "retired"), because the only undo for a
   deliberate act reads as a defect report on a routine that is fine.
-  **A NEW kind is FOUR registrations** — its words (`REMEDIES` in `readmodels/remedies.py`), the
+  **A NEW kind is FOUR registrations** — its words (`REMEDIES` in `setup/remedies.py`), the
   client `FIX` map (`static/components/surface-view.js`, imported by the setup-check strip), the
   section anchor it lands on, and its `CASES` row — listed in `docs/rules-permissions.md`. Three
   are bound by equalities so the vocabulary cannot grow at one end alone: emitted kinds ↔
@@ -929,7 +929,7 @@ by a test, by the engine, or by a past incident.
   the web layer knows, dropping the slug from every lane holding it as `lanes_left`; the web
   refuses only the slugs a caller ADDS, so one stale member cannot lock a lane against every
   further edit, F442).
-  It also asks whether THIS INSTANCE's config can FAIL OVER (`rsched/conformance.py`, R2196) —
+  It also asks whether THIS INSTANCE's config can FAIL OVER (`rsched/config/conformance.py`, R2196) —
   the question a fixture-only suite is structurally blind to, since every `load_server_config`
   call in `tests/` but two passes a tmp path, and rightly so (`production_guard.py`). Two
   offline properties, no network call: a role whose chain has no reachable fallback (a hard
@@ -946,7 +946,7 @@ by a test, by the engine, or by a past incident.
   instance's providers (a one-provider instance has no other domain to reach), so it prints as a
   `NOTE  failover ·` line beside the setup and recipe notes and leaves the exit code alone.
   Making it fatal is the operator's call.
-  `src/rsched/cli_validate.py` is where all of this lives — `cli.py` was at the size bar, so the
+  `src/rsched/cli/cli_validate.py` is where all of this lives — `cli.py` was at the size bar, so the
   command moved out whole, exactly as F746 moved `abort`/`drain` into `cli_runctl.py`.
   An `expects:` row must be an UNCONDITIONAL presumption — it fires on EVERY holder, and has
   been wrong twice the same way by presuming a write root a holder never needs.
@@ -977,7 +977,7 @@ by a test, by the engine, or by a past incident.
   health stream files a `partial` as `budget_exhausted` ONLY when a budget violation forced it;
   a partial the model chose is `run_partial`.
   **The GLOBAL PAUSE is the complement of that sentence, so every self-starting path owes it a
-  check** — and `daemon/pause.py`'s docstring is the contract listing them. A path added outside
+  check** — and `scheduling/pause.py`'s docstring is the contract listing them. A path added outside
   it fails SILENT by construction: a pause only ever shows what it stopped, never what it did
   not. `detached.tick` started runs through a paused instance for as long as the feature existed
   (intake's `fire`, the wake's `resume_terminal`, and every undelivered task at boot, since
@@ -991,16 +991,16 @@ by a test, by the engine, or by a past incident.
   EVERY check said no work. Built-in reasons run before any check and cannot be configured away:
   inbox freight (never a `closes: true` closure, which waits for the next admitted run), an
   answer waiting to be read, a note in a shared store, a last run that did not finish ok, a
-  changed recipe (`daemon/gate_builtin.py`, `daemon/gate_prepare.py`). A wrong run costs one
+  changed recipe (`scheduling/gates/gate_builtin.py`, `scheduling/gates/gate_prepare.py`). A wrong run costs one
   fire; a wrong skip silently loses work — prefer a gate over none, never a check that guesses
   (docs/run-gates.md). **The checks for the next fire are the LAST RUN's to write** (operator,
   2026-11-08: general checks skipped 1 of 118 fires): a run writes `state/next-gate.json` in the
-  same vocabulary and it REPLACES the routine's checks for that fire (`rsched/gatecompose.py`,
+  same vocabulary and it REPLACES the routine's checks for that fire (`rsched/scheduling/gates/gatecompose.py`,
   asked in the digest's NEXT FIRE'S GATE block) — under three floors a run cannot move: the
   built-in reasons, the routine's own `max_quiet` (shortened, never lengthened; none → no written
   gate at all), and a set-aside — never a failed fire — when the file is unusable, recorded in
   `gate.json`'s `source.rejected`. A routine check that answered work on every ask has never let a
-  fire skip; `readmodels/gate_yield.py` names it on the setup surface (`edit_gate`). The operator's
+  fire skip; `measures/gate_yield.py` names it on the setup surface (`edit_gate`). The operator's
   off switch is `run_gate.run_written: false` (on by default), and nothing else turns it off.
 - **An inbox message's `via` is not a label — it is the delivery POLICY.** It decides when the
   message is consumed, whether the post-finish reap may resume a finished run for it, whether the
@@ -1043,22 +1043,22 @@ by a test, by the engine, or by a past incident.
   timer and is repainted from cache in between. When the console is slow, `/api/debug/slow` and
   `docker logs rsched | grep "slow request"` say which path, before anyone guesses — and each of
   those rows names the self-sample taken WHILE it was still waiting
-  (`.control/slow-samples/`, `web/slowsample.py`), which says who held the pool. The
+  (`.control/slow-samples/`, `web/diagnostics/slowsample.py`), which says who held the pool. The
   server-side half of the rule: a read model on a bus-event path is MEMOIZED on a stat
   fingerprint of its sources with SINGLE-FLIGHT misses (`readmodels/memo`) — `/api/items`
   (0.312.1) and `/api/questions` (0.340.0, three catalog walks per call at 10-20 in flight)
   both starved the daemon before they were; a new read model joins them before it is fetched
   on an event. Memoizing the compute does not bound the BYTES: `/api/questions` sent every
   settled decision in the fleet (~1.1 MB) to a badge that counts open ones, so history is now a
-  window a reader asks for (`?settled=<n>`, `web/decisions_window.py`, F810) — none by default,
+  window a reader asks for (`?settled=<n>`, `readmodels/decisions/decisions_window.py`, F810) — none by default,
   except a settled row whose patch nobody has ruled on, which is sent at any age: the window
   cut such rows out of the Unapplied band and the badge while nothing had been decided on them.
-  A read model that is WRITTEN on an event rather than fetched satisfies it the other way: the util-stats snapshot has exactly ONE subscriber (`daemon/util_stats_watch.py`),
+  A read model that is WRITTEN on an event rather than fetched satisfies it the other way: the util-stats snapshot has exactly ONE subscriber (`daemon/watches/util_stats_watch.py`),
   which debounces the burst, awaits its own pass so two can never overlap, and runs the compute
   in a thread — it used to be written by every engine at its own run end, which is the per-run
   cost of a fleet-wide view no engine reads.
 - **An exclusive machine's compute is QUEUED, not locked.** `MachineConfig.exclusive` makes
-  `remote submit` take a ticket instead of launching (`rsched/machine_queue.py`), ordered FAIR
+  `remote submit` take a ticket instead of launching (`rsched/machines/machine_queue.py`), ordered FAIR
   SHARE — round-robin across ROUTINES by each one's oldest waiting ticket, FIFO within one. The
   submitting run is NEVER blocked: it gets a job id and a position back at once, reads that
   position in CAPABILITIES, and spends the run on work that does not need the machine. Three
@@ -1072,12 +1072,12 @@ by a test, by the engine, or by a past incident.
   Cooperative, like every machine guard — a human on the box or a `shell` action bypasses it.
   See docs/remote-machines.md.
 - **A run holding a root login has its calls risk-rated.** While a run holds a machine whose
-  login has root rights, its routine's `root_check` (`rsched/rootmodes.py`: `remote` by default,
-  `any`, `off`) picks the calls `engine/rootcheck.py` puts to the decision model with the five
+  login has root rights, its routine's `root_check` (`rsched/permissions/rootmodes.py`: `remote` by default,
+  `any`, `off`) picks the calls `engine/asks/rootcheck.py` puts to the decision model with the five
   before it, from `actionroute.dispatch_checked`; P(risky) ≥ 0.5 or NO verdict holds the call for
   a blocking `command-approval` whose options also switch the mode for the run or from now on
-  (the web writes the latter, `web/root_check_answer.py`), and a child or detached run is
-  refused. Invariants: who is root is PROBED on the box (`rsched/machine_privilege.py`, keyed to
+  (the web writes the latter, `web/questions/root_check_answer.py`), and a child or detached run is
+  refused. Invariants: who is root is PROBED on the box (`rsched/machines/machine_privilege.py`, keyed to
   host+user+port), never inferred from a user name; never probed counts as root; what the check
   read (calls made, a switch chosen) comes from the run's own transcript, so a resumed leg
   rebuilds it; and while the check is on, a root machine's key reaches ONLY a direct `remote`
@@ -1096,7 +1096,7 @@ by a test, by the engine, or by a past incident.
   so turn 1 re-writes the whole system+recipe+digest prefix at 1.25x instead of reading it at
   0.1x — measured over this instance's 686 retained run dirs on 2026-10-26: 462 fires started
   COLD, re-writing 25.2M prompt tokens for **$124.58** above what a cache read would have cost.
-  `readmodels/cache_gap.py` carries it per routine on `/api/stats` (F507/D163); it reads each
+  `readmodels/costs/cache_gap.py` carries it per routine on `/api/stats` (F507/D163); it reads each
   run's TRANSCRIPT, because the usage stream sums a leg's cache traffic and cannot separate a
   cold first write from the run's own later re-reads. Two traps it was built around, both found
   by measuring instead of assuming: turn 1's row sits beyond transcript line 8 in 11.4% of real
@@ -1106,7 +1106,7 @@ by a test, by the engine, or by a past incident.
   computed over only the fires it managed to read reads exactly like a complete measurement.
   See docs/run-analytics.md.
 - **What ONE RUN of a routine costs is its own reading — and it says whether it can be trusted.**
-  `readmodels/cost_profile.py` (D163's second half) is the per-RUN fold the other three never
+  `readmodels/costs/cost_profile.py` (D163's second half) is the per-RUN fold the other three never
   gave: `monthly_spend` averages 30 runs into a calendar cell, `recent_trend` reduces two
   windows to a boolean. It adds NO cost vocabulary — same `usage_runs` fold, same `volume`, same
   window pair, and `trend` is `recent_trend` passed through VERBATIM so the profile and the
@@ -1129,7 +1129,7 @@ by a test, by the engine, or by a past incident.
   cheap routines. Every usage row carries `cached_in`, `cache_write`, `volume` (all four token
   classes) and `notional_cost` (`usage_log.spend`); every cost RANKING reads `volume`, and a row
   with `volume: null` is unmeasured, never zero. The dollar figure is priced at the
-  instrumentation seam (`endpoints/prices.py`) from ONE source per route — a metered route's
+  instrumentation seam (`endpoints/catalog/prices.py`) from ONE source per route — a metered route's
   reported bill (OpenRouter's `cost`, an Otari gateway's `cost_usd`, read into usage `cost` by
   `endpoints/usage.reported_cost` on both wires) or its own published price for that exact id, a
   subscription route's list price from the public catalog (a gateway's `<name>-metered` is
@@ -1153,13 +1153,13 @@ by a test, by the engine, or by a past incident.
   nothing detected it. That failure mode is now visible as those runs failing, not as a warning
   beforehand.
 - **A model's limits are DISCOVERED, not configured — and they are the ROUTE's.**
-  `endpoints/limits.py` asks what each model's real context window and output maximum are and
+  `endpoints/catalog/limits.py` asks what each model's real context window and output maximum are and
   caches it under `<routines>/.control/model-limits.json` — derived state, never config —
   refreshing on a 24h TTL from the scheduler tick (new model keys, or an edited gateway routing
   file, refresh immediately). A figure belongs to the ROUTE a call takes, never to the model's
   name: an endpoint behind a gateway (`gateway:` → `gateways:` in config.yaml) resolves each name
-  through Otari's own `config.yml` aliases (`endpoints/routes.py`) and reads that route's catalog
-  (`endpoints/routecatalogs.py`) — CLIProxyAPI's catalog for the subscription PLAN the config
+  through Otari's own `config.yml` aliases (`endpoints/catalog/routes.py`) and reads that route's catalog
+  (`endpoints/catalog/routecatalogs.py`) — CLIProxyAPI's catalog for the subscription PLAN the config
   names (`plans:`, never guessed: Codex Plus serves gpt-5.6-luna at 372,000, the API 1,050,000),
   OpenRouter by exact id via `top_provider`, Nano-GPT's detailed listing, the static Claude table
   for Anthropic's own API alone. Any other endpoint is read from its own listing. Nothing falls
@@ -1177,7 +1177,7 @@ by a test, by the engine, or by a past incident.
   every read against it — while the fallback chain's fit test is a preference, not a veto
   (`endpoints/failover.fits`), so a substitute may serve a run six times smaller. A switch that
   steps DOWN in window therefore appends a durable `ENGINE NOTE: CONTEXT WINDOW REDUCED …`
-  naming both models and both windows (`engine/substitution.py`, F539) — measured against the
+  naming both models and both windows (`engine/models/substitution.py`, F539) — measured against the
   chain HEAD, not the previous rung, and latched at the smallest window already announced. The
   prompt is append-only under the caching contract, so a note is the only correction there is;
   the one-turn `[MODEL FAILOVER …]` notice beside it is the turn's debris and steers only the
@@ -1199,7 +1199,7 @@ by a test, by the engine, or by a past incident.
   MODEL row carries none. `MODEL_ROW_PATCH_FIELDS` admits `endpoint`, `context_tokens`,
   `temperature`, `max_tokens` and the modality bits; creation, deletion, `endpoints`, and a
   row's identifying `name`/`model`/`fallbacks` stay operator-only. A patch a routine's own `config_confirm` dial permits for ITSELF applies
-  with no click (D191): the engine queues the request (`rsched/autoapply.py` — it still writes
+  with no click (D191): the engine queues the request (`rsched/settings/autoapply.py` — it still writes
   no config) and the web layer's drain applies it through the same validated writer
   (`web/autoapply_drain.py`), re-judging the dial at that boundary. The sealed set, another
   routine's config, the `server` surface and any ask that also needs an ANSWER are never
@@ -1220,7 +1220,7 @@ by a test, by the engine, or by a past incident.
   **And the ASKING RUN is told whether its proposal landed.** An answer to a question carrying a
   `config_patch` states the verdict on the record, in the HTTP response, on the `/api/questions`
   row and as a line of the asking run's state digest — one owner for the field names and both
-  wordings (`rsched/patchreceipt.py`). Answering never applies a patch (R2189, operator
+  wordings (`rsched/messages/patchreceipt.py`). Answering never applies a patch (R2189, operator
   2026-10-05: only the button), so the verdict is the APPLY CONTROL's to declare:
   `config_patch_applied` on the answer POST the button sends, or
   `POST /api/questions/{qid}/patch-applied` when it applies a patch on an already-answered card.
@@ -1269,7 +1269,7 @@ by a test, by the engine, or by a past incident.
   400-turn ceiling (R2778), and a run told "NOT APPLIED" about a patch that IS live would plan
   the same way round.
   **A decision can also be DECLINED** — `POST /api/questions/{qid}/decline`
-  (`web/api_question_decline.py`, vocabulary in `rsched/decline.py`). Answering closed an item
+  (`web/questions/api_question_decline.py`, vocabulary in `rsched/messages/decline.py`). Answering closed an item
   only by SAYING something, a snooze is noise control that leaves it open in every run's digest
   and a defer releases a parked run without deciding, so a refusal was prose and nothing else
   (R2197). The decline writes the ORDINARY answer payload — same consumption path, same archive
@@ -1279,15 +1279,15 @@ by a test, by the engine, or by a past incident.
   grant overlay, so an access request's "no" stays `deny_now`/`deny_forever` and the decline
   route refuses that record with a 400 naming them.
   **And the ASKING ROUTINE can take its own card back** — `POST /api/questions/{qid}/retract`
-  and `POST /api/questions/{qid}/supersede` (`web/api_question_withdraw.py`, vocabulary in
-  `rsched/withdraw.py`). Every operation above is the OPERATOR acting, and none was available
+  and `POST /api/questions/{qid}/supersede` (`web/questions/api_question_withdraw.py`, vocabulary in
+  `rsched/messages/withdraw.py`). Every operation above is the OPERATOR acting, and none was available
   to the run that FILED the card, which is where a premise usually breaks: a routine filed a
   decision, disproved its own premise within the hour, and could only file a SECOND card
   correcting the first — so the Decisions page carried two cards for one matter with the stale
   one reading exactly as current as the correction (F943). The two dispositions are the pair
   REPORTS have always had (`reports.retract_report`, a report's `supersedes` fold), and
   deliberately the same two field shapes, so a withdrawn card renders the way
-  `readmodels/item_reports.py` already renders a dropped or folded report: `retracted`
+  `items/item_reports.py` already renders a dropped or folded report: `retracted`
   `{ts, reason}`, or `superseded_by` `{ts, by, reason}` naming the question that is the live
   card now. **A withdrawal is not an answer**: it writes NO `inbox/answer-<qid>.json`, because
   nobody spoke and a run told its question was answered would act on words that do not exist.
@@ -1304,11 +1304,11 @@ by a test, by the engine, or by a past incident.
   overwrite the withdrawal row with `answered: true`.
   **The routes are not a run's way in**: a run's bearer is the routine token, which reaches no
   mutating route (`web/app.ROUTINE_TOKEN_MUTATIONS` is empty), so no run ever called either one.
-  A run replaces cards through `ask_user`'s `supersedes` (`engine/asksupersede.py`), which
+  A run replaces cards through `ask_user`'s `supersedes` (`engine/asks/asksupersede.py`), which
   writes the same `superseded_by` move from the engine. It is asymmetric by design: the asking
   routine's OWN named cards are withdrawn at filing, but ANOTHER routine's are only named, and
   withdrawn when the operator ACCEPTS the replacement — an option picked or its patch applied,
-  never a decline, an ask-back or free text (`web/decision_supersede.py`). One routine never
+  never a decline, an ask-back or free text (`web/questions/decision_supersede.py`). One routine never
   takes another's question off the page on its own judgment, and the operator never declines a
   card by hand because a correction asked them to: before this, config-optimizer filed four
   "please DECLINE q-…" cards, three of them correcting routine-improver's. Both cards show the
@@ -1330,7 +1330,7 @@ by a test, by the engine, or by a past incident.
   the process. The daemon builds one app and never shows it; the suites build one per test, and
   the browser suite's workers grew to ~1.9 GB and were OOM-killed in `uitest`'s 4 GiB cgroup near
   the end of every full run (12 kills 2026-11-13..16, found by counting live apps). The
-  app's own routes are module-level in `web/api_core.py` and read their app from
+  app's own routes are module-level in `web/system/api_core.py` and read their app from
   `request.app.state`; `tests/test_app_release.py` fails when a dropped app stays alive.
 
 ## Standards
@@ -1446,7 +1446,7 @@ by a test, by the engine, or by a past incident.
   are green in every commit — on the FULL repo, not just changed files; pre-commit enforces
   both. New ignores need the same one-line justification the existing ones carry. The two
   seed trees are excluded (`extend-exclude`): `library-seed/workflows` are never-executed
-  ast-parsed pattern files gated by `workflows/lint.py`, `util-seed` are PEP 723 scripts
+  ast-parsed pattern files gated by `lint/lint.py`, `util-seed` are PEP 723 scripts
   gated by `utils_header.header_problems` + their `--selftest`. The one file there that is
   neither is `util-seed/gu`, the DISPATCHER every util runs through (D225): a stdlib-only
   executable, excluded for the same single-file-script reason and gated instead by
@@ -1454,7 +1454,7 @@ by a test, by the engine, or by a past incident.
   declarations — the sandbox's network and credential inputs.
 - **No engine or daemon path reaches a person by itself.** A message to a person is an explicit
   util call by the RUN, gated by a `messaging-*` permission, and a new channel becomes a
-  permission plus a util — never an implicit send. Browser push (`web/push.py`) is the WEB
+  permission plus a util — never an implicit send. Browser push (`daemon/push.py`) is the WEB
   channel's delivery arm: it renders the open-decisions record and is the only away-from-console
   tier. If an implicit send is ever wanted it arrives the same way PLUS one seam module every
   such send goes through; there is no such module today, so do not import one
@@ -1472,7 +1472,7 @@ party holding both stamps, so it compares them and the console raises a non-dism
 banner (`static/components/skewbanner.js`). The other half of that defect is pydantic's SILENT
 drop of an unknown form field: every multipart intake model declares `extra="forbid"`, so a
 field the running build does not know is a 422 naming it rather than work the operator loses
-(R2546). The mid-RUN sibling, against held Python objects, is `engine/buildskew.py` (F677).
+(R2546). The mid-RUN sibling, against held Python objects, is `engine/loop/buildskew.py` (F677).
 A bump MUST land with a matching `## [x.y.z]` CHANGELOG.md header in the same commit —
 `tests/test_policy.py` (also a pre-commit hook) fails on a mismatch.
 
@@ -1562,11 +1562,11 @@ record instead of living in the operator's head. When a restart lands anyway, th
 lifespan's shutdown half writes the deliberate-shutdown mark on ANY graceful SIGTERM
 (`restart.mark_graceful_exit`) — without it the next boot reaped every live run as
 `cause: unknown`, 79 runs over 50 boots and not one ever attributed to a restart — and the boot
-RE-OPENS what the restart killed instead of closing it `aborted` (`daemon/reap_resume.py`,
+RE-OPENS what the restart killed instead of closing it `aborted` (`daemon/reap/reap_resume.py`,
 capped at `RESTART_RESUMES` so a boot loop cannot storm; a parked run keeps its durable
 question, and a crash or an OOM is never resumed here). An in-flight CHILD run does not survive
 either way, and the recovery note says so by READING the dead children off `run.dir/sub/*/`
-(`daemon/deadchildren.py`) — one line per child with turns and no finish, naming its label, the
+(`daemon/reap/deadchildren.py`) — one line per child with turns and no finish, naming its label, the
 turn it reached, the `say` of that turn and its transcript path, so the leg reads what the child
 left instead of re-issuing work that is on disk.
 **A relaunch is not guaranteed either.** Docker's restart manager gives up after ONE failed

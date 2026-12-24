@@ -159,7 +159,7 @@ def rules(libraries_home: Path) -> list[Condition]:
     engine surfaces at the moment the rule applies, so it is the most situation-shaped prose
     the document carries.
     """
-    from .. import library_docs
+    from rsched.library import library_docs
 
     home = Path(libraries_home) / "rules"
     out: list[Condition] = []

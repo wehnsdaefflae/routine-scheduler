@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.daemon import backup_watch
-from rsched.daemon.backup_attempts import (
+from rsched.daemon.watches import backup_watch
+from rsched.daemon.watches.backup_attempts import (
     ATTEMPTS_FILE,
     attempt_detail,
     attempts_path,
@@ -134,7 +134,7 @@ def test_the_stale_remedy_names_the_readable_record_before_the_journal():
     """The card D299 came from said no run could diagnose this, because the remedy it printed was
     `journalctl --user -u rsched-backup` — which does not exist inside a run's sandbox. The
     readable path comes FIRST in the sentence now; the journal stays for whoever has a shell."""
-    source = (REPO / "src" / "rsched" / "daemon" / "backup_watch.py").read_text(encoding="utf-8")
+    source = (REPO / "src" / "rsched" / "daemon" / "watches" / "backup_watch.py").read_text(encoding="utf-8")
     journal = source.index("journalctl --user -u rsched-backup")
     remedy = source[source.index("ATTEMPT_BOUND_HOURS}h, and {last}"):journal]
     assert "ATTEMPTS_FILE" in remedy, (

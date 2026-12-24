@@ -14,7 +14,7 @@ from ladder_fakes import (
     _Sub,
     _Subs,
 )
-from rsched.engine import ladder, oversight
+from rsched.engine.oversight import ladder, oversight
 
 # -- the knobs ---------------------------------------------------------------------------
 
@@ -328,7 +328,7 @@ def test_the_ladder_dispatches_through_an_attribute_the_real_loop_has(tmp_path):
     """
     import re
 
-    from rsched.engine.loop import EngineLoop
+    from rsched.engine.loop.loop import EngineLoop
 
     # CODE only: the comments in ladder.py name the historical `loop.subs` on purpose, so a
     # guard that read them would fail on its own explanation.
@@ -338,7 +338,7 @@ def test_the_ladder_dispatches_through_an_attribute_the_real_loop_has(tmp_path):
     known = set(EngineLoop.__annotations__) | set(dir(EngineLoop))
     assert reached, "the ladder reaches nothing on the loop — did the dispatch move?"
     assert not (reached - known), (
-        f"engine/ladder.py reaches loop attributes EngineLoop does not have: "
+        f"engine/oversight/ladder.py reaches loop attributes EngineLoop does not have: "
         f"{sorted(reached - known)}")
 
 

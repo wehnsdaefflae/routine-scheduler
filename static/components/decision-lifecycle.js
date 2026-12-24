@@ -30,7 +30,7 @@ import { proofState, unapplied, undelivered } from "/static/views/questions-taxo
 
 const SNOOZES = [["60", "1 hour"], ["240", "4 hours"], ["1440", "1 day"], ["10080", "1 week"]];
 //: The one decision VALUE a refusal carries, on the API row and in the answer file alike
-//: (rsched/decline.py owns it server-side).
+//: (rsched/messages/decline.py owns it server-side).
 const DECLINED = "declined";
 
 /** The lifecycle nodes for one decision card, as an array to spread into `extraControls`.
@@ -193,7 +193,7 @@ export function proofNote(q) {
  *  carries no answer at all, so the answered branch's test (`q.answered`) misses it and the
  *  page would render a card the operator can still type into for a question that no longer
  *  exists. The field shapes are the reports ledger's own (`retracted` / `superseded_by`), so
- *  this reads the same two keys `readmodels/item_reports.py` folds server-side. */
+ *  this reads the same two keys `items/item_reports.py` folds server-side. */
 export const withdrawnRow = (q) => Boolean(q?.withdrawn);
 
 /** The withdrawal's verdict chip: WHO took the card back and why, in place of every chip an

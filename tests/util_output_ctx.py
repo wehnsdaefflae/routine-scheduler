@@ -4,7 +4,7 @@ util's captured output became."""
 from __future__ import annotations
 
 from helpers import run_context
-from rsched.engine.run_context import RunContext
+from rsched.engine.loop.run_context import RunContext
 
 
 def _ctx(make_routine, slug="spiller", turn=7, run_ts="20260726-120000") -> RunContext:

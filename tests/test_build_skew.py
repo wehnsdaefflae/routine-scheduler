@@ -4,10 +4,12 @@ import sys
 from types import ModuleType
 
 from helpers import health_events, run_context, server_for, set_capabilities
-from rsched import jobs
-from rsched.engine import buildskew, finishgate, finishstands, jobops
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.finish import finishgate, finishstands
+from rsched.engine.jobs import jobops
+from rsched.engine.loop import buildskew
+from rsched.engine.loop.runtime import run_routine
+from rsched.fleet import jobs
+from rsched.runs.transcript import read_events
 
 TS = "20261012-073400"
 
@@ -127,10 +129,10 @@ def test_the_pinned_gate_is_used_even_when_a_new_build_lands_mid_run(monkeypatch
     finish uses the gate this process booted with.
     """
     finishstands.pin()
-    impostor = ModuleType("rsched.engine.finishgate")
+    impostor = ModuleType("rsched.engine.finish.finishgate")
     impostor.check_finish = lambda loop, action, ctx: "from the new build on disk"
-    monkeypatch.setitem(sys.modules, "rsched.engine.finishgate", impostor)
-    monkeypatch.setattr(sys.modules["rsched.engine"], "finishgate", impostor)
+    monkeypatch.setitem(sys.modules, "rsched.engine.finish.finishgate", impostor)
+    monkeypatch.setattr(sys.modules["rsched.engine.finish"], "finishgate", impostor)
     monkeypatch.setattr(finishgate, "check_finish", lambda loop, action, ctx: "the booted gate")
 
     assert finishstands.check_finish_or_stand(None, {"status": "ok", "summary": "x"},

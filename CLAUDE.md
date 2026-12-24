@@ -17,7 +17,7 @@ TRANSPORTS only (docs/architecture.md).
   seam, `utils_run.run_jailed` (docs/sandboxing.md); a call `sandboxprofile` selects runs that
   jailed command in a per-call micro-VM (`microvm.py`, `vm_isolation:`) or falls back, saying so; a guest call that exits non-zero says so too, naming the credential stores it withheld.
 - A run never writes `routine.yaml`: blocked at the action gate AND in the jail (`ownseal`, D179),
-  both reading ONE table of sealed paths, `rsched/sealtable.py`. Where the jail does not engage
+  both reading ONE table of sealed paths, `rsched/sandbox/sealtable.py`. Where the jail does not engage
   (`sandbox: off`, no Landlock) `ungated_write` detection is the whole mechanism.
 - The instruction contains only the task. Cross-cutting conduct is a set of GENERAL RULES, one
   library copy each (`rules:` holds slugs; the run reads the prose with `read_rule`). Schedule,
@@ -25,7 +25,7 @@ TRANSPORTS only (docs/architecture.md).
   library settings PATTERN as a reference, never a layer (docs/patterns.md). A proposal to change
   them is a PENDING change the person keeps or drops with one accept, never a write.
 - Routines that work together SHARE A STORE: a directory under `.control/group-stores/` named
-  among each one's own write roots (`rsched/sharedstores.py`).
+  among each one's own write roots (`rsched/fleet/sharedstores.py`).
 
 ## Where the detail lives
 
@@ -43,7 +43,7 @@ about to touch, not all of them.
   consequence-reminder layer, settings patterns and the one accept, the pre-fire admission checks,
   and a rule's own `assists:` (the moments, their payloads, the add-only carry to a live library)
 - `docs/rules-permissions.md`, `docs/curated-rules.md` — general rules, the two-layer permission
-  set, the SETUP SURFACE (`readmodels/surface.py` joined with `readmodels/remedies.py`), the
+  set, the SETUP SURFACE (`setup/surface.py` joined with `setup/remedies.py`), the
   access-request grant model, each curated rule's provenance
 - `docs/child-runs.md`, `docs/background-tasks.md`, `docs/triggers.md`, `docs/schedule-once.md`,
   `docs/jobs.md` — child runs and the firing mechanisms; the JOB layer
@@ -120,9 +120,9 @@ Long form: `docs/contracts.md` § Core contracts.
   shown as "phases"); STAGE is only the `stages/<name>.md` file layout; STATE is a run's lifecycle,
   the `state/` dir or a read-model's state — never a phase. Use the one word in identifiers, API
   fields, CSS classes and labels alike
-- **Actions** (`engine/actions.py`, `actionschema.KINDS`; flat schema on purpose). A reply's
+- **Actions** (`engine/actions/actions.py`, `actionschema.KINDS`; flat schema on purpose). A reply's
   actions run IN ORDER in one turn and stop at the first failure; what did not run is named NOT
-  EXECUTED with the reason (`engine/replyactions.py`, `engine/chain.py`, D203). Never let a parser
+  EXECUTED with the reason (`engine/actions/replyactions.py`, `engine/actions/chain.py`, D203). Never let a parser
   keep a later action over an earlier one, or drop one silently. A kind that RETIRED into a util
   capability (`llm`, `decide`) is corrected by `engine/renamedkinds.RETIRED`; a kind merely
   RENAMED away (`task`, `spawn`/`subtask`/`subruns`) gets no correction at all — nothing on disk
@@ -139,8 +139,8 @@ Long form: `docs/contracts.md` § Core contracts.
   co-interpreter of the task; secrets only as its header and its declared `calls:` utils declare
 - `write_file` is GROUNDED outside the own dir (`ctx.seen_paths`); `delete`/`move` never remove a
   dir holding a sealed path; `read_file` streams a window, lists a directory, converts a document
-  through `engine/docread.py`, and refuses binaries before decoding
-- ONE **child run** concept (`engine/child.py`): `child` with `mode: parallel|sequential` and a
+  through `engine/files/docread.py`, and refuses binaries before decoding
+- ONE **child run** concept (`engine/children/child.py`): `child` with `mode: parallel|sequential` and a
   conversation `branch` are MODES, never concepts. One hand-back path (summary + named artifact
   paths); collection happens once, in `subruns._collect`
 - **`report` is the ONE channel for work that is not the run's own task** — ungated; addressed
@@ -153,22 +153,22 @@ Long form: `docs/contracts.md` § Core contracts.
   PROPOSAL (`.control/pending-creations/`), judged against the live vocabulary in the queue writer
   (`pendingvocab.problem`). `revises: true` proposes another routine's recipe revision (D198),
   always as one operator card. No run writes `routine.yaml`
-- `ask_user` asks one or a batch; a record is `blocking`/`closing` (`engine/askclass.py`), not a
+- `ask_user` asks one or a batch; a record is `blocking`/`closing` (`messages/askclass.py`), not a
   `mode`; closing asks ride the finish. Access requests: allow/deny × now/forever, forever written
   by the WEB. `supersedes` replaces open cards: the asker's at once, another's on operator accept
-- The ENGINE writes `LEDGER.md` (one entry per depth-0 routine leg, `engine/ledgerentry.py`) —
+- The ENGINE writes `LEDGER.md` (one entry per depth-0 routine leg, `engine/finish/ledgerentry.py`) —
   never re-add prose asking a run to write it. `memory_*` are the only way into `.memory/`; the
-  engine owns `INDEX.md`. The REVIEW LEG (`engine/reviewleg.py`) curates memory after a finish
+  engine owns `INDEX.md`. The REVIEW LEG (`engine/finish/reviewleg.py`) curates memory after a finish
   that gave a reason; never give it a counter trigger
 - `read_rule` is ungated; `write_rule` needs `rule-authoring` + its own `rule_confirm` dial —
-  deliberately no `remove_rule`. One hold seam: reminders, rules, provenance (`engine/hold.py`);
-  every once-only guard counts per GUARD SCOPE and is rebuilt on resume (`engine/guardscope.py`)
+  deliberately no `remove_rule`. One hold seam: reminders, rules, provenance (`engine/loop/hold.py`);
+  every once-only guard counts per GUARD SCOPE and is rebuilt on resume (`engine/loop/guardscope.py`)
 - Captured util/script output is REDACTED of injected secrets; a renderer that raises costs one
-  line, not the run (`engine/obs_floor.py`); a `background: true` call passes its gates on the
+  line, not the run (`engine/observations/obs_floor.py`); a `background: true` call passes its gates on the
   starting turn; truncated util output is spilled to `.util_outputs/`
 - **The prompt surface is documented** in `docs/prompt-anatomy.md`; the engine contract is held to
   a SHRINK-ONLY budget (`tests/test_prompt_budget.py`)
-- **Transcript events** (`engine/transcript.py` `EVENT_TYPES` — append-only JSONL, the engine is
+- **Transcript events** (`runs/transcript.py` `EVENT_TYPES` — append-only JSONL, the engine is
   the only writer): `header, assistant_action, observation, question, answer, user_injection,
   child_start, child_end, compaction, error, refusal, stopping_update, stages_skipped, finish,
   oversight_dispatch, oversight_directive, oversight_skipped, oversight_no_directive,
@@ -191,7 +191,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 - **Quality gates run on the FULL repo**: ruff, mypy, vulture (`tests/test_quality.py`) and the
   500-line cap on `src/` and `static/` (`tests/test_file_size.py`)
 - **A recipe says WHAT, never which tool**; **a contract names only the task**
-  (`workflows/taskcontract.py`: no step, Done-when line or prose about recording the run)
+  (`library/taskcontract.py`: no step, Done-when line or prose about recording the run)
 - **Fix the cause, not the symptom** — for LLM-written artefacts, fix the generation prompt
 - **The composed prompt is a caching contract**: appended-to, never mutated, except compaction,
   schema-retry cleanup, the media fallback and an erasing rule unbind
@@ -209,7 +209,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   `run_jailed` detects and names the change (F337)
 - **The engine subprocess INHERITS NOTHING**: `engine-run` defaults neither `--config` nor
   `--homes` — never give them defaults (the fallback is production)
-- **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/oomrank.py`); read an
+- **Under memory pressure the kernel takes a RUN, never the daemon** (`rsched/core/oomrank.py`); read an
   OOM from the HOST's `journalctl -k`, never the container's `memory.events`
 - `runrecord.BEHAVIOUR`/`NOT_BEHAVIOUR` must classify every RoutineConfig field (a field
   hashed by default made every cron edit read as a behaviour change)
@@ -217,10 +217,10 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   `Commit` and is called directly, never through a pass-through; a lock is removed only when
   `gitlock` proves it stale
 - **The setup surface** answers what a routine still needs, including WHEN it runs; a new remedy
-  kind is FOUR registrations (`readmodels/remedies.py`, the client `FIX` map, its anchor, its `CASES` row)
+  kind is FOUR registrations (`setup/remedies.py`, the client `FIX` map, its anchor, its `CASES` row)
 - **A missed fire is SKIPPED — there is no catch-up** (D237). Do not rebuild any make-up mechanism
 - **Nothing starts a run but the schedule, a configured trigger, or the operator's click**; every
-  self-starting path owes the GLOBAL PAUSE a check (`daemon/pause.py` lists them)
+  self-starting path owes the GLOBAL PAUSE a check (`scheduling/pause.py` lists them)
 - **A run gate answers "no work" only when it KNOWS** — anything it cannot establish is work; the
   last run writes the next fire's checks (`state/next-gate.json`) under floors it cannot move
 - **An inbox message's `via` is its delivery POLICY**: a closed set, one writer
@@ -234,24 +234,24 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   endpoint (`static/questions-store.js`); read models on event paths are memoized single-flight
 - **An exclusive machine's compute is QUEUED, not locked**; the truth is on the box, and an
   unreadable machine is UNKNOWN, never FREE
-- **A run holding a root login has its calls risk-rated** (`engine/rootcheck.py`, the routine's
+- **A run holding a root login has its calls risk-rated** (`engine/asks/rootcheck.py`, the routine's
   `root_check`): who is root is PROBED on the box, never-probed counts as root, and that
   machine's key reaches only a direct `remote` call while the check is on
 - **Cost is VOLUME, never `tokens`**; dollars come from one source per route, unpriced stays
   unpriced; cache reads alone cannot tell a working cache from a broken one; the gap between two
-  fires is a separate bill (`readmodels/cache_gap.py`)
-- **A model's limits are DISCOVERED and belong to the ROUTE** (`endpoints/limits.py`); a window
-  step-down mid-run is announced durably (`engine/substitution.py`)
+  fires is a separate bill (`readmodels/costs/cache_gap.py`)
+- **A model's limits are DISCOVERED and belong to the ROUTE** (`endpoints/catalog/limits.py`); a window
+  step-down mid-run is announced durably (`engine/models/substitution.py`)
 - **A config field declares whether it reaches a LIVE run** (`configflow.CLASSIFICATION`), and the
-  asking run is told whether its proposal landed (`rsched/patchreceipt.py`); the apply control
+  asking run is told whether its proposal landed (`rsched/messages/patchreceipt.py`); the apply control
   belongs on every surface that renders the question
 - **A route handler or dependency never closes over an app** — module-level routes read
   `request.app.state` (`tests/test_app_release.py`)
 
 ## Standards
 
-- One responsibility per file. A module boundary follows the responsibility, never a line
-  count; 500 lines is the backstop for `src/` and `static/` (`tests/test_file_size.py`)
+- One responsibility per file, 500 lines at most in `src/` and `static/` (`tests/test_file_size.py`).
+  A package imports only from packages below it (`tests/test_layers.py` `LAYERS`; docs/architecture.md)
 - Prefer a fitting, maintained package over hand-rolled plumbing; `paths.atomic_write` and
   `schema_guard` stay bespoke on purpose
 - Cross-process files: `paths.atomic_write(_json|_yaml)` / `read_json` / `read_yaml` (which does NOT

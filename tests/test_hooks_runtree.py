@@ -7,8 +7,10 @@ from pathlib import Path
 
 from helpers import run_context
 from rsched.config import ServerConfig
-from rsched.engine import channels, control, inbox, runtree
+from rsched.engine.children import runtree
+from rsched.engine.loop import control
 from rsched.hooks import store
+from rsched.messages import channels, inbox
 from runtree_builders import TS, _child_ctx, _loop, _sub
 
 # ---------------------------------------------------------------- addressing (rule 1)
@@ -196,7 +198,7 @@ def test_a_hook_is_labelled_a_hook_in_the_prompt_live_and_replayed():
     assert channels.injected_lead("hook", report=True).startswith("REPORT")
     live = control.injected_message("x", via="hook")
     assert live.startswith("HOOK (injected mid-run):")
-    from rsched.engine.history import replay_messages
+    from rsched.engine.loop.history import replay_messages
     assert callable(replay_messages)
 
 
@@ -237,7 +239,7 @@ def test_the_report_action_routes_a_runtree_target_without_making_an_item(make_r
     """A run-tree hook gets NO `R<n>`: an item is owed an answer by a ROUTINE, and both of
     these runs are gone in minutes — a row nobody can close is the backlog pathology the
     ledger exists to make visible."""
-    from rsched.engine.admin_handlers import handle_report
+    from rsched.engine.actions.admin_handlers import handle_report
 
     d = make_routine("rtitem")
     parent = run_context(d, TS)

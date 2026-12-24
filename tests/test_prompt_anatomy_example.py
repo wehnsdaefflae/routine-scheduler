@@ -5,13 +5,13 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.engine.kindprose import KIND_PROSE
-from rsched.engine.kindsurface import schema_for_kinds
+from rsched.engine.actions.kindsurface import schema_for_kinds
+from rsched.engine.actions.schema.kindprose import KIND_PROSE
 
 DOC = Path(__file__).resolve().parents[1] / "docs" / "prompt-anatomy.md"
 TEXT = DOC.read_text(encoding="utf-8")
 
-#: The two placeholders the composer substitutes per routine (`engine/harness.py`): the
+#: The two placeholders the composer substitutes per routine (`engine/prompt/harness.py`): the
 #: util-approval sentence (one of three, by the routine's confirm dial) and the ask_user
 #: timeout in minutes. A bullet carrying one is checked segment-wise around it — the engine's
 #: own words are pinned, the routine-specific value is not.
@@ -62,12 +62,12 @@ def test_the_rest_of_section_5_quotes_the_engine_verbatim_too():
     quotes the other three things a run reads: its kickoff (§5.2), the tail every ordinary
     turn carries (§5.3) and the conditional tails near the end (§5.4).
     """
-    from rsched.engine.turnwindow import converge
+    from rsched.engine.budgets.turnwindow import converge
 
     section = TEXT[TEXT.index("### 5.2"):TEXT.index("## Command-output previews")]
 
     # the kickoff: its own composer, with the run id substituted
-    from rsched.engine.composer import kickoff_message
+    from rsched.engine.prompt.composer import kickoff_message
 
     kickoff = kickoff_message(SimpleNamespace(run_id="job-radar:20260712-070000"))
     assert kickoff in section, "§5.2's kickoff is no longer composer.kickoff_message"
@@ -82,7 +82,7 @@ def test_the_rest_of_section_5_quotes_the_engine_verbatim_too():
 
     # the ONE-SHOT util pointer that rides it (engine/loopnudge.build_util_reminder), for the
     # routine §5.1's preamble describes: `write_util` granted, confirm always
-    from rsched.engine.loopnudge import build_util_reminder
+    from rsched.engine.loop.loopnudge import build_util_reminder
 
     stand_in = SimpleNamespace(allowed_tools=None, grants=SimpleNamespace(
         allows_kind=lambda kind: kind == "write_util",

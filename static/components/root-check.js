@@ -1,4 +1,4 @@
-// The ROOT COMMAND CHECK control (rsched/rootmodes.py): which calls of a run holding a root
+// The ROOT COMMAND CHECK control (rsched/permissions/rootmodes.py): which calls of a run holding a root
 // login the decision model rates before they run — the `remote` util's commands to such a
 // machine (the default), every tool call, or none. Shared by the routine page (a draft field,
 // `onChange`) and the conversation header (`onSave`). Each warning a run raises offers the

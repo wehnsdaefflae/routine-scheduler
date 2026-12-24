@@ -25,7 +25,7 @@ triggers:
     created: "2026-07-17T09:00:00+02:00"
 ```
 
-Validation lives in `rsched/triggers.py` (`validate_triggers`, called from
+Validation lives in `rsched/scheduling/triggers.py` (`validate_triggers`, called from
 `config.load_routine`): malformed entries are reported as routine problems and dropped
 (fail closed — a webhook without a token can never be matched), and so is an entry whose
 `type` is not in `TRIGGER_TYPES` — a type nothing can fire is not config to preserve.
@@ -117,7 +117,7 @@ The web handler only **records** the event durably (an `evt-*.json` file under
 `<routines_home>/.control/triggers/<slug>/`, the same request-file idiom the restart
 sentinel and detached-task `.requests/` use). **Firing is the daemon's job**: the
 scheduler tick (≤ ~5 s) hands spooled events to the `TriggerManager`
-(`daemon/triggers.py`), which fires through the same runner as cron — one run per routine,
+(`daemon/managers/triggers.py`), which fires through the same runner as cron — one run per routine,
 `max_concurrent_runs`, and the restart drain all apply unchanged.
 
 These are the trigger analog of the schedule's overrun rule:

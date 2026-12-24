@@ -3,9 +3,9 @@
 import json
 
 from helpers import health_events, tmp_server
-from rsched import cli_postdeploy, postdeploy
-from rsched.daemon import postdeploy_watch
-from rsched.postdeploy import FAIL, PASS, Check
+from rsched.daemon import cli_postdeploy, postdeploy
+from rsched.daemon.postdeploy import FAIL, PASS, Check
+from rsched.daemon.watches import postdeploy_watch
 
 STATUS = {"version": "9.9.9", "build": "abc1234", "server_tz": "Europe/Berlin",
           "active_runs": {}, "build_skew": False}
@@ -153,8 +153,8 @@ def test_the_event_is_on_the_blocked_work_fold_and_in_the_vocabulary():
     """A health event the console is not compiled for is read by nobody — `trigger_capped` went
     unread for weeks that way.
     """
-    from rsched import health_vocab
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    from rsched.health import health_vocab
+    from rsched.health.health_stream import BLOCKED_EVENTS
 
     assert "postdeploy_failed" in BLOCKED_EVENTS
     assert BLOCKED_EVENTS["postdeploy_failed"].strip()

@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 
 from gate_admission import fake_engine, finish, script, skip_body
-from rsched.daemon import gate_prepare, run_gate, runner_reap, runner_state
-from rsched.grants import CONFIG_FILE
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.daemon import runner_reap, runner_state
+from rsched.permissions.grants import CONFIG_FILE
+from rsched.scheduling.gates import gate_prepare, run_gate
 
 
 @pytest.mark.parametrize("cancel", ["abort", "task", "task_twice"])
@@ -136,7 +137,7 @@ async def test_actual_refusal_is_strict_in_every_server_mode(setup_gate, monkeyp
     original = run_gate._bootstrap_cmd
     def command():
         cmd = original()
-        cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox as s; s.available=lambda: False; child_main()")
+        cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox.sandbox as s; s.available=lambda: False; child_main()")
         return cmd
     monkeypatch.setattr(run_gate, "_bootstrap_cmd", command)
     fake_engine(monkeypatch, cfg)

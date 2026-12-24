@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.775.0] — 2026-12-24
+
+### Changed
+
+- **The source tree is 32 layered packages instead of 138 loose top-level modules and a few
+  catch-all folders.** 615 of 688 modules moved to the package their responsibility belongs to
+  (`core`, `git`, `health`, `fleet`, `permissions`, `sandbox`, `execution`, `settings`,
+  `measures`, `engine/<area>`, `web/<area>`, …; the table is in `docs/architecture.md`). Module
+  names and contents are unchanged — this release only relocates. `tests/test_layers.py` fixes
+  the order of the packages and fails on any new import that points upward; the 64 imports that
+  still do are listed in `tests/layers_known.json`, which only shrinks. `rsched.cli` is now a
+  package whose `main` is the same console entry, and the engine still starts as
+  `python -m rsched.cli engine-run`. `changecontracts` stays at the root and `overhead` under
+  `engine/` because a routine's own script imports them by that path.
+
 ## [0.774.0] — 2026-12-24
 
 ### Changed

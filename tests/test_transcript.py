@@ -5,7 +5,7 @@ import gzip
 import json
 import logging
 
-from rsched.engine.transcript import Transcript, read_events
+from rsched.runs.transcript import Transcript, read_events
 
 
 def test_roundtrip_and_offsets(tmp_path):

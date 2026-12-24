@@ -9,10 +9,10 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context
-from rsched import patchreceipt
-from rsched.engine.composer import state_digest
-from rsched.engine.inbox_questions import collect_deferred_answers
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.prompt.composer import state_digest
+from rsched.messages import patchreceipt
+from rsched.messages.inbox_questions import collect_deferred_answers
 from servers import authed_client, make_test_server
 
 QID = "q-20261021-013505-40"
@@ -108,8 +108,8 @@ def test_a_patch_answered_mid_run_tells_the_live_run_too(make_routine):
     that path rendered the words alone. A run that asked, stayed alive and was answered "Ok"
     would still have had to guess whether the ceiling moved.
     """
-    from rsched.engine import control
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.loop import control
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="uir")
     ctx = run_context(d, "20261021-013505")

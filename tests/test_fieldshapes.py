@@ -1,5 +1,5 @@
 """Evidently-intended field shapes put into their canonical one at the normalize seam
-(engine/fieldshapes.py). Every case is a shape the wrong-turn stream recorded being REFUSED,
+(engine/actions/fieldshapes.py). Every case is a shape the wrong-turn stream recorded being REFUSED,
 2026-11-10..18 — a schema retry each, and a stopped chain when it was not the reply's last
 action. Each repair is lossless; a shape that cannot be made canonical without a guess (several
 labels in one `remind_feedback`) stays refused."""
@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine import accounting, notemeta
-from rsched.engine.actions import normalize_action, validate_action
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.schema_guard import validate
+from rsched.core.schema_guard import validate
+from rsched.engine.actions.actions import normalize_action, validate_action
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.finish import accounting
+from rsched.engine.memory import notemeta
 
 RID = "rem-20261115-005415-1"
 

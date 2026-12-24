@@ -6,8 +6,8 @@ prunes still dispose of a routine's runs.
 import json
 
 from helpers import tmp_server
-from rsched import registry, runindex
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.runs import registry, runindex
 from run_builders import mk_run
 
 
@@ -207,7 +207,7 @@ def test_the_summary_row_stops_at_the_first_run_that_carries_one(make_routine, t
     """`summaries.build` is what `/api/items` serves and it wants one row per routine: the
     newest run that actually has a finish message. It used to take the whole index per routine.
     """
-    from rsched.readmodels import summaries
+    from rsched.readmodels.items import summaries
 
     d = make_routine(slug="talks")
     _mk_run(d, "20260706-070000", summary="the older one")
@@ -226,7 +226,7 @@ def test_the_summary_row_falls_back_to_the_newest_run_of_any_state(make_routine,
     """A routine whose runs carry no summary at all still gets a row, dated by its newest run —
     the fallback the lazy scan has to preserve, since it can only know it after the last yield.
     """
-    from rsched.readmodels import summaries
+    from rsched.readmodels.items import summaries
 
     d = make_routine(slug="silent")
     _mk_run(d, "20260706-070000", state="failed")

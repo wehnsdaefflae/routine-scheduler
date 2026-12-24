@@ -62,7 +62,7 @@ class Completion:
 
     usage keys: "in" (fresh input) and "out" always; "cached_in" (prompt-cache reads) and
     "cache_write" when reported; "cost" (real $) when known; "notional" ($ at list price,
-    stamped by the instrumentation seam — endpoints/prices.py). Adapters keep cache traffic
+    stamped by the instrumentation seam — endpoints/catalog/prices.py). Adapters keep cache traffic
     OUT of "in" so token budgets keep their meaning.
     """
 
@@ -76,7 +76,8 @@ class Completion:
     provider: str = ""            # serving provider behind an aggregator (OpenRouter), if reported
     # Why generation stopped, VERBATIM from the provider — "" when unreported. One mapping:
     # openai_compat promotes an empty reply's `message.refusal` to "refusal". The engine keys
-    # off this to tell a classifier refusal from a hiccup (engine/completion.py REFUSAL_STOPS).
+    # off this to tell a classifier refusal from a hiccup (engine/models/completion.py
+    # REFUSAL_STOPS).
     stop_reason: str = ""
     # Provider detail on WHY it stopped ({category, explanation, ...}) — {} when unreported. The
     # Anthropic adapter adds `unread` (content block types of an unreadable reply) and
@@ -136,7 +137,7 @@ class ChatEndpoint(Protocol):
 
 def key_from_env_file(path: str, var: str) -> str | None:
     """Read VAR=value from a ~/.credentials/*.env style file (comments/quotes tolerated)."""
-    from ..paths import expand
+    from rsched.core.paths import expand
 
     p = expand(path)
     if not p.exists():
@@ -169,7 +170,7 @@ def api_key_source(*, api_key: str, key_var: str, key_env_file: str) -> dict:
     `shadowed_secret` flags the confusing case: an inline key wins while `key_var` is also
     set in the secrets store — editing the secret then changes nothing.
     """
-    from ..secrets import load_secrets
+    from rsched.secrets.secrets import load_secrets
     secret_set = bool(key_var and load_secrets().get(key_var))
     if api_key:
         return {"source": "inline", "var": key_var or None, "shadowed_secret": secret_set}
@@ -194,7 +195,7 @@ def resolve_api_key(*, name: str, api_key: str, key_var: str, key_env_file: str,
     """
     if api_key:
         return api_key
-    from ..secrets import load_secrets
+    from rsched.secrets.secrets import load_secrets
     if key_var and (key := load_secrets().get(key_var)):
         return key
     if key_env_file and (key := key_from_env_file(key_env_file, key_var)):

@@ -64,10 +64,10 @@ export function createFileActivity(container, { url }) {
       const row = box.lastChild;
       const ops = row.querySelector(".file-ops");
       // D172: NO click for a row the server will not serve. `servable` is decided by the
-      // same predicate the file route enforces (web/servable.py), so the card never offers
+      // same predicate the file route enforces (web/files/servable.py), so the card never offers
       // a button that answers 400 — which is what it used to do for every path a run read
       // from a granted fs root. `null` is a row on a network share whose verdict a background
-      // check has not kept yet (web/fileverdicts.py): unknown is never offered as servable.
+      // check has not kept yet (web/files/fileverdicts.py): unknown is never offered as servable.
       if (f.servable === null) {
         row.append(el("span", { class: "file-act faint",
                                 title: "on a network share — checking whether the console "

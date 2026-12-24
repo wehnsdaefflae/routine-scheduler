@@ -5,10 +5,11 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched import hooks, reports
-from rsched import reminders as remstore
-from rsched.engine.runtime import run_routine
+from rsched import hooks
+from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
+from rsched.messages.reports import reports
+from rsched.reminders import reminders as remstore
 from scripted_endpoint import finish
 
 TS = "20260919-090000"

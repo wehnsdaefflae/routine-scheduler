@@ -28,7 +28,7 @@ assets to the build would mean rewriting every import specifier at serve time or
 bundler — a build step this repo does not have — to tell the operator something one boolean on a
 status payload he already polls can tell him.
 
-Sibling: `rsched.engine.buildskew` (F677) is the same release landing mid-RUN, against held
+Sibling: `rsched.engine.loop.buildskew` (F677) is the same release landing mid-RUN, against held
 PYTHON objects reached through lazy imports. This module is the ASSET half, which was not
 versioned against the process at all.
 """
@@ -61,7 +61,7 @@ def read_stamp(repo: Path | None) -> str:
     if not repo:
         return ""
     try:
-        from ..libgit import git
+        from rsched.git.libgit import git
 
         out = git(repo, "log", "-1", "--format=%h %cs")
         return out.stdout.strip() if out.returncode == 0 else ""

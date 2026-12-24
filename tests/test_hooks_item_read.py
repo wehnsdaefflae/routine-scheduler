@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from rsched import item_records
+from rsched.core import memo
 from rsched.hooks import store as hookstore
-from rsched.hooks.itemproj import SOURCE, entry_hook, rebuild
-from rsched.readmodels import items as items_model
-from rsched.readmodels import memo
+from rsched.items import item_records
+from rsched.items.itemproj import SOURCE, entry_hook, rebuild
+from rsched.readmodels.items import items as items_model
 
 LIVE = Path("/home/mark/routines")
 

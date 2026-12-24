@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from rsched.web.decisions_window import with_attention
+from rsched.readmodels.decisions.decisions_window import with_attention
 
 TS = "20261209-101500"
 

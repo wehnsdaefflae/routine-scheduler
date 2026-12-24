@@ -9,9 +9,9 @@ import yaml
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from rsched import entities
 from rsched.config import load_routine
-from rsched.paths import config_file
+from rsched.core.paths import config_file
+from rsched.permissions import entities
 from rsched.web.app import create_app
 from servers import TEST_TOKEN, make_test_server
 
@@ -60,7 +60,7 @@ def test_the_guarded_list_follows_a_relocated_config_dir(tmp_path, monkeypatch):
     """
     moved = tmp_path / "elsewhere"
     moved.mkdir()
-    monkeypatch.setattr("rsched.paths.config_file", lambda: moved / "config.yaml")
+    monkeypatch.setattr("rsched.core.paths.config_file", lambda: moved / "config.yaml")
     stores = entities.never_grantable_stores()
     assert str(moved / "secrets.env") in stores
     assert entities.guarded_roots([str(moved / "secrets.env")]) == [str(moved / "secrets.env")]
@@ -73,9 +73,9 @@ def test_every_guarded_config_entry_is_a_name_its_owning_module_still_uses():
     `entities.CONFIG_DIR_CREDENTIALS` becomes silently GRANTABLE the day its owner renames
     it. Each entry is therefore checked against the module that actually writes it.
     """
-    from rsched import secrets
-    from rsched.oauth import store as oauth_store
-    from rsched.web import push
+    from rsched.connections import store as oauth_store
+    from rsched.daemon import push
+    from rsched.secrets import secrets
 
     owned = {secrets.SECRETS_FILE, secrets.SCOPED_DIR, oauth_store.CONNECTIONS_FILE,
              push._VAPID_FILE, ".mounts"}
@@ -211,7 +211,7 @@ def test_an_edge_making_the_grant_passes_no_current_so_nothing_is_grantable(tmp_
     every guarded value is new there — the allowance cannot be reached by a form making the
     grant for the first time.
     """
-    from rsched.web import config_fields
+    from rsched.settings import config_fields
 
     assert config_fields.validate_roots(
         "fs_read_roots", ["~/.config/routine-scheduler/secrets.env"],

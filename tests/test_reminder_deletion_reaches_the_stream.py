@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from helpers import prompt_text, server_for, set_capabilities
-from rsched import reminders as store
-from rsched.engine.runtime import run_routine
-from rsched.hooks import reminderproj
+from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
+from rsched.reminders import reminderproj
+from rsched.reminders import reminders as store
 from scripted_endpoint import finish, write_file
 from scripted_run import TS
 
@@ -137,7 +137,7 @@ def test_the_health_view_serves_the_streams_definition_with_the_stored_tally(mak
     the tally stays the store's.
     """
     from rsched.config import ServerConfig
-    from rsched.readmodels import health_cautions
+    from rsched.measures import health_cautions
 
     d = make_routine(slug="served")
     (d / "state").mkdir(exist_ok=True)
@@ -197,7 +197,7 @@ def test_only_a_local_deletion_is_mirrored_as_this_routines_own(make_routine):
     """
     from types import SimpleNamespace
 
-    from rsched.engine import remind_write
+    from rsched.engine.reminders import remind_write
 
     d = make_routine(slug="curator")
     glob = store.Reminder(id="rem-20260101-010101-9", regex="^shell: curl",

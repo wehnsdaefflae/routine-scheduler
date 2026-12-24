@@ -1,4 +1,4 @@
-"""read_file meets a DOCUMENT (engine/docread.py): a PDF or an Office file is converted to
+"""read_file meets a DOCUMENT (engine/files/docread.py): a PDF or an Office file is converted to
 Markdown by the `doc-read` util and paged like a text file, instead of refused as a binary.
 """
 
@@ -15,10 +15,12 @@ import pytest
 
 from docread_builders import _ctx, _pdf
 from helpers import needs_uv, run_context, server_config
-from rsched import sandbox, utils_lib, utils_run
-from rsched.engine import docread, fileops
-from rsched.engine.history import seen_paths
-from rsched.engine.obs_files import format_files
+from rsched.engine.files import docread, fileops
+from rsched.engine.loop.history import seen_paths
+from rsched.engine.observations.obs_files import format_files
+from rsched.execution import utils_run
+from rsched.sandbox import sandbox
+from rsched.utils import utils_lib
 
 REPO = Path(__file__).resolve().parents[1]
 UTIL = REPO / "util-seed" / "utils" / "doc-read" / "main.py"
@@ -246,7 +248,7 @@ def test_a_converted_read_grounds_on_resume_too(tmp_path, converter):
 
 
 def test_the_cache_is_engine_owned(make_routine, tmp_path):
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     d = make_routine()
     ctx = run_context(d, "20261008-070000", server=server_config(

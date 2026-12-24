@@ -20,8 +20,8 @@ from rsched.config import ModelRef
 from rsched.endpoints import failover
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.errorsignal import ErrorSignal
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish as _finish
 from scripted_endpoint import write_file as _write_file
 

@@ -22,7 +22,7 @@ REPORT = {
     "since": {"commit": "abc1234f", "window": "2 runs"},
     "summary": "F1 is carried this run; D1 awaits you.",
     "findings": [{"id": "F1", "severity": "problem", "title": "The thing is broken",
-                  "detail": "Blocked on D1.", "evidence": ["src/rsched/engine/loop.py"]}],
+                  "detail": "Blocked on D1.", "evidence": ["src/rsched/engine/loop/loop.py"]}],
     "decisions": [{"id": "D1", "status": "open", "title": "Pick a path",
                    "detail": "See F1 for the evidence.", "options": ["do it", "leave as-is"]}],
 }

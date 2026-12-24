@@ -7,16 +7,16 @@ import json
 
 from helpers import tmp_server
 from rsched.config import load_routine
-from rsched.daemon import deadchildren, reap_resume
 from rsched.daemon.events import EventBus
+from rsched.daemon.reap import deadchildren, reap_resume
 from rsched.daemon.runner import Runner
-from rsched.registry import run_index
+from rsched.runs.registry import run_index
 from run_builders import mk_run
 
 
 def _child(run_dir, n, *, turns=0, says=(), finished=False):
     """A child directory as the killed leg left it: its own transcript, appended turn by turn
-    by `engine/childrun.py`, with `finished=True` for one that got where it was going."""
+    by `engine/children/childrun.py`, with `finished=True` for one that got where it was going."""
     d = run_dir / "sub" / str(n)
     d.mkdir(parents=True)
     rows: list[dict] = [{"type": "header", "run_id": f"r:ts#sub{n}", "depth": 1}]

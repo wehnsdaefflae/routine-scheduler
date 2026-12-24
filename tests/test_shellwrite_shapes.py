@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.shellwrite import marks_a_write, writing_span
+from rsched.engine.actions.shellwrite import marks_a_write, writing_span
 
 # Commands that must NOT be marked: reads, probes and state-filtering one-liners. Each is either
 # a real fleet command of 2026-10-19 or the minimal shape of one.

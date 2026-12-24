@@ -12,18 +12,21 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from starlette._utils import get_route_path
 
-from ..config import ServerConfig, load_server_config
-from ..daemon.events import EventBus
-from ..daemon.runner import Runner
-from ..daemon.scheduler import Scheduler
-from ..llm_tasks import TaskCenter
-from . import api_core, assetskew, routers, slowsample
-from .api_core import STATIC_DIR, VENDOR_DIR
+from rsched.config import ServerConfig, load_server_config
+from rsched.daemon.events import EventBus
+from rsched.daemon.llm_tasks import TaskCenter
+from rsched.daemon.runner import Runner
+from rsched.daemon.scheduler import Scheduler
+from rsched.web.files.filechecks import FileChecks
+from rsched.web.files.fileverdicts import KeptVerdicts
+from rsched.web.live.ioload import attach_state
+from rsched.web.screens.screen_proxy import screen_for_path
+from rsched.web.system.api_core import STATIC_DIR, VENDOR_DIR
+
+from . import assetskew, routers
 from .appwiring import _add_middlewares, _make_lifespan
-from .filechecks import FileChecks
-from .fileverdicts import KeptVerdicts
-from .ioload import attach_state
-from .screen_proxy import screen_for_path
+from .diagnostics import slowsample
+from .system import api_core
 
 log = logging.getLogger("rsched.web")
 
@@ -160,7 +163,7 @@ def require_auth(request: Request) -> None:
     # each screen's is path-scoped to its own relay, so only THAT screen's pass admits it.
     screen = screen_for_path(path) if request.method == "GET" else None
     if screen is not None:
-        from .api_screen_view import pass_is_valid
+        from rsched.web.screens.api_screen_view import pass_is_valid
 
         if pass_is_valid(request.app, screen, request.cookies.get(screen.cookie) or ""):
             return
@@ -189,7 +192,7 @@ def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = Tru
     # pass → monotonic expiry, one store per relayed screen (F530). Separate from the stream
     # tickets on purpose: a different lifetime, a different scope, and a different failure if
     # one is ever mistaken for the other.
-    from .api_screen_view import new_pass_stores
+    from rsched.web.screens.api_screen_view import new_pass_stores
 
     app.state.screen_passes = new_pass_stores()
     app.state.bus = bus
@@ -197,7 +200,7 @@ def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = Tru
     app.state.scheduler = scheduler
     app.state.detached = scheduler.detached   # detached-background-task manager (Phase 2 API)
     app.state.llm_tasks = task_center
-    from ..search import SearchIndex
+    from rsched.readmodels.search import SearchIndex
 
     app.state.search = SearchIndex(server)    # the FTS cache; this process is its one writer
 
@@ -246,7 +249,7 @@ def create_app(server: ServerConfig | None = None, *, with_scheduler: bool = Tru
     # Generated Help content (see docs_build.py) — static like /static and served with the
     # same posture (only /api/* is token-gated). The dir may not exist before the first
     # build finishes; check_dir=False lets the mount come up regardless.
-    from ..docs_build import docs_out_dir
+    from .docs_build import docs_out_dir
 
     app.mount("/docs", StaticFiles(directory=docs_out_dir(), check_dir=False, html=True),
               name="docs")

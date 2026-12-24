@@ -8,11 +8,11 @@ import pytest
 import yaml
 
 from helpers import server_for
-from rsched import jobs
 from rsched.config import ServerConfig
-from rsched.engine import accounting
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.finish import accounting
+from rsched.engine.loop.runtime import run_routine
+from rsched.fleet import jobs
+from rsched.runs.transcript import read_events
 from scripted_endpoint import WORKFLOW_MD, finish
 
 TS = "20261030-090000"
@@ -98,7 +98,7 @@ def test_a_finish_whose_accounting_field_did_not_arrive_is_told_exactly_that(mak
     """The specimen's own payload (`accounting: null`), end to end: deferred once, with the
     absence named, and the run finishes when the field arrives.
     """
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
 
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     d = make_routine(slug="absentacc", workflow_md=DONE_WHEN_MD)

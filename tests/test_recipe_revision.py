@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_config, server_for
-from rsched import pending
-from rsched.engine import recipeproposal
-from rsched.engine.composer import build_system_prompt, state_digest
+from rsched.engine.finish import recipeproposal
+from rsched.engine.prompt.composer import build_system_prompt, state_digest
+from rsched.messages import pending
 from scripted_endpoint import finish
 from servers import make_test_server
 
@@ -41,7 +41,7 @@ def test_the_ask_is_not_in_the_shrink_only_engine_contract(make_routine, tmp_pat
     """It rides the DIGEST, not the harness/schema/example contract — that body is re-sent every
     turn of every run and is budget-capped, so this placement is load-bearing, not incidental.
     `test_prompt_budget.py` is the other side of the same fact."""
-    from rsched.engine.harness import harness_contract
+    from rsched.engine.prompt.harness import harness_contract
 
     d = make_routine(slug="budgeted")
     ctx = run_context(d, "20260712-070000",
@@ -184,7 +184,7 @@ def test_a_finishing_run_files_one_proposal_on_the_decisions_page(make_routine, 
                                                                  tmp_path):
     """End to end through the real engine: the run names a revision in its summary and the
     operator has a card for it, with the run's own words on it."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
     from scripted_run import TS, probe
     from scripted_run import _server as loop_server
 
@@ -209,7 +209,7 @@ def test_a_finishing_run_files_one_proposal_on_the_decisions_page(make_routine, 
 
 
 def test_a_run_that_says_nothing_files_nothing(make_routine, scripted, tmp_path):
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
     from scripted_run import TS, probe
     from scripted_run import _server as loop_server
 
@@ -282,7 +282,7 @@ def test_nothing_new_was_added_to_the_action_schema(make_routine):
     """The answer rides the SUMMARY, like D195's flaw answer — no new finish field. An
     undeclared one would be silently dropped by `normalize_action`, and a declared one grows
     the budgeted always-on contract in a file at its size ceiling."""
-    from rsched.engine.actions import KIND_FIELDS
+    from rsched.engine.actions.actions import KIND_FIELDS
 
     assert KIND_FIELDS["finish"] == (("status", "summary"),
                                      ("accounting", "reply_to", "final", "attention"))
@@ -294,7 +294,7 @@ def test_the_proposal_is_filed_from_the_close_out_every_ending_shares(make_routi
     have learned something about its own recipe."""
     import inspect
 
-    from rsched.engine import finishgate, loopend
+    from rsched.engine.finish import finishgate, loopend
 
     assert "recipeproposal" in inspect.getsource(loopend.finish_run)
     assert "recipeproposal" not in inspect.getsource(finishgate)

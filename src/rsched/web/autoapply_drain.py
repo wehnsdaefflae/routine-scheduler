@@ -5,7 +5,7 @@ This lives in `web/` because the writer does: `api_routine_patch.apply_updates` 
 every field, writes `routine.yaml` atomically, commits under the repo lock, rescans the fire
 table and tells a live run what changed (F337). A second writer anywhere else would be the
 "second legitimate-looking route to the same boundary" R2702 warns about — so the engine
-queues (`rsched/autoapply.py`) and this performs.
+queues (`rsched/settings/autoapply.py`) and this performs.
 
 **The boundary check is HERE.** `configdial.refusals` is read again with the routine's CURRENT
 dial and the patch as queued: the ask-time check exists to tell the run at once, this one
@@ -29,11 +29,13 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from .. import autoapply, configdial, registry
-from ..engine import inbox_questions
-from ..ids import now_iso
+from rsched.core.ids import now_iso
+from rsched.messages import inbox_questions
+from rsched.permissions import configdial
+from rsched.runs import registry
+from rsched.settings import autoapply
 
-log = logging.getLogger("rsched.autoapply")
+log = logging.getLogger("rsched.settings.autoapply")
 
 
 def _file_card(server, slug: str, rec: dict, why: str) -> None:
@@ -67,8 +69,8 @@ def drain_one(app, slug: str) -> list[dict]:
                 _file_card(server, slug, rec, refusals[0])
                 rows.append({"slug": slug, "ok": False, "refused": refusals[0]})
             else:
-                from .api_routine_patch import apply_updates
-                from .routines_common import request_shim
+                from rsched.web.routines.api_routine_patch import apply_updates
+                from rsched.web.routines.routines_common import request_shim
 
                 result = apply_updates(
                     request_shim(app), info, dict(patch),

@@ -29,7 +29,8 @@ from __future__ import annotations
 
 import json
 
-from ..config.decisionconf import DecisionEndpointConfig
+from rsched.config.decisionconf import DecisionEndpointConfig
+
 from .base import (
     EndpointError,
     json_or_raise,

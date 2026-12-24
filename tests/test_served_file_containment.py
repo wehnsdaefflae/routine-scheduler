@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.web import api_routine_files, artifacts
+from rsched.web.files import artifacts
+from rsched.web.routines import api_routine_files
 from run_builders import mk_run
 
 SECRET = "token: the-operator-primary-token\n"
@@ -75,7 +76,7 @@ def test_a_run_file_swapped_out_after_its_check_is_not_served(api_client, make_r
     routine_dir = make_routine(slug="racer")
     mk_run(routine_dir, "20260707-081500", "finished")
     d = _bait(routine_dir, "artifacts")
-    import rsched.paths as paths_mod
+    import rsched.core.paths as paths_mod
 
     _swap_after(monkeypatch, paths_mod, "within", d, outside)
     r = c.get("/api/runs/racer:20260707-081500/file",

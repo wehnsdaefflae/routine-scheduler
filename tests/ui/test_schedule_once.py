@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import expect
 
-from rsched import schedule_once
+from rsched.scheduling import schedule_once
 
 from .helpers import open_section
 

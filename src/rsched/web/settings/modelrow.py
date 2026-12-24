@@ -28,9 +28,9 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from ...config import ModelConfig
-from ...configflow import MODEL_ROW_PATCH_FIELDS
-from .common import rewrite_block, server_of
+from rsched.config import ModelConfig
+from rsched.config.common import rewrite_block, server_of
+from rsched.settings.configflow import MODEL_ROW_PATCH_FIELDS
 
 router = APIRouter()
 

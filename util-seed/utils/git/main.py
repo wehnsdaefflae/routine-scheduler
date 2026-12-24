@@ -51,7 +51,7 @@ USAGE = __doc__[__doc__.index("usage:"):__doc__.index("\ntags:")]
 GIT_TIMEOUT_S = 60
 CLONE_TIMEOUT_S = 300
 #: Between SIGTERM and SIGKILL for a git call being ended — the scheduler's own grace
-#: (`rsched.procgroup.TERM_GRACE_S`), which a uv script cannot import. Git cleans up only in
+#: (`rsched.core.procgroup.TERM_GRACE_S`), which a uv script cannot import. Git cleans up only in
 #: its SIGTERM handler: the SIGKILL `subprocess.run` sends at its timeout left an empty
 #: `index.lock` that failed every later write in two routine repos on 2026-09-30
 #: (docs/architecture.md, "Git writes"), and the disk under `/home` stalls one I/O for up to
@@ -62,7 +62,7 @@ _IN_FLIGHT: set[int] = set()
 
 
 def _end_group(proc: subprocess.Popen) -> None:
-    """End the process group `proc` leads the way `rsched.procgroup.terminate` does: SIGTERM to
+    """End the process group `proc` leads the way `rsched.core.procgroup.terminate` does: SIGTERM to
     every member, up to TERM_GRACE_S for ALL of them to exit (a hook's children too, not just
     git), SIGKILL for whatever is left. The leader is reaped either way."""
     with suppress(ProcessLookupError):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from helpers import seed_report
-from rsched.readmodels import orphans
+from rsched.readmodels.items import orphans
 
 # --- the real rows, trimmed to what the check reads -----------------------------------------
 
@@ -134,7 +134,7 @@ def test_an_addressed_report_with_no_message_in_the_inbox_is_surfaced(tmp_path):
     batch written straight to the stream — has a target and no message, so the target can never
     drain it and it counts as open forever. Twelve rows from the 2026-08-29 migration are that.
     """
-    from rsched.readmodels.orphans import find_undelivered
+    from rsched.readmodels.items.orphans import find_undelivered
 
     for slug in ("radar", "improver"):
         (tmp_path / slug / "inbox").mkdir(parents=True)
@@ -170,7 +170,7 @@ def test_an_undelivered_closure_is_not_a_lost_report(tmp_path):
     (R1152-R1156, 2026-09-04) lacks an inbox file like any batch-appended row, but being
     settled is its whole point: there is nothing for the target to act on, so it is NOT lost
     work and must not sit in the 'addressed, never delivered' banner."""
-    from rsched.readmodels.orphans import find_undelivered
+    from rsched.readmodels.items.orphans import find_undelivered
 
     (tmp_path / "radar" / "inbox").mkdir(parents=True)
     (tmp_path / "radar" / "routine.yaml").write_text("slug: radar\n", encoding="utf-8")

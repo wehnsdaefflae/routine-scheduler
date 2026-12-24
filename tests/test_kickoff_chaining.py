@@ -5,8 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import server_for
-from rsched.engine.composer import kickoff_message
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.prompt.composer import kickoff_message
 from scripted_endpoint import finish, write_file
 
 
@@ -25,7 +25,7 @@ def test_the_kickoff_does_not_instruct_one_action_per_turn():
 
 def test_a_fresh_run_reads_the_new_kickoff_as_its_first_user_message(make_routine, scripted):
     """Read off what the endpoint was SENT, not the function: the kickoff only matters as the
-    message a run's first completion actually receives (`engine/boot.py`)."""
+    message a run's first completion actually receives (`engine/loop/boot.py`)."""
     d = make_routine(slug="kickoffchain")
     ep = scripted([write_file("state/a.txt"), finish()])
     status, _ = run_routine(d, server_for(d), run_ts="20261105-020000")

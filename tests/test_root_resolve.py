@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched import entities, rootresolve
+from rsched.core import rootresolve
+from rsched.permissions import entities
 
 
 def test_every_path_is_mapped_to_what_the_kernel_would_open(tmp_path):

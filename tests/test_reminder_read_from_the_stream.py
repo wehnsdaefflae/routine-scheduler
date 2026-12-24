@@ -6,8 +6,7 @@ from __future__ import annotations
 
 import json
 
-from rsched import reminders
-from rsched.hooks import reminderread
+from rsched.reminders import reminderread, reminders
 
 
 def _store(routine_dir, rows, *, global_stats=None):

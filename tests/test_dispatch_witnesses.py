@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from ladder_fakes import _Ctx, _directive, _Loop, _Sub, _Subs
-from rsched.engine import ladder
+from rsched.engine.oversight import ladder
 
 
 def _prompt_for(tmp_path, says=("Reading the queue.", "Building item one.")):

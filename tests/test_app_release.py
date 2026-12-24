@@ -1,4 +1,4 @@
-"""An app `create_app` built is FREED once nothing holds it (web/api_core.py)."""
+"""An app `create_app` built is FREED once nothing holds it (web/system/api_core.py)."""
 
 from __future__ import annotations
 

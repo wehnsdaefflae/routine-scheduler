@@ -4,7 +4,7 @@ Why this package exists apart from `engine/`: the proposal under test is that th
 stores (utils, memory notes, reminders, rules) can be served by ONE retrieval layer queried with
 a turn's own components, instead of the three hand-rolled scorers the engine carries today
 (`engine/recall._score`, `utils_lib.search_utils`, and the reminder regexes). The engine reaches
-this package through exactly ONE guarded entry point — `engine/tails.py` imports
+this package through exactly ONE guarded entry point — `engine/prompt/tails.py` imports
 `playground.runtime` and calls `at_observation` on every observation — and that call returns an
 empty string unless the conversation itself carries `playground: true`, so an experiment cannot
 change what a production run is shown.

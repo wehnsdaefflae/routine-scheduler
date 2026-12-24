@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..paths import read_json
+from rsched.core.paths import read_json
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -44,8 +44,9 @@ def states(active: Iterable[ActiveRun]) -> list[str]:
     and not the cgroup. So the task did not survive — it died at rc=-9, the boot reap closed it
     `aborted`/`daemon_restart`, and its owner was handed "[background task was cancelled]": the
     one class of run the drain exists to protect, restarted out from under precisely because it
-    was excluded. The wait it costs is bounded by the task's own budget (`daemon/detached.py`),
-    and a background task can never park on a user, so the gap always comes.
+    was excluded. The wait it costs is bounded by the task's own budget
+    (`daemon/background/detached.py`), and a background task can never park on a user, so the gap
+    always comes.
     """
     return [run_state(run) for run in active]
 

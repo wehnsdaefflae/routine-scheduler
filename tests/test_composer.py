@@ -6,11 +6,11 @@ import os
 
 from gate_loops import _gate_loop
 from helpers import run_context, server_config
-from rsched.engine.compaction import estimate_input_tokens, maybe_compact, turn_record
-from rsched.engine.composer import build_system_prompt, state_digest
-from rsched.engine.harness import harness_contract
-from rsched.engine.observations import format_observation, truncate
-from rsched.engine.run_context import RunContext
+from rsched.engine.context.compaction import estimate_input_tokens, maybe_compact, turn_record
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.observations.observations import format_observation, truncate
+from rsched.engine.prompt.composer import build_system_prompt, state_digest
+from rsched.engine.prompt.harness import harness_contract
 
 
 def _ctx(make_routine, tmp_path, **kwargs) -> RunContext:
@@ -42,7 +42,7 @@ def test_harness_contract_mentions_the_load_bearing_facts(make_routine, tmp_path
 def test_harness_contract_reflects_grants(make_routine, tmp_path):
     """The contract tells the model what its grants allow: authoring denied without the
     grant, with the confirm level (always / creations-only) spelled out beside it."""
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     ctx = _ctx(make_routine, tmp_path, slug="granted")
     ctx.grants = GrantPolicy()                       # write_util switched off
@@ -58,7 +58,7 @@ def test_harness_contract_reflects_grants(make_routine, tmp_path):
 def test_harness_contract_memory_line_is_every_routines(make_routine, tmp_path):
     """Memory is BASE — every routine keeps its notebook — so the gloss is there with nothing
     granted at all."""
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     ctx = _ctx(make_routine, tmp_path, slug="memg")
     ctx.grants = GrantPolicy()
@@ -87,7 +87,7 @@ def test_state_digest_names_freight_it_may_not_consume(make_routine):
     and a run explained an answered decision as still OPEN three legs after the answer
     landed. Named, never delivered — the section says to read the file.
     """
-    from rsched.engine import inbox
+    from rsched.messages import inbox
 
     d = make_routine(slug="freight")
     assert "QUEUED FOR THIS ROUTINE" not in state_digest(d, [], [])    # empty inbox: silent
@@ -110,7 +110,7 @@ def test_state_digest_inlines_the_working_plan(make_routine):
     to a routine's compiled stages/. It rides the digest in full so every later reply opens
     on where the job stands instead of re-deriving it from the chat scrollback.
     """
-    from rsched.engine.composer import PLAN_MAX_LINES
+    from rsched.engine.prompt.composer import PLAN_MAX_LINES
 
     d = make_routine(slug="plandig")
     assert "WORKING PLAN" not in state_digest(d, [], [])       # no file → no section
@@ -148,7 +148,7 @@ def test_state_digest_caps_directory_listings(make_routine):
     live routine reached 285 state files and spent ~2 400 tokens per turn naming them. The
     cut keeps the NEWEST, which is what a run reading its own workspace actually wants.
     """
-    from rsched.engine.composer import DIR_LIST_MAX
+    from rsched.engine.prompt.composer import DIR_LIST_MAX
 
     d = make_routine(slug="bigstate")
     state = d / "state"
@@ -213,7 +213,7 @@ def test_state_digest_surfaces_memory_index(make_routine):
 
 
 def test_replay_messages_rebuilds_conversation():
-    from rsched.engine.history import replay_messages
+    from rsched.engine.loop.history import replay_messages
 
     events = [
         {"type": "header", "run_id": "r:1"},
@@ -278,8 +278,8 @@ def test_capabilities_digest_utils_kinds_and_grants(make_routine, tmp_path):
     """The CAPABILITIES section names every util (one line each), the action kinds this run
     may use, and marks reserved-but-ungranted utils — so a run (or the clarify wizard,
     which cannot even call `util name=list`) plans against reality."""
-    from rsched.engine.capabilities import capabilities_digest
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.engine.prompt.capabilities import capabilities_digest
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     ctx = _ctx(make_routine, tmp_path, slug="caps")
     for name, summary, tags in (("frob", "flips widgets", "code, dev"),
@@ -298,7 +298,7 @@ def test_capabilities_digest_utils_kinds_and_grants(make_routine, tmp_path):
     assert "grouped by category" in text
     assert "### Code & development (1)" in text          # frob (tags: code, dev)
     assert "### Email & messaging (1)" in text            # discord (tags: communication, chat)
-    from rsched.engine.utilcatalog import util_category
+    from rsched.engine.prompt.utilcatalog import util_category
     assert util_category(["code", "dev"]) == "Code & development"
     assert util_category(["communication"]) == "Email & messaging"  # a util TAG, not the permission
     assert util_category([]) == "Other"                  # no tags → Other, still listed
@@ -325,7 +325,7 @@ def test_an_unresolvable_main_model_says_the_window_is_unknown(make_routine, tmp
     """
     from types import SimpleNamespace
 
-    from rsched.engine.capabilities import capabilities_digest
+    from rsched.engine.prompt.capabilities import capabilities_digest
 
     ctx = _ctx(make_routine, tmp_path, slug="capsnomodel")
 
@@ -348,8 +348,8 @@ def test_capabilities_never_advertise_a_granted_kind_the_tools_list_leaves_out(m
     """The kinds line reads grant ∩ workflow `tools:`, but the capability lines below it read
     the grant alone — a recipe whose tools omit write_util/shell/schedule_run/script/… was told
     about kinds its schema refuses. Every line now keys on the same effective kinds."""
-    from rsched.engine.capabilities import capabilities_digest
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.engine.prompt.capabilities import capabilities_digest
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     ctx = _ctx(make_routine, tmp_path, slug="capsnarrow")
     gated = ("write_util", "remove_util", "write_rule", "shell", "schedule_run")
@@ -373,10 +373,10 @@ def test_shared_store_notes_reach_the_prompt_and_drain_once(make_routine, tmp_pa
     channel that does not exist); the state digest carries what a sharer left — once, then
     it is gone.
     """
-    from rsched.engine.composer import state_digest
-    from rsched.engine.harness import harness_contract
-    from rsched.paths import atomic_write_yaml, read_yaml
-    from rsched.sharedstores import drain, stores_home
+    from rsched.core.paths import atomic_write_yaml, read_yaml
+    from rsched.engine.prompt.composer import state_digest
+    from rsched.engine.prompt.harness import harness_contract
+    from rsched.fleet.sharedstores import drain, stores_home
 
     ctx = _ctx(make_routine, tmp_path, slug="steward")
     ctx.server.routines_home = tmp_path / "routines"
@@ -416,7 +416,7 @@ def test_capabilities_digest_reports_actual_share_state_not_config(make_routine,
     """R514. The machine row must state what this run HAS, not what the catalog asked for."""
     from types import SimpleNamespace
 
-    from rsched.engine.capabilities import capabilities_digest
+    from rsched.engine.prompt.capabilities import capabilities_digest
 
     ctx = _ctx(make_routine, tmp_path, slug="mnts")
     ctx.routine.machines = ["gpu"]
@@ -441,9 +441,9 @@ def test_capabilities_digest_reports_actual_share_state_not_config(make_routine,
 def test_capabilities_digest_surfaces_provisioned_secret_names_never_values(make_routine, tmp_path):
     """D46: the CAPABILITIES section names the secrets provisioned in the central store so a run
     knows which credentials exist up front — NAMES only, never a value, no consent prompt."""
-    from rsched import secrets as secret_store
-    from rsched.engine.capabilities import capabilities_digest
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.engine.prompt.capabilities import capabilities_digest
+    from rsched.permissions.grantpolicy import GrantPolicy
+    from rsched.secrets import secrets as secret_store
 
     ctx = _ctx(make_routine, tmp_path, slug="secdig")
     ctx.grants = GrantPolicy()
@@ -520,7 +520,7 @@ def _history_endpoint(payload):
 
 
 def _history_messages():
-    from rsched.engine.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
+    from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
 
     head = [{"role": "system", "content": "S"}] + [{"role": "user", "content": f"h{i}"}
                                                    for i in range(KEEP_HEAD_MSGS - 1)]
@@ -534,7 +534,7 @@ def _history_middle():
     the prompt, the middle is what gets archived. The archival call takes exactly this and
     touches no message list, which is what makes it safe to run off the hot path.
     """
-    from rsched.engine.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
+    from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
 
     msgs = _history_messages()
     return msgs[KEEP_HEAD_MSGS:len(msgs) - KEEP_TAIL_MSGS]
@@ -542,7 +542,7 @@ def _history_middle():
 
 def test_archive_middle_writes_navigable_files(tmp_path):
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     ep = _history_endpoint({"files": [
         {"name": "Research Notes!", "about": "what we found", "content": "found X\nfound Y"},
@@ -579,7 +579,7 @@ def test_archive_middle_non_json_reply_names_the_model(tmp_path):
 
     from rsched.config import ModelRef
     from rsched.endpoints.base import Completion
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     class _Ep:
         def complete(self, messages, **k):
@@ -598,7 +598,7 @@ def test_archive_middle_reports_its_own_usage(tmp_path):
     run's usage on the turn the archive lands — full-context calls must never be invisible
     to accounting."""
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     ep = _history_endpoint({"files": [{"name": "n", "about": "c", "content": "c"}]})
     run_dir = tmp_path / "runs" / "20260710-070000"
@@ -613,7 +613,7 @@ def test_archive_middle_timeout_scales_with_middle_size(tmp_path):
     + 60s/200k chars, capped at the endpoint default (600s)."""
 
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     seen = []
 
@@ -640,7 +640,7 @@ def test_archive_middle_timeout_scales_with_middle_size(tmp_path):
 def test_prior_usage_sums_all_legs():
     """Resume accounting: every usage-carrying event across the whole transcript counts —
     actions, llm subcalls, compactions — so status.json shows the run's true total."""
-    from rsched.engine.history import prior_usage
+    from rsched.engine.loop.history import prior_usage
 
     events = [
         {"type": "assistant_action", "usage": {"in": 100, "out": 10, "cached_in": 50}},
@@ -659,7 +659,7 @@ def test_archive_middle_second_pass_accumulates_atomically(tmp_path):
     """A later compaction carries the earlier files over, rewrites INDEX.md, and leaves no
     temp/displaced siblings behind — the swap is all-or-nothing."""
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     run_dir = tmp_path / "runs" / "20260710-080000"
     run_dir.mkdir(parents=True)
@@ -687,7 +687,7 @@ def test_every_archived_file_gets_an_index_line(tmp_path):
     """The invariant the engine guarantees: one line per archived file — a file with no
     description still gets an entry rather than vanishing from the map."""
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     run_dir = tmp_path / "runs" / "20260710-100000"
     hist = run_dir / "history"
@@ -709,7 +709,7 @@ def test_the_archival_prompt_asks_for_a_description_not_an_index(tmp_path):
     """The model describes CONTENT; it never names a file. Naming is what made the index a map
     to files that did not exist."""
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     run_dir = tmp_path / "runs" / "20260710-110000"
     run_dir.mkdir(parents=True)
@@ -726,7 +726,7 @@ def test_archive_middle_failure_leaves_prior_history_intact(tmp_path, monkeypatc
     import os
 
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     run_dir = tmp_path / "runs" / "20260710-090000"
     hist = run_dir / "history"
@@ -757,7 +757,7 @@ def test_archive_middle_rejects_unusable_llm_output(tmp_path):
     """Empty files/index → None (the digest stands and the archive is recorded as degraded)
     and nothing lands on disk."""
     from rsched.config import ModelRef
-    from rsched.engine.historyarchive import archive_middle
+    from rsched.engine.loop.historyarchive import archive_middle
 
     run_dir = tmp_path / "runs" / "20260710-100000"
     run_dir.mkdir(parents=True)
@@ -828,7 +828,7 @@ def test_replay_reconstitutes_child_announcements():
     """A child's exit announcement is a live message-list append with no 1:1 event — replay
     rebuilds it from `child_end`, placed where the live message sat (before the model's
     next action). A child whose summary rode a `wait` observation is NOT re-announced."""
-    from rsched.engine.history import replay_messages
+    from rsched.engine.loop.history import replay_messages
 
     events = [
         {"type": "assistant_action", "turn": 1,
@@ -873,8 +873,8 @@ def test_replay_announcement_names_the_hand_back_the_live_one_did():
     """`child_end` carries `collected`; the replayed announcement must render it exactly as
     the live leg did — a prefix that differs by the paths line is re-written to the provider
     instead of re-read from cache, and the resumed model loses the paths it was handed."""
-    from rsched.engine.control import child_finished_message
-    from rsched.engine.history import replay_messages
+    from rsched.engine.loop.control import child_finished_message
+    from rsched.engine.loop.history import replay_messages
 
     payload = {"n": 1, "label": "t1", "workflow": "general-task", "mode": "parallel",
                "status": "ok", "summary": "done", "turns": 3,
@@ -890,7 +890,7 @@ def test_replay_announcement_names_the_hand_back_the_live_one_did():
 def test_replay_does_not_duplicate_blocking_answers():
     """The answer text already lives inside the ask_user observation — replaying the
     `answer` event too used to inject it twice."""
-    from rsched.engine.history import replay_messages
+    from rsched.engine.loop.history import replay_messages
 
     events = [
         {"type": "assistant_action", "turn": 1,
@@ -908,7 +908,7 @@ def test_replay_does_not_duplicate_blocking_answers():
 
 def test_compaction_gate_uncached_compacts_at_60pct(monkeypatch):
     from rsched.config import ModelRef
-    from rsched.engine.window import compact_if_needed
+    from rsched.engine.prompt.window import compact_if_needed
 
     loop, calls = _gate_loop(monkeypatch, usage={})
     # max_tokens=0 isolates the FRACTION gate: the output reservation (F265, tested in
@@ -922,7 +922,7 @@ def test_compaction_gate_cached_waits_for_80pct(monkeypatch):
     """Observed cache hits raise the gate to 0.8: compaction rewrites the prefix and
     invalidates the whole cache, so carried context is cheaper than re-archiving."""
     from rsched.config import ModelRef
-    from rsched.engine.window import compact_if_needed
+    from rsched.engine.prompt.window import compact_if_needed
 
     loop, calls = _gate_loop(monkeypatch, usage={"cached_in": 5_000})
     # max_tokens=0 isolates the FRACTION gate (the F265 output reservation is tested separately
@@ -935,7 +935,7 @@ def test_compaction_gate_cached_waits_for_80pct(monkeypatch):
 def test_the_budget_cap_reaches_the_compaction_itself(monkeypatch):
     """The gate's cap is the CALLER's, not a threshold re-derived inside `maybe_compact`."""
     from rsched.config import ModelRef
-    from rsched.engine.window import compact_if_needed
+    from rsched.engine.prompt.window import compact_if_needed
 
     loop, calls = _gate_loop(monkeypatch, usage={}, body=3_470, remaining=150_000,
                              real_compact=True)
@@ -955,7 +955,7 @@ def test_harness_contract_recipe_line_follows_unlock(make_routine, tmp_path):
     self-target despite the include-toggle being on (F165, routine-improver:20260723-112446
     t11/t13).
     """
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     ctx = _ctx(make_routine, tmp_path, slug="recun")
     ctx.grants = GrantPolicy()                        # sealed — the default for every run

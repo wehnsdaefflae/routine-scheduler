@@ -71,7 +71,7 @@ def test_clearing_a_row_returns_it_to_undecided_and_keeps_every_other_grant_row(
 def test_the_tombstone_a_deny_forever_click_leaves_is_what_this_clears(tmp_path):
     """The finding's own path, end to end: `grants_apply.apply_forever` is what the Decisions
     page runs for a deny_forever, and its row is the row this route removes."""
-    from rsched.web import grants_apply
+    from rsched.permissions import grants_apply
 
     server = _server(tmp_path)
     c_dir = _conversation(server)
@@ -196,7 +196,7 @@ def test_withdrawing_a_held_grant_returns_it_to_undecided_and_keeps_every_other_
 def test_the_row_an_allow_forever_click_leaves_is_what_this_withdraws(tmp_path):
     """The finding's own path, end to end: `grants_apply.apply_forever` is what the Decisions
     page runs for an allow_forever, and its true row is the row this route removes."""
-    from rsched.web import grants_apply
+    from rsched.permissions import grants_apply
 
     server = _server(tmp_path)
     c_dir = _conversation(server)

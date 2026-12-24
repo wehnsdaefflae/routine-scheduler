@@ -5,11 +5,12 @@ tests/test_detached.py — on-disk fixtures, no subprocess, asyncio_mode=auto.""
 import yaml
 
 from helpers import tmp_server
-from rsched import registry, triggers
 from rsched.config import load_routine
-from rsched.daemon.triggers import TriggerManager, _event_text
-from rsched.ids import now_iso
-from rsched.paths import read_json
+from rsched.core.ids import now_iso
+from rsched.core.paths import read_json
+from rsched.daemon.managers.triggers import TriggerManager, _event_text
+from rsched.runs import registry
+from rsched.scheduling import triggers
 from run_builders import FakeRunner
 
 WEBHOOK = {"id": "t-aaaa1111", "type": "webhook", "token": "tok-" + "a" * 28,
@@ -154,7 +155,7 @@ async def test_the_injection_goes_through_the_one_inbox_writer(tmp_path, monkeyp
     exists for exactly the channels whose filename is a KEY. This manager hand-rolled its
     own `atomic_write_json(... / "inbox" / f"msg-trig-…")` beside it — the drift the single
     writer exists to prevent, one `ts` spelling and one uniqueness rule per endpoint."""
-    from rsched.engine import inbox as inbox_mod
+    from rsched.messages import inbox as inbox_mod
 
     server = tmp_server(tmp_path)
     d = _routine(server, slug="fresh", trig=[dict(WEBHOOK)])
@@ -300,7 +301,7 @@ async def test_one_routine_that_raises_never_starves_the_rest_of_the_pass(tmp_pa
     """The whole pass sat in one try/except, so a routine whose servicing raised on every tick
     silenced every routine after it. It is contained per item, and filed in the health stream
     once — not once per five-second tick — until it next succeeds."""
-    from rsched.health_events import HEALTH_EVENTS_FILE
+    from rsched.health.health_events import HEALTH_EVENTS_FILE
 
     server = tmp_server(tmp_path)
     for slug in ("aaa-broken", "zzz-fine"):

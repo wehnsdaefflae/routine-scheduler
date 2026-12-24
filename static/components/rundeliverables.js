@@ -1,5 +1,5 @@
 // WHAT THIS RUN PRODUCED — the run rail's `deliverables` card: one link per file the ENGINE
-// collected at the close-out, never a list the model declared (src/rsched/engine/deliverables.py
+// collected at the close-out, never a list the model declared (src/rsched/engine/finish/deliverables.py
 // decides it, status.json carries it, /api/runs/<id> serves it).
 //
 // Why a module of its own: static/views/run.js is frozen at its size-ratchet ceiling, so the run

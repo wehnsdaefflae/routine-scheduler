@@ -12,7 +12,7 @@ page used to carry now has two homes inside the scheduler:
   gloss ask for exactly this (docs/prompt-anatomy.md §5), and the dashboard's one-line slot shows
   the Work part (`static/md.js` `outcomeLine`).
 - **What waits on the operator** is an `ask_user` decision, in the class the engine already
-  defines (`engine/askclass.py`): a BLOCKING one (`blocks_work`) the moment a run cannot do the
+  defines (`messages/askclass.py`): a BLOCKING one (`blocks_work`) the moment a run cannot do the
   work it was fired to do without the answer, every other one CLOSING — batched into one ask just
   before the finish, its answer shaping the next run. A page's sign-off, hold control or go/no-go
   is one of those two now; its free-text feedback is an answer or an inbox message.

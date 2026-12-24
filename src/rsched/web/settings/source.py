@@ -9,8 +9,8 @@ import subprocess
 
 from fastapi import APIRouter, Request
 
-from ... import libgit
-from .common import RemoteBody, remote_of, server_of, update_config
+from rsched.config.common import RemoteBody, remote_of, server_of, update_config
+from rsched.git import libgit
 
 router = APIRouter()
 

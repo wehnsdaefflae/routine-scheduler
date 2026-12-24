@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 
 from helpers import tmp_server
-from rsched.daemon import backup_watch
-from rsched.health_events import HEALTH_EVENTS_FILE
-from rsched.paths import read_jsonl
-from rsched.readmodels.health_stream import BLOCKED_EVENTS
+from rsched.core.paths import read_jsonl
+from rsched.daemon.watches import backup_watch
+from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.health.health_stream import BLOCKED_EVENTS
 
 DEPLOY = Path(__file__).resolve().parent.parent / "deploy"
 NOW = datetime(2026, 10, 2, 4, 0, tzinfo=UTC)

@@ -10,14 +10,14 @@ import yaml
 
 from assist_builders import TS, _hold_rule, _rule, _write_root
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched import assists as lib
-from rsched.assists import normalize_assists
-from rsched.engine.assist_predicates import PREDICATES
-from rsched.engine.observations import is_failure
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.reminders import Reminder
-from rsched.workflows.lint import lint_rule_text
+from rsched.engine.assists.assist_predicates import PREDICATES
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.observations import is_failure
+from rsched.library import assists as lib
+from rsched.library.assists import normalize_assists
+from rsched.lint.lint import lint_rule_text
+from rsched.reminders.reminders import Reminder
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from servers import LIBRARY_SEED
 
@@ -197,7 +197,7 @@ def test_a_boundary_assist_arrives_as_an_engine_note(make_routine, scripted):
     """fix-the-cause's correction moment. The user speaking to a run IN FLIGHT is the edge — a
     message waiting before the run is its task, not an intervention in it — and the note is
     appended at the turn boundary, the same carrier a mid-run rule binding uses."""
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="assistr")
     server = server_for(d)
@@ -227,8 +227,8 @@ def test_the_message_that_opens_a_resumed_leg_is_its_task_not_a_correction(
     injected at boot, so it counts as the user speaking. Counted against a watermark of zero,
     the leg's first boundary read it as an intervention and the correction line fired on every
     reply. A fresh run's opening prose is never counted; a resumed leg's is now not either."""
-    from rsched.engine.inbox import file_message
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="assistr")
     server = server_for(d)
@@ -258,7 +258,7 @@ def test_the_message_that_opens_a_resumed_leg_is_its_task_not_a_correction(
 
 def _signal_at_next_boundary(routine_dir, signal: str, slug: str) -> None:
     """What the web layer writes when the user binds or unbinds a rule on a LIVE run."""
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
 
     atomic_write_json(routine_dir / "runs" / TS / "control.json",
                       {signal: {"slugs": [slug], "ts": f"{signal}-1"}})
@@ -338,7 +338,7 @@ def test_a_routine_that_does_not_hold_the_rule_is_untouched(make_routine, script
 def test_a_predicate_that_raises_can_never_fail_a_turn(make_routine, scripted, monkeypatch):
     """A library document declares a check by name; a check that blows up is inert, never
     fatal — the run's work is not the layer's to lose."""
-    from rsched.engine import assist_predicates
+    from rsched.engine.assists import assist_predicates
 
     def boom(_situation):
         raise RuntimeError("predicate exploded")
@@ -369,7 +369,7 @@ def test_a_denied_call_the_run_routed_around_is_named(make_routine, scripted):
     around."""
     from types import SimpleNamespace
 
-    from rsched.engine.assist_predicates import Situation, _capability_denied
+    from rsched.engine.assists.assist_predicates import Situation, _capability_denied
 
     ctx = SimpleNamespace(turn=4, last_denial_turn=4)
     loop = SimpleNamespace(ctx=ctx)
@@ -381,7 +381,7 @@ def test_a_denied_call_the_run_routed_around_is_named(make_routine, scripted):
     later = Situation(loop=SimpleNamespace(ctx=SimpleNamespace(turn=5, last_denial_turn=4)),
                       action={"kind": "shell", "command": "ls"}, obs={})
     assert not _capability_denied(later)
-    from rsched.grantpolicy import REQUEST_ROUTE_MARK
+    from rsched.permissions.grantpolicy import REQUEST_ROUTE_MARK
     fs = Situation(loop=later.loop, action={"kind": "write_file", "path": "/x"},
                    obs={"error": f"outside the roots. If it is essential, {REQUEST_ROUTE_MARK} "
                                  '"fs-write:/x"'})
@@ -407,8 +407,8 @@ def test_the_validation_seam_marks_the_turn_a_denial_cost(make_routine, scripted
 def test_rendered_output_counts_as_seen_only_when_looked_at():
     from types import SimpleNamespace
 
-    from rsched.engine.assist_predicates import Situation, _rendered_output_unseen
-    from rsched.engine.compaction import turn_record
+    from rsched.engine.assists.assist_predicates import Situation, _rendered_output_unseen
+    from rsched.engine.context.compaction import turn_record
 
     def situation(*actions):
         records = [turn_record(n, a) for n, a in enumerate(actions, 1)]
@@ -430,8 +430,8 @@ def test_a_long_path_keeps_the_extension_its_predicates_read():
     at it was never reminded. The cut belongs to the digest that renders it."""
     from types import SimpleNamespace
 
-    from rsched.engine.assist_predicates import Situation, _rendered_output_unseen
-    from rsched.engine.compaction import maybe_compact, turn_record
+    from rsched.engine.assists.assist_predicates import Situation, _rendered_output_unseen
+    from rsched.engine.context.compaction import maybe_compact, turn_record
 
     deep = "artifacts/reports/2026-10-01-weekly-review-of-the-whole-fleet/sections/summary.html"
     assert len(deep) > 80
@@ -451,7 +451,7 @@ def test_a_long_path_keeps_the_extension_its_predicates_read():
 def test_a_report_answered_elsewhere_is_no_longer_owed(tmp_path):
     """R2086: the run's own list only learns of the replies it files through `report`; the
     ledger knows about every other way a thread closes."""
-    from rsched.report_threads import still_owed
+    from rsched.messages.reports.report_threads import still_owed
 
     rows = [{"id": "R1"}, {"id": "R2"}, {"id": "R3"}, {"id": "R4", "closes": True},
             {"id": "R5", "superseded": {"by": "R9"}},
@@ -465,7 +465,7 @@ def test_a_clean_repo_is_its_own_undo_point(tmp_path):
     trains a run to override the one hold guarding an irreversible write."""
     import subprocess
 
-    from rsched.engine.assist_predicates import _dirty
+    from rsched.engine.assists.assist_predicates import _dirty
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -485,7 +485,7 @@ def test_a_clean_repo_is_its_own_undo_point(tmp_path):
 def test_is_hold_covers_every_hold_kind():
     """The predicate two counters depend on — a held action grounds no finish and spends no
     allow-once grant — must know about EVERY source, the provenance hold included."""
-    from rsched.engine.hold import HOLD_KINDS, is_hold
+    from rsched.engine.loop.hold import HOLD_KINDS, is_hold
 
     assert {"reminder_hold", "assist_hold", "provenance_hold"} == HOLD_KINDS
     for kind in HOLD_KINDS:
@@ -625,7 +625,7 @@ def test_the_new_predicates_read_the_signals_the_engine_already_keeps(tmp_path):
     engine already counts what they ask about."""
     from types import SimpleNamespace
 
-    from rsched.engine.assist_predicates import PREDICATES, Situation
+    from rsched.engine.assists.assist_predicates import PREDICATES, Situation
 
     asks = PREDICATES["asks-piling-up"].check
     loop = SimpleNamespace(ctx=SimpleNamespace(asks_deferred=0))
@@ -653,7 +653,7 @@ def test_the_new_predicates_read_the_signals_the_engine_already_keeps(tmp_path):
 def test_a_rules_row_carries_its_assists(tmp_path):
     """A rule with an assist behaves differently for every holder — it can hold an action or
     defer a finish — so a rules listing that omits it describes a rule that no longer exists."""
-    from rsched.library_docs import list_docs
+    from rsched.library.library_docs import list_docs
 
     rules = tmp_path / "rules"
     rules.mkdir()
@@ -673,7 +673,7 @@ def test_a_rules_row_carries_its_assists(tmp_path):
 def test_the_library_page_lists_the_curated_reminder_store(api_client):
     """It is written by the curator under approval and reaches every routine it names — so the
     surface that shows what is in there, and can take one out again, has to exist."""
-    from rsched import reminders as store
+    from rsched.reminders import reminders as store
 
     client, tmp_path = api_client
     home = tmp_path / "library" / "reminders"
@@ -722,7 +722,11 @@ def test_the_reminder_layer_is_on_by_default(tmp_path):
     layer nobody switches on is a layer that never learns anything. It is a SETTING, so no
     permission carries it and the floor cannot take it away."""
     from rsched.config.base import DEFAULT_CAPABILITIES, DEFAULT_PERMISSIONS
-    from rsched.grants import capabilities_for, floor_capabilities, read_library_requires
+    from rsched.permissions.grants import (
+        capabilities_for,
+        floor_capabilities,
+        read_library_requires,
+    )
 
     perms = tmp_path / "permissions"
     perms.mkdir(parents=True)

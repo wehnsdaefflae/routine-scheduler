@@ -18,10 +18,10 @@ from pathlib import Path
 
 from loop_endpoints import _FakeEndpoint, _FakeRegistry, _loop
 from rsched.config import ModelRef
-from rsched.conversations import attachment_note
 from rsched.endpoints import media_types
-from rsched.engine import inbox
-from rsched.engine.boot import boot
+from rsched.engine.loop.boot import boot
+from rsched.messages import inbox
+from rsched.runs.conversations import attachment_note
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 

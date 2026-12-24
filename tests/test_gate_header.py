@@ -8,8 +8,9 @@ import pytest
 import yaml
 
 from helpers import declare_outcome
-from rsched import cli, gateheader
+from rsched.cli import cli
 from rsched.config.routine import RunGateConfig
+from rsched.scheduling.gates import gateheader
 
 GOOD = '"""gate — is there work?\nnet: none\n"""\nprint(\'{"version":1,"decision":"skip"}\')\n'
 

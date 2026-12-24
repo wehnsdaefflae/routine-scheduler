@@ -36,7 +36,7 @@ its next run reasons from that:
   it authored itself, so a leg that dies before it edits anything — its first model call failing
   through the whole fallback chain, say — leaves your approval exactly where it was, with its
   lines, ready to arm another leg. The run's own result says so in as many words. Three such
-  attempts is the limit (`engine/revisearm.py`): past it the card says to make the change from
+  attempts is the limit (`runs/revisearm.py`): past it the card says to make the change from
   the routine's own recipe editor, because something is failing before the leg can work at all.
   If you had **edited** the wording, the next `apply it` sends *your* text, not the lines the run
   originally proposed.
@@ -51,7 +51,7 @@ its next run reasons from that:
 
 ### What an approved card's leg is — an edit, not another run
 
-Applying a card resumes the proposing run as a **narrow revise leg** (`engine/reviseleg.py`),
+Applying a card resumes the proposing run as a **narrow revise leg** (`engine/finish/reviseleg.py`),
 because you approved an edit, not a second run of the task. Before it, each such leg was a whole
 run — it re-oriented, re-read its stages, owed the recipe's Done-when accounting again, fired the
 rules' pre-finish assists, wrote ledger entries — and measured over the 34 legs on disk on
@@ -117,7 +117,7 @@ invitation waits leaves it for that next fire.) `routine.yaml` stays yours at ev
 ## How the unlock works
 
 A revise run is granted recipe self-write for **that one leg only** — a marker
-(`engine/revise.py`) the endpoint drops in the run dir, which the turn loop reads once and then
+(`runs/revise.py`) the endpoint drops in the run dir, which the turn loop reads once and then
 clears. The card's marker carries `leg: "edit"`, which is what makes its leg narrow; the run view's
 carries none. There is no persisted grant: every ordinary run stays recipe-sealed, exactly as before, and
 `routine.yaml` stays sealed even during a revise. This is the same enforcement the routine-improver

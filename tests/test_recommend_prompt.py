@@ -9,8 +9,8 @@ def test_the_recommender_never_proposes_the_routine_s_own_directory(tmp_path, mo
     import json
     from types import SimpleNamespace
 
-    from rsched.patterns import recommend
-    from rsched.patterns.recommend_roots import without_own_dir
+    from rsched.settings import recommend
+    from rsched.settings.recommend_roots import without_own_dir
 
     own = tmp_path / "routines" / "feeld"
     assert without_own_dir(["work", f"{own}/state", str(own), "/srv/feeld", "../x"], own,
@@ -21,7 +21,7 @@ def test_the_recommender_never_proposes_the_routine_s_own_directory(tmp_path, mo
         {"field": "fs_write_roots", "value_json": json.dumps(["work", "/srv/feeld"]),
          "reason": "r"},
         {"field": "fs_read_roots", "value_json": json.dumps(["state"]), "reason": "r"}]}
-    monkeypatch.setattr("rsched.workflows.suggest._ask_json", lambda *a, **k: (reply, ""))
+    monkeypatch.setattr("rsched.authoring.suggest._ask_json", lambda *a, **k: (reply, ""))
     monkeypatch.setattr(recommend, "_prompt", lambda *a, **k: "")
     server = SimpleNamespace(routines_home=tmp_path / "routines")
     out = recommend.recommend(server, slug="feeld", saved={"fs_read_roots": [],
@@ -37,7 +37,7 @@ def test_the_recommender_is_told_a_grant_row_is_an_entity_id(tmp_path):
     bucket as refused, the way it already does for `connections`."""
     from types import SimpleNamespace
 
-    from rsched.patterns.recommend import _prompt
+    from rsched.settings.recommend import _prompt
 
     server = SimpleNamespace(permissions_home=tmp_path / "p", rules_home=tmp_path / "r",
                              routines_home=tmp_path / "routines")
@@ -53,7 +53,7 @@ def test_the_recommender_reads_each_permission_s_effect_before_proposing_it(tmp_
     WITHOUT / WHEN lines and marks the util verbs it reserves as a standing pre-approval."""
     from types import SimpleNamespace
 
-    from rsched.patterns.recommend import _prompt
+    from rsched.settings.recommend import _prompt
 
     perms = tmp_path / "p"
     perms.mkdir()

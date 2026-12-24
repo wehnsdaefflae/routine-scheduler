@@ -8,8 +8,9 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
 from once_builders import _routine
-from rsched import registry, schedule_once
-from rsched.daemon.schedule_once import OneShotManager
+from rsched.daemon.managers.schedule_once import OneShotManager
+from rsched.runs import registry
+from rsched.scheduling import schedule_once
 from run_builders import FakeRunner
 
 
@@ -18,7 +19,7 @@ async def test_a_request_due_while_the_daemon_was_down_is_skipped(tmp_path, monk
     before this manager (= this daemon process) existed and due by then: consumed unfired, and
     the skip is recorded."""
     filed: list[dict] = []
-    monkeypatch.setattr("rsched.daemon.schedule_once.log_health_event",
+    monkeypatch.setattr("rsched.daemon.managers.schedule_once.log_health_event",
                         lambda _h, event, **kw: filed.append({"event": event, **kw}))
     server = tmp_server(tmp_path)
     _routine(server)
@@ -32,7 +33,7 @@ async def test_a_request_due_while_the_daemon_was_down_is_skipped(tmp_path, monk
 
 async def test_a_request_due_while_paused_is_skipped_and_a_later_one_kept(tmp_path, monkeypatch):
     filed: list[dict] = []
-    monkeypatch.setattr("rsched.daemon.schedule_once.log_health_event",
+    monkeypatch.setattr("rsched.daemon.managers.schedule_once.log_health_event",
                         lambda _h, event, **kw: filed.append({"event": event, **kw}))
     server = tmp_server(tmp_path)
     _routine(server)

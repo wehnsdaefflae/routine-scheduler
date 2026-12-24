@@ -8,11 +8,11 @@ import pytest
 
 from disposal_loops import _deliver, _loop
 from helpers import bare_routine, seed_reports
-from rsched.engine.admin_handlers import handle_report
-from rsched.engine.observations import format_observation
-from rsched.readmodels import items
-from rsched.report_threads import OPEN_THREAD_CAP, disposable, owner_of
-from rsched.reports import read_reports, reports_path
+from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.observations.observations import format_observation
+from rsched.messages.reports.report_threads import OPEN_THREAD_CAP, disposable, owner_of
+from rsched.messages.reports.reports import read_reports, reports_path
+from rsched.readmodels.items import items
 
 
 def _rows(home: Path) -> list[dict]:

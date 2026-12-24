@@ -21,7 +21,7 @@ TOTAL = sum(SEGMENTS.values())
 
 def _seed_with_segments(ui, ts: str, state: str = "running", segments: dict | None = None):
     """A run whose status.json carries a breakdown — `seed_run` writes the rest of the file."""
-    from rsched.paths import atomic_write_json, read_json
+    from rsched.core.paths import atomic_write_json, read_json
 
     run = ui.seed_run("uir", ts, state, summary="")
     status = read_json(run / "status.json")
@@ -155,7 +155,7 @@ def test_clicking_an_always_on_section_shows_the_text_captured_at_boot(ui, ui_pa
     """His option B: the always-on half of the bar is readable too, because the section texts
     are recorded once at boot. The panel says WHICH prompt it is holding.
     """
-    from rsched.engine import promptcapture
+    from rsched.engine.prompt import promptcapture
 
     ts = "20260907-150000"
     run = _seed_with_segments(ui, ts, state="finished")

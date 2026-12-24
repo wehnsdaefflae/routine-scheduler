@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 import rsched
 from helpers import run_context, server_config
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.composer import build_system_prompt, kickoff_message, state_digest
-from rsched.engine.kindexamples import KIND_EXAMPLES
-from rsched.grantpolicy import GrantPolicy
-from rsched.schema_guard import retry_message
+from rsched.core.schema_guard import retry_message
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
+from rsched.engine.prompt.composer import build_system_prompt, kickoff_message, state_digest
+from rsched.permissions.grantpolicy import GrantPolicy
 
 DOC = (Path(__file__).resolve().parents[1] / "docs" / "prompt-anatomy.md").read_text(encoding="utf-8")
 
@@ -79,10 +79,10 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # resume (both flavors) + fabrication guard
         "do NOT restart from step 1",
         "NOT a new run: do not restart the workflow",
-        # …and the third: an approved recipe-revision card's NARROW leg (engine/reviseleg.py)
+        # …and the third: an approved recipe-revision card's NARROW leg (engine/finish/reviseleg.py)
         "is resumed for a RECIPE REVISION only",
         "OBSERVATION (finish REJECTED)",
-        # the renderer's floors (engine/obs_floor.py): an error result every kind words, and a
+        # the renderer's floors (engine/observations/obs_floor.py): an error result every kind words, and a
         # renderer that raises costs the run a line, never the run
         "NOT written): ",
         "the engine could not word this result",
@@ -123,7 +123,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # (outputs.digest) — the only route to output the observation could not carry
         "instead of re-running the util",
         "rather than re-running the util",
-        # ACTION CHAINING (D203, harness paragraph + engine/chain.py): the order, the `&&`
+        # ACTION CHAINING (D203, harness paragraph + engine/actions/chain.py): the order, the `&&`
         # stop, the batched return, the finish's one place — and the `paths` advice F180's
         # anti-batching override left behind, which a chain of reads does not replace
         "they run IN ORDER, like commands typed in a",
@@ -167,7 +167,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "SHARED STORES (read+write roots you share with other routines",
         # The goal model: the FINISH block the digest says once at boot (finish_digest), the
         # run's GOALS that stand in for a briefed run's Done when and bound a conversation's
-        # final reply (engine/goals.py, goalops, finishgate._undeclared), the accounting rung
+        # final reply (engine/goals/goals.py, goalops, finishgate._undeclared), the accounting rung
         # and the claim check (accounting.deferral, verifier.challenge_message), and the rules
         # named with their moments (composer, rules.when_lines)
         "FINISH LINE (the operator's",
@@ -191,7 +191,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "IN EFFECT NOW, from this turn on",
         "Saved, but it takes effect at your NEXT RUN",
         # R2778: whether the `config_patch` a run proposed is LIVE, said under the answer in
-        # the digest (rsched/patchreceipt.py). Both directions are load-bearing prose: a run
+        # the digest (rsched/messages/patchreceipt.py). Both directions are load-bearing prose: a run
         # told the WRONG one plans against a ceiling that did not move, which is the defect
         # this wording exists to end.
         "config_patch NOT APPLIED — read the live value before planning on it",
@@ -219,7 +219,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # one of these is load-bearing prose.
         "An action can have an effect you did not intend",
         "ACTION HELD — it did NOT run.",
-        # A write carrying its script (engine/thenscript.py): the standing instruction in the
+        # A write carrying its script (engine/actions/thenscript.py): the standing instruction in the
         # script gloss, the skip a change that did not land reports, and the hold head that
         # says the write did not run either
         "put it ON the change",
@@ -228,7 +228,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         # names the read_file arguments that reach the rest (readwindow.windowed, resume_at)
         "the rest is in the spill file: read_file it with",
         "to continue in sequence",
-        # a DOCUMENT read_file converts (engine/docread.py): the head says it is a conversion,
+        # a DOCUMENT read_file converts (engine/files/docread.py): the head says it is a conversion,
         # what was not converted and how to reach it, which pages carry no text layer — and a
         # failed conversion keeps the binary refusal with what failed (fileops._document_refusal)
         "to Markdown (layout approximated)",
@@ -240,14 +240,14 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "one hold per action string per run",
         "holds every other or later action it matches",
         "[REMINDERS: ",
-        # A CAPABILITY refusal survives the retry cleanup (engine/denialmemo.py): the
+        # A CAPABILITY refusal survives the retry cleanup (engine/actions/denialmemo.py): the
         # permanence phrase the engine note and the repeat answer share, and the repeat's
         # opening — the prose §3d guards, and the only trace the turn AFTER a refusal reads
         "permanent for this run",
         "is an action this run ALREADY had refused at turn",
         "The labels: could_not",
         "fired and is STILL unlabelled",
-        # The JOB layer (engine/jobops.py + jobbrief.py, docs/jobs.md): the working-directory
+        # The JOB layer (engine/jobs/jobops.py + jobbrief.py, docs/jobs.md): the working-directory
         # exception, the digest section, the briefing an open job answers with, the finish rung
         # that holds a run to its due jobs, and the carry line a run's summary gains
         "except while a JOB is open",
@@ -257,8 +257,8 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "GATED PROCESSING — job(s) due this run have no checkpoint yet",
         "Job(s) carried to the next run",
         # A message for a routine that reads nothing is refused WITH where to send it instead
-        # (rsched/recipients.py): the report refusal's last sentence and the note gate's words
-        # the NEXT FIRE'S GATE block (engine/gate_digest.py): its heading, the ask's rule, and
+        # (rsched/messages/recipients.py): the report refusal's last sentence and the note gate's words
+        # the NEXT FIRE'S GATE block (engine/prompt/gate_digest.py): its heading, the ask's rule, and
         # the line that tells a run which of the routine's checks never let a fire skip
         "NEXT FIRE'S GATE (",
         "Its checks REPLACE the routine's own for the next fire.",
@@ -282,7 +282,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
 
 def test_doc_pins_the_deliberation_levels():
     """The four say-contract levels are documented with their distinctive cores — change
-    engine/deliberation.py wording and this fails until the doc follows."""
+    engine/prompt/deliberation.py wording and this fails until the doc follows."""
     from rsched.config import DELIBERATION_LEVELS
 
     for level in DELIBERATION_LEVELS:

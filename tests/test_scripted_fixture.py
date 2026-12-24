@@ -4,7 +4,8 @@ production pace.
 
 from __future__ import annotations
 
-from rsched.engine import actionroute, loop, loopconst
+from rsched.engine.actions import actionroute
+from rsched.engine.loop import loop, loopconst
 
 
 def test_production_poll_is_the_slow_one():

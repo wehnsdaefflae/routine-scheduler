@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.engine import control, ladder, oversight
-from rsched.engine.transcript import EVENT_TYPES, Transcript
+from rsched.engine.loop import control
+from rsched.engine.oversight import ladder, oversight
+from rsched.runs.transcript import EVENT_TYPES, Transcript
 
 #: Every event type the ladder writes, read off the module rather than restated: a new record
 #: added to `ladder.py` without a place in the vocabulary must fail HERE, not in production.
@@ -28,7 +29,7 @@ def test_every_event_the_ladder_writes_is_in_the_vocabulary():
     assert not missing, f"ladder event types the transcript refuses to write: {missing}"
     # and the three are really there, so this test cannot pass by the ladder writing none
     for t in LADDER_EVENT_TYPES:
-        assert t in written, f"{t} is no longer written by engine/ladder.py"
+        assert t in written, f"{t} is no longer written by engine/oversight/ladder.py"
 
 
 def test_the_real_transcript_accepts_each_ladder_record(tmp_path):
@@ -126,8 +127,8 @@ def test_a_run_with_no_rung_has_no_ladder_state(tmp_path):
     """None, not an empty dict: the rail HIDES its card on None, and the overwhelming majority
     of runs have no ladder at all. An always-present empty card teaches a reader to ignore the
     one place supervision is reported."""
-    from rsched.readmodels import ladder as ladder_rm
-    from rsched.readmodels import memo
+    from rsched.core import memo
+    from rsched.readmodels.run_view import ladder as ladder_rm
 
     memo.reset()
     _write(tmp_path / "transcript.jsonl",
@@ -137,8 +138,8 @@ def test_a_run_with_no_rung_has_no_ladder_state(tmp_path):
 
 def test_the_ladder_state_folds_the_rungs_into_the_three_facts_a_reader_needs(tmp_path):
     """Which rung is current, how long until the next escalation, what the last one ruled."""
-    from rsched.readmodels import ladder as ladder_rm
-    from rsched.readmodels import memo
+    from rsched.core import memo
+    from rsched.readmodels.run_view import ladder as ladder_rm
 
     memo.reset()
     _write(tmp_path / "transcript.jsonl", [
@@ -163,8 +164,8 @@ def test_the_ladder_state_folds_the_rungs_into_the_three_facts_a_reader_needs(tm
 def test_a_skip_is_kept_and_named_not_folded_away(tmp_path):
     """A run with the ladder ON and no supervision in it is indistinguishable from a healthy
     one unless the REASON survives. That reason is the whole value of the record."""
-    from rsched.readmodels import ladder as ladder_rm
-    from rsched.readmodels import memo
+    from rsched.core import memo
+    from rsched.readmodels.run_view import ladder as ladder_rm
 
     memo.reset()
     _write(tmp_path / "transcript.jsonl", [
@@ -182,8 +183,8 @@ def test_a_skip_is_kept_and_named_not_folded_away(tmp_path):
 def test_a_finished_run_counts_down_to_nothing(tmp_path):
     """turn=0 (a finished run read without a live turn) leaves the countdown None rather than
     inventing a next escalation that will never come."""
-    from rsched.readmodels import ladder as ladder_rm
-    from rsched.readmodels import memo
+    from rsched.core import memo
+    from rsched.readmodels.run_view import ladder as ladder_rm
 
     memo.reset()
     _write(tmp_path / "transcript.jsonl", [
@@ -208,8 +209,8 @@ def test_polling_a_live_run_does_not_mint_a_cache_entry_per_turn(tmp_path):
     evicted the entries that are genuinely reusable — including the whole-home scan behind the
     decisions page, which costs over a second to recompute.
     """
-    from rsched.readmodels import ladder as ladder_rm
-    from rsched.readmodels import memo
+    from rsched.core import memo
+    from rsched.readmodels.run_view import ladder as ladder_rm
 
     memo.reset()
     _write(tmp_path / "transcript.jsonl", [

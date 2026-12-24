@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import production_guard as guard
-from rsched.paths import expand
+from rsched.core.paths import expand
 from rsched.readmodels.util_stats import snapshot_path, write_util_stats_snapshot
 
 #: The REAL snapshot, resolved the way the production code does but with the environment the
@@ -66,7 +66,7 @@ def test_a_finished_engine_run_leaves_the_real_snapshot_untouched(make_routine, 
     real one is not even reachable.
     """
     from helpers import server_for
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
     from scripted_endpoint import finish, write_file
 
     before = REAL_STATE_DIR.stat().st_mtime_ns if REAL_STATE_DIR.is_dir() else None

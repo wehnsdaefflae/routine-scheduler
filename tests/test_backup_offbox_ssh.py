@@ -298,7 +298,7 @@ def test_the_remote_path_is_its_own_variable_so_the_backup_watch_keeps_seeing_th
     tier is stale, and a root it cannot see reports `unknown` rather than stale — so a transport
     change that moved `MIRROR_ROOT` to the far end's spelling would blind the watch permanently,
     which is the nineteen-night silence F602 was filed about."""
-    from rsched.daemon import backup_watch
+    from rsched.daemon.watches import backup_watch
     unit = (DEPLOY / "rsched-backup.service").read_text(encoding="utf-8")
     assert "Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup" in unit
     assert "Environment=RSCHED_MIRROR_SSH_ROOT=" in unit

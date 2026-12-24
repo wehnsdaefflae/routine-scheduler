@@ -4,7 +4,8 @@ config tokens a fresh or hand-copied install must never keep."""
 import pytest
 import yaml
 
-from rsched import bootstrap, utils_lib
+from rsched.library import bootstrap
+from rsched.utils import utils_lib
 
 # ------------------------------------------------------------------ seed syncing
 
@@ -12,7 +13,7 @@ from rsched import bootstrap, utils_lib
 def test_sync_seed_utils_installs_missing_never_overwrites(tmp_path, monkeypatch):
     """A util added to util-seed after bootstrap reaches the live catalog at daemon boot;
     an existing (possibly locally-modified) util is never touched."""
-    from rsched import bootstrap
+    from rsched.library import bootstrap
     fake_repo = tmp_path / "repo"
     for name in ("newutil", "oldutil"):
         (fake_repo / "util-seed" / "utils" / name).mkdir(parents=True)
@@ -39,7 +40,7 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
     patterns) until the next restart. The daemon's boot creates the repo first."""
     from types import SimpleNamespace
 
-    from rsched import cli_daemon
+    from rsched.cli import cli_daemon
 
     lib = tmp_path / "lib"
     if bind_mounted:
@@ -58,14 +59,14 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
     assert (lib / "utils" / "remote" / "main.py").is_file()       # utils at the FIRST boot
     assert (lib / "workflows" / "converse.py").is_file()          # conversations can start
     assert list((lib / "rules").glob("*.md")) and list((lib / "patterns").glob("*.yaml"))
-    from rsched import libgit
+    from rsched.git import libgit
     assert libgit.git(lib, "status", "--porcelain").stdout.strip() == ""   # all committed
 
 
 def test_sync_seed_utils_no_library_yet(tmp_path, monkeypatch):
     """Before the library exists (the daemon's boot creates it first), the sync is a silent
     no-op."""
-    from rsched import bootstrap
+    from rsched.library import bootstrap
     fake_repo = tmp_path / "repo"
     (fake_repo / "util-seed" / "utils" / "x").mkdir(parents=True)
     monkeypatch.setattr(bootstrap, "repo_root", lambda: fake_repo)
@@ -76,8 +77,8 @@ def test_adopt_library_edits_commits_out_of_band_writes(tmp_path):
     """R332/R335: files written into the live library by a conversation's fs grant (or
     the user's editor) have no committing writer — boot adopts them so they get history.
     """
-    from rsched import libgit
-    from rsched.bootstrap import adopt_library_edits
+    from rsched.git import libgit
+    from rsched.library.bootstrap import adopt_library_edits
 
     home = tmp_path / "libraries"
     (home / "rules").mkdir(parents=True)
@@ -168,7 +169,7 @@ def test_the_implicit_default_block_carries_the_reminders_setting():
     does not write a block for one — so the default itself must carry the one setting that is
     on by default and the floor must keep it with no permission behind it."""
     from rsched.config.base import DEFAULT_CAPABILITIES
-    from rsched.grants import floor_capabilities
+    from rsched.permissions.grants import floor_capabilities
 
     assert DEFAULT_CAPABILITIES["reminders"] == "local"
     assert floor_capabilities([], {}, DEFAULT_CAPABILITIES)["reminders"] == "local"
@@ -183,7 +184,7 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
     attribute fails HERE rather than on a fresh container."""
     from types import SimpleNamespace
 
-    from rsched import cli_daemon
+    from rsched.cli import cli_daemon
 
     lib = tmp_path / "lib"
     server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",

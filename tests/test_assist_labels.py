@@ -5,12 +5,12 @@ from types import SimpleNamespace
 import yaml
 
 from helpers import server_for, set_capabilities
-from rsched import assist_stats
-from rsched import assists as lib
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.readmodels.health_cautions import cautions
-from rsched.reminders import LABELS, STAT_FIELDS
+from rsched.engine.loop.runtime import run_routine
+from rsched.library import assists as lib
+from rsched.measures.health_cautions import cautions
+from rsched.reminders import assist_stats
+from rsched.reminders.reminders import LABELS, STAT_FIELDS
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 TS = "20260905-190000"
@@ -46,7 +46,7 @@ def test_an_assist_key_is_routed_to_the_assist_tally_and_a_reminder_id_is_not(tm
     """An assist key carries `/`; a reminder id cannot (`reminders.ID_RE`). That shape is the
     whole routing rule — and the reminder path must be reached UNCHANGED, because every label
     a reminder ever recorded goes through it."""
-    from rsched.engine import assist_label
+    from rsched.engine.assists import assist_label
 
     (tmp_path / "state").mkdir()
     took = []
@@ -64,7 +64,7 @@ def test_an_assist_key_is_routed_to_the_assist_tally_and_a_reminder_id_is_not(tm
 def test_a_label_answers_one_hold_once_and_an_unheld_key_is_refused(tmp_path):
     """The reminder layer's own rule, mirrored: a label with no hold behind it is evidence
     about nothing (one run once labelled a single reminder 75 times against 5 fires)."""
-    from rsched.engine import assist_label
+    from rsched.engine.assists import assist_label
 
     (tmp_path / "state").mkdir()
     loop = _loop(tmp_path, {KEY: 1})
@@ -112,7 +112,7 @@ def test_the_read_model_carries_the_four_labels_per_assist(tmp_path):
 def test_the_assist_hold_asks_for_the_label_the_way_a_reminder_hold_does():
     """The hold's wording is the only place the label can be asked for: it is the turn the run
     is re-deciding the action on, and `remind_feedback` rides any action at no turn cost."""
-    from rsched.engine.obs_hold import assist_hold, reminder_hold
+    from rsched.engine.observations.obs_hold import assist_hold, reminder_hold
 
     text = assist_hold({"action": "write_file path=/repo/x", "assists": [KEY],
                         "lines": ["[RULE git-checkpoint — a tree with uncommitted work] commit"]})
@@ -171,7 +171,7 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     import re
     from pathlib import Path
 
-    from rsched.engine import obs_hold
+    from rsched.engine.observations import obs_hold
 
     static = (Path(__file__).resolve().parents[1] / "static" / "components"
               / "obs-text.js").read_text(encoding="utf-8")
@@ -185,7 +185,7 @@ def test_neither_hold_promises_that_a_re_emit_runs():
     assert set(by_kind) == {"reminder", "rule"}, console
 
     engine = [obs_hold._PROCEED, obs_hold._PROCEED_REMINDER]
-    for text, where in ([(t, "engine/obs_hold") for t in engine]
+    for text, where in ([(t, "engine/observations/obs_hold") for t in engine]
                         + [(t, "static/obs-text.js") for t in console]):
         low = text.lower()
         assert "runs it" not in low, where

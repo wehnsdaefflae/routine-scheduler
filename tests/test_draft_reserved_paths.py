@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from rsched import runledger
-from rsched.engine import draftlint, obligations
+from rsched.engine.actions.create_routine import draftlint
+from rsched.engine.goals import obligations
+from rsched.runs import runledger
 
 
 def test_a_draft_naming_the_obligations_store_is_warned_about():
@@ -82,7 +83,7 @@ def test_the_screened_list_is_the_engines_own():
     """Read from `engine/storeseal`'s own constants rather than restated here: a second list
     would go stale the first time a store was added, and nothing would say so.
     """
-    from rsched.jobs import JOBS_FILE
+    from rsched.fleet.jobs import JOBS_FILE
 
     found = {f["path"] for f in draftlint.findings(
         f"{obligations.FILE} {runledger.FILE} {runledger.ARCHIVE_DIR} {JOBS_FILE}")}

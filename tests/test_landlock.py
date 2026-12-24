@@ -10,7 +10,7 @@ import sys
 import pytest
 
 from jail_builders import WRAPPER, _base_spec, _run_jailed, needs_landlock
-from rsched import landlock
+from rsched.sandbox import landlock
 
 needs_net_abi = pytest.mark.skipif(
     landlock.abi_version() < landlock.NET_ABI,

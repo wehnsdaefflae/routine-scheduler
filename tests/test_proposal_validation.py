@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched.patterns import drafts, store, validate
+from rsched.library.patterns import store
+from rsched.settings import drafts, validate
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 
@@ -203,7 +204,7 @@ def test_a_draft_proposing_a_relative_root_is_refused_with_the_accept_s_own_sent
     (`rootgrants.normalize_roots`), not a second copy that could drift from it."""
     from fastapi import HTTPException
 
-    from rsched.web.config_fields import validate_roots
+    from rsched.settings.config_fields import validate_roots
 
     home = tmp_path / "routines"
     with pytest.raises(ValueError) as refused:

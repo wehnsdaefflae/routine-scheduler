@@ -1,5 +1,5 @@
 // The artifact panel (conversations AND routines): everything the model wrote into a
-// deliverable dir — artifacts/, reports/ or output/ (web/artifacts.py ARTIFACT_DIRS; R339:
+// deliverable dir — artifacts/, reports/ or output/ (web/files/artifacts.py ARTIFACT_DIRS; R339:
 // scanning artifacts/ alone left the panel empty for a run that committed a real reports/
 // PDF) — listed newest-first and rendered inline by type. Files are fetched WITH the
 // auth header and rendered from blob URLs (iframes/imgs can't carry Authorization); html
@@ -27,7 +27,7 @@ const ICON = (ext) => IMG.has(ext) ? "🖼" : AUDIO.has(ext) ? "🔊" : VIDEO.ha
   : ext === "pdf" ? "📕" : ext === "html" ? "🌐" : ext === "md" ? "📄"
   : ext === "csv" || ext === "tsv" ? "🧮" : ext === "json" ? "{}" : "📎";
 
-// The deliverable dirs (web/artifacts.py ARTIFACT_DIRS): a write that lands in one is a row of
+// The deliverable dirs (web/files/artifacts.py ARTIFACT_DIRS): a write that lands in one is a row of
 // this panel, which is how a conversation knows to refresh it while a reply is still working.
 const DELIVERABLE = /(?:^|\/)(?:artifacts|reports|output)\//;
 export const isDeliverable = (path) => DELIVERABLE.test(String(path || ""));

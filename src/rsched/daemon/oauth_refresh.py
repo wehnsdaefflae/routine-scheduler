@@ -30,13 +30,14 @@ import time
 
 import httpx
 
-from ..config import ServerConfig
-from ..oauth import exchange, providers, store
-from ..oauth.providers import Provider
-from ..oauth.store import Connection
+from rsched.config import ServerConfig
+from rsched.connections import exchange, providers, store
+from rsched.connections.providers import Provider
+from rsched.connections.store import Connection
+
 from .tickguard import ItemGuard, PassGuard
 
-log = logging.getLogger("rsched.oauth.refresh")
+log = logging.getLogger("rsched.connections.refresh")
 
 REFRESH_MARGIN_S = 300   # refresh once a token is within 5 minutes of expiry
 # A refresh response that reports no expires_in gets this assumed lifetime — writing

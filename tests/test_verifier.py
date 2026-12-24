@@ -1,5 +1,5 @@
 """Claim verification: a second model checks each `met` the finish ACCOUNTING claims against
-the run's own transcript (`engine/verifier.py`).
+the run's own transcript (`engine/finish/verifier.py`).
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from ctx_builders import make_ctx
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.engine import verifier
+from rsched.engine.finish import verifier
 
 
 def _completion(parsed, text=""):

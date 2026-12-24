@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from ..config import (
+from rsched.config import (
     DEFAULT_MODEL_MAX_TOKENS,
     NATIVE_MM_KINDS,
     EndpointConfig,
@@ -20,11 +20,13 @@ from ..config import (
     role_default_model,
     uncensored_model,
 )
-from . import failover, limits
-from .anthropic_api import AnthropicEndpoint
+from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
+from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
+
+from . import failover
 from .base import ChatEndpoint, Completion, EndpointError
+from .catalog import limits
 from .instrument import InstrumentedEndpoint
-from .openai_compat import OpenAICompatEndpoint
 from .usage import cache_read_share
 
 __all__ = ["ChatEndpoint", "Completion", "EndpointError", "EndpointRegistry",
@@ -84,7 +86,7 @@ class EndpointRegistry:
         multimodal = (mc.multimodal if mc.multimodal is not None
                       else ep_cfg.kind in NATIVE_MM_KINDS)
         temperature = mc.temperature if mc.temperature is not None else ep_cfg.temperature
-        # ONE precedence chain (endpoints/limits.py):
+        # ONE precedence chain (endpoints/catalog/limits.py):
         #   per-MODEL config  →  what the PROVIDER reports  →  the endpoint default  →  the floor
         # A per-model value is the operator sizing THIS model on purpose, so discovery never
         # overrules it; an endpoint value is a default the provider's answer should replace.

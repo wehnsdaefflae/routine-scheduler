@@ -10,7 +10,7 @@ import json
 
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 
 from .helpers import start_conversation
 

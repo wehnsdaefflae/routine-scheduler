@@ -7,10 +7,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from helpers import server_for
-from rsched import health_vocab
+from rsched.core.paths import read_jsonl
 from rsched.daemon import firemiss
-from rsched.health_events import HEALTH_EVENTS_FILE
-from rsched.paths import read_jsonl
+from rsched.health import health_vocab
+from rsched.health.health_events import HEALTH_EVENTS_FILE
 
 
 def test_a_fire_due_during_downtime_is_recorded_and_one_ahead_is_not(tmp_path):

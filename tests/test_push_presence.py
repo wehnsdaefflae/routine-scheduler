@@ -8,9 +8,9 @@ from pathlib import Path
 
 from helpers import tmp_server
 from rsched.config import ServerConfig
-from rsched.engine import inbox
-from rsched.paths import atomic_write_json
-from rsched.web import push
+from rsched.core.paths import atomic_write_json
+from rsched.daemon import push
+from rsched.messages import inbox
 
 SUB_A = {"endpoint": "https://push.example/a", "keys": {"p256dh": "x", "auth": "y"}}
 

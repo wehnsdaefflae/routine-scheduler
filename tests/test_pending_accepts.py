@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from rsched import pending_accepts
+from rsched.settings import pending_accepts
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 

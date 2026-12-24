@@ -6,11 +6,11 @@ import json
 from types import SimpleNamespace
 
 from prompt_loops import REF, _loop_with_prompt
-from rsched.engine import promptsegments
-from rsched.engine.compaction import estimate_input_tokens
-from rsched.engine.composer import join_sections
-from rsched.engine.window import note_prompt_size
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.context.compaction import estimate_input_tokens
+from rsched.engine.prompt import promptsegments
+from rsched.engine.prompt.composer import join_sections
+from rsched.engine.prompt.window import note_prompt_size
 from run_builders import mk_run
 
 #: A stand-in for `composer.system_sections`' return: (name, text) in PROMPT ORDER.

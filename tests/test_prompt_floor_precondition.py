@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-from rsched.engine.promptfloor import check as floor_check
+from rsched.engine.prompt.promptfloor import check as floor_check
 
 
 def _events(home) -> list[dict]:
@@ -169,8 +169,8 @@ def test_the_statement_is_budgeted_for_so_the_compaction_is_not_undone(tmp_path)
     ceiling and THEN stating the loss would put the thread back over the window it was just
     fitted to. The target reserves room for it (`_NOTE_TOKENS`).
     """
-    from rsched.engine.compaction import estimate_input_tokens
-    from rsched.engine.promptfloor import _NOTE_TOKENS
+    from rsched.engine.context.compaction import estimate_input_tokens
+    from rsched.engine.prompt.promptfloor import _NOTE_TOKENS
 
     (tmp_path / ".control").mkdir(parents=True)
     loop = _loop(tmp_path, window=32_768, messages=_thread(60, 3_000), turns=60)
@@ -229,7 +229,7 @@ def test_the_event_is_in_the_documented_vocabulary():
     `prompt_oversize_shrunk` failure, which tests/test_health_events.py exists to catch. Pinned
     here too, next to the thing that emits it, so the registration is not a separate chore.
     """
-    from rsched import health_vocab
+    from rsched.health import health_vocab
 
     assert "prompt_floor_over_window" in health_vocab.EVENTS
     assert "prompt_floor_over_window:" in (health_vocab.__doc__ or "")

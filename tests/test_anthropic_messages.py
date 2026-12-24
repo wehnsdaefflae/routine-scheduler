@@ -4,10 +4,10 @@ call instead of writing an action as text and carrying on (R2443-R2445)."""
 
 import json
 
-import rsched.endpoints.anthropic_api as anth_mod
+import rsched.endpoints.wire.anthropic_api as anth_mod
 from rsched.config import EndpointConfig
-from rsched.endpoints.anthropic_api import AnthropicEndpoint
-from rsched.endpoints.anthropic_messages import native_turns
+from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
+from rsched.endpoints.wire.anthropic_messages import native_turns
 
 READ = {"say": "Reading the stage.", "kind": "read_file", "path": "stages/a.md"}
 EDIT = {"say": "Adding the field.", "kind": "edit_file", "path": "m.py", "anchor": "a",

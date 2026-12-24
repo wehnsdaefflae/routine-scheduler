@@ -1,4 +1,4 @@
-"""P1 — the engine writes the process record (`rsched/runledger.py`, `engine/ledgerentry.py`)."""
+"""P1 — the engine writes the process record (`rsched/runs/runledger.py`, `engine/finish/ledgerentry.py`)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_for, transcript_events
-from rsched import runledger
-from rsched.engine.executor import dispatch
-from rsched.engine.ledgerentry import entry
-from rsched.engine.observations import format_observation
-from rsched.engine.runtime import run_routine
+from rsched.engine.actions.executor import dispatch
+from rsched.engine.finish.ledgerentry import entry
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.observations import format_observation
+from rsched.runs import runledger
 from scripted_endpoint import finish, write_file
 from servers import seeded_server
 
@@ -59,8 +59,8 @@ def test_a_summary_line_shaped_like_a_heading_cannot_split_the_entry(make_routin
 
 
 def test_a_child_and_a_conversation_keep_no_ledger(make_routine, tmp_path):
-    from rsched import conversations as conv_mod
-    from rsched.engine import ledgerentry
+    from rsched.engine.finish import ledgerentry
+    from rsched.runs import conversations as conv_mod
 
     d = make_routine(slug="kid")
     (d / runledger.FILE).unlink()

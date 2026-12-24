@@ -1,7 +1,7 @@
 // The Decisions page's OWED-TO-YOU card — an obligation a routine carries whose next move is the
 // operator's: its last run left it unmet with `b<n> waits on operator: do: <his act>; why: …`
-// (engine/accounting.py), and the daily owed-work sweep filed this card (daemon/owed_watch.py).
-// Three decisions, executed by web/api_owed_obligation.py: it is DONE, DROP it (no longer
+// (engine/finish/accounting.py), and the daily owed-work sweep filed this card (daemon/watches/owed_watch.py).
+// Three decisions, executed by web/pending/api_owed_obligation.py: it is DONE, DROP it (no longer
 // wanted), or STILL WANTED (he will act; the next card waits a week). The first two close the
 // obligation on his word — the routine is told in its inbox — so no run has to.
 
@@ -12,7 +12,7 @@ import { el, toast, when } from "/static/util.js";
 export const OWED = "owed-obligation";
 
 // The run's account of what waits on him is `do: <his act>; why: <context>`
-// (engine/accounting.py), so the card leads with the instruction and gives the why its own line.
+// (engine/finish/accounting.py), so the card leads with the instruction and gives the why its own line.
 function actLines(remains) {
   if (!remains) return [];
   const [act, why] = remains.replace(/^\s*do\s*:\s*/i, "").split(/;\s*why\s*:\s*/i, 2);

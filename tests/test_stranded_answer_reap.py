@@ -1,7 +1,7 @@
 """The post-finish sweep re-opens a CONVERSATION for an answer filed during its last turn."""
 
+from rsched.core.paths import atomic_write_json
 from rsched.daemon.runner_state import stranded_input
-from rsched.paths import atomic_write_json
 
 
 def _dir(tmp_path, *, pending=True, answer=True):

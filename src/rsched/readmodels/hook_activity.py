@@ -35,14 +35,15 @@ from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from ..config import ServerConfig
-from ..engine.channels import user_authored
-from ..hooks import Hook, split_addressee
-from ..hooks.hookwho import BANDS, OPERATOR, TRIAGE, band, by_recipient
-from ..hooks.scheduleproj import TERMINAL_EVENTS, due_before, fires_at
-from ..hooks.store import hooks_path, read_hooks
-from . import memo
-from .stamps import instant
+from rsched.config import ServerConfig
+from rsched.core import memo
+from rsched.core.stamps import instant
+from rsched.hooks import Hook, split_addressee
+from rsched.hooks.store import hooks_path, read_hooks
+from rsched.messages.channels import user_authored
+from rsched.scheduling.scheduleproj import TERMINAL_EVENTS, due_before, fires_at
+
+from .hookwho import BANDS, OPERATOR, TRIAGE, band, by_recipient
 
 #: The panel's own window, and the most either side may ask for. A one-shot may be armed up to a
 #: year out (`schedule_once.MAX_HORIZON`), so a horizon is a READING choice rather than a bound

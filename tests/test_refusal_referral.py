@@ -1,4 +1,4 @@
-"""Refusal takeover units (engine/refusal.py, operator order 2026-10-16): engage,
+"""Refusal takeover units (engine/models/refusal.py, operator order 2026-10-16): engage,
 window arithmetic, the uncensored dead end, and the ONE seam that is left.
 The honeypot-era units (essence isolation, harness delivery of a fragment) are retired
 with the premise; the `llm` seam's wholesale re-issue went with its kind (D288).
@@ -9,7 +9,7 @@ from __future__ import annotations
 from helpers import run_context
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.engine import refusal
+from rsched.engine.models import refusal
 
 REFUSAL = "I'm sorry, but I can't help with that request."
 ANSWER_TEXT = "Here is the answer you asked for."
@@ -71,7 +71,7 @@ class _Reg:
 def _ctx(make_routine, registry, **kw):
     d = make_routine(slug="refunit")
     # run_context signature comes from helpers; mirror what test_loop_referral used
-    from rsched.engine.loop import EngineLoop
+    from rsched.engine.loop.loop import EngineLoop
     from scripted_run import TS, _server
     loop = EngineLoop(run_context(d, TS, server=_server(d), registry=registry),
                       "## Run flow", "instr")

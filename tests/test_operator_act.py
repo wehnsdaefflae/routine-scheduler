@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from helpers import server_for
-from rsched.engine import accounting, obligations
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.finish import accounting
+from rsched.engine.goals import obligations
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
 GOALS = [{"id": "b1", "stage": "", "text": "the image is visible in /api/status"},

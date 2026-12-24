@@ -1,5 +1,5 @@
 // The OUTCOME panel of a routine's development view — what the routine exists to produce, against
-// what it cost to produce it (GET /api/changes/<slug>/outcome, readmodels/outcome_series.py).
+// what it cost to produce it (GET /api/changes/<slug>/outcome, measures/outcome_series.py).
 //
 // It leads the view on purpose: every other reading there is about the routine's PROCESS (did its
 // runs fail, meet their lines, cost more), and a routine can be healthy on all of them while it

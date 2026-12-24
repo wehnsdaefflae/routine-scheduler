@@ -13,13 +13,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import reminders as reminder_store
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.run_context import RunContext
-from rsched.engine.transcript import Transcript, read_events
-from rsched.grantpolicy import GrantPolicy
-from rsched.reminders import Reminder
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.loop.run_context import RunContext
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.reminders import reminders as reminder_store
+from rsched.reminders.reminders import Reminder
+from rsched.runs.transcript import Transcript, read_events
 
 # ---- tools ------------------------------------------------------------------------------
 
@@ -168,10 +168,10 @@ def seed_reports(routines_home: Path, rows: list[dict]) -> None:
     """Append report rows the way the one writer does: the hook first (`hook_of_row`, the
     projection's exact inverse), then its `reports.jsonl` row. A fixture writing the ledger
     alone writes a state no filing reaches, and the read serves the hook stream only."""
+    from rsched.core.paths import append_jsonl
     from rsched.hooks import store as hookstore
-    from rsched.hooks.reportinv import hook_of_row
-    from rsched.paths import append_jsonl
-    from rsched.reports import reports_path
+    from rsched.messages.reports.reportinv import hook_of_row
+    from rsched.messages.reports.reports import reports_path
 
     reports_path(routines_home).parent.mkdir(parents=True, exist_ok=True)
     for row in rows:
@@ -188,8 +188,8 @@ def seed_report(routine_dir: Path, report: dict) -> None:
     browser harness has the same helper for the same reason (`tests/ui/helpers.seed_report`);
     the ABSENCE of one here is why every fixture hand-rolled the file write.
     """
-    from rsched import item_records
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
+    from rsched.items import item_records
 
     audit = routine_dir / "audit"
     audit.mkdir(parents=True, exist_ok=True)
@@ -248,11 +248,11 @@ def measured_run(i: int, *, slug: str = "digest", recipe: str = "c1",
                  met: int = 2, owed: int = 2, rebuilt: bool = False,
                  frictions: dict | None = None) -> dict:
     """One depth-0 usage record carrying the `fingerprint` and `quality` the change read models
-    measure (engine/runrecord.py), run `i` on 2026-10-<i> (its run id stamped in UTC, as
+    measure (engine/finish/runrecord.py), run `i` on 2026-10-<i> (its run id stamped in UTC, as
     `ids.run_ts` stamps one). `rebuilt` makes it a run the history backfill rebuilt
     (the one-shot run-record backfill): its effort unknown, as every rebuilt run's is.
     `frictions` gives it
-    the signatures the moment test reads (engine/frictions.py); without it they are unknown.
+    the signatures the moment test reads (measures/frictions.py); without it they are unknown.
     The fast suite's change tests and the browser suite's Changes pages read the same shape."""
     return {"ts": f"2026-10-{i:02d}T07:00:00+02:00", "routine": slug,
             "run_id": f"{slug}:202610{i:02d}-050000",
@@ -305,7 +305,7 @@ def pid_alive(pid: int) -> bool:
     return not stat.rsplit(") ", 1)[1].startswith("Z")
 
 
-#: A `create_routine` `produces` field that settles an outcome contract (engine/outcome_words.py).
+#: A `create_routine` `produces` field that settles an outcome contract (authoring/outcome_words.py).
 PRODUCES = ["principal: the operator", "replies · count · higher — replies from people"]
 
 OUTCOME_SCRIPT = '''# /// script

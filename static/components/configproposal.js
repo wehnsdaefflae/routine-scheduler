@@ -83,7 +83,7 @@ function surfaceOf(q) {
              label: `proposed change to the model catalog row "${name}" — a run can't edit `
                     + "config.yaml, so approve it here:" };
   }
-  // The engine resolved and validated the target at ask time (engine/interact.py) against the
+  // The engine resolved and validated the target at ask time (engine/asks/interact.py) against the
   // ROUTINES home whoever asked, so a named target is a routine that existed THEN — and a
   // DELETION since is what breaks that invariant. The server says so (`config_target_gone`,
   // web/decision_pickup); here it takes the same read-only shape a homeless proposal takes,

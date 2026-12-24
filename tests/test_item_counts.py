@@ -1,4 +1,4 @@
-"""The Messages page's headline number, decomposed (`readmodels/item_counts.py`): who the
+"""The Messages page's headline number, decomposed (`readmodels/items/item_counts.py`): who the
 worklist is waiting on, and which addressed reports are still in transit to a routine that has
 not run yet. On 2026-10-18 the page read 100 with one item the operator could act on, and
 nothing on it said so.
@@ -7,8 +7,9 @@ nothing on it said so.
 from __future__ import annotations
 
 from helpers import seed_report, seed_reports
-from rsched.readmodels import item_counts, memo
-from rsched.readmodels import items as items_model
+from rsched.core import memo
+from rsched.readmodels.items import item_counts
+from rsched.readmodels.items import items as items_model
 
 
 def _item(item_id: str, type_: str, status: str = "in_progress", **extra: object) -> dict:

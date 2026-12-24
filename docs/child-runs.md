@@ -10,7 +10,7 @@ A run structures its work two ways, and they are deliberately different:
 
 **A child run is: an isolated run with its own directory, its own budget, its own recipe or
 pattern, and a declared relationship to its parent.** That is the whole concept, defined once in
-`engine/child.py`. The `child` action in either of its two `mode`s, (F325) a conversation
+`engine/children/child.py`. The `child` action in either of its two `mode`s, (F325) a conversation
 `branch` and the escalation ladder's `oversight` rung are four scheduling **modes** of it:
 
 | mode | action | when it runs | who drives it |
@@ -18,7 +18,7 @@ pattern, and a declared relationship to its parent.** That is the whole concept,
 | `parallel` | `child` (the default `mode`) | concurrently — the parent keeps working | the engine |
 | `sequential` | `child` with `mode: sequential` | the parent folds its result into the next step | the engine |
 | `branch` | a conversation fork (F325) | forked from a message, alongside the original | the user |
-| `oversight` | no action — the ladder fires it (`engine/ladder.py`), or a person asks for one | at a turn boundary, while the parent waits | the engine, or the operator |
+| `oversight` | no action — the ladder fires it (`engine/oversight/ladder.py`), or a person asks for one | at a turn boundary, while the parent waits | the engine, or the operator |
 
 `oversight` is the one mode no action starts: a rung is dispatched BY the engine to supervise the
 run that started it, and its finish summary comes back as a directive binding on that run. So it
@@ -42,7 +42,7 @@ because each names a different scheduling intent a run genuinely chooses between
 is the contract underneath. This unification is F338, and it exists because three names had
 invited three mental models: the prompt copy drifted between them until it claimed something
 false — that children share the parent's working directory (R409/R410) — which cost a run a
-recovery detour. `engine/child.py` owns the mode vocabulary the prompt renders (`mode_noun`)
+recovery detour. `engine/children/child.py` owns the mode vocabulary the prompt renders (`mode_noun`)
 and the WHOLE hand-back — the landing directory (`handback_dirname`), the copy
 (`collect_handback`) and the wording (`handback_text`) — so the kind copy, the observations and
 these docs cannot drift apart again.
@@ -106,7 +106,7 @@ wait is **responsive**: it wakes on the child's completion (the finished-hook) b
 moment a user message arrives, handing control back so the parent can reply, then you `wait` again.
 Its completion is delivered by the turn-boundary `CHILD RUN FINISHED` hook
 (`announce_finished_subruns`) whether you are waiting or doing other work. A wait without `n` also
-ends on a backgrounded call's landing, and `all` waits for those calls too (`engine/waitop.py`,
+ends on a backgrounded call's landing, and `all` waits for those calls too (`engine/children/waitop.py`,
 docs/background-tasks.md) — the run's two kinds of in-flight work, one wait. Unlike a plain workflow
 step, a child run gets its own fresh context window and pattern; unlike the `parallel` mode
 (disjoint outputs) the `sequential` one is meant to run one-at-a-time with results forwarded.
@@ -160,14 +160,14 @@ no children pays nothing for it.
 **Three landing places, one implementation.** `from-sub-<n>` is the in-engine modes';
 `from-branch-<slug>` is a branch's (`branches.hand_back`) and `from-bg-<taskid>` a detached
 task's delivery (`daemon/detached_delivery`). A detached task is not a MODE — its budget never
-folds back (§ Process model) — so the three nouns are their own table in `engine/child.py`
+folds back (§ Process model) — so the three nouns are their own table in `engine/children/child.py`
 rather than keys of the mode vocabulary; what they share is the copy, the namespacing and the
 wording. Every one of them tells the parent the landed PATHS: the branch and the background
 delivery used to report a count, so a parent that was handed three files had to list a
 directory to find out what they were.
 
 **Speaking mid-flight, in both directions** (D152 step 3, F695 as a case of hooks —
-`engine/runtree.py`). The hand-back above is a child's word at its EXIT; until 0.434.2 it was
+`engine/children/runtree.py`). The hand-back above is a child's word at its EXIT; until 0.434.2 it was
 its only one, so a child that learned at turn 5 that its brief named a file which does not
 exist had to spend its whole budget before saying so, and a parent's `prompt` at spawn time was
 its only word down. Both are now the ordinary `report` action with a RUN-TREE target:
@@ -279,8 +279,8 @@ so a resume replays them untouched. Children are **threads** in the parent proce
 interrupted with children still running finds them dead on resume — the engine marks each aborted
 in the transcript and adds an ENGINE NOTE listing them, so the model re-issues what it needs
 instead of `wait`-ing forever for a child that can never finish. The daemon's own
-restart-recovery note (`daemon/reap_resume.py`) says the same thing from the other side, and it
-too is READ rather than asserted: `daemon/deadchildren.py` walks `run.dir/sub/*/transcript.jsonl`
+restart-recovery note (`daemon/reap/reap_resume.py`) says the same thing from the other side, and it
+too is READ rather than asserted: `daemon/reap/deadchildren.py` walks `run.dir/sub/*/transcript.jsonl`
 and gives one line per child with turns and no finish — its label (from the parent's
 `child_start`), the turn it reached, the `say` of that turn, and the transcript path to read.
 
@@ -288,7 +288,7 @@ The **registry** (`SubrunManager.subruns`) is in-memory too, so a resumed leg st
 one while every `sub/<n>/` directory the earlier leg made is still on disk — one of them possibly
 holding a finished hand-back in `artifacts/`. `children` therefore reports those directories as
 rows in state `orphaned-by-resume`, each naming its path and what landed in its `artifacts/`
-(`engine/subsalvage.py`), and `wait`/`kill` on such a number refuse with that reason instead of
+(`engine/children/subsalvage.py`), and `wait`/`kill` on such a number refuse with that reason instead of
 "no sub-workflow N" — which read as "it never existed" and sent a run off to redo finished work.
 This is **salvage, not recovery**: the thread died with its leg, so nothing will be announced or
 collected, and the directory is the deliverable. Because children die with the

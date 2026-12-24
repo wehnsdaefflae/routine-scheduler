@@ -6,8 +6,8 @@ import re
 
 from playwright.sync_api import expect
 
-from rsched.engine import inbox
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.messages import inbox
 
 from .helpers import answered_row, until
 

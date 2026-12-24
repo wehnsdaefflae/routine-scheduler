@@ -1,4 +1,4 @@
-"""D170 phase 2 — WHICH util calls the micro-VM is selected for (rsched.sandboxprofile), and
+"""D170 phase 2 — WHICH util calls the micro-VM is selected for (rsched.sandbox.sandboxprofile), and
 the Stats-tab reading that makes the selected set and its measured cost visible. What was
 authorized is a SELECTOR, not a replacement ("Landlock stays the default, a VM is used for
 calls with an untrusted-input or model-authored-code profile"), so these guards are about the
@@ -7,8 +7,9 @@ already declares rather than from a flag someone has to remember to set.
 """
 
 from helpers import stats_server, write_usage_stream
-from rsched import sandboxprofile, utils_run
+from rsched.execution import utils_run
 from rsched.readmodels.util_stats import util_stats
+from rsched.sandbox import sandboxprofile
 
 
 def _util(server, name, header):

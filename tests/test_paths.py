@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from rsched import paths
+from rsched.core import paths
 
 
 def test_read_yaml_parses_with_libyaml(tmp_path, monkeypatch):

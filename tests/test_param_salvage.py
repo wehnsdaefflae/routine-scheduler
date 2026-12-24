@@ -5,9 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import health_events, server_for
-from rsched.engine import paramsalvage
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions import paramsalvage
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import NULL_VERDICT
 
 TS = "20261022-100000"
@@ -142,13 +142,13 @@ def test_each_salvage_is_filed_so_the_rate_is_readable(make_routine, scripted):
 def test_the_event_is_not_counted_as_blocked_work():
     """The turn HAPPENED and its action ran — the opposite of work that was due and did not.
     `git_lock_cleared` is the precedent this follows."""
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    from rsched.health.health_stream import BLOCKED_EVENTS
 
     assert paramsalvage.EVENT not in BLOCKED_EVENTS
 
 
 def test_the_event_is_in_the_documented_vocabulary():
-    from rsched import health_vocab
+    from rsched.health import health_vocab
 
     assert paramsalvage.EVENT in health_vocab.EVENTS
 def test_the_carrier_name_and_the_repair_agree_on_every_action():

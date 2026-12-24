@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.patterns.validate import problem
+from rsched.settings.validate import problem
 
 
 @pytest.fixture

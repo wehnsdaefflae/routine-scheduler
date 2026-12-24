@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from rsched.readmodels import memo
+from rsched.core import memo
 from servers import authed_client, make_test_server
 
 TS = "2026-10-23T15:00:00+02:00"

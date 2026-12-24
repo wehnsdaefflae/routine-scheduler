@@ -42,7 +42,7 @@ from pathlib import Path
 MANUAL_KINDS = frozenset({"shell", "script", "write_util"})
 
 #: A hit must clear this to be worth a line. A wrong pointer teaches the run to ignore the
-#: layer — the same reasoning `engine/recall.py` states for its own floor.
+#: layer — the same reasoning `engine/memory/recall.py` states for its own floor.
 #:
 #: MEASURED, and the finding is unflattering to the lexical baseline: over 6,731 real
 #: shell/script/write_util turns the top util score has a median of 1.21 and a p90 of 2.09,
@@ -154,7 +154,7 @@ def query_text(components: str, action: dict, obs: dict) -> str:
     hidden, because a reader comparing recipes must know that `R` and `I` are the same text
     until that feature is on.
     """
-    from ..engine.actionschema import canon
+    from rsched.engine.actions.actionschema import canon
 
     parts: list[str] = []
     for comp in components.split("+"):

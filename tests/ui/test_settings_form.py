@@ -9,7 +9,7 @@ import time
 import yaml
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 
 from .helpers import configure, stored_config, until, visible_toast
 
@@ -246,7 +246,7 @@ def test_following_another_pattern_only_proposes_its_values(ui, ui_page):
 def test_recommend_works_in_the_background_and_lands_as_a_proposal(ui, ui_page, monkeypatch):
     """"Recommend for this routine" is one slow model call. The page says it is working and stays
     usable meanwhile; the answer arrives as a proposal the person accepts — never applied."""
-    from rsched.patterns import recommend
+    from rsched.settings import recommend
 
     def slow_recommend(server, **kw):
         time.sleep(1.5)

@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched import sandbox, sandboxprofile, utils_run
+from rsched.execution import utils_run
+from rsched.sandbox import sandbox, sandboxprofile
 
 pytestmark = pytest.mark.skipif(bool(sandboxprofile.vm_available()),
                                 reason=f"no guest here: {sandboxprofile.vm_available()}")

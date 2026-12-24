@@ -49,7 +49,7 @@ def test_delete_removes_one_and_names_a_missing_one(api_client):
 def test_a_row_reports_what_the_box_said_about_its_login(api_client):
     """`privileged` is None until a test probed the box (which counts as root), then the
     box's own answer with its reason."""
-    from rsched import machine_privilege
+    from rsched.machines import machine_privilege
 
     c, _ = api_client
     c.put("/api/settings/machines/gpu", json=GPU)

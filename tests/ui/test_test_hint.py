@@ -3,9 +3,10 @@ raw detail (a model its proxy lists but its upstream has not enabled for the acc
 
 from playwright.sync_api import expect
 
-from rsched.endpoints import failure_hints, model_ids
 from rsched.endpoints.base import EndpointError
+from rsched.endpoints.catalog import model_ids
 from rsched.endpoints.instrument import InstrumentedEndpoint
+from rsched.web.settings import failure_hints
 
 HEADERS = {"Authorization": "Bearer ui-test-token"}
 RAW = 'proxy: HTTP 404: {"error":{"message":"Requested entity was not found."}}'

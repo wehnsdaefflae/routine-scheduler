@@ -9,8 +9,8 @@ import json
 import pytest
 
 from helpers import seed_report, seed_reports
-from rsched import firstseen
-from rsched.readmodels import memo
+from rsched.core import memo
+from rsched.items import firstseen
 
 REPORT = {
     "schema": 1, "run_id": "self-audit:20260725-000002",

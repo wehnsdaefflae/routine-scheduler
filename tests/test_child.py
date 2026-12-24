@@ -6,10 +6,11 @@ import time
 from types import SimpleNamespace
 
 from helpers import run_context
-from rsched import abortmark
-from rsched.engine import child, control, subruns
-from rsched.engine.observations import format_observation
-from rsched.engine.run_context import RunContext
+from rsched.engine.children import child, subruns
+from rsched.engine.loop import control
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.observations.observations import format_observation
+from rsched.runs import abortmark
 
 
 def _ctx(make_routine, slug: str) -> RunContext:

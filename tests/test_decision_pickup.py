@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.paths import atomic_write_json
-from rsched.readmodels.answer_pickup import routine_pickup
+from rsched.core.paths import atomic_write_json
+from rsched.scheduling.answer_pickup import routine_pickup
 from servers import authed_client, make_test_server
 
 AT = datetime(2026, 11, 11, 3, 0, tzinfo=UTC)

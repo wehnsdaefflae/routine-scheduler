@@ -15,7 +15,7 @@
 // `backup_stale` ran nineteen unnoticed nights, and a pause that ate eight due fires was found
 // by an audit reading the ABSENCE of run directories.
 //
-// The judgement of which rows those are is the SERVER's (`readmodels/operator_blocks.py`), as
+// The judgement of which rows those are is the SERVER's (`readmodels/health/operator_blocks.py`), as
 // `vocabulary` already is: this module renders `operator_total` and the rows' own
 // `waiting_on_you` sentences, and is compiled with no event name at all. So adding an event to
 // that set lights this badge with no console change.

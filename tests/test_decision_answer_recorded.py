@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 
 from helpers import seed_report
-from rsched.readmodels import items, memo
+from rsched.core import memo
+from rsched.readmodels.items import items
 
 ANSWER_TEXT = ("Two meanings, recorded: the engine refuses for calls IT chose to make and "
                "withholds for calls the RUN chose — ship F756 and write that distinction "

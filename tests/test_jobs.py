@@ -1,4 +1,4 @@
-"""The job STORE and the due computation (rsched/jobs.py), the setting that switches the layer
+"""The job STORE and the due computation (rsched/fleet/jobs.py), the setting that switches the layer
 on (grants), and the gate pieces that feed it: a check's `job:` tag and the kit's
 `admit_reason` (gatekit), and the job clock admitting a fire (daemon/gate_builtin).
 """
@@ -10,9 +10,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from rsched import gatekit, jobs
-from rsched.gatekit import run as kit
-from rsched.grants import effective_settings, normalize_capabilities
+from rsched.fleet import jobs
+from rsched.permissions.grants import effective_settings, normalize_capabilities
+from rsched.scheduling.gates import kit as gatekit
+from rsched.scheduling.gates.kit import run as kit
 
 TZ = ZoneInfo("Europe/Berlin")
 NOW = datetime(2026, 10, 7, 9, 0, tzinfo=TZ)
@@ -184,7 +185,7 @@ def test_an_admit_reason_runs_whatever_the_checks_say_and_keeps_their_answers(tm
 
 def test_a_job_due_by_its_clock_admits_a_fire_its_checks_would_skip(tmp_path):
     from rsched.config.routine import RoutineConfig
-    from rsched.daemon import gate_builtin
+    from rsched.scheduling.gates import gate_builtin
 
     (tmp_path / "state").mkdir()
     cfg = RoutineConfig.model_validate({

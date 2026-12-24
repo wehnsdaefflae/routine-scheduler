@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import bare_routine
-from rsched.engine.inbox import drain_messages
-from rsched.reports import stamp_delivered
+from rsched.messages.inbox import drain_messages
+from rsched.messages.reports.reports import stamp_delivered
 
 
 def _loop(home: Path, slug: str, *, owed: list[str] | None = None):

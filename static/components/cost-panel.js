@@ -1,4 +1,4 @@
-// What ONE run of this routine costs (GET /api/changes/<slug>/cost, readmodels/cost_profile.py,
+// What ONE run of this routine costs (GET /api/changes/<slug>/cost, readmodels/costs/cost_profile.py,
 // D163) — the figure a budget is actually set in. It sits beside the Outcome panel in a routine's
 // development view, because the two answer one question between them: what the routine produces,
 // and what a run of it costs to produce it. The other cost readings on this instance answer

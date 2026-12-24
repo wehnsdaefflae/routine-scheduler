@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from helpers import write_usage_stream
 from rsched.config import ServerConfig
+from rsched.core import memo
 from rsched.engine import overhead
-from rsched.readmodels import memo
-from rsched.readmodels.run_health import routine_health
+from rsched.measures.run_health import routine_health
 from run_builders import git_in
 
 

@@ -9,9 +9,9 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from rsched import secrets
-from rsched.oauth import exchange, store
-from rsched.web.settings import oauth as oauth_mod
+from rsched.connections import exchange, store
+from rsched.secrets import secrets
+from rsched.web.connections import oauth as oauth_mod
 from run_builders import hammer
 
 
@@ -247,7 +247,7 @@ def test_concurrent_github_device_flows_never_raise(monkeypatch):
     """The Settings page's other pending-flow table, with the same hazard: device-start pruned
     the GitHub device flows inline while a poll or a resume popped from them on another
     worker thread — "dictionary changed size during iteration" against the unguarded table."""
-    from rsched.web.settings import github
+    from rsched.connections import github
 
     monkeypatch.setattr(github, "_device_flows", {})
 

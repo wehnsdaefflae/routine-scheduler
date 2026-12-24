@@ -17,7 +17,7 @@
 // naming what needs DOING and never where a console puts the control. `rsched validate` renders
 // this same read model on a terminal, where a section id means nothing. So the map from a kind to
 // a panel belongs to the client; it is FIX below. Its words are held to the CLI's own remedy for
-// the same kind (`REMEDIES`, readmodels/remedies.py): the two halves address different readers,
+// the same kind (`REMEDIES`, setup/remedies.py): the two halves address different readers,
 // so the console being the vaguer of the two is a defect.
 //
 // An offer is made only where the act can be PERFORMED. A link that lands on a panel whose
@@ -51,7 +51,7 @@ const plain = (eid) => String(eid ?? "").split(":").slice(1).join(":") || String
 
 // `*` is the server's "any instance of this class will do" — an `expects:` row that names no
 // machine or provider, the same case an empty `add_root` path makes (`_ANY_PARAM` in
-// readmodels/remedies.py reads both the wildcard and a missing param that way). It is a query
+// setup/remedies.py reads both the wildcard and a missing param that way). It is a query
 // term, never a name: "bind *" is not an instruction to anybody.
 const named = (v) => (String(v ?? "") && String(v) !== "*" ? String(v) : null);
 
@@ -156,7 +156,7 @@ const FIX = {
     act: `revise the recipe so its runs stop spending ${f.share || "most"} of their actions on `
          + "its own process", where: "the recipe" }),
   // A gate check that has answered "work" on every ask has never let a fire skip
-  // (readmodels/gate_yield.py). The act is on its row in the Run gate section — narrow its
+  // (measures/gate_yield.py). The act is on its row in the Run gate section — narrow its
   // parameters or remove it — so the landing is that section's check list.
   edit_gate: (f) => ({
     act: named(f.check) ? `narrow or drop the gate check ${f.check}` : "narrow or drop the check",
@@ -226,7 +226,7 @@ export function fixLine(node) {
   const spec = build(fix);
   // " — in <place>": the act and the place it happens ran straight into each other, so the line
   // read "clear this routine's cron Schedule or reschedule the Professional · Daily lane ↗ the
-  // Routines page". The terminal form of the same read model (readmodels/remedies.py) already
+  // Routines page". The terminal form of the same read model (setup/remedies.py) already
   // separates them with a dash; this is the half that drifted.
   const where = (w) => el("span", { class: "fix-where" }, " — in ", w);
   return el("div", { class: "fix-line", "data-fix": fix.kind },

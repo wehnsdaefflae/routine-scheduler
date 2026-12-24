@@ -3,8 +3,8 @@
 import yaml
 
 from helpers import server_for, set_capabilities
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
 
 TS = "20260708-090000"
@@ -26,13 +26,13 @@ def _grants(routine_dir, grants: dict) -> None:
 def _declaring_util(monkeypatch, record):
     """One util declaring `SECRET` as REQUIRED, with the dispatch replaced by `record` so the
     test sees exactly what the engine handed the call."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     monkeypatch.setitem(executor_mod.DISPATCH, "util", record)
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {SECRET: "v-1"})
-    monkeypatch.setattr("rsched.utils_lib.exists", lambda _home, _name: True)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {SECRET: "v-1"})
+    monkeypatch.setattr("rsched.utils.utils_lib.exists", lambda _home, _name: True)
     monkeypatch.setattr(
-        "rsched.utils_run.util_needs",
+        "rsched.execution.utils_run.util_needs",
         lambda _home, _name: type("N", (), {"secrets": {SECRET}, "optional": set()})())
 
 
@@ -83,7 +83,7 @@ def test_a_declined_secret_is_withheld_from_a_backgrounded_util_not_refused(
     seen: list[set] = []
 
     def record(action, _ctx):
-        from rsched.engine.secretgate import withheld_for_util
+        from rsched.engine.asks.secretgate import withheld_for_util
         seen.append(withheld_for_util(_ctx, str(action.get("name"))).names)
         return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "ran",
                 "stderr": ""}

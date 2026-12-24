@@ -84,7 +84,7 @@ def test_same_lane_routines_share_one_week_row(ui, ui_page, make_routine):
     the lane's member (execution) order — so a lane reads as one chain on the timeline rather
     than scattered across separate rows. Two scheduled routines in one lane → ONE wg-row
     carrying both their bars; a routine in no lane keeps its own row."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     # uir already exists (ui fixture); add a second scheduled routine and a solo one.
     make_routine(slug="uir2")
@@ -114,7 +114,7 @@ def test_a_row_label_keys_its_own_bar_colours(ui, ui_page, make_routine):
     so was the swatch on a routine's table row — which a LANE row does not have and which the
     collapsed-by-default lane rows never showed. Each strip row now opens with its members'
     swatches, in fire order, in the hue `slugColor` gives them."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     make_routine(slug="uir2")
     lanes.create(ui.routines, name="Nightly", on_failure="stop",
@@ -138,7 +138,7 @@ def _chained_lane(ui, make_routine):
     """Two fresh routines in a SCHEDULED lane 'Chained' (daily 09:30 — the members' own
     weekly fixture crons are suppressed, D71); the harness routine 'uir' stays beside it
     on a row of its own, in no lane."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     make_routine(slug="gm1")
     make_routine(slug="gm2")
@@ -326,7 +326,7 @@ def test_a_lane_name_is_readable_and_its_column_has_one_definition(ui, ui_page, 
     120px the fleet's lane names all truncated to their shared prefix — "⛓ Instance · Ni…",
     "⛓ Instance · Tr…", "⛓ Professional …" twice — so four of eleven rows said the same thing.
     """
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     make_routine(slug="uir3")
     lanes.create(ui.routines, name="Professional · Weekly review",

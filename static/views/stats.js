@@ -164,7 +164,7 @@ function recipeSection(recipes) {
     body);
 }
 
-// A table over a {key: metrics} slice, sorted by context volume desc (readmodels/stats.py).
+// A table over a {key: metrics} slice, sorted by context volume desc (readmodels/stats/stats.py).
 function sliceTable(title, slice, keyLabel, extraCols, link) {
   const rows = Object.entries(slice || {});
   if (!rows.length) return null;

@@ -98,7 +98,7 @@ function fired(key) {
  *  result the run was getting anyway and changed nothing about it.
  *
  *  `o.assists` is the only field read, and the engine writes it on every event that carries an
- *  assist's line (engine/assist.py `hold` / `at_observation`, so a resumed leg can rebuild its
+ *  assist's line (engine/assists/assist.py `hold` / `at_observation`, so a resumed leg can rebuild its
  *  fire guard from the transcript). A row whose payload names no rule gets NO strip: a row never
  *  states something its payload does not say.
  */

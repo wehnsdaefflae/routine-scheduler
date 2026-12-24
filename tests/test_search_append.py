@@ -1,4 +1,4 @@
-"""Append-only indexing of a growing transcript (`src/rsched/search/incremental.py`): the docs a
+"""Append-only indexing of a growing transcript (`src/rsched/readmodels/search/incremental.py`): the docs a
 whole-file re-extract would write are byte-identical to the ones two append passes write, a
 partial final line is held back and then indexed exactly once, an append preserves the rows
 already there instead of deleting and re-inserting them, every non-growth case (a shrunk file, a
@@ -15,9 +15,9 @@ import pytest
 import yaml
 
 from rsched.config import ServerConfig
-from rsched.search import SearchIndex
-from rsched.search.incremental import APPEND, WHOLE, appendable, index_source
-from rsched.search.sources import SourceFile
+from rsched.readmodels.search import SearchIndex
+from rsched.readmodels.search.incremental import APPEND, WHOLE, appendable, index_source
+from rsched.readmodels.search.sources import SourceFile
 
 SAYS = ["quantum telemetry captured", "chartreuse probe pulses", "narwhal census complete",
         "okapi survey filed", "zeppelin telemetry migrated", "walrus feed checked"]

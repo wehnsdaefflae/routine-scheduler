@@ -12,10 +12,10 @@ from pathlib import Path
 import pytest
 
 from helpers import action_ctx
-from rsched import toolchainroots
-from rsched.engine import jailnotes, pathecho
-from rsched.engine.actionroute import dispatch_action
-from rsched.sandbox import SandboxPolicy
+from rsched.engine.actions import pathecho
+from rsched.engine.actions.actionroute import dispatch_action
+from rsched.sandbox import jailnotes, toolchainroots
+from rsched.sandbox.sandbox import SandboxPolicy
 
 
 class _Loop:

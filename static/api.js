@@ -228,7 +228,7 @@ export async function apiBlobUrl(path) {
   return { url: URL.createObjectURL(await resp.blob()), type: resp.headers.get("content-type") || "" };
 }
 
-// Live stream over a WebSocket (web/streams.py). Handlers are keyed by event name ("bus",
+// Live stream over a WebSocket (web/live/streams.py). Handlers are keyed by event name ("bus",
 // "transcript", "state", "end"); "onopen"/"onerror" are the connection callbacks. The WebSocket
 // API cannot send an Authorization header, and the bearer token in a query string would leak
 // into access logs — so every connection first mints a SHORT-LIVED, single-use ticket
@@ -240,7 +240,7 @@ export async function apiBlobUrl(path) {
 // and an EventSource holds one for its whole life, so the global bus plus a tail per live view
 // filled the pool by the fourth tab, which then never loaded. WebSockets are counted against a
 // separate, far larger limit, so no number of tabs or live views starves the page's fetches.
-// The SERVER caps concurrent sockets instead (web/ioload.py, close code 4429): a tail's polls
+// The SERVER caps concurrent sockets instead (web/live/ioload.py, close code 4429): a tail's polls
 // cost daemon I/O threads, which the browser's limit never bounded. A refused socket arrives
 // here as an ordinary close — `liveTail` retries it with backoff.
 //
@@ -251,7 +251,7 @@ export async function apiBlobUrl(path) {
 //
 // The open-stream gauge (F263) counts this page's live sockets; it is stamped into the
 // `reconnect` and `freeze` traces so an audit can correlate either with how many were open.
-const KEEPALIVE_MS = 15000;          // web/streams.py KEEPALIVE_S
+const KEEPALIVE_MS = 15000;          // web/live/streams.py KEEPALIVE_S
 const STALE_MS = 3 * KEEPALIVE_MS;
 
 let openStreams = 0;

@@ -23,7 +23,7 @@
 // flags it writes):
 //
 //   • the VISION-UTIL path (`via: "vision-util"`, with `text`) — this run's model cannot see
-//     images, so engine/mediaops.py sent the file to the `vision` util and the util's returned
+//     images, so engine/files/mediaops.py sent the file to the `vision` util and the util's returned
 //     description IS what the run reasoned about. That text is a real answer and the result row
 //     says so, naming the util as its author.
 //   • the DIRECT path (`native: true`) — the image is attached to the prompt and shown to a

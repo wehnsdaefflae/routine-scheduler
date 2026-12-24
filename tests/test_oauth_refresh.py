@@ -10,11 +10,11 @@ import time
 import pytest
 
 from helpers import tmp_server
-from rsched import secrets
+from rsched.connections import exchange, store
+from rsched.connections.store import Connection
 from rsched.daemon.oauth_refresh import OAuthRefreshManager
-from rsched.health_events import HEALTH_EVENTS_FILE
-from rsched.oauth import exchange, store
-from rsched.oauth.store import Connection
+from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.secrets import secrets
 
 
 class _Resp:

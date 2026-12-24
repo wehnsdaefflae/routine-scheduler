@@ -7,15 +7,15 @@ import pytest
 
 from ctx_builders import make_ctx
 from helpers import server_for, set_capabilities
-from rsched.engine.actions import (
+from rsched.engine.actions.actions import (
     BACKGROUNDABLE_KINDS,
     KIND_FIELDS,
     normalize_action,
     validate_action,
 )
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
 
 TS = "20260708-090000"
@@ -98,7 +98,7 @@ def _server(routine_dir):
 def _slow_util(monkeypatch, seconds=0.4):
     """Make `util` dispatch take real wall-clock, so "returned at once" is a measurable claim
     rather than a hopeful one."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     def slow(action, ctx):
         time.sleep(seconds)
@@ -165,7 +165,7 @@ def test_the_run_is_told_in_words_where_the_result_will_arrive(
 def test_a_background_failure_is_delivered_not_swallowed(make_routine, scripted, monkeypatch):
     """A handler that RAISES in the background becomes a readable observation, exactly as the
     synchronous path's try/except makes one."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     def boom(_action, _ctx):
         raise RuntimeError("the fetch exploded")
@@ -255,7 +255,8 @@ def test_the_background_runner_matches_the_foreground_routing_table():
     uses must be the callable the synchronous path uses. `script` is the case that proves it —
     `executor.DISPATCH` has no entry for it on purpose, because `_route` puts the secret gate in
     front of it, so a runner that consults DISPATCH alone cannot run it at all."""
-    from rsched.engine import background, executor
+    from rsched.engine.actions import executor
+    from rsched.engine.background import background
 
     assert "script" not in executor.DISPATCH, (
         "DISPATCH gained a `script` entry — that fixes the crash and CEMENTS the gate bypass, "
@@ -276,7 +277,7 @@ def test_there_is_no_concurrency_cap():
     """D166 asked how many background calls one run may hold in flight and the operator answered
     **(c) unbounded**: "simplest, and the run's own turn budget is already the practical limit".
     """
-    from rsched.engine import background
+    from rsched.engine.background import background
 
     assert not hasattr(background, "MAX_CONCURRENT"), (
         "MAX_CONCURRENT is back: D166 chose unbounded, and a constant here is the cap "
@@ -295,7 +296,7 @@ def test_nothing_in_dispatch_refuses_a_background_call_for_capacity():
     import inspect
     import textwrap
 
-    from rsched.engine import actionroute
+    from rsched.engine.actions import actionroute
 
     # The CALL SITES, not the source text: a substring search over this module compares its
     # explanatory comment blocks and passes or fails for the wrong reason.
@@ -352,7 +353,7 @@ def test_a_backgroundable_refusal_renders_without_reading_a_result_field():
     """The regression the capacity refusal paid for on its first run, kept as a guard after the
     refusal itself was removed (F650 / D166 = unbounded).
     """
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     refusal = {"kind": "util", "background": True, "rejected": True,
                "reason": "REFUSED, nothing was started: a stand-in for any pre-dispatch "
@@ -370,8 +371,8 @@ def test_the_parking_key_and_the_thread_name_are_one_constant():
     is the thread's name. If `background.start` ever names its threads differently from what
     `run_context.background_parking_key` reads, every background booking silently goes back to
     racing mid-turn folds — no error, just a budget that is wrong again."""
-    from rsched.engine import background
-    from rsched.engine.run_context import BACKGROUND_THREAD_PREFIX, background_parking_key
+    from rsched.engine.background import background
+    from rsched.engine.loop.run_context import BACKGROUND_THREAD_PREFIX, background_parking_key
 
     assert background.THREAD_PREFIX is BACKGROUND_THREAD_PREFIX
     assert background_parking_key() is None, "the main thread must never park its spend"
@@ -408,7 +409,7 @@ def test_a_background_threads_spend_is_parked_and_booked_once_on_collection(
     dict mid-turn, so the number a turn's budget check reads depends on thread timing. Here a
     backgrounded call spends tokens through the ordinary `ctx.add_usage` path; the meter must
     not move while it runs, and must move by exactly that much once the result is collected."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     meter_while_running: list[int] = []
 
@@ -470,7 +471,7 @@ def test_an_abandoned_background_calls_spend_still_books(make_routine, scripted,
     """The tokens were spent at the provider whether or not this run ever read the answer.
     Charging only the calls that LANDED would make "background it and finish" the cheapest way
     to spend money the budget never sees."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     def spend_then_hang(action, ctx):
         ctx.add_usage({"in": 500, "out": 100})
@@ -502,7 +503,7 @@ def test_a_background_calls_wall_clock_is_the_runs_own_wall_clock(make_routine, 
     REAL elapsed time (`meter()["wall_clock"]` = elapsed_s/60), so a background call cannot buy
     extra clock — it is not bookkeeping but a property, and this pins it: time passing inside a
     background call shows up in the meter the next turn reads."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     clocks: list[float] = []
 
@@ -533,19 +534,19 @@ def test_a_background_calls_wall_clock_is_the_runs_own_wall_clock(make_routine, 
 
 def test_every_add_usage_in_the_engine_goes_through_the_one_booking_point():
     """The structural guard: a per-handler deferral is edits the NEXT handler to book forgets,
-    and a model call is now a UTIL call whose spend arrives via `engine/utilspend.py` here."""
+    and a model call is now a UTIL call whose spend arrives via `engine/actions/utilspend.py` here."""
     import pathlib
 
-    import rsched.engine.run_context as rc_mod
+    import rsched.engine.loop.run_context as rc_mod
 
     # What is forbidden is folding into the RUN's usage from outside `add_usage` — not folding
-    # at all: `endpoints/completion.py` and `engine/history.py` legitimately fold into their
+    # at all: `endpoints/completion.py` and `engine/loop/history.py` legitimately fold into their
     # OWN local totals (a per-completion sum, a replayed-leg total), which no budget reads and
     # no background thread touches. An earlier version of this guard flagged those three lines
     # and said nothing true; the claim is about the destination, so it names the destination.
-    engine = pathlib.Path(rc_mod.__file__).parent
+    package = pathlib.Path(rc_mod.__file__).parents[2]
     offenders = []
-    for path in sorted([*engine.glob("*.py"), *engine.parent.glob("endpoints/*.py")]):
+    for path in sorted(package.rglob("*.py")):
         if path.name == "run_context.py":
             continue
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -570,7 +571,7 @@ def test_every_kind_route_owns_is_gated_before_it_may_be_backgrounded():
     secret gate, which a background thread cannot run (it files a BLOCKING ask and a thread has
     no turn to block on). So every backgroundable kind that `_route` gates must also appear in
     `_SECRET_GATES` — otherwise the flag is a way around the gate."""
-    from rsched.engine import actionroute
+    from rsched.engine.actions import actionroute
 
     assert set(actionroute._SECRET_GATES) == {"util", "script"}
     for kind, gate in actionroute._SECRET_GATES.items():
@@ -585,7 +586,7 @@ def test_a_backgrounded_script_actually_runs(make_routine, scripted, monkeypatch
     d = make_routine(slug="bgsc")
     (d / "scripts").mkdir(exist_ok=True)
     (d / "scripts" / "probe.py").write_text(PROBE_SCRIPT, encoding="utf-8")
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, name, args, **kw: (0, "probe ran", ""))
     scripted([
         {"say": "Backgrounding my own helper.", "kind": "script", "name": "probe",
@@ -660,7 +661,7 @@ def test_a_cancellation_renders_without_reading_the_sub_workflow_number():
     background cancellation carries a string handle and NO `n`. Rendering it there raises
     `KeyError: 'n'`, which kills the turn AND every later resume (a resume re-renders each
     stored observation) — the exact failure the capacity refusal paid for on its first run."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     text = format_observation({
         "kind": "kill", "handle": "bg2", "cancelled": True, "background_kind": "util",
@@ -799,7 +800,7 @@ def test_the_stoppable_kinds_are_exactly_the_subprocess_ones():
     are the kinds `utils_run.run_jailed` runs, and it is the only place in the engine that polls a
     cancel check inside a wait and ends a process group. Every other backgroundable kind runs
     inside the interpreter, where Python offers no interruption point."""
-    from rsched.engine.background import STOPPABLE_KINDS
+    from rsched.engine.background.background import STOPPABLE_KINDS
 
     assert set(STOPPABLE_KINDS) == {"util", "script", "shell"}
     assert set(STOPPABLE_KINDS) <= set(BACKGROUNDABLE_KINDS), (
@@ -889,7 +890,7 @@ def test_cancelling_an_in_interpreter_call_stops_only_the_delivery_and_says_so(
         make_routine, scripted, monkeypatch):
     """The other half, and it must NOT overclaim: a READ runs in the interpreter, which Python
     cannot interrupt, so the cancel drops the result and says so, claiming no stop."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
     ran: list[str] = []
     finished = threading.Event()
 
@@ -933,7 +934,7 @@ def test_the_cancel_check_is_keyed_by_handle_not_by_the_turn_that_started_it():
     """Why this was unreachable until now, pinned so it cannot regress."""
     import threading as th
 
-    from rsched.engine.control import cancelled_for_turn
+    from rsched.engine.loop.control import cancelled_for_turn
 
     stop = th.Event()
 

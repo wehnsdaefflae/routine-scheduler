@@ -5,8 +5,8 @@ from argparse import Namespace
 
 import pytest
 
-from rsched import cli_postdeploy
-from rsched.postdeploy import CHECK_NAMES, FAIL, PASS
+from rsched.daemon import cli_postdeploy
+from rsched.daemon.postdeploy import CHECK_NAMES, FAIL, PASS
 
 
 def _args(**over) -> Namespace:
@@ -23,7 +23,7 @@ def healthy(monkeypatch, cli_server):
                                              "build_skew": False, "server_tz": "Europe/Berlin",
                                              "active_runs": {}}, ""))
     # `run_checks` imports `staleness` lazily, so the module attribute IS the seam.
-    monkeypatch.setattr("rsched.daemon.backup_watch.staleness",
+    monkeypatch.setattr("rsched.daemon.watches.backup_watch.staleness",
                         lambda: ("ok", "last complete snapshot 2026-10-23T01:12:00+00:00"))
     return cli_server
 
@@ -82,7 +82,7 @@ def test_an_instance_that_never_answered_exits_one_and_still_records_the_session
     the address it tried, and the session still leaves a trace.
     """
     monkeypatch.setattr(cli_postdeploy, "_status", lambda url, token: (None, "unreachable"))
-    monkeypatch.setattr("rsched.daemon.backup_watch.staleness", lambda: ("ok", "fresh"))
+    monkeypatch.setattr("rsched.daemon.watches.backup_watch.staleness", lambda: ("ok", "fresh"))
 
     code = cli_postdeploy.cmd_postdeploy(_args(url="http://192.168.0.128:8321"))
 
@@ -98,7 +98,7 @@ def test_a_mistyped_url_is_a_finding_and_not_a_traceback(cli_server, monkeypatch
     """`urllib.request.Request` raises ValueError on a url with no scheme. The one moment the
     operator is watching a box he just deployed is the worst possible moment for a traceback.
     """
-    monkeypatch.setattr("rsched.daemon.backup_watch.staleness", lambda: ("ok", "fresh"))
+    monkeypatch.setattr("rsched.daemon.watches.backup_watch.staleness", lambda: ("ok", "fresh"))
 
     code = cli_postdeploy.cmd_postdeploy(_args(url="127.0.0.1:8321", no_record=True))
 
@@ -190,7 +190,7 @@ def test_the_subcommand_is_reachable_through_the_real_argv_parser(healthy, capsy
     never registers it is a command the operator cannot type. `--no-record` is parsed here too,
     so the flags are exercised as argparse sees them.
     """
-    from rsched import cli
+    from rsched.cli import cli
 
     code = cli.main(["postdeploy", "--no-record"])
 
@@ -208,7 +208,7 @@ def test_an_unreadable_backup_record_turns_the_whole_command_red(monkeypatch, cl
                         lambda url, token: ({"version": "0.444.0", "build": "", "disk_build": "",
                                              "build_skew": False, "server_tz": "UTC"}, ""))
     monkeypatch.setenv("RSCHED_MIRROR", str(tmp_path / "not-mounted"))
-    monkeypatch.setattr("rsched.daemon.backup_watch.DEFAULT_ROOT", str(tmp_path / "nor-this"))
+    monkeypatch.setattr("rsched.daemon.watches.backup_watch.DEFAULT_ROOT", str(tmp_path / "nor-this"))
 
     code = cli_postdeploy.cmd_postdeploy(_args(no_record=True))
 

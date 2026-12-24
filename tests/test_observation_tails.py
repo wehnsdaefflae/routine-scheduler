@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from helpers import server_for, set_capabilities
-from rsched.engine.history import replay_messages
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.history import replay_messages
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
@@ -52,7 +52,7 @@ def test_two_tails_replay_in_the_order_they_rode_the_message():
     """One recorded string, so the order is preserved by construction rather than by a
     second mechanism that could disagree with `_tails`.
     """
-    from rsched.engine import obstails
+    from rsched.engine.observations import obstails
 
     tails = "\n[REMINDERS: added rem-1]\n[BUDGET LEFT: 3 of 60 turns]"
     payload = obstails.record(_wrote(), tails)
@@ -64,7 +64,7 @@ def test_two_tails_replay_in_the_order_they_rode_the_message():
 
 def test_an_observation_that_carried_no_tail_replays_exactly_as_before():
     """The shape every other reader already knows: no key, no trailing newline, no change."""
-    from rsched.engine import obstails
+    from rsched.engine.observations import obstails
 
     payload = _wrote()
     assert obstails.record(payload, "") == payload

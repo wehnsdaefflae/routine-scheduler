@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.web.screen_proxy import BROWSER
+from rsched.web.screens.screen_proxy import BROWSER
 
 
 class _Cfg:

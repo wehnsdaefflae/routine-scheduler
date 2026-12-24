@@ -4,9 +4,9 @@ import re
 from pathlib import Path
 
 from helpers import run_context
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.harness import harness_contract
-from rsched.engine.kindprose import KIND_PROSE
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.schema.kindprose import KIND_PROSE
+from rsched.engine.prompt.harness import harness_contract
 
 REPO = Path(__file__).resolve().parents[1]
 DOC = (REPO / "docs" / "prompt-anatomy.md").read_text(encoding="utf-8")
@@ -183,7 +183,7 @@ def test_the_doc_quotes_the_engine_s_new_status_prose():
 def test_the_seed_general_task_calls_no_skipped_step_of_its_own_partial():
     """A skipped step of the run's own is an `ok` finish with the shortfall named (D204). The
     sentence that once carried this was the ledger-entry one; the ledger is the engine's now
-    (P2, workflows/taskcontract.py), so what stays pinned is that no status word came back."""
+    (P2, library/taskcontract.py), so what stays pinned is that no status word came back."""
     text = (SEED / "workflows" / "general-task.py").read_text(encoding="utf-8")
     flat = " ".join(text.split())
     assert "ledger entry is `partial`" not in flat, (

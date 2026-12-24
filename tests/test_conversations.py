@@ -12,10 +12,10 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from rsched import conversations as conv_mod
 from rsched.config import load_routine
+from rsched.core.paths import atomic_write_json
 from rsched.endpoints.base import Completion
-from rsched.paths import atomic_write_json
+from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
 
 REPO = Path(__file__).resolve().parents[1]
@@ -56,8 +56,8 @@ def client(server):
 # ---- the seed pattern + trait -----------------------------------------------------------------
 
 def test_converse_seed_lints_clean():
-    from rsched import library_docs
-    from rsched.workflows.lint import lint_rule_text, lint_workflow_py
+    from rsched.library import library_docs
+    from rsched.lint.lint import lint_rule_text, lint_workflow_py
 
     rules = library_docs.slugs(SEED / "rules")
     assert "git-checkpoint" in rules
@@ -170,7 +170,7 @@ def test_message_racing_a_finish_still_wakes_the_run(client, monkeypatch):
     """R108 residual (F268): the handler snapshots liveness BEFORE writing the message —
     a run that finishes inside that window used to get a 'mid-run' delivery nobody would
     ever drain. The post-write re-check must fall through to the terminal resume."""
-    import rsched.web.api_conversations as api_conv
+    import rsched.web.conversations.api_conversations as api_conv
 
     c, server = client
     slug = c.post("/api/conversations", data={"text": "long job"}).json()["slug"]
@@ -259,7 +259,7 @@ def test_message_admin_token_drops_marker_only_when_valid(client, monkeypatch):
     on the resumed run's dir (which the loop reads to lift capability gating), and a wrong /
     absent token leaves no marker. Mirrors the /runs/{id}/converse admin path (D62) at the
     conversation-composer endpoint. Also the first endpoint-level coverage of the admin flow."""
-    from rsched.engine.admin import ADMIN_MARKER, ADMIN_TOKEN_ENV
+    from rsched.permissions.admin import ADMIN_MARKER, ADMIN_TOKEN_ENV
     monkeypatch.setenv(ADMIN_TOKEN_ENV, "s3cret-admin-token")
     c, server = client
     slug = c.post("/api/conversations", data={"text": "Plan the week"}).json()["slug"]
@@ -292,7 +292,7 @@ def test_create_conversation_admin_token_drops_marker_only_when_valid(client, mo
     Reply #1 fires on create, so a VALID token must drop the one-shot admin marker on the
     freshly-created run dir (before its engine boots); a wrong/absent token leaves none.
     Same web-layer-only check as the /message resume path (D63)."""
-    from rsched.engine.admin import ADMIN_MARKER, ADMIN_TOKEN_ENV
+    from rsched.permissions.admin import ADMIN_MARKER, ADMIN_TOKEN_ENV
     monkeypatch.setenv(ADMIN_TOKEN_ENV, "s3cret-admin-token")
     c, server = client
 
@@ -741,7 +741,7 @@ def test_a_permissions_save_tells_the_live_reply(client):
     changed and which half reaches it, but `PUT /permissions` wrote routine.yaml and stopped —
     a reply mid-flight finished under the old surface without a word, the silence the routine
     side's PUT /permissions was fixed for."""
-    from rsched.paths import read_json
+    from rsched.core.paths import read_json
 
     c, server = client
     slug = c.post("/api/conversations", data={"text": "t"}).json()["slug"]
@@ -976,7 +976,7 @@ def test_runner_reserved_interactive_slots(server):
 
 def test_registry_scan_conversations_home(server):
     conv_mod.create_conversation(server, slug="c-scan", first_message="hello there")
-    from rsched import registry
+    from rsched.runs import registry
 
     assert "c-scan" not in registry.scan(server)                     # not a routine
     catalog = registry.scan(server, server.conversations_home)
@@ -985,8 +985,8 @@ def test_registry_scan_conversations_home(server):
 
 
 def test_sync_seed_library_docs(tmp_path):
-    from rsched.bootstrap import sync_seed_library_docs
-    from rsched.paths import repo_root
+    from rsched.core.paths import repo_root
+    from rsched.library.bootstrap import sync_seed_library_docs
 
     lib = tmp_path / "lib"
     (lib / "workflows").mkdir(parents=True)
@@ -1005,7 +1005,7 @@ def test_sync_seed_library_docs(tmp_path):
 def test_sync_seed_library_docs_tolerates_a_seed_kind_with_no_directory(tmp_path, monkeypatch):
     """A doc kind the seed tree does not carry yet is skipped, never a boot failure: the sync
     runs at every daemon start, before anything could repair the tree."""
-    import rsched.bootstrap as bootstrap_mod
+    import rsched.library.bootstrap as bootstrap_mod
 
     seed = tmp_path / "repo"
     (seed / "library-seed" / "rules").mkdir(parents=True)
@@ -1023,8 +1023,9 @@ def test_sync_seed_library_docs_never_resurrects_a_deleted_doc(tmp_path):
     "missing", so every restart used to bring it back — and PUSH it, since the library repo has a
     post-commit push hook. The git history is what tells the two apart.
     """
-    from rsched import libgit, utils_lib
-    from rsched.bootstrap import sync_seed_library_docs
+    from rsched.git import libgit
+    from rsched.library.bootstrap import sync_seed_library_docs
+    from rsched.utils import utils_lib
 
     lib = tmp_path / "lib"
     utils_lib.ensure_library(lib)
@@ -1042,7 +1043,7 @@ def test_sync_seed_library_docs_never_resurrects_a_deleted_doc(tmp_path):
 def test_conversation_runs_end_to_end(server, scripted):
     """The materialized converse recipe drives a real engine run: work lands in
     artifacts/, the reply is the finish summary, and the run feeds workflow-usage."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
 
     d = conv_mod.create_conversation(server, slug="c-run", first_message="write me a haiku file")
     scripted([
@@ -1062,7 +1063,7 @@ def test_conversation_runs_end_to_end(server, scripted):
 def test_conversation_detach_writes_intent(server, scripted):
     """End-to-end gating: a conversation holds background-tasks by default, so a `detach` action
     passes the grant layer and drops an intent file for the DetachedManager."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
 
     d = conv_mod.create_conversation(server, slug="c-bg",
                                      first_message="scrape the whole site in the background")
@@ -1162,7 +1163,7 @@ def test_commands_catalog_and_command_flagged_message(client):
     r = c.post(f"/api/conversations/{slug}/message",
                data={"text": "/read_file instruction.md", "command": "1"})
     assert r.status_code == 200
-    from rsched.paths import read_json as _rj
+    from rsched.core.paths import read_json as _rj
     msgs = sorted((server.conversations_home / slug / "inbox").glob("msg-*.json"))
     flagged = [m for m in msgs if (_rj(m) or {}).get("command")]
     assert len(flagged) == 1

@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from rsched.hooks import Hook, addressee, split_addressee
-from rsched.hooks.hookwho import OPERATOR, TRIAGE, by_recipient, concerns, recipients
-from rsched.hooks.reportinv import hook_of_row
-from rsched.hooks.reportproj import rows_for
+from rsched.messages.reports.reportinv import hook_of_row
+from rsched.messages.reports.reportproj import rows_for
+from rsched.readmodels.hookwho import OPERATOR, TRIAGE, by_recipient, concerns, recipients
 
 #: The ledger shapes F945's census found, as rows: two filings (one addressed, one triage) and
 #: the lifecycle facts about them. Read back through the real inverse, so these are the hooks the

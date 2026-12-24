@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.config import DEFAULT_BUDGETS
-from rsched.web.api_conversation_create import _BUDGET_FIELDS, ComposerForm
+from rsched.web.conversations.api_conversation_create import _BUDGET_FIELDS, ComposerForm
 from servers import authed_client, seeded_server
 
 _HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations-head.js"

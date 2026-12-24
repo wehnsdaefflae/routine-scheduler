@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.patterns import recommend
+from rsched.settings import recommend
 
 
 def _pattern(slug: str, workflow: str) -> dict:
@@ -17,7 +17,7 @@ def _pattern(slug: str, workflow: str) -> dict:
 def library(monkeypatch):
     def install(patterns: list[dict], pick: object) -> None:
         monkeypatch.setattr(recommend.store, "list_all", lambda _home: patterns)
-        monkeypatch.setattr("rsched.workflows.suggest._ask_json",
+        monkeypatch.setattr("rsched.authoring.suggest._ask_json",
                             lambda *_a, **_k: (pick, ""))
     return install
 

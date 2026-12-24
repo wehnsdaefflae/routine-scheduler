@@ -2,7 +2,7 @@
 
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 
 SKIP_TS, RUN_TS = "20261023-030000", "20261023-150000"
 

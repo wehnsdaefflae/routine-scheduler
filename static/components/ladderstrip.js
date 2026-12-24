@@ -1,6 +1,6 @@
 // The rail's OVERSIGHT strip: what the escalation ladder did to this run. Three facts, in the
 // order a reader needs them — which rung is current, how many turns until the next escalation,
-// and what the last rung ruled (engine/ladder.py's four events, folded by readmodels/ladder.py).
+// and what the last rung ruled (engine/oversight/ladder.py's four events, folded by readmodels/run_view/ladder.py).
 //
 // It renders NOTHING and hides its rail section when the run has no ladder record, which is the
 // overwhelming majority: a card that is always there and always empty teaches a reader to skip

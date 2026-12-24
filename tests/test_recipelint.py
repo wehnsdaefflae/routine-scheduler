@@ -7,8 +7,8 @@ tests/test_recipe_contract.py.
 from types import SimpleNamespace
 
 from helpers import declare_outcome
-from rsched import cli
-from rsched.workflows.recipelint import recipe_notes
+from rsched.cli import cli
+from rsched.lint.recipelint import recipe_notes
 
 MAIN = """# Test recipe
 
@@ -167,7 +167,7 @@ def test_a_recipe_the_baseline_names_keeps_its_note_and_passes(
         cli_server, make_routine, tmp_path, capsys, monkeypatch):
     """The ratchet's other half at the command: an exempt recipe is still REPORTED, and the
     command stays green — which is what kept the check alive while the fleet was breaching."""
-    from rsched.workflows import toolbaseline
+    from rsched.lint import toolbaseline
 
     monkeypatch.setattr(toolbaseline, "BASELINE", {"testr": 1})
     d = make_routine(slug="testr")

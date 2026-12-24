@@ -1,14 +1,14 @@
 """A reminder pattern that backtracks catastrophically is cut off at `MATCH_TIMEOUT_S` and reads
 as not firing, so it cannot stall the hold check every action passes (D257,
-rsched/remind_match.py); the write gate compiles on the same engine the match runs on."""
+rsched/reminders/remind_match.py); the write gate compiles on the same engine the match runs on."""
 
 from __future__ import annotations
 
 import time
 
 from helpers import reminder
-from rsched import remind_match
-from rsched import reminder_checks as checks
+from rsched.reminders import remind_match
+from rsched.reminders import reminder_checks as checks
 
 
 def test_a_catastrophic_pattern_is_cut_off_and_does_not_fire():

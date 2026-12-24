@@ -1,4 +1,4 @@
-"""ACTION CHAINING (engine/chain.py, operator 2026-10-23): a reply's actions run in order,
+"""ACTION CHAINING (engine/actions/chain.py, operator 2026-10-23): a reply's actions run in order,
 inside one turn, and every result comes back together at the start of the next turn.
 """
 
@@ -10,9 +10,9 @@ import yaml
 
 from helpers import server_for
 from rsched.endpoints.base import Completion
-from rsched.engine import chain
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions import chain
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 
@@ -250,7 +250,7 @@ def test_every_chained_action_is_counted_and_recorded_as_its_own_turn_record(mak
 ])
 def test_what_stops_a_chain(obs, expected, make_routine, scripted, tmp_path):
     """The stop conditions, each asked of the one predicate that already classifies it."""
-    from rsched.engine import hold as hold_mod
+    from rsched.engine.loop import hold as hold_mod
 
     assert ("was HELD" in expected) == hold_mod.is_hold(obs)
     reason = chain._stop_reason(_FakeLoop(), obs)

@@ -106,7 +106,7 @@ def test_no_type_token_names_a_serif_face():
     """The console uses no serif type (operator, 2026-10-12: "you need to make sure not to use
     serif fonts in the webui").
     """
-    from rsched import docs_build
+    from rsched.web import docs_build
 
     for name, text in (("static/base.css", BASE),
                        ("docs_build.THEME_TOKENS", docs_build.THEME_TOKENS)):

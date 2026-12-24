@@ -1,7 +1,7 @@
 // What the fleet OWED and did not deliver — the health stream's blocked-work events, rendered
 // (R2653).
 //
-// `readmodels/health_stream.py` + `GET /api/health/blocked` shipped in 0.3xx and no console ever
+// `health/health_stream.py` + `GET /api/health/blocked` shipped in 0.3xx and no console ever
 // read them: measured at 0.432.0, `health/blocked` had no hit anywhere in static/. The endpoint
 // says so about itself — its handler docstring explains that it ships a `vocabulary` payload "so
 // the console renders a label it was not compiled with", a piece of UI design for a consumer
@@ -25,7 +25,7 @@
 //
 // TWO UNITS of magnitude, which the server decides per row (`kind`) and this renders without
 // being compiled with any event name, exactly as `means` and `waiting_on_you` already are
-// (R3418 · `readmodels/blocked_kinds.py`): incidents are counted, standing conditions are
+// (R3418 · `health/blocked_kinds.py`): incidents are counted, standing conditions are
 // measured by how long they have stood. The panel's own summary therefore carries two figures
 // and never adds them.
 

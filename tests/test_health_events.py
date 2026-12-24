@@ -5,9 +5,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from rsched import health_events, health_vocab
+from rsched.health import health_events, health_vocab
 
-SRC = Path(health_events.__file__).parent
+SRC = Path(health_events.__file__).parents[1]
 
 
 def _documented() -> set[str]:

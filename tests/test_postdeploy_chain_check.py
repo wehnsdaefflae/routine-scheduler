@@ -4,8 +4,8 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_config
-from rsched import cli_postdeploy
-from rsched.postdeploy import CHECK_NAMES, FAIL, NOTE, PASS, exit_code, model_chain_depth
+from rsched.daemon import cli_postdeploy
+from rsched.daemon.postdeploy import CHECK_NAMES, FAIL, NOTE, PASS, exit_code, model_chain_depth
 
 NAME = CHECK_NAMES[4]
 
@@ -145,7 +145,7 @@ def test_an_unparseable_routine_is_left_to_validate_and_breaks_no_boot(tmp_path)
 def test_the_checklists_exit_code_is_unchanged_by_the_new_check(verdicts, code):
     """Adding a fifth check must not change what a clean session means. Only FAIL moves it, and
     this check never returns one."""
-    from rsched.postdeploy import Check
+    from rsched.daemon.postdeploy import Check
 
     # strict=False on purpose: the point is a PARTIAL checklist (two verdicts against five
     # names), because what is asserted is that only FAIL moves the code, not the length

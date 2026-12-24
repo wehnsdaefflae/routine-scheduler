@@ -9,9 +9,10 @@ from typing import cast
 import yaml
 from pydantic import AliasPath, Field, ValidationError, ValidationInfo, field_validator
 
-from .. import rootmodes
-from ..ids import is_slug
-from ..paths import atomic_write_yaml, read_yaml
+from rsched.core.ids import is_slug
+from rsched.core.paths import atomic_write_yaml, read_yaml
+from rsched.permissions import rootmodes
+
 from .base import (
     DEFAULT_BUDGETS,
     DEFAULT_CAPABILITIES,
@@ -86,7 +87,7 @@ class RoutineConfig(_Config):
     # model of the role's failover chain serves a turn runs at this effort.
     efforts: dict[str, str] = Field(default_factory=dict)
     # What the routine EXISTS to produce for its principal, as numbers its scripts/outcome.py
-    # computes each run (config/outcome.py, engine/outcome.py). None = undeclared.
+    # computes each run (config/outcome.py, engine/finish/outcome.py). None = undeclared.
     outcome: OutcomeConfig | None = None
     # OAuth connection bindings: provider id → account label (Settings → Connections). A run bound
     # here gets that provider's current access token injected into any util that declares it (as
@@ -97,7 +98,8 @@ class RoutineConfig(_Config):
     # Machines) — the list IS the grant; the reserved `remote` util receives the bound machines'
     # connection details + private keys. Never set by a run. See docs/remote-machines.md.
     machines: list[str] = Field(default_factory=list)
-    # While a bound machine logs in as root: which calls are risk-rated (rsched/rootmodes.py)
+    # While a bound machine logs in as root: which calls are risk-rated
+    # (rsched/permissions/rootmodes.py)
     root_check: rootmodes.RootCheck = rootmodes.DEFAULT
     # Grant-decision rows (entities.py ids): the deny-forever tombstones for ANY entity
     # (`util:discord: false` — asks are suppressed) plus secret exposure, the one class
@@ -128,7 +130,7 @@ class RoutineConfig(_Config):
         k: list(v) if isinstance(v, list) else v for k, v in DEFAULT_CAPABILITIES.items()})
     fs_read_roots: list[HomePath] = Field(default_factory=list)
     # A write root that is a directory directly under `.control/group-stores/` is a SHARED
-    # STORE this routine shares with every other routine naming it (rsched/sharedstores.py).
+    # STORE this routine shares with every other routine naming it (rsched/fleet/sharedstores.py).
     fs_write_roots: list[HomePath] = Field(default_factory=list)
     # Event triggers — fire the routine on an external event, alongside cron. One
     # canonical list of {id, type, …} entries (one type exists: webhook; a later one arrives
@@ -141,18 +143,17 @@ class RoutineConfig(_Config):
     # Whether the routine-improver meta routine visits this routine (default: yes; the
     # toggle on the routine page opts out with `improve: false`).
     improve: bool = True
-    # ACTION CHAINING (engine/chain.py, operator 2026-10-23): a reply's actions run IN ORDER,
-    # the chain stopping at the first that fails, and every result comes back together at the
-    # start of the next turn — one turn, one model call. ON for every routine; the toggle on
-    # the routine page opts out with `chain_actions: false`, which restores one action per turn.
-    # Default TRUE and a missing key means ON: a scaffold writing an explicit value is how 28
-    # configs sat on a superseded default for weeks (R2782), so nothing writes this but a user
-    # turning it off.
+    # ACTION CHAINING (engine/actions/chain.py, operator 2026-10-23): a reply's actions run IN
+    # ORDER, the chain stopping at the first that fails, and every result comes back together at the
+    # start of the next turn — one turn, one model call. ON for every routine; the toggle on the
+    # routine page opts out with `chain_actions: false`, which restores one action per turn. Default
+    # TRUE and a missing key means ON: a scaffold writing an explicit value is how 28 configs sat on
+    # a superseded default for weeks (R2782), so nothing writes this but a user turning it off.
     chain_actions: bool = True
     # LIVE ARTIFACTS: whether a run is TAUGHT the form — one prompt line naming the ```live
-    # fence and the `artifacts/<name>.live.html` document (engine/capabilities.py). RENDERING is
-    # unconditional, so an old transcript reads the same either way; only the teaching stops.
-    # BEHAVIOUR (engine/runrecord.py): it changes what a run is told it may produce.
+    # fence and the `artifacts/<name>.live.html` document (engine/prompt/capabilities.py). RENDERING
+    # is unconditional, so an old transcript reads the same either way; only the teaching stops.
+    # BEHAVIOUR (engine/finish/runrecord.py): it changes what a run is told it may produce.
     charts: bool = False
     # The escalation ladder (docs/designs.md § The escalation ladder): whether a run of this
     # routine is supervised at all (`enabled`, default false — no live routine changes
@@ -319,12 +320,16 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
     problems += tuning_problems
     cfg.tuning = tuning
     cfg.deliberation = tuning.get("deliberation", DEFAULT_DELIBERATION)
-    from ..grants import normalize_capabilities  # function-level: grants imports engine.actions
+    from rsched.permissions.grants import (
+        normalize_capabilities,  # function-level: grants imports engine.actions
+    )
 
     cfg.capabilities, cap_problems = normalize_capabilities(cfg.capabilities)
     problems += cap_problems
-    from ..entities import GUARDED_ROOT_REASON, normalize_grants
-    from ..rootgrants import roots_naming_a_store  # the WRITTEN form; F1049 says why
+    from rsched.permissions.entities import GUARDED_ROOT_REASON, normalize_grants
+    from rsched.permissions.rootgrants import (
+        roots_naming_a_store,  # the WRITTEN form; F1049 says why
+    )
 
     cfg.grants, grant_problems = normalize_grants(cfg.grants)
     problems += grant_problems
@@ -338,7 +343,7 @@ def load_routine(routine_dir: Path) -> tuple[RoutineConfig | None, list[str]]:
         for root in roots_naming_a_store(getattr(cfg, key)):
             problems.append(f"{key}: {root} {GUARDED_ROOT_REASON}. Every run of this routine "
                             "has it mounted — narrow the grant to what the recipe needs.")
-    from ..triggers import validate_triggers
+    from rsched.scheduling.triggers import validate_triggers
 
     cfg.triggers, trigger_problems = validate_triggers(cfg.triggers)
     problems += trigger_problems

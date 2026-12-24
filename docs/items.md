@@ -24,8 +24,8 @@ request" — deliberately, because the backlog is a producer's view and the summ
 reader's.
 
 Items are a READ MODEL: five files on disk are merged into one shape on demand
-(`rsched/readmodels/items.py` for the four maintenance sources, `rsched/readmodels/item_reports.py`
-for an `R<n>`'s own shape and derived status, `rsched/readmodels/summaries.py` for the fifth).
+(`rsched/readmodels/items/items.py` for the four maintenance sources, `rsched/items/item_reports.py`
+for an `R<n>`'s own shape and derived status, `rsched/readmodels/items/summaries.py` for the fifth).
 The report half sits apart because it answers a different question: a finding's status is READ
 from what self-audit wrote, a report's is DERIVED from the event rows the engine stamped. Both
 are read from ONE store, the hook stream: since F945 step 5 the findings and decisions of the
@@ -46,7 +46,7 @@ the engine's own finish ever touches.
 | `<routines>/.control/hooks.jsonl` | the engine (`rsched/hooks/reportproj`, D152) — the SOURCE, written first, and since step 9 also what every report surface READS (`rsched/hooks/reportread`) | every report a run filed, and how far an addressed one got; since F945 also every finding and decision the engine has observed (`rsched/hooks/itemproj`), so one stream carries all of it — and the Messages page reads it WHOLE: `readmodels/hook_activity.whole_stream` folds every row by whom it concerns (`rsched/hooks/hookwho`) and reports how many of them it attributed, so a source no reading places is visible as a gap rather than absent |
 | `<routines>/.control/reports.jsonl` | the engine, as a PROJECTION of the stream above — kept for its readers OUTSIDE the engine (the operator reads it by eye, routine scripts fold it); no engine read opens it | the same reports, in the same bytes it has always had |
 | `<routines>/.control/config-changes.jsonl` | the web layer, at every door that writes a routine's `routine.yaml` (`rsched/configlog`, F1020): the shared choreography `web/routines_common.write_routine_config`, the grant apply, and the grant-decision rows. Append-only, written AFTER the config write has landed and unable to refuse one, so it is a LOWER BOUND on what happened — a line that is there happened | one row per change: the routine, the fields, each field's before/after, the authority it ran under (every config-mutating route refuses the routine token, so a write that reached one was the operator's) and the door it came in by. `configlog.provenance` answers "who authorized this field", so a bleed check can say "granted by the operator on the routine page at 14:02" instead of "changed", and "nothing recorded it" is a DIFFERENT answer from drift |
-| `<routines>/.control/item-records.json` | the daemon (`daemon/item_record_watch` → `rsched/item_records.py`), as a PROJECTION of the stream above — the hook is written first and this file is folded from it (`rsched/hooks/itemproj`, F945), in the same bytes and for the same readers it has always had | the LAST RECORDED row of every finding and decision `report.json` ever carried, and when it left |
+| `<routines>/.control/item-records.json` | the daemon (`daemon/item_record_watch` → `rsched/items/item_records.py`), as a PROJECTION of the stream above — the hook is written first and this file is folded from it (`rsched/hooks/itemproj`, F945), in the same bytes and for the same readers it has always had | the LAST RECORDED row of every finding and decision `report.json` ever carried, and when it left |
 
 `report.json` carries only the CURRENT window (schema 1: `run_id`, `generated`,
 `since{commit,window}`, `summary`, `findings[]`, `decisions[]`) — a report lists the items
@@ -82,7 +82,7 @@ scratch from the routine's first runs (keyed by run id, arbitrary payloads), whi
   "addressed": [{"ts": "…", "commit": "d0ab60d…", "run_id": "self-audit:20260725-000002",
                  "summary": "0.103.0 — F202 run messages carry file attachments…",
                  "title": "", "link": "explicit"}],
-  "evidence": ["src/rsched/web/api_runs.py"],
+  "evidence": ["src/rsched/web/runs/api_runs.py"],
   "refs": ["F200"],
   "archive_only": false,
   "severity": "improvement"
@@ -107,7 +107,7 @@ scratch from the routine's first runs (keyed by run id, arbitrary payloads), whi
   reads as the last wholesale rewrite of report.json.
 - **`first_seen`** + **`first_seen_or_earlier`** — when this instance first saw the item, so an
   age is computable and "the ten oldest" answerable (F753). Spec and only writer:
-  `rsched/firstseen.py` over `<routines>/.control/item-first-seen.json`. An item predating that
+  `rsched/items/firstseen.py` over `<routines>/.control/item-first-seen.json`. An item predating that
   store's epoch carries a FLOOR, rendered "or earlier"; a report and a summary read exactly.
 - **`addressed[]`** — every changelog row linked to this item, newest first: `ts`, `commit`,
   `run_id`, `summary`, `title`, and `link`. This is the "when was it addressed" history, and it
@@ -183,7 +183,7 @@ Precedence, in order — the first rule that applies wins:
 and only on a measurement: a change contract naming the item in its `items`
 (`rsched/changecontracts.py`, D262) whose targeted signature read, after the change, either
 REGRESSED or — a friction or health signature — still present with no movement
-(`readmodels/item_recurrence.py`). The report's `addressed` said the fix shipped; the contract,
+(`readmodels/items/item_recurrence.py`). The report's `addressed` said the fix shipped; the contract,
 written by the fix's own proposer before the evidence, says whether it held. A contract still
 `underexposed`, and a signature that never occurred on either side, change nothing. The card says
 what came back, after which change, on which routine. A `recurred` item counts as live work
@@ -224,7 +224,7 @@ wants to be WOKEN by deliveries declares a `report` trigger on its own Triggers 
 **Where the detail cap bites.** A report's `detail` is capped at `reports.DETAIL_MAX` (4000
 characters) **in the DELIVERED message only**: the ledger row keeps it whole, and the cut
 message carries a marker naming its own `R<n>` as the row holding the rest (`reports.clip_detail`,
-implemented in `rsched/report_detail.py` — the bound belongs to the DELIVERY, not to the ledger;
+implemented in `rsched/messages/reports/report_detail.py` — the bound belongs to the DELIVERY, not to the ledger;
 D177, the operator 2026-10-11: *"the ledger is cheap disk, the prompt is the scarce resource, and
 R2436's lost question would have been recoverable"*).
 The filer is told in its own observation how many characters did not reach the reader, and that
@@ -375,7 +375,7 @@ days before the count, so `disabled` is not `defunct`), while `retired` is the r
 line reached and is permanent. Nothing is written and nothing is dropped — the row comes back as an
 observation, and the sender re-files it to the owner that holds the problem now, or leaves `target`
 out so it goes to triage, which is read. Which owner that is was the sender's guess until the
-refusal started SUGGESTING it (`rsched/recipients.py`): the usual reason a routine is switched
+refusal started SUGGESTING it (`rsched/messages/recipients.py`): the usual reason a routine is switched
 off is that its work moved, so the refusal names the routines that would read the report, best
 first — the one carrying the target as a task (docs/jobs.md, "Merging routines"; the task is
 named, so the hand-off lands on the right work), then its lane-mates, the routines sharing a store
@@ -391,7 +391,7 @@ nothing checks that what was deferred INTO it actually shipped — the deferral 
 prose. The deferred piece becomes an open item nowhere and is simply gone. That is not
 hypothetical: D98's stopping-conditions panel was deferred into F324 on 2026-08-21, F324 closed
 `addressed` on 2026-08-26 naming R339/R340/R341/F336 as delivered, and the panel was never built.
-`readmodels/orphans.py` reads the ledger for deferral phrasings naming a carrier and flags any
+`readmodels/items/orphans.py` reads the ledger for deferral phrasings naming a carrier and flags any
 whose carrier is CLOSED and whose closure evidence — the carrier's own `detail` plus the
 changelog rows whose `items` name it — never mentions the deferring ids. (Prose mentions are
 deliberately not evidence: the deferring sentence names both the source and the carrier, so
@@ -412,7 +412,7 @@ run ever can. Retracted rows are excluded — retraction unlinks the message on 
 message still sitting in the inbox is the normal waiting state, not this.
 
 **A live row a SETTLED report's prose claimed to dispose of.** The third loss mechanism
-(`readmodels/prose_closures.py`, F793), and the one where the row looks attended to: some report
+(`readmodels/items/prose_closures.py`, F793), and the one where the row looks attended to: some report
 said in its own words that it closed the row, while its `answers`/`settles`/`supersedes` named
 none of it. R2886 is the specimen — it opened "Closing R2313. Both halves disposed of", carried
 `answers: "R2743"` + `closes: true` + no `settles`, and R2313 stayed the oldest live row on the
@@ -486,7 +486,7 @@ items[]              the matching items, newest origin first (`total` = matches 
                      reflink turns it on): counting one would put this page 14 apart from
                      self-audit's own vitals line over the same ledger.
 counts{type,status,  totals across the UNFILTERED set, for the filter chips
-       active}       (`readmodels/item_counts.py`). `active` cross-tabulates the other two
+       active}       (`readmodels/items/item_counts.py`). `active` cross-tabulates the other two
                      into five parts that never overlap: `worklist` (non-summary, non-folded
                      items open or in_progress, minus those in transit) + `unread`
                      (summaries still open) + `folded` (rows another report took over) +
@@ -536,7 +536,7 @@ browsing by default because a folded row cannot be answered and settles with its
 never hidden from a `search` that names one), `limit`.
 
 The STRUCTURED reviewer feedback (finding comments, decision answers) keeps its tagged
-channel: `POST`/`PUT /api/audit/feedback` (`rsched/web/api_audit.py`) write and edit tagged
+channel: `POST`/`PUT /api/audit/feedback` (`rsched/messages/api_audit.py`) write and edit tagged
 messages in the self-audit routine's inbox, where the next run drains them — their text is
 re-formatted from fields, which is why they cannot ride the generic endpoint. Everything
 else — the free note for the next run, and withdrawing ANY queued message — goes through
@@ -546,7 +546,7 @@ still happens on the Decisions page, through the same inbox.
 ## Report ids
 
 The `report` action stamps a monotonic `R<n>` on every report as it is appended
-(`rsched/reports.py`), under the same advisory file lock the append takes, so two runs filing
+(`rsched/messages/reports/reports.py`), under the same advisory file lock the append takes, so two runs filing
 at once cannot collide; a filing that cannot take the lock (a holder stalled past the lock's
 timeout) is refused and says so, rather than numbered without it. The id comes back in the
 action's observation, so the filing run can name it in its own summary, and it is how a later

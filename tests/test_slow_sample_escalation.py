@@ -14,8 +14,8 @@ import pytest
 from fastapi import FastAPI
 
 from helpers import tmp_server
-from rsched.web import slowsample, slowsnapshot
-from rsched.web.slowsample import SlowWatch
+from rsched.web.diagnostics import slowsample, slowsnapshot
+from rsched.web.diagnostics.slowsample import SlowWatch
 
 
 def _watch(tmp_path, **kw):

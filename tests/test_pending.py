@@ -9,9 +9,9 @@ import pytest
 import yaml
 
 from helpers import PRODUCES
-from rsched import pending
-from rsched.engine.create_routine import handle_create_routine
-from rsched.engine.manage_lane import handle_manage_lane
+from rsched.engine.actions.create_routine.create_routine import handle_create_routine
+from rsched.engine.actions.manage_lane import handle_manage_lane
+from rsched.messages import pending
 from servers import authed_client, seeded_server
 
 
@@ -99,7 +99,7 @@ def test_a_conversation_still_materializes_rather_than_queuing(server, tmp_path)
     """The conversation path is untouched: F328 removed the REFUSAL, not the two-step flow."""
     from types import SimpleNamespace
 
-    from rsched import conversations as conv_mod
+    from rsched.runs import conversations as conv_mod
 
     d = conv_mod.create_conversation(server, slug="c-x", first_message="make me a routine")
     ctx = SimpleNamespace(server=server, routine=SimpleNamespace(slug="c-x", dir=d), depth=0,
@@ -145,7 +145,7 @@ def test_materialize_creates_the_routine_and_tells_the_proposer(server, sched_ct
 
 
 def test_materialize_a_lane_uses_the_same_store_the_page_writes(server, sched_ctx, client):
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     handle_manage_lane(sched_ctx, {"verb": "create", "name": "FAU comms",
                                    "members": ["routine-improver"]})
@@ -162,7 +162,8 @@ def test_a_materialized_lane_schedule_carries_its_zone_and_arms_now(server, sche
     """The lane PATCH and the conversation's own manage_lane save a cron WITH the server zone
     and rescan; the proposal path wrote a bare cron (read in whatever zone the server had at
     each rescan) and left the fire table to the next periodic pass."""
-    from rsched import lanes, schedule
+    from rsched.config import schedule
+    from rsched.fleet import lanes
 
     monkeypatch.setattr(schedule, "server_tz", lambda: "Europe/Berlin")
     rescans: list[int] = []
@@ -233,7 +234,7 @@ def test_queued_records_carry_the_provenance_the_page_shows(server, sched_ctx):
 def test_lane_update_leaves_unproposed_fields_alone(server, sched_ctx, client):
     """`on_failure` is a tri-state in the store and `cron` "" clears a schedule, so a field the
     proposal never carried must not be rewritten by a default."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     rec = lanes.create(server.routines_home, name="G", members=[{"slug": "routine-improver"}],
                        on_failure="continue", cron="0 7 * * *")
@@ -255,8 +256,8 @@ def test_a_queued_proposal_never_renders_as_a_completed_action(server, sched_ctx
     and name nothing it did not do — so the render is checked for the NULL target that made
     those lines, not for one wording of them.
     """
-    from rsched.engine.obs_admin import format_admin
-    from rsched.lanes import create as create_lane
+    from rsched.engine.observations.obs_admin import format_admin
+    from rsched.fleet.lanes import create as create_lane
 
     lane = create_lane(server.routines_home, name="Professional · Daily",
                        members=[{"slug": "routine-improver"}])
@@ -296,7 +297,7 @@ def test_a_queued_proposal_naming_an_unknown_lane_says_so(server, sched_ctx):
     """A proposal is filed without validating the target (the review is the gate), so the ack
     must say the target is UNKNOWN and that review will fail — naming an id the store does not
     hold as if it were a real chain is how `None` read as a real one."""
-    from rsched.engine.obs_admin import format_admin
+    from rsched.engine.observations.obs_admin import format_admin
 
     obs = handle_manage_lane(sched_ctx, {"verb": "delete", "target": "lane-nope"})
     line = format_admin(obs, "manage_lane")

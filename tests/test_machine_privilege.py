@@ -1,4 +1,4 @@
-"""Whether a machine's login has root rights is read off the box (rsched/machine_privilege.py):
+"""Whether a machine's login has root rights is read off the box (rsched/machines/machine_privilege.py):
 `id` answers it, the record is keyed to the login it was probed as, and a box never probed —
 or one that would not answer — stays checked."""
 
@@ -9,9 +9,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import machine_privilege as mp
-from rsched import sandbox, utils_run
 from rsched.config import MachineConfig
+from rsched.execution import utils_run
+from rsched.machines import machine_privilege as mp
+from rsched.sandbox import sandbox
 
 
 def _mac(user="mark", **kw) -> MachineConfig:
@@ -91,7 +92,7 @@ def test_a_run_asks_each_unknown_box_once(tmp_path, monkeypatch):
     process — an unreachable box costs one attempt per run, a known one none."""
     asked: list[str] = []
     monkeypatch.setattr(mp, "_asked", set())
-    monkeypatch.setattr("rsched.utils_lib.exists", lambda home, name: True)
+    monkeypatch.setattr("rsched.utils.utils_lib.exists", lambda home, name: True)
     monkeypatch.setattr(mp, "probe", lambda server, name, timeout: asked.append(name) or {})
     server = _server(tmp_path)
     server.machines |= {"known": _mac()}

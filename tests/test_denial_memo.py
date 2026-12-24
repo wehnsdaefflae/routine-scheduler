@@ -8,10 +8,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import server_for
-from rsched.engine.denialmemo import PERMANENCE_MARK, answer
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.denialmemo import PERMANENCE_MARK, answer
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
 TS = "20261027-090000"

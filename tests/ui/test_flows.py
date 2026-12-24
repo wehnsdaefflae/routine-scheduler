@@ -1606,7 +1606,7 @@ def test_global_stream_remints_ticket_on_reconnect(ui, ui_page, monkeypatch):
     the sync API until the test times out."""
     from urllib.parse import parse_qs, urlparse
 
-    from rsched.web import streams
+    from rsched.web.live import streams
 
     async def ends_at_once(_bus):
         for _ in ():

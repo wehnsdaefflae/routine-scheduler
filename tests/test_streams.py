@@ -12,9 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from rsched.core.paths import atomic_write_json
 from rsched.daemon.events import EventBus
-from rsched.paths import atomic_write_json
-from rsched.web import streams
+from rsched.web.live import streams
 from run_builders import mk_run
 
 TS = "20260710-120000"

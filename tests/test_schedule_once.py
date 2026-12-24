@@ -11,12 +11,13 @@ import pytest
 
 from helpers import tmp_server
 from once_builders import _routine
-from rsched import registry, schedule_once
-from rsched.daemon.schedule_once import OneShotManager
-from rsched.engine.actions import validate_action
-from rsched.engine.admin_handlers import handle_schedule_run
-from rsched.grantpolicy import GrantPolicy
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.daemon.managers.schedule_once import OneShotManager
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.admin_handlers import handle_schedule_run
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.runs import registry
+from rsched.scheduling import schedule_once
 from run_builders import FakeRunner
 
 
@@ -128,7 +129,7 @@ async def test_the_wake_up_text_goes_through_the_one_inbox_writer(tmp_path, monk
     exists for exactly the channels whose filename is a KEY (`once-<id>` is an idempotency
     key — a crash between the write and the unlink must re-deliver the same file, not queue
     a second). This manager hand-rolled the filename beside that writer."""
-    from rsched.engine import inbox as inbox_mod
+    from rsched.messages import inbox as inbox_mod
 
     server = tmp_server(tmp_path)
     d = _routine(server)
@@ -347,7 +348,7 @@ async def test_manager_wakes_conversation_by_resume(tmp_path):
     a conversation continues its ONE run in place) with the reason injected first."""
     from datetime import UTC, datetime, timedelta
 
-    from rsched.daemon.schedule_once import OneShotManager
+    from rsched.daemon.managers.schedule_once import OneShotManager
 
     server = tmp_server(tmp_path)
     conv_dir = tmp_path / "conversations" / "chatty"

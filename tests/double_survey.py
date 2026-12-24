@@ -25,10 +25,10 @@ NOT_SUITE = frozenset({"double_survey.py", "test_double_conformance.py"})
 #: tests/test_rules_manage.py:204 and tests/test_child.py:110 impersonate in 4-5-attribute
 #: slices, none of them checked against the real class before this test existed.
 IMPERSONATED: dict[str, tuple[Path, str]] = {
-    "loop": (SRC / "engine" / "loop.py", "EngineLoop"),
-    "ctx": (SRC / "engine" / "run_context.py", "RunContext"),
-    "budgets": (SRC / "engine" / "budgets_config.py", "Budgets"),
-    "transcript": (SRC / "engine" / "transcript.py", "Transcript"),
+    "loop": (SRC / "engine" / "loop" / "loop.py", "EngineLoop"),
+    "ctx": (SRC / "engine" / "loop" / "run_context.py", "RunContext"),
+    "budgets": (SRC / "engine" / "budgets" / "budgets_config.py", "Budgets"),
+    "transcript": (SRC / "runs" / "transcript.py", "Transcript"),
     # `routine` is the pydantic RoutineConfig, and it is checkable by exactly the same `ast`
     # pass: pydantic POPULATES an instance from a dict, but the SURFACE is declared in the file
     # as ordinary annotated class attributes (`slug: str`, `dir: Path`, …) — measured, the ast
@@ -58,6 +58,13 @@ STUBS: dict[str, str] = {
 #: chosen — see the SCOPE paragraph in tests/test_double_conformance.py for the counts that
 #: rejected the whole of `src/rsched`.
 SCOPE: tuple[str, ...] = ("endpoints", "engine")
+
+#: The same measured set under the package layout: two engine-run modules that sit beside the run
+#: store and the read models stay claimable, and two hook modules that sit under `engine/assists`
+#: stay out — `_Dir(dir=…)` is one field wide, the shape that rejected the whole of `src/rsched`.
+SCOPE_ALSO: tuple[str, ...] = ("readmodels/gatereplay.py", "runs/rundo.py")
+SCOPE_NOT: frozenset[str] = frozenset({"engine/assists/restart_hook.py",
+                                       "engine/assists/points.py"})
 
 
 class Double(NamedTuple):
@@ -259,14 +266,15 @@ def _fields(cls: ast.ClassDef) -> tuple[frozenset[str], frozenset[str]]:
 def scoped_dataclasses() -> tuple[tuple[str, str, frozenset[str], frozenset[str]], ...]:
     """Every dataclass under SCOPE a namespace could stand in for: (name, module, fields, required)."""
     out: list[tuple[str, str, frozenset[str], frozenset[str]]] = []
-    for folder in SCOPE:
-        for path in py_files(SRC / folder):
-            for node in ast.walk(parse_file(path)):
-                if not isinstance(node, ast.ClassDef) or not _is_dataclass(node) or node.bases:
-                    continue
-                every, required = _fields(node)
-                if every and required:
-                    out.append((node.name, str(path.relative_to(REPO)), every, required))
+    paths = [path for folder in SCOPE for path in py_files(SRC / folder)
+             if path.relative_to(SRC).as_posix() not in SCOPE_NOT]
+    for path in (*paths, *(SRC / also for also in SCOPE_ALSO)):
+        for node in ast.walk(parse_file(path)):
+            if not isinstance(node, ast.ClassDef) or not _is_dataclass(node) or node.bases:
+                continue
+            every, required = _fields(node)
+            if every and required:
+                out.append((node.name, str(path.relative_to(REPO)), every, required))
     return tuple(sorted(out))
 
 

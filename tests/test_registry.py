@@ -6,10 +6,11 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from helpers import tmp_server
-from rsched import firetimes, registry, retention, runindex
 from rsched.config import load_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.runs import registry, retention, runindex
+from rsched.runs.transcript import read_events
+from rsched.scheduling import firetimes
 from run_builders import mk_run
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -154,7 +155,7 @@ def test_retention_spares_alive_runs(make_routine):
 
 
 def test_run_ts_is_always_utc():
-    from rsched.ids import run_ts
+    from rsched.core.ids import run_ts
     # an aware Berlin time (03:00:03 = 01:00:03 UTC) is recorded in UTC, not server-local
     assert run_ts(datetime(2026, 7, 15, 3, 0, 3, tzinfo=BERLIN)) == "20260715-010003"
     # a plain UTC time is unchanged

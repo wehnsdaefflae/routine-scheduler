@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pathlib
 
-from rsched import entities
+from rsched.permissions import entities
 
 
 def _count_resolves(monkeypatch, work) -> int:

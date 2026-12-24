@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched import configlog
+from rsched.config import configlog
 from rsched.config.routine import record_grants
 
 
@@ -84,7 +84,7 @@ def test_a_deny_forever_is_recorded_too_or_the_log_lies_by_omission(tmp_path):
     it on one exit only would read "nothing recorded it" for half the operator's decisions —
     exactly the ambiguity the log exists to remove.
     """
-    from rsched.web.grants_apply import apply_forever
+    from rsched.permissions.grants_apply import apply_forever
 
     home, rd = _home(tmp_path)
     record_grants(rd, {"util:mail": True})          # an existing row, so `from` is not empty
@@ -129,7 +129,7 @@ def test_an_allow_forever_over_a_secret_is_recorded_with_its_rows(tmp_path):
     `fields: [], changes: {}`, so provenance() answered "nothing recorded it" for exactly the
     decisions it exists to attribute.
     """
-    from rsched.web.grants_apply import apply_forever
+    from rsched.permissions.grants_apply import apply_forever
     home, rd = _home(tmp_path)
     apply_forever(None, rd, ["secret:FAU_USER"], "allow_forever")
     row = configlog.provenance(home, "bina", "grants")
@@ -145,7 +145,7 @@ def test_a_native_key_and_a_grant_row_are_both_named_in_one_decision(tmp_path):
     the secret lands a row, so both names belong in the same record or the reader learns half
     of what the operator did.
     """
-    from rsched.web.grants_apply import apply_forever
+    from rsched.permissions.grants_apply import apply_forever
     home, rd = _home(tmp_path)
     apply_forever(None, rd, ["machine:gpu-box", "secret:FAU_USER"], "allow_forever")
     row = configlog.provenance(home, "bina", "grants")

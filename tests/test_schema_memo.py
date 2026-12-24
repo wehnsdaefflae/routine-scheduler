@@ -7,10 +7,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import health_events, server_for
-from rsched.engine import wrongturn
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.loop import wrongturn
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
 TS = "20261025-090000"

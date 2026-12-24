@@ -1,18 +1,21 @@
-"""ONE table of sealed paths, every layer agreeing with it (`rsched/sealtable.py`)."""
+"""ONE table of sealed paths, every layer agreeing with it (`rsched/sandbox/sealtable.py`)."""
 
 from __future__ import annotations
 
 import pytest
 
 from helpers import run_context, server_config
-from rsched import ownseal, runledger, sealtable
-from rsched.engine import docread, finishline, obligations, outputs
-from rsched.engine.actions import validate_action
-from rsched.engine.fileops import _memory_gate, _write_gate
-from rsched.grantpolicy import GrantPolicy
-from rsched.grants import CONFIG_FILE
-from rsched.jobs import JOBS_FILE
-from rsched.rundepth import RUNS_DIR
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.files import docread
+from rsched.engine.files.fileops import _memory_gate, _write_gate
+from rsched.engine.goals import obligations
+from rsched.engine.observations import outputs
+from rsched.fleet.jobs import JOBS_FILE
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grants import CONFIG_FILE
+from rsched.permissions.rundepth import RUNS_DIR
+from rsched.runs import finishline, runledger
+from rsched.sandbox import ownseal, sealtable
 
 TS = "20261121-060000"
 SEALS = sealtable.SEALS

@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import pending
-from rsched.engine import recipeproposal
+from rsched.engine.finish import recipeproposal
+from rsched.messages import pending
 from servers import make_test_server
 
 MARKER = recipeproposal.MARKER
@@ -130,7 +130,7 @@ def test_both_readers_word_the_null_verdict_as_an_answer():
     """The event rides `stopping_update`, whose two renderers otherwise say "accounting:
     nothing owed" — exactly the wrong sentence for a run that answered a question.
     """
-    from rsched.cli_render import _accounting
+    from rsched.cli.cli_render import _accounting
 
     payload = {"revisions": recipeproposal.NONE, "recipe_proposal": "", "run_id": "r:1"}
     assert "recipe sound" in _accounting(payload)

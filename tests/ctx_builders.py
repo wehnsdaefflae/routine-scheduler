@@ -21,9 +21,9 @@ from typing import Any
 from helpers import server_config
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.endpoints import EndpointRegistry
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.run_context import RunContext
-from rsched.engine.transcript import Transcript
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.loop.run_context import RunContext
+from rsched.runs.transcript import Transcript
 
 
 def make_ctx(home: Path, *, slug: str = "a-routine", run_ts: str = "20261217-120000",

@@ -5,9 +5,9 @@ import os
 import yaml
 
 from detached_fakes import DetachedFakeRunner, _owner, _request, _server, _task
-from rsched import utils_run
-from rsched.daemon.detached import DetachedManager
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.daemon.background.detached import DetachedManager
+from rsched.execution import utils_run
 
 # -- intake ---------------------------------------------------------------------------------
 
@@ -72,8 +72,8 @@ async def test_intake_and_gc_disk_work_runs_off_the_event_loop(tmp_path, monkeyp
     artifact copy already ran in a thread."""
     import threading
 
-    import rsched.daemon.detached as detached_mod
-    from rsched.engine import childrun
+    import rsched.daemon.background.detached as detached_mod
+    from rsched.engine.children import childrun
 
     loop_thread = threading.current_thread().name
     seen: dict[str, str] = {}
@@ -157,7 +157,7 @@ async def test_crashed_task_delivers_failure(tmp_path):
 async def test_delivery_makes_no_outbound_send(tmp_path, monkeypatch):
     """0.230.0: the durable message in the owner's inbox IS the delivery. The daemon pings
     no channel — not Discord, not anything — whatever permissions the owner holds."""
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
     sent = []
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, **kw: sent.append((name, args)) or (0, "", ""))
@@ -196,7 +196,7 @@ async def test_wake_ignores_freight_a_resumed_leg_never_drains(tmp_path):
     report or audit feedback stays queued for a fresh run. Waking on it consumed nothing, so
     every tick woke the owner again — one full reply each — for as long as the delivered task
     stood: the F367 loop on another channel."""
-    from rsched.engine import inbox
+    from rsched.messages import inbox
 
     server = _server(tmp_path)
     owner = _owner(server)

@@ -4,7 +4,7 @@
 //   of /api/questions); unseen open decisions and standing proposals notify once (keyed by
 //   qid / proposal id, remembered in localStorage, OS-deduped via the notification tag).
 // Tier 2 (tab closed): Web Push through the service worker at /sw.js — this module only
-//   manages the per-browser subscription; the daemon sends the pushes (web/push.py).
+//   manages the per-browser subscription; the daemon sends the pushes (daemon/push.py).
 
 import { api, syncWorkerToken } from "/static/api.js";
 import { loadQuestions, subscribeQuestions } from "/static/questions-store.js";
@@ -104,7 +104,7 @@ function b64ToBytes(b64url) {
 // Decisions page and on the header badge, so pushing his phone for it is the noise that trains
 // a person to ignore the channel. The daemon holds a new push for `PRESENCE_S` after the last
 // beat and sends it once that lapses with the ask still open — deferred, never dropped, and a
-// withdrawal is never held (web/push.py).
+// withdrawal is never held (daemon/push.py).
 //
 // FOREGROUND ONLY, which is the whole point: `document.hidden` is true for a background tab,
 // and a browser left open on another desktop is not a person looking at this page. Only the

@@ -12,10 +12,10 @@ import yaml
 from fastapi.testclient import TestClient
 
 from rsched.config import ServerConfig
-from rsched.paths import atomic_write_json
-from rsched.search import SearchIndex
-from rsched.search.index import MARK_END, MARK_START, _escape_query
-from rsched.search.sources import extract, iter_sources
+from rsched.core.paths import atomic_write_json
+from rsched.readmodels.search import SearchIndex
+from rsched.readmodels.search.index import MARK_END, MARK_START, _escape_query
+from rsched.readmodels.search.sources import extract, iter_sources
 from servers import authed_client, make_test_server
 
 
@@ -314,7 +314,7 @@ def test_fts5_syntax_still_works(index):
 
 
 def test_limit_cap(index):
-    from rsched.search.index import MAX_LIMIT
+    from rsched.readmodels.search.index import MAX_LIMIT
 
     assert len(index.search("the", limit=1)) == 1
     # an absurd limit is CLAMPED to the module cap, never rejected and never honored
@@ -329,7 +329,7 @@ def test_sources_skip_config_and_state(server):
 
 
 def test_extract_tolerates_broken_files(tmp_path, server):
-    from rsched.search.sources import SourceFile
+    from rsched.readmodels.search.sources import SourceFile
 
     missing = SourceFile(tmp_path / "nope.md", "routine", "alpha", kind="ledger")
     assert extract(missing) == []

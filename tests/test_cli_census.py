@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 
 import yaml
 
-from rsched import cli
-from rsched.cli_census import census
-from rsched.engine.actionschema import KINDS
+from rsched.cli import cli
+from rsched.cli.cli_census import census
+from rsched.engine.actions.actionschema import KINDS
 
 NOW = datetime.now(tz=UTC)
 

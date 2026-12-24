@@ -23,7 +23,7 @@ from .base import (
 class GatewayConfig(_Config):
     """A ROUTING gateway in front of one or more endpoints (an Otari stack): which provider each
     model name it serves is routed to, so discovery sizes a model by its ROUTE and never by the
-    model's public figure (endpoints/routes.py). Two facts no listing tells the scheduler:
+    model's public figure (endpoints/catalog/routes.py). Two facts no listing tells the scheduler:
 
     - `routes_file` — the gateway's own routing config (Otari's `config.yml`, `aliases:` and
       `providers:`), read at each limits refresh. Otari's alias API needs its MASTER key, which
@@ -53,14 +53,14 @@ class EndpointConfig(_Config):
     # anthropic kind only: how the action tool is offered. `auto` (the default) lets a configured
     # effort and the model's thinking reach it; `forced` is for models validated only on the
     # forced route (the Codex models the subscription proxy serves on this wire) — forcing
-    # strips effort and thinking (endpoints/anthropic_api.py says why and what was measured).
+    # strips effort and thinking (endpoints/wire/anthropic_api.py says why and what was measured).
     tool_choice: Literal["auto", "forced"] = "auto"
     # DEFAULTS a catalog model inherits when it leaves the field unset — and since 0.296.0 they
-    # sit BELOW the figure the provider itself reports (endpoints/limits.py), because one guess
-    # made once for a whole endpoint is exactly what the provider's own answer should replace.
-    # A per-MODEL value still wins over both: that is an operator sizing this model down.
-    # Per-model attributes live on ModelConfig — one endpoint serves many models with different
-    # windows, vision support, and sampling. context_tokens is the full input + output token window.
+    # sit BELOW the figure the provider itself reports (endpoints/catalog/limits.py), because one
+    # guess made once for a whole endpoint is exactly what the provider's own answer should replace.
+    # A per-MODEL value still wins over both: that is an operator sizing this model down. Per-model
+    # attributes live on ModelConfig — one endpoint serves many models with different windows,
+    # vision support, and sampling. context_tokens is the full input + output token window.
     context_tokens: int = DEFAULT_CONTEXT_TOKENS
     temperature: float | None = None
     max_tokens: int | None = None   # None → DEFAULT_MODEL_MAX_TOKENS at resolve time
@@ -71,7 +71,7 @@ class EndpointConfig(_Config):
     extra_body: dict = Field(default_factory=dict)
     # The `gateways:` entry this endpoint reaches models through, or blank. Set, the model ids
     # here are the gateway's NAMES and are sized by the route each one resolves to
-    # (endpoints/routes.py); blank, by this endpoint's own listing.
+    # (endpoints/catalog/routes.py); blank, by this endpoint's own listing.
     gateway: BlankableStr = ""
 
     @model_validator(mode="after")
@@ -113,7 +113,8 @@ class ModelConfig(_Config):
     # trip per turn rather than failing — leave it blank and steer with the role's effort.
     temperature: float | None = None
     # Requested OUTPUT token cap per completion, reserved separately from input. None uses the
-    # route's published output maximum (endpoints/limits.py), then the endpoint/default fallback.
+    # route's published output maximum (endpoints/catalog/limits.py), then the endpoint/default
+    # fallback.
     max_tokens: int | None = None
     # Ordered failover chain: catalog model NAMES tried in order when this model fails hard
     # (transport retries exhausted / non-retryable error). TRANSITIVE and breadth-first —
@@ -187,9 +188,9 @@ class MachineConfig(_Config):
     # half as fast, they run out of VRAM. Set this and `remote submit` stops launching immediately
     # — it takes a QUEUE TICKET and the box runs the jobs in fair-share order (round-robin across
     # routines, FIFO within one), each under a mandatory deadline. The submitting run is never
-    # blocked: it gets a job id and a queue position back at once. See rsched/machine_queue.py and
-    # docs/remote-machines.md. Cooperative, like every other machine guard: a human on the box, or
-    # a `shell` action, still bypasses it.
+    # blocked: it gets a job id and a queue position back at once. See
+    # rsched/machines/machine_queue.py and docs/remote-machines.md. Cooperative, like every other
+    # machine guard: a human on the box, or a `shell` action, still bypasses it.
     exclusive: bool = False
     description: BlankableStr = ""   # one-line human summary, surfaced to the model in CAPABILITIES
     tags: list[str] = Field(default_factory=list)

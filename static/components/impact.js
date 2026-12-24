@@ -15,7 +15,7 @@ import { api } from "/static/api.js";
 import { confirmDialog } from "/static/components/dialog.js";
 import { el } from "/static/util.js";
 
-// `gained` rows are "<severity>:<entity>" — the surface's own vocabulary (readmodels/surface.py),
+// `gained` rows are "<severity>:<entity>" — the surface's own vocabulary (setup/surface.py),
 // worst first. The words are about CONSEQUENCE, which is what an operator is deciding on.
 const SEVERITY = {
   blocks: "the call is rejected or fails — the run cannot do the thing",

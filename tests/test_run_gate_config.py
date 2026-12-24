@@ -2,7 +2,7 @@
 import pytest
 
 from rsched.config import load_routine
-from rsched.paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
+from rsched.core.paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
 
 SCRIPT = [{"kind": "script"}]
 

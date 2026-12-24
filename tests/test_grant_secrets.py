@@ -9,10 +9,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import secrets, utils_lib
-from rsched.engine import grantsecrets, secretgate
-from rsched.engine.interact import handle_ask
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.engine.asks import grantsecrets, secretgate
+from rsched.engine.asks.interact import handle_ask
+from rsched.secrets import secrets
+from rsched.utils import utils_lib
 
 TS = "20261022-010000"
 

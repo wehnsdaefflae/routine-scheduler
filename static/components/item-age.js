@@ -4,7 +4,7 @@
 // a finding or a decision that date is the `generated` stamp of self-audit's report.json,
 // which is rewritten wholesale every run: it moved to "today" every time, so nothing on this
 // page could tell you an item's age and "the ten oldest items" was unanswerable. The server
-// now carries `first_seen` from a store the rewrite cannot reach (src/rsched/firstseen.py).
+// now carries `first_seen` from a store the rewrite cannot reach (src/rsched/items/firstseen.py).
 //
 // Two shapes, and the difference is the honest part:
 //

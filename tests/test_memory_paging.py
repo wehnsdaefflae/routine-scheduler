@@ -1,10 +1,10 @@
 """A long .memory/ note is PAGED, not elided — the route a run needs to split one (R3980)."""
 
 from helpers import run_context, server_config
-from rsched.engine import executor
-from rsched.engine.actions import validate_action
-from rsched.engine.observations import OBS_CAP_CHARS, format_observation
-from rsched.engine.readwindow import MAX_LINES
+from rsched.engine.actions import executor
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.files.readwindow import MAX_LINES
+from rsched.engine.observations.observations import OBS_CAP_CHARS, format_observation
 
 
 def _ctx(make_routine, tmp_path):
@@ -89,7 +89,7 @@ def test_a_search_cannot_be_paged(make_routine, tmp_path):
     """A search answers with the lines that MATCHED, each carrying its number — there is no
     window onto them, so a paging field passed with one would be silently ignored and is
     refused with the reason. True of both searches: the past runs (`args` alone) and inside
-    one note (`args` with a `name`, engine/notegrep.py)."""
+    one note (`args` with a `name`, engine/memory/notegrep.py)."""
     for action in ({"args": ["gate", "red"]}, {"name": "huge", "args": ["gate"]}):
         problems = validate_action({"say": "s", "kind": "memory_read", "start_line": 20,
                                     **action})

@@ -116,14 +116,14 @@ transitively over `calls:`. Duplicating them here would be a second copy that ca
 
 ### The setup surface — what reads all of this
 
-`readmodels/surface.py` is the forward reading of the whole dependency graph: it joins the
+`setup/surface.py` is the forward reading of the whole dependency graph: it joins the
 routine's config with the library's `requires:`/`expects:` and with the util HEADERS of every
 reserved util the routine holds, then reports what is still unmet and what an unmet need will
 COST — `blocks` (the call is rejected or fails), `interrupts` (the run stops mid-way to ask you)
 or `note`.
 
 `surface.py` is the JOIN only. The row vocabulary — the severities, `_node`, the one-row-per-
-entity merge — is `readmodels/surface_nodes.py`, and the rows themselves come from four
+entity merge — is `setup/surface_nodes.py`, and the rows themselves come from four
 emitters speaking it: `surface_needs.py` (util secrets, util filesystem stores, `expects:`),
 `surface_schedule.py` (the suppressed cron, the started-by-nothing check, the phase key),
 `surface_caps.py` (capability coverage and the act that settles it), `surface_outcome.py` (the
@@ -134,7 +134,7 @@ those seven modules, never `surface.py` alone.
 **The outcome row** (`recipe:outcome`, remedy `declare_outcome`) asks whether the routine says,
 and measures, what it exists to produce for its principal — three halves, each a `blocks` row
 until it is answered, so `rsched validate` fails on it: an `outcome:` contract in routine.yaml
-(config/outcome.py), a `scripts/outcome.py` that computes it (engine/outcome.py runs it at
+(config/outcome.py), a `scripts/outcome.py` that computes it (engine/finish/outcome.py runs it at
 every run's end), and a `## Done when` line NAMING one of its measures by id — a recipe of only
 process lines can be met in full by a run that produces nothing, which is how freelance-radar
 met every line for four months and 89 applications without an interview. It is the ROUTINE's
@@ -145,7 +145,7 @@ no `main.md` owe none.
 
 **The process-overhead row** (`recipe:overhead`, remedy `revise_recipe` with `share`, the
 figure) says a routine's runs are dominated by its OWN PROCESS — the median `process_share` of
-its last runs (`readmodels/overhead_reading.py`, measured per run by `engine/overhead.py`, see
+its last runs (`measures/overhead_reading.py`, measured per run by `engine/overhead.py`, see
 docs/run-analytics.md "Process overhead") reached the fleet bar. A `note`, never `blocks`: nothing
 a run calls fails, and `rsched validate` prints it as its one `NOTE  recipe:overhead: …` line
 and stays green. It is UNMET, so it carries the fix, and the fix is the RECIPE — the bookkeeping
@@ -157,7 +157,7 @@ run is told at the one place it can act, the FINISH block's recipe-revision ask
 
 **The gate rows** (`gate:<check id>`, remedy `edit_gate` with `check`) name a check of the
 routine's own run gate that answered "work" on every one of at least 5 asks among its last 20
-judged fires (`readmodels/gate_yield.py`, docs/run-gates.md "What the gate has done"): a fire is
+judged fires (`measures/gate_yield.py`, docs/run-gates.md "What the gate has done"): a fire is
 skipped only when every check says "no work", so that check has never let one skip. A `note` —
 the work it admits may be real, and nothing fails — carrying the check's newest reason, which is
 usually the diagnosis. The console lands on that check's row in the Run gate section
@@ -208,7 +208,7 @@ The two halves stay honest apart because the callers share nothing:
   summary. One band for every severity taught the reader that the band meant nothing, which is
   exactly the case it existed for. `surface.BOOT_SEVERITIES` weights the same two severities the
   same way on the boot note.
-- **`rsched validate` and the boot note** have nothing to click, so `readmodels/remedies.py`
+- **`rsched validate` and the boot note** have nothing to click, so `setup/remedies.py`
   spells each kind out in words: `REMEDIES` maps the kind to its sentence, `surface_lines` ends
   every unmet line ` — fix: <words>`. The phrasing sits in its own module because it reads
   nothing — no config is joined there and no verdict decided — so a wording change alters what
@@ -231,7 +231,7 @@ exactly as intended — the retired row worst of all, since what it would undo i
 
 The denied secret is the row where that cost was measured rather than argued (**F609**). It read
 `blocks` and carried `clear_grant` ("clear the refusal recorded in this routine's grants"), and
-because `daemon/library_watch.py` files every `blocks` row as library drift, one accepted settings
+because `daemon/watches/library_watch.py` files every `blocks` row as library drift, one accepted settings
 decision — `secret:FAU_PASSWORD` and `secret:FAU_USER` declined on `freelance-radar`, 2026-10-01 —
 came back on the Decisions page as blocked work on every library commit, proposing the revert, and
 blaming whichever commit had moved the library HEAD. Nothing there was unmet: since F756 a decline
@@ -254,7 +254,7 @@ A kind is emitted once — in the `_node` call that names it — then consumed i
 of them infers itself from that call; three of the four are held to the emission by an EQUALITY,
 so the vocabulary cannot grow at one end alone:
 
-- **its words** — `REMEDIES` in `readmodels/remedies.py`. Without them `rsched validate` and the
+- **its words** — `REMEDIES` in `setup/remedies.py`. Without them `rsched validate` and the
   boot note would print the gap with no way out. `test_every_remedy_can_be_said_in_words` parses
   both modules and asserts the emitted kinds are exactly the table's base kinds — a
   `kind:variant` entry is a second WORDING of one kind, so each is compared on the kind it
@@ -314,7 +314,7 @@ Three writers, and each gets what it can carry:
   between yields a different digest and the save is refused (409). Only a BREAKING change is
   gated: requiring a round-trip for every edit would train you to paste the token unread.
 - **nothing at all** — a `git pull` by library-sync, an edit on disk, a restored bundle.
-  `daemon/library_watch.py` compares the library's git HEAD on each scheduler tick and queues a
+  `daemon/watches/library_watch.py` compares the library's git HEAD on each scheduler tick and queues a
   `library-drift` record per newly-broken routine. A break is a DECISION (expose the secret,
   withhold it, unbind the rule), which is what the Decisions page already settles on entity ids
   — so it rides `pending.py` and inherits the page, the audit trail and browser push without
@@ -488,7 +488,7 @@ until you bind it, so authoring is the cheap operation and revising is the expen
 
 A revision can be measured BEFORE that approval rather than after it: `rsched rule-replay
 <slug> <candidate-file> --points FILE` re-decides past turns with the candidate text in force
-(`engine/rulereplay.py` pure, `cli_rulereplay.py` the half that reads a run directory and calls
+(`engine/loop/rulereplay.py` pure, `cli_rulereplay.py` the half that reads a run directory and calls
 a model). The candidate goes where rule prose actually reaches a run — the observation of the
 run's own `read_rule`, since the composed prompt inlines none of it — and the report keeps two
 arms apart: HELD-IN points, turns where the failure the revision targets happened and the action
@@ -569,7 +569,7 @@ recipe proposed by ANOTHER routine holding recipe-authoring (`create_routine` wi
 the files, and the edit is made by a run of the routine that owns the recipe, under the one-leg
 unlock, with `routine.yaml` sealed (see [revise recipe](revise-recipe.md)). `config_confirm` is
 the fourth
-(`rsched/configdial.py`, D191): a run can never write `routine.yaml`, so it proposes the change
+(`rsched/permissions/configdial.py`, D191): a run can never write `routine.yaml`, so it proposes the change
 on an `ask_user` carrying a `config_patch` and the Decisions page applies it with a click. At
 `own_fields` a patch the routine files FOR ITSELF naming only the declared allow-list — its
 `budgets`, `efforts`, `deliberation`, `keep_runs` and the ladder's two numbers — is applied with
@@ -612,7 +612,7 @@ credentials and lets the caller exec it. Gating only the name the model typed le
 a second, unaudited door into a reserved channel — `captcha-fetch` (ungated, callable by every
 routine) names `browser-session`.
 
-So the gate (`rsched/utilgate.py`, asked by `GrantPolicy.deny`) walks the tree and refuses a
+So the gate (`rsched/permissions/utilgate.py`, asked by `GrantPolicy.deny`) walks the tree and refuses a
 call whose `calls:` graph reaches a gated util the
 routine does not hold, naming the EDGE (`util 'captcha-fetch' declares \`calls:
 browser-session\`…`) and routing to the ordinary one-click request for the reserved util. A
@@ -741,7 +741,7 @@ and back out):
   READABLE and WITHDRAWABLE from the subject's own surface, both homes: the routine page's
   *Secret exposure* dial sets a name back to "ask on first use", and since D216 rank 1 a
   conversation's capabilities panel carries a *granted forever* card whose press clears ONE
-  named true row through `web/api_conversation_grants.py` — the mirror of its *declined access*
+  named true row through `web/conversations/api_conversation_grants.py` — the mirror of its *declined access*
   card below, sign-locked so neither press can touch a row of the other sign. Withdrawing
   TIGHTENS where clearing a tombstone loosens; both land the entity on **undecided**. Since
   D216 part (a) a conversation can also DECIDE exposure in advance rather than only clear what
@@ -798,14 +798,14 @@ separate feature; this request grammar does not implement it.
   undecided, and EVERY subject has that undo: the routine page's *Declined access*
   panel (a settings draft, accepted like any other edit) and, since F783, a
   conversation's capabilities panel, whose press clears ONE named row through
-  `web/api_conversation_grants.py` — a conversation has no draft to accept, and a
+  `web/conversations/api_conversation_grants.py` — a conversation has no draft to accept, and a
   wholesale rewrite of `grants:` from a page that cannot re-read it first would drop a
   row (including a `secret:` allow-forever) that landed in between. Clearing only ever
   LOOSENS a denial, so it carries no grant decision of its own; it is operator-only all
   the same (`app.ROUTINE_TOKEN_MUTATIONS` is empty), because a run that could clear the
   denial set on it would make every tombstone advisory.
 - **allowed now / denied now** — this run only, for the WHOLE run: the overlay on the
-  RunContext is saved to the run's own dir (`engine/grantoverlay.py`, `grants-now.json`) at
+  RunContext is saved to the run's own dir (`engine/asks/grantoverlay.py`, `grants-now.json`) at
   every change and restored when that run resumes, so a conversation keeps what it was
   granted across all its replies; a new run has a new run dir and re-asks. A detached
   background task gets its owner's folder grants as its own roots (docs/background-tasks.md).
@@ -896,7 +896,7 @@ docs (they ride the cascade; they grant nothing).
   directory every callable kind must have read-write. A `shell` command, a script or an
   `fs: roots` util can write it, and `utils_run.run_jailed` reports the change rather than
   preventing it (docs/sandboxing.md § `routine.yaml` is sealed at the action layer).
-- **`.memory/` via file actions** — refused twice, and it needs both: `engine/actions.py`
+- **`.memory/` via file actions** — refused twice, and it needs both: `engine/actions/actions.py`
   tests the model's own string inside the schema-retry cycle (no turn spent), and
   `fileops._memory_gate` tests the RESOLVED path, which is what makes
   `state/../.memory/INDEX.md` and the absolute form refusals too.

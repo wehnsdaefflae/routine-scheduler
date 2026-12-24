@@ -7,8 +7,8 @@ import threading
 import time
 from types import SimpleNamespace
 
-from rsched.grantpolicy import GrantPolicy
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.permissions.grantpolicy import GrantPolicy
 
 TS = "20260729-070000"
 

@@ -3,7 +3,7 @@
 import yaml
 from playwright.sync_api import expect
 
-from rsched import secrets
+from rsched.secrets import secrets
 
 from .helpers import start_conversation, visible_toast
 

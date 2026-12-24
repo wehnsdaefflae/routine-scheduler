@@ -5,8 +5,8 @@ cause."""
 import json
 
 from gate_admission import fake_engine, finish, script
-from rsched.daemon import run_gate
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.scheduling.gates import run_gate
 
 
 def test_the_last_stderr_line_rides_the_exit_code():

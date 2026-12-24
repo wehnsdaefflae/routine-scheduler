@@ -1,12 +1,12 @@
-"""The routine page's job routes (web/api_jobs.py): the list as the store holds it, and the
+"""The routine page's job routes (web/routines/api_jobs.py): the list as the store holds it, and the
 operator's one write — here, recording the routine a job WAS before a merge (`origin`), which
-is what points a report for that switched-off routine at this job (rsched/recipients.py).
+is what points a report for that switched-off routine at this job (rsched/messages/recipients.py).
 """
 
 from __future__ import annotations
 
 from helpers import bare_routine
-from rsched import jobs
+from rsched.fleet import jobs
 
 
 def _umbrella(home):

@@ -45,7 +45,7 @@ export function heartbeat(runs) {
     const parts = [fmtAbs(r.ts), LABEL[b]];
     if (r.turns) parts.push(`${r.turns} turns`);
     if (r.volume) parts.push(`${fmtNum(r.volume)} vol`);
-    // the list-price figure (endpoints/prices.py); an unpriced run shows none, never $0
+    // the list-price figure (endpoints/catalog/prices.py); an unpriced run shows none, never $0
     if (r.notional != null) parts.push(`${fmtUsd(r.notional)} notional`);
     if (r.elapsed_s != null) parts.push(fmtDur(r.elapsed_s));
     const a = s("a", { href: `#/run/${r.run_id}`, class: "hb-bar" }, parts.join(" · "));

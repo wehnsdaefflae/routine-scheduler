@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from rsched.config import EndpointConfig
-from rsched.endpoints import model_ids
+from rsched.endpoints.catalog import model_ids
 
 SECRET = "proxy-client-secret"
 

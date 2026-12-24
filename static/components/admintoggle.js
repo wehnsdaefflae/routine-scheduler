@@ -9,7 +9,7 @@
 // It lives here because the two composers have to AGREE on two literals whose other halves are
 // elsewhere: the sessionStorage key (one arming covers both composers within a browser session —
 // two spellings would silently split that into two independent switches) and the header name,
-// which pairs with `ADMIN_HEADER` in engine/admin.py. The four strings around them differ by
+// which pairs with `ADMIN_HEADER` in permissions/admin.py. The four strings around them differ by
 // design and are passed in: the create composer talks about STARTING a conversation with the
 // full toolset, the per-conversation one about the messages that follow.
 

@@ -1,4 +1,5 @@
-"""A routine's OUTCOME CONTRACT — routine.yaml's `outcome:` (measured by `engine/outcome.py`).
+"""A routine's OUTCOME CONTRACT — routine.yaml's `outcome:` (measured by
+`engine/finish/outcome.py`).
 
 What a routine exists to produce for its principal, as numbers: interviews and contracts for a
 freelance hunter, money won for a grant hunter, kilograms for a weight-loss coach. It is the
@@ -6,7 +7,7 @@ operator's declaration — config, like everything in routine.yaml — so no run
 counts as its own success; the routine's `scripts/outcome.py` computes the values from its own
 state at every run's end, and the engine records them beside what the run cost.
 
-Distinct from the FINISH LINE (`state/finish-line.json`, engine/finishline.py), whose `outcomes`
+Distinct from the FINISH LINE (`state/finish-line.json`, runs/finishline.py), whose `outcomes`
 say when a routine is DONE FOR GOOD: an outcome contract is what a routine that never finishes
 keeps producing, measured, run after run.
 
@@ -20,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ..ids import is_slug
+from rsched.core.ids import is_slug
 
 #: More measures than a person reads at a glance is a dashboard, not an outcome.
 MAX_MEASURES = 6

@@ -9,11 +9,11 @@ form independently, which is the shape the contract implies.
 from __future__ import annotations
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched import reminders as store
-from rsched.engine.actions import normalize_action, validate_action
-from rsched.engine.fieldshapes import canonical
-from rsched.engine.runtime import run_routine
-from rsched.policyload import load_policy
+from rsched.engine.actions.actions import normalize_action, validate_action
+from rsched.engine.actions.fieldshapes import canonical
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.policyload import load_policy
+from rsched.reminders import reminders as store
 from scripted_endpoint import finish, util
 
 TS = "20260712-070000"
@@ -30,8 +30,8 @@ def test_a_list_of_labels_is_accepted(tmp_path):
     Schema is the gate that was refusing this (`... is not of type 'object'`), and
     `validate_action` runs only on an object that already passed it, so asserting the semantic
     layer alone would pass while the schema still rejected every such turn."""
-    from rsched.engine.actionschema import ACTION_SCHEMA
-    from rsched.schema_guard import validate
+    from rsched.core.schema_guard import validate
+    from rsched.engine.actions.actionschema import ACTION_SCHEMA
 
     action = {"say": "s", "kind": "read_file", "path": "a.md",
               "remind_feedback": [{"id": "rem-1", "label": "would_have"},
@@ -114,7 +114,7 @@ def test_two_fires_on_one_action_both_land_on_their_tallies(make_routine, script
 def test_the_schema_itself_offers_both_shapes():
     """The ACTION SCHEMA is what a run reads before writing the field — a list the validator
     accepts but the schema does not describe is a contract only the refusals teach."""
-    from rsched.engine.actionschema import ACTION_SCHEMA
+    from rsched.engine.actions.actionschema import ACTION_SCHEMA
 
     field = ACTION_SCHEMA["properties"]["remind_feedback"]
     assert set(field["type"]) == {"object", "array"}, field["type"]

@@ -10,7 +10,7 @@ from helpers import routine_yaml
 from rsched.config import load_routine, load_tuning, write_tuning
 from rsched.config.base import LADDER_KEYS, TUNING_KEYS
 from rsched.config.routine_scrub import scrub_bindings
-from rsched.web.patch_merge import apply_ladder, apply_run_gate
+from rsched.settings.patch_merge import apply_ladder, apply_run_gate
 
 #: What `fau` carried on 2026-10-24: a web edit on 2026-10-16 wrote the then-current spellings,
 #: D189 renamed both on 2026-10-22, and the two keys have been unreachable ever since.
@@ -168,7 +168,7 @@ def test_the_writers_vocabulary_is_the_loaders_vocabulary():
     """What made F759 possible was two sets: the writer's `LADDER_KEYS` check on the patch and
     the loader's on the file. They are the same frozenset today, and this fails if a future
     edit gives the writer a set of its own again."""
-    from rsched.web import patch_merge
+    from rsched.settings import patch_merge
 
     assert patch_merge.LADDER_KEYS is LADDER_KEYS
     assert scrub_bindings.__module__ == "rsched.config.routine_scrub"

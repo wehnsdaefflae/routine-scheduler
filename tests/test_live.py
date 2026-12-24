@@ -5,9 +5,9 @@ import os
 import pytest
 
 from rsched.config import load_server_config
+from rsched.core.paths import config_file, expand
+from rsched.core.schema_guard import parse_reply
 from rsched.endpoints import EndpointRegistry
-from rsched.paths import config_file, expand
-from rsched.schema_guard import parse_reply
 
 pytestmark = pytest.mark.skipif(os.environ.get("RSCHED_LIVE_TESTS") != "1",
                                 reason="set RSCHED_LIVE_TESTS=1 for live endpoint smokes")

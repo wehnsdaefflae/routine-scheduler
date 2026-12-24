@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from rsched import item_records
 from rsched.hooks import SOURCES, from_record
 from rsched.hooks import store as hookstore
-from rsched.hooks.iteminv import hook_of_record, seed_hooks
-from rsched.hooks.itemproj import SOURCE, rebuild, record_of
+from rsched.items import item_records
+from rsched.items.iteminv import hook_of_record, seed_hooks
+from rsched.items.itemproj import SOURCE, rebuild, record_of
 
 #: One record per shape the live store holds, measured over all 1,308 of them: `evidence` as a
 #: list and as a bare string, `proof` as a dict, `handed` as None, `addressed` as a list, an id

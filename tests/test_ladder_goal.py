@@ -1,11 +1,11 @@
-"""What a supervisor is TOLD the run is for — `engine/laddergoal.py` (F803)."""
+"""What a supervisor is TOLD the run is for — `engine/oversight/laddergoal.py` (F803)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from rsched.config.routine import RoutineConfig
-from rsched.engine import laddergoal
+from rsched.engine.oversight import laddergoal
 
 RECIPE = """# Worker
 
@@ -44,7 +44,7 @@ def test_the_reader_cannot_be_fooled_by_a_fake_again():
 
 def test_a_top_level_runs_goal_is_its_recipe_never_its_display_name(tmp_path):
     """A scheduled run has NO instruction string: `instruction.md` is a compile seed real
-    routines do not persist (`engine/runtime.py` reads it as ""), so the honest goal is the
+    routines do not persist (`engine/loop/runtime.py` reads it as ""), so the honest goal is the
     recipe's own Done-when lines — what the FINISH is held to."""
     goal = laddergoal.goal(_Loop(_Ctx(_routine(tmp_path))))
     assert "the queue is empty" in goal

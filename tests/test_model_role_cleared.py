@@ -11,8 +11,8 @@ from __future__ import annotations
 import yaml
 
 from helpers import health_events
-from rsched import health_vocab, health_vocab_fires, health_vocab_lanes
-from rsched.web.patch_bindings import cleared_roles
+from rsched.health import health_vocab, health_vocab_fires, health_vocab_lanes
+from rsched.settings.patch_bindings import cleared_roles
 
 
 def _store_models(routines, slug: str, models: dict) -> None:

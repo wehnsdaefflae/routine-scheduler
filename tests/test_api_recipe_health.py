@@ -6,7 +6,7 @@ the no-active-run 409 guard).
 import subprocess
 
 from helpers import seed_local_reminders
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 from run_builders import git_in as _git
 
 
@@ -60,7 +60,7 @@ def test_revert_route_and_guards(api_client, make_routine):
     rq = c.post("/api/routines/revr/recipe/revert", json={"commit": v2})
     assert rq.status_code == 200 and rq.json().get("queued") is True
     assert "# v2" in (d / "main.md").read_text(encoding="utf-8")   # not reverted yet
-    from rsched import pending_edits
+    from rsched.settings import pending_edits
     assert pending_edits.pending_count(tmp / "routines", "revr") == 1
     # drop the queued edit so the direct-apply case below starts from a clean spool
     for p in pending_edits.pending(tmp / "routines", "revr"):
@@ -82,7 +82,7 @@ def test_health_carries_the_cautions_the_run_was_held_by(api_client, make_routin
     file on the server. They ride the health payload because they answer the question the
     version table asks — is this routine's behaviour getting better, and what changed.
     """
-    from rsched import reminders as store
+    from rsched.reminders import reminders as store
 
     c, _tmp = api_client
     d = make_routine(slug="cautious")
@@ -111,7 +111,7 @@ def test_a_local_reminder_can_be_deleted_and_a_curated_one_cannot(api_client, ma
     local rung — so this route is the user's only lever over one. Without it a bad pattern kept
     costing a turn on every match, and the only remedy was hand-editing the store.
     """
-    from rsched import reminders as store
+    from rsched.reminders import reminders as store
 
     c, _tmp = api_client
     d = make_routine(slug="forgetful")
@@ -136,7 +136,7 @@ def test_a_local_reminder_is_not_deleted_under_a_live_run(api_client, make_routi
     """A live run holds its reminders in memory and keeps holding actions on them, and its
     next `remind` rewrites the store from what it holds (engine/remind._save_local) — so a
     delete landing mid-run reached nothing and was then silently undone, under a 200."""
-    from rsched import reminders as store
+    from rsched.reminders import reminders as store
     from run_builders import mk_run
 
     c, _tmp = api_client

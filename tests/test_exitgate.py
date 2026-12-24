@@ -6,9 +6,9 @@ import pytest
 import yaml
 
 from helpers import prompt_text, server_for
-from rsched import assists as lib
-from rsched.engine.exitgate import declared_informational, failure_tally_key
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.exitgate import declared_informational, failure_tally_key
+from rsched.library import assists as lib
 from scripted_endpoint import finish
 
 TS = "20260905-190000"
@@ -61,7 +61,7 @@ def _run_polls(make_routine, scripted, monkeypatch, body, *, exit_code=2):
     _rule(server)
     _hold(d, ["fix-the-cause"])
     _script(d, "poller", body)
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, name, args, **kw: (exit_code, "running", ""))
     ep = scripted([poll(), poll(), poll(), finish()])
     status, _run_dir = run_routine(d, server, run_ts=TS)
@@ -138,7 +138,7 @@ class _Ctx:
 
 
 def _util_ctx(monkeypatch, tmp_path, src):
-    monkeypatch.setattr("rsched.utils_lib.read_util", lambda home, name: src)
+    monkeypatch.setattr("rsched.utils.utils_lib.read_util", lambda home, name: src)
     return _Ctx(tmp_path)
 
 
@@ -179,7 +179,7 @@ def test_an_unreadable_source_leaves_the_exit_counting(monkeypatch, tmp_path):
     def boom(home, name):
         raise OSError("gone")
 
-    monkeypatch.setattr("rsched.utils_lib.read_util", boom)
+    monkeypatch.setattr("rsched.utils.utils_lib.read_util", boom)
     assert failure_tally_key(_Ctx(tmp_path), {"kind": "util", "name": "probe"},
                              {"kind": "util", "exit": 2}) == "util:probe"
 
@@ -195,14 +195,14 @@ def test_the_transcript_records_the_poll_as_an_ordinary_observation(
         make_routine, scripted, monkeypatch):
     """The exemption is about the TALLY, not about hiding the exit code: the run still sees
     exit 2 in its observation and can read the gate's own verdict."""
-    from rsched.engine.transcript import read_events
+    from rsched.runs.transcript import read_events
 
     d = make_routine(slug="pollr")
     server = server_for(d)
     _rule(server)
     _hold(d, ["fix-the-cause"])
     _script(d, "poller", POLLER)
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, name, args, **kw: (2, "running", ""))
     scripted([poll(), poll(), finish()])
     _status, run_dir = run_routine(d, server, run_ts=TS)

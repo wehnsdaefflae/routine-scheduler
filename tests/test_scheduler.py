@@ -12,14 +12,14 @@ import yaml
 import rsched.daemon.scheduler as sched_mod
 from helpers import abort_live, health_events, live, tmp_server
 from rsched.config import ServerConfig, load_routine
+from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import restart, runner_reap, runner_state
 from rsched.daemon.events import EventBus
 from rsched.daemon.runner import Runner
 from rsched.daemon.runner_state import _notable_stderr
 from rsched.daemon.scheduler import Scheduler
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json, read_json
-from rsched.registry import read_run, scan
+from rsched.runs.registry import read_run, scan
+from rsched.runs.transcript import read_events
 from run_builders import FakeRunner
 
 
@@ -54,7 +54,7 @@ async def test_fire_on_due_tick(make_routine, tmp_path, monkeypatch):
 async def test_paused_tick_skips_fires_but_advances(make_routine, tmp_path, monkeypatch):
     """D34: with the pause sentinel set, a due tick fires NOTHING — but the fire table
     still advances (resuming must not backlog-fire), and the snapshot reports the flag."""
-    from rsched.daemon import pause
+    from rsched.scheduling import pause
     make_routine(slug="ticker")
     monkeypatch.setattr(sched_mod, "TICK_S", 0.02)
     server = _server(tmp_path)
@@ -79,7 +79,7 @@ async def test_paused_tick_skips_fires_but_advances(make_routine, tmp_path, monk
 def test_rescan_suppresses_scheduled_lane_members(make_routine, tmp_path):
     """A member of a lane WITH a cron loses its own fire-table entry (one fire path);
     a member of an UNSCHEDULED lane keeps firing on its own cron."""
-    from rsched import lanes
+    from rsched.fleet import lanes
     make_routine(slug="chained")
     make_routine(slug="loose")
     server = _server(tmp_path)
@@ -104,7 +104,7 @@ async def test_due_lane_cron_arms_the_chain_and_fires_member_zero(make_routine, 
     """The lane cron auto-arms the D53 chain: the scheduler arms it at the due tick and
     the LaneRunManager fires member 0 (the rest chain on completion, as when armed by
     hand). A second due fire while the chain is in flight is skipped (overrun rule)."""
-    from rsched import lane_runs, lanes
+    from rsched.fleet import lane_runs, lanes
     make_routine(slug="first")
     make_routine(slug="second")
     monkeypatch.setattr(sched_mod, "TICK_S", 0.02)
@@ -334,7 +334,7 @@ def _engine_stderr(monkeypatch, *records: tuple[int, str]) -> bytes:
     a buffer — never a hand-typed line, which is how the matcher and the writer drifted."""
     import io
 
-    from rsched import cli
+    from rsched.cli import cli
 
     seen: dict = {}
     monkeypatch.setattr(logging, "basicConfig", lambda **kw: seen.update(kw))
@@ -390,7 +390,7 @@ async def test_a_failing_llm_tailer_never_decides_the_runs_outcome(make_routine,
     rewrote a run the engine had finished ok as `failed: Run launch failed: …` — over the
     reply the engine had written to result.md."""
     import rsched.daemon.runner as runner_mod
-    from rsched.llm_tasks import TaskCenter
+    from rsched.daemon.llm_tasks import TaskCenter
 
     async def dead_tailer(run_dir, on_record):
         raise UnicodeDecodeError("utf-8", b"\xc2", 0, 1, "unexpected end of data")
@@ -685,7 +685,7 @@ async def test_a_role_the_run_may_never_resolve_does_not_refuse_the_fire(
     assert await runner.fire(cfg, reason="schedule") is not None
     await abort_live(runner, "reorgish")
     # …and `validate` still tells the whole truth about it, which is where it belongs
-    from rsched import rolecatalog
+    from rsched.config import rolecatalog
     assert "models.uncensored" in rolecatalog.roles_problem(server, cfg.models)
 
 
@@ -745,7 +745,7 @@ async def test_due_lane_fire_while_in_flight_emits_refused_event(make_routine, t
     starves the whole lane with only a log.info line as witness)."""
     import json
 
-    from rsched import lanes
+    from rsched.fleet import lanes
     make_routine(slug="first")
     monkeypatch.setattr(sched_mod, "TICK_S", 0.02)
     server = _server(tmp_path)
@@ -778,8 +778,8 @@ async def test_a_paused_lane_skip_says_so_in_the_health_stream(make_routine, tmp
     """
     import json
 
-    from rsched import lanes
-    from rsched.daemon import pause
+    from rsched.fleet import lanes
+    from rsched.scheduling import pause
 
     make_routine(slug="researcher")
     monkeypatch.setattr(sched_mod, "TICK_S", 0.02)
@@ -817,7 +817,7 @@ def test_the_blocked_fleet_fold_can_see_a_paused_lane_skip():
     line of it"). A paused skip means WORK THAT WAS DUE DID NOT HAPPEN, so it belongs in the
     blocked-fleet fold; this fails if the event is added to the writer's vocabulary but not to
     the reader's."""
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    from rsched.health.health_stream import BLOCKED_EVENTS
 
     assert "lane_fire_paused" in BLOCKED_EVENTS
     assert BLOCKED_EVENTS["lane_fire_paused"].strip()
@@ -1067,7 +1067,7 @@ async def test_retention_runs_off_the_event_loop(tmp_path, monkeypatch):
     loop_thread = threading.current_thread().name
     seen: dict[str, str] = {}
     monkeypatch.setattr(
-        "rsched.retention.apply_retention",
+        "rsched.runs.retention.apply_retention",
         lambda *a, **k: seen.setdefault("thread", threading.current_thread().name))
 
     runner_reap.prune_runs(runner, cfg)
@@ -1110,7 +1110,7 @@ async def test_a_slow_limits_refresh_is_never_stacked_by_later_ticks(tmp_path, m
     more full refresh in a thread beside the one still running."""
     import threading
 
-    from rsched.endpoints import limits
+    from rsched.endpoints.catalog import limits
 
     release = threading.Event()
     calls: list[int] = []

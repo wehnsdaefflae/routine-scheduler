@@ -3,9 +3,10 @@ import pytest
 
 from pattern_seeds import SEED, _seed_patterns
 from rsched.config import load_routine
-from rsched.entities import GUARDED_ROOT_REASON
-from rsched.paths import read_yaml
-from rsched.patterns import drafts, fields, store
+from rsched.core.paths import read_yaml
+from rsched.library.patterns import store
+from rsched.permissions.entities import GUARDED_ROOT_REASON
+from rsched.settings import drafts, fields
 
 
 def test_sets_compare_as_sets_and_triggers_ignore_their_identity():
@@ -48,7 +49,7 @@ def test_the_page_reads_a_setting_the_way_the_run_enforces_it(tmp_path, caps):
     page read DEFAULT_CAPABILITIES instead (`confirm: creations`, `reminders: local`), so it
     showed a routine — and compared it with its pattern — as holding what the engine never
     gave it."""
-    from rsched.policyload import load_policy
+    from rsched.permissions.policyload import load_policy
 
     shown = fields.effective_capabilities(caps)
     policy = load_policy(tmp_path / "permissions", [], caps)
@@ -96,7 +97,7 @@ def test_a_pattern_file_that_is_no_pattern_is_named_by_lint_and_breaks_no_listin
     """One hand-broken file (a merge conflict, a typo) used to raise out of every listing — each
     routine's settings page, the Library tab, creation's catalog, `rsched lint` itself — while
     a file that parsed to a list was silently left out of all of them, lint included."""
-    from rsched.workflows.lint import lint_patterns
+    from rsched.lint.lint import lint_patterns
 
     lib = tmp_path / "lib"
     store.create(lib, "watcher", pattern_doc())
@@ -116,8 +117,8 @@ def test_a_pattern_never_grants_a_credential_store(tmp_path):
     refuses one by hand — the seed instance-auditor pattern once handed the console's config dir
     to every routine made from it. A pattern naming a store is a problem the lint reports, a
     "Save as new pattern" refuses, and creation writes without that root."""
-    from rsched.patterns import apply
-    from rsched.workflows.lint import lint_patterns
+    from rsched.lint.lint import lint_patterns
+    from rsched.settings import apply
 
     lib = tmp_path / "lib"
     risky = {"fs_read_roots": ["~/.ssh", "~/notes"], "fs_write_roots": ["~/.credentials/x"],
@@ -151,8 +152,8 @@ def test_creation_proposes_a_patterns_access_decisions_and_writes_none(tmp_path)
     import shutil
     from pathlib import Path
 
+    from rsched.authoring.scaffold import scaffold
     from rsched.config import ServerConfig
-    from rsched.workflows.scaffold import scaffold
 
     seed = Path(__file__).resolve().parents[1] / "library-seed"
     server = ServerConfig()
@@ -343,8 +344,8 @@ def test_every_shipped_pattern_is_sound_and_governs_every_field():
 
 
 def test_every_shipped_pattern_names_only_what_the_library_ships():
-    from rsched import library_docs
-    from rsched.workflows.library import list_workflows
+    from rsched.library import library_docs
+    from rsched.library.workflows.library import list_workflows
 
     rules = set(library_docs.slugs(SEED / "rules"))
     permissions = set(library_docs.slugs(SEED / "permissions"))
@@ -363,7 +364,7 @@ def test_a_shipped_patterns_capabilities_survive_its_own_permissions():
     """Accepting a pattern writes its permissions AND its capabilities; if the save-time floor
     took a capability away, the routine would read as departing from its pattern the moment it
     followed it."""
-    from rsched.grants import floor_capabilities, read_library_requires
+    from rsched.permissions.grants import floor_capabilities, read_library_requires
 
     lib = read_library_requires(SEED / "permissions")
     for p in _seed_patterns():
@@ -382,7 +383,7 @@ def test_a_shipped_pattern_carries_every_budget():
 def test_a_proposal_the_accept_button_would_refuse_is_not_offered():
     """recommend.py's own contract: "a proposal the accept button would refuse is not a
     proposal". The accept route validates `connections` / `machines` / `models` SEMANTICALLY
-    (web/config_fields.py) after the patch model has checked their shape, so a value that is
+    (settings/config_fields.py) after the patch model has checked their shape, so a value that is
     shaped right and meaningless — the operator's live case, `connections: {"fau-mail":
     {"scopes": [...]}}` on ewsan-bohrdaten-steward, where `fau-mail` is a util and not an OAuth
     provider — must be dropped here rather than offered. One refused field 400s the WHOLE
@@ -390,7 +391,7 @@ def test_a_proposal_the_accept_button_would_refuse_is_not_offered():
     """
     from types import SimpleNamespace
 
-    from rsched.patterns.validate import valid
+    from rsched.settings.validate import valid
 
     # connections is the OAuth-provider map: an unknown provider, and a non-string account.
     assert not valid("connections", {"fau-mail": {"scopes": ["read", "draft", "send"]}})
@@ -416,7 +417,7 @@ def test_the_recommender_is_told_what_each_gate_parameter_means(tmp_path):
     answered "no standing duty is due today" on the real day."""
     from types import SimpleNamespace
 
-    from rsched.patterns.recommend import _prompt
+    from rsched.settings.recommend import _prompt
 
     server = SimpleNamespace(permissions_home=tmp_path / "p", rules_home=tmp_path / "r",
                              routines_home=tmp_path / "routines")
@@ -434,7 +435,7 @@ def test_a_refused_connection_names_the_field_and_the_way_out():
     """
     from fastapi import HTTPException
 
-    from rsched.web.config_fields import validate_connections
+    from rsched.settings.config_fields import validate_connections
 
     with pytest.raises(HTTPException) as exc:
         validate_connections({"fau-mail": {"scopes": ["read"]}})

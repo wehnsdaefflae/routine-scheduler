@@ -1,4 +1,4 @@
-"""Recipe-version identity + rollback (rsched.recipes) against REAL git repos: the
+"""Recipe-version identity + rollback (rsched.library.recipes) against REAL git repos: the
 version is the last recipe-touching commit (never the state-noise HEAD), dirty recipe
 edits are snapshotted recipe-only at run start, and a revert restores exactly the recipe
 set — config and state are never touched.
@@ -7,7 +7,7 @@ set — config and state are never touched.
 
 import pytest
 
-from rsched.recipes import (
+from rsched.library.recipes import (
     RecipeError,
     current_recipe_commit,
     recipe_log,

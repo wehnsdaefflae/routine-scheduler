@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from helpers import tmp_server
-from rsched import health_vocab
+from rsched.health import health_vocab
 from scripted_endpoint import finish, subtask, wait_
 from scripted_run import PARENT, _run
 
@@ -52,8 +52,8 @@ def test_a_pattern_that_materializes_files_nothing(tmp_path, monkeypatch):
     fixtures stand up no library at all, so EVERY pattern degrades there and the negative case is
     unprovable through them, while the materializer is the shared seam both callers go through.
     """
-    from rsched.engine import childrun
-    from rsched.workflows import adapt
+    from rsched.authoring import adapt
+    from rsched.engine.children import childrun
 
     server = tmp_server(tmp_path)
     (Path(server.routines_home) / ".control").mkdir(parents=True, exist_ok=True)

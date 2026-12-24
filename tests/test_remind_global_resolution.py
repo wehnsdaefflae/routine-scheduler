@@ -5,10 +5,10 @@ import json
 import pytest
 
 from helpers import prompt_text, reminder, server_for, set_capabilities
-from rsched import reminders as store
-from rsched.engine.actions import validate_action
-from rsched.engine.runtime import run_routine
-from rsched.policyload import load_policy
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.policyload import load_policy
+from rsched.reminders import reminders as store
 from scripted_endpoint import finish, write_file
 
 TS = "20260905-090000"

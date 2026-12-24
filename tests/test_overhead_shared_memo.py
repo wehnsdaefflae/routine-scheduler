@@ -7,8 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import measured_run, write_usage_stream
-from rsched.readmodels import memo, overhead_reading
-from rsched.readmodels.usage_stream import stream_path
+from rsched.core import memo
+from rsched.measures import overhead_reading
+from rsched.runs.usage_stream import stream_path
 
 
 def _row(i: int, share: float, slug: str) -> dict:

@@ -10,7 +10,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 
 from .helpers import accept, until
 
@@ -204,9 +204,9 @@ def test_run_now_takes_an_optional_brief(ui, ui_page):
 
 
 def test_a_run_started_with_a_brief_says_so_and_accounts_for_it(ui, ui_page):
-    """The brief is the run's goal b1 and a mid-run request its b2 (engine/goals.py): the rail
+    """The brief is the run's goal b1 and a mid-run request its b2 (engine/goals/goals.py): the rail
     labels every goal line from the run's own status, under one caption."""
-    from rsched.engine import goals
+    from rsched.engine.goals import goals
 
     run = ui.seed_run("uir", "20260714-070000", "finished", summary="done")
     status = json.loads((run / "status.json").read_text(encoding="utf-8"))

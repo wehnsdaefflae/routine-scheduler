@@ -12,17 +12,17 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ... import secrets as secret_store
-from .common import server_of
+from rsched.config.common import server_of
+from rsched.secrets import secrets as secret_store
 
 router = APIRouter()
 
 
 @router.get("/settings/secrets")
 def list_secrets(request: Request) -> dict:
-    from ...machines import machine_env_vars
-    from ...oauth.providers import connection_token_vars
-    from ...readmodels import library_reads
+    from rsched.connections.providers import connection_token_vars
+    from rsched.library import library_reads
+    from rsched.machines.machines import machine_env_vars
     store_vals = secret_store.load_secrets()
     have = set(store_vals)
     # F209: a declared secret can be provisioned via the DAEMON ENVIRONMENT (os.environ) rather

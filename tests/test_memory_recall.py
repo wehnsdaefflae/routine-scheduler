@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from rsched.engine import notereads, recall
+from rsched.engine.memory import notereads, recall
 
 
 def _notebook(tmp_path, *entries) -> SimpleNamespace:

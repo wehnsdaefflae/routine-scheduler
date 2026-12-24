@@ -10,7 +10,7 @@ import pytest
 from ctx_builders import make_ctx
 from helpers import server_config
 from rsched.endpoints.decisions import Decision, DecisionAnswer
-from rsched.engine import decision_shadow as shadow
+from rsched.engine.models import decision_shadow as shadow
 
 
 def _ctx(home: Path, *, models: dict | None = None):
@@ -252,7 +252,7 @@ def test_no_claims_is_no_call_and_no_rows(tmp_path, monkeypatch):
 def test_the_finish_verifier_site_is_wired_to_the_shadow():
     import inspect
 
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
 
     assert "compare_claims" in inspect.getsource(verifier)
 
@@ -266,7 +266,7 @@ def test_both_named_sites_are_the_ones_the_decision_authorizes():
 
 def test_the_stream_is_the_durable_instance_wide_one():
     """Not the run dir: the question is whether the two models agree over hundreds of calls,
-    and run dirs fall to retention (`readmodels/usage_stream.py` says the same of its own
+    and run dirs fall to retention (`runs/usage_stream.py` says the same of its own
     stream)."""
     assert shadow.SHADOW_FILE.endswith(".jsonl")
     assert "/" not in shadow.SHADOW_FILE, "the file lives in .control/, named by the writer"

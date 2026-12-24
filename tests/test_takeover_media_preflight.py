@@ -14,8 +14,9 @@ from __future__ import annotations
 from helpers import run_context
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.engine import mediaops, turntakeover
-from rsched.engine.transcript import read_events
+from rsched.engine.files import mediaops
+from rsched.engine.models import turntakeover
+from rsched.runs.transcript import read_events
 
 ANSWER_TEXT = '{"say": "served", "kind": "do_nothing"}'
 
@@ -59,7 +60,7 @@ def _loop_with_an_image(make_routine, registry, tmp_path):
     """A loop mid-run whose prompt carries an image, with a takeover window open: exactly the
     state a refused image turn reaches the takeover seam in.
     """
-    from rsched.engine.loop import EngineLoop
+    from rsched.engine.loop.loop import EngineLoop
     from scripted_run import TS, _server
     d = make_routine(slug="d315")
     loop = EngineLoop(run_context(d, TS, server=_server(d), registry=registry),

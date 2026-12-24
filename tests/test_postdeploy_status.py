@@ -6,8 +6,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from rsched import cli_postdeploy
-from rsched.postdeploy import FAIL, NO_ANSWER, served_identity
+from rsched.daemon import cli_postdeploy
+from rsched.daemon.postdeploy import FAIL, NO_ANSWER, served_identity
 
 
 def _serve(code: int, body: bytes):

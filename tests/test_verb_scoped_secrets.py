@@ -3,8 +3,9 @@ decision named: a verb-dispatched util's credential surface stops being the unio
 verbs' needs.
 """
 
-from rsched import utils_lib, utils_run, utils_verbs
-from rsched.utils_header import header_problems, parse_header, parse_secret_entries, widening
+from rsched.execution import utils_run
+from rsched.utils import utils_lib, utils_verbs
+from rsched.utils.utils_header import header_problems, parse_header, parse_secret_entries, widening
 
 REMOTEISH = (
     "# /// script\n# dependencies = []\n# ///\n"
@@ -24,7 +25,7 @@ STORE = {"MACHINES_JSON": "m-1", "DEEPL_API": "d-1"}
 def _library(tmp_path, monkeypatch, src=REMOTEISH, name="remoteish"):
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, name, src)
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: dict(STORE))
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: dict(STORE))
     return tmp_path
 
 
@@ -141,7 +142,7 @@ def test_unbinding_a_scope_reads_as_a_widening():
 def test_the_withholding_is_said_out_loud_in_the_observation():
     """Never a silent withholding: from inside the util a withheld verb-bound secret arrives
     exactly as an unprovisioned one, so the observation names it and the verb that ran."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     text = format_observation({"kind": "util", "name": "remoteish", "args": ["exec", "m"],
                                "exit": 0, "stdout": "ok", "stderr": "",

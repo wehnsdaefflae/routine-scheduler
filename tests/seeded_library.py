@@ -6,9 +6,9 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from rsched import libgit
-from rsched.bootstrap import SEED_DOC_KINDS
-from rsched.paths import repo_root
+from rsched.core.paths import repo_root
+from rsched.git import libgit
+from rsched.library.bootstrap import SEED_DOC_KINDS
 
 
 def seed_libraries(home: Path) -> None:

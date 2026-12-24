@@ -1,4 +1,4 @@
-"""`wait` covers BACKGROUNDED calls, not only child runs (engine/waitop.py)."""
+"""`wait` covers BACKGROUNDED calls, not only child runs (engine/children/waitop.py)."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ import threading
 import time
 from types import SimpleNamespace
 
-from rsched.engine import waitop
-from rsched.engine.background import Pending
-from rsched.engine.observations import format_observation
-from rsched.engine.subruns import SubrunManager
+from rsched.engine.background.background import Pending
+from rsched.engine.children import waitop
+from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.observations.observations import format_observation
 
 
 def _call(release: threading.Event, handle: str = "bg1") -> Pending:

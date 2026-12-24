@@ -43,7 +43,7 @@ def test_help_view_embeds_the_built_docs(ui, ui_page):
 # A human message carrying every markdown construct the answer/injection bodies used to
 # render literally: bold, a code span, and a list. Seeded into both transcript mounts.
 MD_ANSWER = "take **B** \u2014 see `run.py` at https://example.com/docs\n\n- first\n- second"
-MD_INJECTION = "look **deeper** at `engine/loop.py`"
+MD_INJECTION = "look **deeper** at `engine/loop/loop.py`"
 
 
 def _seed_message_events(run_dir):
@@ -74,7 +74,7 @@ def _seed_message_events(run_dir):
         {"ts": "t", "type": "compaction", "turn": 4,
          "payload": {"clamp": {"clamped_messages": 2, "before_chars": 8000,
                                "after_chars": 5000, "ceiling_chars": 6000}}},
-        # the refusal-clarification record (engine/refusal.py): flag + isolated trigger +
+        # the refusal-clarification record (engine/models/refusal.py): flag + isolated trigger +
         # the harness's pretend-compliance, rendered as evidence, never as an answer
         {"ts": "t", "type": "refusal", "turn": 5,
          "payload": {"where": "llm", "model": "tool-cat",
@@ -107,7 +107,7 @@ def _expect_message_markdown(scope):
     injection = scope.locator(".ev.injection")
     expect(injection).to_contain_text("user: look deeper at")
     expect(injection.locator(".md strong")).to_have_text("deeper")
-    expect(injection.locator(".md code")).to_have_text("engine/loop.py")
+    expect(injection.locator(".md code")).to_have_text("engine/loop/loop.py")
 
 
 def test_messages_activity_section_lists_runs(ui, ui_page):
@@ -153,7 +153,7 @@ def test_transcript_renders_lifecycle_events(ui, ui_page):
     expect(err.locator("details.raw summary")).to_have_text("attempted reply")
     err.locator("details.raw summary").click()
     expect(err.locator("details.raw pre")).to_contain_text('"path": "stages/model.md"')
-    # the refusal-clarification row (engine/refusal.py): flag + isolated fragment, with
+    # the refusal-clarification row (engine/models/refusal.py): flag + isolated fragment, with
     # the harness's pretend-compliance in a fold explicitly marked diagnostic
     ref = ui_page.locator(".ev.refusal")
     expect(ref).to_contain_text("refusal flagged (llm · tool-cat): I can't help with that.")

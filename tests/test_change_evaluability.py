@@ -1,10 +1,10 @@
 """The weekly share of RECIPE changes whose both sides reached the minimum runs
-(readmodels/change_evaluability.py, D263): pending changes are counted apart, other kinds of
+(measures/change_evaluability.py, D263): pending changes are counted apart, other kinds of
 change are not counted, and the fleet timeline carries the reading on every week."""
 
 from __future__ import annotations
 
-from rsched.readmodels import change_evaluability as ev
+from rsched.measures import change_evaluability as ev
 
 RECIPE = [{"kind": "recipe", "name": "", "from": "a", "to": "b"}]
 RULE = [{"kind": "rule", "name": "r", "from": "a", "to": "b"}]

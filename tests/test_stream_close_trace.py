@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.web.streams import traced_run_stream
+from rsched.web.live.streams import traced_run_stream
 
 
 def _mk_run(tmp_path: Path, state: str) -> tuple[Path, types.SimpleNamespace]:

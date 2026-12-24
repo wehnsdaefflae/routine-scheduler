@@ -10,8 +10,8 @@ import gzip
 import json
 from types import SimpleNamespace
 
-from rsched import cli_gatereplay as cg
-from rsched import reminders
+from rsched.cli import cli_gatereplay as cg
+from rsched.reminders import reminders
 
 
 def _args(routine: str, **over):

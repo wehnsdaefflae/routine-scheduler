@@ -7,7 +7,7 @@ import json
 import pytest
 import yaml
 
-from rsched import proofcheck, proofs
+from rsched.messages import proofcheck, proofs
 
 
 def _routine(tmp_path, slug="demo", cfg=None):

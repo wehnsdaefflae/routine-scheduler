@@ -49,7 +49,7 @@ a prefix.
 ## Shared stores
 
 A shared store is a directory directly under `<routines_home>/.control/group-stores/`. A routine
-SHARES it by naming that directory among its own `fs_write_roots` (`rsched/sharedstores.py`);
+SHARES it by naming that directory among its own `fs_write_roots` (`rsched/fleet/sharedstores.py`);
 nothing else records the sharing: which routines share a store is read back out of their
 routine.yaml files, so it lives in exactly one place and cannot disagree with itself. A store
 reaches a run as an ORDINARY read-write root — the file actions and the util sandbox already

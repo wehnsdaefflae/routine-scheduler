@@ -13,7 +13,7 @@ from credscreenkit import (
     seed_stores,
     seeded_client,
 )
-from rsched.web import api_credential_screen
+from rsched.web.system import api_credential_screen
 
 
 @pytest.fixture

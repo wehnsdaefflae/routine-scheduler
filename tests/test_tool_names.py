@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.workflows import lint, recipelint, toolbaseline
+from rsched.lint import lint, recipelint, toolbaseline
 
 RULE = """---
 tags: [a, b, c]

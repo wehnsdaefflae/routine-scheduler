@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine import inbox
+from rsched.messages import inbox
 
 
 def _ask(routine_dir, qid, question="Pick one", options=None):

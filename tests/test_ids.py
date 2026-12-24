@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched import ids
+from rsched.core import ids
 
 
 @pytest.mark.parametrize(("name", "expected"), [

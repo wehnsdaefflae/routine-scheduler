@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import pending, reciperevise
-from rsched.engine.create_routine import handle_create_routine
-from rsched.engine.reviseroutine import KIND
+from rsched.engine.actions.create_routine.create_routine import handle_create_routine
+from rsched.engine.actions.create_routine.reviseroutine import KIND
+from rsched.messages import pending, reciperevise
 from servers import seeded_server
 
 ASK = {"target": "vodafone-outage-claims", "name": "x", "revises": True,

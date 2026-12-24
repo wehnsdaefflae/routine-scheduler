@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched.engine import finish_rungs, finishgate, opentabs
+from rsched.engine.finish import finish_rungs, finishgate, opentabs
 from scripted_endpoint import NULL_VERDICT
 
 TS = "20260101-000000"
@@ -131,7 +131,7 @@ def test_the_rung_asks_at_most_once_so_it_cannot_trap_a_run(make_routine, tmp_pa
 
 def test_a_resumed_leg_does_not_ask_again(make_routine, tmp_path):
     """The once-budget is rebuilt from the deferral's own observation, like every guard in
-    `engine/guardscope.py` — a resume that re-asked would spend the turn twice.
+    `engine/loop/guardscope.py` — a resume that re-asked would spend the turn twice.
     """
     loop = SimpleNamespace()
     opentabs.configure(loop)
@@ -142,7 +142,7 @@ def test_a_resumed_leg_does_not_ask_again(make_routine, tmp_path):
 
 
 def test_the_rung_is_declared_in_the_ladder():
-    """The console and `engine/frictions.py` read the deferral key off this declaration, so a
+    """The console and `measures/frictions.py` read the deferral key off this declaration, so a
     rung deferring under a key the ladder does not carry is counted as another rung.
     """
     assert opentabs.KEY in finish_rungs.RUNG_KEYS

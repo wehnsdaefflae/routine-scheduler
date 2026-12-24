@@ -1,4 +1,4 @@
-"""The transport-refusal takeover seam (engine/degrade.py, 0.760.0): a classifier refusal a
+"""The transport-refusal takeover seam (engine/models/degrade.py, 0.760.0): a classifier refusal a
 gateway forwards VERBATIM as an HTTP 400 — no completion, so no stop_reason — arms the
 uncensored takeover BEFORE the chain, once per turn. Mirrors the loop-level assertions of
 test_failover.test_classifier_refusal_is_taken_over_by_uncensored, with the 400 RAISED by the
@@ -17,7 +17,7 @@ from failover_builders import _catalog_server, _wire
 from helpers import read_events
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints.base import EndpointError
-from rsched.engine import refusal as refusal_mod
+from rsched.engine.models import refusal as refusal_mod
 from scripted_endpoint import finish, write_file
 from scripted_run import run_routine
 

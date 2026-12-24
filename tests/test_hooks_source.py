@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from helpers import seed_local_reminders, server_for, set_capabilities
-from rsched import reminders as remstore
-from rsched import reports
-from rsched.engine.runtime import run_routine
-from rsched.hooks import reportproj
+from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
+from rsched.messages.reports import reportproj, reports
+from rsched.reminders import reminders as remstore
 from scripted_endpoint import finish, util, write_file
 
 TS = "20260919-090000"
@@ -194,7 +193,7 @@ def test_the_reminder_store_is_derivable_from_the_stream(make_routine, scripted)
               finish()])
 
     status, _ = run_routine(d, server_for(d), run_ts=TS)
-    from rsched.hooks import reminderproj
+    from rsched.reminders import reminderproj
 
     derived = reminderproj.definitions(d.parent, routine="remr")
 
@@ -224,7 +223,7 @@ def test_a_removed_hook_leaves_the_derived_view(make_routine, scripted):
               finish()])
 
     status, _ = run_routine(d, server_for(d), run_ts=TS)
-    from rsched.hooks import reminderproj
+    from rsched.reminders import reminderproj
 
     assert status == "ok"
     assert "rem-go" not in reminderproj.definitions(d.parent, routine="receiver2")

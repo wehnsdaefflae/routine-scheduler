@@ -5,10 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import patchreceipt
-from rsched.engine.config_bridge import machine_value, model_value, standing_problem
-from rsched.paths import atomic_write_json
-from rsched.web import decision_pickup, decisions_window
+from rsched.core.paths import atomic_write_json
+from rsched.messages import patchreceipt
+from rsched.readmodels.decisions import decision_pickup, decisions_window
+from rsched.settings.config_bridge import machine_value, model_value, standing_problem
 from servers import authed_client, make_test_server
 
 UNFIT = decision_pickup.PATCH_UNFIT

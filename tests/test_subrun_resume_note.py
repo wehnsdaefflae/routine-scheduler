@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine import subsalvage
+from rsched.engine.children import subsalvage
 
 
 def _dead_child(run_dir, n, *, label="worker", mode="parallel", workflow="general-task",

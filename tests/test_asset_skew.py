@@ -109,7 +109,7 @@ def test_every_field_the_composer_sends_is_still_accepted(tmp_path):
     `static/views/conversations-new.js` appends is named here, so forbidding extras can never
     start rejecting the console's own form — which would be a worse failure than the one fixed.
     """
-    from rsched.web.api_conversation_create import ComposerForm
+    from rsched.web.conversations.api_conversation_create import ComposerForm
 
     sent = {"text", "playbook", "model", "models", "efforts", "workdir", "fs_read_roots",
             "fs_write_roots", "max_turns", "max_total_turns", "max_wall_clock_min",

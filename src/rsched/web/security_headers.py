@@ -26,11 +26,11 @@ WHAT THE TWO DIRECTIVES COST, checked before shipping them:
   object/embed context, so neither is governed by this directive.
 * `frame-ancestors 'self'` — it refuses the console to any OTHER origin's frame, and every frame
   the console builds is this origin or a blob of it: the Help pages under `/docs`, the artifact
-  frames, and the relayed noVNC screens, which `web/screen_proxy.py` exists to serve from this
-  origin precisely so they are same-origin. `frame-ancestors` is checked against the EMBEDDED
-  response's own header, and a `blob:` document has no response headers at all, so the artifact
-  and wrapper frames are outside this directive entirely. Nothing in this repo publishes the
-  console for embedding elsewhere.
+  frames, and the relayed noVNC screens, which `web/screens/screen_proxy.py` exists to serve from
+  this origin precisely so they are same-origin. `frame-ancestors` is checked against the EMBEDDED
+  response's own header, and a `blob:` document has no response headers at all, so the artifact and
+  wrapper frames are outside this directive entirely. Nothing in this repo publishes the console for
+  embedding elsewhere.
 
 WHICH RESPONSES CARRY IT: every http response this app produces — the page, the root-scoped
 `/sw.js` and `/manifest.webmanifest`, `/static`, `/docs`, `/api/*`, and the 401/403 refusals,

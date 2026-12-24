@@ -5,19 +5,19 @@ import pytest
 from fastapi import HTTPException
 
 from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
-from rsched.engine.availability import request_denial
-from rsched.engine.requests import (
+from rsched.core.paths import atomic_write_yaml, read_yaml
+from rsched.engine.asks.requests import (
     apply_decision,
     apply_deferred_decisions,
     consume_once_grants,
 )
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.entities import parse_entity
-from rsched.grantpolicy import GrantPolicy
-from rsched.paths import atomic_write_yaml, read_yaml
-from rsched.policyload import load_policy
-from rsched.web.grants_apply import apply_forever
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.availability import request_denial
+from rsched.permissions.entities import parse_entity
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grants_apply import apply_forever
+from rsched.permissions.policyload import load_policy
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 from scripted_run import _server
 
@@ -150,7 +150,7 @@ def test_broad_deny_declines_expansion_not_existing_scope(tmp_path, decision):
 
 @pytest.mark.parametrize("decision", ["allow_now", "allow_once"])
 def test_blocking_real_dispatch(make_routine, scripted, monkeypatch, decision):
-    from rsched import utils_run
+    from rsched.execution import utils_run
 
     d = make_routine(slug="scoped-dispatch", budgets={"ask_timeout_min": 1})
     server = _server(d)

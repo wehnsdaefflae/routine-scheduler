@@ -66,14 +66,14 @@ export function compactionText(payload) {
   return text;
 }
 
-/** A finish that STOOD while declared stages went unentered (engine/finishgate.py, F521) —
+/** A finish that STOOD while declared stages went unentered (engine/finish/finishgate.py, F521) —
  * a notice, not a refusal: skipping a stage is often right, and the gap is on the record. */
 export function stagesSkippedText(p) {
   return `— stages skipped: ${(p?.skipped || []).join(", ")} `
     + `(entered: ${(p?.entered || []).join(", ") || "none"}) —`;
 }
 
-/** The escalation ladder's four records (engine/ladder.py), one sentence each.
+/** The escalation ladder's four records (engine/oversight/ladder.py), one sentence each.
  *
  * An event type with no renderer is DROPPED by the transcript's `add()`, so a rung that fired
  * left no trace a reader could find — which for an oversight mechanism is the one failure that

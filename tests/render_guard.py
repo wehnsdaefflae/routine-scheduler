@@ -10,8 +10,9 @@ from typing import Any
 
 import pytest
 
-from rsched.engine import actionroute, executor, obs_floor
-from rsched.engine.observations import format_observation
+from rsched.engine.actions import actionroute, executor
+from rsched.engine.observations import obs_floor
+from rsched.engine.observations.observations import format_observation
 
 #: The production floor, for the tests that exercise it.
 REAL_DEFECT_TEXT = obs_floor.defect_text

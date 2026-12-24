@@ -8,8 +8,8 @@ import threading
 import time
 
 from helpers import server_for
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
@@ -80,7 +80,7 @@ def test_a_plain_blocking_ask_publishes_no_patch_fields(make_routine, scripted):
 
 def test_the_live_decisions_row_carries_the_patch_while_the_run_blocks(make_routine):
     """The same fix reaches the Decisions page's LIVE row, which is not the durable record."""
-    from rsched.web.decisions_read import open_decisions
+    from rsched.readmodels.decisions.decisions_read import open_decisions
 
     d = make_routine(slug="liverow")
     run_dir = d / "runs" / TS

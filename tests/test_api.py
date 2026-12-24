@@ -7,9 +7,10 @@ import yaml
 from fastapi.testclient import TestClient
 
 from helpers import seed_report
-from rsched import item_records, utils_run
 from rsched.config import ServerConfig, load_server_config
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.execution import utils_run
+from rsched.items import item_records
 from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
 from run_builders import mk_run
 from servers import authed_client, make_test_server
@@ -117,11 +118,11 @@ def test_the_routine_token_reads_no_wider_than_the_sandbox(tmp_path, make_routin
 def test_bootstrap_generates_and_backfills_the_routine_token(tmp_path, monkeypatch):
     """A fresh config carries both tokens; an existing config that predates the tier gains
     a routine_token at the next boot (idempotent — a second call changes nothing)."""
-    import rsched.paths as paths_mod
-    from rsched.bootstrap import ensure_config
+    import rsched.core.paths as paths_mod
+    from rsched.library.bootstrap import ensure_config
 
     monkeypatch.setattr(paths_mod, "config_file", lambda: tmp_path / "cfg" / "config.yaml")
-    import rsched.bootstrap as bootstrap_mod
+    import rsched.library.bootstrap as bootstrap_mod
     monkeypatch.setattr(bootstrap_mod, "config_file", lambda: tmp_path / "cfg" / "config.yaml")
     assert ensure_config() is True
     text = (tmp_path / "cfg" / "config.yaml").read_text()
@@ -147,8 +148,8 @@ def test_engine_injects_the_routine_token_for_the_reserved_name(monkeypatch):
     """
     from types import SimpleNamespace
 
-    from rsched.engine.exec_env import _extra_secrets
-    from rsched.utils_run import scoped_env
+    from rsched.engine.actions.exec_env import _extra_secrets
+    from rsched.execution.utils_run import scoped_env
     # A REAL ServerConfig: the injection reads are unhedged, and it has every field by birth.
     srv = ServerConfig(routine_token="routine-tok")
     rt = SimpleNamespace(slug="apir", connections={}, machines=[], models={})
@@ -156,7 +157,7 @@ def test_engine_injects_the_routine_token_for_the_reserved_name(monkeypatch):
     assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == "routine-tok"
     ctx.server.routine_token = ""              # tier off → the name still cannot come from the store
     assert _extra_secrets(ctx)["RSCHED_API_TOKEN"] == ""
-    monkeypatch.setattr("rsched.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
                         lambda: {"RSCHED_API_TOKEN": "the-primary-console-token"})
     env = scoped_env({"RSCHED_API_TOKEN"}, _extra_secrets(ctx))
     assert env["RSCHED_API_TOKEN"] == ""
@@ -166,7 +167,7 @@ def test_a_dead_lifespan_task_does_not_fail_the_shutdown(tmp_path, monkeypatch):
     """`_observe` logs a lifespan task the moment it dies. The shutdown then awaited it again,
     and the exception that re-raised failed the whole lifespan shutdown — every task after it
     (the push listener, the scheduler) left running into a closing loop."""
-    from rsched.web import api_search
+    from rsched.web.fleet import api_search
 
     async def crashes(_index):
         raise RuntimeError("the search maintainer died")
@@ -185,7 +186,7 @@ def test_stream_ticket_flow(client):
     substitute, so no HTTP route reads it at all. Expired tickets are purged at the next mint."""
     from starlette.websockets import WebSocketDisconnect
 
-    from rsched.web.streams import CLOSE_GONE
+    from rsched.web.live.streams import CLOSE_GONE
 
     c, _tmp = client
     bare = TestClient(c.app)
@@ -227,7 +228,7 @@ def test_routine_cards_and_detail(client):
     # the actions a config may name — `detach` is gated but the loader refuses it in
     # `capabilities.actions` (grants.normalize_capabilities), so offering it put a choice on
     # the page that the next load reports as a problem and drops
-    from rsched.grants import CAPABILITY_ACTIONS
+    from rsched.permissions.grants import CAPABILITY_ACTIONS
     assert detail["capabilities"]["vocabulary"]["actions"] == list(CAPABILITY_ACTIONS)
     assert "detach" not in detail["capabilities"]["vocabulary"]["actions"]
     assert detail["runs"][0]["state"] == "finished"
@@ -327,7 +328,7 @@ def test_mid_run_edits_queue_and_replay(client):
     """D78-A: while a run is active, non-destructive edits are queued (not 409'd) and
     replayed at run end (the daemon reap). Here we drive the spool + applier directly to
     prove queue → replay produces the same effect as an immediate edit."""
-    from rsched import pending_edits
+    from rsched.settings import pending_edits
 
     c, tmp = client
     routines = tmp / "routines"
@@ -351,7 +352,7 @@ def test_mid_run_edits_queue_and_replay(client):
 def test_mid_run_edit_idle_applies_immediately(client):
     """No active run → queue_or_apply takes the fast path: the edit lands now, nothing
     is spooled."""
-    from rsched import pending_edits
+    from rsched.settings import pending_edits
 
     c, tmp = client
     r = c.put("/api/routines/apir/file", json={"path": "main.md", "content": "now"})
@@ -408,7 +409,7 @@ def test_routine_messages_four_folders(client):
     """D74 phase 1 (operator order 2026-08-05): the routine's MESSAGES read model folds
     the existing stores into inbox (waiting, editable) · outbox (addressed, recipient
     has not consumed) · read (consumed by this routine) · received (recipient consumed)."""
-    from rsched import reports
+    from rsched.messages.reports import reports
 
     c, tmp = client
     d = tmp / "routines" / "apir"
@@ -764,7 +765,7 @@ def test_inject_carries_attachments(client):
     """A run-page message can carry file attachments (F202): uploads land under the
     routine dir's attachments/ (the run's working dir, so the recorded rels resolve for
     read_file / view_image) and the inbox message records the rels + the attachment block
-    — the exact contract engine/inbox.py + engine/control.py already auto-attach for
+    — the exact contract messages/inbox.py + engine/loop/control.py already auto-attach for
     conversations."""
     c, tmp = client
     _mk_run(tmp / "routines", "apir", "20260725-090000", "running")
@@ -829,8 +830,8 @@ def test_resume_run_endpoint(client, monkeypatch):
 def test_rewind_transcript_unit(tmp_path):
     """D69 core: rewind_transcript keeps events through a turn's action+observation, archives
     the dropped tail (nothing is destroyed), and refuses a no-op (last turn / missing turn)."""
-    from rsched.engine.rewind import rewind_transcript
-    from rsched.engine.transcript import read_events
+    from rsched.runs.rewind import rewind_transcript
+    from rsched.runs.transcript import read_events
 
     run_dir = tmp_path / "runs" / "20260710-160000"
     run_dir.mkdir(parents=True)
@@ -867,7 +868,7 @@ def test_rewind_run_endpoint(client, monkeypatch):
     c, tmp = client
     routines = tmp / "routines"
     run_dir = routines / "apir" / "runs" / "20260710-160000"
-    from rsched.engine.transcript import read_events
+    from rsched.runs.transcript import read_events
     mk_run(routines / "apir", "20260710-160000", "failed", transcript=[
         {"type": "header", "run_id": "apir:20260710-160000"},
         {"ts": "t", "type": "assistant_action", "turn": 1,
@@ -993,7 +994,7 @@ def test_answering_files_off_the_event_loop(client, monkeypatch):
     open, and an async route must still answer meanwhile."""
     import threading
 
-    from rsched.web import api_questions
+    from rsched.web.questions import api_questions
 
     c, tmp = client
     atomic_write_json(tmp / "routines" / "apir" / "questions" / "pending" / "q-slow.json",
@@ -1305,7 +1306,7 @@ def test_routine_detail_reports_lane_managed_state(client):
     """D71: a member of a SCHEDULED lane carries the `lane_managed` field (id+name) so the
     routine page renders the locked "lane managed" Schedule dropdown; an unscheduled lane
     sets nothing, because it changes nothing about when its members fire."""
-    from rsched import lanes
+    from rsched.fleet import lanes
     c, tmp = client
     home = tmp / "routines"
     assert c.get("/api/routines/apir").json()["lane_managed"] is None
@@ -1755,8 +1756,8 @@ def test_secrets_store(client, tmp_path, monkeypatch):
     """Central secrets: write-only via the API (values never echoed), readable by the engine."""
     c, _ = client
     store = tmp_path / "secrets.env"
-    monkeypatch.setattr("rsched.secrets.secrets_path", lambda: store)
-    from rsched.secrets import load_secrets
+    monkeypatch.setattr("rsched.secrets.secrets.secrets_path", lambda: store)
+    from rsched.secrets.secrets import load_secrets
 
     assert c.get("/api/settings/secrets").json()["keys"] == []
     assert c.put("/api/settings/secrets", json={"key": "FOO_TOKEN", "value": "abc123"}).status_code == 200
@@ -1771,13 +1772,13 @@ def test_secrets_store(client, tmp_path, monkeypatch):
 def test_secrets_injected_into_utils_and_endpoints(tmp_path, monkeypatch):
     """Store → util env, but SCOPED: only the vars a util DECLARES on `secrets:` reach it;
     LLM keys stay stripped unconditionally; endpoints read their key_var from the store."""
-    monkeypatch.setattr("rsched.secrets.secrets_path", lambda: tmp_path / "secrets.env")
-    from rsched.secrets import set_secret
+    monkeypatch.setattr("rsched.secrets.secrets.secrets_path", lambda: tmp_path / "secrets.env")
+    from rsched.secrets.secrets import set_secret
     set_secret("FOO_TOKEN", "tok")
     set_secret("BAR_TOKEN", "other")
     set_secret("OPENROUTER_KEY", "sk-or-xyz")
 
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
     home = tmp_path / "library"
     utils_lib.ensure_library(home)
     utils_lib.write_util_file(home, "declarer", (
@@ -1805,7 +1806,7 @@ def test_github_device_flow_resume(client):
     unknown/expired flows 404 and are evicted. The device_code is never echoed back."""
     import time
 
-    from rsched.web.settings import github
+    from rsched.connections import github
 
     c, _ = client
     assert c.get("/api/settings/github/device-flow/nope").status_code == 404
@@ -1831,12 +1832,12 @@ def test_github_status_survives_a_hanging_gh(client, monkeypatch):
     import subprocess
 
     c, _ = client
-    monkeypatch.setattr("rsched.web.settings.github.shutil.which", lambda _name: "/usr/bin/gh")
+    monkeypatch.setattr("rsched.connections.github.shutil.which", lambda _name: "/usr/bin/gh")
 
     def hang(*args, **kwargs):
         raise subprocess.TimeoutExpired(args[0], kwargs.get("timeout", 15))
 
-    monkeypatch.setattr("rsched.web.settings.github.subprocess.run", hang)
+    monkeypatch.setattr("rsched.connections.github.subprocess.run", hang)
     r = c.get("/api/settings/github")
     assert r.status_code == 200, r.text
     assert r.json()["gh"] is True and r.json()["connected"] is False
@@ -1898,7 +1899,7 @@ def test_put_util_that_fails_its_selftest_is_rolled_back(client, monkeypatch):
     utils = tmp / "library" / "utils"
     (utils / "x").mkdir(parents=True)
     (utils / "x" / "main.py").write_text(_util_src("x"), encoding="utf-8")
-    monkeypatch.setattr("rsched.utils_run.selftest", lambda *_a, **_k: (False, "exit 3"))
+    monkeypatch.setattr("rsched.execution.utils_run.selftest", lambda *_a, **_k: (False, "exit 3"))
     r = c.put("/api/library/utils/x", json={"content": _util_src("x", "raise SystemExit(3)")})
     assert r.status_code == 422 and "exit 3" in r.json()["detail"]
     assert (utils / "x" / "main.py").read_text(encoding="utf-8") == _util_src("x")
@@ -2224,8 +2225,8 @@ def test_a_converse_that_cannot_resume_leaves_no_unlock_behind(client, monkeypat
     resume) got the full toolset or recipe editing without ever presenting for it."""
     from types import SimpleNamespace
 
-    from rsched.engine.admin import ADMIN_HEADER, ADMIN_MARKER, ADMIN_TOKEN_ENV
-    from rsched.engine.revise import REVISE_MARKER
+    from rsched.permissions.admin import ADMIN_HEADER, ADMIN_MARKER, ADMIN_TOKEN_ENV
+    from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = client
     run_dir = _mk_run(tmp / "routines", "apir", "20260709-130000", "finished")
@@ -2547,7 +2548,7 @@ def test_archiving_a_routine_takes_it_out_of_its_lane(client):
     next chain fire logs `lane member missing`, files a health event, and under
     `on_failure: stop` halts the chain, so every member after it silently stops firing.
     """
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     c, tmp = client
     home = tmp / "routines"
@@ -2751,7 +2752,7 @@ def test_endpoint_credential_source_labels(client, monkeypatch):
 def test_pause_toggle_endpoints(client):
     """D34: POST/DELETE /api/settings/pause toggle the durable sentinel, idempotently
     both ways; the scheduler's tick and /api/status key off the same file."""
-    from rsched.daemon import pause
+    from rsched.scheduling import pause
     c, _ = client
     server = c.app.state.server
     assert pause.paused(server) is False

@@ -5,11 +5,12 @@ from __future__ import annotations
 import datetime as dt
 
 from helpers import run_context, server_config
-from rsched.engine import executor, notemeta
-from rsched.engine.actions import normalize_action, validate_action
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.composer import state_digest
-from rsched.engine.observations import format_observation
+from rsched.engine.actions import executor
+from rsched.engine.actions.actions import normalize_action, validate_action
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.memory import notemeta
+from rsched.engine.observations.observations import format_observation
+from rsched.engine.prompt.composer import state_digest
 
 
 def _ctx(make_routine, tmp_path, slug="notemeta"):

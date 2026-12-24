@@ -6,12 +6,13 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from helpers import server_for
-from rsched import pending
-from rsched.daemon import owed_watch
-from rsched.daemon.owed_watch import OwedWatch
-from rsched.engine import accounting, obligations
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.daemon.watches import owed_watch
+from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.engine.finish import accounting
+from rsched.engine.goals import obligations
+from rsched.engine.loop.runtime import run_routine
+from rsched.messages import pending
 from scripted_endpoint import finish
 from servers import authed_client, seeded_server
 

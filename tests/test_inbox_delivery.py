@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.engine import inbox
+from rsched.messages import inbox
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "rsched"
 

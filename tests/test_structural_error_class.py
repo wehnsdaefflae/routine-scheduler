@@ -6,7 +6,7 @@ import pytest
 
 from rsched.endpoints import errorsignal
 from rsched.endpoints.base import EndpointError, raise_for_status
-from rsched.engine import degrade, overflow
+from rsched.engine.models import degrade, overflow
 
 #: A billing cap whose MESSAGE carries overflow vocabulary. `error.code` says what it is.
 BILLING_400 = ('prov: HTTP 400: {"error":{"code":"billing_hard_limit_reached","message":'

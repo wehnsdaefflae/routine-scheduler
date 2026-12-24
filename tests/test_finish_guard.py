@@ -1,6 +1,6 @@
 """Unit tests for the D31=B finish claim guard (finding F127): reject an ok-finish whose
 summary claims a high-signal action (report/ask_user/schedule_run) the run never took."""
-from rsched.engine.finish_guard import (
+from rsched.engine.finish.finish_guard import (
     normalize_escaped_newlines,
     unbacked_action_claims,
 )

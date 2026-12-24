@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-from rsched import utils_lib, utils_verbs, uvtoolchain
+from rsched.sandbox import uvtoolchain
+from rsched.utils import utils_lib, utils_verbs
 
 UTIL = (
     "# /// script\n# dependencies = []\n# ///\n"
@@ -42,7 +43,7 @@ def test_every_util_subprocess_inherits_it(tmp_path, monkeypatch):
     """The seam, not the helper: `utils_verbs.child_env` composes every util's environment."""
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "plainish", UTIL)
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
     env = utils_verbs.child_env(tmp_path, "plainish", ["list"])
     assert env["UV_PYTHON_INSTALL_DIR"].endswith("/.cache/uv/python")
 
@@ -51,7 +52,7 @@ def test_the_scripts_venv_build_uses_the_same_default():
     """The per-routine scripts venv is the OTHER uv call site — `uv venv` / `uv pip install` in
     `scriptenv.ensure_env`, which starts from this process's environment rather than a scoped
     one. Both runners must agree, or a script gets a toolchain a util does not."""
-    source = Path("src/rsched/scriptenv.py").read_text()
+    source = Path("src/rsched/execution/scriptenv.py").read_text()
     assert "uvtoolchain.defaulted_environ()" in source
     assert "env=dict(os.environ)" not in source
     assert uvtoolchain.defaulted_environ()["UV_PYTHON_INSTALL_DIR"].endswith("/.cache/uv/python")

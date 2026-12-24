@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.report_threads import undisposed_claims
+from rsched.messages.reports.report_threads import undisposed_claims
 
 DISPOSITION_CLAIMS = [
     ("Closing R2313. Both halves disposed of", ["R2313"]),
@@ -73,8 +73,8 @@ def test_the_filer_is_told_in_the_observation_while_it_can_still_fix_it(tmp_path
     check reads as a claim.
     """
     from disposal_loops import _deliver, _loop
-    from rsched.engine.admin_handlers import handle_report
-    from rsched.engine.observations import format_observation
+    from rsched.engine.actions.admin_handlers import handle_report
+    from rsched.engine.observations.observations import format_observation
 
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)

@@ -3,8 +3,8 @@ boot and after a stream reconnect. Also asserts the daemon sink is installed for
 
 import pytest
 
+from rsched.daemon.llm_tasks import DaemonSink
 from rsched.endpoints import instrument
-from rsched.llm_tasks import DaemonSink
 
 
 @pytest.fixture

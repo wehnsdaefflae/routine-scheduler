@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from rsched import procgroup, sandbox, scripts, shellrun, utils_run
-from rsched.utils_lib import OUTPUT_CAP
+from rsched.core import procgroup
+from rsched.execution import scripts, shellrun, utils_run
+from rsched.sandbox import sandbox
+from rsched.utils.utils_lib import OUTPUT_CAP
 from run_builders import git_in
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "rsched"
@@ -40,7 +42,7 @@ def test_exactly_one_module_opens_a_capture_tempfile():
     """
     owners = sorted(p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py")
                     if "tempfile.TemporaryFile" in p.read_text(encoding="utf-8"))
-    assert owners == ["utils_run.py"]
+    assert owners == ["execution/utils_run.py"]
 
 
 def test_no_call_site_reads_a_capture_tempfile_whole():
@@ -166,7 +168,7 @@ def test_a_jailed_command_that_rewrites_routine_yaml_is_named(tmp_path, caplog):
     heredoc is not on that path, so the runner reads the file either side of the call.
     """
     (tmp_path / "routine.yaml").write_text("slug: x\n", encoding="utf-8")
-    with caplog.at_level("WARNING", logger="rsched.utils_run"):
+    with caplog.at_level("WARNING", logger="rsched.execution.utils_run"):
         res = utils_run.run_jailed(
             ["bash", "-c", "printf 'slug: x\\ncapabilities: {}\\n' > routine.yaml"],
             env=PATH_ENV, cwd=tmp_path, timeout=30, label="the command", config_seal=tmp_path)
@@ -251,7 +253,7 @@ def test_a_script_hands_its_injected_secrets_to_the_redaction(tmp_path, make_rou
 
 
 def test_injected_secrets_names_only_what_the_env_carries(monkeypatch):
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     monkeypatch.setattr(secrets_mod, "load_secrets",
                         lambda: {"A": "a-value-1", "B": "b-value-2"})

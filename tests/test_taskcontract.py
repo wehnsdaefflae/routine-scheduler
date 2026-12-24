@@ -1,4 +1,4 @@
-"""A contract names only the task (P2) — the fixed vocabulary in `workflows/taskcontract.py`."""
+"""A contract names only the task (P2) — the fixed vocabulary in `library/taskcontract.py`."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from rsched.authoring import generate, outcome_words, pipeline_prompts
 from rsched.config.outcome import OutcomeConfig
-from rsched.engine import outcome_words
-from rsched.workflows import generate, pipeline_prompts, taskcontract
-from rsched.workflows.lint import lint_workflow_py
-from rsched.workflows.pyworkflow import parse_py
+from rsched.library import taskcontract
+from rsched.library.workflows.pyworkflow import parse_py
+from rsched.lint.lint import lint_workflow_py
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed" / "workflows"
 

@@ -19,8 +19,8 @@ def test_the_defaults_are_all_rules_the_seed_library_actually_ships():
     for would be dropped by `scaffold`'s own `if r in available_rules` filter — so adding it to
     all twelve patterns would satisfy the test above while still reaching no routine.
     """
-    from rsched import library_docs
     from rsched.config.base import DEFAULT_RULES
+    from rsched.library import library_docs
 
     shipped = set(library_docs.slugs(_seed_patterns.__globals__["SEED"] / "rules"))
     assert not [r for r in DEFAULT_RULES if r not in shipped]

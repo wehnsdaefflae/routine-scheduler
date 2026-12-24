@@ -42,7 +42,7 @@ def _conversation(tmp_path, slug: str = "convo"):
 
 
 def _queue(conv_dir, text: str, *, via: str = "conversation") -> str:
-    from rsched.engine import inbox
+    from rsched.messages import inbox
 
     return inbox.file_message(conv_dir, text, via=via).stem
 

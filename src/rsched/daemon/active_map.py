@@ -22,12 +22,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..paths import directly_under
+from rsched.core.paths import directly_under
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from ..config import ServerConfig
+    from rsched.config import ServerConfig
+
     from .runner_state import ActiveRun
 
 #: The home a dir under none of the three belongs to (a hand-built config in a test, a CLI

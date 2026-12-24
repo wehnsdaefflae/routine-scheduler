@@ -12,7 +12,9 @@ import time
 from pathlib import Path
 
 from helpers import pid_alive
-from rsched import libgit, procgroup, utils_run
+from rsched.core import procgroup
+from rsched.execution import utils_run
+from rsched.git import libgit
 
 
 def _until(check, limit: float = 10.0) -> None:
@@ -80,7 +82,7 @@ def test_a_leader_that_already_exited_is_reaped_not_waited_for(tmp_path):
 CALLER = """\
 import subprocess, sys, time
 from pathlib import Path
-from rsched import procgroup
+from rsched.core import procgroup
 here = Path(sys.argv[1])
 procgroup.TERM_GRACE_S = 1
 real_arm = procgroup._arm

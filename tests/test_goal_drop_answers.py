@@ -7,8 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import server_for, transcript_events
-from rsched.engine import goalops, goals
-from rsched.engine.runtime import run_routine
+from rsched.engine.goals import goalops, goals
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish
 
 TS = "20261120-030000"
@@ -20,7 +20,7 @@ def goal(verb: str, **fields) -> dict:
 
 def _answer(routine_dir: Path, qid: str, question: str, answer: str, *, ts: str) -> None:
     """One settled answer, in the shape `inbox_questions._archive_answer` writes."""
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
 
     adir = routine_dir / "questions" / "answered"
     adir.mkdir(parents=True, exist_ok=True)
@@ -34,7 +34,7 @@ def _answer(routine_dir: Path, qid: str, question: str, answer: str, *, ts: str)
 
 def _obligation(routine_dir: Path, gid: str, text: str, quote: str) -> None:
     """One open obligation the next run carries, as `obligations.save` leaves it."""
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
 
     atomic_write_json(routine_dir / "state" / "obligations.json",
                       {"open": [{"id": gid, "text": text, "quote": quote,
@@ -78,7 +78,7 @@ def test_the_store_grounds_only_a_goal_whose_words_were_spoken_to_an_earlier_run
     """A goal set from THIS run's words keeps transcript ordering: `after=` still means
     "later than the words it came from", so an answer cannot retire a goal the person set
     afterwards."""
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="goalorder", instruction="x")
     (d / "state").mkdir(exist_ok=True)

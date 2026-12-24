@@ -6,7 +6,8 @@ import json
 import threading
 from types import SimpleNamespace
 
-from rsched.engine import obs_children, subruns
+from rsched.engine.children import subruns
+from rsched.engine.observations import obs_children
 
 
 def _ctx(run_dir):

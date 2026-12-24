@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import yaml
 
 from helpers import run_context, server_config
-from rsched.engine.composer import build_system_prompt
+from rsched.engine.prompt.composer import build_system_prompt
 
 GPU = SimpleNamespace(name="gpu-box", host="10.0.0.9", user="rs", port=22, host_key="",
                       workdir="", share="", description="the RTX 4090 box", tags=["gpu"],

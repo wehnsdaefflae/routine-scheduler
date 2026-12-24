@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.kindprose import KIND_PROSE, kind_bullets
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.schema.kindprose import KIND_PROSE, kind_bullets
 
 #: A window short enough to catch a paraphrase, long enough not to fire on ordinary English.
 GRAM = 4

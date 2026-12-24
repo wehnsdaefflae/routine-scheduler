@@ -12,8 +12,9 @@ import pytest
 
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig
-from rsched.endpoints import EndpointRegistry, catalogs, limits, prices
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.endpoints import EndpointRegistry
+from rsched.endpoints.catalog import catalogs, limits, prices
 
 
 def _server(tmp_path, *, endpoints=None, models=None) -> ServerConfig:

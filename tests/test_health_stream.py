@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from helpers import tmp_server
-from rsched.health_events import log_health_event
-from rsched.readmodels import memo
-from rsched.readmodels.health_reads import budget_endings
-from rsched.readmodels.health_stream import (
+from rsched.core import memo
+from rsched.health.health_events import log_health_event
+from rsched.health.health_reads import budget_endings
+from rsched.health.health_stream import (
     BLOCKED_EVENTS,
     MAX_WINDOW_DAYS,
     blocked_fleet,
@@ -34,7 +34,7 @@ def test_every_blocked_event_is_in_the_writers_vocabulary():
     docstring would make the console blind to that event exactly the way it was blind to all
     six.
     """
-    from rsched import health_vocab
+    from rsched.health import health_vocab
 
     for name in BLOCKED_EVENTS:
         assert name in health_vocab.EVENTS, name
@@ -153,7 +153,7 @@ def test_the_newest_detail_is_the_newest_instant_not_the_largest_string(tmp_path
 def test_the_window_moves_with_the_clock_while_the_file_stands_still(tmp_path, monkeypatch):
     """A fold memoized on the file's fingerprint alone answered for the moment it was first
     computed until the next append — on a quiet instance, for days."""
-    from rsched.readmodels import health_stream
+    from rsched.health import health_stream
 
     server = tmp_server(tmp_path, create=False)
     _write(server, [{"event": "lane_chain_stopped", "routine": "beta", "run_id": "",

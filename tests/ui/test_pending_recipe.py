@@ -6,7 +6,7 @@ import json
 
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
 
 from .helpers import until
 
@@ -50,8 +50,8 @@ def test_apply_it_resumes_the_proposing_run_and_the_card_stands_until_the_edit_i
     ui_page.get_by_role("button", name="apply it").click()
     expect(ui_page.locator("#toast")).to_contain_text("recipe writable")
     expect(ui_page.locator(".q-group-head", has_text="recipe revisions")).to_be_visible()
-    # the unlock the resumed leg reads at init (engine/revise.py), carrying the run's own words
-    from rsched.paths import read_json
+    # the unlock the resumed leg reads at init (runs/revise.py), carrying the run's own words
+    from rsched.core.paths import read_json
     marker = read_json(ui.routines / "uir" / "runs" / "20261025-140000" / "revise.json")
     assert "read state/cursor.json" in marker["instruction"]
 

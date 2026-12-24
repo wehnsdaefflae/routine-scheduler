@@ -127,7 +127,7 @@ export function describe(key, v) {
     case "efforts": return Object.entries(v || {}).filter(([, l]) => l)
       .map(([k, l]) => `${k}: ${l}`).join(" · ") || "provider default";
     case "deliberation": return String(v || "standard");
-    // The escalation ladder (engine/ladder.py). `enabled` is the whole substance — a rung
+    // The escalation ladder (engine/oversight/ladder.py). `enabled` is the whole substance — a rung
     // height nobody is watching under is noise — so the off state says only that.
     case "ladder": {
       const l = v || {};

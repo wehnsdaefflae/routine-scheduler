@@ -14,7 +14,7 @@
 //              CHANGE. Those are different facts; the page marks them differently.
 //
 // Values are compared in their CANONICAL form, which `canonical` below computes exactly the way
-// the server's `patterns/fields.py` does — a list of rules is a set, a trigger's id and token
+// the server's `settings/fields.py` does — a list of rules is a set, a trigger's id and token
 // are identity rather than configuration, a capability left empty is the same as one left out,
 // a finish-line outcome is what the operator set and never what a run reported about it. The
 // two sides must agree, or the page marks a change the server then drops as noise (and the

@@ -118,7 +118,7 @@ system_uncensored_model: ""       # fleet default for the uncensored role; blank
   for `openai`, `ANTHROPIC_API_KEY` for `anthropic` — set it explicitly for an aggregator
   (e.g. `OPENROUTER_API_KEY`). Over the API the inline `api_key` has three states, not two:
   absent and `""` keep whatever is stored, `null` clears it
-  (`web/settings/endpoint_keys.py`).
+  (`endpoints/endpoint_keys.py`).
 - `schema_mode` — how the endpoint enforces the one-JSON-action-per-turn contract:
   - `json_schema` (default): strict `response_format` — OpenRouter, OpenAI, vLLM.
     Providers that reject it — with a 400, or a generic 503 that hides a schema-incapable
@@ -238,7 +238,7 @@ a model the upstream provider has published but not switched on for the account.
 own `fetchAvailableModels` for the same account carried the model only as `gemini-4-argon-disabled`
 with an empty quota — every enabled model there has a `remainingFraction` — and every call
 answered `404 Requested entity was not found`. The *test* result therefore carries a `hint`
-(`endpoints/failure_hints.py`, shown above the raw error): NOT FOUND from a proxy reads "listed,
+(`web/settings/failure_hints.py`, shown above the raw error): NOT FOUND from a proxy reads "listed,
 not enabled for this account yet", `unknown provider for model` reads "no signed-in account
 serves this id", and `auth_unavailable` reads "every account that could serve it is cooling
 down or out of quota". The raw error stays beneath it, and an error nobody has explained gets no
@@ -364,7 +364,7 @@ engine instead **fails over**:
   the same `error` / `where: "media"` transcript event the post-error path writes. It is the
   same conversion, one round trip earlier: previously the takeover posted the images, took the
   `400 … does not support image inputs`, and only then converted and retried.
-- **A substituted run is told what it lost** (`engine/substitution.py`). Two messages, with
+- **A substituted run is told what it lost** (`engine/models/substitution.py`). Two messages, with
   deliberately different lifetimes. WHO is serving goes to the turn's debris — it exists to
   steer the inherited reply (`[MODEL FAILOVER — you are no longer the model this routine was
   configured with] …`, D146-B) and is dropped with the rest of the debris once that reply is
@@ -385,7 +385,7 @@ engine instead **fails over**:
   (`compaction.maybe_compact`, then `clamp_to_cap`) and to STATE the loss: an engine note in the
   run's own prompt, rendered on the conversation and run pages, plus a `prompt_floor_over_window`
   health event carrying `floor_tokens`, `window_tokens`, `after_tokens`, `elided_messages`,
-  `clamped_messages` and `fits` (`engine/promptfloor.py`, fired from `boot` once the prompt is
+  `clamped_messages` and `fits` (`engine/prompt/promptfloor.py`, fired from `boot` once the prompt is
   composed). The recording-only first version (D223, 2026-10-30) earned the evidence for this
   one: it fired nine times for a single conversation, `c-20261014-134208`, every attempt bigger
   than the last (1,063,175 → 1,138,237 estimated tokens against a 1,000,000-token window), after
@@ -580,7 +580,7 @@ reply carried). An endpoint set `tool_choice: forced` sends the forced choice, a
 that refuses it gets plain `auto`. A model that answers in text instead has its action
 read from the text — and a THINKING model often does both in one reply: its first action as JSON
 text, the next as the call, narrating the first as done. The engine runs the reply's actions in that
-order (`engine/replyactions.py` for the order, `engine/chain.py` for the run), stopping at the
+order (`engine/actions/replyactions.py` for the order, `engine/actions/chain.py` for the run), stopping at the
 first failure and handing the rest back NOT EXECUTED by name in that observation; before 0.406.0
 the adapter's call was all it read, so the first action vanished and the call that claimed it ran
 (R2443-R2445). The cause is removed at the wire since 0.407.0: on `auto`
@@ -603,7 +603,7 @@ its input's type — in the run's empty-completion error.
 ## Prices are DISCOVERED too — and never guessed
 
 The same daily refresh re-reads every configured model's PRICE into
-`<routines>/.control/model-prices.json` (`endpoints/prices.py`), so each completion carries a
+`<routines>/.control/model-prices.json` (`endpoints/catalog/prices.py`), so each completion carries a
 `notional` dollar figure for its whole context volume — fresh input, output, cache reads and
 writes — even on a subscription transport whose own `cost` is always 0.0. One source per model,
 chosen by its route: a metered call is priced by its provider — the bill it REPORTS on the call
@@ -633,7 +633,7 @@ meters 0.0 and cannot trip: a ceiling cannot be enforced against a price nobody 
 
 You do not size a model's context window by hand. At boot and every 24 hours the daemon asks each
 configured provider what its models' real limits are and caches the answer under
-`<routines>/.control/model-limits.json` (derived state, never config — `endpoints/limits.py`).
+`<routines>/.control/model-limits.json` (derived state, never config — `endpoints/catalog/limits.py`).
 Resolution walks one chain:
 
     per-MODEL config  →  what the PROVIDER reports  →  the endpoint default  →  the engine floor
@@ -693,10 +693,10 @@ endpoints:
     gateway: otari
 ```
 
-At each refresh the routing file is read (`endpoints/routes.py`) and every name resolves to
+At each refresh the routing file is read (`endpoints/catalog/routes.py`) and every name resolves to
 `<provider>:<upstream id>` — an alias, or a name that is already a selector
 (`openrouter:z-ai/glm-5.3`). A routing POLICY name resolves to no single route and stays unknown.
-The provider then names the catalog (`endpoints/routecatalogs.py`), each read once per refresh:
+The provider then names the catalog (`endpoints/catalog/routecatalogs.py`), each read once per refresh:
 
 - a provider with `plans` is a CLIProxyAPI login → **CLIProxyAPI's model catalog**
   (`router-for-me/models`), the plan groups listed. The plan is CONFIG because nothing on the
@@ -818,7 +818,7 @@ the role is that all kinds of requests can be processed.
 
 **The back-off** (operator, 2026-10-16): the uncensored model serves an episode of
 consecutive refusals with a window that doubles each time the regular model refuses
-again - 1 -> 2 -> 4 -> 8 -> 16 turns (engine/refusal.py TAKEOVER_CAP; deeper episodes
+again - 1 -> 2 -> 4 -> 8 -> 16 turns (engine/models/refusal.py TAKEOVER_CAP; deeper episodes
 hold the window at 16). The refused request itself is the window's first turn. When the
 window closes, the next request is handed BACK to the routine's regular model; a turn
 the regular model completes cleanly RESETS the episode (the next refusal starts at
@@ -826,7 +826,7 @@ window 1 again). A refusal BY the uncensored model is an honest dead end - recor
 never a back-off rung - so the two models never ping-pong a refusal between them.
 
 When a model refuses, the engine runs the **refusal-takeover process**
-(engine/refusal.py + engine/turntakeover.py) at the agent turn loop (children run the same
+(engine/models/refusal.py + engine/models/turntakeover.py) at the agent turn loop (children run the same
 loop and are covered identically). Until D288 there was a second seam — the `llm` action
 re-issued a refused SUB-CALL — and it went with that kind: the back-off episode below is
 RunContext state the turn loop owns, so a util buying inference cannot join it, and a
@@ -861,7 +861,7 @@ itself, which is a choice rather than an escalation. The one surviving seam:
   detects and flags - only the takeover is skipped (the event says so). The role has no
   system-model fallback. On an instance WITHOUT a fleet default, a routine CREATED through
   `workflows.scaffold` is born with the role filled from this instance's own standard
-  (`workflows/uncensored_default.py`).
+  (`authoring/uncensored_default.py`).
 - **Only free-text replies are considered** - a schema-constrained (`response_schema`)
   reply is an answer by construction. An explicit `model: uncensored` call is the
   caller's own probe and is never taken over.

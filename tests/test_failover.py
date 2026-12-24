@@ -15,8 +15,8 @@ from rsched.config import (
 )
 from rsched.endpoints import EndpointRegistry, InstrumentedEndpoint, failover
 from rsched.endpoints.base import EndpointError
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import ScriptedEndpoint, finish, write_file
 
 # ---- the cooldown registry ------------------------------------------------------------------
@@ -317,7 +317,7 @@ def test_the_fallback_model_is_told_it_is_the_fallback(make_routine, monkeypatch
 
     # appended ONCE at the switch, never re-rendered per turn. It does not survive into the
     # NEXT turn's prompt, and that is correct rather than a loss: completion drops the turn's
-    # debris on success (engine/turndebris.py — the retries and this notice earned their keep
+    # debris on success (engine/loop/turndebris.py — the retries and this notice earned their keep
     # eliciting THIS reply), and the transcript's error event keeps the durable record.
     assert sum(1 for m in inherited
                if "MODEL FAILOVER" in str(m.get("content") or "")) == 1

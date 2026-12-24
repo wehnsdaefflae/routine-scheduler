@@ -11,13 +11,13 @@ from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
-from ..paths import expand
+from rsched.core.paths import expand
 
 DEFAULT_BUDGETS = {
     "max_turns": 60,
     # 0 = DERIVE (the default): a cumulative turn ceiling across ALL of a run's resume
     # windows, 3x max_turns (engine/turnwindow.TOTAL_TURN_MULTIPLE). max_turns bounds ONE
-    # window — a resume re-bases it (engine/boot.py), so a run that keeps resuming was
+    # window — a resume re-bases it (engine/loop/boot.py), so a run that keeps resuming was
     # bounded by NOTHING while this was -1: four audited runs reached turn 348/276/423/416
     # against a max_turns of 200/200/400, each reporting ~180-380 "turns left" from its own
     # fresh window, and nothing said the two numbers measured different things (F564/D155).
@@ -29,12 +29,12 @@ DEFAULT_BUDGETS = {
     # also honor -1 = unlimited, so an operator can lift the time, token, and dollar ceilings
     # independently and let max_turns be the sole backstop. Set a positive number to bound
     # spend on a specific routine. max_cost is a whole-dollar ceiling on NOTIONAL spend
-    # (endpoints/usage.dollars_spent): `usage["notional"]`, which endpoints/prices.py stamps on
-    # every completion whatever transport carried it, and which IS the provider's own billed
+    # (endpoints/usage.dollars_spent): `usage["notional"]`, which endpoints/catalog/prices.py stamps
+    # on every completion whatever transport carried it, and which IS the provider's own billed
     # figure wherever one is reported. It used to read `usage["cost"]` alone — then written by one
-    # adapter (OpenRouter) and by no `anthropic` endpoint — so the ceiling bounded nothing on
-    # the route most routines inherit through system_model (F758). On a subscription route the
-    # cap therefore bounds list-price dollars, not an invoice; -1 = no cap.
+    # adapter (OpenRouter) and by no `anthropic` endpoint — so the ceiling bounded nothing on the
+    # route most routines inherit through system_model (F758). On a subscription route the cap
+    # therefore bounds list-price dollars, not an invoice; -1 = no cap.
     "max_total_tokens": -1,
     "max_cost": -1,
     "max_child_runs": 8,
@@ -114,9 +114,10 @@ def role_default_model(server: object, role: str) -> tuple[str, str]:
 
     One function, because three readers apply this precedence and a copy drifts: the engine's
     resolution (`endpoints.for_model_chain`), the readouts that report a routine's pair
-    (`readmodels/stats.py`, `verifier_model.py`, `conformance.py`) and the console's blank-option
-    label. `readmodels/stats.py` resolved `main` ALONE, which is why a per-routine readout showed
-    one model and the pair read identical however the instance was configured.
+    (`readmodels/stats/stats.py`, `verifier_model.py`, `conformance.py`) and the console's
+    blank-option label. `readmodels/stats/stats.py` resolved `main` ALONE, which is why a
+    per-routine readout showed one model and the pair read identical however the instance was
+    configured.
 
     `tool_call` prefers `system_tool_call_model` (D230), then falls through to `system_model`
     exactly as before; `uncensored` takes `system_uncensored_model` and nothing else. Either
@@ -175,7 +176,7 @@ EFFORT_LEVELS = ("low", "medium", "high", "xhigh", "max")
 # How much of the model's thinking lands ON PAPER — the persistent prose channel (`say`,
 # plus a notes-file discipline at the top stop). Ordered stops, not a continuum: models
 # follow qualitatively distinct contracts, not "verbosity 0.7". Composer wording per stop
-# lives in engine/deliberation.py. Distinct from a model's `effort` (ephemeral thinking,
+# lives in engine/prompt/deliberation.py. Distinct from a model's `effort` (ephemeral thinking,
 # thrown away between turns); deliberation is ink, effort is scratch paper. The value
 # lives in TUNING (tuning.yaml, recipe-classed: the improver may edit it under its
 # fs_write_root; routine.yaml stays the user's sealed authority config). User-set via
@@ -226,7 +227,7 @@ KEY_VAR_DEFAULTS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"
 # models still riding this fallback so the real per-model limit gets configured.
 DEFAULT_MODEL_MAX_TOKENS = 16_384
 # The context window an endpoint lends a catalog model that neither sets one nor has one
-# discovered from its provider (endpoints/limits.py) — the floor of that precedence chain.
+# discovered from its provider (endpoints/catalog/limits.py) — the floor of that precedence chain.
 DEFAULT_CONTEXT_TOKENS = 25_000
 
 def _home_path(v: object) -> object:
@@ -278,7 +279,7 @@ def default_tz() -> str:
     backstop, because a default is never validated and an unknown zone reaching the scheduler
     unwinds its tick.
     """
-    from ..schedule import server_tz
+    from .schedule import server_tz
 
     try:
         return _known_tz(server_tz())

@@ -5,16 +5,17 @@ from __future__ import annotations
 import httpx
 import pytest
 
-import rsched.endpoints.anthropic_api as anth_mod
-import rsched.endpoints.openai_compat as oai_mod
 import rsched.endpoints.usage as usage_mod
+import rsched.endpoints.wire.anthropic_api as anth_mod
+import rsched.endpoints.wire.openai_compat as oai_mod
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.endpoints import catalogs, decisions_systemone, prices
-from rsched.endpoints.anthropic_api import AnthropicEndpoint
+from rsched.endpoints import decisions_systemone
+from rsched.endpoints.catalog import catalogs, prices
 from rsched.endpoints.decisions import DecisionQuestion
-from rsched.endpoints.openai_compat import OpenAICompatEndpoint
 from rsched.endpoints.usage import dollars_spent, reported_cost, summed
+from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
+from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
 MESSAGES = [{"role": "user", "content": "hi"}]
 GATEWAY = "http://172.17.0.1:4000/api"

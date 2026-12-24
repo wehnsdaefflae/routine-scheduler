@@ -74,7 +74,7 @@ def test_the_role_needs_no_configuration_to_be_used_as_an_override():
     """
     from types import SimpleNamespace
 
-    from rsched.engine.subruns import SubrunManager
+    from rsched.engine.children.subruns import SubrunManager
 
     ctx = SimpleNamespace(routine=SimpleNamespace(models={}, efforts={}),
                           server=SimpleNamespace(models={"worker": object()}),
@@ -94,7 +94,7 @@ def test_the_ladder_asks_for_the_role_rather_than_pinning_a_model():
     effect at all. A code-pinned `main` here is what D164 removed."""
     import inspect
 
-    from rsched.engine import ladder
+    from rsched.engine.oversight import ladder
 
     src = inspect.getsource(ladder)
     assert '"model": "supervisor"' in src
@@ -106,7 +106,7 @@ def test_list_models_reports_the_binding_and_whether_it_is_configured():
     binding plus `configured`, so a run can tell an inherited main from a chosen overseer."""
     import inspect
 
-    from rsched.engine import llmaction
+    from rsched.engine.models import llmaction
 
     src = inspect.getsource(llmaction.do_list_models)
     assert 'roles["supervisor"]' in src

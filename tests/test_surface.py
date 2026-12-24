@@ -11,14 +11,14 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import write_util
-from rsched.readmodels import remedies as remedies_mod
-from rsched.readmodels import surface as surface_mod
-from rsched.readmodels import surface_caps, surface_needs, surface_nodes, surface_schedule
-from rsched.readmodels import surface_gate as gate_mod
-from rsched.readmodels import surface_outcome as outcome_mod
-from rsched.readmodels import surface_overhead as overhead_mod
-from rsched.readmodels.remedies import REMEDIES, surface_lines
-from rsched.readmodels.surface import (
+from rsched.setup import remedies as remedies_mod
+from rsched.setup import surface as surface_mod
+from rsched.setup import surface_caps, surface_needs, surface_nodes, surface_schedule
+from rsched.setup import surface_gate as gate_mod
+from rsched.setup import surface_outcome as outcome_mod
+from rsched.setup import surface_overhead as overhead_mod
+from rsched.setup.remedies import REMEDIES, surface_lines
+from rsched.setup.surface import (
     BLOCKS,
     BOOT_SEVERITIES,
     INTERRUPTS,
@@ -36,7 +36,7 @@ def test_the_soft_edge_is_parsed_once_per_library_change(tmp_path, monkeypatch):
     """Every surface read joins `expects:`, and an authoring approval's blast radius reads
     every holder's surface twice. `requires:` beside it came off the read-model memo; the soft
     edge re-parsed every permission and rule doc's frontmatter on each read."""
-    import rsched.grants as grants_mod
+    import rsched.permissions.grants as grants_mod
 
     server = _server(tmp_path)
     _doc(server, "rules", "hub",
@@ -96,7 +96,7 @@ def test_an_unset_env_var_in_a_declaration_is_not_a_gap(tmp_path, monkeypatch):
 ])
 def test_a_declared_secret_reports_what_its_state_will_cost(tmp_path, monkeypatch, grant,
                                                             severity, needle):
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"FOO_TOKEN": "x"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"FOO_TOKEN": "x"})
     server = _server(tmp_path)
     write_util(server, "poster", secrets="FOO_TOKEN")
     grants = {} if grant is None else {"secret:FOO_TOKEN": grant}
@@ -251,7 +251,7 @@ def test_boot_files_an_engine_note_naming_the_setup_gaps(tmp_path, monkeypatch):
     """Advisory — and addressed to the RUN rather than to a person: without it a run spends
     turns planning around a capability it does not really have, then fails at turn nine."""
 
-    from rsched.engine import boot as boot_mod
+    from rsched.engine.loop import boot as boot_mod
 
     server = _server(tmp_path)
     write_util(server, "poster", secrets="GONE_TOKEN")
@@ -284,7 +284,7 @@ def test_boot_files_an_engine_note_naming_the_setup_gaps(tmp_path, monkeypatch):
 def test_boot_note_never_stops_a_run_when_the_library_is_broken(tmp_path, monkeypatch):
     """A diagnostic that can kill a run is worse than the gap it reports."""
 
-    from rsched.engine import boot as boot_mod
+    from rsched.engine.loop import boot as boot_mod
 
     loop = SimpleNamespace(messages=[], ctx=SimpleNamespace(
         depth=0, server=SimpleNamespace(), routine=_cfg(tmp_path),
@@ -415,7 +415,7 @@ def test_a_member_cron_a_lane_suppresses_is_reported(tmp_path):
     """D71: a lane with a cron suppresses every member's own cron. A member that kept one has
     a routine.yaml naming a time it will never fire at — steward-hub-maintainer recorded 23:00
     while firing at 06:30 in its lane's chain — and nothing said the two disagreed."""
-    from rsched import lanes as lanes_mod
+    from rsched.fleet import lanes as lanes_mod
 
     server = _server(tmp_path)
     lanes_mod.create(server.routines_home, name="Professional · Daily",
@@ -561,7 +561,7 @@ def test_a_row_that_is_not_unmet_offers_no_remedy(tmp_path):
     reached its finish line. An offer on either is an offer to undo it, which
     reads as a defect report on a routine that is right — the retired row worst of all, since
     what it would undo is a finished job."""
-    from rsched.engine import finishline
+    from rsched.runs import finishline
 
     server = _server(tmp_path)
     deliberate = routine_surface(server, _cfg(tmp_path,
@@ -603,7 +603,7 @@ def test_a_gap_fixed_off_this_page_still_says_what_settles_it(tmp_path):
     """Not every remedy is a panel on the routine page — a lane's schedule is instance
     state, a phase key is the recipe's. The row still names the remedy, because a reader who has
     to guess which of those it is has been abandoned at the moment they wanted to act."""
-    from rsched import lanes as lanes_mod
+    from rsched.fleet import lanes as lanes_mod
 
     server = _server(tmp_path)
     lanes_mod.create(server.routines_home, name="Professional · Daily",

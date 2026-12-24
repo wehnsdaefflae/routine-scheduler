@@ -10,16 +10,17 @@ import time
 import pytest
 
 from helpers import server_for, transcript_events
-from rsched import utils_lib, utils_run
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.utils import utils_lib
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
 
 
 def test_open_questions_flags_answered_when_answer_waiting(make_routine):
-    from rsched.engine.inbox import open_questions
+    from rsched.messages.inbox import open_questions
 
     d = make_routine(slug="answered")
     pending = d / "questions" / "pending"
@@ -219,7 +220,7 @@ def test_a_dialog_reply_reaches_the_model_in_the_users_own_words():
     Their words are the whole point of the reply, and the observation fell through to the
     plain deferred line — "question filed as deferred … Continue." — so the model never saw
     them and carried on as if nobody had answered."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     text = format_observation({"kind": "ask_user", "qid": "q-20260708-070000-3",
                                "mode": "blocking", "dialog": True,
@@ -267,7 +268,7 @@ def test_util_secret_gate_files_one_request_covering_the_run(make_routine, scrip
     `request`); an allow-now decision runs the util and covers every later call THIS run
     — no re-ask, and NOTHING persisted (a forever decision is the WEB layer's write, at
     click time; the engine never touches routine.yaml)."""
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -317,7 +318,7 @@ def test_optional_secret_never_asks_and_is_withheld(make_routine, scripted, monk
     the call — the engine withholds it from the child env instead, and the observation
     names the undecided withheld secret so an auth-needing call can request it. The
     page-fetch case: a public fetch runs prompt-free."""
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     seen_withhold = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -349,7 +350,7 @@ def test_secret_grant_row_covers_runs_without_asking(make_routine, scripted, mon
     """A persisted `grants: {secret:<NAME>: true}` row — written by the WEB when the user
     clicked allow-forever (or set on the routine page) — runs the util with NO question
     at all: once the user has said yes durably, the routine never re-asks."""
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     ran: list[tuple[str, list]] = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -377,7 +378,7 @@ def test_util_secret_gate_recorded_decline_withholds_without_asking(make_routine
     (the mapping is the routine page's to change) — and that credential is WITHHELD from the
     call, which runs without it. Until F756 the whole util was refused, so one declined name
     disabled every call of it, including a call needing none of it."""
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -412,7 +413,7 @@ def test_a_util_slash_command_passes_the_same_secret_gate(make_routine, scripted
     which injects every required secret a util declares — a secret the user had DECLINED
     for this routine reached a util the chat ran. It now rides the model's routing table, so
     the recorded decline refuses it exactly as it refuses the model's call."""
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -444,8 +445,8 @@ def test_secret_decline_observation_names_no_secrets(make_routine, scripted, mon
     own surfaces). The names are legitimately listed in every run's CAPABILITIES since
     0.119.0, so this is not secrecy — a refusal must simply never read as a consolation
     listing of exactly what the user just declined."""
-    from rsched import secrets as secrets_mod
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
+    from rsched.secrets import secrets as secrets_mod
 
     ran = []
     monkeypatch.setattr(utils_run, "run_util",
@@ -476,8 +477,8 @@ def test_secret_decline_after_ask_stays_generic(make_routine, scripted, monkeypa
     """R17, the just-declined path: the user answers the exposure request with a deny —
     the refusing observation must not hand the names back either; it carries the count
     plus the shared decision phrase (deny_forever's 'never request it again')."""
-    from rsched import secrets as secrets_mod
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
+    from rsched.secrets import secrets as secrets_mod
 
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, name, args, timeout=0, policy=None, extra_secrets=None,
@@ -587,7 +588,7 @@ def test_deferred_answer_reaches_the_live_run(make_routine, scripted):
 
 def test_a_config_patch_the_apply_would_refuse_is_refused_at_filing():
     """The exact shape that reached the operator on 2026-09-23 and could not be applied."""
-    from rsched.engine.config_bridge import patch_shape
+    from rsched.settings.config_bridge import patch_shape
 
     bad = patch_shape({"filesystem": {"read": ["/home/mark/git-repos/routine-scheduler"]}})
     assert "filesystem" in bad
@@ -607,9 +608,9 @@ def test_the_config_patch_gate_speaks_the_surface_it_applies_to():
     `PATCH /api/conversations/…`: two models, two vocabularies. Judged against their union,
     `title` passed on a routine proposal and `schedule` on a conversation's — each a 422 on the
     operator's click, the dead button this gate exists to prevent."""
-    from rsched.engine.config_bridge import patch_shape
-    from rsched.web.api_conversation_config import ConversationPatch
-    from rsched.web.api_routine_patch import RoutinePatch
+    from rsched.settings.config_bridge import patch_shape
+    from rsched.web.conversations.api_conversation_config import ConversationPatch
+    from rsched.web.routines.api_routine_patch import RoutinePatch
 
     for field in RoutinePatch.model_fields:
         assert patch_shape({field: "whatever"}) == "", f"{field} is routine config"
@@ -629,7 +630,7 @@ def test_a_decision_filed_into_a_conversation_is_judged_as_conversation_config(t
     into its ROOT's dir, so a child of a conversation is judged as the conversation."""
     from types import SimpleNamespace
 
-    from rsched.engine.runkind import lands_in_conversation
+    from rsched.runs.runkind import lands_in_conversation
 
     convs, routines = tmp_path / "conversations", tmp_path / "routines"
     (convs / "c1").mkdir(parents=True)
@@ -680,7 +681,7 @@ def test_a_conversation_names_a_routine_by_the_routines_home(tmp_path):
     """Resolved under the asker's own home, a conversation's proposal for a routine was refused
     — or, when the slug matched another conversation, it reached the Decisions page, which
     posted it to /api/routines/<the asking conversation>: a 404."""
-    from rsched.engine.config_bridge import patch_target
+    from rsched.settings.config_bridge import patch_target
 
     ctx = _asker(tmp_path, "conversations", "c1", "target")
     _asker(tmp_path, "conversations", "c2")          # a conversation is not a routine target
@@ -696,7 +697,7 @@ def test_naming_yourself_is_yourself_only_for_a_routine(tmp_path):
     dir, so its root decides — and its targets resolve like any other asker's."""
     from types import SimpleNamespace
 
-    from rsched.engine.config_bridge import patch_target
+    from rsched.settings.config_bridge import patch_target
 
     routine = _asker(tmp_path, "routines", "shared", "shared", "target")
     assert patch_target(routine, {"routine": "shared"}) == ("", "")

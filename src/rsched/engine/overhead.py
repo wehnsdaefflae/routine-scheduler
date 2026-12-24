@@ -48,7 +48,7 @@ whose shells carried that prefix is not comparable with one taken since. Never m
 without re-running the calibration. The miss (self-audit) is a known LIMIT: bookkeeping on a
 DOMAIN-named store, through the routine's own tooling or as reports, reads as task here; and
 the outcome series
-(readmodels/outcome_series.py) is the complementary net. Measured and rejected: counting
+(measures/outcome_series.py) is the complementary net. Measured and rejected: counting
 `report`/`ask_user` as process, counting every `state/` read, not counting the finish, and
 `changelog` outside the own dir — each put a healthy routine over the bar. Treating
 `.util_outputs/` reads as the producing call's purpose is held back pending re-calibration.
@@ -61,8 +61,9 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-from . import hold
-from .frictions import _lines, in_task
+from rsched.measures.frictions import _lines, in_task
+
+from .loop import hold
 
 TASK, PROCESS, FRICTION = "task", "process", "friction"
 #: The FOURTH bucket (D331): an action the run took BY RULE — a fixed cost per run that no
@@ -79,7 +80,7 @@ BY_RULE = "by_rule"
 
 #: The fleet invariant: a routine whose MEDIAN `process_share` over its last `WINDOW` depth-0
 #: runs UNDER ITS CURRENT RECIPE reaches this is dominated by its own process (calibration in the
-#: module docstring; the recipe window is readmodels/overhead_reading.py's).
+#: module docstring; the recipe window is measures/overhead_reading.py's).
 THRESHOLD = 0.27
 #: Newest measured depth-0 runs read, and how many to judge at all — one long run is no habit.
 #: PINNED to run_health's window/floor (test_overhead_window_pin): one stream, one remedy.

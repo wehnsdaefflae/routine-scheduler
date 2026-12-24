@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 from helpers import health_events, server_for
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
@@ -44,7 +44,7 @@ def test_the_reserved_turn_is_on_the_record_even_when_the_run_finishes_ok(
 
 def test_the_violation_is_a_transcript_event_not_only_a_message(make_routine, scripted,
                                                                 tmp_path):
-    from rsched.engine.transcript import read_events
+    from rsched.runs.transcript import read_events
 
     d = make_routine(slug="budevent", budgets={"max_turns": 2})
     scripted([*[write_file(f"state/p{i}.txt", say=f"Step {i}.") for i in range(2)],
@@ -59,7 +59,7 @@ def test_the_violation_is_a_transcript_event_not_only_a_message(make_routine, sc
 
 def test_a_non_finish_on_the_reserved_turn_is_not_executed(make_routine, scripted, tmp_path):
     """"This is your LAST turn — the engine executes nothing else" was only a promise."""
-    from rsched.engine.transcript import read_events
+    from rsched.runs.transcript import read_events
 
     d = make_routine(slug="reservedkind", budgets={"max_turns": 2})
     ep = scripted([*[write_file(f"state/p{i}.txt", say=f"Step {i}.") for i in range(2)],
@@ -80,7 +80,7 @@ def test_reserve_finish_clears_a_shed_schema(make_routine):
     The reserved turn re-armed `_schema_off` but not that counter, so a reserved turn landing
     right after a repeat warning ran WITHOUT the finish-only grammar it exists to impose.
     """
-    from rsched.engine import loopnudge
+    from rsched.engine.loop import loopnudge
 
     loop = SimpleNamespace(messages=[], _schema_off=True, _shed_schema_turns=2,
                            action_schema=None, _finish_reserved=False, _budget_spent=None,

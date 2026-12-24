@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.web.playbook_offer import SUBSTANTIAL_TURNS, offer
+from rsched.readmodels.playbook_offer import SUBSTANTIAL_TURNS, offer
 
 
 def _info(*runs):

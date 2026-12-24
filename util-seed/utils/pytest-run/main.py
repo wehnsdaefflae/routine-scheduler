@@ -51,7 +51,7 @@ from pathlib import Path
 #: The suite's deadline when nothing exported the caller's own (a call made by hand).
 DEFAULT_TIMEOUT_S = 600
 #: Between SIGTERM and SIGKILL for a suite being ended — the scheduler's own grace
-#: (rsched.procgroup.TERM_GRACE_S): a test that runs git needs it to delete its index.lock.
+#: (rsched.core.procgroup.TERM_GRACE_S): a test that runs git needs it to delete its index.lock.
 TERM_GRACE_S = 30
 #: What is left of the call's deadline once the suite's has passed and the grace is spent: room
 #: to read the capture and print the verdict before the scheduler ends this util.
@@ -169,7 +169,7 @@ def looks_like_uv_env_failure(stdout: str, stderr: str) -> bool:
 
 
 def _end_group(proc: subprocess.Popen) -> None:
-    """End the process group `proc` leads the way `rsched.procgroup.terminate` does (which a uv
+    """End the process group `proc` leads the way `rsched.core.procgroup.terminate` does (which a uv
     script cannot import): SIGTERM to every member, up to TERM_GRACE_S for ALL of them to exit,
     SIGKILL for whatever is left. The leader is reaped either way."""
     with contextlib.suppress(ProcessLookupError):

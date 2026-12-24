@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 import pytest
 import yaml
 
-from rsched import answerfile
-from rsched.daemon.gate_builtin import pending_answers
-from rsched.engine.inbox_questions import collect_deferred_answers, open_questions, take_answer
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.messages import answerfile
+from rsched.messages.inbox_questions import collect_deferred_answers, open_questions, take_answer
+from rsched.scheduling.gates.gate_builtin import pending_answers
 from servers import authed_client, make_test_server
 
 WHY = "a recipe-revision leg took this answer on 2026-12-09 and no run ever read it"

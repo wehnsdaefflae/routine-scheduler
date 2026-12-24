@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from helpers import seed_report
-from rsched.paths import read_json
-from rsched.readmodels import memo
+from rsched.core import memo
+from rsched.core.paths import read_json
 
 REPORT = {
     "generated": "2026-10-24T00:15:00+02:00",

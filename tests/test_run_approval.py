@@ -3,9 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import authoring
-from rsched.engine.childrun import inheritable_resources
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions import authoring
+from rsched.engine.children.childrun import inheritable_resources
+from rsched.permissions.grantpolicy import GrantPolicy
 
 BODY = '''"""sample — test.
 usage: gu sample

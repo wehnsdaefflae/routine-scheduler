@@ -10,7 +10,8 @@ import yaml
 
 from helpers import tmp_server
 from rsched.config import EndpointConfig, GatewayConfig, ModelConfig, load_server_config
-from rsched.endpoints import EndpointRegistry, catalogs, limits, routecatalogs, routes
+from rsched.endpoints import EndpointRegistry
+from rsched.endpoints.catalog import catalogs, limits, routecatalogs, routes
 
 ROUTES = {
     "providers": {

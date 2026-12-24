@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 import production_guard as guard
-from rsched.paths import atomic_write, config_file, expand
+from rsched.core.paths import atomic_write, config_file, expand
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def test_the_protected_set_is_derived_and_covers_the_real_instance(monkeypatch):
     the fixture compared the hermetic computation with itself, which nothing could fail.)
     """
     from rsched.config import load_server_config
-    from rsched.registry import all_homes
+    from rsched.runs.registry import all_homes
 
     monkeypatch.setattr("rsched.config.base.expand", expand)     # undo the hermetic `~`
     monkeypatch.setattr("rsched.config.server.expand", expand)
@@ -128,13 +128,13 @@ def test_the_config_directory_is_hermetic_in_process_and_in_a_child(tmp_path):
     so `_hermetic_home` relocates the config FILE, through the variable `config_file` reads —
     which a spawned child inherits, where no monkeypatch reaches.
     """
-    from rsched.oauth.store import connections_path
-    from rsched.secrets import scoped_path, secrets_path
+    from rsched.connections.store import connections_path
+    from rsched.secrets.secrets import scoped_path, secrets_path
 
     for path in (config_file(), secrets_path(), scoped_path("x"), connections_path()):
         assert tmp_path in path.parents, path
     child = subprocess.run(
-        [sys.executable, "-c", "from rsched.paths import config_file; print(config_file())"],
+        [sys.executable, "-c", "from rsched.core.paths import config_file; print(config_file())"],
         capture_output=True, text=True, timeout=60, check=True)
     assert tmp_path in Path(child.stdout.strip()).parents
 
@@ -144,7 +144,7 @@ def test_the_generated_docs_tree_is_hermetic_too(tmp_path):
     neither the config file nor the patched `expand`: without its own variable a /docs read
     served the host's ~/.cache build, so a Help assertion depended on the machine.
     """
-    from rsched.docs_build import docs_out_dir
+    from rsched.web.docs_build import docs_out_dir
 
     assert tmp_path in docs_out_dir().parents, docs_out_dir()
 

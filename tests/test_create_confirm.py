@@ -13,8 +13,8 @@ from __future__ import annotations
 import json
 
 from create_routine_builders import ACTION, _approve, _ctx, _server
-from rsched.engine import create_confirm, create_routine
-from rsched.engine.create_routine import DRAFT_RELPATH
+from rsched.engine.actions.create_routine import create_confirm, create_routine
+from rsched.engine.actions.create_routine.create_routine import DRAFT_RELPATH
 
 
 def _later_leg(ctx) -> dict:

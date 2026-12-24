@@ -4,8 +4,8 @@ conversation as much as for a routine. The create path and the composer's previe
 
 from __future__ import annotations
 
-from rsched import conversations as conv_mod
 from rsched.config import DEFAULT_CAPABILITIES, load_routine
+from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
 
 

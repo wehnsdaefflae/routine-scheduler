@@ -16,24 +16,28 @@ import time
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 
-from .. import firetimes, lanes, registry
-from .. import lane_runs as lane_runs_store
-from ..config import ServerConfig
-from ..health_events import log_health_event
-from ..ids import now_iso
-from . import containerbirth, firemiss, pause, pause_skip, reap_resume, restart, runner_reap
-from .backup_watch import BackupWatch
-from .detached import DetachedManager
+from rsched.config import ServerConfig
+from rsched.core.ids import now_iso
+from rsched.daemon.background.detached import DetachedManager
+from rsched.daemon.managers.schedule_once import OneShotManager
+from rsched.daemon.managers.triggers import TriggerManager
+from rsched.daemon.watches.backup_watch import BackupWatch
+from rsched.daemon.watches.item_record_watch import ItemRecordWatch
+from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.daemon.watches.marker_watch import MarkerWatch
+from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.fleet import lane_runs as lane_runs_store
+from rsched.fleet import lanes
+from rsched.health.health_events import log_health_event
+from rsched.runs import registry
+from rsched.scheduling import firetimes, pause
+
+from . import firemiss, pause_skip, restart, runner_reap
 from .events import EventBus
-from .item_record_watch import ItemRecordWatch
 from .lane_runs import LaneRunManager
-from .library_watch import LibraryWatch
-from .marker_watch import MarkerWatch
 from .oauth_refresh import OAuthRefreshManager
-from .owed_watch import OwedWatch
+from .reap import containerbirth, reap_resume
 from .runner import Runner
-from .schedule_once import OneShotManager
-from .triggers import TriggerManager
 
 log = logging.getLogger("rsched.scheduler")
 
@@ -63,10 +67,11 @@ class Scheduler:
         # ticked after the cron-fire loop like every manager below, not once a restart is closing.
         self.detached = DetachedManager(server, runner)
         # Event triggers (webhooks today): the web layer only spools events durably; this
-        # manager turns them into coalesced fires at the tick (see daemon/triggers.py).
+        # manager turns them into coalesced fires at the tick (see daemon/managers/triggers.py).
         self.triggers = TriggerManager(server, runner)
         # One-shot time triggers: a request spool the web layer / the schedule_run action arm;
-        # this manager fires each due request ONCE then consumes it (see daemon/schedule_once.py).
+        # this manager fires each due request ONCE then consumes it (see
+        # daemon/managers/schedule_once.py).
         self.oneshots = OneShotManager(server, runner)
         # Sequential lane fires (D53 Phase B): the web layer arms an ordered lane's chain
         # durably; this manager advances it one member per tick — fire, wait for terminal,
@@ -91,8 +96,8 @@ class Scheduler:
         # D71: lanes with a cron of their own. A due lane fire ARMS the sequential chain (member 0
         # fires, the rest chain on completion — LaneRunManager); meanwhile every member of a
         # scheduled lane is SUPPRESSED from the routine fire table above, so one fire path exists
-        # and nothing double-fires. A routine belongs to at most one lane (rsched.lanes), which is
-        # what makes "one fire path" a fact rather than a hope.
+        # and nothing double-fires. A routine belongs to at most one lane (rsched.fleet.lanes),
+        # which is what makes "one fire path" a fact rather than a hope.
         self.scheduled_lanes: list[dict] = []
         self.suppressed_members: set[str] = set()
         self.lane_next_fires: dict[str, datetime] = {}
@@ -106,7 +111,7 @@ class Scheduler:
         # stack an attempt per tick on the loop's executor, and a running task always has an owner.
         self._off_tick_tasks: dict[str, asyncio.Task[None]] = {}
         self.started = now_iso()   # process birth — a restart is visible as a changed value
-        self.booted = asyncio.Event()   # set once `_boot` is done (web/readmodel_warm.py waits)
+        self.booted = asyncio.Event()   # set once `_boot` is done (`readmodel_warm` waits)
 
     def rescan(self) -> None:
         self.catalog = registry.scan(self.server)
@@ -129,9 +134,9 @@ class Scheduler:
                 # own finish line, never written: editing the finish line puts it back on the
                 # next rescan; `enabled` is untouched. One card on the Decisions page makes
                 # it permanent — queued here when the CALENDAR reached it (a date outcome or
-                # the `until` date), since no run did (engine/goalreached.py).
+                # the `until` date), since no run did (runs/goalreached.py).
                 if info.retired and info.cfg.enabled:
-                    from ..engine.goalreached import propose_if_due
+                    from rsched.runs.goalreached import propose_if_due
                     propose_if_due(self.server, slug, info.cfg.name)
                 continue
             nf = firetimes.next_fire(info.cfg, now)
@@ -202,7 +207,9 @@ class Scheduler:
         containerbirth.log_boot_reap(self.server.routines_home, fixed, woke)   # F799
         restart.clear_shutdown_mark(self.server.routines_home)   # a mark is ONE exit's evidence
         await self.detached.reconcile()
-        from ..machine_mounts import sweep_stale_mount_keys  # crashed runs leave key dirs
+        from rsched.machines.machine_mounts import (
+            sweep_stale_mount_keys,  # crashed runs leave key dirs
+        )
         sweep_stale_mount_keys()
         self._refresh_limits()
         self._refresh_machine_queues()
@@ -320,11 +327,11 @@ class Scheduler:
         self._off_tick_tasks[key] = asyncio.create_task(work())
 
     def _refresh_machine_queues(self) -> None:
-        """Mirror every EXCLUSIVE machine's job queue (rsched/machine_queue.py) so the prompt and
-        the console can read it without an SSH round-trip per reader. Off the tick in a thread and
-        never fatal: a GPU box being down must not stop the scheduler, and a stale mirror reads as
-        UNKNOWN rather than as a free machine — which is the one failure mode that would cause the
-        collision this mechanism exists to prevent.
+        """Mirror every EXCLUSIVE machine's job queue (rsched/machines/machine_queue.py) so the
+        prompt and the console can read it without an SSH round-trip per reader. Off the tick in a
+        thread and never fatal: a GPU box being down must not stop the scheduler, and a stale mirror
+        reads as UNKNOWN rather than as a free machine — which is the one failure mode that would
+        cause the collision this mechanism exists to prevent.
 
         Noticing every 5s is not the same as READING every 5s, and the two were once the same
         call: the TTL is machine_queue's (REFRESH_AFTER_S), and ONE refresh runs at a time
@@ -332,7 +339,7 @@ class Scheduler:
         a fresh attempt per tick stacked up to a dozen threads on the loop's default executor (8
         workers on the 4-core host) — the pool LibraryWatch, OAuth and every llm tailer draw from.
         """
-        from ..machine_queue import refresh as refresh_queues
+        from rsched.machines.machine_queue import refresh as refresh_queues
 
         if not any(m.exclusive for m in (self.server.machines or {}).values()):
             return
@@ -347,8 +354,8 @@ class Scheduler:
 
     def _refresh_limits(self) -> None:
         """Re-ask each provider what its models' real limits are, behind a 24h TTL
-        (endpoints/limits.py). Off the tick's critical path in a thread, and never fatal: this
-        is a convenience that replaces hand-entered guesses, so a provider being down means the
+        (endpoints/catalog/limits.py). Off the tick's critical path in a thread, and never fatal:
+        this is a convenience that replaces hand-entered guesses, so a provider being down means the
         previous figures stand.
 
         Reading provider METADATA is not an outbound message, so the 0.230.0 ban on
@@ -358,7 +365,7 @@ class Scheduler:
         without `_off_tick` every tick in between started another full refresh beside the one
         still running.
         """
-        from ..endpoints import limits
+        from rsched.endpoints.catalog import limits
 
         if not limits.stale(self.server):
             return

@@ -7,7 +7,7 @@
 // intent". He then decided (code review, D307) that it must also ask where a conversation ENDS:
 // the reply that declares itself final is the moment the procedure is complete and a person has
 // just read that it is done. Both asks are the SAME server predicate
-// (src/rsched/web/playbook_offer.py), which says `show` and, in `why`, WHICH reason fired —
+// (src/rsched/readmodels/playbook_offer.py), which says `show` and, in `why`, WHICH reason fired —
 // `turns` for the composer row, `final` for the reply offer — so the two never ask at once and
 // this component never recomputes a threshold.
 //

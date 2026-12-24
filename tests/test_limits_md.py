@@ -17,7 +17,7 @@ from limitscan import (
     entry_problems,
     undisposed,
 )
-from rsched.docs_build import GUIDE_ORDER
+from rsched.web.docs_build import GUIDE_ORDER
 
 # ---- the gate ----------------------------------------------------------------------------
 

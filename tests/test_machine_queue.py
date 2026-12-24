@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from rsched import machine_queue as mq
+from rsched.machines import machine_queue as mq
 
 
 def _t(holder: str, job: str, submitted: str, **extra) -> dict:
@@ -137,10 +137,10 @@ def test_a_util_that_cannot_answer_records_why(tmp_path, monkeypatch):
                              machines={"predator": mac})
     # `resolve_machines` owns BOTH env-var shapes the util reads — the metadata list and
     # `{machine NAME: PEM}`. `refresh` must go through it rather than assembling either by hand.
-    monkeypatch.setattr("rsched.machines.resolve_machines",
+    monkeypatch.setattr("rsched.machines.machines.resolve_machines",
                         lambda names, catalog, secrets: ([{"name": n} for n in names], {}, []))
-    monkeypatch.setattr("rsched.sandbox.base_policy", lambda s: None)
-    monkeypatch.setattr("rsched.utils_run.run_util",
+    monkeypatch.setattr("rsched.sandbox.sandbox.base_policy", lambda s: None)
+    monkeypatch.setattr("rsched.execution.utils_run.run_util",
                         lambda *a, **k: (2, "", "unknown command 'queue'"))
     out = mq.refresh(server)
     assert out["predator"]["tickets"] == []
@@ -160,17 +160,17 @@ def test_refresh_hands_the_util_the_shapes_the_resolver_defines(tmp_path, monkey
                           description="", tags=[])
     server = SimpleNamespace(routines_home=tmp_path, libraries_home=tmp_path / "lib",
                              machines={"predator": mac})
-    monkeypatch.setattr("rsched.machines.resolve_machines",
+    monkeypatch.setattr("rsched.machines.machines.resolve_machines",
                         lambda names, catalog, secrets: ([{"name": "predator"}],
                                                          {"predator": "PEM"}, []))
-    monkeypatch.setattr("rsched.sandbox.base_policy", lambda s: None)
+    monkeypatch.setattr("rsched.sandbox.sandbox.base_policy", lambda s: None)
     seen = {}
 
     def fake_run(lib, util, args, *, timeout, policy, extra_secrets):
         seen.update(extra_secrets)
         return 0, json.dumps({"tickets": []}), ""
 
-    monkeypatch.setattr("rsched.utils_run.run_util", fake_run)
+    monkeypatch.setattr("rsched.execution.utils_run.run_util", fake_run)
     mq.refresh(server)
     # keyed by the machine NAME, which is what the util looks the PEM up under
     assert json.loads(seen["RSCHED_MACHINE_KEYS"]) == {"predator": "PEM"}
@@ -184,10 +184,10 @@ def _exclusive_server(tmp_path, monkeypatch, run_util):
                           port=22, host_key="", workdir="", share="", description="", tags=[])
     server = SimpleNamespace(routines_home=tmp_path, libraries_home=tmp_path / "lib",
                              machines={"predator": mac})
-    monkeypatch.setattr("rsched.machines.resolve_machines",
+    monkeypatch.setattr("rsched.machines.machines.resolve_machines",
                         lambda names, catalog, secrets: ([{"name": n} for n in names], {}, []))
-    monkeypatch.setattr("rsched.sandbox.base_policy", lambda s: None)
-    monkeypatch.setattr("rsched.utils_run.run_util", run_util)
+    monkeypatch.setattr("rsched.sandbox.sandbox.base_policy", lambda s: None)
+    monkeypatch.setattr("rsched.execution.utils_run.run_util", run_util)
     return server
 
 
@@ -234,7 +234,7 @@ def test_an_unreachable_box_is_logged_once_not_once_a_minute(tmp_path, monkeypat
     the mirror itself carries the current reason for every reader."""
     server = _exclusive_server(tmp_path, monkeypatch,
                               lambda *a, **k: (1, "", "connect: timed out"))
-    with caplog.at_level("WARNING", logger="rsched.machine_queue"):
+    with caplog.at_level("WARNING", logger="rsched.machines.machine_queue"):
         mq.refresh(server)
         _age_the_mirror(tmp_path, "predator", mq.REFRESH_AFTER_S + 5)
         mq.refresh(server)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from rsched.paths import read_json
+from rsched.core.paths import read_json
 
 from .helpers import until
 

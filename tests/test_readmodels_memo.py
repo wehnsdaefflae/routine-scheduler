@@ -6,8 +6,8 @@ parser. A cache hit must be invisible (equal values, isolated copies); any input
 import json
 import threading
 
-from rsched.readmodels import memo
-from rsched.readmodels.usage_stream import usage_records
+from rsched.core import memo
+from rsched.runs.usage_stream import usage_records
 
 
 def test_memoized_hits_until_any_input_changes(tmp_path):

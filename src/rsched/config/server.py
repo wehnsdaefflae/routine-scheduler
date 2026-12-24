@@ -8,7 +8,8 @@ from typing import Literal
 import yaml
 from pydantic import Field
 
-from ..paths import config_file, expand, read_yaml
+from rsched.core.paths import config_file, expand, read_yaml
+
 from .base import EFFORT_LEVELS, BlankableStr, HomePath, _Config, _validate_lenient
 from .decisionconf import DecisionEndpointConfig, DecisionModelConfig, decision_problems
 from .modelconf import EndpointConfig, GatewayConfig, MachineConfig, ModelConfig
@@ -91,7 +92,8 @@ class ServerConfig(_Config):
     vm_isolation: Literal["strict", "permissive", "off"] = "off"
     endpoints: dict[str, EndpointConfig] = Field(default_factory=dict)
     # Routing gateways an endpoint names in its `gateway:` (config/modelconf.GatewayConfig):
-    # where a gateway model name is ROUTED, so its limits are the route's (endpoints/routes.py).
+    # where a gateway model name is ROUTED, so its limits are the route's
+    # (endpoints/catalog/routes.py).
     gateways: dict[str, GatewayConfig] = Field(default_factory=dict)
     # The model CATALOG: name → a provider model bound to an endpoint, carrying its own
     # multimodality / context window / effort / temperature. Routines, conversations, and
@@ -130,7 +132,7 @@ class ServerConfig(_Config):
     system_uncensored_model: str = ""
     # The reasoning effort that uncensored default runs at; blank = the provider's default.
     system_uncensored_effort: str = ""
-    # The post-run REVIEW LEG (engine/reviewleg.py): a routine run whose own record shows it
+    # The post-run REVIEW LEG (engine/finish/reviewleg.py): a routine run whose own record shows it
     # had something to learn from looks back once on its warm cache and keeps what a later run
     # needs in `.memory/`. One fleet switch, settable in config.yaml only; off = never runs.
     review_leg: bool = True
@@ -164,9 +166,9 @@ class ServerConfig(_Config):
     def reminders_home(self) -> Path:
         """The library repo's reminders/ subdir — the CURATED consequence reminders, one
         file per reminder beside the rules they complement. A routine's own reminders live
-        in its state/, never here (rsched/reminders.py).
+        in its state/, never here (rsched/reminders/reminders.py).
         """
-        from ..reminders import reminders_home
+        from rsched.reminders.reminders import reminders_home
 
         return reminders_home(self.libraries_home)
 

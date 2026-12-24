@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched import landlock
+from rsched.sandbox import landlock
 
 WRAPPER = str(Path(landlock.__file__).resolve())
 

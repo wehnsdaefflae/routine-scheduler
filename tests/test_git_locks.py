@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from helpers import health_events
-from rsched import gitlock, libgit, procgroup
+from rsched.core import procgroup
+from rsched.git import gitlock, libgit
 from run_builders import git_in
 
 

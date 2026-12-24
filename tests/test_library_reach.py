@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from helpers import util_src, write_util
-from rsched.library_impact import impact, impact_lines
+from rsched.setup.library_impact import impact, impact_lines
 
 
 def _server(tmp_path: Path) -> SimpleNamespace:

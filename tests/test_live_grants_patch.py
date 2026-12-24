@@ -2,8 +2,8 @@
 
 from types import SimpleNamespace
 
-from rsched.engine.loopsetup import build_base_policy
-from rsched.engine.switches import _adopt
+from rsched.engine.loop.loopsetup import build_base_policy
+from rsched.engine.loop.switches import _adopt
 
 
 def _loop(tmp_path, *, depth=0, unlocked=False, admin=False):

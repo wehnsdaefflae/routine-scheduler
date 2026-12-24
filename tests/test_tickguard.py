@@ -12,14 +12,14 @@ from __future__ import annotations
 import pytest
 
 from helpers import tmp_server
-from rsched import schedule_once as schedule_once_mod
-from rsched import triggers as triggers_mod
+from rsched.connections import store
+from rsched.daemon.managers.schedule_once import OneShotManager
+from rsched.daemon.managers.triggers import TriggerManager
 from rsched.daemon.oauth_refresh import OAuthRefreshManager
-from rsched.daemon.schedule_once import OneShotManager
 from rsched.daemon.tickguard import PassGuard
-from rsched.daemon.triggers import TriggerManager
-from rsched.health_events import HEALTH_EVENTS_FILE
-from rsched.oauth import store
+from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.scheduling import schedule_once as schedule_once_mod
+from rsched.scheduling import triggers as triggers_mod
 
 
 def _health(server) -> str:

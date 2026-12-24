@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine.history import prior_usage
-from rsched.engine.subsalvage import spend_reached, turns_reached
+from rsched.engine.children.subsalvage import spend_reached, turns_reached
+from rsched.engine.loop.history import prior_usage
 
 
 def _write(path, events: list[dict]) -> None:

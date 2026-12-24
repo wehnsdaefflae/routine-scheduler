@@ -38,7 +38,7 @@ export const REMINDER_OPTIONS = [
   ["local", "local — leaves its own; heeds the shared ones"],
   ["global", "global — as curator: writes the shared ones, and retires a dead row in another routine's store (tally kept)"],
 ];
-// The JOB layer (rsched/jobs.py, docs/jobs.md): on, the routine keeps its standing work as
+// The JOB layer (rsched/fleet/jobs.py, docs/jobs.md): on, the routine keeps its standing work as
 // jobs — the `job` action exists for it, an open job's workspace is the run's working
 // directory, and a run may not finish while a job due in it has no checkpoint.
 export const JOB_OPTIONS = [
@@ -52,7 +52,7 @@ export const REMIND_CONFIRM_OPTIONS = [
   ["creations", "on — new ones ask; revising or deleting doesn't"],
   ["never", "on — fully autonomous (regex-checked)"],
 ];
-// Who approves a config change the routine proposes for ITSELF (rsched/configdial.py, D191).
+// Who approves a config change the routine proposes for ITSELF (rsched/permissions/configdial.py, D191).
 // A run can never write routine.yaml: it files an `ask_user` carrying a `config_patch` and the
 // Decisions page applies it with a click. `own_fields` is an allow-list of knobs whose blast
 // radius is the routine's own run (budgets, efforts, deliberation, run retention, the ladder's

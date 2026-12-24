@@ -1,5 +1,5 @@
 """A held permission's conduct prose is offered only when some kind usable this run can
-exercise it: a narrow revise leg (engine/reviseleg.py) holds six kinds, so teaching it how to
+exercise it: a narrow revise leg (engine/finish/reviseleg.py) holds six kinds, so teaching it how to
 run ad-hoc host commands or author a util names capabilities the engine will refuse, while the
 recipe-authoring note it needs — whose `write_recipe` gates the recipe PATH rather than a kind —
 has to survive the same filter."""
@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import run_context, server_for
-from rsched.engine.capabilities import capabilities_digest
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.prompt.capabilities import capabilities_digest
+from rsched.permissions.grantpolicy import GrantPolicy
 
 DOCS = {
     "shell": ("actions: [shell]", "run ad-hoc host commands"),

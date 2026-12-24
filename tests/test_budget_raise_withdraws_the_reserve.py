@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from helpers import prompt_text, server_for
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 TS = "20260907-090000"

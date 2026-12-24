@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.web.api_items import CHANGELOG_SUMMARY_CHARS, _light_changelog
+from rsched.web.fleet.api_items import CHANGELOG_SUMMARY_CHARS, _light_changelog
 
 LONG_SUMMARY = (
     "F999 — the headline a reader scans.\n"

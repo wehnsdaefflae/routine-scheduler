@@ -173,7 +173,7 @@ def test_the_two_new_fields_are_real_server_config_fields():
 def test_the_server_patch_vocabulary_carries_both_pointers():
     """Without this the operator cannot land the value at all: `config_patch` is judged
     against `SERVER_PATCH_FIELDS` at filing and against `ServerPatch` at the apply."""
-    from rsched import configflow
+    from rsched.settings import configflow
     from rsched.web.settings.serverpatch import ServerPatch
 
     assert {"system_tool_call_model", "system_tool_call_effort"} <= configflow.SERVER_PATCH_FIELDS
@@ -210,7 +210,7 @@ def test_the_settings_route_for_the_tool_call_default_is_mounted():
 
 
 def test_the_instance_check_names_an_unresolvable_tool_call_default():
-    from rsched.conformance import system_model_problems
+    from rsched.config.conformance import system_model_problems
 
     server = _server(system_model="Big", system_tool_call_model="Ghost")
 
@@ -226,9 +226,9 @@ def test_the_instance_check_names_an_unresolvable_tool_call_default():
 
 
 def test_the_per_routine_readout_resolves_the_pair_through_the_default(tmp_path):
-    """`readmodels/stats.py` resolved ONLY `main`, so a per-routine readout showed one model
+    """`readmodels/stats/stats.py` resolved ONLY `main`, so a per-routine readout showed one model
     and the pair read identical however the instance was configured."""
-    from rsched.readmodels.stats import aggregate
+    from rsched.readmodels.stats.stats import aggregate
 
     home = tmp_path / "routines"
     routine = home / "alpha"
@@ -260,7 +260,7 @@ def test_the_shared_verifier_warning_falls_silent_once_the_fleet_default_splits_
     """`verifier_model.py` had its own copy of the precedence, so it would have gone on
     reporting "both unset, so both run the system model" about an instance where the default
     had already made the claim verifier a different model."""
-    from rsched.verifier_model import shared_verifier_problem
+    from rsched.cli.verifier_model import shared_verifier_problem
 
     both_on_system = _server(system_model="Big")
     line = shared_verifier_problem(both_on_system, {})
@@ -275,7 +275,7 @@ def test_the_routine_page_payload_names_the_tool_call_default():
     the page needs the pointer the engine now reads (`routine-config-models.js` blankLabel)."""
     from types import SimpleNamespace
 
-    from rsched.web.config_fields import effort_picker
+    from rsched.settings.config_fields import effort_picker
 
     server = _server(system_model="Big", system_effort="high",
                      system_tool_call_model="Cheap", system_tool_call_effort="low")
@@ -289,7 +289,7 @@ def test_the_routine_page_payload_names_the_tool_call_default():
 def test_the_routine_page_payload_leaves_an_unset_default_null():
     from types import SimpleNamespace
 
-    from rsched.web.config_fields import effort_picker
+    from rsched.settings.config_fields import effort_picker
 
     payload = effort_picker(_server(system_model="Big"), SimpleNamespace(efforts={}))
 

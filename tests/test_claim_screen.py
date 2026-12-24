@@ -5,7 +5,7 @@ operator's answer was given on (515 finish claims in the shadow stream, 2026-11-
 
 from __future__ import annotations
 
-from rsched.engine import claim_screen
+from rsched.engine.finish import claim_screen
 
 
 def test_the_six_routines_the_answer_names_are_the_screened_set():

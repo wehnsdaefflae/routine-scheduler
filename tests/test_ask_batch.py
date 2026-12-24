@@ -6,13 +6,13 @@ import jsonschema
 import pytest
 
 from rsched.config import ServerConfig, load_routine
-from rsched.engine import askbatch
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.interact import handle_ask
-from rsched.engine.run_context import RunContext
-from rsched.engine.transcript import Transcript
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.asks import askbatch
+from rsched.engine.asks.interact import handle_ask
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.loop.run_context import RunContext
+from rsched.runs.transcript import Transcript
 
 TS = "20260708-070000"
 
@@ -172,8 +172,8 @@ def test_a_batch_has_a_brief_and_an_observation_that_say_it_is_several():
     """`BRIEF_FIELD["ask_user"]` is `question`, which a batch does not carry — so every turn
     record, compaction digest and reminder match would have read an EMPTY brief.
     """
-    from rsched.engine.actionschema import brief_value
-    from rsched.engine.obs_admin import format_admin
+    from rsched.engine.actions.actionschema import brief_value
+    from rsched.engine.observations.obs_admin import format_admin
 
     action = {"say": "s", "kind": "ask_user",
               "questions": [{"question": "Which folder?"}, {"question": "Which account?"}]}
@@ -216,7 +216,7 @@ def test_a_refused_question_is_not_counted_as_filed():
     "2 questions filed as one batch" when one was never asked. self-audit:20261112-233155
     lost an operator decision for 70 turns to exactly that reading.
     """
-    from rsched.engine.obs_admin import format_admin
+    from rsched.engine.observations.obs_admin import format_admin
 
     obs = {"kind": "ask_user", "batch": "qb-20260708-070000-3", "mode": "deferred",
            "count": 1, "blocking": 0, "filed": [],

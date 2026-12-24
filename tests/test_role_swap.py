@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 from ctx_builders import make_ctx
 from helpers import transcript_events
-from rsched.engine import actions, kindsurface, roleswap, sidefields
-from rsched.engine.actionschema import ACTION_SCHEMA
+from rsched.engine.actions import actions, kindsurface, sidefields
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.models import roleswap
 
 
 def _loop(models: dict[str, str], tmp_path):
@@ -202,7 +203,7 @@ def test_the_note_is_filed_by_the_same_landing_call(tmp_path):
     """`sidefields.land` replaced `notes.capture` at loop._land, so the note channel must still
     work — a side field's landing is one seam now, and a regression here is silent.
     """
-    import rsched.engine.notes as notes_mod
+    import rsched.engine.memory.notes as notes_mod
 
     seen: list[tuple] = []
     original = notes_mod.capture

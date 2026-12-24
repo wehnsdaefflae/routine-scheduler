@@ -2,7 +2,7 @@
 its arrow chain — never the first place prose happens to name a stage. First mention mis-ordered
 10 of 29 live routines (scheduler-builder's phase graph started at `build`)."""
 
-from rsched.readmodels import statemap
+from rsched.library import statemap
 
 
 def test_an_intro_naming_a_stage_file_does_not_outrank_the_flow_list():

@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import playbooks
 from rsched.endpoints import EndpointRegistry as _RealRegistry  # captured before any monkeypatch
+from rsched.library.playbooks import playbooks
 from servers import authed_client, seeded_server
 
 REPO = Path(__file__).resolve().parents[1]
@@ -32,7 +32,7 @@ def client(server):
             ts = "20260714-120000"
             rd = cfg.dir / "runs" / ts
             rd.mkdir(parents=True, exist_ok=True)
-            from rsched.paths import atomic_write_json
+            from rsched.core.paths import atomic_write_json
             atomic_write_json(rd / "status.json",
                               {"run_id": f"{cfg.slug}:{ts}", "state": "running", "turn": 0})
             return f"{cfg.slug}:{ts}"
@@ -142,13 +142,13 @@ def test_the_delete_route_refuses_a_dot_dot_slug(client):
 # ---- lint + the seed playbook -------------------------------------------------------------------
 
 def test_seed_playbook_lints_clean():
-    from rsched.workflows.lint import lint_playbook_text
+    from rsched.lint.lint import lint_playbook_text
     main = (SEED / "playbooks" / "research-and-report" / "MAIN.md").read_text()
     assert lint_playbook_text(main, filename="research-and-report/MAIN.md") == []
 
 
 def test_lint_catches_problems():
-    from rsched.workflows.lint import lint_playbook_text
+    from rsched.lint.lint import lint_playbook_text
     probs = lint_playbook_text("---\ntitle: X\ntags: []\n---\nno instructions here",
                                filename="x/MAIN.md")
     assert any("slug" in p for p in probs)
@@ -160,7 +160,7 @@ def test_lint_catches_problems():
 # ---- seed sync (reaches existing instances at boot) --------------------------------------------
 
 def test_sync_installs_playbook_subfolders(tmp_path):
-    from rsched.bootstrap import sync_seed_library_docs
+    from rsched.library.bootstrap import sync_seed_library_docs
     lib = tmp_path / "lib"
     (lib / "workflows").mkdir(parents=True)
     (lib / "rules").mkdir()
@@ -172,9 +172,9 @@ def test_sync_installs_playbook_subfolders(tmp_path):
 # ---- distill + revise ---------------------------------------------------------------------------
 
 def test_distill_and_revise(server, monkeypatch):
-    from rsched import conversations as conv_mod
-    from rsched import playbook_distill
-    from rsched.workflows.lint import lint_playbook_text
+    from rsched.library.playbooks import playbook_distill
+    from rsched.lint.lint import lint_playbook_text
+    from rsched.runs import conversations as conv_mod
 
     d = conv_mod.create_conversation(server, slug="c-x",
                                      first_message="Clean up the CSV in data/ and chart it")
@@ -197,8 +197,8 @@ def test_distill_and_revise(server, monkeypatch):
 
 
 def test_distill_refuses_empty(server, monkeypatch):
-    from rsched import conversations as conv_mod
-    from rsched import playbook_distill
+    from rsched.library.playbooks import playbook_distill
+    from rsched.runs import conversations as conv_mod
     conv = conv_mod.create_conversation(server, slug="c-empty", first_message="do a thing")
     _patch_system_model(monkeypatch, {**_REPLY, "main": ""})
     with pytest.raises(ValueError):
@@ -334,7 +334,7 @@ def test_distilled_slug_follows_the_one_slug_rule():
     """`ids.slugify` owns the alphabet, so a title a routine would get and the same title a
     playbook gets cannot round-trip two different ways — the local regex kept runs of
     separators the shared rule collapses. Only the default and the 60-char cap stay here."""
-    from rsched.playbook_distill import _slugify
+    from rsched.library.playbooks.playbook_distill import _slugify
 
     assert _slugify("Deep  --  Research") == "deep-research"
     assert _slugify("") == "playbook"

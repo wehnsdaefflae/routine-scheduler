@@ -13,9 +13,9 @@ import json
 import pytest
 import yaml
 
-from rsched import conversations as conv_mod
-from rsched.engine import inbox
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.messages import inbox
+from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
 
 #: header, two complete turns, a finish — turn 1 is the fork point throughout.

@@ -10,8 +10,8 @@ from types import SimpleNamespace
 
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion
-from rsched.engine.actions import validate_action
-from rsched.engine.subruns import SubrunManager
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.children.subruns import SubrunManager
 
 
 class _Ep:
@@ -83,7 +83,7 @@ def test_only_a_child_run_still_takes_a_model_field():
     capability — where the model is an argument of the call, not of an action. So `child` is
     the one kind left that takes it, and an action naming it anywhere else is refused.
     """
-    from rsched.engine.actions import KIND_FIELDS
+    from rsched.engine.actions.actions import KIND_FIELDS
 
     takers = {k for k, (req, opt) in KIND_FIELDS.items() if "model" in (*req, *opt)}
     assert takers == {"child"}
@@ -124,7 +124,7 @@ def test_list_models_reports_roles_and_catalog():
     """The discovery half of the per-call override: resolved role bindings + every
     catalog name a `model` field may carry; an unset uncensored role reads as None
     (honest), never as an invented binding."""
-    from rsched.engine.llmaction import do_list_models
+    from rsched.engine.models.llmaction import do_list_models
 
     obs = do_list_models(_ctx(_Registry(unc=False)))
     assert obs["kind"] == "list_models"
@@ -141,7 +141,7 @@ def test_list_models_reports_an_unresolvable_uncensored_role_instead_of_raising(
     uncensored role resolved unguarded, so naming a model the catalog no longer carries made
     the always-available discovery action raise — and an exception there ends the RUN."""
     from rsched.endpoints.base import EndpointError
-    from rsched.engine.llmaction import do_list_models
+    from rsched.engine.models.llmaction import do_list_models
 
     class _GoneUncensored(_Registry):
         def for_uncensored(self, models, efforts):

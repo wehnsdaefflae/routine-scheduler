@@ -6,8 +6,8 @@ import json
 import re
 from pathlib import Path
 
-from rsched.cli_render import _render_event
-from rsched.engine.transcript import EVENT_TYPES, Transcript, read_events
+from rsched.cli.cli_render import _render_event
+from rsched.runs.transcript import EVENT_TYPES, Transcript, read_events
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "rsched"
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -43,7 +43,7 @@ def test_both_renderers_know_the_type():
     assert "action_cancelled:" in js, "no renderer in the console's SIMPLE map → dropped by add()"
     css = (STATIC / "views.css").read_text(encoding="utf-8")
     assert ".ev.cancelled" in css, "the renderer's class has no style"
-    assert "action_cancelled" in (SRC / "cli_render.py").read_text(encoding="utf-8")
+    assert "action_cancelled" in (SRC / "cli" / "cli_render.py").read_text(encoding="utf-8")
 
 
 # -- through the REAL Transcript, not a fake ----------------------------------------------
@@ -106,7 +106,7 @@ def test_the_loop_writes_the_event_off_the_observations_flag():
     a cancel and for nothing else — an aborted call must not produce one (the run is ending
     anyway and `aborted` already says so).
     """
-    source = (SRC / "engine" / "loop.py").read_text(encoding="utf-8")
+    source = (SRC / "engine" / "loop" / "loop.py").read_text(encoding="utf-8")
     assert 'obs.get("cancelled")' in source
     assert 'event("action_cancelled"' in source
     # the guard and the write belong together: the write must sit inside the flag's branch

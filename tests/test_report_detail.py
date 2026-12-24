@@ -6,9 +6,9 @@ import json
 
 from helpers import bare_routine
 from report_loops import _loop, _rows
-from rsched.engine.admin_handlers import handle_report
-from rsched.engine.observations import format_observation
-from rsched.report_detail import DETAIL_MAX, clip_detail
+from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.observations.observations import format_observation
+from rsched.messages.reports.report_detail import DETAIL_MAX, clip_detail
 
 
 def test_the_dropped_count_does_not_depend_on_knowing_the_row_id():
@@ -26,7 +26,7 @@ def test_the_name_every_caller_knows_still_resolves():
     """`reports.clip_detail` / `reports.DETAIL_MAX` are what the engine and the docs name, and
     D177 moved the code to `report_detail`. The re-export is load-bearing: `admin_handlers`
     calls `reports.clip_detail` to measure the filer's warning."""
-    from rsched import report_detail, reports
+    from rsched.messages.reports import report_detail, reports
 
     assert reports.clip_detail is report_detail.clip_detail
     assert reports.DETAIL_MAX == report_detail.DETAIL_MAX == DETAIL_MAX
@@ -92,7 +92,7 @@ def test_the_schema_states_the_cap_a_filer_has_to_write_within():
     whose whole purpose is hand-counting characters before every report — a workaround for a
     number the schema can simply print.
     """
-    from rsched.engine.actionschema import ACTION_SCHEMA
+    from rsched.engine.actions.actionschema import ACTION_SCHEMA
 
     described = ACTION_SCHEMA["properties"]["detail"]["description"]
     assert str(DETAIL_MAX) in described, (

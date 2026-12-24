@@ -4,7 +4,8 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
-from rsched.readmodels import cost_regressions, memo
+from rsched.core import memo
+from rsched.readmodels.costs import cost_regressions
 from servers import authed_client, make_test_server
 
 

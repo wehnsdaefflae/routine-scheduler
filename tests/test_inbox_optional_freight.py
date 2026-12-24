@@ -6,7 +6,7 @@ global one.
 
 from __future__ import annotations
 
-from rsched.engine.inbox import optional_freight
+from rsched.messages.inbox import optional_freight
 
 
 def test_attachments_and_report_are_carried_when_they_are_there():
@@ -40,9 +40,9 @@ def test_every_reader_of_the_shape_agrees_on_a_malformed_value(tmp_path):
     """The point of one owner: the two page readers must now answer a bad file identically.
     Before this they did not — which is the whole of F-12.
     """
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
+    from rsched.messages.api_audit import queued_messages
     from rsched.readmodels.messages import _msg_row
-    from rsched.web.api_audit import queued_messages
 
     inbox = tmp_path / "inbox"
     inbox.mkdir(parents=True)

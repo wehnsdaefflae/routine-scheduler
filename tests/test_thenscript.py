@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from helpers import prompt_text, reminder, seed_local_reminders, server_for
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.kindsurface import schema_for_kinds
-from rsched.engine.observations import format_observation, is_failure
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.kindsurface import schema_for_kinds
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.observations import format_observation, is_failure
+from rsched.runs.transcript import read_events
 from script_builders import SCRIPT
 from scripted_endpoint import finish
 
@@ -25,7 +25,7 @@ def _run(make_routine, scripted, monkeypatch, replies, *, result=(0, "ran", ""),
     if local:
         seed_local_reminders(d, list(local), {})
     calls: list[tuple] = []
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, name, args, **_kw: calls.append((name, list(args))) or result)
     ep = scripted(replies)
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)

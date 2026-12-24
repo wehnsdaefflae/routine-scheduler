@@ -8,7 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 
 import pytest
 
-from rsched.web import filechecks, servable
+from rsched.web.files import filechecks, servable
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 """The Messages page's ORPHAN BANNERS — the three ways work leaves the ledger without becoming an
-open item anywhere (`readmodels/orphans.py`, `readmodels/prose_closures.py`), shown above the list
+open item anywhere (`readmodels/items/orphans.py`, `readmodels/items/prose_closures.py`), shown above the list
 because they are invisible to every filter below it.
 """
 
@@ -110,7 +110,7 @@ def test_a_designs_order_no_row_records_is_bannered(ui, ui_page, make_routine, t
     designs = tmp_path / "designs.md"
     designs.write_text("# Designs\n\n## Widgets learn to fold (decided 2026-11-05)\n\nBuild it.\n",
                        encoding="utf-8")
-    monkeypatch.setattr("rsched.readmodels.design_orders.designs_path", lambda _repo: designs)
+    monkeypatch.setattr("rsched.readmodels.items.design_orders.designs_path", lambda _repo: designs)
     _seed(ui, make_routine, [])
     audit = ui.routines / "self-audit" / "audit"
     audit.mkdir(parents=True, exist_ok=True)

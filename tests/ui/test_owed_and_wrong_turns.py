@@ -8,8 +8,8 @@ import json
 
 from playwright.sync_api import expect
 
-from rsched.engine import obligations
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.goals import obligations
 
 from .helpers import until
 

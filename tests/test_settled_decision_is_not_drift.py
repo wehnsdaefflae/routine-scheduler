@@ -8,10 +8,11 @@ import yaml
 
 from helpers import util_src, write_util
 from library_world import _break_sig, _git, build_world
-from rsched import library_drift, pending
-from rsched.daemon.library_watch import LibraryWatch
-from rsched.readmodels.remedies import REMEDIES, surface_lines
-from rsched.readmodels.surface import BOOT_SEVERITIES, NOTE, routine_surface
+from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.library import library_drift
+from rsched.messages import pending
+from rsched.setup.remedies import REMEDIES, surface_lines
+from rsched.setup.surface import BOOT_SEVERITIES, NOTE, routine_surface
 from surface_builders import _by_id, _cfg, _server
 
 
@@ -41,7 +42,7 @@ def _unrelated(lib, name: str = "note.md") -> None:
 
 def test_a_declined_secret_is_a_settled_note_with_no_offer(tmp_path, monkeypatch):
     """The source of all three halves, in one row of the read model."""
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"FAU_PASSWORD": "x"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"FAU_PASSWORD": "x"})
     server = _server(tmp_path)
     write_util(server, "fau-mail", secrets="FAU_PASSWORD")
     surface = routine_surface(server, _cfg(tmp_path, capabilities={"utils": ["fau-mail"]},
@@ -65,7 +66,7 @@ def test_an_absent_secret_still_blocks(tmp_path, monkeypatch):
     """The contrast that gives the demotion its meaning. Nobody decided an ABSENT secret: the
     store has no such name, the call runs without it and there is a real act that settles it.
     """
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
     server = _server(tmp_path)
     write_util(server, "fau-mail", secrets="FAU_PASSWORD")
     node = _by_id(routine_surface(server, _cfg(tmp_path,
@@ -81,7 +82,7 @@ def _deny_the_new_pin(lib, routines, monkeypatch) -> None:
     operator has recorded that this routine may not see it.
     """
     _break_sig(lib)
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
     _holder_grants(routines, {"secret:NEW_PIN": False})
 
 
@@ -119,7 +120,7 @@ def test_a_drift_row_queued_for_a_declined_secret_is_withdrawn(tmp_path, monkeyp
     rec = pending.load_all(routines)[0]              # the gap as it was before he answered
     assert rec["fields"]["entity"] == "holder:secret:NEW_PIN"
 
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
     _holder_grants(routines, {"secret:NEW_PIN": False})
     LibraryWatch(server)._check()                    # a new process, the same HEAD: the sweep
     assert pending.load_all(routines) == []

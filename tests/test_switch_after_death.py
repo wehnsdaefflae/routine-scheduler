@@ -6,8 +6,8 @@ import json
 
 from helpers import server_for
 from rsched.config import ModelConfig
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import ScriptedRegistry, finish, write_file
 
 TS = "20261105-010000"

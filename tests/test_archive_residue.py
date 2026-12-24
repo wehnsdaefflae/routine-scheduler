@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import yaml
 
-from rsched.web import api_routine_edit as edit
+from rsched.web.routines import api_routine_edit as edit
 
 SITE_ROOT = "/srv/routine-web/sites/{slug}"
 

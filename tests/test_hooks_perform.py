@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.hooks import perform as perform_mod
-from rsched.hooks import points
+from rsched.engine.actions import perform as perform_mod
+from rsched.engine.assists import points
 
 
 def test_action_is_in_the_payload_vocabulary():
@@ -84,7 +84,7 @@ def test_an_action_outside_the_firing_routines_capabilities_never_dispatches(mon
     so a hook can never do what the routine it fires in may not. Proven by refusing a kind the
     loop's workflow does not allow, with `dispatch_action` monkeypatched to explode if reached.
     """
-    from rsched.engine import actionroute
+    from rsched.engine.actions import actionroute
 
     def _boom(*_a, **_k):
         raise AssertionError("dispatch_action must not be reached for a refused action")
@@ -112,7 +112,7 @@ def test_a_performed_action_is_dispatched_recorded_and_grounds_a_finish(monkeypa
     naming its point and author, and `executed_actions` incremented so a later model finish is
     grounded exactly as a slash command grounds one.
     """
-    from rsched.engine import actionroute
+    from rsched.engine.actions import actionroute
 
     seen = {}
 
@@ -138,7 +138,7 @@ def test_a_dispatch_that_raises_cannot_fail_the_run(monkeypatch):
     """`dispatch.at`'s rule 2 at the executing end: a hook layer live in every run must not be
     able to break one. The exception becomes the observation.
     """
-    from rsched.engine import actionroute
+    from rsched.engine.actions import actionroute
 
     def _raise(*_a, **_k):
         raise RuntimeError("the util exploded")

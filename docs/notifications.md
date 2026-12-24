@@ -76,7 +76,7 @@ no util.
 6. Or you say **no**: the *decline* button (`POST /api/questions/{qid}/decline`) is the
    page's first-class refusal. The item leaves the open set as **declined** — not as prose —
    and the routine that asked reads `decision: "declined"` as a value, with your reason if you
-   typed one in the answer box (`rsched/decline.py`, `web/api_question_decline.py`). Declining
+   typed one in the answer box (`rsched/messages/decline.py`, `web/questions/api_question_decline.py`). Declining
    is NOT snoozing (which leaves the question open to the routine) and NOT deferring (which
    releases a parked run without deciding): it settles the item, so a declined proposal should
    not come back unchanged. An **access request** is the one record it does not take: its "no"
@@ -135,7 +135,7 @@ marker and are left alone.
 ## For developers: no implicit outbound send exists
 
 No engine or daemon path reaches a person by itself. Both reach the user by writing the
-durable record and nothing else; `web/push.py` renders that record to subscribed
+durable record and nothing else; `daemon/push.py` renders that record to subscribed
 browsers — that is the whole away-from-console tier. There is no notification seam module,
 because there is nothing for one to carry.
 

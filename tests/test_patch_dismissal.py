@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from rsched import patchreceipt
-from rsched.engine.composer import state_digest
-from rsched.engine.inbox_questions import collect_deferred_answers
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.prompt.composer import state_digest
+from rsched.messages import patchreceipt
+from rsched.messages.inbox_questions import collect_deferred_answers
 from servers import authed_client, make_test_server
 
 QID = "q-20261021-013505-40"

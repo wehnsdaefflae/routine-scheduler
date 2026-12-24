@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import yaml
 
-from rsched import conversations as conv_mod
-from rsched import ids
+from rsched.core import ids
 from rsched.endpoints.base import Completion
+from rsched.runs import conversations as conv_mod
 from servers import seeded_server
 
 #: The front matter of the operator's own saved playbook, verbatim from
@@ -52,7 +52,7 @@ def test_a_tags_string_is_split_not_iterated() -> None:
 
 def test_a_distilled_playbook_keeps_a_string_tag_whole() -> None:
     """`playbook_distill._normalize` on the exact reply shape that produced the live row."""
-    from rsched.playbook_distill import _normalize
+    from rsched.library.playbooks.playbook_distill import _normalize
 
     out = _normalize({"slug": "threshold-driven-text-edit-loop", "title": "Raise a score",
                       "when": "when a doc must cross a threshold", "axis": "the document",
@@ -88,7 +88,7 @@ def test_the_playbook_lint_catches_the_per_character_artefact() -> None:
     """Why the live row survived: the lint asked for at least ONE non-empty tag, and six
     single letters satisfied that. `rsched lint --kind playbooks` reported pass on it.
     """
-    from rsched.workflows.lint import lint_playbook_text
+    from rsched.lint.lint import lint_playbook_text
 
     problems = lint_playbook_text(BROKEN_PLAYBOOK, filename="threshold/MAIN.md")
     assert [p for p in problems if "'e'" in p], problems

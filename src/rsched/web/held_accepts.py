@@ -4,7 +4,7 @@ Two halves of one mechanism, in `web/` because both ends belong to the web layer
 is an endpoint's, and the apply goes through the one validated config writer this layer owns
 (`api_settings.apply_settings` → `api_routine_patch.apply_updates`). A second writer in
 `daemon/` or the engine would be the "second legitimate-looking route to the same boundary"
-R2702 warns about — so `rsched/pending_accepts.py` holds the RECORD (web-free, the spool
+R2702 warns about — so `rsched/settings/pending_accepts.py` holds the RECORD (web-free, the spool
 vocabulary) and this performs.
 
 **The refusal stays.** The operator chose it (D178, 2026-10-12): *"Keep refusing, but persist
@@ -36,9 +36,9 @@ import logging
 
 from fastapi import HTTPException
 
-from .. import pending_accepts, registry
-from ..ids import parse_run_id
-from ..patterns import fields
+from rsched.core.ids import parse_run_id
+from rsched.runs import registry
+from rsched.settings import fields, pending_accepts
 
 log = logging.getLogger("rsched.web.held_accepts")
 
@@ -54,7 +54,9 @@ def when_words(ends: str | None) -> str:
 
 
 def _active(request, info: registry.RoutineInfo) -> bool:
-    from .routines_common import run_is_active  # D247: one home-keyed liveness predicate
+    from rsched.web.routines.routines_common import (
+        run_is_active,  # D247: one home-keyed liveness predicate
+    )
 
     return bool(info.active_run or run_is_active(request, info))
 
@@ -105,7 +107,7 @@ def held(request, slug: str) -> dict | None:
     otherwise an accept that landed would go on claiming to be waiting. `expected_end_words`
     is the rendered time, so the page keeps no second copy of that formatting.
     """
-    from .routines_common import _info, _state
+    from rsched.web.routines.routines_common import _info, _state
 
     home = _state(request).server.routines_home
     rec = pending_accepts.read(home, slug)
@@ -130,7 +132,9 @@ def drain_one(app, slug: str) -> list[dict]:
     Returns one row (empty list when nothing is held, or the routine is still running). Never
     raises: a drain that can take the background loop down is worse than a late apply.
     """
-    from .routines_common import request_shim  # the one definition both drains reuse
+    from rsched.web.routines.routines_common import (
+        request_shim,  # the one definition both drains reuse
+    )
 
     server = app.state.server
     home = server.routines_home
@@ -162,7 +166,7 @@ def drain_one(app, slug: str) -> list[dict]:
         pending_accepts.expire(home, slug, stale)
         log.info("held accept for %s expired: %s moved under it", slug, ", ".join(stale))
         return [{"slug": slug, "ok": False, "expired": stale}]
-    from .api_settings import ApplyBody, apply_settings
+    from rsched.web.routines.api_settings import ApplyBody, apply_settings
 
     body = ApplyBody(changes=dict(rec.get("changes") or {}), pattern=rec.get("pattern"))
     try:

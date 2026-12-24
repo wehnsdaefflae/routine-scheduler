@@ -230,7 +230,7 @@ longer cover one another — is a read-only view of the most recently active des
 switcher when several run; it connects only once it is open and visible.
 
 Every screen loads through the console's own relay, the one the browser's screen uses
-(`web/screen_proxy.py`, `web/api_screen_view.py`, one `Screen` row per screen): `/desktop-view/…`,
+(`web/screens/screen_proxy.py`, `web/screens/api_screen_view.py`, one `Screen` row per screen): `/desktop-view/…`,
 authenticated upstream with `DESKTOP_OPERATOR_TOKEN`, forwarding only the socket's
 `?token=<32 hex>`, with the operator's browser holding a pass cookie scoped to that path
 (`POST /api/desktop-view/pass`). A run's `RSCHED_API_TOKEN` reaches neither the fleet nor a

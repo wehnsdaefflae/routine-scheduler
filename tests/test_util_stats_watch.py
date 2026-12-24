@@ -9,8 +9,8 @@ import contextlib
 import threading
 from pathlib import Path
 
-from rsched.daemon import util_stats_watch
 from rsched.daemon.events import EventBus
+from rsched.daemon.watches import util_stats_watch
 
 
 def _patch_windows(monkeypatch, quiet: float = 0.02, cap: float = 0.3) -> None:
@@ -47,11 +47,11 @@ def test_the_engine_no_longer_computes_the_snapshot_at_run_end():
     """The move must REMOVE the per-run cost, not add a second writer beside it: every engine
     paying for a read model no engine reads is the whole finding.
     """
-    from rsched.engine import runtime
+    from rsched.engine.loop import runtime
 
     source = Path(runtime.__file__).read_text(encoding="utf-8")
     assert "write_util_stats_snapshot" not in source, (
-        "engine/runtime.py still computes the util-stats snapshot at run end")
+        "engine/loop/runtime.py still computes the util-stats snapshot at run end")
 
 
 async def test_a_burst_of_run_events_is_one_recompute(monkeypatch):

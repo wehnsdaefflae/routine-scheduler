@@ -1,7 +1,7 @@
 // The conversation rail's GOALS card: what the person ASKED FOR, and whether the newest reply
 // delivered it.
 //
-// A conversation keeps what was asked as goals (`b1`, `b2`, …, engine/goals.py) and every reply
+// A conversation keeps what was asked as goals (`b1`, `b2`, …, engine/goals/goals.py) and every reply
 // declares itself final or not. Both were readable only inside the work folds and in the run's
 // status file — so the one question a person actually has about a thread, "is what I asked for
 // done?", had no view in the side panel at all.

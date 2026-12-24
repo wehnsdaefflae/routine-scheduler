@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import branches
-from rsched import conversations as conv_mod
-from rsched.engine import inbox
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.messages import inbox
+from rsched.runs import branches
+from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
 
 # A tiny but REAL transcript: header, two complete turns, a finish. Turn 1 is the fork point
@@ -142,7 +142,7 @@ def test_fork_is_resumable_as_an_ordinary_terminal_run(server):
     """A branch must be a CONTINUED conversation from turn one, not a special case in the
     engine: its first message goes down the ordinary resume_terminal path, which needs a
     terminal status.json beside the copied transcript."""
-    from rsched import registry
+    from rsched.runs import registry
 
     d = _parent(server)
     b = server.conversations_home / branches.fork_conversation(

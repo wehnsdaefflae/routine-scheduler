@@ -1,6 +1,6 @@
 // The turn's PROMPT BY SEGMENT (D270) — one stacked bar in the run rail: what this run's
 // context window is actually being spent on. The engine measures it beside the token-ratio
-// calibration (engine/promptsegments.py, written by window.note_prompt_size) and status.json
+// calibration (engine/prompt/promptsegments.py, written by window.note_prompt_size) and status.json
 // carries it as `prompt_segments`: the composer's own always-on sections in PROMPT ORDER
 // (harness, schema, example, workflow, instruction, capabilities, digest, messages, reports),
 // then the two segments the message list grows — `history`, what the model itself said, and

@@ -2,10 +2,10 @@
 
 from types import SimpleNamespace
 
-from rsched.engine import notegrep
-from rsched.engine.actions import validate_action
-from rsched.engine.memops import do_memory_read
-from rsched.engine.observations import format_observation
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.memory import notegrep
+from rsched.engine.memory.memops import do_memory_read
+from rsched.engine.observations.observations import format_observation
 
 _NOTE = """# the portal's quirks
 the login form posts to /auth/v2 and ignores the csrf token

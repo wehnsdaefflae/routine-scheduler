@@ -10,7 +10,7 @@
 // against a separate, far larger limit, so the BROWSER no longer rations them.
 //
 // The SERVER does, because nothing else was left to: each open tail polls the daemon's I/O
-// thread pool twice every 0.4 s, so the number of open sockets is the load (web/ioload.py).
+// thread pool twice every 0.4 s, so the number of open sockets is the load (web/live/ioload.py).
 // Past its ceiling a socket is closed 4429 and the tail lands in `onerror` like any other
 // drop — the backoff below (jittered, 15 s max) plus REST catch-up means a refused tail keeps
 // showing correct, slightly-behind content and takes a slot as soon as one frees, rather than

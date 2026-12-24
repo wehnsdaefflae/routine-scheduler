@@ -11,7 +11,7 @@ def _gate_loop(monkeypatch, *, usage, phase="", stages=(), entered=(), stage_mar
     """
     from types import SimpleNamespace
 
-    from rsched.engine import window
+    from rsched.engine.prompt import window
 
     calls = []
     # The gate now takes the INSTANT digest and starts the archival off the hot path, so a

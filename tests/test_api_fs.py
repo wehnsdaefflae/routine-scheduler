@@ -90,7 +90,7 @@ def test_credential_stores_are_not_browsable(api_client, monkeypatch):
     cfg_dir = tmp / "config-home"
     (cfg_dir / ".mounts").mkdir(parents=True)
     (cfg_dir / "secrets.env").write_text("K=v", encoding="utf-8")
-    monkeypatch.setattr("rsched.paths.config_file", lambda: cfg_dir / "config.yaml")
+    monkeypatch.setattr("rsched.core.paths.config_file", lambda: cfg_dir / "config.yaml")
     r = client.get("/api/fs/list", params={"path": str(cfg_dir)})
     assert r.status_code == 403 and "credentials" in r.json()["detail"]
     # an ORDINARY 403 — an authorized caller refused a specific resource. It must NOT carry
@@ -107,7 +107,7 @@ def test_fs_list_requires_bearer(api_client):
 
 
 def test_fs_list_truncates_at_max_entries(api_client, monkeypatch):
-    from rsched.web import api_fs
+    from rsched.web.system import api_fs
 
     c, tmp = api_client
     base = tmp / "many"

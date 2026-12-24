@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched import answerlines, proofs
-from rsched.engine import inbox
+from rsched.messages import answerlines, inbox, proofs
 
 _PROOF = {"a: do it": {"predicate": "release_names_item", "reads": "state/shipped.jsonl",
                        "category": "routine_act"},
@@ -80,7 +79,8 @@ def test_both_delivery_doors_render_the_same_verdict_lines(tmp_path):
     read one composition, so a verdict cannot reach one door and not the other."""
     import inspect
 
-    from rsched.engine import composer, control
+    from rsched.engine.loop import control
+    from rsched.engine.prompt import composer
 
     boot = inspect.getsource(composer.state_digest)
     live = inspect.getsource(control.drain_injections)

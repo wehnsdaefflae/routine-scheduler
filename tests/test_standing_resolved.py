@@ -5,11 +5,11 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from helpers import tmp_server
-from rsched.readmodels import memo
-from rsched.readmodels.blocked_kinds import STANDING_EVENTS
-from rsched.readmodels.health_stream import blocked_fleet
-from rsched.readmodels.operator_blocks import RESOLVED, annotate
-from rsched.web.operator_conditions import checker
+from rsched.core import memo
+from rsched.health.blocked_kinds import STANDING_EVENTS
+from rsched.health.health_stream import blocked_fleet
+from rsched.readmodels.health.operator_blocks import RESOLVED, annotate
+from rsched.readmodels.operator_conditions import checker
 
 
 def _write(server, rows):
@@ -70,7 +70,7 @@ def test_the_marker_grammar_module_declares_no_marker_of_its_own():
     to clear came back from the module that clears it."""
     from pathlib import Path
 
-    from rsched import migration_markers
+    from rsched.core import migration_markers
 
     own = Path(migration_markers.__file__)
     assert migration_markers.declarations([own]) == []

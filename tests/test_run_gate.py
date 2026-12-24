@@ -9,8 +9,9 @@ import pytest
 
 from gate_admission import fake_engine, finish, script, skip_body
 from rsched.config import RoutineConfig, ServerConfig
-from rsched.daemon import gate_prepare, run_gate, runner_state
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.daemon import runner_state
+from rsched.scheduling.gates import gate_prepare, run_gate
 
 
 async def test_a_fire_in_the_same_second_as_a_skip_gets_its_own_run_dir(setup_gate,
@@ -77,7 +78,7 @@ def test_the_console_names_the_script_the_daemon_actually_runs():
     """
     root = Path(__file__).resolve().parent.parent
     label = (root / "static/components/gate-editor.js").read_text(encoding="utf-8")
-    enforcer = (root / "src/rsched/daemon/gate_prepare.py").read_text(encoding="utf-8")
+    enforcer = (root / "src/rsched/scheduling/gates/gate_prepare.py").read_text(encoding="utf-8")
     doc = (root / "docs/run-gates.md").read_text(encoding="utf-8")
 
     assert "scripts/admit.py" in enforcer, "the daemon's own path literal moved"
@@ -221,7 +222,7 @@ async def test_sandbox_refusal_fails_closed(setup_gate, monkeypatch):
     original = run_gate._bootstrap_cmd
     def command():
         cmd = original()
-        cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox as s; s.available = lambda: False; child_main()")
+        cmd[-1] = cmd[-1].replace("child_main()", "import rsched.sandbox.sandbox as s; s.available = lambda: False; child_main()")
         return cmd
     monkeypatch.setattr(run_gate, "_bootstrap_cmd", command)
     _, run, st = await finish(runner, cfg)

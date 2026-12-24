@@ -1,6 +1,6 @@
 """The `expect` CONTRACT a change declares about ITSELF — what its proposer says will move.
 
-Every change to a routine is already judged from its own runs (readmodels/change_effects.py),
+Every change to a routine is already judged from its own runs (measures/change_effects.py),
 but only on the GENERAL signals. A change made to fix ONE thing — a Done-when line left unmet,
 a health event that kept firing, an error class, one cost signal — is never checked against that
 thing: its verdict reads `improved` because the run got cheaper, or `too few runs` because the
@@ -10,7 +10,7 @@ A contract is the proposer's own falsifiable claim, written BESIDE the change an
 evidence exists: `{change, component, targets, direction, runs, rollback}` — which change, which
 part of the routine it touched, the signature it expects to move, which way, how many runs on
 the changed key it wants before anyone judges it, and the commit to go back to.
-`readmodels/change_contracts.py` scores it. Writing the claim first is the whole mechanism: a
+`measures/change_contracts.py` scores it. Writing the claim first is the whole mechanism: a
 proposer that names its evidence afterwards can always find some, and
 `change_frictions.aims` — the nearest thing that existed before — has to INFER the aim from an
 `Addresses:` line in a commit message, which only a proposer with a git commit can leave and
@@ -19,18 +19,18 @@ which says nothing about how many runs the claim needs.
 A TARGET names a signature from a vocabulary that ALREADY exists, so no contract can aim at
 something no run records:
 
-- `friction:<signature>` — a per-run failure signature (engine/frictions.py): `edit_miss`,
+- `friction:<signature>` — a per-run failure signature (measures/frictions.py): `edit_miss`,
   `script:<name>`, `refused:<kind>`, and `unmet:d<n>` for a Done-when line. Spelled by the ONE
   regex that already reads them out of an `Addresses:` line
   (`readmodels/change_frictions.SIGNATURE`), so a contract and the moment test can never
   disagree about what counts as a signature;
 - `health:<event>` — a health-event kind (health_vocab.EVENTS);
-- `signal:<name>` — one of the judged signals (readmodels/change_signals.py `SIGNALS`).
+- `signal:<name>` — one of the judged signals (measures/change_signals.py `SIGNALS`).
 
 A contract may also name the ledger ITEMS its change closes (`items: ["F123", …]`), so a
 finding's signature is a stored fact rather than a join through a release row: a closed item
 whose contract later reads the signature still present is `recurred`
-(`readmodels/item_recurrence.py`, docs/items.md).
+(`readmodels/items/item_recurrence.py`, docs/items.md).
 
 `problem` is the one validator, and it REFUSES rather than guesses. A target outside those three
 vocabularies is a typo its writer must see at the moment of writing, because a contract nothing
@@ -49,11 +49,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from . import health_vocab
-from .ids import now_iso
-from .paths import append_jsonl
-from .readmodels.change_frictions import SIGNATURE
-from .readmodels.change_signals import SIGNALS
+from rsched.core.ids import now_iso
+from rsched.core.paths import append_jsonl
+from rsched.measures.change_frictions import SIGNATURE
+from rsched.measures.change_signals import SIGNALS
+
+from .health import health_vocab
 
 #: The routine-level file, under its own `state/` dir.
 CONTRACT_FILE = "changes.jsonl"
@@ -89,11 +90,11 @@ def target_problem(target: object) -> str:
     if not name:
         return f"target {raw!r}: nothing named after {kind!r}"
     if kind == "friction" and not SIGNATURE.fullmatch(name):
-        return f"target {raw!r}: {name!r} is no friction signature (engine/frictions.py)"
+        return f"target {raw!r}: {name!r} is no friction signature (measures/frictions.py)"
     if kind == "health" and name not in health_vocab.EVENTS:
         return f"target {raw!r}: {name!r} is no health event (health_vocab.EVENTS)"
     if kind == "signal" and name not in {s.name for s in SIGNALS}:
-        return f"target {raw!r}: {name!r} is no judged signal (readmodels/change_signals.py)"
+        return f"target {raw!r}: {name!r} is no judged signal (measures/change_signals.py)"
     return ""
 
 

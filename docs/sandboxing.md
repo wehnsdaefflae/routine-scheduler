@@ -17,50 +17,50 @@ Every util subprocess therefore runs inside a **Landlock jail** (the kernel LSM,
 unprivileged, inherited by all descendants — a util shelling out to `gu <sibling>` stays
 jailed) plus **scoped secrets injection**. Three cooperating layers:
 
-- `rsched/landlock.py` — the kernel binding and the child wrapper. The wrapper runs as
+- `rsched/sandbox/landlock.py` — the kernel binding and the child wrapper. The wrapper runs as
   `python landlock.py '<spec>' -- uv run --script …`, applies `no_new_privs` + the
   ruleset, then execs the util in place. It is **always strict**: if the jail can't close
   it exits 97 and the util never runs — degradation is decided daemon-side, never in the
   child. (Hand-rolled stdlib ctypes on purpose: the PyPI `landlock` package is dev-status
   and lacks the ABI-4 network rules; evaluated 2026-07-17.)
-- `rsched/sandbox.py` — the policy layer: derives the visible filesystem from the run,
+- `rsched/sandbox/sandbox.py` — the policy layer: derives the visible filesystem from the run,
   decides strict/permissive/off, assembles the spec, wraps the command.
-- `rsched/toolchainroots.py` — the HOST paths every jailed command gets whatever the routine
+- `rsched/sandbox/toolchainroots.py` — the HOST paths every jailed command gets whatever the routine
   was granted (the system trees it needs to execute, temp space, the HOME-scoped toolchain),
   plus `mounted_roots`, the ONE reading of "can a command under this policy reach that path
   at all?". It is deliberately wider than the real ruleset and never narrower, because its
   only consumer is a diagnostic that says a path was outside the jail: a false accusation
   sends a reader after the wrong repair, a missing note costs nothing.
-- `rsched/engine/jailnotes.py` — what the jail decided, as the fields a call's observation
+- `rsched/sandbox/jailnotes.py` — what the jail decided, as the fields a call's observation
   carries: the refused run dirs and the depth, the unstat-able granted roots that were
   dropped, and `blocked_paths` — the paths a FAILED call NAMED that exist on the host and no
   mounted root covers. The last one exists because Landlock has no diagnostics: a refused
   read raises EACCES with the path and no reason, so "the jail does not contain this" is
   indistinguishable from "its permissions forbid it", and a run that just wrote the file
   concludes neither and doubts the path instead.
-- `rsched/engine/pathecho.py` — the other half of that confusion, and the more common one: a
+- `rsched/engine/actions/pathecho.py` — the other half of that confusion, and the more common one: a
   RELATIVE action path can resolve into a granted root rather than the working directory
   (`paths.resolve_rel(prefer_existing=True)`), and the observation used to echo the relative
   string back unchanged. A util is launched with the working directory as its cwd, so the same
   string then resolves somewhere else and the util reports the file MISSING — a
   `FileNotFoundError` that is not a jail denial at all. Every file action now names the
   absolute path whenever it left the working directory.
-- `rsched/utils_stage.py` — WHERE a util candidate is when its selftest runs (F584/D161):
+- `rsched/execution/utils_stage.py` — WHERE a util candidate is when its selftest runs (F584/D161):
   staged in the library under a throwaway `staging--<name>-<pid>-<token>` slug and installed
   at `utils/<name>` only on green, so no routine's `gu <name>` reaches an untested script.
   Staged inside the library on purpose — the jail mounts `libraries_home`, `gu` resolves
   siblings from it, and the candidate's own header is what `util_needs` reads there, so the
   selftest gets the real siblings, secrets, `net:`/`fs:` terms and verb scope.
-- `rsched/utils_run.py` — the dispatch seam: every `run_util` call (the `util` action,
+- `rsched/execution/utils_run.py` — the dispatch seam: every `run_util` call (the `util` action,
   the vision fallback, `write_util` selftests, the web Library editor's selftest, the
   machine-queue reader and the Settings → Machines probe) takes a `SandboxPolicy` and
   builds the scoped environment. Its two
-  siblings pass the SAME policy through the same `sandbox.wrap`: `rsched/scripts.py`
+  siblings pass the SAME policy through the same `sandbox.wrap`: `rsched/execution/scripts.py`
   (`fs_roots=True`, the script's declared `net:`, its declared secrets) and
-  `rsched/shellrun.py` (`fs_roots=True`, network open, **no secret at all** — a shell
+  `rsched/execution/shellrun.py` (`fs_roots=True`, network open, **no secret at all** — a shell
   command declares nothing, so `scoped_env(set())` scrubs the whole store out of its
   environment). `scoped_env` also forces `PLAYWRIGHT_SKIP_BROWSER_GC=1`
-  (`rsched/browsercache.py`): the jail hides the other environments' `.links` targets, so a
+  (`rsched/sandbox/browsercache.py`): the jail hides the other environments' `.links` targets, so a
   jailed `playwright install` would read every other build as unused and delete it.
   The `shell` action was a reserved util until 0.287.0 and that util
   declared `fs: roots` + `net: outbound`, the widest terms available — so its
@@ -358,7 +358,7 @@ Entries combine (`fs: roots, rw $SIGNAL_SESSION_DIR`), and they resolve transiti
 
 Because they resolve transitively, a `calls:` edge is also a CAPABILITY question, not only a
 jail one: naming a reserved sibling hands the caller that sibling's jail terms and its
-engine-injected credentials. `rsched/utilgate.py` therefore walks the tree and refuses a call
+engine-injected credentials. `rsched/permissions/utilgate.py` therefore walks the tree and refuses a call
 reaching a gated util the routine does not hold — see
 [rules-permissions](rules-permissions.md) § The gate follows `calls:` too.
 
@@ -420,12 +420,12 @@ refuse one by inspecting the command. D158 traded prevention for ACCOUNTABILITY:
 only — "may have written", never "did not") and the observation carries `ungated_write`.
 
 **Inside the routine's own directory the KERNEL now refuses them anyway (D179).** The seals
-above are path predicates — ONE table of them, `rsched/sealtable.py`, which the file gate and
+above are path predicates — ONE table of them, `rsched/sandbox/sealtable.py`, which the file gate and
 the jail both read — so `ownseal` subtracts its top-level paths from the jail: the own dir is
 mounted LIST-ONLY (read-only until D207 moved the read boundary in beside it — see *The
 run-history depth* below) and its UNSEALED children read-write, which means `.memory/`, `runs/`,
 `.util_outputs/`, `.doc_cache/`, `routine.yaml`, the engine-written process record `LEDGER.md`
-and its `.ledger/` archive (P1, `rsched/runledger.py` — `cat >> LEDGER.md` was one of the three
+and its `.ledger/` archive (P1, `rsched/runs/runledger.py` — `cat >> LEDGER.md` was one of the three
 write shapes the 2026-10 `ungated_write` records measured) and — without the recipe-authoring
 permission — `main.md`/`stages/`/`tuning.yaml` are unwritable by any subprocess, however it
 writes. The engine writes the ledger in-process, outside any jail. Landlock
@@ -439,7 +439,7 @@ granted write root is a grant, and the accountability marker remains the record 
 
 **A call the ENGINE makes into the jail is bound by the same seal** — including when the engine
 is the one that wants the output written. `read_file`'s document conversion
-(`engine/docread.py`) caches converted Markdown under `.doc_cache/`, which is sealed, so the
+(`engine/files/docread.py`) caches converted Markdown under `.doc_cache/`, which is sealed, so the
 util it runs may not create a name there: handing it `--out <cache path>` failed every FIRST
 conversion of a document in a routine dir with a bare `[Errno 13] Permission denied` (silent
 until then, because a cache HIT returns before the util is reached). There is no deny rule to
@@ -469,7 +469,7 @@ depth allows plus the CURRENT run's own tree (always readable at every depth —
 points the model there after compaction, and a child run's workspace lives under
 `runs/<ts>/sub/<n>/`). `rundepth.py` is the one predicate both enforcers compile from;
 `ownseal.mount_own_dir` applies it, which covers BOTH doors into `sandbox.wrap` — the
-util/script/shell path and the daemon's admission jails (`daemon/gate_prepare.py`, which build
+util/script/shell path and the daemon's admission jails (`scheduling/gates/gate_prepare.py`, which build
 their own policy before a run exists and therefore fall to the closed `last` floor).
 
 Three costs, all accepted and all consequences of the mechanism rather than choices:
@@ -525,10 +525,10 @@ that keep it a boundary:
 - **Containment is still proven on the opened descriptor** (`artifacts.open_within`), which takes
   the same widened root list — a path test before the open can be raced by the routine's own
   util, which is the whole reason that proof exists.
-- **ONE predicate decides both sides** (`web/servable.py`): the card renders a click only where
+- **ONE predicate decides both sides** (`web/files/servable.py`): the card renders a click only where
   the route would open the file, so a chip the console cannot honour cannot reappear. A row it
   will not serve is still listed, with the boundary named in its tooltip.
-- **A row on a network share is judged OFF the request** (`web/fileverdicts.py`, 2026-11-21).
+- **A row on a network share is judged OFF the request** (`web/files/fileverdicts.py`, 2026-11-21).
   Resolving and statting such rows per request was the console's slowest route — up to 74 s for
   one card, 5 s for one row on the NAS sshfs share — so a background job applies the same
   predicate and the card serves the kept verdict, at most `VERDICT_MAX_AGE_S` old; until one
@@ -571,7 +571,7 @@ name files a blocking access request on first use; docs/rules-permissions.md). A
 RESERVED UTIL carries those rows with it (F562): an access request for `util:<name>` also names
 `secret:<NAME>` for each secret that util declares, so one decision makes the granted util
 usable instead of the call running straight into a second blocking request — verb-bounded, so a
-`NAME@verb` secret rides only with a grant reaching that verb (`engine/grantsecrets.py`). A
+`NAME@verb` secret rides only with a grant reaching that verb (`engine/asks/grantsecrets.py`). A
 ROUTINE-SCOPED secret (`secrets.d/<slug>.env`, the *Own secrets* section on the routine page
 or in a conversation's capabilities panel) has
 no such decision: it is the routine's own, implicitly exposed to its runs and to no other
@@ -624,7 +624,7 @@ why declared-only injection above is the layer that limits exposure. `shell` is 
 store secret, so its OUTPUT has nothing to redact.
 
 A credential inside the COMMAND, not its output, is screened separately (D317,
-`engine/commandscreen.py`). The output seam screens what a command PRINTS; what the command WAS
+`redaction/commandscreen.py`). The output seam screens what a command PRINTS; what the command WAS
 used to be stored verbatim — a shell observation's `command`, the `assistant_action` event that
 records the same action, the `ungated_write` health row — so HTTP basic auth inline
 (`curl -u user:pass`), URL userinfo and `--password=` survived in retained run records beside

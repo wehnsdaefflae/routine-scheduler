@@ -13,13 +13,14 @@ from pathlib import Path
 
 import yaml
 
-from rsched import sandbox, scriptenv, scripts
 from rsched.config import ServerConfig
-from rsched.engine.actions import validate_action
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.grantpolicy import GrantPolicy
-from rsched.grants import GATED_KINDS
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import scriptenv, scripts
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grants import GATED_KINDS
+from rsched.runs.transcript import read_events
+from rsched.sandbox import sandbox
 from script_builders import SCRIPT
 from scripted_endpoint import finish
 
@@ -88,8 +89,8 @@ def _lib(tmp_path, utils=()):
 
 def _rendered(obs: dict) -> str:
     """One refusal observation as the model sees it — through BOTH paths that render one."""
-    from rsched.engine.history import replay_messages
-    from rsched.engine.observations import format_observation
+    from rsched.engine.loop.history import replay_messages
+    from rsched.engine.observations.observations import format_observation
 
     direct = format_observation(obs)
     messages, _last_turn, _records = replay_messages(
@@ -159,7 +160,7 @@ def test_call_problems_refuse_undeclared_and_unknown_utils(tmp_path):
     assert "nosuch" in " ".join(scripts.call_problems(d, "ghost", home))
     assert scripts.call_problems(d, "gone", home) == []      # missing file: no crash
 
-    from rsched.engine.executor import do_script
+    from rsched.engine.actions.executor import do_script
 
     class _Ctx:
         depth = 0           # a top-level run
@@ -188,7 +189,7 @@ def test_misdeclared_engine_keys_in_pep723_block(tmp_path):
     assert scripts.misdeclared(d, "publish") == ["net", "secrets"]
     assert scripts.misdeclared(d, "gone") == []           # missing file: no crash
 
-    from rsched.engine.executor import do_script
+    from rsched.engine.actions.executor import do_script
 
     class _Ctx:
         depth = 0           # a top-level run
@@ -205,7 +206,7 @@ def test_run_script_declared_env_and_venv(tmp_path, monkeypatch):
     else in the store is scrubbed, and a script declaring NO `calls:` gets no library
     handle at all (no GLOBAL_UTILS_HOME, no gu on PATH) — util access is declared-only."""
     d = _routine(tmp_path)
-    monkeypatch.setattr("rsched.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
                         lambda: {"OTHER_KEY": "not-granted"})
     monkeypatch.setenv("OTHER_KEY", "leaked-via-daemon-env")
     policy = sandbox.SandboxPolicy(mode="off")
@@ -306,11 +307,11 @@ def test_script_action_end_to_end(make_routine, scripted, monkeypatch):
     (d / "routine.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
     (d / "scripts").mkdir()
     (d / "scripts" / "probe.py").write_text(SCRIPT, encoding="utf-8")
-    monkeypatch.setattr("rsched.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
                         lambda: {"PROC_TOKEN": "g-1", "OPT_TOKEN": "d-1",
                                  "GRANTED_UNDECLARED": "u-1"})
     calls = []
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, name, args, **kw:
                         (calls.append((rd, name, list(args), kw.get("env_secrets")))
                          or (0, "ran", "")))

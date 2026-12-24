@@ -124,7 +124,7 @@ def test_the_tier_judges_the_path_the_router_dispatches(client):
     ticket now admits no HTTP route at all, and only the socket it was minted for."""
     from starlette.websockets import WebSocketDisconnect
 
-    from rsched.web.streams import CLOSE_GONE
+    from rsched.web.live.streams import CLOSE_GONE
 
     def mint() -> str:
         return client.post("/api/stream-ticket",

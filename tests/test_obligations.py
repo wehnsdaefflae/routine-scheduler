@@ -1,4 +1,4 @@
-"""OBLIGATIONS (engine/obligations.py) and the owed-work watch (daemon/owed_watch.py)."""
+"""OBLIGATIONS (engine/goals/obligations.py) and the owed-work watch (daemon/watches/owed_watch.py)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from helpers import server_for, transcript_events
-from rsched import pending, reports
-from rsched.daemon.owed_watch import OwedWatch
-from rsched.engine import obligations
-from rsched.engine.runtime import run_routine
+from rsched.core.paths import atomic_write_json
+from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.engine.goals import obligations
+from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
-from rsched.paths import atomic_write_json
+from rsched.messages import pending
+from rsched.messages.reports import reports
 from scripted_endpoint import finish
 from servers import authed_client, seeded_server
 
@@ -115,7 +116,7 @@ def test_the_daily_check_also_checks_decision_proofs(tmp_path, make_routine):
     """D220: an answered decision whose authorized work never landed is owed work of exactly
     this watch's kind, so the proof sweep runs here — and a proof nobody checks is the promise
     this decision exists to replace."""
-    from rsched import proofs
+    from rsched.messages import proofs
 
     server = seeded_server(tmp_path)
     d = make_routine(slug="subject")
@@ -140,7 +141,7 @@ def test_what_is_owed_is_committed_with_the_run_and_never_restamped(make_routine
     """The file is saved before the run-end autocommit, so the repo is clean after the run that
     left a goal owed, and a run that changes nothing owed does not rewrite it — a fresh stamp
     alone was a dirty working tree after every run of every routine."""
-    from rsched import libgit
+    from rsched.git import libgit
 
     d = make_routine(slug="owing")
     libgit.init_repo(d, first_commit="init", push_hook=False)

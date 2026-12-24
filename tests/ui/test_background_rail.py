@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 import yaml
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 
 from .helpers import confirm_modal, start_conversation, watch_requests
 

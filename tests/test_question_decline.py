@@ -2,9 +2,8 @@
 
 import pytest
 
-from rsched import decline, patchreceipt
-from rsched.engine import inbox
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.messages import decline, inbox, patchreceipt
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from helpers import reminder, server_for, set_capabilities
-from rsched import reminders as remstore
-from rsched import reports
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
+from rsched.messages.reports import reports
+from rsched.reminders import reminders as remstore
 from scripted_endpoint import finish
 
 TS = "20260919-090000"
@@ -167,7 +167,7 @@ def test_a_mid_run_injection_is_recorded_as_a_hook(make_routine, scripted):
     ENTERS the conversation, so it records a delivery and not the web layer's intent: the
     inject route only queues a file, and whether it reached a live run is decided in the loop.
     """
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="injr")
 
@@ -199,8 +199,8 @@ def test_the_injected_message_itself_is_unchanged_by_the_mirror(make_routine, sc
     """The third surface held still: the conversation the model reads must carry exactly the
     wording it carried before hooks existed.
     """
-    from rsched.engine.inbox import file_message
-    from rsched.engine.transcript import read_events
+    from rsched.messages.inbox import file_message
+    from rsched.runs.transcript import read_events
 
     d = make_routine(slug="injr")
 

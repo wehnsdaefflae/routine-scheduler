@@ -4,7 +4,7 @@ never-grantable credential stores, and the routine.yaml `grants:` normalization 
 
 from pathlib import Path
 
-from rsched import entities
+from rsched.permissions import entities
 
 
 def test_parse_entity_accepts_every_class():

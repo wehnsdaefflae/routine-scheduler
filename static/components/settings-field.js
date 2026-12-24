@@ -221,7 +221,7 @@ export function settingsGroup({ form, title, hint, keys = [], open = false, sect
   return group;
 }
 
-/** Every field key the page edits, grouped the way `patterns/fields.py` groups them. */
+/** Every field key the page edits, grouped the way `settings/fields.py` groups them. */
 export function keysOf(form, ...groups) {
   return form.keys().filter((k) => groups.includes(form.meta(k)?.group));
 }

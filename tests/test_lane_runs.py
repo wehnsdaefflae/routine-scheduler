@@ -1,4 +1,4 @@
-"""LANE CHAINS (sequential fire): the in-flight store (rsched.lane_runs), the LaneRunManager
+"""LANE CHAINS (sequential fire): the in-flight store (rsched.fleet.lane_runs), the LaneRunManager
 advance passes — fire → wait for terminal → apply on_failure → fire the next — and the
 chain health events an audit reads (F316). A chain fires each member exactly ONCE, in the
 lane's order (D90).
@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from helpers import health_events, tmp_server
 from lane_builders import _routine, m
-from rsched import lane_runs, lanes, registry
+from rsched.fleet import lane_runs, lanes
+from rsched.runs import registry
 from run_builders import FakeRunner, mk_run
 
 # -- the in-flight store -------------------------------------------------------------------

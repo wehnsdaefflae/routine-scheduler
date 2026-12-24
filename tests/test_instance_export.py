@@ -11,8 +11,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import captured_output, secrets, triggers
-from rsched.oauth import store as oauth_store
+from rsched.connections import store as oauth_store
+from rsched.redaction import captured_output
+from rsched.scheduling import triggers
+from rsched.secrets import secrets
 
 SOURCE = Path(__file__).resolve().parents[1] / "util-seed/utils/instance-export/main.py"
 CONFIG = ('token: "console-token-abcdef"\nroutine_token: "routine-token-abcdef"\n'

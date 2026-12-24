@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from helpers import run_context
 from rsched.config import ServerConfig
-from rsched.engine import runtree
-from rsched.engine.obs_admin import format_admin
+from rsched.engine.children import runtree
+from rsched.engine.observations.obs_admin import format_admin
 from runtree_builders import TS, _child_ctx, _loop, _sub
 
 
@@ -90,7 +90,7 @@ def test_a_genuine_write_failure_still_says_nothing_was_delivered(make_routine, 
     def _boom(*_a, **_k):
         raise OSError("disk full")
 
-    monkeypatch.setattr("rsched.engine.inbox.file_message", _boom)
+    monkeypatch.setattr("rsched.messages.inbox.file_message", _boom)
     obs = runtree.send(_loop(child), target="parent", title="t", detail="d")
     line = format_admin(obs, "report")
 

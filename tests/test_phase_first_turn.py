@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from rsched.readmodels import statemap
-from rsched.readmodels.subruntree import build_tree
+from rsched.library import statemap
+from rsched.readmodels.run_view.subruntree import build_tree
 from servers import authed_client, make_test_server
 
 
@@ -58,7 +58,7 @@ def test_phase_stats_first_turn_is_none_when_the_transcript_numbers_nothing(tmp_
 
 def test_build_tree_records_the_parent_turn_that_started_each_child(tmp_path):
     """A sub-run row links into the parent transcript at the turn that spawned it. The
-    `child_start` event carries no turn of its own (engine/childrun.py emits it as a side
+    `child_start` event carries no turn of its own (engine/children/childrun.py emits it as a side
     effect of the spawning action), so the read-model takes the turn of the action it
     followed — which is exactly the turn whose box the reader wants."""
     _write(tmp_path / "transcript.jsonl", [

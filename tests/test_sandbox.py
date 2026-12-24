@@ -10,8 +10,9 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import needs_uv
-from rsched import landlock, sandbox, utils_run
-from rsched.captured_output import CapturedOutput
+from rsched.execution import utils_run
+from rsched.redaction.captured_output import CapturedOutput
+from rsched.sandbox import landlock, sandbox
 
 CMD = ["uv", "run", "--script", "/x/utils/demo/main.py", "--json"]
 
@@ -59,7 +60,7 @@ def test_unavailable_permissive_runs_bare_and_warns_once(tmp_path, monkeypatch, 
     _force_abi(monkeypatch, 0)
     monkeypatch.setattr(sandbox, "_warned", set())
     policy = sandbox.SandboxPolicy(mode="permissive")
-    with caplog.at_level("WARNING", logger="rsched.sandbox"):
+    with caplog.at_level("WARNING", logger="rsched.sandbox.sandbox"):
         assert sandbox.wrap(CMD, policy=policy, libraries_home=tmp_path, net=True, fs_roots=True, fs_paths=()) == CMD
         assert sandbox.wrap(CMD, policy=policy, libraries_home=tmp_path, net=True, fs_roots=True, fs_paths=()) == CMD
     assert sum("UNSANDBOXED" in r.message for r in caplog.records) == 1
@@ -117,7 +118,7 @@ def test_wrap_creates_missing_granted_write_roots(tmp_path, monkeypatch, caplog)
     gone = tmp_path / "not-there"
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(gone,),
                                    write_roots=(fresh,))
-    with caplog.at_level("WARNING", logger="rsched.sandbox"):
+    with caplog.at_level("WARNING", logger="rsched.sandbox.sandbox"):
         cmd = sandbox.wrap(CMD, policy=policy, libraries_home=tmp_path, net=False, fs_roots=True, fs_paths=())
     assert fresh.is_dir()                            # the grant implies the directory
     assert str(fresh) in json.loads(cmd[2])["rw"]    # so the jail rule can attach to it
@@ -187,7 +188,7 @@ def test_policy_for_ctx_includes_staged_shared_read_roots(tmp_path):
 def test_strict_refusal_reaches_util_observation(tmp_path, monkeypatch):
     """run_util turns a strict refusal into the util's error observation — the model sees
     an actionable message, the util never runs."""
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
 
     _force_abi(monkeypatch, 0)
     utils_lib.ensure_library(tmp_path)
@@ -386,7 +387,7 @@ def test_a_root_turned_into_a_link_to_a_credential_store_is_dropped(tmp_path, mo
     when a util RUNS. A root replaced in between by a symlink into the store would mount the
     store (Landlock follows the link), so the jail assembler drops it — for the wholesale
     mount and for a declared path admitted under it — and says so."""
-    from rsched import entities
+    from rsched.permissions import entities
 
     _force_abi(monkeypatch, 4)
     store = tmp_path / "ssh"
@@ -398,7 +399,7 @@ def test_a_root_turned_into_a_link_to_a_credential_store_is_dropped(tmp_path, mo
     lib = _lib_with(tmp_path / "lib", plain="roots")
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(planted,),
                                    write_roots=(planted,), own_dir=tmp_path / "own")
-    with caplog.at_level("WARNING", logger="rsched.sandbox"):
+    with caplog.at_level("WARNING", logger="rsched.sandbox.sandbox"):
         spec = json.loads(sandbox.wrap(CMD, policy=policy, libraries_home=lib, net=False,
                                        fs_roots=True,
                                        fs_paths=(("rw", str(planted / "id_ed25519")),))[2])
@@ -410,7 +411,7 @@ def test_a_root_turned_into_a_link_to_a_credential_store_is_dropped(tmp_path, mo
 def test_a_root_naming_a_credential_store_openly_stays_mounted(tmp_path, monkeypatch):
     """The loader REPORTS such a root and keeps it (two live routines audit the server's own
     config as their job); the jail must not silently vanish it from under them."""
-    from rsched import entities
+    from rsched.permissions import entities
 
     _force_abi(monkeypatch, 4)
     store = tmp_path / "config"
@@ -467,7 +468,7 @@ def test_an_unreadable_read_root_is_dropped_from_the_jail_and_named(tmp_path, mo
     dead = tmp_path / "mnt" / "flaky"
     _make_unreadable(monkeypatch, dead)
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(good, dead))
-    with caplog.at_level("WARNING", logger="rsched.sandbox"):
+    with caplog.at_level("WARNING", logger="rsched.sandbox.sandbox"):
         spec = json.loads(sandbox.wrap(CMD, policy=policy, libraries_home=tmp_path, net=False,
                                        fs_roots=True, fs_paths=())[2])
     assert str(good) in spec["ro"]                   # the healthy grant is untouched
@@ -520,7 +521,7 @@ def test_an_unreadable_root_is_not_mistaken_for_a_planted_credential_link(tmp_pa
     dead = tmp_path / "mnt" / "flaky"
     _make_unreadable(monkeypatch, dead)
     policy = sandbox.SandboxPolicy(mode="permissive", read_roots=(dead,))
-    with caplog.at_level("WARNING", logger="rsched.sandbox"):
+    with caplog.at_level("WARNING", logger="rsched.sandbox.sandbox"):
         sandbox.wrap(CMD, policy=policy, libraries_home=tmp_path, net=False,
                      fs_roots=True, fs_paths=())
     assert "credential store" not in caplog.text

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from rsched.seed_assists import sync_seed_rule_assists
+from rsched.library.seed_assists import sync_seed_rule_assists
 
 RULE = "evidence-discipline"
 
@@ -54,7 +54,7 @@ def _ids(home: Path) -> list[str]:
 
 
 def _patch_root(monkeypatch, repo: Path) -> None:
-    monkeypatch.setattr("rsched.seed_assists.repo_root", lambda: repo)
+    monkeypatch.setattr("rsched.library.seed_assists.repo_root", lambda: repo)
 
 
 def test_a_missing_declaration_is_carried_into_the_live_rule(tmp_path, monkeypatch):
@@ -135,7 +135,7 @@ def test_the_result_is_a_rule_the_live_reader_accepts(tmp_path, monkeypatch):
     """The declarations have to be READABLE after the insert, not merely present — the point of
     carrying the seed's own lines rather than re-dumping parsed YAML.
     """
-    from rsched import assists as lib
+    from rsched.library import assists as lib
 
     repo = _seed(tmp_path, [("one", "child-exit"), ("two", "restart")])
     home = _live(tmp_path, [("one", "child-exit")], git=True)

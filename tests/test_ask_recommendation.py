@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.actions import validate_action
-from rsched.engine.askfields import ASK_RECOMMEND_FROM
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.asks.askfields import ASK_RECOMMEND_FROM
 
 
 def _ask(**fields) -> dict:
@@ -51,7 +51,7 @@ def test_the_recommendation_may_be_written_in_the_cards_own_language():
 def test_every_stem_is_a_language_the_fleet_writes_cards_in():
     """One stem per language, not a vocabulary of near-synonyms: the refusal names the exact
     line to write, which it can only do while each stem IS that word in some language."""
-    from rsched.engine.askfields import _RECOMMEND
+    from rsched.engine.asks.askfields import _RECOMMEND
 
     assert _RECOMMEND == ("recommend", "empfehl", "empfohlen")
     assert _problems(question="Empfohlen: warten — die Frist laeuft erst im Maerz ab.",
@@ -95,7 +95,7 @@ def test_the_per_turn_contract_and_the_refusal_say_the_same_thing():
     """A run told only "always recommend" cannot know a card will BOUNCE, and a refusal the
     contract does not describe reads as an engine defect. The bullet every turn carries says it
     is refused, in the same words."""
-    from rsched.engine import kindprose
+    from rsched.engine.actions.schema import kindprose
 
     [bullet] = [text for kinds, text in kindprose.KIND_PROSE if "ask_user" in kinds]
     assert "RECOMMEND one" in bullet

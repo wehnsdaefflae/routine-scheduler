@@ -213,7 +213,7 @@ def test_the_detector_catches_the_f644_shape() -> None:
     assert [d.impersonates for d in found] == ["loop"], "the stub class was not recognised"
     bad = sorted(a for d in found for a in d.attrs if a not in surface("loop"))
     assert bad == ["subs"], (
-        "this checker must report `subs` — the attribute `engine/ladder.py` dispatched through "
+        "this checker must report `subs` — the attribute `engine/oversight/ladder.py` dispatched through "
         f"for months while the real one was `subruns`. It reported: {bad}")
 
 
@@ -226,7 +226,7 @@ def test_the_detector_catches_the_f803_shape() -> None:
         "the config stub was not recognised as a double of RoutineConfig")
     bad = sorted(a for d in found for a in d.attrs if a not in surface("routine"))
     assert bad == ["instruction", "task"], (
-        "this checker must report `instruction` and `task` — the two names `engine/ladder.py` "
+        "this checker must report `instruction` and `task` — the two names `engine/oversight/ladder.py` "
         f"probed for while the real config declared neither. It reported: {bad}")
 
 
@@ -262,8 +262,8 @@ def test_the_real_loop_surface_pins_f644_both_ways() -> None:
     assert "subruns" in real, "the real child-run manager attribute"
     assert "subs" not in real, "F644's misreading must never become real"
     assert "_recipe_unlocked" in real, (
-        "set only at engine/loopsetup.py:155 — if this drops out, the surface is being read "
-        "from engine/loop.py alone and every collaborator-assigned attribute reds falsely")
+        "set only at engine/loop/loopsetup.py:155 — if this drops out, the surface is being read "
+        "from engine/loop/loop.py alone and every collaborator-assigned attribute reds falsely")
 
 
 def test_the_completion_surface_pins_f766() -> None:
@@ -274,7 +274,7 @@ def test_the_completion_surface_pins_f766() -> None:
     every, required = fields["Completion"]
     assert {"parsed", "text", "parsed_rest"} <= every, (
         "Completion lost a field this rule is pinned to — `parsed_rest` (F754) is what "
-        f"engine/completion.py reads and the stand-in lacked. Fields seen: {sorted(every)}")
+        f"engine/models/completion.py reads and the stand-in lacked. Fields seen: {sorted(every)}")
     assert required == {"text"}, (
         f"Completion's required fields are what make a `parsed`+`text` namespace claimable; "
         f"they came out as {sorted(required)}. If this changes, re-measure the census in this "

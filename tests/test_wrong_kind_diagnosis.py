@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.completion import diagnose
-from rsched.engine.shiftedfields import unkind_diagnosis
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.shiftedfields import unkind_diagnosis
+from rsched.engine.models.completion import diagnose
 
 
 def test_a_field_name_used_as_a_kind_is_named_as_a_field():

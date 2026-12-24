@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched import machine_bootstrap as boot
+from rsched.machines import machine_bootstrap as boot
 
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"
 

@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import entities, rootgrants
 from rsched.config import load_routine
+from rsched.permissions import entities, rootgrants
 
 
 def _roots(routine: Path, key: str, values: list[str]) -> None:

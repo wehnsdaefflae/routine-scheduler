@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from rsched import scripts
 from rsched.config import ServerConfig
-from rsched.engine.observations import format_observation
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.observations import format_observation
+from rsched.execution import scripts
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
@@ -23,7 +23,7 @@ def _run(make_routine, scripted, monkeypatch, code: int, *, header: str = SCRIPT
     d = make_routine(slug="scriptusage")
     (d / "scripts").mkdir()
     (d / "scripts" / "ledger.py").write_text(header, encoding="utf-8")
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda *_a, **_k: (code, "", "ledger: error: arguments missing"))
     scripted([{"say": "adding the row", "kind": "script", "name": "ledger",
                "args": ["add", "note"]}, finish()])

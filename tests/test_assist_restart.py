@@ -8,11 +8,10 @@ from types import SimpleNamespace
 
 import yaml
 
-from rsched import assists as lib
-from rsched.daemon import restart_hook
-from rsched.engine import notes
-from rsched.engine.assist_restart import work_cut_by_daemon_exit
-from rsched.hooks import dispatch, points
+from rsched.engine.assists import dispatch, points, restart_hook
+from rsched.engine.assists.assist_restart import work_cut_by_daemon_exit
+from rsched.engine.memory import notes
+from rsched.library import assists as lib
 
 RULE = "evidence-discipline"
 LINE = "the daemon went down while this run was mid-work"
@@ -184,7 +183,7 @@ def test_a_raising_predicate_cannot_fail_the_shutdown(make_routine, tmp_path, mo
     """The worst moment for an exception: nothing is left to catch it, and a hang or a
     traceback here turns a clean shutdown into an unclean one.
     """
-    from rsched.engine import assist_predicates
+    from rsched.engine.assists import assist_predicates
 
     boom = assist_predicates.Predicate(
         moment="restart", check=lambda _s: 1 / 0, describes="always explodes")

@@ -8,8 +8,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.engine.actionschema import BRIEF_FIELD
-from rsched.engine.renamedkinds import RETIRED
+from rsched.engine.actions.actionschema import BRIEF_FIELD
+from rsched.engine.actions.renamedkinds import RETIRED
 
 JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript.js")
 

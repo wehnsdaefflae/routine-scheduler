@@ -37,10 +37,11 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from ...config import EFFORT_LEVELS, ServerConfig
-from ...config.decisionconf import multimodal_effective
-from ...configflow import SERVER_PATCH_FIELDS
-from .common import reload_into, server_of, update_config
+from rsched.config import EFFORT_LEVELS, ServerConfig
+from rsched.config.common import reload_into, server_of, update_config
+from rsched.config.decisionconf import multimodal_effective
+from rsched.settings.configflow import SERVER_PATCH_FIELDS
+
 from .server import URL_FIELDS
 
 router = APIRouter()

@@ -5,7 +5,7 @@
 // shell: 120, wait: 600}). A copy with nothing tying it to the engine goes quietly wrong:
 // raising `shell`'s default in shellrun.py left every console in the fleet drawing its bar
 // against 120 s, with no test anywhere to notice (D252). The server publishes the constants
-// themselves on /api/status as `action_limits` (web/actionlimits.py) and this reads them.
+// themselves on /api/status as `action_limits` (engine/actions/actionlimits.py) and this reads them.
 //
 // UNKNOWN is a state, not a zero: until the read lands nothing is claimed about a deadline,
 // because a made-up limit and a made-up "no deadline" are both wrong. Callers render what

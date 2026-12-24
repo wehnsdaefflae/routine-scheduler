@@ -6,9 +6,10 @@ import threading
 import time
 
 from helpers import server_for, transcript_events
-from rsched import utils_lib, utils_run
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.utils import utils_lib
 from scripted_endpoint import finish
 
 TS = "20260708-070000"
@@ -20,7 +21,7 @@ STORE = {GRANTED: "gmail-secret-value", DECLINED: "fau-secret-value"}
 def _mailish(monkeypatch, calls: list, optional: set | None = None) -> None:
     """`gu mail`'s shape: one util declaring both credentials as REQUIRED, recording every
     call the engine dispatches with the exact withhold set it was given."""
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     def fake_run_util(home, name, args, timeout=0, policy=None, extra_secrets=None,
                       withhold_secrets=None, **_kw):
@@ -82,7 +83,7 @@ def test_the_declined_value_cannot_reach_the_child_env(make_routine, scripted, m
     name while the granted value is still injected. Moving a refusal must not expose a
     credential.
     """
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     calls: list = []
     _mailish(monkeypatch, calls)
@@ -103,7 +104,7 @@ def test_what_the_model_reads_enumerates_no_declined_name(make_routine, scripted
     the model actually reads — carries a COUNT and the repair route, never the names the user
     just protected.
     """
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     calls: list = []
     _mailish(monkeypatch, calls)
@@ -180,8 +181,8 @@ def test_a_declined_secret_a_script_declares_is_withheld_too(make_routine, scrip
     script path must proceed withheld as well — its env builder already filters on
     `secret_state`, so the only thing that refused it was this gate.
     """
-    from rsched import scripts as scripts_mod
-    from rsched import secrets as secrets_mod
+    from rsched.execution import scripts as scripts_mod
+    from rsched.secrets import secrets as secrets_mod
 
     ran: list = []
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: dict(STORE))
@@ -224,7 +225,7 @@ def _vision_library(tmp_path, monkeypatch, *, grants: dict):
     """
     from types import SimpleNamespace
 
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     home = tmp_path / "lib"
     (home / "utils" / "vision").mkdir(parents=True)
@@ -246,8 +247,8 @@ def _vision_library(tmp_path, monkeypatch, *, grants: dict):
 def test_the_engine_s_own_call_is_refused_where_the_run_s_is_withheld_from(tmp_path,
                                                                           monkeypatch):
     """D213's two meanings, over ONE declined row and one declaring util."""
-    from rsched.engine import mediaops
-    from rsched.engine.secretgate import withheld_for_util
+    from rsched.engine.asks.secretgate import withheld_for_util
+    from rsched.engine.files import mediaops
 
     ctx = _vision_library(tmp_path, monkeypatch, grants={f"secret:{VISION_KEY}": False})
     ran: list = []
@@ -274,7 +275,7 @@ def test_an_undecided_secret_refuses_the_engine_s_call_without_asking(tmp_path, 
     runs (nobody said no, and it may not ask from inside a view), which is what makes the
     refusal above an enforcement of the user's answer rather than a missing credential.
     """
-    from rsched.engine import mediaops
+    from rsched.engine.files import mediaops
 
     ctx = _vision_library(tmp_path, monkeypatch, grants={})
     monkeypatch.setattr(utils_run, "run_util", lambda *a, **k: (0, '{"text": "seen"}', ""))
@@ -288,11 +289,12 @@ def test_both_sites_state_the_distinction_in_prose():
     """
     from pathlib import Path
 
-    from rsched.engine import mediaops, secretgate
+    from rsched.engine.asks import secretgate
+    from rsched.engine.files import mediaops
 
     repo = Path(__file__).resolve().parents[1]
-    sites = {"engine/mediaops.vision_describe": mediaops.vision_describe.__doc__ or "",
-             "engine/secretgate": secretgate.__doc__ or "",
+    sites = {"engine/files/mediaops.vision_describe": mediaops.vision_describe.__doc__ or "",
+             "engine/asks/secretgate": secretgate.__doc__ or "",
              "docs/sandboxing.md": (repo / "docs" / "sandboxing.md").read_text(),
              "docs/rules-permissions.md": (repo / "docs"
                                            / "rules-permissions.md").read_text()}

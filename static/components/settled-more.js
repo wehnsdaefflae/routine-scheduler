@@ -1,5 +1,5 @@
 // The Settled band's honest edge (F810). /api/questions sends the SETTLED archive only as a
-// window the Decisions page asks for (web/decisions_window.py), so this page shows the newest
+// window the Decisions page asks for (readmodels/decisions/decisions_window.py), so this page shows the newest
 // few and SAYS so — "the newest 25 of 389" — with a button for more, instead of a list that
 // silently stops. The full history stays in each routine's questions/answered/ either way.
 

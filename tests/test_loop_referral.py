@@ -1,4 +1,4 @@
-"""Refusal takeover at the LOOP seam (engine/refusal.py, operator order 2026-10-16):
+"""Refusal takeover at the LOOP seam (engine/models/refusal.py, operator order 2026-10-16):
 a free-text or classifier refusal is FLAGGED as a `refusal` transcript event and the
 refused TURN is re-driven WHOLE on the routine's uncensored model - its output IS the
 turn's action (the honeypot premise - isolate an essence, deliver only it, discard the
@@ -22,7 +22,7 @@ from loop_endpoints import (
     _refusal_events,
 )
 from rsched.endpoints.base import EndpointError
-from rsched.engine.completion import next_action
+from rsched.engine.models.completion import next_action
 from scripted_endpoint import finish
 
 

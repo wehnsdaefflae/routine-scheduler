@@ -15,11 +15,12 @@ import os
 from fastapi import FastAPI
 from starlette.middleware.gzip import GZipMiddleware
 
-from ..config import ServerConfig
-from ..daemon.events import EventBus
-from ..endpoints.instrument import set_sink
-from ..llm_tasks import DaemonSink, TaskCenter
-from .reqphases import PhaseInner, PhaseOuter
+from rsched.config import ServerConfig
+from rsched.daemon.events import EventBus
+from rsched.daemon.llm_tasks import DaemonSink, TaskCenter
+from rsched.endpoints.instrument import set_sink
+from rsched.web.diagnostics.reqphases import PhaseInner, PhaseOuter
+
 from .security_headers import SecurityHeaders
 
 log = logging.getLogger("rsched.web.appwiring")
@@ -62,15 +63,17 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        from .. import library_docs, utils_lib
-        from ..docs_build import ensure_docs
-        from .ioload import install_pool
+        from rsched.library import library_docs
+        from rsched.utils import utils_lib
+        from rsched.web.live.ioload import install_pool
+
+        from .docs_build import ensure_docs
 
         # Every off-loop read in this process runs on the loop's DEFAULT executor
         # (`asyncio.to_thread`), which asyncio sizes `min(32, cpu_count + 4)` — 32 threads on
         # the deployment, 8 on a four-core laptop. Size it explicitly and NAME its threads
         # here, the first point with a running loop: the live-stream ceiling is derived from
-        # that number (web/ioload.py), and `/api/debug/threads` can only name the thread
+        # that number (web/live/ioload.py), and `/api/debug/threads` can only name the thread
         # holding the GIL if the thread has a name. The loop closes its own default executor
         # at shutdown, so this needs no teardown below.
         app.state.io_pool = install_pool()
@@ -92,23 +95,23 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
             _observe(task, "scheduler")
             # the two read models a cold miss made slow (4.4 s, 1.1 s), recomputed in a thread
             # after the events that move them, and once after the scheduler's boot (ordered:
-            # web/readmodel_warm.py)
-            from . import readmodel_warm
+            # readmodels/readmodel_warm.py)
+            from rsched.readmodels import readmodel_warm
 
             warm_task = asyncio.create_task(readmodel_warm.bus_listener(
                 server, bus, ready=app.state.scheduler.booted))
             _observe(warm_task, "read-model warm")
         # Web Push sender: idles until a browser subscribes, then pushes new decisions
-        from . import push as push_mod
+        from rsched.daemon import push as push_mod
 
         push_task = asyncio.create_task(push_mod.bus_listener(server, bus))
         _observe(push_task, "web-push listener")
         # The util-stats snapshot's ONE writer: a debounced recompute per burst of run events,
         # in a thread. Every engine used to do this at its own run end — a library git walk,
         # the whole usage stream and every un-counted transcript, for a file no engine reads
-        # (daemon/util_stats_watch.py). Here rather than on the scheduler's tick because it
+        # (daemon/watches/util_stats_watch.py). Here rather than on the scheduler's tick because it
         # reacts to events, not to a clock, and the bus lives in this layer.
-        from ..daemon import util_stats_watch
+        from rsched.daemon.watches import util_stats_watch
 
         utilstats_task = asyncio.create_task(util_stats_watch.bus_listener(server, bus))
         _observe(utilstats_task, "util-stats snapshot watch")
@@ -118,13 +121,13 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # Full-text search: keep the FTS index warm in the background (bounded passes in a
         # thread) so query-time freshness top-ups stay cheap. The index is a pure cache
         # under <routines_home>/.control/ — this process is its only writer.
-        from . import api_search
+        from .fleet import api_search
 
         search_task = asyncio.create_task(api_search.maintain(app.state.search))
         _observe(search_task, "search maintainer")
         # D191 step 3: apply the config patches a routine's own `config_confirm` dial permits.
-        # A run cannot write config, so it queues the request (rsched/autoapply.py) and THIS
-        # layer — the one that holds the validated writer — performs it. Here rather than on
+        # A run cannot write config, so it queues the request (rsched/settings/autoapply.py) and
+        # THIS layer — the one that holds the validated writer — performs it. Here rather than on
         # the scheduler's tick so `daemon/` keeps importing nothing from `web/`.
         from . import autoapply_drain
 
@@ -148,7 +151,7 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # Gated like the scheduler task above, and for a sharper reason: the checklist walks the
         # state homes and asks our own port, so an app built WITHOUT a scheduler — every
         # `make_test_server` client, hundreds per suite run — must never start it.
-        from ..daemon import postdeploy_watch
+        from rsched.daemon.watches import postdeploy_watch
 
         postdeploy_task = None
         if with_scheduler and not os.environ.get("RSCHED_NO_SCHEDULER"):
@@ -162,7 +165,7 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # the next boot reaps every live run as `cause: unknown`: 79 orphans over 50 boots, and
         # not one ever attributed to a restart (R2793/R2800). An UNGRACEFUL kill reaches no
         # Python and still leaves nothing, which is the honest case.
-        from ..daemon import restart as restart_ctl
+        from rsched.daemon import restart as restart_ctl
         restart_ctl.mark_graceful_exit(server)
         # D152 step 9: the `restart` hook point, the last one nothing fired at — and the only
         # one outside a run, because the party that knows a restart is happening is the one
@@ -170,7 +173,7 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # runner still knows which engines this exit takes down with it. Its carrier is
         # `run-end`'s (`state/notes.md`), so the line reaches whichever leg reads that file
         # next — the automatic resume, or the next scheduled run when no resume is granted.
-        from ..daemon import restart_hook
+        from rsched.engine.assists import restart_hook
 
         runner = getattr(app.state, "runner", None)
         if runner is not None:

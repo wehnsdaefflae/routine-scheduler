@@ -8,11 +8,11 @@ from chain_registry import VALID, _ChainRegistry
 from loop_endpoints import _FakeEndpoint, _loop
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.engine.completion import _adopt_model, _is_prose_reply, next_action
+from rsched.engine.models.completion import _adopt_model, _is_prose_reply, next_action
 
 
 def test_a_switched_to_model_gets_the_prompt_re_fit_to_its_window(monkeypatch):
-    from rsched.engine import completion as completion_mod
+    from rsched.engine.models import completion as completion_mod
 
     fitted = []
     monkeypatch.setattr(completion_mod, "compact_if_needed",
@@ -44,7 +44,7 @@ def test_a_compaction_mid_turn_still_drops_the_turns_retry_debris(make_routine, 
     used to cut at, which the compacted list no longer reached, so all three rode along for
     the rest of the run and were re-read on every turn.
     """
-    from rsched.engine import completion as completion_mod
+    from rsched.engine.models import completion as completion_mod
 
     malformed = Completion(text='{"kind": "util", "say": "no name"}', parsed=None,
                            usage={"in": 1, "out": 1})

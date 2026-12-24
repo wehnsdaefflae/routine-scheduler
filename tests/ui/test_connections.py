@@ -7,9 +7,9 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from rsched import secrets
-from rsched.oauth import store
-from rsched.oauth.store import Connection
+from rsched.connections import store
+from rsched.connections.store import Connection
+from rsched.secrets import secrets
 
 from .helpers import release, unfold, until
 

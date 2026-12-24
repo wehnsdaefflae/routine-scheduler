@@ -6,17 +6,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import assists as lib
-from rsched.engine import assist, control
-from rsched.engine.assist_child import child_fell_short, spawned_a_thin_brief
-from rsched.hooks import dispatch, points
+from rsched.engine.assists import assist, dispatch, points
+from rsched.engine.assists.assist_child import child_fell_short, spawned_a_thin_brief
+from rsched.engine.loop import control
+from rsched.library import assists as lib
 
 RULE = "evidence-discipline"
 
 GOOD_BRIEF = (
     "Build item F999 in the worktree /home/mark/git-repos/routine-scheduler/.audit-wt/F999. "
     "Read the codebase map at /home/mark/git-repos/routine-scheduler/.codemap/index.md first, "
-    "then src/rsched/web/api_items.py at the lines it names. Add the field the row is missing, "
+    "then src/rsched/web/fleet/api_items.py at the lines it names. Add the field the row is missing, "
     "a test in the same change proven red first, and sweep the docs that describe the route. "
     "Hand back artifacts/F999.md naming every file you changed and the verdict of your last "
     "unnarrowed gate run. Do not bump the version and do not commit."
@@ -142,7 +142,7 @@ def test_the_line_is_appended_as_an_engine_note_for_a_thin_brief(tmp_path):
     assert len(notes) == 1
     assert RULE in notes[0]["text"]
     # the assist's OWN key, never a hand-spelled one: the record is what a resumed leg rebuilds
-    # its once-per-run guard from (engine/guardscope.py), so the two must be the same string
+    # its once-per-run guard from (engine/loop/guardscope.py), so the two must be the same string
     assert notes[0]["assists"] == [fired.key]
     assert len(loop.messages) == 1
     assert loop.messages[0]["content"].startswith("ENGINE NOTE:")

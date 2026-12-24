@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from rsched import utils_lib
-from rsched.grantpolicy import GrantPolicy
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.utils import utils_lib
 
 RESERVED = '''"""vault — the reserved channel.
 
@@ -86,7 +86,7 @@ def _policy(home, **kw) -> GrantPolicy:
 
 
 def test_the_call_tree_is_part_of_what_a_util_declares(tmp_path):
-    from rsched.utils_run import util_needs
+    from rsched.execution.utils_run import util_needs
 
     home = _library(tmp_path)
     assert util_needs(home, "helper").tree == ("helper", "vault")

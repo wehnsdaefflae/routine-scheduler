@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import yaml
 
-from rsched.web.settings.common import update_config
+from rsched.config.common import update_config
 from run_builders import hammer
 
 

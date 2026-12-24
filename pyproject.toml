@@ -165,7 +165,7 @@ src = ["src", "tests"]
 # Seed trees are not package code and have their own gates, so ruff skips them entirely
 # (pre-commit passes --force-exclude, so this holds for explicitly-passed files too):
 # - library-seed/workflows: never-executed control-flow DEPICTIONS parsed with ast —
-#   pseudo-imports (`from routine.params import …`) are the format; workflows/lint.py gates them.
+#   pseudo-imports (`from routine.params import …`) are the format; lint/lint.py gates them.
 # - util-seed: PEP 723 single-file scripts with script conventions (print CLI, assert-based
 #   --selftest); gated by utils_lib.header_problems + the selftest run, not package lint.
 extend-exclude = ["library-seed", "util-seed"]
@@ -211,14 +211,14 @@ ignore = [
     "E501",    # long literal lines in scripted-action fixtures
     "PT018",   # composite asserts read as one assertion of one fact; pytest introspection shows parts
 ]
-"src/rsched/cli.py" = ["T201"]  # print IS the CLI's output surface
-"src/rsched/cli_runctl.py" = ["T201"]  # the same surface: abort and drain report to the operator
-"src/rsched/cli_validate.py" = ["T201"]  # the same surface: validate's findings ARE its output
-"src/rsched/cli_postdeploy.py" = ["T201"]  # the same surface: the post-deploy checklist IS its output
-"src/rsched/cli_census.py" = ["T201"]  # the same surface: the census IS its output
-"src/rsched/cli_gatereplay.py" = ["T201"]  # the same surface: the replay report IS its output
-"src/rsched/cli_rulereplay.py" = ["T201"]  # the same surface: the rule-replay report IS its output
-"src/rsched/cli_judgeevals.py" = ["T201"]  # the same surface: the judge's score IS its output
+"src/rsched/cli/cli.py" = ["T201"]  # print IS the CLI's output surface
+"src/rsched/cli/cli_runctl.py" = ["T201"]  # the same surface: abort and drain report to the operator
+"src/rsched/cli/cli_validate.py" = ["T201"]  # the same surface: validate's findings ARE its output
+"src/rsched/daemon/cli_postdeploy.py" = ["T201"]  # the same surface: the post-deploy checklist IS its output
+"src/rsched/cli/cli_census.py" = ["T201"]  # the same surface: the census IS its output
+"src/rsched/cli/cli_gatereplay.py" = ["T201"]  # the same surface: the replay report IS its output
+"src/rsched/cli/cli_rulereplay.py" = ["T201"]  # the same surface: the rule-replay report IS its output
+"src/rsched/cli/cli_judgeevals.py" = ["T201"]  # the same surface: the judge's score IS its output
 # The browser sidecar's auth proxy runs INSIDE the chrome image, which has no rsched install
 # and no logging config — stderr is its only output surface, and it is executed as a script.
 "deploy/browser-auth-proxy.py" = ["T201", "INP001"]
@@ -233,8 +233,8 @@ ignore = [
 # The merge step runs from a gate script, a routine's close-out and a person's terminal alike —
 # never a package this repo imports — and stdout IS its answer to each of those three callers.
 "deploy/merge-to-main.py" = ["T201", "INP001"]
-"src/rsched/engine/composer.py" = ["S608"]  # prompt f-strings contain SQL-like words; this file builds prompts, never SQL
-"src/rsched/workflows/taskcontract.py" = ["S608"]  # generation-prompt text contains SQL-like words; this file builds prompts and regexes, never SQL
+"src/rsched/engine/prompt/composer.py" = ["S608"]  # prompt f-strings contain SQL-like words; this file builds prompts, never SQL
+"src/rsched/library/taskcontract.py" = ["S608"]  # generation-prompt text contains SQL-like words; this file builds prompts and regexes, never SQL
 
 [tool.ruff.lint.mccabe]
 max-complexity = 22  # ratchet: current worst (state_digest, do_util, handle_manage_lane, format_observation — the engine loop came down to 15); lower as refactors land
@@ -287,7 +287,7 @@ ignore_decorators = ["@*.get", "@*.post", "@*.put", "@*.delete", "@*.patch", "@*
 # the JSON (`rows["s3"]["stage"]`) rather than through the attribute — which vulture cannot see.
 # It went unreported for months only because an unrelated test held a local of the same name.
 # `child_main` is the admission gate's preparation entry point. It is invoked from the `-c`
-# bootstrap string `_bootstrap_cmd` builds (daemon/run_gate.py), so no static caller exists by
+# bootstrap string `_bootstrap_cmd` builds (scheduling/gates/run_gate.py), so no static caller exists by
 # construction — deleting it would remove a live entry point the daemon executes every gated fire.
 # `ladder_turn_interval`/`oversight_turns` are REQUEST-CONTRACT fields on
 # api_routine_patch.RoutinePatch, the same case as `stage`: declaring them is what lets a client

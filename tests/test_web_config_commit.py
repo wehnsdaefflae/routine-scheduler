@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched import libgit
-from rsched.web.routines_common import _git_commit
+from rsched.git import libgit
+from rsched.web.routines.routines_common import _git_commit
 
 
 def test_a_config_edit_commits_only_the_config_never_the_runs_files(tmp_path):

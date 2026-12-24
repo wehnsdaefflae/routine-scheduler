@@ -4,14 +4,14 @@ import json
 
 import pytest
 
-import rsched.endpoints.anthropic_api as anth_mod
+import rsched.endpoints.wire.anthropic_api as anth_mod
 from helpers import server_for
 from rsched.config import EndpointConfig
-from rsched.endpoints.anthropic_api import AnthropicEndpoint
 from rsched.endpoints.base import Completion
-from rsched.engine.replyactions import reply_actions
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.endpoints.wire.anthropic_api import AnthropicEndpoint
+from rsched.engine.actions.replyactions import reply_actions
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 MESSAGES = [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}]
@@ -77,7 +77,7 @@ def test_three_calls_keep_their_wire_order_and_a_lone_call_carries_nothing_extra
 
 def test_reply_actions_folds_the_extra_calls_in_after_the_text_actions(monkeypatch):
     """Reply order is what the model meant: its text actions first, then its calls in wire
-    order (engine/replyactions.py's docstring says why)."""
+    order (engine/actions/replyactions.py's docstring says why)."""
     _answering(monkeypatch, _calls_reply(READ, LIST, text=json.dumps(EDIT)))
     c = _endpoint().complete(MESSAGES, model="claude-opus-5", schema={"type": "object"})
     assert reply_actions(c) == [EDIT, READ, LIST]

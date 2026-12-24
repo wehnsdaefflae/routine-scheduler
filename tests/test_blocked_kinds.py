@@ -1,8 +1,8 @@
 """Which blocked-work events are STANDING CONDITIONS, and which are INCIDENTS (R3418)."""
 
-from rsched.readmodels import blocked_kinds
-from rsched.readmodels.blocked_kinds import INCIDENT, STANDING, STANDING_EVENTS, kind
-from rsched.readmodels.health_stream import BLOCKED_EVENTS
+from rsched.health import blocked_kinds
+from rsched.health.blocked_kinds import INCIDENT, STANDING, STANDING_EVENTS, kind
+from rsched.health.health_stream import BLOCKED_EVENTS
 
 #: The writers that latch to one row a day (or one per latch window) while one fact holds, with
 #: where the latch lives. A `count` over these rows measures daemon uptime, not severity.

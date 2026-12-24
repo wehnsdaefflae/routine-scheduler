@@ -119,7 +119,7 @@ def test_catalog_rows_mark_the_defaults():
 
 # --- the systemone protocol --------------------------------------------------------------------
 def test_systemone_sends_and_reads_jevs_shape(monkeypatch):
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"OPENROUTER_API_KEY": "or-key"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"OPENROUTER_API_KEY": "or-key"})
     seen: list = []
     _respond(monkeypatch, decisions_systemone, {
         "model": "typesafe/jev-1.13-20260917", "provider": "TypeSafe",
@@ -178,7 +178,7 @@ def test_systemone_sends_images_as_data_urls(monkeypatch, tmp_path):
 
 
 def test_systemone_needs_a_key(monkeypatch):
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
     endpoint, ref = pick_decision_model(_server(), "jev", images=False)
     with pytest.raises(EndpointError, match="no API key") as err:
         endpoint.decide("x", [], QS, model=ref.model, timeout=30)

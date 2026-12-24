@@ -42,32 +42,32 @@ MIN_DECLARED = 75
 #: runs somewhere an AttributeError would be SWALLOWED into a wrong answer, so the explicit
 #: default is the behaviour. Keep it short — a long list means the campaign stopped arguing.
 KEPT: dict[tuple[str, str], str] = {
-    ("src/rsched/engine/finish_rungs.py", "depth"):
+    ("src/rsched/engine/finish/finish_rungs.py", "depth"):
         "`eligible` runs its predicate inside `dispatch.at`, where an exception means `did not "
         "fire` — a missing attribute would quietly switch a finish GUARD OFF rather than raise. "
         "The explicit default is the strict reading (depth 0), and "
         "tests/test_finish_rungs.py::test_a_context_missing_its_attributes_disables_no_guard_"
         "silently pins exactly that, with a bare SimpleNamespace() for both arguments.",
-    ("src/rsched/engine/utilspend.py", "add_usage"):
+    ("src/rsched/engine/actions/utilspend.py", "add_usage"):
         "`run_and_book` takes `ctx: object`, runs for EVERY util call, and books spend as its "
         "last act — a hard attribute read turns an unbooked reading into an AttributeError that "
         "kills the util call itself (8 tests in 6 files red in 0.532.0's second gate, the same "
         "cause). Its own docstring states the licence and bounds it to the RUN's shape, and "
         "tests/test_util_spend.py::test_a_context_stand_in_without_booking_still_runs_the_util "
         "pins it with a bare class.",
-    ("src/rsched/engine/cancelcall.py", "root_run_dir"):
+    ("src/rsched/engine/loop/cancelcall.py", "root_run_dir"):
         "The per-call cancel is also asked of the BACKGROUND proxy (engine/background."
         "_cancellable_ctx), a `__getattr__` delegate rather than a RunContext, and of contexts "
         "no loop drives — `no run dir` is a documented answer (never cancelled, as "
         "`_never_aborted` answers for the abort), pinned by tests/test_background_actions.py::"
         "test_the_cancel_check_is_keyed_by_handle_not_by_the_turn_that_started_it with "
         "`root_run_dir = None` on both of its classes.",
-    ("src/rsched/engine/cancelcall.py", "turn"):
+    ("src/rsched/engine/loop/cancelcall.py", "turn"):
         "Read on the same line as `root_run_dir` and for the same caller: the background proxy "
         "and the loop-less contexts above. Splitting the pair would leave half a guard.",
-    ("src/rsched/engine/run_context.py", "job_dir"):
+    ("src/rsched/engine/loop/run_context.py", "job_dir"):
         "`work_dir` is a FREE FUNCTION precisely so a lighter context works too — its own "
-        "docstring says so, engine/writeform.py:89 repeats it at the call site, and it is read "
+        "docstring says so, engine/actions/writeform.py:89 repeats it at the call site, and it is read "
         "on every path resolution in the engine. The job layer is optional, so `job_dir` is "
         "absent on contexts built without it.",
 }

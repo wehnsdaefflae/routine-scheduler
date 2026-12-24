@@ -5,11 +5,11 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import declare_outcome
-from rsched import cli
+from rsched.authoring import pipeline
+from rsched.cli import cli
 from rsched.endpoints.base import Completion
-from rsched.engine import donewhen
-from rsched.workflows import pipeline
-from rsched.workflows.recipelint import recipe_errors, recipe_notes
+from rsched.library import donewhen
+from rsched.lint.recipelint import recipe_errors, recipe_notes
 
 MAIN = """# Recipe
 

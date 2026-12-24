@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 from .base import EndpointError, resolve_api_key
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from ..config import EndpointConfig, ServerConfig
+    from rsched.config import EndpointConfig, ServerConfig
 
 log = logging.getLogger("rsched.endpoints.routine_env")
 
@@ -94,7 +94,7 @@ def role_endpoints(models: dict[str, str], server: ServerConfig) -> dict[str, di
     catalog model that no longer exists is a warning and reads as None too — a util's default
     endpoint going missing must be visible, never substituted.
     """
-    from ..config.base import role_default_model, uncensored_model
+    from rsched.config.base import role_default_model, uncensored_model
 
     out: dict[str, dict | None] = {}
     for role in ROLES:
@@ -150,7 +150,7 @@ def decision_roles(models: dict[str, str], server: ServerConfig) -> dict[str, di
     reaches the same model the engine would. A role naming a model the catalog no longer
     carries is a warning and reads as None — never substituted.
     """
-    from ..config.base import DECISION_ROLES
+    from rsched.config.base import DECISION_ROLES
 
     out: dict[str, dict | None] = {}
     defaults = {"decision": server.decision_model,
@@ -208,7 +208,7 @@ def decision_endpoint_key(cfg) -> str:
     Separate from `endpoint_key` because an unset `key_var` falls back to
     `DECISION_KEY_VAR_DEFAULTS[protocol]`. Never raises: a missing key is only a warning.
     """
-    from ..config.decisionconf import DECISION_KEY_VAR_DEFAULTS
+    from rsched.config.decisionconf import DECISION_KEY_VAR_DEFAULTS
 
     key_var = cfg.key_var or DECISION_KEY_VAR_DEFAULTS.get(cfg.protocol, "")
     try:

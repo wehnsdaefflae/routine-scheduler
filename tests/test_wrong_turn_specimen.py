@@ -6,12 +6,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import health_events, server_for
-from rsched import health_events as health_events_module
-from rsched import secrets
-from rsched.captured_output import redaction
-from rsched.engine import commandscreen, wrongturn
-from rsched.engine.actionschema import canon
-from rsched.engine.runtime import run_routine
+from rsched.engine.actions.actionschema import canon
+from rsched.engine.loop import wrongturn
+from rsched.engine.loop.runtime import run_routine
+from rsched.health import health_events as health_events_module
+from rsched.redaction import commandscreen
+from rsched.redaction.captured_output import redaction
+from rsched.secrets import secrets
 from scripted_endpoint import finish
 
 TS = "20261205-120000"

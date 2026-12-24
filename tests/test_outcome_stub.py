@@ -7,11 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+from rsched.authoring.outcome_stub import render
+from rsched.authoring.outcome_words import contract
+from rsched.authoring.scaffold import scaffold
 from rsched.config import ServerConfig, load_routine
-from rsched.engine import outcome as outcome_reader
-from rsched.engine.outcome_words import contract
-from rsched.workflows.outcome_stub import render
-from rsched.workflows.scaffold import scaffold
+from rsched.engine.finish import outcome as outcome_reader
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 
@@ -60,7 +60,7 @@ def test_the_setup_surface_no_longer_calls_a_newborn_routine_unmeasured(tmp_path
     """The row that reported the defect. `recipe:outcome` has three gaps; this closes the
     SECOND (no script to measure the declared contract) and must not fake the third.
     """
-    from rsched.readmodels import surface_outcome
+    from rsched.setup import surface_outcome
 
     server = _server(tmp_path)
     d = scaffold(server, slug="surfaced", name="Surfaced", instruction="x",
@@ -146,10 +146,10 @@ def test_a_record_that_is_not_a_number_is_left_out_rather_than_coerced(tmp_path)
 
 
 def test_the_stubs_header_is_the_one_the_engine_reads(tmp_path):
-    """A routine script's docstring header is its only machine-read surface (rsched/scripts.py):
+    """A routine script's docstring header is its only machine-read surface (rsched/execution/scripts.py):
     a stub born without `net:`/`secrets:` would be a second defect on the same page.
     """
-    from rsched.utils_header import parse_header
+    from rsched.utils.utils_header import parse_header
 
     header = parse_header(render(_declared()))
 

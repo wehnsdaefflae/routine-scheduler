@@ -6,9 +6,9 @@ import time
 
 import pytest
 
-from rsched import utils_run
-from rsched.captured_output import CapturedOutput
-from rsched.utils_run import ABORT_EXIT, CANCEL_EXIT, TIMEOUT_EXIT, Jailed, run_jailed
+from rsched.execution import utils_run
+from rsched.execution.utils_run import ABORT_EXIT, CANCEL_EXIT, TIMEOUT_EXIT, Jailed, run_jailed
+from rsched.redaction.captured_output import CapturedOutput
 
 
 def _sleeper(seconds: float = 30) -> list[str]:

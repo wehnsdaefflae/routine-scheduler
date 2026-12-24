@@ -7,7 +7,7 @@ import re
 
 from playwright.sync_api import expect
 
-from rsched.engine import inbox
+from rsched.messages import inbox
 
 from .helpers import answered_row, hold_requests, release, until
 

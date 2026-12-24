@@ -60,7 +60,7 @@ def test_a_granted_pass_admits_the_document_and_its_siblings(client):
 def test_the_pass_outlives_a_short_lived_stream_ticket(client):
     """A watched session lasts far longer than 60s; a credential that expires mid-session
     fails LATER, which reads as flakiness rather than as a bug."""
-    from rsched.web import api_screen_view
+    from rsched.web.screens import api_screen_view
 
     assert api_screen_view.PASS_TTL_S >= 3600, api_screen_view.PASS_TTL_S
 

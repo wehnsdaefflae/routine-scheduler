@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from helpers import run_context, server_config
-from rsched.engine.fileops import do_write_file
-from rsched.engine.run_context import RunContext
+from rsched.engine.files.fileops import do_write_file
+from rsched.engine.loop.run_context import RunContext
 
 
 def _unrestricted(routine_dir, tmp_path) -> RunContext:

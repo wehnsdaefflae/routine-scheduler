@@ -7,7 +7,7 @@ only a thin caller reading a home.
 
 from __future__ import annotations
 
-from rsched.engine import rulereplay as rr
+from rsched.engine.loop import rulereplay as rr
 
 
 def _action(turn: int, action: dict) -> dict:

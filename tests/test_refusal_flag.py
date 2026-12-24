@@ -13,12 +13,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import conversations as conv_mod
 from rsched.config import ModelConfig
-from rsched.engine.rewind import reply_opening, rewind_transcript
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs import conversations as conv_mod
+from rsched.runs.rewind import reply_opening, rewind_transcript
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 from scripted_run import _server
 from servers import authed_client, make_test_server
@@ -345,7 +345,7 @@ def test_the_engine_records_the_flag_before_the_re_sent_message(make_routine, sc
     """The engine is the transcript's only writer: the flag rides the re-sent message, and the
     delivering leg writes it as a `refusal` event of the `operator` seam right before the
     message — a record for the reader that the model never reads."""
-    from rsched.engine import inbox
+    from rsched.messages import inbox
 
     d = make_routine(slug="flagr")
     scripted([write_file("state/plan.md", content="plan"), finish(summary="first draft")])

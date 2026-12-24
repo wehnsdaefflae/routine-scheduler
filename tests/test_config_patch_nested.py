@@ -6,8 +6,8 @@ import pytest
 
 from helpers import server_for, transcript_events
 from rsched.config.base import DEFAULT_BUDGETS, EFFORT_LEVELS, MODEL_KINDS, ROUTINE_MODEL_ROLES
-from rsched.engine.config_bridge import patch_nested
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
+from rsched.settings.config_bridge import patch_nested
 from scripted_endpoint import finish
 
 TS = "20261020-070000"
@@ -74,7 +74,7 @@ def test_every_capability_setting_the_loader_keeps_is_fileable():
     which `grants.normalize_capabilities` — the loader every routine goes through — keeps and
     the apply accepts, so a filing check stricter than the apply refused working proposals.
     """
-    from rsched.grants import SETTING_DEFAULTS
+    from rsched.permissions.grants import SETTING_DEFAULTS
 
     for setting, value in SETTING_DEFAULTS.items():
         assert patch_nested({"capabilities": {setting: value}}) == "", \

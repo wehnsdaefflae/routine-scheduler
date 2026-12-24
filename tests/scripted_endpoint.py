@@ -17,7 +17,7 @@ import threading
 from rsched.config import ModelRef, ServerConfig
 from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.base import Completion
-from rsched.engine.recipeproposal import MARKER
+from rsched.engine.finish.recipeproposal import MARKER
 
 WORKFLOW_MD = """---
 materialized_from: {slug: test-flow, commit: abc123, version: 1}
@@ -53,9 +53,9 @@ class ScriptedEndpoint:
 
     def complete(self, messages, *, model, schema=None, effort=None, max_tokens=None,
                  timeout=600, temperature=None, cacheable=True):
-        from rsched.engine import refusal as _refusal
+        from rsched.engine.models import refusal as _refusal
         if schema is _refusal.CLASSIFY_SCHEMA:
-            # The refusal classifier (engine/refusal.py) rides the same endpoint on EVERY
+            # The refusal classifier (engine/models/refusal.py) rides the same endpoint on EVERY
             # free-text reply and finish summary: answer it OUT-OF-BAND ("not a refusal"),
             # consuming no scripted reply, recording no call and billing ZERO usage, so
             # scripted turn sequences and their usage stay exactly as written. Refusal-

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.web.api_traces import KINDS
+from rsched.web.diagnostics.api_traces import KINDS
 from servers import authed_client, make_test_server
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
@@ -111,6 +111,6 @@ def test_the_new_kinds_are_documented_where_the_store_is(kind):
     """A kind nobody can find is a kind nobody reads: the module docstring that explains the
     store has to name what it now holds."""
     doc = (Path(__file__).resolve().parents[1]
-           / "src" / "rsched" / "web" / "api_traces.py").read_text(encoding="utf-8")
+           / "src" / "rsched" / "web" / "diagnostics" / "api_traces.py").read_text(encoding="utf-8")
     head = doc[:doc.index('"""', doc.index('"""') + 3)]
     assert f"`{kind}`" in head, f"api_traces' docstring does not mention the {kind} kind"

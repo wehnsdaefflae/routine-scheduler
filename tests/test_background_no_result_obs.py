@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.engine import observations
+from rsched.engine.observations import observations
 
 #: Exactly the keys `background.settle` writes for a call still running at run end.
 ABANDONED = {

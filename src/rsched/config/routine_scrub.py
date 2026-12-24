@@ -66,7 +66,9 @@ def scrub_bindings(cfg: RoutineConfig, raw: dict) -> list[str]:
     ladder — every problem line, with the unusable entries already removed from `cfg`.
     """
     problems = _scrub_models(cfg)
-    from ..oauth.providers import PROVIDERS  # function-level: oauth imports secrets, not config
+    from rsched.connections.providers import (
+        PROVIDERS,  # function-level: oauth imports secrets, not config
+    )
     for prov in [p for p in cfg.connections if p not in PROVIDERS]:
         problems.append(
             f"connections.{prov}: unknown provider (expected one of {sorted(PROVIDERS)})")

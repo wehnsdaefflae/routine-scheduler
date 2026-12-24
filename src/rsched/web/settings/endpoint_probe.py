@@ -13,10 +13,13 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ...endpoints import EndpointRegistry, failure_hints, model_ids
-from ...endpoints.base import EndpointError
-from ...schema_guard import SchemaViolation, parse_reply
-from .common import server_of
+from rsched.config.common import server_of
+from rsched.core.schema_guard import SchemaViolation, parse_reply
+from rsched.endpoints import EndpointRegistry
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.catalog import model_ids
+
+from . import failure_hints
 from .endpoints import CREDIT_MANAGE_URLS, TEST_SCHEMA
 
 router = APIRouter(tags=["endpoint-probe"])
@@ -60,7 +63,7 @@ async def endpoint_credits(request: Request, name: str) -> dict:
     def call() -> dict:
         import httpx
 
-        from ...endpoints.openai_compat import OpenAICompatEndpoint
+        from rsched.endpoints.wire.openai_compat import OpenAICompatEndpoint
 
         key = OpenAICompatEndpoint(ep)._resolve_key()
         try:
@@ -117,7 +120,7 @@ def _endpoint(request: Request, name: str):
 async def endpoint_model_ids(request: Request, name: str) -> dict:
     """The model ids this endpoint itself says it serves, for the model-id pickers. Soft
     errors: `{"ok": false, "error": …}` and the page falls back to a text box. The endpoint's
-    key is resolved here and never leaves (endpoints/model_ids.py).
+    key is resolved here and never leaves (endpoints/catalog/model_ids.py).
     """
     return await asyncio.to_thread(model_ids.list_ids, _endpoint(request, name))
 

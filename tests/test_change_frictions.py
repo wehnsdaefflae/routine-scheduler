@@ -1,4 +1,4 @@
-"""The MOMENT TEST (readmodels/change_frictions.py): a change is judged by whether the failures
+"""The MOMENT TEST (measures/change_frictions.py): a change is judged by whether the failures
 that REPEATED before it came back after it — two runs a side, the neighbouring changes a short
 window had to reach across named, and what a recipe commit says it `Addresses:` judged on its
 own."""
@@ -6,7 +6,8 @@ own."""
 from __future__ import annotations
 
 from helpers import measured_run, write_usage_stream
-from rsched.readmodels import change_effects, memo
+from rsched.core import memo
+from rsched.measures import change_effects
 from run_builders import git_in
 
 

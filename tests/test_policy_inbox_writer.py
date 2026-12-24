@@ -10,7 +10,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 #: The ONE writer. Everything else that needs an inbox message calls it — with `name=` for a
 #: deterministic idempotency key, `extra=` for the keys one channel adds on top of that shape.
-WRITER = "engine/inbox.py"
+WRITER = "messages/inbox.py"
 
 #: Building an inbox filename that starts `msg-`: `… / f"msg-{stem}.json"`, or any of the
 #: hand-rolled spellings the unification removed (`f"msg-rep-{id}.json"`, `f"msg-bg-{task}.json"`,
@@ -42,12 +42,12 @@ _BANNED_EXCLUSION = re.compile(
 #: hold. A NEW entry is a design decision, not a formality: it says a third shape now shares
 #: that directory, and the reason has to survive the reader who meets it next.
 SANCTIONED_WRITERS: dict[str, str] = {
-    "engine/inbox.py":
+    "messages/inbox.py":
         "owns the `msg-*` shape: `file_message` validates `via` against the closed VIAS set "
         "(the delivery-policy switch three subsystems read), stamps one `ts` spelling, holds "
         "the unique-suffix rule, and `rewrite_message` edits a queued record under the "
         "drain's lock (F499)",
-    "answerfile.py":
+    "messages/answerfile.py":
         "owns the `answer-<qid>.json` shape: `answerfile.write` spells the filename from the "
         "qid, carries that qid INTO the record, stamps `ts` once, and refuses a record "
         "neither reader would consume — the half F499 unified for messages and left undone "
@@ -57,7 +57,7 @@ SANCTIONED_WRITERS: dict[str, str] = {
 #: An expression naming a FILE inside an inbox: `… / "inbox" / f"answer-{qid}.json"`,
 #: `inbox / f"{msg_id}.json"`, `inbox_dir / f"msg-rep-{id}.json"`. The directory alone
 #: (`… / "inbox"`, the receiver every scanner globs) is deliberately not a hit: this check is
-#: about the files written into it, and `reports.py` and `readmodels/orphans.py` build that
+#: about the files written into it, and `reports.py` and `readmodels/items/orphans.py` build that
 #: directory to ask whether a delivery is still queued.
 _INBOX_FILE = re.compile(r"""(?:["']inbox["']|\binbox\w*)\s*/\s*f?["'][^"']+["']""")
 

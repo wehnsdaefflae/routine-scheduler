@@ -44,7 +44,7 @@ it; sorting by severity would be a second judgement nobody asked for.
 
 This module is the CLASSIFICATION only, the way `operator_blocks` holds "who can clear it" and
 `blocked_kinds` holds "in what unit": one judgement per module, no rendering. The marked half's
-writer is the finish's `attention` field (`engine/finishfields.py`), judged by this module's
+writer is the finish's `attention` field (`engine/actions/finishfields.py`), judged by this module's
 `MARKED`.
 """
 
@@ -55,7 +55,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from ..paths import read_json
+from rsched.core.paths import read_json
 
 #: his seven, in his order. `source` names where a row comes from, so a label can be checked.
 CLASSES: tuple[dict, ...] = (
@@ -282,7 +282,7 @@ def attention_for_runs(home: str | Path, run_dirs: Sequence[str | Path]) -> dict
     cards refresh on `run_*` bus events and a burst of identical requests should cost one fold
     (`readmodels/memo`, single flight).
     """
-    from . import memo
+    from rsched.core import memo
 
     dirs = [Path(d) for d in run_dirs]
     key = "attention:" + "|".join(sorted(str(d) for d in dirs))

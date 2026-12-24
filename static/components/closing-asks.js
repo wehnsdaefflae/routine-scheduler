@@ -1,10 +1,10 @@
 // The CLOSING asks a finished run left behind, rendered ON its finish banner (D212 (b)).
 //
-// A `closing` question is one the run finished its work WITHOUT (engine/askclass.py — the
+// A `closing` question is one the run finished its work WITHOUT (messages/askclass.py — the
 // operator's own axis: `class` says whether the run was stopped by the gap, `mode` whether its
 // process waited). Its reader is the person reading what the run DID, with the answer one click
 // away — not a card on a page he visits separately, where it sits beside the decisions that ARE
-// holding work up. The engine selects them (engine/closingasks.py) and puts them on the finish
+// holding work up. The engine selects them (engine/asks/closingasks.py) and puts them on the finish
 // event's payload as `closing_asks`; this renders them.
 //
 // It POSTS THROUGH THE ONE ANSWER ROUTE every other surface uses (`answerForm`, which owns the

@@ -1,7 +1,7 @@
-"""The goal model: a routine's FINISH LINE (`engine/finishline.py`), what one run delivers (the
-recipe's `## Done when`, `engine/donewhen.py`), the finish ACCOUNTING that answers for both
-(`engine/accounting.py`), the digest block that says so at boot (`engine/finish_digest.py`) and
-the routine page's endpoint (`web/api_finishline.py`).
+"""The goal model: a routine's FINISH LINE (`runs/finishline.py`), what one run delivers (the
+recipe's `## Done when`, `library/donewhen.py`), the finish ACCOUNTING that answers for both
+(`engine/finish/accounting.py`), the digest block that says so at boot (`engine/prompt/finish_digest.py`) and
+the routine page's endpoint (`web/routines/api_finishline.py`).
 """
 
 from __future__ import annotations
@@ -11,7 +11,10 @@ import json
 
 import pytest
 
-from rsched.engine import accounting, donewhen, finish_digest, finishline
+from rsched.engine.finish import accounting
+from rsched.engine.prompt import finish_digest
+from rsched.library import donewhen
+from rsched.runs import finishline
 
 DAY = dt.date(2026, 9, 29)
 
@@ -353,7 +356,7 @@ def test_bad_bodies_are_refused(api_client, make_routine, body, status):
 
 
 def test_a_save_that_completes_the_line_queues_the_retirement_card(api_client, make_routine):
-    from rsched import pending
+    from rsched.messages import pending
 
     c, tmp = api_client
     make_routine(slug="fl4")
@@ -368,7 +371,7 @@ def test_a_save_that_completes_the_line_queues_the_retirement_card(api_client, m
 def test_a_brief_stands_in_for_the_done_when_list(tmp_path):
     """The brief is the run's first GOAL: a briefed run answers for its goals, not the recipe's
     Done when — and a goal is met, unmet or not due like a Done-when line."""
-    from rsched.engine import goals
+    from rsched.engine.goals import goals
 
     (tmp_path / "main.md").write_text(RECIPE, encoding="utf-8")
     ledger = goals.seed("re-check the Q3 figures only")
@@ -385,7 +388,7 @@ def test_a_brief_stands_in_for_the_done_when_list(tmp_path):
 
 
 def test_a_brief_round_trips_through_the_run_dir(tmp_path):
-    from rsched.engine import brief
+    from rsched.runs import brief
 
     brief.write(tmp_path, "  re-check\n the   figures  ")
     assert brief.read(tmp_path) == "re-check the figures"

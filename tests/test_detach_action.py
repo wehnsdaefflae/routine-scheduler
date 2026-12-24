@@ -6,12 +6,12 @@ from types import SimpleNamespace
 
 import yaml
 
-from rsched import grants
 from rsched.config import ServerConfig
-from rsched.engine import detach
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import KINDS
-from rsched.engine.runtime import run_routine
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.children import detach
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions import grants
 from scripted_endpoint import WORKFLOW_MD, finish
 
 
@@ -68,7 +68,7 @@ def test_detach_rejected_outside_root_conversation(tmp_path):
 
 
 def test_is_detached_run(tmp_path):
-    from rsched.engine import runkind
+    from rsched.runs import runkind
 
     assert runkind.is_detached_run(_ctx(tmp_path, home="background_home")) is True
     assert runkind.is_detached_run(_ctx(tmp_path, home="conversations_home")) is False

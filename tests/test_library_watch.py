@@ -10,8 +10,9 @@ import yaml
 
 from helpers import util_src
 from library_world import _break_sig, _git, build_world
-from rsched import libgit, pending
-from rsched.daemon.library_watch import LibraryWatch
+from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.git import libgit
+from rsched.messages import pending
 
 
 @pytest.fixture
@@ -94,7 +95,7 @@ def test_a_gap_closed_with_the_library_standing_still_is_withdrawn_at_the_next_s
     pending.queue(server, kind="library-drift", routine="archived", run_id="",
                   fields={"entity": "archived:secret:X", "node": {}, "head": ""}, summary="s")
     assert len(pending.load_all(routines)) == 2
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
     LibraryWatch(server)._check()                     # a new process, the same HEAD
     assert pending.load_all(routines) == []           # …goes with it
 
@@ -149,7 +150,7 @@ def test_a_missing_git_repo_never_reaches_the_tick_guard(world, monkeypatch):
 
 def test_a_non_git_library_is_a_no_op(tmp_path, monkeypatch):
     """The watcher must never be the reason a daemon tick fails."""
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
     lib, routines = tmp_path / "lib", tmp_path / "routines"
     lib.mkdir()
     routines.mkdir()
@@ -183,7 +184,7 @@ async def test_head_is_read_on_its_own_interval_not_once_per_tick(world, monkeyp
     times. The boot check still runs immediately; the next one waits out CHECK_EVERY_S."""
     import time
 
-    from rsched.daemon import library_watch
+    from rsched.daemon.watches import library_watch
 
     server, _lib, _routines = world
     reads: list[str] = []

@@ -50,7 +50,7 @@ HEAD: the engine autocommits state and outputs at the end of every run, so HEAD 
 constantly while the recipe stays put.
 
 At run start the engine stamps the current recipe commit into the run
-(`rsched/recipes.py`):
+(`rsched/library/recipes.py`):
 
 - If recipe files are **dirty** (the improver edited them since the last run; nothing
   commits a target dir until its own next run), they are first committed as a
@@ -62,7 +62,7 @@ At run start the engine stamps the current recipe commit into the run
 - Beside it the record carries `library_commit`, the LIBRARY's HEAD as of the run's END
   (depth 0 only, one read per run). A rule revision reaches every holder at once and moves no
   recipe version, so it is the only thing that dates the change the trend below reacts to.
-- And a `fingerprint` (depth 0, engine/runrecord.py): the engine release, the main model by
+- And a `fingerprint` (depth 0, engine/finish/runrecord.py): the engine release, the main model by
   catalog name and by provider id (`model_id`) with its effort, the deliberation level, a hash of
   the behaviour-relevant config, a hash per held rule.
 
@@ -72,7 +72,7 @@ How a routine's recipe versions have done is DEVELOPMENT information, so it live
 routine's development view (`#/changes/<slug>`, rail group *Develop*), not on the production
 routine page — which keeps one line pointing there (see [the console](#in-the-console-production-and-development-apart)).
 
-`rsched/readmodels/run_health.py` buckets the routine's depth-0 usage records — its OWN, never an
+`rsched/measures/run_health.py` buckets the routine's depth-0 usage records — its OWN, never an
 archived routine's that held the slug before it (`incarnations.live_runs`) — by recipe version:
 runs, ok/partial/failed/aborted, fail rate, median turns and tokens, the median PROCESS-OVERHEAD
 share of that version's runs (`overhead_median` / `overhead_runs`, read against the fleet bar the
@@ -152,7 +152,7 @@ as structured fields). A payload nobody opens is a reading nobody has — the ni
 the health stream, so that is where a regression this size has to appear.
 
 And a person reads it on the Stats page's **Cost regressions** panel (operator decision #9,
-2026-11-21): `readmodels/cost_regressions.py` behind `GET /api/health/cost-regressions?days=<n>`
+2026-11-21): `readmodels/costs/cost_regressions.py` behind `GET /api/health/cost-regressions?days=<n>`
 (default 30) folds the stream to the NEWEST finding per subject — a routine, or the empty subject
 a `host` verdict carries, shown as "the host" with the routine it was detected on — and serves its
 attribution (`scope`, how many comparable routines degraded, the detail that leads with the
@@ -196,7 +196,7 @@ it (`UNDERSTATEMENT_SLACK` = 2% keeps rounding out of it; the measured R3112 cas
 `["baseline"]`, `["recent"]`, or both — whose rows are contaminated. **A consumer that renders
 these medians without reading `mixed_accounting` is rendering a mixture as one quantity.**
 
-**Where it is read.** `GET /api/changes/<slug>/cost` serves the profile (`web/api_changes.py`,
+**Where it is read.** `GET /api/changes/<slug>/cost` serves the profile (`web/fleet/api_changes.py`,
 behind the same `_routine_home` guard as that view's other per-routine read models — a 404 for
 an unknown slug), and the **Per-run cost** panel of a routine's DEVELOPMENT view renders it at
 `#/changes/<slug>`, directly under Outcome: what the routine produces, then what a run of it
@@ -274,7 +274,7 @@ outgrew its ceiling and one that keeps finding a source down read identically th
 only the health stream says which budget forced a finish, and `last_detail` names it.
 
 A third count, `corrected`, is the legs that ended in one of those two and whose RUN was then
-resumed and finished `ok` (`rsched/runcorrection.py`, F637/F703). The health stream is
+resumed and finished `ok` (`rsched/health/runcorrection.py`, F637/F703). The health stream is
 append-only, so before this a resumed-to-ok run said "failed" there forever while its own
 status.json, its result.md and the usage stream's newest-leg fold all said `ok` — two surfaces
 permanently disagreeing about the same run. An `ok` finish now files a `run_corrected` event
@@ -297,7 +297,7 @@ The recipe-health flag above sees one kind of change (the recipe) through four c
 (status, turns, volume, deferred asks). Every change that can alter what a routine does is now
 measured, from the runs themselves, with nothing declared:
 
-- **What made a run.** Every depth-0 usage record carries a `fingerprint` (`engine/runrecord.py`):
+- **What made a run.** Every depth-0 usage record carries a `fingerprint` (`engine/finish/runrecord.py`):
   the engine release, the main model by catalog name and by provider id (`model_id`) and its
   effort, the deliberation level, a short hash of the behaviour-relevant config, a short hash of
   each held rule's text. The recipe and library commits ride the record already. The config hash covers an ALLOWLIST
@@ -312,14 +312,14 @@ measured, from the runs themselves, with nothing declared:
   (Done-when lines and goals), stages skipped, claims the verifier challenged and the ones that
   stood disputed, actions a caution held, schema retries, the person's interventions while the run
   worked, wall time, cache reads and writes — and `frictions`, what went WRONG by signature
-  (`engine/frictions.py`, counted from the run's own transcript at its end; below), and
+  (`measures/frictions.py`, counted from the run's own transcript at its end; below), and
   `prompt_chars`, the always-on system prompt's size per section (`composer.system_sections`:
   harness, schema, example, workflow, capabilities, digest, …). Run-cumulative
   (reseeded on a resume), so the fold keeps the newest leg's values.
 
 A routine's input differs from run to run, so no run's OUTPUT is scored. What stays comparable is
 the process: the same routine answering for the same Done when should be about as correct, as
-complete and as cheap from one run to the next. `readmodels/change_signals.py` reads fifteen
+complete and as cheap from one run to the next. `measures/change_signals.py` reads fifteen
 signals per run in three dimensions — CORRECTNESS (failed or aborted, claims challenged and
 disputed, holds, failed util calls), COMPLETENESS (owed lines met, lines unmet, partial finishes,
 stages skipped) and EFFECTIVENESS (median volume, turns and minutes, interventions, schema
@@ -334,10 +334,10 @@ phase cursor as entered (`stages_skipped`), and 0.371.1 stopped a resumed run re
 assist or a challenge — the fleet's challenged claims went from 0.03 a run to 1.2 overnight on
 2026-09-30, which read as every change of that day making the fleet less correct.
 
-`readmodels/change_keys.py` reads each run's behaviour key (recipe, config, model, `model_id`,
-effort, deliberation, a rule's text) and `readmodels/change_effects.py` finds the
+`measures/change_keys.py` reads each run's behaviour key (recipe, config, model, `model_id`,
+effort, deliberation, a rule's text) and `measures/change_effects.py` finds the
 CHANGES (a fleet-wide fold, recomputed by the daemon in a thread after every burst of run
-events — `web/readmodel_warm.py` — so a routine page's development line finds it warm instead
+events — `readmodels/readmodel_warm.py` — so a routine page's development line finds it warm instead
 of paying for it): boundaries between consecutive runs whose keys differ. The up to five runs before and
 after, each side only runs of one key, are judged signal by signal, each dimension
 `better`/`worse`/`mixed`/`same`, and the change gets one verdict — `improved`, `regressed`,
@@ -351,9 +351,9 @@ The rate verdict needs three runs of ONE key on each side, and most changes neve
 change therefore also carries a second reading that needs far fewer, taken from Harness²
 (arXiv 2610.14224): a failure that REPEATED before an edit is a real property of the harness, and
 the edit is judged by whether THAT failure came back, not by whether an average moved
-(`readmodels/change_frictions.py`, the `frictions` field of every change).
+(`measures/change_frictions.py`, the `frictions` field of every change).
 
-- **Signatures** (`engine/frictions.py`) name a failure the same way in every run of every
+- **Signatures** (`measures/frictions.py`) name a failure the same way in every run of every
   routine, read from events the engine already writes: `schema`, `script:<name>` and
   `util:<name>` (a non-zero exit), `edit_miss`, `read_miss`, `memory_cap` (retained transcripts only — the note size no longer refuses), `refused:<kind>`,
   `deferral:<rung>` (the finish-gate rung that set the finish aside), `budget:<resource>` (from
@@ -376,7 +376,7 @@ the edit is judged by whether THAT failure came back, not by whether an average 
   backfilled, or no transcript to read) is left out of both sides. A one-shot boot backfill
   counted every run whose transcript retention kept, on its newest leg.
 
-What reaches MANY routines at once is judged across them, POOLED (`readmodels/change_fleet.py`):
+What reaches MANY routines at once is judged across them, POOLED (`measures/change_fleet.py`):
 each routine adds the runs on either side of its boundary that carry its own key unchanged, its
 cost signals divided by its own median (`change_signals.normalized` — a routine of a million
 tokens and one of ten thousand weigh alike), and the pool is judged like one routine's windows on
@@ -393,7 +393,7 @@ the `POOLED` signals (no absolute floors: they mean nothing on a ratio).
   (`alone`) — a library migration that rewrote thirty rules at once otherwise handed each of them
   the whole batch's verdict. Where it also changed together with other things, `together` is the
   batch's pooled reading, labelled as the batch.
-- **The fleet week by week** (`timeline`, `readmodels/change_timeline.py`) reads the stretch a
+- **The fleet week by week** (`timeline`, `measures/change_timeline.py`) reads the stretch a
   release verdict smears over: per ISO week, every routine counted once, cost signals against the
   routine's own median, rates as they are; the week's releases, its models by `model_id`, and how
   many of its runs were rebuilt or carry no quality. A routine's own weeks
@@ -432,7 +432,7 @@ on the changed key it wants before anyone judges the claim, and the commit to go
   judged signals). `changecontracts.problem` is the ONE validator and REFUSES rather than
   guesses — a mistyped target would otherwise score `underexposed` for ever, which is
   indistinguishable from an honest claim still waiting for its runs.
-- **The scoring** (`readmodels/change_contracts.py`, `score(routines_home, slug)`) reads each
+- **The scoring** (`measures/change_contracts.py`, `score(routines_home, slug)`) reads each
   target per run — did the run carry that friction, did the health stream file that event for it,
   what was its value for that signal — over the runs BEFORE the contract's stamp and the runs of
   the CHANGED KEY after it (the behaviour-key segment the first run after it falls in: "N runs on
@@ -459,13 +459,13 @@ on the changed key it wants before anyone judges the claim, and the commit to go
   contract is the rejected-edit record the next visit sees. An item a contract names whose
   signature came back reads `recurred` on the Items page (docs/items.md).
 
-`readmodels/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
+`measures/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
 deliberation) on the same signals — the table the config-optimizer reads to judge whether a model
 is overkill or not enough: one routine's runs on one model say nothing about another.
 
 A slug names a routine only for a while: archiving moves its dir to `.archive/<slug>-<run_ts>` and
 frees the slug for a new routine (`do-my-taxes` and `steward-hub-maintainer` were each archived and
-created again). Runs are grouped by INCARNATION (`readmodels/incarnations.py`) — a run belongs to
+created again). Runs are grouped by INCARNATION (`fleet/incarnations.py`) — a run belongs to
 the first archive stamped after it started, else to the live routine — so the per-routine changes
 are the live routines' alone, while releases, the fleet roll-up and the timeline count the
 archived ones too (`archived` names them): a routine that is gone still ran on those releases.
@@ -536,7 +536,7 @@ an iris `development` kicker over their title and iris section ticks.
   multiples (`components/sparkline.js`: runs, failed, lines met, tokens× against each routine's
   own median on a log scale clamped ×0.25–×4 with a dashed ×1.00, interventions and challenges per
   run, recipes judged — the share of the week's settled recipe changes whose both sides reached
-  `MIN_RUNS`, `readmodels/change_evaluability.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
+  `MIN_RUNS`, `measures/change_evaluability.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
   ticks, each week's column is its own readout); **Releases**, the newest 12 then "show all"
   (version · first seen · routines pooled · the pooled verdict · token ratio · met change in
   percentage points; "+N releases in window" and "N left out" only when non-zero; a `too few
@@ -614,7 +614,7 @@ own counts; parents never fold them in (the read-model sums records at every dep
 The Stats tab computes that table live per request. The PERSISTED copy
 (`util_stats.snapshot_path()`, under `XDG_STATE_HOME` so a Landlock-jailed util can read it —
 the `util-stats` global util is its only reader) is written by exactly one process: the
-daemon's `daemon/util_stats_watch.py`, a bus subscriber that recomputes once per burst of
+daemon's `daemon/watches/util_stats_watch.py`, a bus subscriber that recomputes once per burst of
 `run_*` events, in a thread, debounced (5 s of quiet, capped at 60 s). Every engine used to
 write it at its own run end — all three sources re-read per run, for a file no engine reads —
 and a burst of finishes paid for it once each. Consequences worth knowing: a run started
@@ -629,7 +629,7 @@ actually doing, per routine. Compression is engine behaviour rather than a setti
 with no row is one with no counted run since the tally began, and a row with no applications is
 one whose outputs never qualified. Each run tallies its own compression outcomes
 (`RunContext.compression_stats`) into its workflow-usage record;
-`rsched/readmodels/compression_stats.py` rolls the records up per routine, and `since` names the
+`rsched/readmodels/costs/compression_stats.py` rolls the records up per routine, and `since` names the
 oldest counted record so the table never implies a longer history than it has.
 
 The reading is three columns wide: `applied ÷ attempts` is the hit rate, `~tokens saved` is the
@@ -652,7 +652,7 @@ its `principal` and up to six `measures`, each `{id, label, kind, better}` — a
 running total (applications sent, euros won), a `level` a current reading (a weight, the
 programmes on the list). Its own `scripts/outcome.py` reads its state and prints one JSON
 object `{<id>: <number>}`; the engine runs it in the run's jail after the last turn of every
-depth-0 run (`engine/outcome.py`) and records what it printed — checked for shape only — as
+depth-0 run (`engine/finish/outcome.py`) and records what it printed — checked for shape only — as
 `outcome_measures` in status.json and in the usage row, `{"values": …}` or `{"error": …}`. A
 failed or malformed reading is an error, never a zero.
 
@@ -667,12 +667,12 @@ the contract mandatory (docs/rules-permissions.md, "The outcome row").
 
 A NEW routine is born with it. `create_routine` refuses to create or queue anything without
 `produces` — `principal: <who>` and one `<id> · count|level · higher|lower — <what it counts>`
-line per measure, in the person's words (`engine/outcome_words.py`) — because "what is this for,
+line per measure, in the person's words (`authoring/outcome_words.py`) — because "what is this for,
 counted how" is the question freelance-radar was never asked. Scaffold writes it into
 routine.yaml as declared (the person's confirmation of the draft is the accept), the recipe
 generator must give `## Done when` a line naming the measures, and scaffold also writes a
 `scripts/outcome.py` STUB derived from those same lines (D283/D286,
-`rsched/workflows/outcome_stub.py`), so the FIRST run records a reading rather than an error: a
+`rsched/authoring/outcome_stub.py`), so the FIRST run records a reading rather than an error: a
 routine whose contract was demanded and whose script was never written reported
 `{"error": "the routine declares an outcome but has no scripts/outcome.py"}` at every run and
 its own settings page called it `unmeasured` on the day it was created. The stub counts every
@@ -719,17 +719,17 @@ differently with and without the prefix.
 The run records `{task, process, friction, by_rule, process_share}` —
 `process_share` = (process + friction) / all four — as
 `overhead` in its status.json and `quality.overhead` in its usage row, at its end
-(`engine/runtime.py`), over the whole run's transcript, so a resumed run's newest leg carries
+(`engine/loop/runtime.py`), over the whole run's transcript, so a resumed run's newest leg carries
 the run.
 
-**The REVIEW LEG is not the task, and is measured apart** (`engine/reviewleg.py`). A run whose own
+**The REVIEW LEG is not the task, and is measured apart** (`engine/finish/reviewleg.py`). A run whose own
 record gave it a reason looks back once at its end, on the same cached prefix, and keeps what a
 later run needs in `.memory/` — the learning that used to be a task turn. Its span (its opening
 note to the run's finish event) is left out of `overhead` and `frictions` alike
 (`frictions.in_task`), and what it did is recorded as `quality.review` —
 `{reasons, turns, wrote, deleted, stopped?}`. Its tokens are the run's: they are in the row's
 usage like every other call the run made. Which notes a routine's runs actually READ is counted
-per note in `.memory/.reads.json` (`engine/notereads.py`), and a note no run has read in 20 runs
+per note in `.memory/.reads.json` (`engine/memory/notereads.py`), and a note no run has read in 20 runs
 is named to the review leg, which may fold it into the note that covers it.
 
 **Is a POINTER worth its prompt bytes? Measured 2026-12-06 across the fleet: 85 pointers issued,
@@ -743,7 +743,7 @@ on the evidence that six in seven go unread. What the same design chose instead 
 `pre-finish` assist on `notes-outgrew-memory` (docs/rule-assists.md), which costs a turn only
 when a routine's notes have actually outgrown its notebook.
 
-**Per routine** (`readmodels/overhead_reading.py`): the MEDIAN `process_share` of the newest
+**Per routine** (`measures/overhead_reading.py`): the MEDIAN `process_share` of the newest
 `overhead.WINDOW` (5) measured depth-0 runs UNDER THE ROUTINE'S CURRENT RECIPE, judged once there
 are `MIN_RUNS` (3), against `overhead.THRESHOLD` (0.27). A run counts only when its row's
 `recipe_commit` is the routine's current recipe version (the newest commit touching main.md,
@@ -766,7 +766,7 @@ zero. The kept runs before this release were measured once, at boot, from their 
 Where the reading goes, over the bar:
 
 - **the blocked-work surface** — `process_overhead_high` (routine, `median`, `threshold`, the
-  `runs`), filed at a run's end by `engine/overhead_alarm.py`, at most once a day per routine.
+  `runs`), filed at a run's end by `measures/overhead_alarm.py`, at most once a day per routine.
   The latch is the health stream itself, so a restart cannot re-file it, and it is not a
   `health_cooldown` row because nothing the blocked fold counts may be;
 - **the setup surface** — the `recipe:overhead` NOTE with its `revise_recipe` remedy
@@ -799,7 +799,7 @@ reads `volume`**: the trend alarm and the version buckets (`volume_median`), the
 (`volume / run`, floor 2M), model fit, the Stats slices and the monthly spend series (which also
 shows `notional`), the dashboard's spend line and heartbeat.
 
-`notional_cost` comes from `endpoints/prices.py`, priced at the instrumentation seam the moment a
+`notional_cost` comes from `endpoints/catalog/prices.py`, priced at the instrumentation seam the moment a
 completion finishes — so a recorded figure is what those tokens cost THEN. One source per model,
 decided by its ROUTE, never a chain of guesses: a metered route is priced by its provider (the
 bill it REPORTED on the call — OpenRouter's `cost`, an Otari gateway's `cost_usd`, read into
@@ -822,7 +822,7 @@ itself recorded, `null` where nothing did.
 The same figure, live: `max_cost` is checked against `endpoints/usage.dollars_spent(ctx.usage)` —
 `notional` first, a reported `cost` only as the fallback for a reading that never passed the
 pricing seam (F758). It read `usage["cost"]` alone until then, and that key was written by exactly
-ONE adapter (`endpoints/openai_compat.py`, OpenRouter's credit accounting): no `anthropic`
+ONE adapter (`endpoints/wire/openai_compat.py`, OpenRouter's credit accounting): no `anthropic`
 endpoint reported a cost (the adapter has read an Otari gateway's `cost_usd` since 0.484.0), so
 a ceiling set on a routine whose model resolved there bounded nothing at all — documented as "a whole-dollar ceiling on real provider spend" while 17 of 30 enabled
 routines inherited such an endpoint through `system_model`. Three consequences worth stating
@@ -864,7 +864,7 @@ the run's prompt tokens actually FELL 4x over the window.
   row makes obvious.
 - At run finish the engine emits a `cache_read_degraded` health event when a run's share
   falls under `CACHE_SHARE_FLOOR` (0.5) with at least `CACHE_SHARE_MIN_TOKENS` (200k) of
-  cache traffic behind it (`engine/runtime.py`). The event carries `cache_read_share`,
+  cache traffic behind it (`engine/loop/runtime.py`). The event carries `cache_read_share`,
   `cache_read_tokens` and `cache_write_tokens` as structured fields so a health sweep can
   filter on them, and self-audit reads the same log. Like the cost-trend flag it is a STANDING
   CONDITION, so it is filed at most once per routine per 12 hours
@@ -889,7 +889,7 @@ Everything above reads cache traffic WITHIN a run. Nothing read the interval BET
 of the same routine, which is where the provider's cache expires: turn 1 of the next fire
 re-writes the whole system+recipe+digest prefix at the cache-WRITE rate (1.25x input) instead of
 reading it back at the cache-READ rate (0.1x). That difference is billed on every scheduled
-fire. `readmodels/cache_gap.py` measures it per routine and `/api/stats` carries it as
+fire. `readmodels/costs/cache_gap.py` measures it per routine and `/api/stats` carries it as
 `cache_gap` (F507/D163).
 
 The source is each retained run's TRANSCRIPT, not the usage stream: `.control/workflow-usage.jsonl`
@@ -941,7 +941,7 @@ Measured on 2026-09-16: 11 of 13 fleet runs opened with `All credentials for mod
 gpt-6-astra are cooling down` (81 errors across the fleet); all 13 finished `ok`, and the
 health stream for that window held exactly one event, about an unrelated oversize file.
 
-- `engine/degrade.py` emits `model_failover` on EVERY switch — the event that answers "what
+- `engine/models/degrade.py` emits `model_failover` on EVERY switch — the event that answers "what
   is the fleet actually running on today". It carries `model` (the chain HEAD, the key to
   group by), `from_model`, `to_model` and a `reason` (`rate_limit` · `auth` · `server` ·
   `refusal` · `empty` · `other`) as structured fields. Over ten days in September 2026 there
@@ -1000,7 +1000,7 @@ route.
 Everything above measures runs that HAPPENED. 21 health events record the opposite —
 `postdeploy_failed` (the daemon's own post-boot checklist found that what it serves, or what it
 can write or back up, is not what the deploy intended — most sharply a build that did not
-relaunch, which is a deploy that was due and did not land; `daemon/postdeploy_watch.py`),
+relaunch, which is a deploy that was due and did not land; `daemon/watches/postdeploy_watch.py`),
 `fire_refused`, `lane_fire_refused`, `fire_paused`, `lane_fire_paused`, `fire_missed`,
 `lane_fire_missed` (a fire due while the daemon was down, `daemon/firemiss.py`), `oneshot_skipped`,
 `lane_chain_stopped`,
@@ -1024,7 +1024,7 @@ no reader inside the product: the nightly audit opened `.control/health-events.j
 ssh and the console showed none of it, which is how F316's week of missed lane fires
 passed with zero signal.
 
-`readmodels/health_stream.py` is the ONE parser of that file and the fold behind
+`health/health_stream.py` is the ONE parser of that file and the fold behind
 `GET /api/health/blocked?days=<1..90>`: one row per (event, subject) with `count`,
 `first_ts`, `last_ts` and the NEWEST `detail`, newest first, plus `vocabulary` — what each
 event name means — so a console renders a label it was not compiled with. `subject` is the
@@ -1035,14 +1035,14 @@ store, never by reading a prefix), the repo's directory name for a commit that d
 is the healthy reading.
 
 **WHO CAN CLEAR IT is the second question, and the one a badge can carry** (F796,
-`readmodels/operator_blocks.py`). Every row of this fold also says whether it is a block
+`readmodels/health/operator_blocks.py`). Every row of this fold also says whether it is a block
 NOTHING INSIDE THE SYSTEM WILL CLEAR: `operator: true` plus `waiting_on_you`, the sentence
 naming what only the operator can do, for `backup_stale` (a host unit did not complete),
 `fire_paused` / `lane_fire_paused` (scheduling is paused and due fires are being dropped, never
 made up — D237), `oneshot_skipped` (consumed unfired), `lane_chain_member_skipped` (a lane
 names a member that is not a routine in any home) and `answer_undelivered` (an answer of his no
 run will read). A row counts only WHILE ITS CONDITION STILL HOLDS (2026-11-09,
-`web/operator_conditions.py`): the pause is still on, the backup watch still reads it stale (its
+`readmodels/operator_conditions.py`): the pause is still on, the backup watch still reads it stale (its
 KEPT verdict, `BackupWatch.current` — the request never reads the backup share itself), the
 answer still has no reader, the lane still names the missing slug. One known to be over is
 `resolved` — kept on the panel with a line saying what is true now, off the badge — because on
@@ -1070,7 +1070,7 @@ one module decides it and the console renders what it was not compiled with, so 
 to the set lights the badge with no console change.
 
 **A corrected run leaves this fold** (F637/F703). A run that ended not-ok, was resumed and
-finished `ok` files `run_corrected` (`rsched/runcorrection.py`), and the fold resolves it: the
+finished `ok` files `run_corrected` (`rsched/health/runcorrection.py`), and the fold resolves it: the
 superseded row — the `attempts_exhausted` turn that ended the run, say — stops being counted,
 because the work it owed was done after all. Two rows deliberately do NOT disappear. A
 `lane_chain_stopped` whose `stopped_by` member run was corrected KEEPS its row with
@@ -1091,15 +1091,15 @@ indistinguishable, and only one of them reassures, which is also why `backup_sta
 the vocabulary after nineteen unnoticed nights. A lane subject links to the Routines page and
 never to a route built from the opaque id; an empty subject reads as "the instance".
 
-Owed WORK lands here too (`daemon/owed_watch.py`, daily): `obligation_overdue` names a routine
+Owed WORK lands here too (`daemon/watches/owed_watch.py`, daily): `obligation_overdue` names a routine
 whose `state/obligations.json` — what a person asked of it or approved, carried from run to run
-until one meets it (engine/obligations.py) — has held an item open longer than a week, with the
+until one meets it (engine/goals/obligations.py) — has held an item open longer than a week, with the
 item and what the last run left unmet. Since 2026-11-19 only an item whose next move is the
 ROUTINE'S OWN counts: a run that leaves a goal unmet may say who it waits on
-(`b<n> waits on operator|external|<routine>: <the act>`, engine/accounting.py; one waiting on
+(`b<n> waits on operator|external|<routine>: <the act>`, engine/finish/accounting.py; one waiting on
 the operator is written `do: <his act>; why: <context>`). One waiting on
 the OPERATOR becomes his `owed-obligation` card on the Decisions page the next morning — it is
-done, drop it, or still wanted (`web/api_owed_obligation.py`; the first two settle it on his
+done, drop it, or still wanted (`web/pending/api_owed_obligation.py`; the first two settle it on his
 word, recorded under `settled` in the file so a run already carrying it cannot write it back,
 and the routine is told in its inbox) — one waiting on another routine that RUNS is that
 routine's move, and one waiting on the world is parked for `EXTERNAL_DAYS` (30). Before this,
@@ -1114,13 +1114,13 @@ A WRONG TURN does NOT land here (2026-11-19). `wrong_turn_detected` used to be f
 surface, ~230 incidents a week against a handful of real blocks — a stale backup, the one row only
 the operator could clear, sat under them. A rejected turn is re-driven and its run goes on, so
 nothing DUE failed to happen, which is the one thing this fold says. Its reader is
-`readmodels/wrong_turns.py` behind `GET /api/health/wrong-turns?days=<n>` and the **Wrong turns**
+`readmodels/health/wrong_turns.py` behind `GET /api/health/wrong-turns?days=<n>` and the **Wrong turns**
 panel on Stats (`static/views/stats-wrongturns.js`): the same events folded by CAUSE — the detail
 with its turn number, numbers and quoted values masked — so `start_line: -40 is less than the
 minimum of 1` from one routine and `start_line: -5 …` from another are one row, one fix, with the
 routines and models beside it.
 
-The event itself (`engine/wrongturn.py`, R2652): `wrong_turn_detected` is a turn that
+The event itself (`engine/loop/wrongturn.py`, R2652): `wrong_turn_detected` is a turn that
 came back WELL-FORMED AND WRONG, filed with `reason`, `turn`, `model` and `effort` as structured
 fields, plus `action_line` — the rejected action's own canonical one-line rendering
 (`engine/actionschema.canon`, screened for stored credentials and capped at 200 characters by
@@ -1129,7 +1129,7 @@ object at all). The ROW is durable and the specimen it describes is not: the rej
 itself lives only on the run's transcript, which retention removes with the run directory past
 `keep_runs`, so a study of this corpus could recover the action for a fifth of the rows it
 counted and designed its fix from that fraction. The field is what a later study reads instead
-of the run directory. The seam it closes is a documented one — `engine/degrade.py` is headed *"when a turn comes
+of the run directory. The seam it closes is a documented one — `engine/models/degrade.py` is headed *"when a turn comes
 back WRONG"* and carries four ordered nets (two window shrinks, a media fallback, a chain advance),
 and **all four fire on a turn that failed to ARRIVE**. A reply that arrives whole and is wrong is,
 to that ladder, a success: the engine rejects it, corrects the model, re-drives the same turn, and
@@ -1148,7 +1148,7 @@ in 76 rows it had fired zero times while ten runs repeated one verbatim rejectio
 287, 315, 331, 349, 483, 592, 613, 647, 662 and 683), `attempts_exhausted` (every schema attempt spent,
 no action accepted, the run ends), and `action_repeat` (a schema-VALID action landing for the
 third time in a row — `loop.REPEAT_WARN`, where each action is individually well-formed and the
-run has stopped moving), and the two shapes that streak cannot see (`engine/loopshape.py`, each
+run has stopped moving), and the two shapes that streak cannot see (`engine/loop/loopshape.py`, each
 filed once per onset beside the warning the run is given): `action_cycle` (two to four actions
 taking turns with UNCHANGED results — a waiting kind never forms one) and `varied_failures`
 (three DIFFERENT calls of one kind failing in a row, `shell` exempt). ONE row per (reason, turn): a turn rejected three times is one wrong
@@ -1233,7 +1233,7 @@ served case leaves out the tail and action record the scorer re-asks with.
 ## Disuse: `rsched census`
 
 Every measurement above asks whether a feature works; none asks whether anything USES it.
-`rsched census [--days 60] [--json]` (`src/rsched/cli_census.py`, read-only) reads the retained
+`rsched census [--days 60] [--json]` (`src/rsched/cli/cli_census.py`, read-only) reads the retained
 transcripts of every routine and conversation, the health stream, and every `routine.yaml` —
 routines', conversations' and detached background tasks', since `kind` and `playbook` live only in
 a conversation's and `owner` only in a task's — and reports per name a count and the number of
@@ -1243,7 +1243,7 @@ values, health events written. Each known vocabulary — `actionschema.KINDS`,
 **never used** list for the window.
 
 Two vocabularies need care to be measurable at all. An ALIAS kind (`websearch`, `code_search`,
-`engine/kindaliases.py`) is rewritten into the util call it spells before anything is recorded,
+`engine/actions/kindaliases.py`) is rewritten into the util call it spells before anything is recorded,
 so its landed `assistant_action` EVENT carries `spelled: <alias kind>` beside `turn` and `phase`
 (never in the payload, so the model's own history is the util call alone); the census counts that
 mark under the alias kind, and `util` still counts every util call however it was written. And

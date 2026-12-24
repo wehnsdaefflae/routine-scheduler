@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from helpers import run_context, server_config
-from rsched import configflow
-from rsched.web.api_conversation_config import ConversationPatch
-from rsched.web.api_routine_patch import RoutinePatch
+from rsched.settings import configflow
+from rsched.web.conversations.api_conversation_config import ConversationPatch
+from rsched.web.routines.api_routine_patch import RoutinePatch
 
 
 def test_every_patch_field_declares_its_half():
@@ -52,7 +52,7 @@ def test_an_authority_fields_reason_says_a_mid_run_request_still_reaches_the_run
 
 
 def test_each_surface_vocabulary_is_exactly_its_patch_model():
-    """`engine/interact.py` judges a filed `config_patch` in the vocabulary of the surface its
+    """`engine/asks/interact.py` judges a filed `config_patch` in the vocabulary of the surface its
     apply will PATCH. The engine may not import the web layer, so `configflow` spells the two
     sets out; this pins each to its model, so a field added to either model cannot be refused
     at filing (nor a dropped one keep passing) without this failing first."""
@@ -178,13 +178,13 @@ def _loop(make_routine, tmp_path):
 
 
 def _signal(run_dir, fields, values, ts="2026-08-27T07:05:00+02:00"):
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
     atomic_write_json(run_dir / "control.json",
                       {"config_change": {"fields": fields, "values": values, "ts": ts}})
 
 
 def test_live_run_adopts_the_live_half_and_is_told_about_both(make_routine, tmp_path):
-    from rsched.engine.switches import apply_config_change
+    from rsched.engine.loop.switches import apply_config_change
 
     loop, run_dir = _loop(make_routine, tmp_path)
     before = loop.ctx.budgets.max_turns
@@ -206,7 +206,7 @@ def test_live_run_adopts_the_live_half_and_is_told_about_both(make_routine, tmp_
 def test_the_signal_is_edge_triggered_not_re_fired_every_turn(make_routine, tmp_path):
     """Same discipline as the model/deliberation/rule switches — otherwise every turn boundary
     re-injects the same note for the rest of the run."""
-    from rsched.engine.switches import apply_config_change
+    from rsched.engine.loop.switches import apply_config_change
 
     loop, run_dir = _loop(make_routine, tmp_path)
     _signal(run_dir, ["budgets"], {"budgets": {"max_turns": 99}})
@@ -218,7 +218,7 @@ def test_the_signal_is_edge_triggered_not_re_fired_every_turn(make_routine, tmp_
 
 
 def test_a_later_change_fires_again(make_routine, tmp_path):
-    from rsched.engine.switches import apply_config_change
+    from rsched.engine.loop.switches import apply_config_change
 
     loop, run_dir = _loop(make_routine, tmp_path)
     _signal(run_dir, ["budgets"], {"budgets": {"max_turns": 99}})
@@ -234,7 +234,7 @@ def test_the_change_lands_in_the_transcript_not_only_in_the_prompt(make_routine,
     """It must be a visible in-flow event, never a second invisible mutation path."""
     import json
 
-    from rsched.engine.switches import apply_config_change
+    from rsched.engine.loop.switches import apply_config_change
 
     loop, run_dir = _loop(make_routine, tmp_path)
     _signal(run_dir, ["deliberation"], {"deliberation": "brief"})
@@ -249,7 +249,7 @@ def test_the_change_lands_in_the_transcript_not_only_in_the_prompt(make_routine,
 def test_a_junk_value_does_not_kill_a_live_run(make_routine, tmp_path):
     """Best-effort per field: a value the run cannot use is the operator's to see on the page,
     never a crash mid-run — and the note still says the field changed."""
-    from rsched.engine.switches import apply_config_change
+    from rsched.engine.loop.switches import apply_config_change
 
     loop, run_dir = _loop(make_routine, tmp_path)
     before = loop.ctx.budgets.max_turns
@@ -263,7 +263,7 @@ def test_a_junk_value_does_not_kill_a_live_run(make_routine, tmp_path):
 
 
 def test_no_signal_is_a_no_op(make_routine, tmp_path):
-    from rsched.engine.switches import apply_config_change
+    from rsched.engine.loop.switches import apply_config_change
 
     loop, _run_dir = _loop(make_routine, tmp_path)
     apply_config_change(loop)
@@ -275,7 +275,7 @@ def test_no_signal_is_a_no_op(make_routine, tmp_path):
 def test_patch_tells_a_live_run_and_stays_quiet_otherwise(api_client, make_routine):
     """The emitter is a no-op with nothing running — a config edit between runs needs no note,
     the next boot reads the file."""
-    from rsched.paths import atomic_write_json, read_json
+    from rsched.core.paths import atomic_write_json, read_json
 
     c, _tmp = api_client
     d = make_routine(slug="livecfg")

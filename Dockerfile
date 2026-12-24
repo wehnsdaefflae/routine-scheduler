@@ -220,7 +220,7 @@ RUN uv sync --locked --no-install-project \
 # The Dockerfile DIGESTS ITSELF: it is copied in and hashed here, so the baked value comes from
 # the bytes that actually built the image rather than a constant somebody must remember to bump.
 # The copy stays in the image because the digest is only meaningful beside what it is over.
-# `web/imagestamp.py` reads this file and compares it with the checkout's Dockerfile.
+# `web/system/imagestamp.py` reads this file and compares it with the checkout's Dockerfile.
 COPY Dockerfile /opt/rsched-image/Dockerfile
 RUN printf 'sha256:%.12s\n' "$(sha256sum /opt/rsched-image/Dockerfile | cut -d' ' -f1)" \
         > /opt/rsched-image/dockerfile.sha256 \

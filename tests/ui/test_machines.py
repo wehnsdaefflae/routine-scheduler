@@ -154,7 +154,7 @@ def test_a_root_login_is_marked_and_the_routine_picks_what_is_checked(ui, ui_pag
     """A machine never probed counts as root: Settings says so, the routine's machine list
     marks it, and the routine's root command check — `remote` commands by default — is one
     draft field the accept writes (docs/remote-machines.md § Root command check)."""
-    from rsched import machine_privilege
+    from rsched.machines import machine_privilege
 
     _seed_exclusive_box(ui)
     ui_page.goto(f"{ui.url}/#/settings?section=machines")

@@ -21,7 +21,7 @@ def _git(repo: Path, *args: str) -> None:
 
 def build_world(tmp_path, monkeypatch):
     """A library repo with one holder routine — the world both drift suites resolve against."""
-    monkeypatch.setattr("rsched.secrets.load_secrets", dict)
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", dict)
     lib, routines = tmp_path / "lib", tmp_path / "routines"
     for sub in ("utils", "permissions", "rules"):
         (lib / sub).mkdir(parents=True)

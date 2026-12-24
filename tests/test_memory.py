@@ -1,9 +1,9 @@
 """memory_read / memory_write handlers: engine-owned .memory/ notes + INDEX.md upkeep."""
 
 from helpers import run_context, server_config
-from rsched.engine import executor
-from rsched.engine.actions import validate_action
-from rsched.engine.observations import format_observation
+from rsched.engine.actions import executor
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.observations.observations import format_observation
 
 
 def _ctx(make_routine, tmp_path):

@@ -5,16 +5,16 @@ from __future__ import annotations
 import jsonschema
 import pytest
 
-from rsched.engine.actions import (
+from rsched.engine.actions.actions import (
     BACKGROUNDABLE_KINDS,
     KIND_FIELDS,
     normalize_action,
     validate_action,
 )
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.kindaliases import ALIAS_KINDS, SPELLINGS, rewrite
-from rsched.engine.kindexamples import KIND_EXAMPLES
-from rsched.engine.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.kindaliases import ALIAS_KINDS, SPELLINGS, rewrite
+from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
 
 # ---- the contract the operator's answer names ---------------------------------------------
 
@@ -99,7 +99,7 @@ def test_an_alias_kind_may_defer_because_the_util_call_it_becomes_may(kind):
     """A search is exactly the fetch a run should background, so the flag must be allowed."""
     assert kind in BACKGROUNDABLE_KINDS
     assert "background" in KIND_FIELDS[kind][1]
-    from rsched.engine import executor
+    from rsched.engine.actions import executor
     assert normalize_action(KIND_EXAMPLES[kind])["kind"] in executor.DISPATCH
 
 

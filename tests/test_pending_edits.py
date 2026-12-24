@@ -2,7 +2,7 @@
 
 import pytest
 
-from rsched import pending_edits
+from rsched.settings import pending_edits
 
 
 def test_queue_rejects_unknown_kind(tmp_path):
@@ -16,7 +16,7 @@ def test_queue_rejects_unknown_kind(tmp_path):
 
 def _spooled_before_0369(home, kind: str, payload: dict) -> None:
     """A trigger edit as the deleted routes spooled it — the only way one exists now."""
-    from rsched import spool
+    from rsched.core import spool
 
     spool.write(home, "pending-edits", "r", {"kind": kind, "payload": payload, "ts": "t"},
                 prefix="pe")
@@ -54,7 +54,7 @@ def _routine(tmp_path, yaml_text: str = "enabled: true\n"):
 
 def test_a_web_edit_commits_the_edited_file_and_nothing_else(tmp_path):
     """`edit <path> via web` must hold the edited file ALONE."""
-    from rsched import libgit
+    from rsched.git import libgit
 
     rdir = _routine(tmp_path)
     libgit.init_repo(rdir)

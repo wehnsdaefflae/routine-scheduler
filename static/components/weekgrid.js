@@ -12,7 +12,7 @@
 // Times are in the browser's timezone; fires already behind us render dimmed; a live cursor
 // marks now. Rows follow the dashboard's own filters, ordered by next upcoming fire.
 //
-// Lanes (rsched/lanes.py) are the only grouping this strip draws: a lane decides WHEN its
+// Lanes (rsched/fleet/lanes.py) are the only grouping this strip draws: a lane decides WHEN its
 // members fire and in what ORDER — nothing else; what they may do and which stores they share
 // is each routine's own config, invisible here. An UNSCHEDULED lane merges its members'
 // own fires onto one shared row (F271). A SCHEDULED lane (one with a cron, D71) goes further —

@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine.actions import validate_action
-from rsched.engine.finishfields import ATTENTION_FIELD, MAX_MARKS, normalize
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.finishfields import ATTENTION_FIELD, MAX_MARKS, normalize
 from rsched.readmodels.attention import classify_run
 from scripted_endpoint import finish
 from scripted_run import _run, probe

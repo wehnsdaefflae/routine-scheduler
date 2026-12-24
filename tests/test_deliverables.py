@@ -13,8 +13,9 @@ import json
 from pathlib import Path
 
 from helpers import run_context, server_for
-from rsched.engine import deliverables, status_snapshot
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.engine.finish import deliverables
+from rsched.engine.loop import status_snapshot
 
 TS = "20260101-000000"
 #: Comfortably after TS, so a file stamped with it is one this run produced.
@@ -89,7 +90,7 @@ def test_a_file_that_predates_the_run_is_not_this_runs_output(make_routine):
 
 def test_a_childs_hand_back_is_marked_as_one(make_routine):
     """A child hands work back by its `artifacts/` being copied into the parent's under
-    `from-<noun>-<key>` (engine/child.py), so the parent's own first pass already finds it and
+    `from-<noun>-<key>` (engine/children/child.py), so the parent's own first pass already finds it and
     it needs no pass of its own — but it says WHERE it came from."""
     ctx = _ctx(make_routine)
     _file(ctx.routine.dir / "artifacts" / "from-sub-1" / "handed.md")
@@ -215,7 +216,7 @@ def test_a_real_runs_close_out_records_what_it_wrote_in_both_surfaces(make_routi
     `result.md`'s footer AND in `status.json`, from the one collection the close-out took. The
     model's own summary is untouched above the footer — the engine appends to what the run
     said rather than replacing it."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
     from scripted_endpoint import finish
     from scripted_endpoint import write_file as write_action
 
@@ -238,7 +239,7 @@ def test_a_real_run_that_produced_nothing_gets_no_footer_and_no_key(make_routine
     """The other half of the absent-key convention, through the same path: a run that produced
     no file leaves `result.md` exactly as the model wrote it and `status.json` without the
     key — so the record's presence always means something was produced."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
     from scripted_endpoint import finish
     from scripted_endpoint import util as util_action
 

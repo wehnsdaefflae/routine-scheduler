@@ -7,8 +7,9 @@ import inspect
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.engine import finish_rungs, finishgate, frictions, opentabs
-from rsched.hooks import dispatch, points
+from rsched.engine.assists import dispatch, points
+from rsched.engine.finish import finish_rungs, finishgate, opentabs
+from rsched.measures import frictions
 
 
 def _loop(*, reserved: bool = False):
@@ -28,7 +29,7 @@ def test_the_registry_names_the_guard_mechanism_at_pre_finalize():
     point = points.point(finish_rungs.POINT)
     assert point is not None
     assert finish_rungs.MECHANISM in point.fires
-    assert "engine/finish_rungs.py" in point.site       # the seam, not a guess
+    assert "engine/finish/finish_rungs.py" in point.site       # the seam, not a guess
     assert dispatch.live(finish_rungs.POINT) is True
 
 
@@ -161,9 +162,9 @@ def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them():
 
 
 def test_the_module_lives_outside_the_gate_because_the_gate_is_at_the_size_bar():
-    """Not decoration: `engine/finishgate.py` is within ~15 lines of the house's 350-line bar,
-    which is why the table is its own module — the same reason `engine/remind_points.py` is not
-    six lines inside `engine/remind.py`.
+    """Not decoration: `engine/finish/finishgate.py` is within ~15 lines of the house's 350-line bar,
+    which is why the table is its own module — the same reason `engine/reminders/remind_points.py` is not
+    six lines inside `engine/reminders/remind.py`.
     """
     gate = Path(inspect.getsourcefile(finishgate))
     assert len(gate.read_text(encoding="utf-8").splitlines()) <= 350

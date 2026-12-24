@@ -1,9 +1,9 @@
-"""Is a routine's claim verifier a second model at all? (rsched/verifier_model.py) — the
+"""Is a routine's claim verifier a second model at all? (rsched/cli/verifier_model.py) — the
 `tool_call` role it runs on falls back to the system model exactly as `main` does, so two unset
 roles make the "second opinion" the first one asked again."""
 
 from helpers import server_config
-from rsched.verifier_model import shared_verifier_problem
+from rsched.cli.verifier_model import shared_verifier_problem
 
 
 def _server(**ids: str):

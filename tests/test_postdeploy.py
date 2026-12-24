@@ -1,10 +1,10 @@
-"""`rsched postdeploy` — the checklist a deploy session never had (R2428, rsched/postdeploy.py)."""
+"""`rsched postdeploy` — the checklist a deploy session never had (R2428, rsched/daemon/postdeploy.py)."""
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from rsched.postdeploy import (
+from rsched.daemon.postdeploy import (
     FAIL,
     NOTE,
     PASS,
@@ -130,7 +130,7 @@ def test_the_real_backup_watch_verdict_drives_the_check(tmp_path, age_days, verd
     """Wired to the real module, not to a copy of its logic: `backup_watch.staleness` is the ONE
     reader of backup state. 19 days is the real outage, 2026-09-12 to 2026-10-01.
     """
-    from rsched.daemon import backup_watch
+    from rsched.daemon.watches import backup_watch
 
     root = tmp_path / "share"
     root.mkdir()
@@ -144,7 +144,7 @@ def test_the_real_backup_watch_verdict_drives_the_check(tmp_path, age_days, verd
 
 def test_a_host_with_no_backup_root_mounted_reaches_the_absence_finding(tmp_path):
     """The end of the F602 path, through the real reader: no stamp anywhere → `unknown` → FAIL."""
-    from rsched.daemon import backup_watch
+    from rsched.daemon.watches import backup_watch
 
     state, detail = backup_watch.staleness(now=NOW, roots=[tmp_path / "not-mounted"])
 

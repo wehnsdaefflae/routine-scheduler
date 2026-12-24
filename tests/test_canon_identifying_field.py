@@ -18,8 +18,8 @@ and never a list repr — nobody should "fix" that twice.
 
 from __future__ import annotations
 
-from rsched.engine import kindaliases
-from rsched.engine.actionschema import canon
+from rsched.engine.actions import kindaliases
+from rsched.engine.actions.actionschema import canon
 
 
 def test_a_batched_ask_user_is_identified_by_its_first_question() -> None:

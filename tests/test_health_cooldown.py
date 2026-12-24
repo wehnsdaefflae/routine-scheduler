@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 
 from helpers import health_events
-from rsched.engine.runtime import run_routine
-from rsched.health_events import REPEAT_COOLDOWN_HOURS, log_health_event
-from rsched.readmodels.health_stream import BLOCKED_EVENTS
+from rsched.engine.loop.runtime import run_routine
+from rsched.health.health_events import REPEAT_COOLDOWN_HOURS, log_health_event
+from rsched.health.health_stream import BLOCKED_EVENTS
 from scripted_endpoint import finish
 from scripted_run import TS, _server, probe
 
@@ -138,7 +138,7 @@ def test_a_standing_writers_day_latch_survives_a_restart(tmp_path):
     stream that read as obligation_overdue 424 rows for 101 routine-days (4.2x),
     migration_due_soon 97 for 24 (4.0x) and backup_stale 38 for 15 (2.5x) — 419 rows, 12.5% of
     the whole stream, measuring daemon restarts rather than owed work."""
-    from rsched.health_cooldown import filed_within
+    from rsched.health.health_cooldown import filed_within
 
     home = _home(tmp_path)
     assert not filed_within(home, "obligation_overdue", "owes", 24)   # nothing filed yet
@@ -158,7 +158,7 @@ def test_the_owed_watch_files_one_row_per_routine_per_day_across_restarts(tmp_pa
     into 56 health rows, because the once-a-day guard was `self._checked` on the watcher."""
     from datetime import UTC, datetime
 
-    from rsched.daemon import owed_watch
+    from rsched.daemon.watches import owed_watch
 
     home = _home(tmp_path)
     (home / "owes").mkdir(parents=True, exist_ok=True)
@@ -182,8 +182,8 @@ def test_the_owed_watch_files_one_row_per_routine_per_day_across_restarts(tmp_pa
 def test_the_durable_latch_fails_open(tmp_path, monkeypatch):
     """A latch that cannot read its own history must not become the thing that silences the
     log — the same rule `blocks` follows."""
-    import rsched.readmodels.health_stream as hs
-    from rsched.health_cooldown import filed_within
+    import rsched.health.health_stream as hs
+    from rsched.health.health_cooldown import filed_within
 
     home = _home(tmp_path)
     log_health_event(home, "obligation_overdue", routine="owes", run_id="", detail="x")

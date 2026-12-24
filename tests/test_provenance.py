@@ -7,11 +7,14 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import server_for
-from rsched import assist_stats, ingests, utils_lib, utils_run
-from rsched.engine import hold, provenance
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.utils_header import header_problems
+from rsched.engine.loop import hold
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.reminders import provenance
+from rsched.execution import utils_run
+from rsched.reminders import assist_stats
+from rsched.runs.transcript import read_events
+from rsched.utils import ingests, utils_lib
+from rsched.utils.utils_header import header_problems
 from scripted_endpoint import finish, util
 
 
@@ -118,7 +121,8 @@ def test_outbound_is_a_sending_verb_a_reserved_channel_or_a_shell(tmp_path):
 def test_the_hold_table_names_each_layers_own_source():
     """`is_hold` and the ledger's rebuild read one table, so a kind cannot be recognised by
     one and keyed differently by the other — and the key is the layer's own."""
-    from rsched.engine import assist, remind
+    from rsched.engine.assists import assist
+    from rsched.engine.reminders import remind
 
     assert hold.HOLD_SOURCES == {"reminder_hold": remind.SOURCE, "assist_hold": assist.SOURCE,
                                  provenance.KIND: provenance.SOURCE}

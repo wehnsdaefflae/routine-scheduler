@@ -6,7 +6,7 @@ import yaml
 
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig
-from rsched.readmodels.stats import aggregate, monthly_spend
+from rsched.readmodels.stats.stats import aggregate, monthly_spend
 from run_builders import usage_run
 
 
@@ -245,7 +245,7 @@ def test_recipe_sizes(tmp_path):
     """F371: per-routine recipe bytes (main.md + stages/ + tuning.yaml) for the Stats
     tab's instruction-mass bars; a dir without git history reports no trend baseline
     (the chip hides) instead of erroring."""
-    from rsched.readmodels.recipe_size import recipe_sizes
+    from rsched.readmodels.stats.recipe_size import recipe_sizes
 
     s = ServerConfig()
     s.routines_home = tmp_path / "routines"

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 
-from rsched.health_events import log_health_event
-from rsched.readmodels.run_health import REGRESSION_WINDOW
-from rsched.readmodels.trend_attribution import (
+from rsched.health.health_events import log_health_event
+from rsched.measures.run_health import REGRESSION_WINDOW
+from rsched.measures.trend_attribution import (
     HOST_MIN_PEERS,
     HOST_SHARE,
     attribute,

@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from rsched.captured_output import read_capped
-from rsched.engine import outputs
-from rsched.engine.output_compression import command_output
+from rsched.engine.observations import outputs
+from rsched.engine.observations.output_compression import command_output
+from rsched.redaction.captured_output import read_capped
 from util_output_ctx import _ctx
 
 

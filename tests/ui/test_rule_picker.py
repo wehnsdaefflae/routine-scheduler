@@ -77,7 +77,7 @@ def test_a_draft_picker_offers_no_live_run_controls(ui, ui_page):
 def test_the_rules_section_promises_a_run_in_flight_nothing(ui, ui_page):
     """The section's own description said a rule bound here "reaches a run already in flight"
     while an unbind waited for the next run. The engine takes both mid-run (control.json
-    add_rules / drop_rules, engine/switches.py) — but only from the rules endpoint the
+    add_rules / drop_rules, engine/loop/switches.py) — but only from the rules endpoint the
     conversation header posts to. A change made HERE rides the page's one accept, which the
     server refuses while a run is active, so neither reaches the run in flight: both land at the
     next run, and an accept tried during one writes nothing."""

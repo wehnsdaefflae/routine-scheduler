@@ -15,7 +15,7 @@ def _serve_limits(page, limits):
 
 def test_the_operation_limit_is_the_served_engine_default_not_a_copy(ui, ui_page):
     """The row compares elapsed time with the limit THE ENGINE would apply, so the engine's
-    constants are served (`/api/status.action_limits`, web/actionlimits.py) and read here.
+    constants are served (`/api/status.action_limits`, engine/actions/actionlimits.py) and read here.
     """
     _serve_limits(ui_page, {"util": 300, "script": 300, "shell": 300, "wait": 42})
     ui_page.goto(f"{ui.url}/#/routines")

@@ -6,7 +6,7 @@ import json
 
 from helpers import measured_run, write_usage_stream
 from rsched import changecontracts
-from rsched.readmodels import memo
+from rsched.core import memo
 
 SLUG = "scheduler-builder"
 

@@ -1,4 +1,4 @@
-"""The `outcome-questioned` assist predicate (engine/assist_outcome.py) — a person's words question
+"""The `outcome-questioned` assist predicate (engine/assists/assist_outcome.py) — a person's words question
 what the routine PRODUCES, so the `outcome-first` rule's line reaches the run at that moment.
 """
 
@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import assist_outcome
+from rsched.engine.assists import assist_outcome
 
 COMPLAINTS = ["do you even send out applications?",
               "work on your skills… you need to get better",
@@ -31,8 +31,8 @@ def test_an_ordinary_instruction_is_not(text):
 
 def test_each_message_is_read_once_including_the_ones_boot_delivered(tmp_path, monkeypatch):
     texts = ["do you even send out applications?"]
-    monkeypatch.setattr("rsched.engine.goals.transcript_events", lambda run_dir: [])
-    monkeypatch.setattr("rsched.engine.goals.person_texts",
+    monkeypatch.setattr("rsched.engine.goals.goals.transcript_events", lambda run_dir: [])
+    monkeypatch.setattr("rsched.engine.goals.goals.person_texts",
                         lambda events, brief="": list(texts))
     ctx = SimpleNamespace(user_replies=1, run_dir=tmp_path, brief="")
     s = SimpleNamespace(ctx=ctx, loop=SimpleNamespace())

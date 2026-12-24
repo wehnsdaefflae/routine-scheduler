@@ -7,10 +7,10 @@ import json
 import jsonschema
 import pytest
 
-from rsched.engine.actions import ALWAYS_KINDS, KIND_FIELDS, KINDS
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.engine.kindexamples import KIND_EXAMPLES
-from rsched.engine.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.actions.actions import ALWAYS_KINDS, KIND_FIELDS, KINDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
+from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -24,7 +24,7 @@ def test_projection_still_accepts_that_kinds_own_example(kind):
 @pytest.mark.parametrize("kind", KINDS)
 def test_projection_keeps_every_declared_field_of_an_allowed_kind(kind):
     """…with ONE deliberate exception: `then_script` names a SCRIPT call riding a write, so it
-    is shown only where `script` is allowed too (engine/thenscript.py)."""
+    is shown only where `script` is allowed too (engine/actions/thenscript.py)."""
     required, optional = KIND_FIELDS[kind]
     props = schema_for_kinds({kind})["properties"]
     missing = [f for f in (*required, *optional) if f not in props and f != "then_script"]
@@ -88,7 +88,7 @@ def test_a_shared_field_describes_every_kind_that_accepts_it():
     `all`). The reverse — a clause for a kind that does not take the field — describes an
     argument the validator would refuse.
     """
-    from rsched.engine.kindsurface import _clause_kinds
+    from rsched.engine.actions.kindsurface import _clause_kinds
 
     for field, spec in ACTION_SCHEMA["properties"].items():
         named = {k for clause in str(spec.get("description") or "").split(" · ")
@@ -102,7 +102,7 @@ def test_a_shared_field_describes_every_kind_that_accepts_it():
 
 def test_a_shared_fields_clauses_each_carry_their_own_lead():
     """Set equality above is not enough, and a live prompt proved it."""
-    from rsched.engine.kindsurface import _clause_kinds
+    from rsched.engine.actions.kindsurface import _clause_kinds
 
     for field, spec in ACTION_SCHEMA["properties"].items():
         accepting = {k for k, (req, opt) in KIND_FIELDS.items() if field in (*req, *opt)}
@@ -126,7 +126,7 @@ def test_a_shared_fields_clauses_each_carry_their_own_lead():
 def test_every_kind_but_script_has_one_prose_bullet():
     """The harness contract glosses each kind a run can use; `script`'s gloss lives in
     CAPABILITIES beside the scripts themselves — the one documented exception."""
-    from rsched.engine.kindprose import KIND_PROSE
+    from rsched.engine.actions.schema.kindprose import KIND_PROSE
 
     covered = [k for covers, _prose in KIND_PROSE for k in covers]
     assert len(covered) == len(set(covered))
@@ -175,7 +175,7 @@ def test_module_docstring_kind_count_tracks_kinds():
     contract (F272: it read 21 while KINDS held 23). Self-updating — no hard-coded count."""
     import re
 
-    import rsched.engine.kindsurface as ks
+    import rsched.engine.actions.kindsurface as ks
 
     doc = ks.__doc__ or ""
     cited = [int(n) for n in re.findall(r"of the (\d+) kinds|all (\d+) in the schema",

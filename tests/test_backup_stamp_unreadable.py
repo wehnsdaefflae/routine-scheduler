@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.daemon import backup_watch
+from rsched.daemon.watches import backup_watch
 
 
 def _stamp(root, text: str = "2026-11-06T01:00:00+01:00"):

@@ -3,7 +3,7 @@
 // a deferred piece never became an item at all (that is how D98's stopping panel was lost for
 // six days), an undelivered report is addressed to a routine that has never heard of it, and a
 // prose-only closure leaves a live row that reads as attended to, and a designs.md order no row
-// records is decided work no count sees (readmodels/orphans.py, prose_closures.py, design_orders.py).
+// records is decided work no count sees (readmodels/items/orphans.py, prose_closures.py, design_orders.py).
 //
 // Its own module since F793 added that third group: views/messages.js was AT its size ceiling
 // with zero slack, so the extraction came first and the group second — the same move
@@ -80,7 +80,7 @@ export function orphanBanner() {
     el("div", { class: "faint small mt" }, `claimed by ${o.claimed_by}: “${o.claim}”`));
 
   // A docs/designs.md order no finding or decision row quotes: decided work outside every count
-  // (readmodels/design_orders.py). Nothing to click — self-audit records it, by quoting the heading.
+  // (readmodels/items/design_orders.py). Nothing to click — self-audit records it, by quoting the heading.
   const orderCard = (o) => el("div", { class: "card mt" },
     el("div", { class: "prose" }, o.heading),
     el("div", { class: "faint small mt" }, "docs/designs.md — no item row quotes this order"));

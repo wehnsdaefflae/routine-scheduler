@@ -7,10 +7,11 @@ import contextlib
 import threading
 from pathlib import Path
 
-from rsched import registry
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
-from rsched.web import readmodel_warm, servable
+from rsched.readmodels import readmodel_warm
+from rsched.runs import registry
+from rsched.web.files import servable
 from run_builders import FakeRunner, mk_run
 from servers import authed_client, make_test_server
 
@@ -110,8 +111,8 @@ def _fast(monkeypatch, *, settle: float = 0.3) -> None:
 
 def _record_steps(monkeypatch, *, boom: bool = False) -> list[str]:
     """Stand in for both computes; records each step as `<model>@<loop|thread>`, in order."""
-    from rsched.readmodels import change_effects
-    from rsched.web import decisions_read
+    from rsched.measures import change_effects
+    from rsched.readmodels.decisions import decisions_read
 
     steps: list[str] = []
 

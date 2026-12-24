@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.web.api_traces import KINDS, record_server_trace
+from rsched.web.diagnostics.api_traces import KINDS, record_server_trace
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
 

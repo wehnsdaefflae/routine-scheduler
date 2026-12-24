@@ -21,7 +21,7 @@ YAML 1.1 reads a bare `on` as a boolean; the loader takes that as the same word
 
 ## A job
 
-A record in the engine-owned store `state/jobs.json` (`rsched/jobs.py`):
+A record in the engine-owned store `state/jobs.json` (`rsched/fleet/jobs.py`):
 
 | field | meaning |
 |---|---|
@@ -43,7 +43,7 @@ routine page.
 
 While a job is OPEN, the run works in its workspace: relative paths, `script` (the workspace's
 own `scripts/<name>.py`, run from there, with its own `scripts/.venv` when it declares PEP 723
-dependencies and on the engine's interpreter when it declares none (`rsched/scriptenv.py`,
+dependencies and on the engine's interpreter when it declares none (`rsched/execution/scriptenv.py`,
 F764); the routine's own scripts stay
 reachable after it), `shell` and util calls, `memory_read` / `memory_write` (the workspace's own
 `.memory/`, its INDEX engine-owned like the routine's) and the `note` channel (the workspace's
@@ -60,7 +60,7 @@ run only under `write_recipe`.
 
 ## Gated processing
 
-One run's life with jobs (`engine/jobops.py`):
+One run's life with jobs (`engine/jobs/jobops.py`):
 
 1. **Boot** decides which jobs are DUE — once, at a fresh boot; a resumed leg reads the same
    ledger back (`state/jobs.json` → `run`), open job included. The digest's `JOBS` section
@@ -140,7 +140,7 @@ jobs of `fau`.
 What the old routine RECEIVED does not stop arriving: other routines still know its slug and keep
 addressing reports — and shared-store notes — to it. A switched-off routine starts no run, so both
 channels refuse at sending (docs/items.md, "A target that would never READ it"; docs/lanes-tags.md
-for notes) and name where the message should go instead (`rsched/recipients.py`). The job's
+for notes) and name where the message should go instead (`rsched/messages/recipients.py`). The job's
 `origin` is what makes that answer exact: a report for `nanogeofeld` is refused with *"'fau'
 (carries 'nanogeofeld' as its job 'nanogeofeld' — address 'fau' and name the job
 'nanogeofeld' in the title)"* first, before the lane-mates, store-sharers and tag-sharers. The run

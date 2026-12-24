@@ -7,8 +7,10 @@ written through the REAL writers so the fold meets the shapes the system appends
 """
 
 from helpers import tmp_server
-from rsched.hooks import hookwho, reportproj, store
-from rsched.readmodels import hook_activity, memo
+from rsched.core import memo
+from rsched.hooks import store
+from rsched.messages.reports import reportproj
+from rsched.readmodels import hook_activity, hookwho
 from servers import authed_client, make_test_server
 
 

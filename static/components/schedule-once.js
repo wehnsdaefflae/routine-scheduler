@@ -1,7 +1,7 @@
 // Schedule-once card (routine page): arm a ONE-SHOT future run at a picked instant — the gap
 // between cron (repeats forever) and Run now (immediate). Shows the armed one-shots with a
 // Cancel button and the daemon's fire ledger. The server only RECORDS the request in the spool
-// (rsched.schedule_once); the daemon's OneShotManager fires it once at fire_at then consumes it
+// (rsched.scheduling.schedule_once); the daemon's OneShotManager fires it once at fire_at then consumes it
 // (never repeats — nothing to clean up). A routine holding `scheduling` arms one via the
 // schedule_run action; both write the same spool. See Help → schedule-once.
 

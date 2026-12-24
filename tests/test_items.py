@@ -1,4 +1,4 @@
-"""The Items read model (`readmodels/items.py`) and its API: the merge of the item records,
+"""The Items read model (`readmodels/items/items.py`) and its API: the merge of the item records,
 changelog.jsonl, decisions-answered.json and the report ledger into one indexed shape
 (docs/items.md), and the GET /api/items filters. Rows and header are the hook stream's since
 F945 step 4, so a fixture writing `report.json` observes it too.
@@ -11,8 +11,9 @@ import json
 import pytest
 
 from helpers import seed_report, seed_reports
-from rsched.readmodels import item_counts, memo
-from rsched.readmodels import items as items_model
+from rsched.core import memo
+from rsched.readmodels.items import item_counts
+from rsched.readmodels.items import items as items_model
 
 REPORT = {
     "schema": 1, "run_id": "self-audit:20260725-000002",
@@ -21,7 +22,7 @@ REPORT = {
     "summary": "F1 carried; D1 awaits you.",
     "findings": [
         {"id": "F1", "severity": "problem", "title": "A finding with no status on disk",
-         "detail": "Blocked on D1.", "evidence": ["src/rsched/engine/loop.py"]},
+         "detail": "Blocked on D1.", "evidence": ["src/rsched/engine/loop/loop.py"]},
         {"id": "F2", "severity": "info", "title": "A finding the routine marked open",
          "status": "open", "detail": "still there"},
     ],
@@ -173,7 +174,7 @@ def test_item_shape_origin_evidence_and_refs(audit_home):
     items = _by_id(items_model.build(audit_home / "self-audit", audit_home))
     f1 = items["F1"]
     assert f1["type"] == "finding" and f1["severity"] == "problem"
-    assert f1["evidence"] == ["src/rsched/engine/loop.py"]
+    assert f1["evidence"] == ["src/rsched/engine/loop/loop.py"]
     assert f1["refs"] == ["D1"]                       # "Blocked on D1." — the graph is navigable
     assert f1["origin"] == {"routine": "self-audit", "run_id": "self-audit:20260725-000002",
                             "ts": "2026-07-25T00:38:00+00:00", "commit": "5854843551"}
@@ -198,8 +199,8 @@ def test_a_hand_trimmed_fold_stamp_reads_as_no_fold_rather_than_a_500(audit_home
     Every site now agrees: it is not a fold, the row is its own thread, and a row folded into
     it reads its status. The hook stream cannot carry such a stamp, so the rows are handed to
     the read model directly — folded from the hand-written file, as they once were served."""
-    from rsched.paths import read_jsonl
-    from rsched.reports import fold_rows
+    from rsched.core.paths import read_jsonl
+    from rsched.messages.reports.reports import fold_rows
 
     monkeypatch.setattr(items_model, "read_reports", lambda path: fold_rows(read_jsonl(path)))
     with (audit_home / ".control" / "reports.jsonl").open("a", encoding="utf-8") as fh:

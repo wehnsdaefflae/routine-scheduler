@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from types import SimpleNamespace
 
-from rsched import reminders
-from rsched.engine import remind_points
-from rsched.hooks import points
+from rsched.engine.assists import points
+from rsched.engine.reminders import remind_points
+from rsched.reminders import reminders
 
 
 def _reminder(rid: str, kind: str, pattern: str) -> reminders.Reminder:

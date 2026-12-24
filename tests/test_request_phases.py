@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from helpers import tmp_server
-from rsched.web import api_traces, reqphases, slowsample
+from rsched.web.diagnostics import api_traces, reqphases, slowsample
 
 
 def _scope(kind: str = "http") -> dict:

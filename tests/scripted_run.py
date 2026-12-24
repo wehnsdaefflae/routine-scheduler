@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from helpers import server_for, set_capabilities
 from rsched.config import ServerConfig
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import write_file
 
 TS = "20260708-070000"

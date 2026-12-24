@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from rsched import secrets
-from rsched.oauth import redirecturi, store
-from rsched.web.settings import oauth as oauth_mod
+from rsched.connections import redirecturi, store
+from rsched.secrets import secrets
+from rsched.web.connections import oauth as oauth_mod
 
 
 @pytest.fixture

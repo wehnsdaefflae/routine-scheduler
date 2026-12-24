@@ -8,9 +8,9 @@ deleted or moved away.
 from __future__ import annotations
 
 from helpers import action_ctx
-from rsched.engine.actions import validate_action
-from rsched.engine.fileops import do_read_file
-from rsched.engine.fsops import do_delete, do_mkdir, do_move
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.files.fileops import do_read_file
+from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
 
 # ---- validation -----------------------------------------------------------------------------
 

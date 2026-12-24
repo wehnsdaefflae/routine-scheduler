@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from rsched import reminders as store
-from rsched.reminders import Reminder
+from rsched.reminders import reminders as store
+from rsched.reminders.reminders import Reminder
 
 from .helpers import until
 

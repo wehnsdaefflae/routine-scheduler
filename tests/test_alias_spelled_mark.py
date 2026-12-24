@@ -1,16 +1,17 @@
 """An alias kind lands as the util call it spells, and its `assistant_action` EVENT says how it was
-spelled (`spelled`, engine/kindaliases.py) — never the payload, never the model's messages."""
+spelled (`spelled`, engine/actions/kindaliases.py) — never the payload, never the model's messages."""
 from __future__ import annotations
 
 import json
 
 from helpers import server_for
-from rsched import utils_lib, utils_run
 from rsched.endpoints.base import Completion
-from rsched.engine.history import replay_messages
-from rsched.engine.kindaliases import Spelled, event_mark, spelled_kind
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.kindaliases import Spelled, event_mark, spelled_kind
+from rsched.engine.loop.history import replay_messages
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.runs.transcript import read_events
+from rsched.utils import utils_lib
 from scripted_endpoint import finish, util
 
 

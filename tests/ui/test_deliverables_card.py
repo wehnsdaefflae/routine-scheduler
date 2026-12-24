@@ -20,7 +20,7 @@ ROWS = [{"path": "artifacts/report.md", "size": 2048, "kind": "artifact"},
 
 def _seed_with_deliverables(ui, ts: str, state: str = "finished", rows=None):
     """A run whose status.json carries a collected list — `seed_run` writes the rest."""
-    from rsched.paths import atomic_write_json, read_json
+    from rsched.core.paths import atomic_write_json, read_json
 
     run = ui.seed_run("uir", ts, state, summary="done")
     status = read_json(run / "status.json")

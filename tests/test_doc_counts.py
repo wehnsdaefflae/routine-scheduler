@@ -3,8 +3,8 @@
 import re
 from pathlib import Path
 
-from rsched.engine.actionschema import KINDS
-from rsched.engine.transcript import EVENT_TYPES
+from rsched.engine.actions.actionschema import KINDS
+from rsched.runs.transcript import EVENT_TYPES
 
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")

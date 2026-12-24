@@ -1,4 +1,4 @@
-"""The util-output spill store (engine/outputs.py): output too large for its observation
+"""The util-output spill store (engine/observations/outputs.py): output too large for its observation
 is saved in full to `.util_outputs/` instead of destroyed, the pointer rides the
 observation that lost the middle, the store is gitignored + engine-owned + pruned, and
 earlier runs' spills reach the next run through the state digest.
@@ -6,11 +6,11 @@ earlier runs' spills reach the next run through the state digest.
 
 from types import SimpleNamespace
 
-from rsched.engine import outputs
-from rsched.engine.composer import state_digest
-from rsched.engine.executor import dispatch
-from rsched.engine.observations import OBS_CAP_CHARS, format_observation, truncate
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.executor import dispatch
+from rsched.engine.observations import outputs
+from rsched.engine.observations.observations import OBS_CAP_CHARS, format_observation, truncate
+from rsched.engine.prompt.composer import state_digest
+from rsched.permissions.grantpolicy import GrantPolicy
 from util_output_ctx import _ctx
 
 BIG = "x" * (OBS_CAP_CHARS * 2)

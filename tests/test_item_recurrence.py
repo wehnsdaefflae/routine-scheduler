@@ -1,5 +1,5 @@
 """A closed item whose fix's own change contract reads its signature still present, or moved
-the wrong way, is `recurred` (D262, readmodels/item_recurrence.py); a confirmed fix, an
+the wrong way, is `recurred` (D262, readmodels/items/item_recurrence.py); a confirmed fix, an
 unmeasured one, and a signature that never occurred on either side are not."""
 
 from __future__ import annotations
@@ -10,7 +10,8 @@ import pytest
 
 from helpers import measured_run, write_usage_stream
 from rsched import changecontracts
-from rsched.readmodels import item_recurrence, memo
+from rsched.core import memo
+from rsched.readmodels.items import item_recurrence
 
 SLUG = "doer"
 MIDNIGHT = "2026-10-02T12:00:00+02:00"      # after run 2, before run 3

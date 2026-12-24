@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from helpers import tmp_server
-from rsched.readmodels import summaries
+from rsched.readmodels.items import summaries
 from run_builders import mk_run
 
 TS = "20260905-090000"
@@ -130,7 +130,7 @@ def test_concurrent_mark_read_clicks_all_land(tmp_path):
 def test_a_summary_and_a_routine_card_carry_what_the_run_produced(api_client, make_routine):
     """D259: the engine-collected deliverables reach the Messages item and the routine card's
     last run, read from status.json — and a run that produced nothing carries an empty list."""
-    from rsched.paths import atomic_write_json, read_json
+    from rsched.core.paths import atomic_write_json, read_json
 
     c, _tmp = api_client
     d = make_routine(slug="maker")

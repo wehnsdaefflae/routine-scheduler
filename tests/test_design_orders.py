@@ -1,10 +1,10 @@
-"""A docs/designs.md ORDER no item row records is surfaced (readmodels/design_orders.py)."""
+"""A docs/designs.md ORDER no item row records is surfaced (readmodels/items/design_orders.py)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.readmodels import design_orders
+from rsched.readmodels.items import design_orders
 
 
 def _repo(tmp_path: Path, *headings: str) -> Path:

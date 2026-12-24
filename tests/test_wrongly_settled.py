@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from rsched import cli
-from rsched.report_threads import disposed_by_non_owner
-from rsched.reports import (
+from rsched.cli import cli
+from rsched.messages.reports.report_threads import disposed_by_non_owner
+from rsched.messages.reports.reports import (
     Disposal,
     file_report,
     read_reports,

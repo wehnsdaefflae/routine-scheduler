@@ -52,7 +52,7 @@ image default that does not take images (`config/decisionconf.py`). Each model c
 an obvious answer, showing latency, P(yes) and usage.
 
 **An instance with no decision model tells a run nothing about typed questions** — the
-CAPABILITIES line naming them is empty when the catalog is (`engine/decisioncatalog.py`), so
+CAPABILITIES line naming them is empty when the catalog is (`engine/prompt/decisioncatalog.py`), so
 configuring the first model is what makes the capability visible. Until D288 this was a KIND
 projected out of the schema; since the capability travels by util, what is withheld is the
 knowledge of which models answer, which is the thing a run needs to name one.
@@ -99,7 +99,7 @@ Two classifications the engine used to put to a chat model go to the decision mo
 **A refusal**: a prose reply no decline marker confirmed is screened (`refusal · classify
 reply`); P(refusal) under `refusal.FLAG_THRESHOLD` (0.3) clears it, and only a reply at or above
 it — or any reply, when no decision model answers — reaches the `tool_call` chat judge
-(`refusal · judge reply`). **A finish's claims**: for the routines `engine/claim_screen.py`
+(`refusal · judge reply`). **A finish's claims**: for the routines `engine/finish/claim_screen.py`
 names, a finish whose every claim scores ≥ 0.95 skips the prose verifier. Both sites keep
 writing `.control/decision-shadow.jsonl` — each model's answer wherever both spoke, and
 `judge_skipped: true` where the screen's answer stood — so the bars stay revisable.
@@ -147,7 +147,7 @@ told where to go rather than merely refused.
   decision role, else the instance default for its payload (see *Per routine* above). Images
   bound for a text-only model are refused, naming the models that take them.
 - `background: true` defers the call like any other util call, and its spend still books
-  against the run (`engine/utilspend.py`).
+  against the run (`engine/actions/utilspend.py`).
 
 The observation is numbers only:
 

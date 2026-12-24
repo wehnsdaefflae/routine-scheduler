@@ -1,8 +1,8 @@
 """The retrieval BACKEND the in-run layer scores with — lexical, the engine's own baseline.
 
 It is deliberately the engine's own arithmetic, not a better lexical scorer: it reuses
-`engine/recall.py`'s stopwords-and-overlap shape, because what the in-run layer surfaces must be
-WHAT IS RUNNING TODAY rather than a variant of it.
+`engine/memory/recall.py`'s stopwords-and-overlap shape, because what the in-run layer surfaces must
+be WHAT IS RUNNING TODAY rather than a variant of it.
 
 An embeddings backend lived here beside it, for the console subpage's retrieval bench — the
 head-to-head comparison that page existed to run. The operator removed that subpage (F959),
@@ -20,12 +20,12 @@ from dataclasses import dataclass
 
 from .stores import Condition
 
-#: Tokens too common to carry signal — `engine/recall.py`'s list, kept in step deliberately so
-#: the baseline is the engine's own behaviour rather than a variant of it. The engine already
-#: imports this package (`engine/tails.py` → `playground.runtime`), so the copy avoids an import
-#: cycle; what makes it safe is the pin:
-#: tests/test_playground.py::test_the_lexical_baseline_is_the_engines_own_tokenizer reds if the
-#: two drift, because a drifted copy would silently stop being the baseline it claims to be.
+#: Tokens too common to carry signal — `engine/memory/recall.py`'s list, kept in step deliberately
+#: so the baseline is the engine's own behaviour rather than a variant of it. The engine already
+#: imports this package (`engine/prompt/tails.py` → `playground.runtime`), so the copy avoids an
+#: import cycle; what makes it safe is the pin:
+#: tests/test_playground.py::test_the_lexical_baseline_is_the_engines_own_tokenizer reds if the two
+#: drift, because a drifted copy would silently stop being the baseline it claims to be.
 STOPWORDS = frozenset({
     "the", "a", "an", "and", "or", "of", "to", "in", "on", "for", "with", "from", "at", "by",
     "is", "it", "this", "that", "what", "when", "read", "file", "files", "run", "turn", "md",

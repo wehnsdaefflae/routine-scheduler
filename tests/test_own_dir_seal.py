@@ -8,9 +8,9 @@ import pytest
 
 from ctx_builders import make_ctx
 from helpers import run_context, server_config
-from rsched import ownseal, sandbox
-from rsched.engine.executor import dispatch
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.executor import dispatch
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.sandbox import ownseal, sandbox
 
 
 def _dir_with_children(tmp_path: Path) -> Path:
@@ -55,7 +55,7 @@ def test_the_own_dir_is_still_visible_and_its_ordinary_children_writable(tmp_pat
     `cp … state/x.json` and a python write to `state/*.json` are what shell-holding routines
     measurably do (the 30 `ungated_write` health records of 2026-10-18 to 2026-10-21). The
     third shape they used, `cat >> LEDGER.md`, is the one P1 SEALED: the engine writes that
-    record from the finish summary (`rsched/runledger.py`).
+    record from the finish summary (`rsched/runs/runledger.py`).
     """
     own = _dir_with_children(tmp_path)
     ro, rw, ls = _spec(own)
@@ -96,7 +96,7 @@ def test_the_sealed_names_are_the_gates_own_constants(tmp_path):
     `grants` — the same two the file gate reads through `grantpolicy.is_recipe_path` — so a
     rename cannot leave the kernel jail enforcing yesterday's names.
     """
-    from rsched.grants import CONFIG_FILE, RECIPE_PREFIXES
+    from rsched.permissions.grants import CONFIG_FILE, RECIPE_PREFIXES
 
     sealed = ownseal.sealed_names(recipe_unlocked=False)
     assert CONFIG_FILE in sealed

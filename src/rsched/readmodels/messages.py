@@ -18,7 +18,7 @@ page — a READ MODEL: nothing here writes a message.
 
 `answer-*` files (question answers) stay OFF this surface on purpose: they belong to the
 Decisions page's record, and rendering them as messages would fork that vocabulary.
-The write half lives in `web/api_messages.py`; the decision record for what is and is not
+The write half lives in `web/routines/api_messages.py`; the decision record for what is and is not
 writable per folder is docs/messages.md.
 """
 
@@ -27,10 +27,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..engine.inbox import optional_freight
-from ..paths import read_json
-from ..reports import read_reports, reports_path
-from .stamps import instant
+from rsched.core.paths import read_json
+from rsched.core.stamps import instant
+from rsched.messages.inbox import optional_freight
+from rsched.messages.reports.reports import read_reports, reports_path
 
 READ_CAP = 50            # the read folder is history — cap it, newest first
 _UNDATED = datetime.min.replace(tzinfo=UTC)

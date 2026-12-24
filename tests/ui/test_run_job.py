@@ -7,7 +7,7 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from rsched import jobs
+from rsched.fleet import jobs
 
 from .helpers import watch_requests
 

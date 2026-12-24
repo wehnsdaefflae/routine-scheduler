@@ -1,4 +1,4 @@
-"""The durable run record's two halves (engine/runrecord.py): the FINGERPRINT — what made the
+"""The durable run record's two halves (engine/finish/runrecord.py): the FINGERPRINT — what made the
 run — and QUALITY — how it went. A routine's input changes from run to run, so conclusions about
 a change are drawn from these, compared across the runs on either side of it."""
 
@@ -11,9 +11,9 @@ from ctx_builders import make_ctx
 from helpers import server_for
 from rsched import __version__
 from rsched.config import load_routine
-from rsched.engine import runrecord
-from rsched.engine.history import prior_counters
-from rsched.engine.runtime import run_routine
+from rsched.engine.finish import runrecord
+from rsched.engine.loop.history import prior_counters
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish, write_file
 
 TS = "20261008-140000"
@@ -34,8 +34,8 @@ def _records(d) -> list[dict]:
 
 
 def test_a_run_records_what_made_it_and_how_it_went(make_routine, scripted, monkeypatch):
-    from rsched.engine import verifier
-    from rsched.engine.inbox import file_message
+    from rsched.engine.finish import verifier
+    from rsched.messages.inbox import file_message
 
     monkeypatch.setattr(verifier, "refuted", lambda loop, claims, summary: [])
     d = make_routine(slug="recorded", workflow_md=DONE_WHEN_MD)
@@ -109,7 +109,7 @@ def test_a_rule_revision_moves_only_that_rules_hash(tmp_path):
 def test_a_missing_rules_home_raises_instead_of_hashing_every_rule_empty(tmp_path):
     """S4. `rule_hashes` used to take `Path | None` and fall back to `Path(rules_home or "")`,
     which read `./<slug>.md`, failed, and returned "" for EVERY held rule — and "" is exactly
-    what `readmodels/change_keys.py` reads as "this rule was revised", so the one state the
+    what `measures/change_keys.py` reads as "this rule was revised", so the one state the
     default handled wrote a believable WRONG record on the Changes page instead of failing. The
     home is now a required `Path`: absent it, the call raises where the wiring broke, and ""
     keeps its one real meaning, a rule file that is missing."""

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from rsched import lanes
+from rsched.fleet import lanes
 
 from .helpers import start_conversation
 from .viewports import LONG_TOKEN, PHONE

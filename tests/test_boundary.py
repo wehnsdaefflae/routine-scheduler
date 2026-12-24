@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 from gate_loops import _gate_loop
 from rsched.config import ModelRef
-from rsched.engine import window
-from rsched.engine.boundary import decide
-from rsched.engine.window import compact_if_needed
+from rsched.engine.context.boundary import decide
+from rsched.engine.prompt import window
+from rsched.engine.prompt.window import compact_if_needed
 
 REF = ModelRef("e", "m", context_tokens=100_000, max_tokens=0)
 CACHED = {"cached_in": 5_000, "cache_write": 1_000}
@@ -170,7 +170,7 @@ def test_a_real_run_reads_its_stages_and_turn_budget(make_routine, monkeypatch):
     fakes — feed the same decision: two declared stages, the first recorded via the run's own
     cursor at turn 60, 400 turns of budget."""
     from helpers import run_context
-    from rsched.engine.loop import EngineLoop
+    from rsched.engine.loop.loop import EngineLoop
     from scripted_run import TS, _server
 
     d = make_routine(slug="stagey", budgets={"max_turns": 400},

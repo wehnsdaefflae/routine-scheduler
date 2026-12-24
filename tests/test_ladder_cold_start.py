@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.engine import ladder
+from rsched.engine.oversight import ladder
 
 SETTINGS = {"enabled": True, "turn_interval": 10, "rung_height": 2, "oversight_turns": 20}
 
@@ -31,7 +31,7 @@ def test_the_width_judgement_is_one_pure_predicate():
     """It lives in the ladder's PURE half (`oversight`) because that is what it is — and the
     trigger has one call to it, so there is no second opinion about which windows are vacuous.
     """
-    from rsched.engine import oversight
+    from rsched.engine.oversight import oversight
 
     assert oversight.worth_a_rung(0) is False
     assert oversight.worth_a_rung(1) is True

@@ -1,10 +1,10 @@
-"""`GET /api/questions` is BOUNDED (F810, `web/decisions_window.py`)."""
+"""`GET /api/questions` is BOUNDED (F810, `readmodels/decisions/decisions_window.py`)."""
 
 import pytest
 
-from rsched import answerfile, patchreceipt
-from rsched.paths import atomic_write_json
-from rsched.web import decisions_window
+from rsched.core.paths import atomic_write_json
+from rsched.messages import answerfile, patchreceipt
+from rsched.readmodels.decisions import decisions_window
 from servers import authed_client, make_test_server
 
 

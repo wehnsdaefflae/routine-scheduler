@@ -3,10 +3,9 @@
 
 import pytest
 
-from rsched import withdraw
-from rsched.engine import inbox
-from rsched.paths import atomic_write_json, read_json
-from rsched.web import decisions_window
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.messages import inbox, withdraw
+from rsched.readmodels.decisions import decisions_window
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 

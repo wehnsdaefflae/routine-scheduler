@@ -38,7 +38,7 @@ def _swap_loop(server, models: dict[str, str]):
 
 
 def test_role_swap_cheap_is_served_by_the_fleet_default_when_the_routine_names_none():
-    from rsched.engine import roleswap
+    from rsched.engine.models import roleswap
 
     loop, events = _swap_loop(_server(system_model="Big", system_tool_call_model="Cheap"),
                               {"main": "Big"})
@@ -53,7 +53,7 @@ def test_role_swap_cheap_still_stands_down_with_no_default_set():
     """Unset, nothing changes: `tool_call` falls through to `system_model`, which is the model
     `main` already runs — so there is no cheaper model and the stand-down is the honest answer.
     """
-    from rsched.engine import roleswap
+    from rsched.engine.models import roleswap
 
     loop, events = _swap_loop(_server(system_model="Big"), {"main": "Big"})
 
@@ -66,7 +66,7 @@ def test_role_swap_cheap_still_stands_down_with_no_default_set():
 def test_role_swap_never_serves_cheap_with_the_model_main_already_runs():
     """A default pointed at the model `main` runs is no saving, and must not be announced as
     one."""
-    from rsched.engine import roleswap
+    from rsched.engine.models import roleswap
 
     loop, events = _swap_loop(_server(system_model="Big", system_tool_call_model="Big"),
                               {"main": "Big"})
@@ -84,7 +84,7 @@ def test_a_routine_that_configures_no_main_can_climb_back_out_of_cheap():
     stranded on the cheap model for the rest of the run. Removing the override is the honest
     inverse: `main` resolves through the instance default again, exactly as before the swap.
     """
-    from rsched.engine import roleswap
+    from rsched.engine.models import roleswap
 
     loop, events = _swap_loop(_server(system_model="Big", system_tool_call_model="Cheap"), {})
 
@@ -103,7 +103,7 @@ def test_a_routine_that_configures_no_main_can_climb_back_out_of_cheap():
 def test_cheap_model_resolves_the_fleet_default_and_only_a_distinct_one():
     """One rule (`roleswap.cheap_model`): the routine's own `tool_call`, else the fleet default,
     and only when it differs from what `main` resolves to."""
-    from rsched.engine import roleswap
+    from rsched.engine.models import roleswap
 
     for server, expected in ((_server(system_model="Big", system_tool_call_model="Cheap"),
                               "Cheap"),

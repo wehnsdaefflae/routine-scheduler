@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched import sandbox, scripts
+from rsched.execution import scripts
+from rsched.sandbox import sandbox
 
 #: Execs a bare `gu`, so it fails whichever shape this host produces.
 GU_CALLER = '''\

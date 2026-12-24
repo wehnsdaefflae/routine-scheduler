@@ -5,15 +5,15 @@ and the per-kind denial messages validate_action surfaces."""
 from __future__ import annotations
 
 from grant_builders import AUTHORING, COMMUNICATION, _lib
-from rsched.grantpolicy import GrantPolicy
-from rsched.grants import (
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.grants import (
     EMPTY_CAPABILITIES,
     capabilities_for,
     floor_capabilities,
     normalize_capabilities,
     read_library_requires,
 )
-from rsched.policyload import load_policy
+from rsched.permissions.policyload import load_policy
 
 # ------------------------------------------------------------- normalize_capabilities
 
@@ -93,7 +93,7 @@ def test_a_forever_grant_on_a_setting_writes_the_setting_itself(tmp_path):
     — without activating any permission — and never lowers one already set."""
     from types import SimpleNamespace
 
-    from rsched.web.grants_apply import _apply_capability
+    from rsched.permissions.grants_apply import _apply_capability
 
     perms = tmp_path / "permissions"
     perms.mkdir(parents=True)
@@ -328,7 +328,7 @@ def test_the_recipe_denial_names_the_request_route_once():
     """The request route is a whole sentence of its own ("If it is essential, request it:
     ask_user with request: …"). The recipe denial prefixed it with ", or request it: " and the
     model read "or request it: If it is essential, request it: ask_user …" on every refusal."""
-    from rsched.grantpolicy import REQUEST_ROUTE_MARK
+    from rsched.permissions.grantpolicy import REQUEST_ROUTE_MARK
 
     denial = GrantPolicy().deny({"kind": "edit_file", "path": "stages/collect.md"})
     assert denial is not None and denial.count("request it:") == 1
@@ -339,7 +339,7 @@ def test_the_recipe_denial_names_the_request_route_once():
 def test_validate_action_carries_capability_denials():
     """The capability check rides the same retry cycle as the workflow allowlist; finish is
     always permitted and grants=None means unrestricted."""
-    from rsched.engine.actions import validate_action
+    from rsched.engine.actions.actions import validate_action
 
     policy = GrantPolicy(active=("messaging-discord",),
                          gated_utils={"discord": ("messaging-discord",)},
@@ -358,7 +358,7 @@ def test_validate_action_carries_capability_denials():
 
 
 def test_lint_flags_bad_requires():
-    from rsched.workflows.lint import lint_permission_text, lint_rule_text
+    from rsched.lint.lint import lint_permission_text, lint_rule_text
 
     bad = ("---\ntags: [a, b, c]\nrequires:\n  actions: [dance]\n  runs: all\n---\n"
            "# permission: x — y\n\nlong enough body\nmore\n")
@@ -557,7 +557,7 @@ def test_verb_scoped_grant_survives_the_floor_and_stays_gated(tmp_path):
 def test_normalize_expects_validates_class_and_name():
     """`expects:` is entity CLASS → names, with '*' for 'at least one'. A bad row is dropped
     and reported, never raised — a soft edge must not be able to break a run."""
-    from rsched.grants import normalize_expects
+    from rsched.permissions.grants import normalize_expects
 
     out, problems = normalize_expects({"machine": ["*"], "secret": ["STATUS_HOST_TOKEN"],
                                        "fs-write": "/srv/site"})
@@ -575,7 +575,7 @@ def test_normalize_expects_validates_class_and_name():
 def test_read_library_expects_reads_permissions_and_rules(tmp_path):
     """One reader for both halves: a permission may require AND expect, a rule may only
     expect. Docs declaring neither are simply absent from the map."""
-    from rsched.grants import read_library_expects
+    from rsched.permissions.grants import read_library_expects
 
     (tmp_path / "permissions").mkdir()
     (tmp_path / "rules").mkdir()

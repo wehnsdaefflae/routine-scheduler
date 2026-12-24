@@ -6,7 +6,7 @@ from helpers import routine_yaml
 from rsched.config import ServerConfig, load_routine
 from rsched.daemon.events import EventBus
 from rsched.daemon.runner import Runner
-from rsched.patterns import fields
+from rsched.settings import fields
 
 
 def _write(root, raw):

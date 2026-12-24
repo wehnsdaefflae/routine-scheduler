@@ -12,8 +12,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ValidationError
 
-from ...config import ServerConfig
-from .common import reload_into, server_of, update_config
+from rsched.config import ServerConfig
+from rsched.config.common import reload_into, server_of, update_config
 
 router = APIRouter()
 

@@ -10,14 +10,14 @@ import pytest
 import yaml
 
 from helpers import tool
-from rsched import library_docs
-from rsched.daemon.gate_prepare import ADMIT
-from rsched.engine.actionschema import KINDS
-from rsched.engine.capabilities import PERMISSION_NOTE_MAX_CHARS
-from rsched.entities import guarded_roots
-from rsched.utils_header import header_problems
-from rsched.workflows.lint import lint_all
-from rsched.workflows.pyworkflow import parse_py
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.prompt.capabilities import PERMISSION_NOTE_MAX_CHARS
+from rsched.library import library_docs
+from rsched.library.workflows.pyworkflow import parse_py
+from rsched.lint.lint import lint_all
+from rsched.permissions.entities import guarded_roots
+from rsched.scheduling.gates.gate_prepare import ADMIT
+from rsched.utils.utils_header import header_problems
 
 REPO = Path(__file__).resolve().parent.parent
 LIBRARY_SEED = REPO / "library-seed"

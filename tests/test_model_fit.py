@@ -6,14 +6,14 @@ labels "impossible" is exactly what dies with context_length_exceeded on turn on
 from types import SimpleNamespace
 
 from rsched.config import EndpointConfig, ModelConfig
-from rsched.engine.compaction import window_ceiling_tokens
-from rsched.web.model_fit import (
+from rsched.endpoints.model_fit import (
     TIGHT_INPUT_TOKENS,
     effective_window_pair,
     fit_fields,
     model_window_problem,
     window_meta,
 )
+from rsched.engine.context.compaction import window_ceiling_tokens
 
 
 def _server(models: dict, endpoints: dict) -> SimpleNamespace:

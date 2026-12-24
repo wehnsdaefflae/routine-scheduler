@@ -7,8 +7,8 @@ from __future__ import annotations
 import yaml
 
 from helpers import server_for, transcript_events
-from rsched import autoapply
-from rsched.engine.runtime import run_routine
+from rsched.engine.loop.runtime import run_routine
+from rsched.settings import autoapply
 from rsched.web import autoapply_drain
 from scripted_endpoint import finish
 

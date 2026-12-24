@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched import spool
+from rsched.core import spool
 
 
 def test_same_second_burst_sorts_in_write_order(tmp_path: Path):

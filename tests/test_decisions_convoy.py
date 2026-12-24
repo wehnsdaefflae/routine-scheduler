@@ -5,9 +5,9 @@ from __future__ import annotations
 import shutil
 import threading
 
-from rsched.paths import atomic_write_json
-from rsched.readmodels import memo
-from rsched.web import decisions_read
+from rsched.core import memo
+from rsched.core.paths import atomic_write_json
+from rsched.readmodels.decisions import decisions_read
 from run_builders import mk_run
 from servers import make_test_server
 

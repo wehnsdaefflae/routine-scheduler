@@ -1,7 +1,7 @@
 // A relayed noVNC screen, as the console's pages and docks open one — the shared browser's
 // (`browser-view`) and every agent desktop's (`desktop-view`). ONE builder for all of them: the
 // query shape below is load-bearing (`path` decides where the socket goes), and two copies of
-// it would drift. The server half is web/screen_proxy.py + web/api_screen_view.py; the prefixes
+// it would drift. The server half is web/screens/screen_proxy.py + web/screens/api_screen_view.py; the prefixes
 // are spelled there too.
 //
 // EVERY SCREEN LOADS THROUGH THE CONSOLE'S OWN ORIGIN (F527), never from the configured address:

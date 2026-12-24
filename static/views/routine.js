@@ -55,7 +55,7 @@ export async function render(view, slug, query = {}) {
 
   // ONE message box: "Queue for next run" files it in the inbox (the next run reads it at
   // boot); "Run now" starts a run, and with words in the box that run does that ONE job instead
-  // of its recipe's Done when (engine/brief.py). Its folders — inbox, outbox, read, received —
+  // of its recipe's Done when (runs/brief.py). Its folders — inbox, outbox, read, received —
   // are the Messages section below the runs.
   const composerHost = el("div", { class: "nextrun" });
   const runBtn = el("button", { class: "btn", disabled: !llmReady || Boolean(d.active_run),
@@ -232,7 +232,7 @@ function turnCell(r) {
   return `${r.turn} (window ${w.turns}/${w.max_turns}, resumed at ${w.base_turn})`;
 }
 
-// The GATE's verdict on the fire a run row IS (readmodels/gate_history.py, R2764) — the
+// The GATE's verdict on the fire a run row IS (runs/gate_history.py, R2764) — the
 // operator's words: "like the list of previous runs under 'What a finished run delivers' we also
 // need a history of the previous gates. which ones fired, which ones didn't". The run history is
 // already the fire history, because a SKIPPED fire leaves a run dir (daemon/runner.py claims it
@@ -245,7 +245,7 @@ const GATE_CLS = { run: "ok", skip: "idle", bypass: "ok", error: "failed" };
 // checks — so the hover carries why the fire happened at all, then each check's own answer.
 function gateTitle(g) {
   return [`fire reason: ${g.fire_reason || "unrecorded"}`,
-    // whose checks these were (rsched/gatecompose.py): the next-fire gate a run wrote, or the
+    // whose checks these were (rsched/scheduling/gates/gatecompose.py): the next-fire gate a run wrote, or the
     // routine's own, which takes over when a run's could not be used
     ...(g.source === "run" ? ["checks: the gate the last run wrote for this fire"] : []),
     ...(g.rejected ? [`the last run's own gate was set aside: ${g.rejected}`] : []),

@@ -1,4 +1,4 @@
-"""What a maintenance row is FOR (`readmodels/item_purpose.py`): something RAISED about this
+"""What a maintenance row is FOR (`readmodels/items/item_purpose.py`): something RAISED about this
 instance, or a move in an EXCHANGE between routines — the operator's *"we need to separate
 internal issues from intra routine communication"* (2026-12-23), measured that day as 1,716 of
 3,837 served `R` rows being replies, all under one `reports` chip. These guards are the one rule
@@ -9,8 +9,9 @@ earlier rows over, and a run's own summary.
 from __future__ import annotations
 
 from helpers import seed_report, seed_reports
-from rsched.readmodels import item_counts, item_purpose, memo
-from rsched.readmodels import items as items_model
+from rsched.core import memo
+from rsched.readmodels.items import item_counts, item_purpose
+from rsched.readmodels.items import items as items_model
 
 
 def _report(report_id: str, **extra: object) -> dict:

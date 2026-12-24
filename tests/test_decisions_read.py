@@ -12,10 +12,10 @@ import shutil
 import yaml
 
 from helpers import seed_report
-from rsched.item_records import SELF_AUDIT_SLUG
-from rsched.paths import atomic_write_json
-from rsched.readmodels import memo
-from rsched.web import decisions_ledger, decisions_read
+from rsched.core import memo
+from rsched.core.paths import atomic_write_json
+from rsched.items.item_records import SELF_AUDIT_SLUG
+from rsched.readmodels.decisions import decisions_ledger, decisions_read
 from run_builders import mk_run
 from servers import make_test_server
 

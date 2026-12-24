@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.paths import directly_under
-from rsched.readmodels import surface_gate, surface_outcome, surface_overhead
+from rsched.core.paths import directly_under
+from rsched.setup import surface_gate, surface_outcome, surface_overhead
 
 
 def test_a_dir_directly_under_the_conversations_home_is_one(tmp_path: Path) -> None:

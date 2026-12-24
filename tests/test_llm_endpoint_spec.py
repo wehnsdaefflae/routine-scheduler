@@ -10,13 +10,14 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import server_config, util_library, write_util
-from rsched import secrets, utils_run
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints import routine_env
 from rsched.endpoints.base import Completion
-from rsched.engine.exec_env import _decision_env, _extra_secrets, _llm_env
-from rsched.engine.llmaction import do_list_models
-from rsched.engine.subruns import SubrunManager
+from rsched.engine.actions.exec_env import _decision_env, _extra_secrets, _llm_env
+from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.models.llmaction import do_list_models
+from rsched.execution import utils_run
+from rsched.secrets import secrets
 
 DECLARING = '''"""llmish — declares the endpoint vars.
 
@@ -105,7 +106,7 @@ def test_list_models_names_the_configured_endpoints():
 
 
 def test_a_child_run_cannot_take_an_endpoint_spec():
-    """A child is configured with `models["main"] = <catalog name>` (engine/childrun.py), so an
+    """A child is configured with `models["main"] = <catalog name>` (engine/children/childrun.py), so an
     endpoint spec is a name it cannot find at its first turn — refused with the catalog."""
     ctx = SimpleNamespace(registry=_Registry(), routine=SimpleNamespace(models={}, efforts={}),
                           server=_server())
@@ -234,7 +235,7 @@ def test_the_keys_var_is_credential_shaped_so_the_authoring_gate_forces_its_decl
     a util that reads it without declaring it is rejected. That is not a convention, it is what
     makes the name safe to carry a key.
     """
-    from rsched.utils_header import undeclared_secrets
+    from rsched.utils.utils_header import undeclared_secrets
 
     body = 'import os\nos.environ["RSCHED_LLM_KEYS"]\n'
     assert "RSCHED_LLM_KEYS" in undeclared_secrets('"""u — t.\n\nsecrets: (none)\n"""\n' + body)
@@ -256,7 +257,7 @@ def test_the_setup_surface_does_not_ask_the_operator_to_add_them(tmp_path):
     """They are assembled from `endpoints:` and each endpoint's own key ladder — nothing the
     operator can put in the secrets store, so a row telling him to is a false blocker.
     """
-    from rsched.readmodels.surface import routine_surface
+    from rsched.setup.surface import routine_surface
 
     lib = tmp_path / "lib"
     for sub in ("permissions", "rules", "utils"):

@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.hooks import reportproj
-from rsched.reports import reports_path
-from rsched.web import report_answers
+from rsched.messages import report_answers
+from rsched.messages.reports import reportproj
+from rsched.messages.reports.reports import reports_path
 
 
 def _rows(home: Path) -> list[dict]:
@@ -36,7 +36,7 @@ def test_a_routed_report_is_recorded_and_its_owner_is_still_told(tmp_path, monke
     (tmp_path / "owner").mkdir()
     (tmp_path / "owner" / "routine.yaml").write_text("slug: owner\n")
     told: list[tuple] = []
-    monkeypatch.setattr("rsched.engine.inbox.file_message",
+    monkeypatch.setattr("rsched.messages.inbox.file_message",
                         lambda d, text, **kw: told.append((d, text, kw)))
 
     class Server:
@@ -95,7 +95,7 @@ def test_a_repeat_answer_does_not_tell_the_target_again(tmp_path, monkeypatch):
     (tmp_path / "owner").mkdir()
     (tmp_path / "owner" / "routine.yaml").write_text("slug: owner\n")
     told: list[str] = []
-    monkeypatch.setattr("rsched.engine.inbox.file_message",
+    monkeypatch.setattr("rsched.messages.inbox.file_message",
                         lambda d, text, **kw: told.append(text))
 
     class Server:
@@ -115,9 +115,9 @@ def test_an_unreadable_ledger_still_relays_the_answer(tmp_path, monkeypatch):
     (tmp_path / "owner").mkdir()
     (tmp_path / "owner" / "routine.yaml").write_text("slug: owner\n")
     told: list[str] = []
-    monkeypatch.setattr("rsched.engine.inbox.file_message",
+    monkeypatch.setattr("rsched.messages.inbox.file_message",
                         lambda d, text, **kw: told.append(text))
-    monkeypatch.setattr("rsched.web.report_answers.read_jsonl",
+    monkeypatch.setattr("rsched.messages.report_answers.read_jsonl",
                         lambda p: (_ for _ in ()).throw(OSError("unreadable")))
 
     class Server:

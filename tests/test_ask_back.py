@@ -7,13 +7,14 @@ import json
 import pytest
 
 from helpers import seed_local_reminders, server_for, set_capabilities
-from rsched import reminders as store
-from rsched import utils_lib, utils_run
-from rsched.engine.interact import _held_not_settled
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import atomic_write_json, read_json
-from rsched.reminders import Reminder
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.asks.interact import _held_not_settled
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.reminders import reminders as store
+from rsched.reminders.reminders import Reminder
+from rsched.runs.transcript import read_events
+from rsched.utils import utils_lib
 from scripted_endpoint import WORKFLOW_MD, finish, util, write_file
 
 TS = "20260708-070000"
@@ -63,7 +64,7 @@ def _arm(case: str, d, monkeypatch) -> tuple[dict, list]:
         return ({"say": "the shared store would carry this", "kind": "ask_user",
                  "mode": "blocking", "question": "May I keep this caution in the shared store?",
                  "request": "reminders:global"}, ran)
-    from rsched import secrets as secrets_mod
+    from rsched.secrets import secrets as secrets_mod
 
     monkeypatch.setattr(utils_run, "run_util", lambda _home, name, _args, **_kw:
                         (ran.append(name) or (0, "ran", "")))

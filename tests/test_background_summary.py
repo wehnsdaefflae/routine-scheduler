@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched.engine import background_summary
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.background import background_summary
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
 
 TS = "20260708-090000"
@@ -82,7 +82,7 @@ def test_both_losses_in_one_run_are_two_lines_not_one():
 @pytest.fixture
 def gated_util(monkeypatch):
     """A `util` dispatch whose calls are driven by EVENTS, never by sleeps."""
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     gate = SimpleNamespace(release=threading.Event(), landed=threading.Event(),
                            hang=threading.Event())
@@ -181,7 +181,7 @@ def test_a_landed_call_and_a_running_one_are_reported_as_two_separate_losses(
     """Both can happen in one run, and the summary must say both — one result exists unread,
     the other is gone. `SETTLE_SECONDS` is shortened so the still-running call is abandoned
     promptly; nothing about the ORDER depends on that number."""
-    import rsched.engine.background as background_mod
+    import rsched.engine.background.background as background_mod
 
     monkeypatch.setattr(background_mod, "SETTLE_SECONDS", 0.2)
     d = make_routine(slug="bgboth")

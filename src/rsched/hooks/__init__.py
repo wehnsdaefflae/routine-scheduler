@@ -38,7 +38,7 @@ new addressees, then retiring the duplicated paths) are built on.
 
 The vocabularies below live HERE rather than in `reminders.py` for the same reason: a trigger
 and a disposition are hook concepts that the reminder store happens to use, not reminder
-concepts the rest of the system borrows. `rsched.reminders` imports them back (`KINDS` is
+concepts the rest of the system borrows. `rsched.reminders.reminders` imports them back (`KINDS` is
 `TRIGGER_KINDS` under the store's own name), so there is one tuple, not two kept equal.
 """
 
@@ -51,7 +51,7 @@ from dataclasses import dataclass, field
 #: - `match`    — a pattern over something the run produced (see `TRIGGER_KINDS`).
 #: - `moment`   — a special turn of the run (see `TURN_MOMENTS`).
 #: - `schedule` — a time: a ONE-SHOT, armed from the routine page or by a routine's own
-#:                `schedule_run` action (`hooks/scheduleproj.py`, D152 gap 5). Naming the field
+#:                `schedule_run` action (`scheduling/scheduleproj.py`, D152 gap 5). Naming the field
 #:                at step 1 was meant to keep the next time-fired mechanism from becoming a
 #:                fourth store, and that is what it did: the spool is still the source the
 #:                daemon fires from, and the stream now answers what will fire LATER — the one

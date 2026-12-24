@@ -1,4 +1,4 @@
-"""A run's FRICTIONS (engine/frictions.py) — what went wrong, by a signature every run of every
+"""A run's FRICTIONS (measures/frictions.py) — what went wrong, by a signature every run of every
 routine names the same way, counted from the events the engine already writes."""
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 import gzip
 import json
 
-from rsched.engine import frictions
+from rsched.measures import frictions
 
 
 def _obs(**payload):

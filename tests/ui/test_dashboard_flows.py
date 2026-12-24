@@ -70,7 +70,7 @@ def test_dashboard_shows_lane_membership(ui, ui_page):
     chip on the card AND in the list-view row — so lanes are discoverable from the routines
     page. Clicking the chip opens the lane's editor in place (D80: this page IS the
     lane-management surface — there is no separate lanes subpage)."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     rec = lanes.create(ui.routines, name="Maintenance",
                        members=[{"slug": "uir"}], on_failure="stop")
@@ -102,7 +102,7 @@ def test_dashboard_list_default_lane_rows_and_inline_pause(ui, ui_page):
     retired); a lane is a collapsible row whose expansion lists its members; and every row
     carries an inline ⏸ pause / ▷ resume that PATCHes `enabled` without a trip to the
     config page."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     lanes.create(ui.routines, name="Nightly", members=[{"slug": "uir"}],
                  on_failure="stop")
@@ -149,7 +149,7 @@ def test_dashboard_lane_managed_schedule_shown(ui, ui_page):
     """R313: a member of a SCHEDULED lane must not render its vestigial own cron — the
     daemon suppresses it, so the row shows the lane's schedule (⛓ name — sentence) and
     the lane header row carries the same sentence."""
-    from rsched import lanes
+    from rsched.fleet import lanes
 
     # the member keeps a vestigial cron of its own — exactly the lying state R313 reported
     cfg_path = ui.routines / "uir" / "routine.yaml"

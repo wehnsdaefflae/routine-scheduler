@@ -11,7 +11,7 @@ from pathlib import Path
 
 import rsched.daemon.scheduler as sched_mod
 from helpers import tmp_server
-from rsched.daemon import marker_watch, owed_watch
+from rsched.daemon.watches import marker_watch, owed_watch
 
 
 async def test_the_owed_work_check_runs_off_the_loop(tmp_path, monkeypatch):

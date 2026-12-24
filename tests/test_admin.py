@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine.admin import (
+from rsched.permissions.admin import (
     ADMIN_TOKEN_ENV,
     admin_marker,
     admin_token_valid,

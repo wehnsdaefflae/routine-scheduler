@@ -8,12 +8,12 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from rsched import rules as rules_mod
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import KINDS
-from rsched.engine.memops import do_read_rule
-from rsched.engine.observations import format_observation
-from rsched.grants import GATED_KINDS
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.memory.memops import do_read_rule
+from rsched.engine.observations.observations import format_observation
+from rsched.library import rules as rules_mod
+from rsched.permissions.grants import GATED_KINDS
 
 RULE_A = """---
 effect:
@@ -179,12 +179,12 @@ def test_read_rule_is_ungated_so_a_routine_can_read_what_binds_it():
 def _rule_loop(tmp_path, lib, monkeypatch, written: list):
     """A top-level run holding rule-authoring with its dial off — the shape in which a
     `write_rule` reaches the library write, so the only thing under test is the guard."""
-    from rsched import library_docs
-    from rsched.engine import authoring
+    from rsched.engine.actions import authoring
+    from rsched.library import library_docs
 
     monkeypatch.setattr(library_docs, "write_doc",
                         lambda home, name, content: written.append((name, content)))
-    monkeypatch.setattr("rsched.libgit.commit", lambda *a, **k: True)
+    monkeypatch.setattr("rsched.git.libgit.commit", lambda *a, **k: True)
     ctx = SimpleNamespace(
         depth=0,
         server=SimpleNamespace(rules_home=lib, libraries_home=tmp_path / "library",
@@ -232,8 +232,8 @@ def test_a_revision_that_changes_nothing_is_refused_before_it_commits(tmp_path, 
 
 
 def test_write_rule_is_gated_and_carries_its_own_approval_dial(tmp_path):
-    from rsched.grants import EMPTY_CAPABILITIES
-    from rsched.policyload import load_policy
+    from rsched.permissions.grants import EMPTY_CAPABILITIES
+    from rsched.permissions.policyload import load_policy
 
     assert "write_rule" in GATED_KINDS
     policy = load_policy(tmp_path, [], {"actions": ["write_rule"], "rule_confirm": "creations"})
@@ -251,11 +251,11 @@ def test_user_bound_rule_reaches_a_live_run_once(make_routine, tmp_path, lib):
     the LIBRARY at the next turn boundary, exactly once per signal.
     """
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.switches import apply_rule_additions
-    from rsched.engine.transcript import Transcript, read_events
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.loop.switches import apply_rule_additions
+    from rsched.runs.transcript import Transcript, read_events
 
     d = make_routine(slug="rule-live")
     cfg, _ = load_routine(d)

@@ -4,7 +4,7 @@ when it cannot say, with the reason beside it — and a model has no effort cont
 from playwright.sync_api import expect
 
 from rsched.config import load_server_config
-from rsched.endpoints import model_ids
+from rsched.endpoints.catalog import model_ids
 
 HEADERS = {"Authorization": "Bearer ui-test-token"}
 

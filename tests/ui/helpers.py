@@ -11,11 +11,11 @@ import pytest
 import yaml
 from playwright.sync_api import expect
 
-from rsched import lanes
+from rsched.core.paths import append_jsonl, atomic_write_json
 from rsched.engine import overhead
-from rsched.paths import append_jsonl, atomic_write_json
-from rsched.readmodels.overhead_reading import current_recipe
-from rsched.usage_log import WORKFLOW_USAGE_FILE
+from rsched.fleet import lanes
+from rsched.measures.overhead_reading import current_recipe
+from rsched.runs.usage_log import WORKFLOW_USAGE_FILE
 
 
 def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> None:
@@ -27,7 +27,7 @@ def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> No
     the page cannot see. Three suites learned that as a red (two in tests/test_api.py, one
     browser test here); seeding through one helper is what keeps the fourth from doing it.
     """
-    from rsched import item_records
+    from rsched.items import item_records
 
     audit = Path(routines) / slug / "audit"
     audit.mkdir(parents=True, exist_ok=True)
@@ -162,7 +162,7 @@ def configure(ui, slug: str = "uir", **over) -> None:
 
 def seed_overhead(ui, slug: str = "uir", share: float = 0.5, runs: int = 3) -> None:
     """Land `runs` depth-0 usage rows whose measured `process_share` is `share` — the record the
-    process-overhead invariant reads (readmodels/overhead_reading.py). Here, not in the one test
+    process-overhead invariant reads (measures/overhead_reading.py). Here, not in the one test
     file that seeds it, because that file is held at its size ceiling.
 
     The counts are derived from `overhead.MIN_ACTIONS` rather than written out, because the
@@ -191,7 +191,7 @@ GATE_ROW = '[data-gate-check-id="queue"]'
 
 def seed_gate(ui, slug: str = "uir", asks: int = 5) -> None:
     """A gate whose `queue` check answered work on every one of `asks` fires — the record the
-    gate's yield reading names (readmodels/gate_yield.py). Both permission layers are written
+    gate's yield reading names (measures/gate_yield.py). Both permission layers are written
     explicitly so no other surface row appears. Here because test_surface_fix.py is held at its
     size ceiling."""
     configure(ui, slug, permissions=[], capabilities={"actions": [], "utils": []},
@@ -296,7 +296,7 @@ class FakeBroker:
 
 def run_desktops(ui, monkeypatch, *rows: dict) -> FakeBroker:
     """Point the fixture console at a desktop service running `rows`."""
-    from rsched.web import api_desktops
+    from rsched.web.system import api_desktops
 
     broker = FakeBroker(list(rows))
     monkeypatch.setattr(api_desktops, "_broker", broker)

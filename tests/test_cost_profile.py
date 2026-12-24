@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.readmodels.cost_profile import UNDERSTATEMENT_SLACK, cost_profile
-from rsched.readmodels.run_health import REGRESSION_WINDOW
+from rsched.measures.run_health import REGRESSION_WINDOW
+from rsched.readmodels.costs.cost_profile import UNDERSTATEMENT_SLACK, cost_profile
 
 CHEAP = 1_000_000
 DEAR = 20_000_000          # 20× CHEAP: clears BALLOON_RATIO and VOLUME_FLOOR together

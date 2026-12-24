@@ -1,5 +1,5 @@
 """A cancelled background model call's spend BOOKS — the behaviour, not the wording (F722). The
-call is a UTIL call since D288 retired the `llm` kind, and `engine/utilspend.py` is what makes
+call is a UTIL call since D288 retired the `llm` kind, and `engine/actions/utilspend.py` is what makes
 a util's model spend reach `ctx.add_usage`, so the claim is unchanged and the vehicle is real."""
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ import time
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
 
 TS = "20260101-000000"
@@ -38,7 +38,7 @@ TURN_S = 0.5
 
 
 #: The util this run buys inference through. Since D288 a model call IS a util call, and since
-#: 0.610.0 such a util reports its spend to the engine (`engine/utilspend.py`), which folds it
+#: 0.610.0 such a util reports its spend to the engine (`engine/actions/utilspend.py`), which folds it
 #: through `ctx.add_usage` — the same seam the retired `llm` action used directly. So the
 #: vehicle below is not a stand-in for the real case any more; it IS the real case.
 MODEL_UTIL = "llm-complete"
@@ -51,7 +51,7 @@ def slow_booking_model_util(monkeypatch):
     Dispatched by NAME so the negative case below stays a real contrast: a util that buys no
     inference reports no spend, and must therefore owe no late booking.
     """
-    import rsched.engine.executor as executor_mod
+    import rsched.engine.actions.executor as executor_mod
 
     def slow_util(action, ctx):
         name = action.get("name")

@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from helpers import run_context, server_config
-from rsched import configflow, sandbox
+from rsched.sandbox import sandbox
+from rsched.settings import configflow
 
 
 def test_a_mid_run_fs_grant_reaches_the_next_jail(make_routine, tmp_path):

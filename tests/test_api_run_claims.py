@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.readmodels import memo
+from rsched.core import memo
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 

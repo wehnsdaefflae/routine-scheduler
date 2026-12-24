@@ -13,11 +13,11 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from rsched.assists import normalize_assists
-from rsched.engine.assist_memory import INDEX_BOUND, NOTE_BACKLOG
-from rsched.engine.assist_predicates import PREDICATES, Situation
-from rsched.seed_assists import sync_seed_rule_assists
-from rsched.workflows.lint import lint_rule_text
+from rsched.engine.assists.assist_memory import INDEX_BOUND, NOTE_BACKLOG
+from rsched.engine.assists.assist_predicates import PREDICATES, Situation
+from rsched.library.assists import normalize_assists
+from rsched.library.seed_assists import sync_seed_rule_assists
+from rsched.lint.lint import lint_rule_text
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed" / "rules" / "decision-record.md"
 RULE = "decision-record"
@@ -142,7 +142,7 @@ def test_missing_stores_are_not_a_fire(tmp_path):
 
 def test_a_run_whose_relative_paths_resolve_in_a_task_workspace_is_read_there(tmp_path):
     """`run_context.work_dir` is where both stores hang — an open task's workspace, not the
-    routine dir (engine/jobops.py)."""
+    routine dir (engine/jobs/jobops.py)."""
     job = tmp_path / "job"
     _memory(job, INDEX_BOUND + 5, written="20261201-090000")
     _memory(tmp_path, 1, written="20261201-090000")
@@ -202,7 +202,7 @@ def live_and_seed(tmp_path, monkeypatch):
     head, rest = seed_text.split("assists:", 1)
     without = head + "tags:" + rest.split("tags:", 1)[1]
     home = _live_copy(tmp_path, without)
-    monkeypatch.setattr("rsched.seed_assists.repo_root", lambda: repo)
+    monkeypatch.setattr("rsched.library.seed_assists.repo_root", lambda: repo)
     assert _ids(home) == [], "the live copy under test must start with no declaration"
     return home, tmp_path
 
@@ -238,7 +238,7 @@ def test_an_already_declared_entry_is_never_inserted_twice(tmp_path, monkeypatch
     (home / "rules").mkdir(parents=True)
     live = home / "rules" / f"{RULE}.md"
     live.write_text(seed_text, encoding="utf-8")        # already declares it; never in history
-    monkeypatch.setattr("rsched.seed_assists.repo_root", lambda: repo)
+    monkeypatch.setattr("rsched.library.seed_assists.repo_root", lambda: repo)
     assert sync_seed_rule_assists(home, routines_home=tmp_path / "routines") == []
     assert live.read_text(encoding="utf-8") == seed_text
     assert _ids(home) == [ASSIST_ID]

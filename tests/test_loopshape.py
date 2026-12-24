@@ -1,14 +1,15 @@
-"""The shapes of a stuck run the identical-action streak cannot see (engine/loopshape.py): a
+"""The shapes of a stuck run the identical-action streak cannot see (engine/loop/loopshape.py): a
 cycle of unchanged results, a string of DIFFERENT failing calls of one kind, and a large result
-the run was already shown — plus the `shell` exit attribution (engine/exitattr.py)."""
+the run was already shown — plus the `shell` exit attribution (engine/observations/exitattr.py)."""
 
 from __future__ import annotations
 
 from helpers import health_events, server_for
-from rsched.engine import exitattr, samestub, wrongturn
-from rsched.engine.observations import format_observation
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop import wrongturn
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations import exitattr, samestub
+from rsched.engine.observations.observations import format_observation
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 
 TS = "20261121-080000"

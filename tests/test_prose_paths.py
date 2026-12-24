@@ -9,7 +9,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 #: The rootings this tree's prose uses for a relative path — repo root, the package, the
-#: package's own namespace (`engine/actions.py`), `static` (`views/run.js`) and `tests`.
+#: package's own namespace (`engine/actions/actions.py`), `static` (`views/run.js`) and `tests`.
 ROOTS = ("", "src/rsched/", "src/", "static/", "tests/")
 
 #: A backticked path carrying a directory, in one of the namespaces this repo owns. Anchoring on

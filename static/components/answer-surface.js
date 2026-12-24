@@ -6,7 +6,7 @@
 // owns that; here there is no DOM, no fetch and no answer.
 //
 // WHY THE ENVELOPE IS COMPOSED IN THE BROWSER, while a decision's is composed by the server
-// (`web/a2ui_decision.py`, served at `GET /api/questions/{qid}/a2ui`). That composer serves the
+// (`web/questions/a2ui_decision.py`, served at `GET /api/questions/{qid}/a2ui`). That composer serves the
 // surface an AGENT would stream — one decision, by qid, fetched. This form is drawn by a host
 // that ALREADY HOLDS the record and appends the node synchronously, in places with no qid to
 // fetch by: a closing ask on a finish banner, a quick strip inline in a transcript, a blocking

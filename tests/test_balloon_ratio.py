@@ -1,6 +1,6 @@
 """BALLOON_RATIO is a MEASUREMENT, and this file is what keeps it one (D181)."""
 
-from rsched.readmodels.run_health import (
+from rsched.measures.run_health import (
     BALLOON_RATIO,
     FAIL_RATE_JUMP,
     MIN_RUNS,

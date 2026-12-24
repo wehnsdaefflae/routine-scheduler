@@ -10,7 +10,9 @@ from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import expect
 
-from rsched.hooks import reportproj, scheduleproj, store
+from rsched.hooks import store
+from rsched.messages.reports import reportproj
+from rsched.scheduling import scheduleproj
 
 PANEL = ".hookact-panel"
 

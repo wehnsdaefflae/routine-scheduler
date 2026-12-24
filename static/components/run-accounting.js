@@ -1,6 +1,6 @@
 // The run page's GOAL rail: what THIS run reported at its end.
 //
-// A run accounts for every line it answers for, once, at its main finish (engine/accounting.py):
+// A run accounts for every line it answers for, once, at its main finish (engine/finish/accounting.py):
 // each line of its recipe's `## Done when` — met, unmet, or not due — and each open outcome of
 // the routine's finish line — the distance that remains, or met when the run proved it — and
 // each open GOAL, what a person asked of this run (`b1`, `b2`, …: the brief a run was started

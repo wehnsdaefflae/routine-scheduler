@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
 from servers import authed_client, seeded_server
 
 TS = "20260712-130000"

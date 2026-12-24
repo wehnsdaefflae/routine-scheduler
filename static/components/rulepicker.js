@@ -1,9 +1,9 @@
 // General-rule picker — bind or unbind a routine's/conversation's rules.
 //
-// routine.yaml's `rules:` list is the state (see rsched/rules.py): bound = this rule binds the
+// routine.yaml's `rules:` list is the state (see rsched/library/rules.py): bound = this rule binds the
 // routine. Only the SET is per-routine — the prose lives once in the library, so editing it
 // there reaches every holder. A SAVE reaches a run already in flight in both directions, at
-// its next turn boundary, via control.json (engine/switches.py): a bound rule's prose is
+// its next turn boundary, via control.json (engine/loop/switches.py): a bound rule's prose is
 // appended, an unbound one is declared no longer binding. Its TEXT stays in the context unless
 // the reader also asks to withdraw it, which rewrites the conversation (see `eraseBox`).
 //

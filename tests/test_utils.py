@@ -6,7 +6,10 @@ import shutil
 import pytest
 
 from helpers import needs_uv
-from rsched import libgit, sandbox, utils_header, utils_lib, utils_run
+from rsched.execution import utils_run
+from rsched.git import libgit
+from rsched.sandbox import sandbox
+from rsched.utils import utils_header, utils_lib
 from util_call_ctx import _ctx
 
 pytestmark = needs_uv
@@ -180,7 +183,7 @@ def test_run_missing_and_invalid(tmp_path):
 
 
 def test_catalog_text_includes_usage_and_call_shape(tmp_path):
-    from rsched.utils_lib import catalog_text
+    from rsched.utils.utils_lib import catalog_text
     d = tmp_path / "utils" / "demo"
     d.mkdir(parents=True)
     (d / "main.py").write_text('"""demo — does a demo thing.\n\n'
@@ -231,7 +234,7 @@ def test_usage_label_with_no_invocation_is_a_header_problem():
     """A bare `usage:` label is a defect ONLY when nothing follows it: nine live utils write
     the label alone and list every verb underneath, and flagging those would turn `gu lint`
     and write_util red for a header that is more complete than a single-line one."""
-    from rsched.utils_header import header_problems
+    from rsched.utils.utils_header import header_problems
 
     listed = VERB_UTIL.replace("usage: gu verbs <verb> [verb args] [--json]\n", "usage:\n")
     assert header_problems(listed) == []
@@ -259,7 +262,7 @@ def test_catalog_counts_the_forms_it_elides_and_search_shows_them(tmp_path):
 
 def test_failed_util_observation_teaches_usage(tmp_path):
 
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
     obs = {"kind": "util", "name": "demo", "args": [], "exit": 2,
            "stdout": "", "stderr": "usage error",
            "usage": "usage: gu demo TARGET [--json]",
@@ -270,8 +273,8 @@ def test_failed_util_observation_teaches_usage(tmp_path):
 
 def test_util_show_returns_source(tmp_path):
     """`util show <name>` is write_util's read counterpart — repair needs the source."""
-    from rsched.engine.executor import do_util
-    from rsched.engine.observations import format_observation
+    from rsched.engine.actions.executor import do_util
+    from rsched.engine.observations.observations import format_observation
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "demo", '"""demo — demo.\n\nusage: gu demo\n"""\nX = 1\n')
@@ -303,7 +306,7 @@ sys.exit(3)
 def test_failed_util_teaches_repair_and_keeps_trace_tail(tmp_path):
     """A nonzero exit carries the repair path (show → fix → write_util, or a deferred
     ask_user for environmental walls) and preserves the traceback's END through truncation."""
-    from rsched.engine.executor import do_util
+    from rsched.engine.actions.executor import do_util
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "boomer", FAILING_UTIL)
@@ -313,7 +316,7 @@ def test_failed_util_teaches_repair_and_keeps_trace_tail(tmp_path):
     assert "end-of-trace" in obs["stderr"]        # the tail survives truncation
     assert len(obs["stderr"]) < 12000             # …but the whole flood does not
     # without a write_util grant the hint routes to escalation, not self-repair
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     obs2 = do_util({"kind": "util", "name": "boomer", "args": []}, _ctx(tmp_path, GrantPolicy()))
     assert "cannot revise utils" in obs2["hint"] and "corrected script" not in obs2["hint"]
@@ -339,7 +342,7 @@ def test_missing_connection_is_named_as_a_requestable_entity(tmp_path):
     `connection:<provider>` request, the way a missing fs-write root already does. The
     observed failure was an agent explaining the missing binding in prose and moving on.
     """
-    from rsched.engine.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import _unbound_connection_request
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
@@ -354,7 +357,7 @@ def test_a_bound_connection_produces_no_request_route(tmp_path):
     binds the provider must not be given misleading grant advice."""
     from types import SimpleNamespace
 
-    from rsched.engine.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import _unbound_connection_request
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "gapi", ALWAYS_FAILS_NEEDING_GOOGLE)
@@ -373,7 +376,7 @@ def test_a_bound_connection_produces_no_request_route(tmp_path):
 
 def test_a_util_needing_no_connection_produces_no_route(tmp_path):
     """Every other failing util keeps the plain repair hint — no grant noise."""
-    from rsched.engine.exec_env import _unbound_connection_request
+    from rsched.engine.actions.exec_env import _unbound_connection_request
 
     utils_lib.ensure_library(tmp_path)
     utils_lib.write_util_file(tmp_path, "boomer", FAILING_UTIL)
@@ -383,7 +386,7 @@ def test_a_util_needing_no_connection_produces_no_route(tmp_path):
 def test_the_failing_util_hint_carries_the_connection_route(tmp_path, monkeypatch):
     """End to end: the route rides the hint of a REAL failed call, ahead of the generic
     repair text (the binding is the actual fix)."""
-    from rsched.engine.executor import do_util
+    from rsched.engine.actions.executor import do_util
 
     monkeypatch.delenv("GOOGLE_ACCESS_TOKEN", raising=False)
     utils_lib.ensure_library(tmp_path)
@@ -413,7 +416,7 @@ def test_header_problems_gate():
     var the code reads must be DECLARED in the docstring's secrets: line (a comment-form
     `# secrets:` above the docstring is invisible — the deepgram failure mode), and a
     net: declaration is required (the sandbox keys off it)."""
-    from rsched.utils_header import header_problems
+    from rsched.utils.utils_header import header_problems
 
     assert header_problems(GOOD_UTIL) == []
     no_tags = GOOD_UTIL.replace("tags: demo, testing\n", "")
@@ -548,7 +551,7 @@ def test_calls_line_prose_is_a_header_problem():
     """R1818: `calls: (none — standalone; sibling of page-fetch)` parsed as "calls nothing"
     because the slug filter dropped the prose — right by accident until one of those words is
     a util name. The gate names the junk instead of ignoring it."""
-    from rsched.utils_header import header_problems
+    from rsched.utils.utils_header import header_problems
 
     prose = GOOD_UTIL.replace("calls: (none)\n",
                               "calls: (none — standalone; sibling of page-fetch)\n")
@@ -562,7 +565,7 @@ def test_child_env_scopes_secrets(tmp_path, monkeypatch):
     even out of the inherited daemon environment; STRIP_VARS go unconditionally."""
     utils_lib.ensure_library(tmp_path)
     _write_header_util(tmp_path, "scoped", secrets="MY_TOKEN")
-    monkeypatch.setattr("rsched.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
                         lambda: {"MY_TOKEN": "t-1", "OTHER_KEY": "o-1"})
     monkeypatch.setenv("OTHER_KEY", "leaked-via-daemon-env")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "never")
@@ -580,17 +583,17 @@ def test_optional_secret_injected_when_present_absent_otherwise(tmp_path, monkey
     utils_lib.ensure_library(tmp_path)
     _write_header_util(tmp_path, "optu", secrets="REQ_KEY, OPT_KEY?")
     # store has both → both injected
-    monkeypatch.setattr("rsched.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
                         lambda: {"REQ_KEY": "r-1", "OPT_KEY": "o-1"})
     env = utils_run._child_env(tmp_path, "optu")
     assert env["REQ_KEY"] == "r-1" and env["OPT_KEY"] == "o-1"
     # store lacks the optional one → it is absent, the required one still injected, no error
-    monkeypatch.setattr("rsched.secrets.load_secrets", lambda: {"REQ_KEY": "r-2"})
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", lambda: {"REQ_KEY": "r-2"})
     env = utils_run._child_env(tmp_path, "optu")
     assert env["REQ_KEY"] == "r-2" and "OPT_KEY" not in env
     # F290: a withheld declared secret is scrubbed even when the store has it — the
     # engine's not-granted OPTIONAL secrets ride this; grant-free callers pass nothing
-    monkeypatch.setattr("rsched.secrets.load_secrets",
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets",
                         lambda: {"REQ_KEY": "r-3", "OPT_KEY": "o-3"})
     env = utils_run._child_env(tmp_path, "optu", withhold={"OPT_KEY"})
     assert env["REQ_KEY"] == "r-3" and "OPT_KEY" not in env
@@ -796,7 +799,8 @@ def test_write_selftested_commits_a_pass_and_never_installs_a_failure(tmp_path):
     web PUT) go through, since F584 in `utils_stage`: a passing text is installed and
     committed, a failing REVISION leaves the working text, a failing NEW util leaves nothing.
     The WINDOW property is tests/test_util_staging.py's; this is the end state."""
-    from rsched import libgit, utils_stage
+    from rsched.execution import utils_stage
+    from rsched.git import libgit
 
     home = tmp_path / "utils-home"
     utils_lib.ensure_library(home)

@@ -4,11 +4,11 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from helpers import health_events, server_for, tmp_server
-from rsched.engine.runtime import run_routine
-from rsched.readmodels import memo
-from rsched.readmodels.health_reads import budget_endings
-from rsched.readmodels.health_stream import blocked_fleet
-from rsched.readmodels.wrong_turns import fold as wrong_turn_fold
+from rsched.core import memo
+from rsched.engine.loop.runtime import run_routine
+from rsched.health.health_reads import budget_endings
+from rsched.health.health_stream import blocked_fleet
+from rsched.readmodels.health.wrong_turns import fold as wrong_turn_fold
 from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
@@ -124,7 +124,7 @@ def test_the_wrong_turn_fold_reads_the_correction(tmp_path):
 def test_a_turn_that_was_merely_rejected_is_not_folded_away(tmp_path):
     """A correction supersedes the rows that say THE RUN ENDED NOT-OK. It does not erase the
     measurement of turns that were paid for and produced nothing — `schema_rejected` and
-    `repeat_invalid` rows are the corpus `engine/wrongturn.py` exists to accumulate, and a
+    `repeat_invalid` rows are the corpus `engine/loop/wrongturn.py` exists to accumulate, and a
     resume does not give that spend back."""
     server = tmp_server(tmp_path, create=False)
     _write(server, [
@@ -194,7 +194,7 @@ def test_a_run_that_fails_again_after_a_correction_is_counted_again(tmp_path):
 def test_a_second_correction_names_only_what_the_first_did_not(tmp_path):
     """`runcorrection._pending` stops at the run's own last correction, so a run resumed twice
     files a second row for the SECOND ending alone — not for everything it ever did."""
-    from rsched import runcorrection
+    from rsched.health import runcorrection
 
     records = [
         {"event": "run_failed", "routine": "a", "run_id": "a:r1", "ts": _ago(9)},
@@ -243,7 +243,7 @@ def test_an_uncorrected_lane_close_is_unchanged(tmp_path):
 def test_the_event_is_in_the_documented_vocabulary():
     """The vocabulary is machine-checked (tests/test_health_events.py) and a reader keyed on
     `health_vocab.EVENTS` sees nothing of an event missing from it."""
-    from rsched import health_vocab, runcorrection
+    from rsched.health import health_vocab, runcorrection
 
     assert runcorrection.EVENT in health_vocab.EVENTS
 
@@ -251,8 +251,8 @@ def test_the_event_is_in_the_documented_vocabulary():
 def test_the_correction_is_never_cooled_down():
     """A correction is an incident, not a standing condition — and a suppressed correction
     leaves the original ending standing on every surface that resolves it."""
-    from rsched import runcorrection
-    from rsched.health_cooldown import REPEAT_COOLDOWN_HOURS
+    from rsched.health import runcorrection
+    from rsched.health.health_cooldown import REPEAT_COOLDOWN_HOURS
 
     assert runcorrection.EVENT not in REPEAT_COOLDOWN_HOURS
 
@@ -260,8 +260,8 @@ def test_the_correction_is_never_cooled_down():
 def test_the_correction_is_not_itself_blocked_work():
     """`BLOCKED_EVENTS` means work that was DUE and did not happen. A corrected run did its
     work — the row belongs nowhere near that fold."""
-    from rsched import runcorrection
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    from rsched.health import runcorrection
+    from rsched.health.health_stream import BLOCKED_EVENTS
 
     assert runcorrection.EVENT not in BLOCKED_EVENTS
 

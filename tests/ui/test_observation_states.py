@@ -119,7 +119,7 @@ def test_a_malformed_call_and_a_timeout_read_in_the_warning_colour(ui, ui_page):
 
 
 def test_a_write_that_ran_its_script_reads_as_the_scripts_verdict(ui, ui_page):
-    """`then_script` (engine/thenscript.py): the change landed, so the row means what the script
+    """`then_script` (engine/actions/thenscript.py): the change landed, so the row means what the script
     said about it — a red row for a failing check, a green one for a passing one — and the
     script's own output sits under the change's line. A change that did not land never ran its
     script, and the row says so instead of showing a result that does not exist."""

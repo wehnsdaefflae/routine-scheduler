@@ -60,7 +60,7 @@ fires. The checks that were asked answered "work" on every fire because each wat
 run drained: a request queue waiting on air dates (14 of 14), models nobody could test (13 of
 13), a phase value the idle list did not know (7 of 7), a state key that did not exist (4 of
 5). The run that just did the work is the one party that knows what would make the NEXT fire
-worth having, so it writes that down (`rsched/gatecompose.py`):
+worth having, so it writes that down (`rsched/scheduling/gates/gatecompose.py`):
 
 ```json
 // state/next-gate.json
@@ -75,7 +75,7 @@ switches it off per routine with the Run gate section's *let each run write the 
 next fire* box (`run_gate.run_written: false`), after which the routine's own checks are asked on
 every fire, the file is ignored, and no run is asked to write it. Every depth-0 routine run of a routine whose
 gate is on and carries a `max_quiet` is asked for it at boot, in the digest's NEXT FIRE'S GATE
-block (`engine/gate_digest.py`, docs/prompt-anatomy.md): what is in force for the next fire, how
+block (`engine/prompt/gate_digest.py`, docs/prompt-anatomy.md): what is in force for the next fire, how
 the gate has been doing, the routine's own checks to copy secret and path names from, and the
 check kinds. The run writes the file, leaves it when it is still right, or deletes it.
 
@@ -135,7 +135,7 @@ Built in, never configured, because each one is work by construction:
   held nothing else, nine of them rules-review's;
 - an answer to one of its questions waits to be read (an answer never STARTS a run, but a fired
   one must not be skipped past it);
-- a note from a routine sharing one of its stores waits (`rsched/sharedstores.py`);
+- a note from a routine sharing one of its stores waits (`rsched/fleet/sharedstores.py`);
 - for a routine that keeps jobs, a job is due by its OWN clock — work an earlier run left
   (`carry`), a wake date that has come, a quiet limit passed, or no check watching it
   (`rsched/jobs.clock_due`): nothing else would ever bring the routine back for it;
@@ -220,13 +220,13 @@ Its docstring header reuses `net:`, `secrets:` and validated `fs:` declarations;
 rejected. Required central secrets need persistent grants; scoped secrets belong to their
 routine; ungranted optional secrets are withheld. A gate declaring no dependencies runs on the
 engine's own interpreter; a dependency-bearing one requires a preprovisioned
-`scripts/.venv/bin/python` (`rsched/scriptenv.py`, F764 — admission never installs), and missing
+`scripts/.venv/bin/python` (`rsched/execution/scriptenv.py`, F764 — admission never installs), and missing
 packages fail normally.
 
 ## Execution and isolation
 
 The accepted run id is reserved first. Gate execution holds the normal concurrency slot, before
-any engine process. The declarative checks run as `gatekit/run.py` — standard library only —
+any engine process. The declarative checks run as `scheduling/gates/kit/run.py` — standard library only —
 inside a Landlock jail built from what the listed kinds need and nothing else (network only for
 `mail` and `url_changed`; only the secrets their parameters name; the paths they
 read). The custom predicate gets its own jail, built from its header. Admission requires the
@@ -264,11 +264,11 @@ no second agent loop and no gate retry.
 ## What the gate has done
 
 A check that has answered "work" on every ask has never let a fire skip: while it stands, the
-gate costs its seconds and saves nothing. `readmodels/gate_yield.py` reads the last 20 judged
+gate costs its seconds and saves nothing. `measures/gate_yield.py` reads the last 20 judged
 fires' `gate.json` and counts, per ROUTINE check, how often it was asked and how often it found
 work (a written check's ids are that run's own, so written gates get a skip count instead). A
 routine check asked at least 5 times that answered work every time is a NOTE on the setup surface
-(`gate:<id>`, `readmodels/surface_gate.py`, remedy `edit_gate`: narrow or drop it, landing on its
+(`gate:<id>`, `setup/surface_gate.py`, remedy `edit_gate`: narrow or drop it, landing on its
 row in the Run gate section) with its newest reason, which is usually the diagnosis — and the
 same reading heads the run's NEXT FIRE'S GATE block, so the run writing the next gate sees which
 of the routine's checks it should not copy. The `max_quiet` backstop is never named: "no work" is

@@ -1,23 +1,23 @@
 """A reply that carries more than one action runs only the FIRST, and the run is told by name
-which did not run (engine/replyactions.py — the dropped-first-action of R2443-R2445)."""
+which did not run (engine/actions/replyactions.py — the dropped-first-action of R2443-R2445)."""
 
 import json
 
 import pytest
 
 from helpers import server_for
+from rsched.core.schema_guard import SchemaViolation
 from rsched.endpoints.base import Completion
-from rsched.engine.observations import format_observation
-from rsched.engine.replyactions import (
+from rsched.engine.actions.replyactions import (
     UNREADABLE_BESIDE_CALL,
     reply_actions,
     unexecuted_note,
     unexecuted_row,
     written_actions,
 )
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.schema_guard import SchemaViolation
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.observations import format_observation
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 EDIT = {"say": "Adding the two fields to ProbeOutcome.", "kind": "edit_file",
@@ -82,7 +82,7 @@ def test_the_note_names_each_unrun_action_its_claim_and_why_it_stopped():
 
 
 def test_a_two_action_reply_runs_the_first_when_chaining_is_off(make_routine, scripted):
-    """End to end with the routine's `chain_actions` switch OFF (engine/chain.py): the first
+    """End to end with the routine's `chain_actions` switch OFF (engine/actions/chain.py): the first
     action's file is written, the second's is not, the observation the run reads next names the
     second with its own claim and says why, and the transcript keeps the record."""
     import yaml

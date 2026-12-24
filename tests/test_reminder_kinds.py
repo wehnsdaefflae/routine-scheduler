@@ -5,13 +5,13 @@ import json
 import pytest
 
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
-from rsched import reminder_checks as checks
-from rsched import reminders as store
-from rsched.engine.actions import validate_action
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.policyload import load_policy
-from rsched.reminders import Reminder
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.policyload import load_policy
+from rsched.reminders import reminder_checks as checks
+from rsched.reminders import reminders as store
+from rsched.reminders.reminders import Reminder
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
 from scripted_run import TS
 

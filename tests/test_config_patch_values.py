@@ -1,4 +1,4 @@
-"""A `config_patch`'s VALUES, judged where the record is written (`engine/config_values.py`)."""
+"""A `config_patch`'s VALUES, judged where the record is written (`settings/config_values.py`)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ import pytest
 from helpers import server_for, transcript_events
 from rsched.config.base import DECISION_ROLES, MODEL_KINDS, ROUTINE_MODEL_ROLES
 from rsched.config.outcome import MAX_MEASURES
-from rsched.engine.config_bridge import (
+from rsched.config.schedule import SPEC_KEYS
+from rsched.engine.loop.runtime import run_routine
+from rsched.settings.config_bridge import (
     capability_removal,
     capability_value,
     grant_value,
@@ -17,8 +19,6 @@ from rsched.engine.config_bridge import (
     role_value,
     schedule_value,
 )
-from rsched.engine.runtime import run_routine
-from rsched.schedule import SPEC_KEYS
 from scripted_endpoint import finish
 
 TS = "20261106-020000"

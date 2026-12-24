@@ -1,9 +1,9 @@
 """A cap a run can only learn by being refused (F680), and the one cap that no longer refuses: an over-long `remind.description` is CLIPPED and the author told, because the field rides the action at no turn cost and a refusal charged exactly the turn it exists to avoid (D329)."""
 
-from rsched import reminder_checks as checks
-from rsched.engine import remindfields
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.reminder_checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.reminders import remindfields
+from rsched.reminders import reminder_checks as checks
+from rsched.reminders.reminder_checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
 
 
 def _props() -> dict:
@@ -23,7 +23,7 @@ def test_the_description_field_states_its_cap():
 def test_the_stated_caps_are_the_enforced_ones():
     """The numbers are interpolated, never retyped: a documented cap that drifts from the
     enforced one is the same defect with a different number."""
-    from rsched.engine import schema_remind
+    from rsched.engine.actions.schema import schema_remind
 
     assert f"{MAX_REGEX_CHARS} characters" in schema_remind.REMIND_FIELD[
         "properties"]["regex"]["description"]
@@ -119,9 +119,9 @@ def test_a_run_authoring_an_over_long_caution_keeps_its_turn(make_routine, scrip
     no validation refusal is recorded for the turn. Before this, the whole action was discarded
     and the run re-composed from memory — the commonest schema refusal in the fleet."""
     from helpers import prompt_text, server_for, set_capabilities
-    from rsched import reminders as store
-    from rsched.engine.runtime import run_routine
-    from rsched.engine.transcript import read_events
+    from rsched.engine.loop.runtime import run_routine
+    from rsched.reminders import reminders as store
+    from rsched.runs.transcript import read_events
     from scripted_endpoint import finish, write_file
     from scripted_run import TS
 

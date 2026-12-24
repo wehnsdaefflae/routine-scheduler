@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from helpers import run_context, server_config
-from rsched.engine.executor import dispatch
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.executor import dispatch
+from rsched.permissions.grantpolicy import GrantPolicy
 
 
 @pytest.fixture
@@ -21,8 +21,8 @@ def shell_ctx(make_routine, tmp_path):
 
 
 def _rows(ctx) -> list[dict]:
-    from rsched.health_events import HEALTH_EVENTS_FILE
-    from rsched.paths import read_jsonl
+    from rsched.core.paths import read_jsonl
+    from rsched.health.health_events import HEALTH_EVENTS_FILE
 
     path = Path(ctx.server.routines_home) / ".control" / HEALTH_EVENTS_FILE
     return [r for r in read_jsonl(path) if r.get("event") == "ungated_write"]
@@ -61,6 +61,6 @@ def test_the_event_is_not_counted_as_blocked_work():
     the fleet is stuck on it (`health_stream.BLOCKED_EVENTS` is 'work that was DUE did not
     happen'). It is also why the event may carry a cooldown at all, which no blocked event may.
     """
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    from rsched.health.health_stream import BLOCKED_EVENTS
 
     assert "ungated_write" not in BLOCKED_EVENTS

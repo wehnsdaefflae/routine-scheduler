@@ -8,7 +8,7 @@ where the rest of what a routine is comes from.
 
 ## What a pattern is
 
-One YAML file per pattern, `<library>/patterns/<slug>.yaml` (`rsched/patterns/store.py`):
+One YAML file per pattern, `<library>/patterns/<slug>.yaml` (`rsched/library/patterns/store.py`):
 
 ```yaml
 title: Watcher
@@ -18,7 +18,7 @@ when: The job is to keep an eye on sources … and report what is new
 asks:                             # what creation must ask when the task does not answer it
   - field: run_gate
     question: Where does new material arrive — which mailbox and senders, which feed …?
-settings:                         # every governed value (rsched/patterns/fields.py)
+settings:                         # every governed value (rsched/settings/fields.py)
   schedule: {friendly: {frequency: daily, time: "07:00"}}
   run_gate: {enabled: false, timeout_s: 30, checks: []}
   permissions: [util-authoring]
@@ -34,7 +34,7 @@ settings:                         # every governed value (rsched/patterns/fields
 Every shipped pattern carries `models: {}` as boilerplate, and that used to mean a routine built
 on one was born with no `uncensored` role and so no target for a classifier refusal to be
 re-driven on. It is harmless: an unset role takes the instance's `system_uncensored_model`, and on an instance
-without one `workflows/uncensored_default.py` fills the role at creation whenever nothing named it, so a pattern leaving
+without one `authoring/uncensored_default.py` fills the role at creation whenever nothing named it, so a pattern leaving
 `models` empty says "no opinion", not "no refusal recovery". A pattern that DOES name a model
 still wins — the fill only ever closes a gap.
 
@@ -62,7 +62,7 @@ escalation ladder. No person and no run ever chooses it — the engine starts a 
 routine's `ladder.enabled` is true and an escalation is due — so there is nothing for a settings
 pattern to govern. It exists as a pattern because the recipe is the truth of what a run is, and a
 run whose output BINDS another run must be instructed in what a dispatch is and what it may
-answer; `engine/ladder.py` SKIPS the rung outright when the pattern is absent from the library
+answer; `engine/oversight/ladder.py` SKIPS the rung outright when the pattern is absent from the library
 rather than letting an unknown slug degrade to the builtin fallback recipe.
 
 `curate-and-act` has none either: its `radar` pattern was removed, so a routine built on that
@@ -100,7 +100,7 @@ patterns already carry exactly these values (`identical`).
 
 Nothing proposes a change by writing it. A proposal — from creation, from "recommend for this
 routine", from following another pattern, from the one-shot migration — is a DRAFT
-(`.control/settings-drafts/<slug>.json`, `rsched/patterns/drafts.py`): per field, the proposed
+(`.control/settings-drafts/<slug>.json`, `rsched/settings/drafts.py`): per field, the proposed
 value and one sentence of reason, under a message the page leads with ("check the changes i
 recommend."). The page shows each pending value in place, highlighted against the saved one;
 the person keeps or drops each, edits any other value, and presses ONE **accept changes**
@@ -119,7 +119,7 @@ lands whole or not at all, and an older click does not overwrite a newer decisio
 then says which field moved and the changes are still there to accept again.
 
 A proposed value is validated at the WRITER, before it is stored — a proposal the accept button
-would refuse is not a proposal. `rsched/patterns/validate.py` is the one judge, and
+would refuse is not a proposal. `rsched/settings/validate.py` is the one judge, and
 `drafts.write` calls it on every change: an invalid value is REFUSED there (the `ValueError`
 names the offending key and the vocabulary it wanted; the two settings-page routes turn it into
 a 422), so nothing invalid can reach the operator's click. The same judge validates a pattern's
@@ -140,7 +140,7 @@ asking the operator to narrow. Before 0.562.0 both fields were `GAP` entries, an
 feeld-webui-maintainer's creation draft proposed `fs_write_roots: ["work"]` — stored, then
 refused on the accept, taking every other kept change with it. A field in
 `validate.whole_field_checks()` answers for itself instead of that pair: `finish_line` and
-`triggers` are not patch fields at all — the accept routes them to `engine/finishline.py` and
+`triggers` are not patch fields at all — the accept routes them to `runs/finishline.py` and
 `api_hooks.reconciled_triggers` — so their own owners are the only judges that apply, and
 judging them by the patch model would refuse every value, including the empty ones all 12
 shipped patterns carry. `grants` left the `GAP` list the same way the folder grants did: the
@@ -163,7 +163,7 @@ split to a ratchet: a new governable field must be checked, never excused.
 `tests/test_proposal_validation.py` pins the refusal per seam, and that every shipped pattern
 is still proposable whole. A value needing instance state (a catalog model, a machine) keeps
 its semantic half for the click: a filing check stricter than the accept would refuse a
-proposal that works — the same line `engine/config_bridge.py` draws for a run's `config_patch`,
+proposal that works — the same line `settings/config_bridge.py` draws for a run's `config_patch`,
 which validates its own filing because the engine may not import the web layer.
 
 ## Where patterns meet a routine

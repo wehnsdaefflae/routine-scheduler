@@ -5,7 +5,7 @@ import json
 import yaml
 from playwright.sync_api import expect
 
-from rsched import lane_runs, lanes
+from rsched.fleet import lane_runs, lanes
 
 from .helpers import TOKEN, lane_members, open_menu, until
 

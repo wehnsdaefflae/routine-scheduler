@@ -86,7 +86,7 @@ nothing is forced unless an endpoint says so.
 Otari rewords a provider's refusal of the structured-output field as *"Model X does not support
 the requested response format."* — no underscore. The `openai` adapter's one degraded retry
 without `response_format` reads the refusal's wording, so "response format" is one of its hints
-beside `response_format`, `json_schema` and `structured` (`endpoints/openai_compat.py`). A model
+beside `response_format`, `json_schema` and `structured` (`endpoints/wire/openai_compat.py`). A model
 that refuses it on every call is still better bound to `otari-openai-plain` (`schema_mode: none`):
 the retry costs a round trip per turn, the plain endpoint costs none.
 

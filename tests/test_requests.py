@@ -11,11 +11,11 @@ import time
 from types import SimpleNamespace
 
 from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
-from rsched.engine.availability import request_denial
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.grantpolicy import GrantPolicy
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop.runtime import run_routine
+from rsched.permissions.availability import request_denial
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 from scripted_run import _server
 
@@ -84,7 +84,7 @@ def test_a_structural_kind_is_never_put_to_the_user(tmp_path):
 
 
 def test_request_denial_names_unreserved_and_missing_utils(tmp_path):
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
 
     utils_lib.ensure_library(tmp_path / "lib")
     problems = request_denial(_loop(tmp_path), _ask("util:no-such-util"))
@@ -119,8 +119,8 @@ def test_request_denial_guards_fs_entities(tmp_path):
 
 
 def test_request_denial_checks_secret_connection_machine_registries(tmp_path, monkeypatch):
-    from rsched import secrets as secrets_mod
-    from rsched.oauth import store as oauth_store
+    from rsched.connections import store as oauth_store
+    from rsched.secrets import secrets as secrets_mod
 
     lp = _loop(tmp_path, machines={"omen": object()})
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: {"FOO_KEY": "x"})
@@ -247,7 +247,7 @@ def test_a_missing_util_does_not_spend_a_once_grant(make_routine, scripted):
 
 
 def test_consume_once_spends_on_use_and_survives_gate_refusals():
-    from rsched.engine.requests import consume_once_grants, spent_notice
+    from rsched.engine.asks.requests import consume_once_grants, spent_notice
 
     loop = _once_loop({"util:discord"})
     # a user gate refused the call pre-execution — still armed
@@ -271,7 +271,7 @@ def test_consume_once_spends_on_use_and_survives_gate_refusals():
 
 
 def test_once_match_covers_each_turn_action_class():
-    from rsched.engine.requests import _once_match
+    from rsched.engine.asks.requests import _once_match
 
     ctx = _once_loop(set()).ctx
     assert _once_match("action:shell", {"kind": "shell", "command": "ls"}, ctx)
@@ -291,7 +291,7 @@ def test_apply_decision_allow_once_arms_once_classes_only():
     entities.ONCE_CLASSES grants NOTHING (never a silent widening to allow_now — an
     unconsumable once-grant would revoke nothing all run). secret:/fs-*: ARE
     once-grantable since D76."""
-    from rsched.engine.requests import apply_decision
+    from rsched.engine.asks.requests import apply_decision
 
     loop = _once_loop(set())
     apply_decision(loop, ["connection:google"], "allow_once")
@@ -313,7 +313,7 @@ def test_consume_once_secret_spent_only_by_a_declaring_util(tmp_path):
     """D76: a once-granted secret is spent by the next util call whose script declares
     it (the injection surface — utils_run.util_needs, calls: tree included); an
     undeclaring util neither receives nor spends it."""
-    from rsched.engine.requests import consume_once_grants
+    from rsched.engine.asks.requests import consume_once_grants
 
     _seed_util(tmp_path, "withsec", "withsec — x\nusage: gu withsec\nsecrets: FOO_KEY\n")
     _seed_util(tmp_path, "nosec", "nosec — x\nusage: gu nosec\n")
@@ -330,7 +330,7 @@ def test_consume_once_fs_spent_by_file_action_under_root_or_any_util(tmp_path):
     """D76: a once-granted fs root is spent by a file action under it (relative paths
     resolve to the routine dir and do NOT touch it) or by ANY util invocation — the
     sandbox mounts granted roots wholesale; the approved coarser promise."""
-    from rsched.engine.requests import consume_once_grants
+    from rsched.engine.asks.requests import consume_once_grants
 
     root = tmp_path / "proj"
     eid = f"fs-write:{root}"
@@ -350,7 +350,7 @@ def test_consume_once_fs_spent_by_file_action_under_root_or_any_util(tmp_path):
 def test_child_inheritance_excludes_once_armed_resources():
     """A once-armed grant is narrower than the run, so it never flows to a child run
     (which would spend 'one action' many times over) — D76."""
-    from rsched.engine.childrun import inheritable_resources
+    from rsched.engine.children.childrun import inheritable_resources
 
     granted = {"secret:FOO_KEY", "fs-read:/tmp/x", "util:discord"}
     assert inheritable_resources(granted, set()) == {"secret:FOO_KEY", "fs-read:/tmp/x"}
@@ -435,7 +435,7 @@ def test_request_ids_canonicalize_fs_paths(monkeypatch, tmp_path):
     as `~/…` must yield the SAME absolute id in the pending record, the web's config
     write and the run overlay — or the granted root never matches what the enforcers
     compare (write_roots/read_roots hold expanded absolute paths)."""
-    from rsched.engine.availability import request_ids
+    from rsched.permissions.availability import request_ids
 
     monkeypatch.setenv("HOME", str(tmp_path))
     assert request_ids({"request": "fs-write:~/proj"}) == [f"fs-write:{tmp_path / 'proj'}"]
@@ -451,7 +451,7 @@ def test_web_decision_mid_run_bridges_into_the_live_overlay(make_routine, script
     answer's prose ("usable now") reached the model — ctx.granted_now never updated, so
     file actions kept rejecting the path and every later util call's sandbox was built
     without the new root (EACCES until the next run rebuilt it from config)."""
-    from rsched.engine import executor as executor_mod
+    from rsched.engine.actions import executor as executor_mod
 
     target = tmp_path / "granted-target"
     target.mkdir()
@@ -504,7 +504,7 @@ def test_reserved_finish_schema_survives_a_drain_time_decision(tmp_path):
     """A decision bridged at the same boundary that spent the reserved finish turn must
     not un-narrow the finish-only grammar — the last turn stays a finish; the policy
     update itself still lands (resource consumers read it)."""
-    from rsched.engine.requests import rebuild_policy
+    from rsched.engine.asks.requests import rebuild_policy
     sentinel = {"narrowed": "finish-only"}
     ctx = SimpleNamespace(granted_now={"util:discord"}, denied_now=set(),
                           granted_once=set(), grant_args={}, run_dir=tmp_path)
@@ -553,9 +553,9 @@ def test_deferred_decision_applies_at_next_boot(make_routine, scripted):
 
 def test_run_context_effective_roots_carry_fs_grants(tmp_path):
     from rsched.config import ServerConfig
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.runs.transcript import Transcript
 
     routine = SimpleNamespace(slug="r", dir=tmp_path / "r",
                               fs_read_roots=[tmp_path / "cfg-read"],
@@ -590,10 +590,10 @@ def test_with_overlay_folds_capability_entities():
 
 def test_capabilities_digest_teaches_once_grants_and_tombstones(make_routine, tmp_path):
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.capabilities import capabilities_digest
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.prompt.capabilities import capabilities_digest
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="digestr")
     cfg, _ = load_routine(d)
@@ -606,7 +606,7 @@ def test_capabilities_digest_teaches_once_grants_and_tombstones(make_routine, tm
     ctx.grants = GrantPolicy(gated_utils={"discord": ("messaging-discord",)},
                              denied=frozenset({"util:discord"})).with_overlay(
         {"fs-write:/tmp/granted"}, set())
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
     utils_lib.ensure_library(server.libraries_home)
     digest = capabilities_digest(ctx)
     assert "Granted for THIS RUN only" in digest
@@ -617,12 +617,12 @@ def test_capabilities_digest_names_write_rule_with_its_own_dial(make_routine, tm
     """Every emittable gated kind a run holds is named on the capabilities line — write_rule
     was not, so a routine holding only rule-authoring read "(none beyond the base kinds)", and
     nothing said which approval its writes would wait on."""
-    from rsched import utils_lib
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.capabilities import capabilities_digest
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.engine.prompt.capabilities import capabilities_digest
+    from rsched.runs.transcript import Transcript
+    from rsched.utils import utils_lib
 
     d = make_routine(slug="ruler")
     cfg, _ = load_routine(d)
@@ -664,10 +664,10 @@ def test_a_mid_leg_write_recipe_grant_actually_unlocks_the_recipe():
 def test_a_mid_leg_write_recipe_grant_reaches_the_file_write_gate(make_routine, tmp_path):
     """The unlock is only real if the gate that refuses recipe writes sees it."""
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets_config import Budgets
-    from rsched.engine.fileops import _write_gate
-    from rsched.engine.run_context import RunContext
-    from rsched.engine.transcript import Transcript
+    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.files.fileops import _write_gate
+    from rsched.engine.loop.run_context import RunContext
+    from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="recipewriter")
     cfg, _ = load_routine(d)

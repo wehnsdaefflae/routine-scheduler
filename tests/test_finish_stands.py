@@ -6,15 +6,15 @@ from pathlib import Path
 import pytest
 
 from helpers import health_events, server_for
-from rsched.engine import finishgate, finishstands
-from rsched.engine.control import RunAborted
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.engine.finish import finishgate, finishstands
+from rsched.engine.loop.control import RunAborted
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "rsched" / "engine"
 TS = "20260101-000000"
-STALE_IMPORT = "module 'rsched.engine.verifier' has no attribute 'unentered'"
+STALE_IMPORT = "module 'rsched.engine.finish.verifier' has no attribute 'unentered'"
 
 
 def probe(say="Doing work."):
@@ -29,13 +29,14 @@ def exploding_gate(loop, action, ctx):
 # ---- option 2: the finish path imports at module scope ------------------------------------
 
 def _lazy_imports(module: str) -> list[str]:
-    """Every `from . import X` / `from .. import X` INSIDE a function body of that module."""
+    """Every import of this package INSIDE a function body of that module, relative or absolute."""
     tree = ast.parse((SRC / module).read_text(encoding="utf-8"))
     found: list[str] = []
     for func in [n for n in ast.walk(tree)
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
         for node in ast.walk(func):
-            if isinstance(node, ast.ImportFrom) and node.level:
+            if isinstance(node, ast.ImportFrom) and (
+                    node.level or (node.module or "").split(".")[0] == "rsched"):
                 found.extend(f"{func.name} -> {a.name}" for a in node.names)
     return found
 
@@ -47,12 +48,12 @@ def test_the_finish_gate_imports_the_whole_finish_path_at_module_scope():
     reaches its ending with an old caller calling a new module. None of the three imports
     anything that imports the gate back, so there was never a cycle to avoid.
     """
-    assert _lazy_imports("finishgate.py") == []
+    assert _lazy_imports("finish/finishgate.py") == []
 
 
 def test_goal_check_imports_its_verifier_at_module_scope():
     """`goal check` runs the same claim verification a finish does — same shape, same loss."""
-    assert _lazy_imports("goalops.py") == []
+    assert _lazy_imports("goals/goalops.py") == []
 
 
 def test_the_guard_keeps_its_one_lazy_import_and_says_why():
@@ -60,8 +61,8 @@ def test_the_guard_keeps_its_one_lazy_import_and_says_why():
     safe where the gate's own were not — a pass-through naming no symbol of the gate's — and
     the module must keep saying so, or a later reader will "fix" it the wrong way.
     """
-    assert _lazy_imports("finishstands.py") == ["pin -> finishgate"]
-    assert "cycle" in (SRC / "finishstands.py").read_text(encoding="utf-8")
+    assert _lazy_imports("finish/finishstands.py") == ["pin -> finishgate"]
+    assert "cycle" in (SRC / "finish" / "finishstands.py").read_text(encoding="utf-8")
 
 
 # ---- option 3: the guard, through real runs ----------------------------------------------
@@ -143,7 +144,7 @@ def test_an_abort_is_not_a_guard_failure(monkeypatch):
 def test_the_event_is_not_cooled_down_as_a_standing_condition():
     """F653 governs STANDING CONDITIONS only. Two broken finishes are two facts — the second
     must never be dropped as a repeat of the first."""
-    from rsched.health_cooldown import REPEAT_COOLDOWN_HOURS
+    from rsched.health.health_cooldown import REPEAT_COOLDOWN_HOURS
 
     assert finishstands.EVENT not in REPEAT_COOLDOWN_HOURS
 

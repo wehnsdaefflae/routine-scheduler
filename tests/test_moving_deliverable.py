@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.engine.assist_predicates import Situation, _rendered_output_unseen
-from rsched.engine.compaction import turn_record
+from rsched.engine.assists.assist_predicates import Situation, _rendered_output_unseen
+from rsched.engine.context.compaction import turn_record
 
 
 def _situation(*actions):

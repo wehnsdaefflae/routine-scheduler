@@ -6,7 +6,7 @@ reach them (ards sub/1, 2026-07-24: every read_file of the routine's own state/ 
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.engine.childrun import _sub_routine
+from rsched.engine.children.childrun import _sub_routine
 
 
 def _parent(tmp_path):
@@ -48,7 +48,7 @@ def test_write_roots_are_readable(tmp_path):
     among them — and one-time grant)."""
     from types import MethodType
 
-    from rsched.engine.run_context import RunContext
+    from rsched.engine.loop.run_context import RunContext
 
     ctx = SimpleNamespace(
         routine=SimpleNamespace(fs_read_roots=[Path("/r")],

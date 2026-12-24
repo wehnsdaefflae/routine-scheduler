@@ -1,8 +1,8 @@
 """Previously attached files can disappear before a later provider request."""
 import pytest
 
-from rsched.endpoints.anthropic_messages import content_blocks
-from rsched.endpoints.openai_media import content_parts
+from rsched.endpoints.wire.anthropic_messages import content_blocks
+from rsched.endpoints.wire.openai_media import content_parts
 
 
 @pytest.mark.parametrize("render", [content_blocks, content_parts])

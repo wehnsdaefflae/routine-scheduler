@@ -6,8 +6,7 @@ import json
 
 import pytest
 
-from rsched import answerfile
-from rsched.engine import inbox
+from rsched.messages import answerfile, inbox
 
 
 def _read(routine_dir, qid) -> dict:

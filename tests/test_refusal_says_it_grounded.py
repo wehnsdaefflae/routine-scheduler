@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from helpers import action_ctx
-from rsched.engine import fileops, fsops, grounding
-from rsched.engine.fileops import do_write_file
-from rsched.engine.fsops import do_delete, do_move
+from rsched.engine.files import fileops, fsops, grounding
+from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files.fsops import do_delete, do_move
 
 
 def _outside(ctx, tmp_path):
@@ -79,7 +79,7 @@ def test_the_refused_read_then_really_grounds_the_delete(make_routine, tmp_path,
 def test_the_four_messages_state_one_fact_from_one_place():
     """The structural half: four messages in two modules depend on WHICH looks count, so a
     future edit to one must not be able to contradict the others (that is why they moved into
-    engine/grounding.py). Each carries the shared clause verbatim."""
+    engine/files/grounding.py). Each carries the shared clause verbatim."""
     assert grounding.WHAT_COUNTS in grounding.OVERWRITE_REFUSAL
     assert grounding.WHAT_COUNTS in grounding.destruction_refusal("deletes")
     assert grounding.REFUSAL_GROUNDS in fileops._binary_error(10)

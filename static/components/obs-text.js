@@ -13,7 +13,7 @@
 // DOM, no closure, nothing about the live view. transcript.js keeps everything that needs the
 // page (the collapsing <details>, the thumbnails, the clocks) and everything a source-level
 // guard pins to that file by name (`BRIEF_FIELD`, which tests/test_actions.py holds in lockstep
-// with engine/actionschema.py, and the `SIMPLE` renderer table, which
+// with engine/actions/actionschema.py, and the `SIMPLE` renderer table, which
 // tests/test_static_transcript.py reads to prove every EVENT_TYPES member has a renderer).
 //
 // The ONE rule for everything in here: a row never states something the payload does not say.
@@ -56,7 +56,7 @@ export function obsState(o) {
   if (bg) return bg;
   if (["reminder_hold", "assist_hold", "provenance_hold"].includes(o.kind)) return "held";
   if (o.missing || o.declined || o.rejected || o.callers) return "refused";
-  // A write or edit that carried a script (engine/thenscript.py) LANDED — so what the row
+  // A write or edit that carried a script (engine/actions/thenscript.py) LANDED — so what the row
   // means is what the script said about it. A change that did not land carries an error
   // and no script, and reads as the error below.
   if (o.then_script) return obsState(o.then_script);
@@ -73,7 +73,7 @@ export function obsState(o) {
   return "";
 }
 
-// The script a write or edit carried (`then_script`, engine/thenscript.py), worded as the
+// The script a write or edit carried (`then_script`, engine/actions/thenscript.py), worded as the
 // script's own row would be, under the change's line — or why it never ran.
 function thenScriptText(o) {
   if (o.then_script_skipped) return `\n[then_script NOT run] ${o.then_script_skipped}`;
@@ -168,7 +168,7 @@ export function observationText(o) {
     // "sub-workflow #undefined terminated" — see components/obs-background.js killText.
     text = killText(o);
   } else if (o.kind === "wait") {
-    // a wait also covers BACKGROUND calls (engine/waitop.py): a landing ends it, by handle
+    // a wait also covers BACKGROUND calls (engine/children/waitop.py): a landing ends it, by handle
     const rows = (o.finished || []).map((f) =>
       `#${f.n} "${f.label}" finished (${f.status}, ${f.turns} turns):\n${f.summary}`)
       .concat((o.background_landed || []).map((h) => `background call ${h} landed`));
@@ -178,14 +178,14 @@ export function observationText(o) {
     // FOUR endings, and the BATCH one is the row this branch exists for (D212).
     //
     // A batch is N RECORDS, not one question: `questions: [...]` on one action files one
-    // decision card per entry, all sharing a batch id (engine/askbatch.py). So the summary
+    // decision card per entry, all sharing a batch id (engine/asks/askbatch.py). So the summary
     // counts them — "3 questions filed as one batch (1 blocking)" — and must never read
     // "filed as deferred", the singular line, which would tell the operator ONE card is
     // waiting on the Decisions page while three are (tests/test_ask_batch.py pins exactly
     // that distinction for the engine's own admin line).
     //
     // Where the three fields come from, all of them the engine's `ask_user` batch
-    // observation (engine/askbatch.py `handle`, its return value — this console invents
+    // observation (engine/asks/askbatch.py `handle`, its return value — this console invents
     // none of them):
     //   o.batch     the batch id every one of the filed records carries (`qb-<run_ts>-<turn>`),
     //               and the flag that says this row IS a batch;

@@ -22,8 +22,8 @@ import asyncio
 import sys
 
 from rsched.config.routine import RunGateConfig
+from rsched.core.paths import atomic_write_json, read_json
 from rsched.daemon import runner_state
-from rsched.paths import atomic_write_json, read_json
 
 
 def use(cfg, *checks, timeout=60):
@@ -34,7 +34,7 @@ def earlier() -> str:
     """A run id one minute ago — never the same second as the fire under test."""
     from datetime import UTC, datetime, timedelta
 
-    from rsched.ids import run_ts
+    from rsched.core.ids import run_ts
     return run_ts(datetime.now(UTC) - timedelta(minutes=1))
 
 

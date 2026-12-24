@@ -11,12 +11,16 @@ from pathlib import Path as _Path
 from types import SimpleNamespace
 
 from helpers import run_context, server_config
-from rsched import utils_run
-from rsched.endpoints import anthropic_messages, media_types, openai_media
+from rsched.endpoints import media_types
 from rsched.endpoints.base import EndpointError
-from rsched.engine import editfile, executor, fileops, kindexamples, mediaops, obs_files
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import KINDS
+from rsched.endpoints.wire import anthropic_messages, openai_media
+from rsched.engine.actions import executor
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.actions.schema import kindexamples
+from rsched.engine.files import editfile, fileops, mediaops
+from rsched.engine.observations import obs_files
+from rsched.execution import utils_run
 
 # --- action schema -----------------------------------------------------------
 
@@ -195,7 +199,7 @@ def test_do_view_image_batched_mixed(tmp_path):
 def _vision_ctx(tmp_path, monkeypatch, *, grants=None):
     """A run context carrying what a util call's environment is assembled from, over a
     library whose `vision` util declares one required key, and tmp secret stores."""
-    from rsched import secrets
+    from rsched.secrets import secrets
 
     monkeypatch.setattr(secrets, "secrets_path", lambda: tmp_path / "store" / "secrets.env")
     home = tmp_path / "lib"
@@ -213,7 +217,7 @@ def _vision_ctx(tmp_path, monkeypatch, *, grants=None):
 
 
 def test_vision_describe_parses_and_errors(tmp_path, monkeypatch):
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
     ctx = _vision_ctx(tmp_path, monkeypatch)
     monkeypatch.setattr(utils_run, "run_util",
                         lambda home, n, args, timeout=300, policy=None, **_kw:
@@ -229,7 +233,7 @@ def test_the_vision_fallback_runs_with_the_routines_own_secret_standing(tmp_path
     """The engine's call asks nothing, but it is made in the run's environment: a DECLINED
     key is not handed over (R17: the refusal counts, it does not name), and the routine's
     own scoped key shadows the central one (D103) exactly as on a util the run called."""
-    from rsched import secrets
+    from rsched.secrets import secrets
 
     ctx = _vision_ctx(tmp_path, monkeypatch, grants={"secret:VISION_KEY": False})
     secrets.set_secret("VISION_KEY", "central")
@@ -258,8 +262,8 @@ def test_media_from_paths_filters(tmp_path):
 
 
 def test_drain_messages_carries_attachments(tmp_path):
-    from rsched.engine import inbox
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
+    from rsched.messages import inbox
     d = tmp_path / "r"
     (d / "inbox").mkdir(parents=True)
     atomic_write_json(d / "inbox" / "msg-1.json",
@@ -273,7 +277,7 @@ def test_drain_messages_carries_attachments(tmp_path):
 # --- loop runtime fallback net -----------------------------------------------
 
 def _loop(make_routine, tmp_path):
-    from rsched.engine.loop import EngineLoop
+    from rsched.engine.loop.loop import EngineLoop
     d = make_routine(slug="mm")
     ctx = run_context(d, "20260714-070000", server=server_config(routines_home=d.parent))
     return EngineLoop(ctx, "## Run flow", "instr")
@@ -283,8 +287,8 @@ def test_inject_user_message_event_carries_attachments(make_routine, tmp_path, m
     """The user_injection transcript event records the attachment rels — the UI renders
     the files inline from them (user report 2026-08-22: the transcript showed only the
     bare filename list). A message without attachments keeps the payload lean."""
-    from rsched.engine import control
-    from rsched.engine.transcript import read_events
+    from rsched.engine.loop import control
+    from rsched.runs.transcript import read_events
     monkeypatch.setattr(mediaops, "media_from_paths", lambda _ctx, _rels: [])
     loop = _loop(make_routine, tmp_path)
     control.inject_user_message(loop, {"text": "see the screenshot",
@@ -301,7 +305,7 @@ def test_apply_media_fallback(make_routine, tmp_path, monkeypatch):
     loop = _loop(make_routine, tmp_path)
     loop.messages = [{"role": "user", "content": "OBS",
                       "media": [{"path": str(tmp_path / "x.png"), "media_type": "image/png"}]}]
-    from rsched.engine.mediafallback import apply_media_fallback
+    from rsched.engine.files.mediafallback import apply_media_fallback
     assert apply_media_fallback(loop, EndpointError("nope")) is True
     assert "media" not in loop.messages[-1]
     assert "DESCRIBED" in loop.messages[-1]["content"]
@@ -325,7 +329,7 @@ def test_apply_media_fallback_converts_every_message_not_just_the_tail(
         {"role": "assistant", "content": "{}"},
         {"role": "user", "content": "and now do this"},       # the tail carries no media
     ]
-    from rsched.engine.mediafallback import apply_media_fallback
+    from rsched.engine.files.mediafallback import apply_media_fallback
     assert apply_media_fallback(loop, EndpointError("does not support image inputs")) is True
     assert all("media" not in m for m in loop.messages)
     assert "DESCRIBED" in loop.messages[0]["content"]
@@ -334,8 +338,8 @@ def test_apply_media_fallback_converts_every_message_not_just_the_tail(
 def test_the_media_fallback_keeps_the_limit_the_provider_named(
         make_routine, tmp_path, monkeypatch):
     """F623: the provider's refusal is recorded far enough to say WHICH bound it refused on."""
-    from rsched.engine.mediafallback import apply_media_fallback
-    from rsched.engine.transcript import read_events
+    from rsched.engine.files.mediafallback import apply_media_fallback
+    from rsched.runs.transcript import read_events
 
     monkeypatch.setattr(mediaops, "vision_describe", lambda ctx, _ab, pr: "DESCRIBED")
     loop = _loop(make_routine, tmp_path)
@@ -360,8 +364,8 @@ def test_view_image_native_end_to_end(make_routine, scripted, tmp_path):
     """A scripted run: view_image on a multimodal endpoint → the observation carries media,
     and the loop attaches it to the NEXT completion's tail user message (the model sees it)."""
     from rsched.config import ServerConfig
-    from rsched.engine.runtime import run_routine
-    from rsched.engine.transcript import read_events
+    from rsched.engine.loop.runtime import run_routine
+    from rsched.runs.transcript import read_events
     d = make_routine(slug="mmrun")
     (d / "shot.png").write_bytes(b"IMG")
     ep = scripted([
@@ -387,7 +391,7 @@ def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
     continues in order. Operator AUDIT note / F204."""
     from types import SimpleNamespace
 
-    from rsched.engine.observations import OBS_CAP_CHARS
+    from rsched.engine.observations.observations import OBS_CAP_CHARS
 
     big = tmp_path / "big.txt"
     big.write_text("\n".join(f"line-{i:05d}-{'x' * 24}" for i in range(4000)))

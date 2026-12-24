@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from rsched import secrets
+from rsched.secrets import secrets
 from rsched.web.app import create_app
 from servers import TEST_TOKEN, authed_client, make_test_server
 

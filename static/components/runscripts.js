@@ -9,7 +9,7 @@
 // side bar? routine runs seem to do it"; decided 2026-11-05: conversations hold scripts). The
 // same section mounts in the run page's rail (components/runrail.js, either home) and in the
 // conversation view's rail, reading `GET /api/{routines|conversations}/{slug}/scripts` — rows
-// from `rsched/scripts.py`'s `list_scripts`, the SAME catalog the engine puts in the run's own
+// from `rsched/execution/scripts.py`'s `list_scripts`, the SAME catalog the engine puts in the run's own
 // capabilities digest, so the rail shows what the run was told it could call.
 //
 // ONE read per mount, no poller: a routine's script set is a property of its recipe, which the

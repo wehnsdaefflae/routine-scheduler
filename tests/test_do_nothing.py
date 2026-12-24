@@ -3,9 +3,9 @@ nothing was due — and WHY.
 """
 
 from helpers import server_for, set_capabilities
-from rsched.engine.actionschema import KINDS
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
@@ -35,7 +35,7 @@ def test_do_nothing_is_an_action_kind():
 
 def test_do_nothing_validates_with_only_a_say():
     """No fields of its own: the reasoning IS `say`, which rides every kind already."""
-    from rsched.engine.actions import validate_action
+    from rsched.engine.actions.actions import validate_action
 
     assert validate_action(do_nothing()) == []
 
@@ -45,7 +45,7 @@ def test_do_nothing_requires_a_non_empty_reasoning():
     anywhere else in the contract (no minLength, never in a kind's required fields), so the
     kind whose entire content is its `say` enforces one — inside the schema-retry cycle, where
     it costs no turn."""
-    from rsched.engine.actions import validate_action
+    from rsched.engine.actions.actions import validate_action
 
     for blank in ("", "   ", "\n"):
         problems = validate_action({"say": blank, "kind": "do_nothing"})
@@ -57,7 +57,7 @@ def test_do_nothing_requires_a_non_empty_reasoning():
 
 def test_do_nothing_takes_no_other_fields():
     """A run reaching for a `reason`/`summary` field is told the reasoning goes in `say`."""
-    from rsched.engine.actions import validate_action
+    from rsched.engine.actions.actions import validate_action
 
     problems = validate_action({"say": "s", "kind": "do_nothing", "reason": "nothing due"})
     assert any("reason" in p for p in problems)
@@ -66,7 +66,7 @@ def test_do_nothing_takes_no_other_fields():
 def test_the_observation_reflects_the_reasoning_back():
     """The run must be able to READ what it just recorded — an observation that said nothing
     would make the kind indistinguishable from a no-op."""
-    from rsched.engine.observations import format_observation
+    from rsched.engine.observations.observations import format_observation
 
     text = format_observation({"kind": "do_nothing", "reasoning": "no new mail since Friday"})
     assert "do_nothing" in text
@@ -90,7 +90,7 @@ def test_a_do_nothing_turn_is_dispatched_and_recorded(make_routine, scripted):
 def test_do_nothing_alone_does_not_ground_an_ok_finish(make_routine, scripted):
     """THE decision this kind turns on. `do_nothing` establishes nothing, so a top-level
     `finish(ok)` behind nothing else is still the hallucinated completion the fabrication
-    guard refuses (engine/finishgate.py). Were it to count, the guard would be switchable off
+    guard refuses (engine/finish/finishgate.py). Were it to count, the guard would be switchable off
     by one word."""
     d, status, events = _run(
         make_routine, scripted,
@@ -120,8 +120,8 @@ def test_do_nothing_is_available_without_a_workflow_allowlist():
     """It is NOT an ALWAYS_KIND: a workflow that narrows `tools:` is narrowing deliberately,
     and `finish` already covers "this run must be able to end". But a workflow that names it
     gets it, and an unrestricted one has it like any other kind."""
-    from rsched.engine.actions import ALWAYS_KINDS, validate_action
-    from rsched.engine.kindsurface import effective_kinds
+    from rsched.engine.actions.actions import ALWAYS_KINDS, validate_action
+    from rsched.engine.actions.kindsurface import effective_kinds
 
     assert "do_nothing" not in ALWAYS_KINDS
     assert "do_nothing" in effective_kinds(None, None)
@@ -132,7 +132,7 @@ def test_do_nothing_is_available_without_a_workflow_allowlist():
 
 def test_do_nothing_may_not_be_backgrounded():
     """Nothing to defer: the action's whole effect is the statement it records."""
-    from rsched.engine.actions import BACKGROUNDABLE_KINDS, validate_action
+    from rsched.engine.actions.actions import BACKGROUNDABLE_KINDS, validate_action
 
     assert "do_nothing" not in BACKGROUNDABLE_KINDS
     problems = validate_action({**do_nothing(), "background": True})

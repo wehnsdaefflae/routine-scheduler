@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched import machine_access as access
-from rsched import secrets
+from rsched.machines import machine_access as access
+from rsched.secrets import secrets
 
 BOX = {"name": "box", "host": "10.0.0.9", "user": "mark",
        "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"}
@@ -47,7 +47,7 @@ def test_install_logs_in_as_the_account_the_mode_needs(client, monkeypatch):
     """Account mode logs in as the machine's own user; agent mode as the named admin, with sudo
     fed the password. No password, no login."""
     seen = []
-    monkeypatch.setattr("rsched.machine_bootstrap.run_with_password",
+    monkeypatch.setattr("rsched.machines.machine_bootstrap.run_with_password",
                         lambda *a, sudo: seen.append((a[3], sudo, a[5])) or {"ok": True})
     client.post("/api/settings/machines/box/key")
     url = "/api/settings/machines/box/install"

@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from assist_builders import TS
 from helpers import server_for
+from rsched.core.paths import atomic_write_json
 from rsched.endpoints.base import EndpointError
-from rsched.engine.runtime import run_routine
-from rsched.paths import atomic_write_json
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish, util
 
 #: What the person wrote: not a go-ahead but an INSTRUCTION, which is the case that costs
@@ -79,7 +79,7 @@ def test_only_a_boot_consumed_deferred_answer_is_recovered():
     """A BLOCKING answer's text is already inside its own `ask_user` observation and a mid-run
     one is already a `user_injection` — both replayed. Recovering those too would say them
     twice."""
-    from rsched.engine.history import consumed_answers
+    from rsched.engine.loop.history import consumed_answers
 
     events = [
         {"type": "answer", "payload": {"qid": "q-1", "question": "Q?", "text": EDIT,
@@ -97,8 +97,8 @@ def test_only_a_boot_consumed_deferred_answer_is_recovered():
 def test_a_recovered_pair_claims_no_verdict_it_cannot_know():
     """The event carries the words and nothing else, so the patch receipt, the decline verdict
     and the proof line must all stay silent rather than assert a state nobody recorded."""
-    from rsched import answerlines
-    from rsched.engine.history import consumed_answers
+    from rsched.engine.loop.history import consumed_answers
+    from rsched.messages import answerlines
 
     pair, = consumed_answers([{"type": "answer",
                                "payload": {"qid": "q-1", "question": "Q?", "text": EDIT,

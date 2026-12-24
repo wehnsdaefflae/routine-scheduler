@@ -1,17 +1,17 @@
 """The `manage_lane` action (D61): registration + schema, member validation against the live
 registry, the LANE cron verbs (D71/R312), and the full verb lifecycle (create/update/delete/
-set-default/run/list) against the real rsched.lanes store — including the flat ordered slugs
+set-default/run/list) against the real rsched.fleet.lanes store — including the flat ordered slugs
 the handler folds into member records, `paused` (D77/D80 parity with the routines page's lane
 surface), and the members a `list` names in fire order (F424).
 """
 
 from types import SimpleNamespace
 
-from rsched import lanes
 from rsched.config import ServerConfig
-from rsched.engine import manage_lane
-from rsched.engine.actions import validate_action
-from rsched.engine.actionschema import KINDS
+from rsched.engine.actions import manage_lane
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.actionschema import KINDS
+from rsched.fleet import lanes
 
 
 def _server(tmp_path, members=("weight-coach", "news-digest")):
@@ -57,7 +57,7 @@ def test_manage_lane_queues_changes_outside_a_root_conversation(tmp_path):
     """F328: outside a root conversation a MUTATING verb becomes a proposal for the Decisions
     page; `list` answers directly, because it writes nothing and a run that cannot read the
     store cannot propose a correct change to it."""
-    from rsched import pending
+    from rsched.messages import pending
 
     server = _server(tmp_path)
     sched = _ctx(server, home="routines_home", slug="weight-coach")
@@ -83,7 +83,7 @@ def test_manage_lane_run_fails_loudly_with_no_user(tmp_path):
     build it, so a no-user run FAILS LOUDLY rather than queuing a dead 'create it' card
     (R1200). Config verbs (create/update/delete/set-default) queue; `run` does not — an
     approval hours later would fire a stale chain."""
-    from rsched import pending
+    from rsched.messages import pending
 
     server = _server(tmp_path)
     lane = lanes.create(server.routines_home, name="G", members=[{"slug": "weight-coach"}])
@@ -236,7 +236,7 @@ def test_manage_lane_list_names_its_members(tmp_path):
     """F424/R1142: the listing answers WHICH routines are in a lane, in fire order — a count
     answers "how big" and nothing else does. A lane's members are its whole semantics, so a
     run reasoning about one is guessing until it is told them."""
-    from rsched.engine.obs_admin import format_admin
+    from rsched.engine.observations.obs_admin import format_admin
 
     server = _server(tmp_path, members=("weight-coach", "tv-tracker"))
     ctx = _ctx(server, home="conversations_home")

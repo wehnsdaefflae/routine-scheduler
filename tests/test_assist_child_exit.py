@@ -6,10 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import assists as lib
-from rsched.engine import assist
-from rsched.engine.assist_child import child_fell_short
-from rsched.hooks import dispatch, points
+from rsched.engine.assists import assist, dispatch, points
+from rsched.engine.assists.assist_child import child_fell_short
+from rsched.library import assists as lib
 
 RULE = "evidence-discipline"
 
@@ -117,7 +116,7 @@ def test_the_line_is_appended_as_an_engine_note_when_a_child_falls_short(tmp_pat
     assert len(notes) == 1
     assert RULE in notes[0]["text"]
     # the assist's OWN key, never a hand-spelled one: the record is what a resumed leg rebuilds
-    # its once-per-run guard from (engine/guardscope.py), so the two must be the same string
+    # its once-per-run guard from (engine/loop/guardscope.py), so the two must be the same string
     assert notes[0]["assists"] == [fired.key]
     assert len(loop.messages) == 1
     assert loop.messages[0]["content"].startswith("ENGINE NOTE:")

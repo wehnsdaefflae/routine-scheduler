@@ -13,7 +13,7 @@ Two cooperating levels, so a flapping provider is never hammered:
   resolve the whole chain and `pick()` the member serving it. Every resolution site in the
   engine benefits without changing: the `llm` action, compaction's tool_call archival,
   subroutine spawns, clarify sessions.
-- CALL-TIME FAILOVER — the engine's turn completion (engine/degrade.py) advances down
+- CALL-TIME FAILOVER — the engine's turn completion (engine/models/degrade.py) advances down
   the chain in place when the serving model fails mid-turn, logging the switch as a
   transcript `error` event with a `failover` payload and a `model_failover` health event.
 
@@ -68,7 +68,7 @@ from typing import TYPE_CHECKING
 from . import errorsignal
 
 if TYPE_CHECKING:
-    from ..config import ModelRef
+    from rsched.config import ModelRef
 
 # How long a hard-failed (endpoint, model) is avoided at resolve time. Long enough that a
 # run doesn't re-probe a dead provider every turn; short enough that a recovered provider

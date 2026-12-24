@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 
 from rsched.config import EndpointConfig
-from rsched.endpoints import anthropic_api, anthropic_messages, openai_compat, openai_media
 from rsched.endpoints.media_types import (
     MEDIA_MODALITIES,
     MODALITIES,
@@ -21,6 +20,7 @@ from rsched.endpoints.media_types import (
     read_media_b64,
     supports_media_type,
 )
+from rsched.endpoints.wire import anthropic_api, anthropic_messages, openai_compat, openai_media
 
 PDF_MIME = "application/pdf"
 WAV_MIME = "audio/x-wav"
@@ -252,7 +252,7 @@ def test_view_image_hands_audio_to_a_model_configured_for_it(tmp_path):
     instead of being refused by `guess_media_type` before anything was asked."""
     from types import SimpleNamespace
 
-    from rsched.engine import mediaops
+    from rsched.engine.files import mediaops
 
     wav = _file(tmp_path, "clip.wav", b"RIFFDATA")
     ep = openai_compat.OpenAICompatEndpoint(EndpointConfig(kind="openai", name="o"))
@@ -275,7 +275,7 @@ def test_a_model_without_the_bit_is_told_why_and_told_the_bound(tmp_path):
     thing: what to configure, what to use instead, and the native size bound (D192 item 5)."""
     from types import SimpleNamespace
 
-    from rsched.engine import mediaops
+    from rsched.engine.files import mediaops
 
     wav = _file(tmp_path, "clip.wav", b"RIFFDATA")
     ep = openai_compat.OpenAICompatEndpoint(EndpointConfig(kind="openai", name="o"))

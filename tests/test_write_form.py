@@ -14,8 +14,9 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.engine import eventmarks, hold, writeform
-from rsched.engine.actionschema import canon
+from rsched.engine.actions import eventmarks, writeform
+from rsched.engine.actions.actionschema import canon
+from rsched.engine.loop import hold
 
 #: The operator's own shared row (rem-20261204-010313-1), verbatim.
 OPERATOR_REGEX = re.compile(r"^memory_write name=\S+ mode=replace")
@@ -125,7 +126,7 @@ def test_the_marks_seam_carries_every_source(tmp_path):
     """`eventmarks.of` is the one seam `loop._land` calls, so a mark nobody records is a fact
     the next reader cannot have — an alias spelling and a write form must both come through it.
     """
-    from rsched.engine import kindaliases
+    from rsched.engine.actions import kindaliases
 
     spelled = kindaliases.Spelled({"kind": "util", "name": "websearch"}, "websearch")
     assert eventmarks.of(spelled) == {"spelled": "websearch"}

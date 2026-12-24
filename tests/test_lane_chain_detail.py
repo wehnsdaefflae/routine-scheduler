@@ -6,8 +6,9 @@ import re
 
 from helpers import health_events, tmp_server
 from lane_builders import _routine, m
-from rsched import lane_runs, lanes, registry
 from rsched.daemon.lane_runs import LaneRunManager, chain_detail
+from rsched.fleet import lane_runs, lanes
+from rsched.runs import registry
 from run_builders import FakeRunner, mk_run
 
 _FIGURES = re.compile(r": (\d+) of (\d+) members ran(?:, (\d+) skipped \([^)]*\))?, (\d+) not-ok"

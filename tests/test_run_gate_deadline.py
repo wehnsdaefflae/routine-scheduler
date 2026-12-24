@@ -6,8 +6,10 @@ import time
 import pytest
 
 from gate_admission import fake_engine, finish, script, skip_body
-from rsched.daemon import gate_prepare, reap_resume, run_gate, runner_reap, runner_state
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.daemon import runner_reap, runner_state
+from rsched.daemon.reap import reap_resume
+from rsched.scheduling.gates import gate_prepare, run_gate
 
 
 def bootstrap_patch(monkeypatch, code):

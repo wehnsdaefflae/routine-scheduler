@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from ladder_fakes import _Ctx, _directive, _Loop, _Sub, _Subs
-from rsched.engine import ladder
+from rsched.engine.oversight import ladder
 
 
 def _request(run_dir: Path, **extra) -> None:
@@ -91,7 +91,7 @@ def test_a_live_run_can_be_asked_for_a_supervisory_rung(api_client, make_routine
     because that file is 3,011 lines against the repo's 350-line bar and may only shrink; the
     item's own tests are the right home for it anyway.
     """
-    from rsched.paths import atomic_write_json, read_json
+    from rsched.core.paths import atomic_write_json, read_json
     from run_builders import mk_run
 
     c, tmp = api_client

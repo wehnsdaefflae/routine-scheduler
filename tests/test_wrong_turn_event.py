@@ -8,9 +8,9 @@ import ast
 from pathlib import Path
 
 from helpers import health_events, server_for
-from rsched.engine import wrongturn
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop import wrongturn
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 from servers import authed_client, make_test_server
 
@@ -154,7 +154,7 @@ def test_the_event_is_in_the_documented_vocabulary():
     """`health_vocab.EVENTS` IS the vocabulary and is machine-checked both ways
     (tests/test_health_events.py). An event missing from it is read by nobody — the
     `prompt_oversize_shrunk` failure, written for weeks past every documented filter."""
-    from rsched import health_vocab
+    from rsched.health import health_vocab
 
     assert wrongturn.EVENT in health_vocab.EVENTS, "the event is not in the vocabulary"
     assert f"{wrongturn.EVENT}:" in (health_vocab.__doc__ or ""), (
@@ -166,8 +166,8 @@ def test_the_event_is_read_by_cause_and_is_not_blocked_work():
     goes on, and ~230 a week buried the blocked-work rows that do mean something. Its reader is
     the by-cause fold on Stats (`readmodels/wrong_turns`); an event read by nobody is the
     failure this registration exists to prevent, so the reader is pinned too."""
-    from rsched.readmodels import wrong_turns
-    from rsched.readmodels.health_stream import BLOCKED_EVENTS
+    from rsched.health.health_stream import BLOCKED_EVENTS
+    from rsched.readmodels.health import wrong_turns
 
     assert wrongturn.EVENT not in BLOCKED_EVENTS
     assert wrong_turns.EVENT == wrongturn.EVENT, "the fold reads a name nothing writes"
@@ -176,7 +176,7 @@ def test_the_event_is_read_by_cause_and_is_not_blocked_work():
 def test_the_event_is_not_repeat_suppressed_by_the_cooldown_table():
     """`REPEAT_COOLDOWN_HOURS` may not name it: the by-cause fold COUNTS rows, and a rate
     suppressed by the hour is not a rate. The (reason, turn) latch is the bound instead."""
-    from rsched.health_cooldown import REPEAT_COOLDOWN_HOURS
+    from rsched.health.health_cooldown import REPEAT_COOLDOWN_HOURS
 
     assert wrongturn.EVENT not in REPEAT_COOLDOWN_HOURS
 
@@ -269,7 +269,7 @@ def _module_ast() -> ast.Module:
 
 def test_the_trigger_module_resolves_nothing():
     """A static guard on the one module this increment adds, over its AST rather than its text:
-    what it CALLS, what it ASSIGNS and what it IMPORTS. Its prose names `engine/degrade.py` —
+    what it CALLS, what it ASSIGNS and what it IMPORTS. Its prose names `engine/models/degrade.py` —
     that ladder is the whole subject of the finding — so a textual scan would read the
     explanation as the offence.
     """
@@ -306,7 +306,7 @@ def test_the_trigger_module_resolves_nothing():
 def test_the_repeat_threshold_is_the_engines_own():
     """The streak this module files on is the streak the LOOP already warns the run about — one
     reading of "the run is stuck", not two that drift apart."""
-    from rsched.engine.loop import REPEAT_FAIL, REPEAT_WARN
+    from rsched.engine.loop.loop import REPEAT_FAIL, REPEAT_WARN
 
     assert wrongturn.WARN_STREAK == REPEAT_WARN
     assert wrongturn.WARN_STREAK < REPEAT_FAIL   # filed at the onset, before the run is ended

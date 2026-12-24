@@ -7,8 +7,8 @@ import json
 import pytest
 import yaml
 
-from rsched import branches
-from rsched.engine.rewind import reply_opening
+from rsched.runs import branches
+from rsched.runs.rewind import reply_opening
 from servers import seeded_server
 
 TS = "20261001-090000"
@@ -154,7 +154,7 @@ def test_a_branchs_first_child_cannot_reuse_an_inherited_number(server):
     """E3.7(a), verified rather than built — the order said "fix it, or delete this half if it
     does not", and it does not.
     """
-    from rsched.engine import childrun
+    from rsched.engine.children import childrun
 
     assert "runs" not in branches.COPIED_TREES, branches.COPIED_TREES
 

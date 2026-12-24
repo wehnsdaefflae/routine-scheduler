@@ -6,7 +6,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import yaml
 
-from rsched import lanes, schedule_once
+from rsched.fleet import lanes
+from rsched.scheduling import schedule_once
 
 
 @pytest.fixture

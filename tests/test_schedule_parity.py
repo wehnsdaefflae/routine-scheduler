@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 
 from helpers import tmp_server
-from rsched import schedule_once
-from rsched.health_events import HEALTH_EVENTS_FILE
-from rsched.hooks import scheduleparity, scheduleproj
-from rsched.paths import read_jsonl
-from rsched.readmodels import memo
+from rsched.core import memo
+from rsched.core.paths import read_jsonl
+from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.readmodels import scheduleparity
+from rsched.scheduling import schedule_once, scheduleproj
 
 WINDOW_START = -1.0
 WINDOW_END = 7.0

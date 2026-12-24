@@ -3,7 +3,7 @@
 import pytest
 import yaml
 
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
 from servers import authed_client, make_test_server
 
 

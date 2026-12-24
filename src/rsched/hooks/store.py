@@ -36,8 +36,9 @@ import os
 import threading
 from pathlib import Path
 
-from ..ids import now_iso
-from ..paths import append_jsonl, jsonl_records
+from rsched.core.ids import now_iso
+from rsched.core.paths import append_jsonl, jsonl_records
+
 from . import Hook, addressee, from_record
 
 HOOKS_FILE = "hooks.jsonl"
@@ -149,8 +150,8 @@ def _hooks_of(data: bytes) -> tuple[Hook, ...]:
 
 #: A REPORT has no `record_*` function here any more, and that absence is the campaign's step 4
 #: (D152): the report hook is not mirrored from a ledger row, it is BUILT first and the row is
-#: derived from it — `hooks/reportproj.py` owns that construction, and both halves must come
-#: from one place or they can disagree again. The three below are the paths whose own store is
+#: derived from it — `messages/reports/reportproj.py` owns that construction, and both halves must
+#: come from one place or they can disagree again. The three below are the paths whose own store is
 #: still the truth.
 
 
@@ -197,7 +198,8 @@ def record_reminder(routines_home: Path, *, record: dict, routine: str, run_id: 
 def record_runtree(routines_home: Path, *, hook_id: str, routine: str, run_id: str,
                    turn: int, addressee: str, title: str, delivered: bool) -> str:
     """Mirror a RUN-TREE hook as a hook row: `trigger: send`, addressee `parent` or
-    `child:<label>`, delivery `turn_boundary` (F695 as a case of D152, `engine/runtree.py`).
+    `child:<label>`, delivery `turn_boundary` (F695 as a case of D152,
+    `engine/children/runtree.py`).
 
     `disposition` is `settled` when the freight was filed and `open` when the write failed —
     the one thing a reader cannot reconstruct from the two runs' transcripts, since a run-tree

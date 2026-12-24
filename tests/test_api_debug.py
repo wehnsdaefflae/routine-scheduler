@@ -1,5 +1,5 @@
 """The daemon's self-observation: thread stacks, threadpool tokens, in-flight and slow
-requests — read-only, operator-token only (web/api_debug.py + the timing middleware in app.py)."""
+requests — read-only, operator-token only (web/system/api_debug.py + the timing middleware in app.py)."""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpers import idle_socket
-from rsched.web.api_traces import traces_dir
 from rsched.web.app import create_app
+from rsched.web.diagnostics.api_traces import traces_dir
 from servers import authed_client, make_test_server
 
 

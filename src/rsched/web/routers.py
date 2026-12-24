@@ -16,61 +16,64 @@ from fastapi import FastAPI
 
 
 def include_api_routers(app: FastAPI, deps: list) -> None:
-    from . import (
-        api_a2ui,
-        api_audit,
+    from rsched.messages import api_audit
+
+    from . import api_hooks, settings
+    from .conversations import (
         api_background,
         api_branches,
-        api_changes,
         api_conversation_config,
         api_conversation_create,
         api_conversation_grants,
         api_conversation_playbooks,
         api_conversations,
-        api_credential_names,
-        api_credential_screen,
-        api_debug,
-        api_desktops,
-        api_finishline,
-        api_fs,
-        api_gate,
+        api_refusal_flag,
+    )
+    from .diagnostics import api_traces
+    from .fleet import (
+        api_changes,
         api_health,
         api_hook_activity,
-        api_hooks,
         api_items,
-        api_jobs,
         api_judge_evals,
         api_lanes,
-        api_llm_tasks,
-        api_messages,
+        api_search,
+        api_stats,
+        api_token_pace,
+    )
+    from .library import api_playbooks, api_workflows
+    from .pending import api_pending, api_recipe_revision
+    from .questions import (
+        api_a2ui,
         api_patch_applied,
-        api_pending,
-        api_playbooks,
-        api_push,
         api_question_decline,
         api_question_deliver,
         api_question_withdraw,
         api_questions,
-        api_recipe_revision,
-        api_refusal_flag,
+    )
+    from .routines import (
+        api_finishline,
+        api_gate,
+        api_jobs,
+        api_messages,
         api_routine_cards,
         api_routine_edit,
         api_routine_files,
         api_routine_patch,
         api_routines,
-        api_run_claims,
-        api_run_control,
-        api_run_undo,
-        api_runs,
         api_schedule,
         api_scoped_secrets,
-        api_search,
         api_settings,
-        api_stats,
-        api_token_pace,
-        api_traces,
-        api_workflows,
-        settings,
+    )
+    from .runs import api_run_claims, api_run_control, api_run_undo, api_runs
+    from .system import (
+        api_credential_names,
+        api_credential_screen,
+        api_debug,
+        api_desktops,
+        api_fs,
+        api_llm_tasks,
+        api_push,
     )
 
     for module in (api_push,
@@ -141,7 +144,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
     # not under /api, because the browser loads them as a document + assets rather than as an
     # API: noVNC builds its own relative asset paths, and any prefix it does not know about would
     # send them somewhere else.
-    from . import api_screen_view
+    from .screens import api_screen_view
 
     # The asset half keeps the console's bearer dependency — a relayed noVNC asset is exactly
     # as protected as any other route (noVNC's own fetches from inside the frame carry no

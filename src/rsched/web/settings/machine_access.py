@@ -16,11 +16,11 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from ... import machine_access as access
-from ... import machine_bootstrap
-from ... import secrets as secret_store
-from ...config import MachineConfig
-from .common import rewrite_block, server_of
+from rsched.config import MachineConfig
+from rsched.config.common import rewrite_block, server_of
+from rsched.machines import machine_access as access
+from rsched.machines import machine_bootstrap
+from rsched.secrets import secrets as secret_store
 
 router = APIRouter()
 

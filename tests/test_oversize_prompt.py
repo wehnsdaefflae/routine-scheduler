@@ -10,9 +10,9 @@ from chain_registry import VALID, _ChainRegistry
 from loop_endpoints import _FakeEndpoint, _loop
 from rsched.endpoints import failover
 from rsched.endpoints.base import EndpointError
-from rsched.engine.compaction import estimate_input_tokens
-from rsched.engine.completion import next_action
-from rsched.engine.overflow import parse_overflow_limit
+from rsched.engine.context.compaction import estimate_input_tokens
+from rsched.engine.models.completion import next_action
+from rsched.engine.models.overflow import parse_overflow_limit
 
 # Anthropic's wording, verbatim from the dead run's transcript.
 ANTHROPIC_400 = ('claude-proxy: HTTP 400: {"type":"error","error":{"type":'

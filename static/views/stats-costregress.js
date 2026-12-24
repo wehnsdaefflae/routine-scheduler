@@ -1,5 +1,5 @@
 // Cost regressions — the latest `cost_trend_degraded` finding per routine (operator decision #9,
-// 2026-11-21 · `readmodels/cost_regressions.py`).
+// 2026-11-21 · `readmodels/costs/cost_regressions.py`).
 //
 // At a run's end the engine compares a routine's last runs with the ones before them and, before
 // naming the routine, reads the same window across the fleet (`readmodels/trend_attribution`,

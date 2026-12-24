@@ -6,9 +6,9 @@ import pytest
 
 from helpers import run_context
 from rsched.config import ServerConfig
-from rsched.engine import runtree
-from rsched.engine.actions import validate_action
-from rsched.engine.obs_admin import format_admin
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.children import runtree
+from rsched.engine.observations.obs_admin import format_admin
 from runtree_builders import TS, _child_ctx, _loop
 
 RUNTREE_TARGETS = ("parent", "child:ragapi-standup")

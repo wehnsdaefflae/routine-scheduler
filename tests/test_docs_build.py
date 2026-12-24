@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from rsched.docs_build import build_docs, ensure_docs, guide_title, render_guide, source_stamp
+from rsched.web.docs_build import build_docs, ensure_docs, guide_title, render_guide, source_stamp
 
 
 def _src_repo(tmp_path: Path) -> Path:
@@ -55,7 +55,7 @@ def test_build_skip_and_force(tmp_path):
 
 def test_ensure_docs_never_raises(tmp_path, monkeypatch):
     # a failing build (import error, unreadable repo, …) must not take the daemon down
-    import rsched.docs_build as db
+    import rsched.web.docs_build as db
 
     def boom(*a, **kw):
         raise RuntimeError("the build exploded")
@@ -69,7 +69,7 @@ def test_ensure_docs_never_raises(tmp_path, monkeypatch):
 def test_ensure_docs_honors_skip_env(tmp_path, monkeypatch):
     """RSCHED_SKIP_DOCS_BUILD short-circuits ensure_docs BEFORE build_docs - the knob the
     whole test suite (and ops) relies on to keep TestClient(app) from paying a docs build."""
-    from rsched import docs_build
+    from rsched.web import docs_build
 
     calls = []
     monkeypatch.setattr(docs_build, "build_docs", lambda *a, **k: calls.append(a) or True)

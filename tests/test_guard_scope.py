@@ -1,5 +1,5 @@
 """Once-only guards fire once per GUARD SCOPE — the whole run for a routine, the current reply
-for a conversation — and a resumed leg rebuilds them from the transcript (engine/guardscope.py).
+for a conversation — and a resumed leg rebuilds them from the transcript (engine/loop/guardscope.py).
 """
 
 from __future__ import annotations
@@ -11,12 +11,13 @@ from types import SimpleNamespace
 
 from assist_builders import TS, _hold_rule, _rule, _write_root
 from helpers import seed_local_reminders, server_for, set_capabilities, transcript_events
-from rsched import assists as lib
-from rsched import reminders as rem_store
 from rsched.endpoints.base import EndpointError
-from rsched.engine import finishline, guardscope, hold
-from rsched.engine.runtime import run_routine
-from rsched.reminders import Reminder
+from rsched.engine.loop import guardscope, hold
+from rsched.engine.loop.runtime import run_routine
+from rsched.library import assists as lib
+from rsched.reminders import reminders as rem_store
+from rsched.reminders.reminders import Reminder
+from rsched.runs import finishline
 from scripted_endpoint import finish, util, write_file
 
 
@@ -81,7 +82,7 @@ def test_an_observation_assist_does_not_fire_again_after_a_resume(make_routine, 
 def test_a_boundary_assist_does_not_fire_again_after_a_resume(make_routine, scripted):
     """The user corrected the run in flight, the correction line was said; after a restart the
     user corrects it again — the boundary note is not repeated."""
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="scope")
     server = server_for(d)
@@ -128,7 +129,7 @@ def test_the_verifier_does_not_challenge_a_line_twice_across_a_resume(make_routi
                                                                       monkeypatch):
     """One objection per claimed line, and the model keeps the last word — a resumed leg that
     re-asserts the verdict is not argued with again; the dispute is recorded instead."""
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
 
     d = make_routine(slug="scope")
     server = server_for(d)
@@ -186,7 +187,7 @@ def test_a_new_reply_starts_fresh_while_a_resumed_reply_keeps_its_guards(make_ro
                                                                          scripted, tmp_path):
     """Each reply is a new task, so reply 1's confirmed action is held again in reply 2; reply 2
     resumed is still reply 2: its re-emit runs, and the same action after it is held again."""
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
 
     convs = tmp_path / "conversations"
     convs.mkdir()
@@ -302,8 +303,8 @@ def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
     settle each one exactly as `remind._apply_feedback` did: against a hold still owed, after
     the hold of that very action, once per finish payload, and never for an action the
     reserved finish turn refused to run."""
-    from rsched.engine import remind_ledger
-    from rsched.engine.chain import RESERVED_REFUSAL
+    from rsched.engine.actions.chain import RESERVED_REFUSAL
+    from rsched.engine.reminders import remind_ledger
 
     def act(turn, rid=""):
         fb = {"remind_feedback": {"id": rid, "label": "did"}} if rid else {}
@@ -334,9 +335,9 @@ def test_the_eviction_warning_is_given_once_across_a_resume(make_routine):
     """The resumed leg's window is replayed in full and evicted again — the warning that the
     middle is about to go was given, once, and the resumed boot knows it."""
     from prompt_loops import REF, _loop_with_prompt
-    from rsched.engine.boot import boot
-    from rsched.engine.loop import EngineLoop
-    from rsched.engine.window import compact_if_needed, note_prompt_size
+    from rsched.engine.loop.boot import boot
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.prompt.window import compact_if_needed, note_prompt_size
 
     first = _loop_with_prompt(make_routine)
     first._schema_off = True

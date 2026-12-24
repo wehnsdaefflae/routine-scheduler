@@ -78,7 +78,7 @@ def test_the_default_is_validated_like_the_other_pointers(tmp_path):
 
 
 def test_the_patch_surface_and_the_settings_route_carry_the_pointer():
-    from rsched import configflow
+    from rsched.settings import configflow
     from rsched.web.settings import router as settings_router
     from rsched.web.settings.serverpatch import ServerPatch, _catalog_problem
 
@@ -93,8 +93,8 @@ def test_the_patch_surface_and_the_settings_route_carry_the_pointer():
 
 
 def test_off_is_a_valid_value_for_the_uncensored_role_only():
-    from rsched.rolecatalog import roles_problem
-    from rsched.web.config_fields import validate_models
+    from rsched.config.rolecatalog import roles_problem
+    from rsched.settings.config_fields import validate_models
 
     server = _server()
 
@@ -105,7 +105,7 @@ def test_off_is_a_valid_value_for_the_uncensored_role_only():
 
 
 def test_an_orphan_uncensored_effort_is_judged_against_the_instance(tmp_path):
-    from rsched.rolecatalog import orphan_uncensored_effort
+    from rsched.config.rolecatalog import orphan_uncensored_effort
 
     cfg = RoutineConfig(name="r", slug="r", dir=tmp_path, efforts={"uncensored": "max"})
 
@@ -116,7 +116,7 @@ def test_an_orphan_uncensored_effort_is_judged_against_the_instance(tmp_path):
 
 
 def test_the_instance_check_names_an_unresolvable_uncensored_default():
-    from rsched.conformance import system_model_problems
+    from rsched.config.conformance import system_model_problems
 
     mine = [p for p in system_model_problems(_server(system_uncensored_model="Ghost"))
             if p.startswith("system_uncensored_model ")]

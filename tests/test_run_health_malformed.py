@@ -2,8 +2,8 @@
 read model, and never a silent 0 (R3138, raised by scheduler-builder).
 """
 
-from rsched.readmodels.run_health import recent_trend, regression_flag
-from rsched.readmodels.usage_stream import reading
+from rsched.measures.run_health import recent_trend, regression_flag
+from rsched.runs.usage_stream import reading
 
 
 def _rec(volume=500_000, **extra):

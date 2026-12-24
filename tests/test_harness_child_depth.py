@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_config
-from rsched.engine.harness import harness_contract
-from rsched.engine.subruns import SubrunManager
+from rsched.engine.children.subruns import SubrunManager
+from rsched.engine.prompt.harness import harness_contract
 
 
 @pytest.mark.parametrize(("depth", "limit", "used"), [(1, 2, 3), (2, 2, 3), (0, 0, 0)])

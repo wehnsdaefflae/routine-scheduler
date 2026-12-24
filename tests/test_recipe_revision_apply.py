@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from rsched import pending
-from rsched.engine import recipeproposal
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.engine.finish import recipeproposal
+from rsched.messages import pending
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 
@@ -30,7 +30,7 @@ def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monke
     """The apply is NOT a web-side recipe write: the proposal is prose a run reasoned about its
     own recipe, and the reasoning is in that run's transcript. So approving arms the unlock that
     already exists and lets the run make the edit (one unlock path, not a second one)."""
-    from rsched.engine.revise import REVISE_MARKER
+    from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
     run_dir = mk_run(tmp / "routines" / "rev", "20260709-120000", "finished")
@@ -51,7 +51,7 @@ def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monke
     instruction = marker["instruction"]
     assert "stages/scan.md — read the cursor first" in instruction
     assert "writable to you on THIS leg only" in instruction
-    # …as a NARROW leg (engine/reviseleg.py): the operator approved an edit, not another run,
+    # …as a NARROW leg (engine/finish/reviseleg.py): the operator approved an edit, not another run,
     # and the words say so — edit, read back once, finish, with nothing owed
     assert marker["leg"] == "edit"
     assert "read each changed file back ONCE" in instruction
@@ -59,10 +59,10 @@ def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monke
     # …and it rides a LIVE via, or a resumed leg's boot would never drain it
     msgs = [read_json(p) for p in (tmp / "routines" / "rev" / "inbox").glob("msg-*.json")]
     assert [m["via"] for m in msgs] == ["web-converse"]
-    # the card STAYS until that leg authors a finish (engine/revisearm.py): a leg can die on
+    # the card STAYS until that leg authors a finish (runs/revisearm.py): a leg can die on
     # its first model call, and the approved lines live nowhere else
     assert [row["id"] for row in pending.load_all(tmp / "routines")] == [rec["id"]]
-    from rsched.engine import revisearm
+    from rsched.runs import revisearm
     assert revisearm.approved_lines(run_dir) == ["stages/scan.md — read the cursor first"]
 
 
@@ -70,7 +70,7 @@ def test_a_resume_that_cannot_happen_leaves_no_unlock_behind(web, monkeypatch):
     """The marker is a ONE-SHOT unlock the next leg of the run dir reads, whatever starts it.
     Left behind by a resume that was refused, it would hand a later plain converse recipe write
     it never presented for — the failure api_run_control already guards against."""
-    from rsched.engine.revise import REVISE_MARKER
+    from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
     run_dir = mk_run(tmp / "routines" / "rev", "20260709-130000", "finished")
@@ -159,7 +159,7 @@ def test_the_operators_edited_lines_replace_the_runs_own(web, monkeypatch):
     words as its own: it would have no way to notice where the two differ, and would defend a
     sentence it never wrote.
     """
-    from rsched.engine.revise import REVISE_MARKER
+    from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
     run_dir = mk_run(tmp / "routines" / "rev", "20260709-170000", "finished")
@@ -183,7 +183,7 @@ def test_edited_lines_are_capped_at_max_lines_server_side(web, monkeypatch):
     """A client-side cap is not a cap. The proposal's own ceiling is `recipeproposal.MAX_LINES`,
     so the operator's rewrite is held to the same one where the lines are read.
     """
-    from rsched.engine.revise import REVISE_MARKER
+    from rsched.runs.revise import REVISE_MARKER
 
     c, tmp = web
     run_dir = mk_run(tmp / "routines" / "rev", "20260709-171000", "finished")
@@ -317,7 +317,7 @@ def test_a_refused_resume_withdraws_the_approval_message_it_filed(web, monkeypat
     r = c.post(f"/api/pending-creations/{rec['id']}/revise")
     assert r.status_code == 409
     assert list((tmp / "routines" / "rev" / "inbox").glob("msg-*.json")) == []
-    from rsched.engine import revisearm
+    from rsched.runs import revisearm
     assert revisearm.arms_spent(run_dir) == 0      # the attempt is given back too
 
 

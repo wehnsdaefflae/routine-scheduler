@@ -1,4 +1,4 @@
-"""The run's GOALS (engine/goals.py, engine/goalops.py) — one mechanism for routines and
+"""The run's GOALS (engine/goals/goals.py, engine/goals/goalops.py) — one mechanism for routines and
 conversations: what a PERSON asked of a run, transcribed by the run as their scribe and checked
 against their own words, answered at the finish — and in a conversation, met by a reply that
 declares itself final.
@@ -11,9 +11,10 @@ import json
 import pytest
 
 from helpers import server_for, transcript_events
-from rsched.engine import goalops, goals, verifier
-from rsched.engine.actions import normalize_action
-from rsched.engine.runtime import run_routine
+from rsched.engine.actions.actions import normalize_action
+from rsched.engine.finish import verifier
+from rsched.engine.goals import goalops, goals
+from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish, write_file
 
 TS = "20261008-120000"
@@ -123,7 +124,7 @@ def test_final_false_is_a_declaration_and_survives_the_padding_rule():
 
 
 def test_a_child_run_has_no_goals():
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     assert GrantPolicy().allows_kind("goal")
     assert not GrantPolicy(is_subrun=True).allows_kind("goal")
@@ -209,7 +210,7 @@ def test_a_reply_that_is_not_final_closes_no_goal_it_never_had_checked(make_rout
 
 def test_goals_outlive_the_reply_and_only_later_words_withdraw_one(make_routine, tmp_path,
                                                                    scripted):
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
 
     d, server = _conversation(make_routine, tmp_path, "Write the report on Q3.")
     scripted([goal("set", goals=[{"text": "the Q3 report is written",
@@ -257,7 +258,7 @@ def test_a_check_is_challenged_once_and_then_stands(make_routine, tmp_path, scri
 @pytest.mark.usefixtures("judge_agrees")
 def test_a_routine_run_owes_what_the_operator_asked_mid_run_not_its_own_recipe(
         make_routine, scripted):
-    from rsched.engine.inbox import file_message
+    from rsched.messages.inbox import file_message
 
     d = make_routine(slug="goalrun", instruction="publish the weekly digest")
     server = server_for(d)

@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from rsched.engine.actions import KIND_FIELDS
-from rsched.engine.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.completion import diagnose
-from rsched.engine.renamedkinds import RETIRED, hint
-from rsched.schema_guard import validate
+from rsched.core.schema_guard import validate
+from rsched.engine.actions.actions import KIND_FIELDS
+from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
+from rsched.engine.actions.renamedkinds import RETIRED, hint
+from rsched.engine.models.completion import diagnose
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "rsched"
@@ -21,7 +21,7 @@ STATIC = ROOT / "static"
 #: (file relative to src/rsched, retired word) pairs where the word is NOT the retired kind.
 NOT_THE_KIND: frozenset[tuple[str, str]] = frozenset()
 #: Files whose whole job is the retired spelling: the register itself and the D241 migration.
-REGISTERS = frozenset({"engine/renamedkinds.py", "migrate_child_kind.py"})
+REGISTERS = frozenset({"engine/actions/renamedkinds.py", "migrate_child_kind.py"})
 
 #: Kind names that were RENAMED away (D174, D241) and must never key a table or a comparison
 #: again. They live HERE and not in a src register: the register existed to CORRECT a run
@@ -39,13 +39,13 @@ RENAMED_AWAY = frozenset({"task", "spawn", "subtask", "subruns"})
 #: expiry marker either. The ONE thing that must stay true: no entry here may decide what a
 #: live action does, so each names the reader rather than the module's whole surface.
 RENDERS_RECORDS: dict[str, str] = {
-    "engine/obs_retired.py": "the renderer for recorded observations of retired kinds",
-    "engine/obs_floor.py": "OWN_ERRORS: whose renderer words an `error` result — floor 1 runs "
+    "engine/observations/obs_retired.py": "the renderer for recorded observations of retired kinds",
+    "engine/observations/obs_floor.py": "OWN_ERRORS: whose renderer words an `error` result — floor 1 runs "
                            "BEFORE the per-kind chain, so a recorded error of a retired kind "
                            "would otherwise be re-worded by the generic wording on a replay",
-    "engine/subsalvage.py": "a dead child's usage, summed from its RECORDED observations",
-    "engine/history.py": "a prior leg's usage, summed from its RECORDED observations",
-    "cli_render.py": "the CLI's transcript renderer, over runs recorded at any version",
+    "engine/children/subsalvage.py": "a dead child's usage, summed from its RECORDED observations",
+    "engine/loop/history.py": "a prior leg's usage, summed from its RECORDED observations",
+    "cli/cli_render.py": "the CLI's transcript renderer, over runs recorded at any version",
 }
 
 #: The console's counterpart of RENDERS_RECORDS: JS modules that render a RECORDED transcript.

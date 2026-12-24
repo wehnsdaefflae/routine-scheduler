@@ -9,9 +9,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from rsched import registry, triggers
-from rsched.daemon.triggers import TriggerManager
-from rsched.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.daemon.managers.triggers import TriggerManager
+from rsched.runs import registry
+from rsched.scheduling import triggers
 
 TOK = "tok-" + "a" * 28
 
@@ -73,7 +74,7 @@ def test_hook_generic_404_for_slug_token_and_disabled(api_client, make_routine):
 def test_hook_refuses_a_retired_routine_like_a_disabled_one(api_client, make_routine):
     """A routine whose finish line is reached may not fire (`RoutineInfo.fireable`), and the
     daemon drops its spooled events unread — so the hook must not answer 202 for one."""
-    from rsched.engine import finishline
+    from rsched.runs import finishline
 
     c, tmp = api_client
     routine = make_routine(slug="testr")
@@ -185,7 +186,7 @@ def test_hook_spool_cap(api_client, make_routine, monkeypatch):
     c, tmp = api_client
     make_routine(slug="testr")
     _add_trigger(tmp, "testr")
-    monkeypatch.setattr("rsched.triggers.MAX_PENDING_EVENTS", 1)
+    monkeypatch.setattr("rsched.scheduling.triggers.MAX_PENDING_EVENTS", 1)
     bare = TestClient(c.app)
     assert bare.post(f"/api/webhooks/testr/{TOK}", content=b"1").status_code == 202
     assert bare.post(f"/api/webhooks/testr/{TOK}", content=b"2").status_code == 429

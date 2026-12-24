@@ -93,7 +93,7 @@ Two gates run before a util reaches the library:
 2. `--selftest` — every util must implement a **fully offline** selftest; the engine runs
    it before saving. A util that can't prove itself in a sandbox doesn't land.
 
-The selftest runs on the candidate **out of the live path** (F584/D161, `rsched/utils_stage.py`):
+The selftest runs on the candidate **out of the live path** (F584/D161, `rsched/execution/utils_stage.py`):
 the script is staged inside the library under a throwaway `staging--<name>-<pid>-<token>` slug,
 selftested there, and written to `utils/<name>` only if it passes. So no routine's `gu <name>`
 can ever reach an untested script — not during the 120 s selftest, not during the dependency
@@ -156,7 +156,7 @@ Rules of the form:
   routines may use. It must COVER the pattern's `from routine.actions import` line:
   `kindsurface.effective_kinds` narrows the schema to `tools:`, so a kind the pattern
   imports but the allowlist excludes is prose describing a channel the run cannot
-  emit. `workflows/lint.py` fails on the disagreement.
+  emit. `lint/lint.py` fails on the disagreement.
 - **`PHASES`** is a literal naming the cross-run progression (the UI's phase graph
   itself comes from the materialized routine's stage modules — the engine tracks the run's
   live position from its stage-module reads; CLAUDE.md "Phase, stage, state" holds the rule). Record it under the `phase` key of
@@ -169,8 +169,8 @@ Rules of the form:
 - **`DONE_WHEN`** is a literal naming what ONE finished run of this kind leaves behind, one
   `"d<n> · <step> — <outcome>"` line each. It is the skeleton decomposition turns into the
   routine's own `## Done when`, filled with THIS task's words (and the person's own, when
-  creation collected them); every main finish accounts for each line (`engine/donewhen.py`,
-  `engine/accounting.py`). Write outcomes the run's transcript can show, never "at least N",
+  creation collected them); every main finish accounts for each line (`library/donewhen.py`,
+  `engine/finish/accounting.py`). Write outcomes the run's transcript can show, never "at least N",
   never a cap phrased as a quota, never a prohibition, and so that each line can honestly be
   "not due" on a run where it does not apply. Every line is a TASK outcome — never the run's
   own record (below). A harness (`meta` tag) carries none. A
@@ -179,7 +179,7 @@ Rules of the form:
   row") — a recipe of process lines only can be met in full by a run that produced nothing for
   its principal, and `rsched validate` fails it.
 - **`CHECKS`** (optional) is a list of the stage exit checks a routine built from the pattern is
-  BORN with (`workflows/patternchecks.py`): `{"path": "state/gate.json", "check":
+  BORN with (`lint/patternchecks.py`): `{"path": "state/gate.json", "check":
   "written_this_run"}`, or a `state` check with its `key` (and `equals`, `binding`). Each path is
   pinned through decomposition, and each check lands in the `outputs:` frontmatter of the
   generated stage whose outline says it PRODUCES that path; a check no stage claims is left out
@@ -187,12 +187,12 @@ Rules of the form:
   pattern's other files are named per task. `script` checks are refused: a routine has no
   scripts of its own at birth. `rsched lint` judges the literal.
 - There is deliberately **no end-of-routine literal**. Whether a ROUTINE ever finishes for good
-  is its operator's FINISH LINE (`state/finish-line.json`, `engine/finishline.py`), set on the
+  is its operator's FINISH LINE (`state/finish-line.json`, `runs/finishline.py`), set on the
   routine page or proposed at creation — never a pattern's claim. A pattern for a job with an
   end says so in its `when_to_use`, since that is what the creation flow ranks on.
 - One top-level `main()` whose body is the per-run control flow; one function per step.
 
-`workflows/lint.py` gates every save (the Library editor shows the findings inline). A new
+`lint/lint.py` gates every save (the Library editor shows the findings inline). A new
 pattern is also drafted when the person picks `generate` while creating a routine — it lands in
 the same library, subject to the same lint; no run drafts one on its own initiative.
 
@@ -222,9 +222,9 @@ The CAUSE is the generator, so the rule is stated first in its two prompts
 `pipeline_prompts.SELF_CONTAINED`, which rides the main call and every stage call). Unlike the
 util-name rule below, its defects have a FIXED vocabulary — the run's ledger by its capitalised
 name or as a "ledger entry", the work log, `phase.json`, `.memory/` and notes, the finish summary
-or report, a cursor — so a machine check backs it at every gate (`workflows/taskcontract.py`):
+or report, a cursor — so a machine check backs it at every gate (`library/taskcontract.py`):
 
-- `workflows/lint.py` fails a library pattern that imports `ledger`, tells a run to write or
+- `lint/lint.py` fails a library pattern that imports `ledger`, tells a run to write or
   rotate the ledger, or has a DONE_WHEN line naming the run's record in ANY clause (a pattern is
   the skeleton every recipe starts from);
 - the materialization pipeline refuses a generated main whose Done-when line is about NOTHING
@@ -253,13 +253,13 @@ recipe, is where tool knowledge accumulates across runs. A tool named in a recip
 day it is renamed or removed, and it pre-empts the discovery that would have found a better one.
 There is no exemption for meta or maintenance routines.
 
-The generation prompts (`workflows/pipeline_prompts.py` and `workflows/generate.py`) state
+The generation prompts (`authoring/pipeline_prompts.py` and `authoring/generate.py`) state
 this order where prose is written. `workflows/recipelint.tool_names` also checks explicit call
 forms, not a dynamic catalog of tool words: implementation calls FAIL library lint, while live
 recipes receive a NOTE. Its remedy is to rewrite the step around the capability, retaining
 service/protocol names, and let the run discover the tool from its live catalog.
 
-**And a recipe WRITE is refused on it** (`engine/recipeprose.py`), which is what makes the
+**And a recipe WRITE is refused on it** (`engine/files/recipeprose.py`), which is what makes the
 order enforced rather than merely written: a `write_file` or `edit_file` landing on `main.md`
 or a `stages/*.md` runs the same check and returns the refusal as the write's own error,
 naming the tool it saw and the wording to use instead — on the turn that made it, where it is

@@ -10,8 +10,8 @@ import subprocess
 
 import pytest
 
-from rsched import machine_access as access
-from rsched.paths import repo_root
+from rsched.core.paths import repo_root
+from rsched.machines import machine_access as access
 
 
 def test_a_generated_key_reads_back_to_its_public_half():

@@ -7,8 +7,8 @@ caller reading a home.
 
 from __future__ import annotations
 
-from rsched import reminders
-from rsched.engine import gatereplay
+from rsched.readmodels import gatereplay
+from rsched.reminders import reminders
 
 
 def _reminder(rid: str, kind: str, pattern: str) -> reminders.Reminder:
@@ -271,7 +271,7 @@ def test_every_declared_kind_of_the_live_engine_gets_a_verdict():
     """The coupling, asked of the layer: a kind the engine gains must be answered here — with a
     verdict or with `unknown`, never dropped from the report.
     """
-    from rsched.engine import exitchecks
+    from rsched.engine.finish import exitchecks
 
     rows = gatereplay.turns([_action(1, {"kind": "finish", "status": "ok", "summary": "s"})])
     checks = [{"check": kind, "path": "state/x.json", "name": "n"} for kind in exitchecks.KINDS]

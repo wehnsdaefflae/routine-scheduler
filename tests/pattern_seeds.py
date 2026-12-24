@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rsched.patterns import store
+from rsched.library.patterns import store
 
 SEED = __import__("pathlib").Path(__file__).resolve().parents[1] / "library-seed"
 

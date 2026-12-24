@@ -3,8 +3,8 @@ that keep an answered audit decision from re-presenting once a run drains its me
 
 from __future__ import annotations
 
-from rsched.paths import read_json
-from rsched.web.api_audit import Feedback, write_feedback
+from rsched.core.paths import read_json
+from rsched.messages.api_audit import Feedback, write_feedback
 from run_builders import hammer
 
 

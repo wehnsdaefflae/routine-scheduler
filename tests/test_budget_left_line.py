@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import run_context, server_config, server_for
-from rsched.engine.turnwindow import status_budgets
+from rsched.engine.budgets.turnwindow import status_budgets
 from scripted_endpoint import finish, write_file
 
 TS = "20260708-070000"
@@ -23,7 +23,7 @@ def _block(**kw) -> dict:
 def _line(block: dict, *, wall: int = 45, ceiling: int = -1, tokens: int | None = None) -> str:
     # imported INSIDE each test on purpose: before the renderer exists this file still
     # COLLECTS, so the end-to-end test below fails on behaviour rather than on an import
-    from rsched.engine.turnwindow import budget_left
+    from rsched.engine.budgets.turnwindow import budget_left
 
     return budget_left(block, wall_ceiling_min=wall, token_ceiling=ceiling, tokens_left=tokens)
 
@@ -61,15 +61,15 @@ def test_the_line_states_a_fact_and_never_tells_the_run_to_pace():
     line = _line(_block(turns_left=2, wall_left_min=1.0), ceiling=500_000, tokens=900).lower()
     for word in ("converge", "hurry", "must", "should", "wind down", "stop", "ration"):
         assert word not in line
-    harness = (REPO / "src" / "rsched" / "engine" / "harness.py").read_text(encoding="utf-8")
+    harness = (REPO / "src" / "rsched" / "engine" / "prompt" / "harness.py").read_text(encoding="utf-8")
     assert "never a pace, and never a ration" in harness
 
 
 def test_the_tail_is_the_same_reading_status_json_records(make_routine, tmp_path):
     """ONE reading, not two that can disagree: the tail and status.json's `budgets` block are
     rendered from the same `budget_block` call."""
-    from rsched.engine import turnwindow
-    from rsched.paths import read_json
+    from rsched.core.paths import read_json
+    from rsched.engine.budgets import turnwindow
 
     d = make_routine(slug="oneread", budgets={"max_turns": 60, "max_wall_clock_min": 45})
     ctx = run_context(d, TS, server=server_config(libraries_home=tmp_path / "libraries"))
@@ -89,7 +89,7 @@ def test_every_observation_tells_the_run_what_is_left(make_routine, scripted):
     """The per-turn surface, end to end: the line rides EVERY observation and MOVES. A number
     composed into the harness contract or the state digest would be frozen at turn 1 — this is
     the test that tells those two apart."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
 
     d = make_routine(slug="leftr", budgets={"max_turns": 12, "max_wall_clock_min": 45})
     ep = scripted([*[write_file(f"state/p{i}.txt", say=f"Step {i}.") for i in range(4)],
@@ -111,7 +111,7 @@ def test_every_observation_tells_the_run_what_is_left(make_routine, scripted):
 def test_an_unlimited_token_budget_costs_the_prompt_nothing_end_to_end(make_routine, scripted):
     """"(if limited)" through the real loop, not just the renderer: the default token budget
     IS unlimited (-1) on this instance, so the commonest run pays for two axes, not three."""
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.loop.runtime import run_routine
 
     d = make_routine(slug="unlimr", budgets={"max_turns": 12, "max_wall_clock_min": 45,
                                              "max_total_tokens": -1})

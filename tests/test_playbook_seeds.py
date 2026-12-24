@@ -16,9 +16,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched import library_docs, playbooks
-from rsched.entities import guarded_roots
-from rsched.workflows.lint import lint_playbook_text
+from rsched.library import library_docs
+from rsched.library.playbooks import playbooks
+from rsched.lint.lint import lint_playbook_text
+from rsched.permissions.entities import guarded_roots
 from servers import seeded_server
 
 REPO = Path(__file__).resolve().parents[1]

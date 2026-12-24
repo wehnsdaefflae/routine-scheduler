@@ -31,7 +31,7 @@ def test_every_approval_dial_the_payload_carries_is_named_by_the_digest(ui, ui_p
     against `grants.APPROVAL_DIALS` itself rather than against a list written here. A sixth
     dial added to the engine with no digest line fails THIS test instead of shipping silent.
     """
-    from rsched.grants import APPROVAL_DIALS
+    from rsched.permissions.grants import APPROVAL_DIALS
 
     ui_page.goto(f"{ui.url}/#/routine/uir")
     ui_page.wait_for_selector("h1")

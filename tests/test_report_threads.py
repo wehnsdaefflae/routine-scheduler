@@ -8,19 +8,24 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import bare_routine
-from rsched.engine.actions import validate_action
-from rsched.engine.admin_handlers import handle_report
-from rsched.engine.inbox import drain_messages
-from rsched.engine.observations import format_observation
-from rsched.readmodels import items
-from rsched.report_threads import OPEN_THREAD_CAP, ThreadCapError, open_threads, supersedable
-from rsched.reports import (
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.admin_handlers import handle_report
+from rsched.engine.observations.observations import format_observation
+from rsched.messages.inbox import drain_messages
+from rsched.messages.reports.report_threads import (
+    OPEN_THREAD_CAP,
+    ThreadCapError,
+    open_threads,
+    supersedable,
+)
+from rsched.messages.reports.reports import (
     file_report,
     read_reports,
     reports_path,
     retract_report,
     stamp_delivered,
 )
+from rsched.readmodels.items import items
 
 
 def _loop(home: Path, slug: str, *, owed: list[str] | None = None):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from rsched.engine.utilcatalog import util_catalog_block
+from rsched.engine.prompt.utilcatalog import util_catalog_block
 
 #: A util as `utils_lib.list_utils` yields it, with the fields the catalog block reads.
 _UTILS = [
@@ -73,14 +73,14 @@ def test_a_run_that_cannot_call_utils_still_reads_the_catalog_as_a_map() -> None
 
 def test_the_pattern_list_carries_slugs_and_not_descriptions(tmp_path, monkeypatch) -> None:
     """The other half of option 3: 4,232 chars on every prompt that carries the block."""
-    from rsched.engine import capabilities
+    from rsched.engine.prompt import capabilities
 
     patterns = [{"slug": "answer-a-mailbox",
                  "description": "Serve one mailbox: scan every watched folder, classify what is "
                                 "new, keep the server-side filter current."},
                 {"slug": "train-a-model",
                  "description": "Advance a model by verified increments on a remote machine."}]
-    monkeypatch.setattr("rsched.workflows.library.list_workflows",
+    monkeypatch.setattr("rsched.library.workflows.library.list_workflows",
                         lambda _home: list(patterns))
     text = capabilities.capabilities_digest(_ctx(tmp_path), allowed_kinds={"child", "util"})
     assert "answer-a-mailbox" in text and "train-a-model" in text, text

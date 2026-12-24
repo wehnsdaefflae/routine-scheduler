@@ -2,8 +2,8 @@
 
 from types import SimpleNamespace
 
-from rsched.engine import enginenote
-from rsched.engine.history import replay_messages
+from rsched.engine.loop import enginenote
+from rsched.engine.loop.history import replay_messages
 
 
 def _loop():
@@ -40,7 +40,7 @@ def test_a_resumed_leg_with_nothing_above_it_is_framed_as_a_kickoff():
     from a last observation that does not exist AND not to start from step 1 — leaving it no
     permitted action at all.
     """
-    from rsched.engine.rewind import resume_framing
+    from rsched.runs.rewind import resume_framing
 
     carried = resume_framing([{"role": "user", "content": "task"},
                               {"role": "assistant", "content": "did a thing"}])
@@ -97,7 +97,7 @@ def test_a_slash_command_replays_as_the_one_message_it_was_live():
     injection plus an observation, and the replay used to emit two differently-worded
     messages — a prefix that cannot match the leg that wrote it.
     """
-    from rsched.engine.control import command_message
+    from rsched.engine.loop.control import command_message
 
     obs = {"kind": "user_command", "error": "no such util"}
     events = [

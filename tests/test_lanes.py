@@ -1,4 +1,4 @@
-"""LANES — the temporal axis: the store (rsched.lanes), its CRUD API (web.api_lanes), the lane
+"""LANES — the temporal axis: the store (rsched.fleet.lanes), its CRUD API (web.api_lanes), the lane
 schedule (D71), the whole-lane pause, and the member-record shape.
 """
 
@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched import lanes
+from rsched.fleet import lanes
 
 
 def m(slug: str) -> dict:
@@ -113,7 +113,7 @@ def test_set_default_and_delete(tmp_path):
 
 def test_load_normalizes_corrupt_shape(tmp_path):
     home = tmp_path
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
     atomic_write_json(lanes.lanes_file(home),
                       {"default_on_failure": "nonsense",
                        "lanes": [{"id": "lane-x", "name": "G",
@@ -247,7 +247,7 @@ def test_a_stale_member_is_kept_but_never_blocks_an_edit(api_client):
 def test_validate_names_a_phantom_member_and_an_empty_scheduled_lane(tmp_path):
     """The two instance-level cases no routine's own setup surface can see. Nothing cascades
     a deletion out of the store, so `rsched validate` is where a phantom member surfaces."""
-    from rsched.cli_validate import _instance_problems
+    from rsched.cli.cli_validate import _instance_problems
 
     _mk(tmp_path, "alpha")
     home = tmp_path / "routines"
@@ -321,7 +321,7 @@ def test_store_cron_validation_and_clear(tmp_path):
     except ValueError:
         pass
     # a corrupt stored cron degrades to unscheduled instead of raising
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
     atomic_write_json(lanes.lanes_file(home),
                       {"lanes": [{"id": "lane-x", "name": "G", "cron": "junk junk"}]})
     assert lanes.load(home)["lanes"][0]["cron"] == ""
@@ -403,7 +403,7 @@ def test_store_paused_roundtrip(tmp_path):
     lanes.update(home, rec["id"], paused=False)
     assert lanes.get(home, rec["id"])["paused"] is False
     # a hand-edited truthy value normalizes to a real bool on load
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
     atomic_write_json(lanes.lanes_file(home),
                       {"lanes": [{"id": "lane-x", "name": "G", "paused": "yes"}]})
     assert lanes.load(home)["lanes"][0]["paused"] is True
@@ -415,7 +415,7 @@ def test_paused_lane_leaves_the_daemon_fire_table():
     reads as enabled again and yields the next future fire."""
     from datetime import UTC, datetime
 
-    from rsched import firetimes
+    from rsched.scheduling import firetimes
     lane = {"cron": "0 7 * * *", "tz": "UTC", "paused": True}
     now = datetime(2026, 8, 10, 6, 0, tzinfo=UTC)
     assert firetimes.next_fire(lanes.schedulable(lane), now) is None
@@ -442,7 +442,7 @@ def test_api_lane_pause_toggle(api_client):
 def test_a_lane_has_no_catchup_policy_any_more(api_client):
     """D237 removed every make-up fire, and the lane's `catchup` field with it: a PATCH naming
     it is a 422 (the strict lane model), and a leftover key in the store is read by nothing."""
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
     client, tmp_path = api_client
     _mk(tmp_path, "alpha")
     lane_id = client.post("/api/lanes",
@@ -460,7 +460,7 @@ def test_deleting_a_lane_removes_its_arm_lock(tmp_path):
     """F825: a deleted lane left its `lane-runs/<id>.lock` behind, so the sidecars counted
     lanes that no longer existed. The lock goes with the lane; an in-flight chain's record
     does not — `lane_runs` promises a deleted lane's chain finishes."""
-    from rsched import lane_runs
+    from rsched.fleet import lane_runs
     rec = lanes.create(tmp_path, name="Gone", members=[{"slug": "a"}], cron="0 7 * * *",
                        tz="UTC")
     assert lane_runs.arm(tmp_path, rec, default_on_failure="stop") is not None
@@ -478,7 +478,7 @@ def test_an_unknown_lane_tz_degrades_instead_of_killing_the_scheduler(tmp_path):
     /api/status and never fired another run. It degrades like a corrupt cron: to "", which
     every reader turns into the server zone.
     """
-    from rsched.paths import atomic_write_json
+    from rsched.core.paths import atomic_write_json
     home = tmp_path
     lane = lanes.create(home, name="Sched", cron="0 7 * * *", tz="UTC")
 
@@ -500,10 +500,10 @@ async def test_a_boot_rescan_that_raises_does_not_stop_the_scheduler(tmp_path, m
 
     import rsched.daemon.scheduler as sched_mod
     from helpers import health_events
-    from rsched import registry
     from rsched.config import ServerConfig
     from rsched.daemon.events import EventBus
     from rsched.daemon.scheduler import Scheduler
+    from rsched.runs import registry
     from run_builders import FakeRunner
 
     server = ServerConfig()

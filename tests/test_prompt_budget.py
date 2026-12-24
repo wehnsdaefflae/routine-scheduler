@@ -23,9 +23,9 @@ def _measure(tmp_path: Path, *, conversation: bool) -> dict[str, int]:
     import yaml
 
     from helpers import run_context, server_config
-    from rsched.engine.actionschema import KINDS
-    from rsched.engine.composer import state_digest, system_sections
-    from rsched.grantpolicy import GrantPolicy
+    from rsched.engine.actions.actionschema import KINDS
+    from rsched.engine.prompt.composer import state_digest, system_sections
+    from rsched.permissions.grantpolicy import GrantPolicy
 
     parent = "conversations" if conversation else "routines"
     d = tmp_path / parent / "budget"

@@ -1,8 +1,8 @@
 """F521 — a run that never entered a stage its recipe DECLARES says so at finish."""
 from __future__ import annotations
 
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.loop.runtime import run_routine
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish
 from scripted_run import TS, _server, probe
 
@@ -25,7 +25,7 @@ def _with_stages(d, *names: str):
 def test_a_run_that_skips_a_declared_stage_is_named_at_finish(make_routine, scripted,
                                                               monkeypatch):
     """THE DEFECT ITSELF: three stages declared, one entered, and the run finishes clean."""
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
     monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
 
     d = make_routine(slug="skipper")
@@ -49,7 +49,7 @@ def test_a_run_that_skips_a_declared_stage_is_named_at_finish(make_routine, scri
 
 def test_a_run_that_enters_every_declared_stage_is_silent(make_routine, scripted, monkeypatch):
     """The other half of the contract: no event when nothing was skipped."""
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
     monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
 
     d = make_routine(slug="thorough")
@@ -69,7 +69,7 @@ def test_a_run_that_enters_every_declared_stage_is_silent(make_routine, scripted
 
 def test_a_routine_with_no_stage_modules_is_silent(make_routine, scripted, monkeypatch):
     """A recipe that declares no stages cannot skip one — most routines are single-file."""
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
     monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
 
     d = make_routine(slug="flat")
@@ -86,7 +86,7 @@ def test_the_skipped_set_reaches_status_json(make_routine, scripted, monkeypatch
     the transcript, which is the form the operator asked for in R1681."""
     import json
 
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
     monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
 
     d = make_routine(slug="dashy")
@@ -109,7 +109,7 @@ def test_entering_a_stage_twice_counts_once_and_keeps_flow_order(make_routine, s
                                                                  monkeypatch):
     """Re-reading a module (a loop back to an earlier stage) is normal and must not make
     the run look like it entered more stages than the recipe declares."""
-    from rsched.engine import verifier
+    from rsched.engine.finish import verifier
     monkeypatch.setattr(verifier, "refuted", lambda loop, summary: [])
 
     d = make_routine(slug="looper")

@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import yaml
 
-from rsched.daemon.owed_watch import OwedWatch
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.daemon.watches.owed_watch import OwedWatch
 from servers import seeded_server
 
 

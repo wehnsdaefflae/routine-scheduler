@@ -1,11 +1,11 @@
-"""The `config_confirm` dial's FIELD POLICY (rsched/configdial.py) — D191."""
+"""The `config_confirm` dial's FIELD POLICY (rsched/permissions/configdial.py) — D191."""
 
 from __future__ import annotations
 
 import pytest
 
-from rsched import configdial
-from rsched.configflow import ROUTINE_PATCH_FIELDS
+from rsched.permissions import configdial
+from rsched.settings.configflow import ROUTINE_PATCH_FIELDS
 
 
 def test_the_ladder_is_the_dials_three_levels():

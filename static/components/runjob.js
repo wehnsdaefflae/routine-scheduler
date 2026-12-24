@@ -1,5 +1,5 @@
 // The run rail's JOBS section: which of the routine's jobs THIS run worked, and which one it is
-// working on right now (rsched/jobs.py, docs/jobs.md). Operator order (F646): "routines with
+// working on right now (rsched/fleet/jobs.py, docs/jobs.md). Operator order (F646): "routines with
 // tasks (like the 'fau' routine) need to display the task they're currently working on in the
 // right sidebar" — the run page is where a run is actually watched, and until now the open job
 // was visible only on the ROUTINE page, which shows the store rather than this run.

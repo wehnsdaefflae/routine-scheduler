@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import recall
+from rsched.engine.memory import recall
 
 
 def _index(tmp_path, *entries) -> object:
@@ -140,8 +140,8 @@ def test_the_warning_fires_only_when_there_is_a_turn_of_slack(size_factor, expec
     the window before the hard ceiling — a whole turn of slack, so deferring the archive is
     free. When the CEILING binds there is none, and a warning that overflowed the window would
     cost the run the very turns it was protecting."""
-    from rsched.engine.compaction import window_ceiling_tokens
-    from rsched.engine.window import _warn_before_eviction
+    from rsched.engine.context.compaction import window_ceiling_tokens
+    from rsched.engine.prompt.window import _warn_before_eviction
 
     ref = SimpleNamespace(context_tokens=400_000, max_tokens=8_000)
     ceiling = window_ceiling_tokens(ref.context_tokens, ref.max_tokens)
@@ -157,8 +157,8 @@ def test_the_warning_fires_only_when_there_is_a_turn_of_slack(size_factor, expec
 
 def test_the_warning_is_given_once_per_run():
     """A second warning would be the layer talking about itself."""
-    from rsched.engine.compaction import window_ceiling_tokens
-    from rsched.engine.window import _warn_before_eviction
+    from rsched.engine.context.compaction import window_ceiling_tokens
+    from rsched.engine.prompt.window import _warn_before_eviction
 
     ref = SimpleNamespace(context_tokens=400_000, max_tokens=8_000)
     small = window_ceiling_tokens(ref.context_tokens, ref.max_tokens) * 0.5

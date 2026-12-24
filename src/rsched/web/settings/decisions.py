@@ -15,7 +15,8 @@ from collections.abc import Callable
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ...config.decisionconf import (
+from rsched.config.common import reload_into, rewrite_block, server_of, update_config
+from rsched.config.decisionconf import (
     DECISION_MEDIA_DEFAULT,
     DECISION_PROTOCOLS,
     DEFAULT_DECISION_TIMEOUT_S,
@@ -23,14 +24,13 @@ from ...config.decisionconf import (
     DecisionModelConfig,
     multimodal_effective,
 )
-from ...endpoints.base import EndpointError, api_key_source
-from ...endpoints.decisions import (
+from rsched.endpoints.base import EndpointError, api_key_source
+from rsched.endpoints.decisions import (
     DEFAULT_BASE_URLS,
     DecisionQuestion,
     decide,
     resolve_decision,
 )
-from .common import reload_into, rewrite_block, server_of, update_config
 
 router = APIRouter()
 

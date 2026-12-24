@@ -100,7 +100,7 @@ CLAUDE.md's Commands section is the short form.
   `tests/test_double_conformance.py` is its DOUBLE-CONFORMANCE FLOOR: every attribute a test
   double ASSIGNS must exist on the class it impersonates (`loop` → `EngineLoop`, `ctx` →
   `RunContext`, `budgets`, `transcript`), read statically with `ast` over `tests/**.py` — never
-  by importing them. F644 is why: `engine/ladder.py` dispatched through `loop.subs` where the
+  by importing them. F644 is why: `engine/oversight/ladder.py` dispatched through `loop.subs` where the
   real name is `loop.subruns`, and the ladder's tests passed because their fake loop defined
   `subs` to match the caller, so no rung judged anything for months. A double's attribute
   surface is authored by the test out of the same misreading that produced the caller, so the
@@ -108,7 +108,7 @@ CLAUDE.md's Commands section is the short form.
   (410 of them) — the floor checks what they assign, bans nothing. A real attribute may be
   declared in any of FOUR places and the checker reads all four (class annotations, class
   assignments, `self.x =` in its own methods, and a COLLABORATOR's `loop.x = …` anywhere under
-  `src/` — `_recipe_unlocked` exists only because `engine/loopsetup.py` assigns it), so
+  `src/` — `_recipe_unlocked` exists only because `engine/loop/loopsetup.py` assigns it), so
   `dir(cls)` is not the surface. Its `MIN_DOUBLES`/`MIN_SURFACE` floors make a detector that
   stops finding doubles red instead of passing vacuously: widen the recognised shapes, never
   lower a floor. The extraction (the `ast` reader both rules share) is `tests/double_survey.py`;
@@ -119,7 +119,7 @@ CLAUDE.md's Commands section is the short form.
   (`test_no_namespace_stands_in_for_a_real_dataclass`). The stand-in at
   `tests/test_util_guard.py:85` assigned `parsed` and `text` — both REAL `Completion` fields, so
   the assigns-only rule was green — and the release broke on the field it OMITTED
-  (`parsed_rest`, F754), which `engine/completion.py` had just started reading. No check of
+  (`parsed_rest`, F754), which `engine/models/completion.py` had just started reading. No check of
   assigned names can see a field that is not there, so the rule removes the hand-built surface
   instead of policing it: **a scripted endpoint returns a real `Completion`, never a namespace
   shaped like one**, and the same goes for any `endpoints/`/`engine/` dataclass with a required
@@ -178,8 +178,8 @@ CLAUDE.md's Commands section is the short form.
 - `uv run rsched daemon` — scheduler + web UI in one process (what systemd runs).
 - `uv run rsched validate | lint | scaffold <slug> --workflow … | abort <slug>[:<ts>] | drain | postdeploy | reports --wrongly-settled`
   — see `rsched --help`. `validate` checks every routine's `routine.yaml`, lints its recipe
-  prose (`main.md`, `stages/`) AND reports its SETUP SURFACE (`readmodels/surface.py` joined with
-  `readmodels/remedies.py`: what the held docs, bound rules and reserved utils still need, each
+  prose (`main.md`, `stages/`) AND reports its SETUP SURFACE (`setup/surface.py` joined with
+  `setup/remedies.py`: what the held docs, bound rules and reserved utils still need, each
   unmet line ending in the remedy that settles it — a `blocks` row fails the command, a
   `warn`/`note` row is reported only — and so does a recipe CONTRACT defect, the one recipe
   finding that is not a phrasing: `FAIL  recipe ·`, see "A contract names only the task"); `lint`
@@ -195,5 +195,5 @@ CLAUDE.md's Commands section is the short form.
   appending one row to `.control/postdeploy.jsonl`. Exit 1 means ACT; a NOTE keeps it green. It
   exists because a deploy session is this project's highest-yield defect detector (nine of
   2026-10-01's releases say "found while deploying") and was entirely unstructured: the checks are
-  pure functions in `rsched/postdeploy.py` over inputs `cli_postdeploy.py` reads, so the
+  pure functions in `rsched/daemon/postdeploy.py` over inputs `cli_postdeploy.py` reads, so the
   checklist is testable without a live box.

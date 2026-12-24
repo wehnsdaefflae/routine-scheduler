@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import rsched
-from rsched import migration_markers as markers
+from rsched.core import migration_markers as markers
 
 SRC = Path(rsched.__file__).parent
 REPO = Path(__file__).resolve().parent.parent
@@ -43,7 +43,7 @@ def test_migration_code_declares_expiry_and_expires():
         f"{path.relative_to(REPO)}: migration-shaped code (or a back-compat alias table) "
         "without a MIGRATION(expires=YYYY-MM-DD) marker — every one-shot migration and every "
         "deprecation must declare when it is overdue for deletion. A comment that merely "
-        "MENTIONS a marker does not declare one (rsched.migration_markers.declares)"
+        "MENTIONS a marker does not declare one (rsched.core.migration_markers.declares)"
         for path in markers.undeclared(_policed())]
     assert not problems, "\n".join(problems)
 
@@ -107,7 +107,7 @@ def test_a_back_compat_alias_table_must_declare_an_expiry(tmp_path):
     check could not have seen it — its code is not migrate-named. What a back-compat layer in this repo IS
     made of is an alias table: a constant holding the pre-rename SPELLING. A protocol adapter
     named `*_compat.py` that deprecates nothing must stay unflagged, which is why the filename
-    is not the rule (`endpoints/openai_compat.py` would be flagged forever).
+    is not the rule (`endpoints/wire/openai_compat.py` would be flagged forever).
     """
     shim = tmp_path / "widget_compat.py"
     shim.write_text('"""What the widget layer was called before the rename."""\n\n'

@@ -495,7 +495,7 @@ TODAY="$(date +%F)"
 # The ATTEMPT, beside the completion stamp it is compared with. A run the unit's time limit kills
 # writes nothing on its way out, so "started after the last completion, and longer ago than any run
 # may last" is the one record of a failed night that needs no trap to have run — which is what lets
-# the daemon's backup-watch and `rsched postdeploy` say so the morning after (daemon/backup_watch.py)
+# the daemon's backup-watch and `rsched postdeploy` say so the morning after (daemon/watches/backup_watch.py)
 # instead of three days later.
 date -Iseconds > "${ROOT}/.rsched-backup-started"
 

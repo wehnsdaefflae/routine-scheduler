@@ -1,8 +1,8 @@
 """The recursive sub-run tree read-model (web/subruntree.py): reconstruct a run's children from the
 on-disk sub/ transcripts, with live stats for running nodes and nested grandchildren."""
 
-from rsched.engine.transcript import Transcript
-from rsched.readmodels.subruntree import build_tree
+from rsched.readmodels.run_view.subruntree import build_tree
+from rsched.runs.transcript import Transcript
 
 
 def test_build_tree_reconstructs_recursive_children(tmp_path):

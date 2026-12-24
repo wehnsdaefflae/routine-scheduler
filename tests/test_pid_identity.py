@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched import pidident
+from rsched.core import pidident
 
 
 def test_a_processs_start_time_is_read_as_the_kernel_keeps_it():
@@ -93,8 +93,8 @@ def test_the_engine_records_the_stamp_beside_the_pid(make_routine):
     carries `pid_started` for the process that wrote it, so a reader has something to compare —
     without it the predicate is unreachable in production however well it is tested."""
     from helpers import run_context, server_for
-    from rsched.engine import status_snapshot
-    from rsched.paths import read_json
+    from rsched.core.paths import read_json
+    from rsched.engine.loop import status_snapshot
 
     d = make_routine(slug="pid")
     ctx = run_context(d, "20261206-120000", server=server_for(d))
@@ -109,7 +109,7 @@ def test_the_engine_records_the_stamp_beside_the_pid(make_routine):
 def test_the_registry_carries_the_stamp_off_disk(tmp_path):
     """The CLI's abort reads the registry rather than the file, so the stamp has to survive that
     hop — otherwise `rsched abort` keeps signalling by id alone."""
-    from rsched import runindex  # the run index is its own module now
+    from rsched.runs import runindex  # the run index is its own module now
 
     run_dir = tmp_path / "routines" / "r1" / "runs" / "20261206-120000"
     run_dir.mkdir(parents=True)
@@ -190,6 +190,6 @@ def test_psutil_is_declared_rather_than_hedged_away():
     assert "psutil>=6" in pyproject
     lock = (root / "uv.lock").read_text(encoding="utf-8")
     assert 'name = "psutil"' in lock
-    source = (root / "src" / "rsched" / "pidident.py").read_text(encoding="utf-8")
+    source = (root / "src" / "rsched" / "core" / "pidident.py").read_text(encoding="utf-8")
     assert "except ImportError" not in source
     assert "\nimport psutil\n" in source

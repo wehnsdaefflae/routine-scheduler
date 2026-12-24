@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from helpers import run_context, server_config
-from rsched import configflow
-from rsched.engine.exec_env import _machine_env
+from rsched.engine.actions.exec_env import _machine_env
+from rsched.settings import configflow
 
 
 def test_a_mid_run_machine_grant_reaches_the_run_already_going(make_routine, tmp_path):

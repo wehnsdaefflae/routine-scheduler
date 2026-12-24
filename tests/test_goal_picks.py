@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context
-from rsched.engine import goalops
+from rsched.engine.goals import goalops
 
 TS = "20261024-130004"
 

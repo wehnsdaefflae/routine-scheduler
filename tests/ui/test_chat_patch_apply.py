@@ -9,7 +9,7 @@ import re
 
 from playwright.sync_api import expect
 
-from rsched.paths import atomic_write_json, read_yaml
+from rsched.core.paths import atomic_write_json, read_yaml
 
 from .helpers import start_conversation, until
 

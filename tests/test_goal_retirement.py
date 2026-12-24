@@ -5,11 +5,11 @@ from __future__ import annotations
 import yaml
 
 from helpers import tmp_server
-from rsched import pending, registry
 from rsched.config import ServerConfig
 from rsched.daemon.events import EventBus
 from rsched.daemon.scheduler import Scheduler
-from rsched.engine import finishline
+from rsched.messages import pending
+from rsched.runs import finishline, registry
 from run_builders import FakeRunner
 from scripted_endpoint import finish
 
@@ -127,8 +127,8 @@ async def test_a_retired_lane_member_is_skipped_without_counting_as_a_failure(tm
     """These used to share the MISSING-member branch and log `outcome: "failed"` — 28 such health
     events on the live instance, and under `on_failure: stop` a retirement would have become a
     daily outage of every later member."""
-    from rsched import lane_runs, lanes
     from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.fleet import lane_runs, lanes
 
     server = tmp_server(tmp_path)
     for slug in ("first", "second"):
@@ -159,8 +159,8 @@ async def test_a_retired_lane_member_is_skipped_without_counting_as_a_failure(tm
 
 def test_the_finish_that_proves_the_last_outcome_files_one_proposal(make_routine, scripted,
                                                                    monkeypatch):
-    from rsched.engine import verifier
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.finish import verifier
+    from rsched.engine.loop.runtime import run_routine
     from scripted_run import TS, probe
     from scripted_run import _server as loop_server
 
@@ -186,8 +186,8 @@ def test_the_finish_that_proves_the_last_outcome_files_one_proposal(make_routine
 
 def test_a_distance_does_not_retire_and_is_kept_for_the_next_run(make_routine, scripted,
                                                                  monkeypatch):
-    from rsched.engine import verifier
-    from rsched.engine.runtime import run_routine
+    from rsched.engine.finish import verifier
+    from rsched.engine.loop.runtime import run_routine
     from scripted_run import TS, probe
     from scripted_run import _server as loop_server
 
@@ -208,7 +208,7 @@ def test_only_one_proposal_however_many_runs_follow(make_routine, tmp_path):
     """A reached finish line stays reached, so without queue-once every later run files one."""
     from types import SimpleNamespace
 
-    from rsched.engine import goalreached
+    from rsched.runs import goalreached
 
     d = make_routine(slug="once")
     server = tmp_server(tmp_path)
@@ -294,8 +294,8 @@ def _creation_server(tmp_path):
 def test_the_finish_line_described_at_creation_is_proposed_not_applied(tmp_path):
     """Pattern values are saved; what is specific to this routine waits under "check the changes
     i recommend." — the finish line the person described included."""
-    from rsched.patterns import drafts
-    from rsched.workflows.scaffold import scaffold
+    from rsched.authoring.scaffold import scaffold
+    from rsched.settings import drafts
 
     server = _creation_server(tmp_path)
     d = scaffold(server, slug="applier", name="Applier",
@@ -313,8 +313,8 @@ def test_the_finish_line_described_at_creation_is_proposed_not_applied(tmp_path)
 
 
 def test_a_routine_created_without_a_finish_line_runs_until_switched_off(tmp_path):
-    from rsched.patterns import drafts
-    from rsched.workflows.scaffold import scaffold
+    from rsched.authoring.scaffold import scaffold
+    from rsched.settings import drafts
 
     server = _creation_server(tmp_path)
     d = scaffold(server, slug="watcher", name="Watcher", instruction="Watch the feed.",

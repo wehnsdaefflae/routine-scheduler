@@ -55,11 +55,11 @@ import { el } from "/static/util.js";
 //   concept-rows.js     the side-field rows + the RULE-fired strip, each linking what it names
 //   turn-model.js       which model served a turn, and what it cost
 // Two things stay HERE because a source-level guard reads them from this file by name:
-// `BRIEF_FIELD` (tests/test_actions.py holds it in lockstep with engine/actionschema.py) and
+// `BRIEF_FIELD` (tests/test_actions.py holds it in lockstep with engine/actions/actionschema.py) and
 // the `SIMPLE` renderer table (tests/test_static_transcript.py proves every EVENT_TYPES member
 // has a renderer in it).
 
-// Mirror of engine/actionschema.py BRIEF_FIELD (the source of truth; static/ is no-build and
+// Mirror of engine/actions/actionschema.py BRIEF_FIELD (the source of truth; static/ is no-build and
 // cannot import it) — a kind missing here renders an EMPTY brief, which is how this map drifted
 // 10 kinds behind before the 2026-08-21 sweep. tests/test_brief_field_mirror.py holds the two in
 // lockstep, allowing only a RETIRED kind (D288's llm, decide), which nothing can emit any more.
@@ -218,7 +218,7 @@ export function createTranscript(container, opts = {}) {
       : a.kind === "read_file" && Array.isArray(a.paths)
       ? a.paths.join(", ").slice(0, 200)
       // A kill carrying a background HANDLE: `BRIEF_FIELD.kill` is `n` and stays so (the map is
-      // held in lockstep with engine/actionschema.py by tests/test_actions.py), so the brief
+      // held in lockstep with engine/actions/actionschema.py by tests/test_actions.py), so the brief
       // would be blank for the whole handle namespace — obs-background.js names it instead.
       : killBrief(a)
       ?? String(a[BRIEF_FIELD[a.kind]] ?? "").slice(0, 200);
@@ -322,7 +322,7 @@ export function createTranscript(container, opts = {}) {
         return el("div", { class: "ev system" }, `— ${ev.payload.text} —`);
       }
       const { ref, body } = splitRef(ev.payload.text);
-      // An escalation ladder's DIRECTIVE arrives on this same event (engine/ladder.py files it
+      // An escalation ladder's DIRECTIVE arrives on this same event (engine/oversight/ladder.py files it
       // through the `oversight` channel), and it is not the operator speaking: it is a rung
       // above redirecting the run, and the reader has to be able to tell who did. The channel
       // in the payload is what says so — labelled by its rung, with its own class.
@@ -352,7 +352,7 @@ export function createTranscript(container, opts = {}) {
       ev.payload.raw ? el("details", { class: "raw" },
         el("summary", {}, "attempted reply"),
         el("pre", {}, ev.payload.raw)) : null),
-    // The refusal record (engine/refusal.py): the flag, the takeover verdict (with the
+    // The refusal record (engine/models/refusal.py): the flag, the takeover verdict (with the
     // back-off episode's level and window), and the takeover model's reply head when it
     // served. The OPERATOR seam is the person's own — a reply flagged by hand, whose
     // takeover model then answers for good.

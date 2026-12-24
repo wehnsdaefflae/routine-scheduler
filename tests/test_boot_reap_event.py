@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 
-from rsched.daemon import containerbirth
+from rsched.daemon.reap import containerbirth
 
 
 def _events(home) -> list[dict]:

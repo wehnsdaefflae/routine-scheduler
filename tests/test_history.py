@@ -2,13 +2,13 @@
 and the runner-side queued-status write that must not clobber them (F140)."""
 
 from rsched.daemon.runner_state import _queued_status
-from rsched.engine.compaction import (
+from rsched.engine.context.compaction import (
     clamp_to_cap,
     estimate_input_tokens,
     input_cap_tokens,
     window_ceiling_tokens,
 )
-from rsched.engine.history import prior_counters
+from rsched.engine.loop.history import prior_counters
 
 
 def test_prior_counters_reseeds_histogram_and_integer_counters():
@@ -160,7 +160,7 @@ def test_schema_tokens_are_reserved_separately():
     import json
     from types import SimpleNamespace
 
-    from rsched.engine.window import _reserved_tokens
+    from rsched.engine.prompt.window import _reserved_tokens
 
     schema = {"description": "structured action " * 1000}
     loop = SimpleNamespace(action_schema=schema, _schema_off=False)

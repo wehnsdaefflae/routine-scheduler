@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import finish_rungs, finishgate, recipeproposal
+from rsched.engine.finish import finish_rungs, finishgate, recipeproposal
 
 MARKER = recipeproposal.MARKER
 
@@ -93,7 +93,7 @@ def test_only_a_run_with_a_recipe_of_its_own_is_asked_for_a_verdict(tmp_path):
     helper = helper[:helper.index("\ndef ", 1)]
     assert "recipeverdict.owed" in helper, (
         "the guard must ask the ask's own predicate, or it holds conversations too")
-    from rsched.engine import recipeverdict
+    from rsched.engine.finish import recipeverdict
     assert "asks_for_revisions" in inspect.getsource(recipeverdict.owed)
 
 

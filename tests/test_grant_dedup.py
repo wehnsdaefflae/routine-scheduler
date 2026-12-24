@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from grant_builders import AUTHORING, COMMUNICATION, _lib
 from rsched.config import load_routine
-from rsched.grants import floor_capabilities, read_library_requires
+from rsched.permissions.grants import floor_capabilities, read_library_requires
 
 
 def test_floor_stores_a_twice_granted_capability_once(tmp_path):
@@ -29,7 +29,7 @@ def test_floor_keeps_first_seen_order_while_deduping(tmp_path):
 
 def test_a_duplicated_grant_yields_one_panel_note(tmp_path):
     """The harm, at the surface it was measured on: one util, one uncovered note, one button."""
-    from rsched.readmodels.surface_caps import _uncovered_nodes
+    from rsched.setup.surface_caps import _uncovered_nodes
 
     routine = tmp_path / "dupes"
     routine.mkdir()

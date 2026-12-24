@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.web import imagestamp
+from rsched.web.system import imagestamp
 from servers import authed_client, make_test_server
 
 REPO = Path(__file__).resolve().parents[1]
@@ -80,7 +80,7 @@ def test_the_image_stamps_a_digest_of_the_dockerfile_that_built_it():
         "the Dockerfile must be copied into the image for its digest to be over the bytes "
         "that actually built it")
     assert str(imagestamp.STAMP_PATH) in text, (
-        f"the build must write {imagestamp.STAMP_PATH}, which web/imagestamp.py reads")
+        f"the build must write {imagestamp.STAMP_PATH}, which web/system/imagestamp.py reads")
     stamping = [ln for ln in text.splitlines() if "sha256sum" in ln]
     assert stamping, "nothing in the build digests the Dockerfile"
     assert any("/opt/rsched-image/Dockerfile" in ln for ln in stamping), (

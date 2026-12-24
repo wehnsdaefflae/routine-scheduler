@@ -2,7 +2,7 @@
 // gate the reply and every reply after it are archived, the message that produced it is
 // re-sent, and the conversation's uncensored model answers it — and stays its main model from
 // then on. The automatic refusal path also hands refused requests to the uncensored model
-// whole (engine/refusal.py, takeover with back-off since 2026-10-16) — but this seam is the
+// whole (engine/models/refusal.py, takeover with back-off since 2026-10-16) — but this seam is the
 // person's own and the stronger one: the model STAYS the conversation's main from then on.
 //
 // The gate quotes what the SERVER will re-send (GET /api/runs/{id}/flag-refusal), never a

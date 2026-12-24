@@ -6,10 +6,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from helpers import tmp_server
-from rsched import health_events as health_events_mod
-from rsched import health_vocab
-from rsched.readmodels import memo
-from rsched.readmodels.health_stream import BLOCKED_EVENTS, blocked_fleet
+from rsched.core import memo
+from rsched.health import health_events as health_events_mod
+from rsched.health import health_vocab
+from rsched.health.health_stream import BLOCKED_EVENTS, blocked_fleet
 
 ROOT = Path(__file__).resolve().parents[1]
 

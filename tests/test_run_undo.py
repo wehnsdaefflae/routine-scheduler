@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.engine import rundo
-from rsched.engine.autocommit import autocommit
+from rsched.engine.finish.autocommit import autocommit
+from rsched.runs import rundo
 
 RUN = "r:20261111-140003"
 LATER = "r:20261111-150000"

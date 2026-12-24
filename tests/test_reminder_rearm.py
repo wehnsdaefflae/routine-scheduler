@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.engine import hold
+from rsched.engine.loop import hold
 
 KEY = hold.reminder_key("rem-1", "x")
 

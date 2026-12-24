@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine import recipeprose
-from rsched.engine.editfile import do_edit_file
-from rsched.engine.fileops import do_write_file
+from rsched.engine.files import recipeprose
+from rsched.engine.files.editfile import do_edit_file
+from rsched.engine.files.fileops import do_write_file
 
 
 def _ctx(tmp_path):
@@ -135,5 +135,5 @@ def test_a_lint_defect_can_never_block_a_write(tmp_path, monkeypatch):
     def boom(*_a, **_k):
         raise RuntimeError("the linter is broken")
 
-    monkeypatch.setattr("rsched.workflows.recipelint.tool_names", boom)
+    monkeypatch.setattr("rsched.lint.recipelint.tool_names", boom)
     assert recipeprose.refusal(tmp_path / "main.md", "", f"## Do\n{CALL}") is None

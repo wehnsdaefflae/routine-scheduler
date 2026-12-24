@@ -1,4 +1,4 @@
-"""The web layer's I/O threads and the live-stream ceiling derived from them (web/ioload.py)."""
+"""The web layer's I/O threads and the live-stream ceiling derived from them (web/live/ioload.py)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import threading
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from rsched.web import ioload
+from rsched.web.live import ioload
 
 # --------------------------------------------------------------- the arithmetic that ties them
 
@@ -173,7 +173,7 @@ def test_a_socket_past_the_ceiling_is_closed_busy_and_the_slot_is_reusable(api_c
     """Through the app: at the ceiling, a correctly ticketed socket is admitted and then closed
     CLOSE_BUSY with an honest reason — and once a slot frees, the next socket is served.
     """
-    from rsched.web import streams
+    from rsched.web.live import streams
 
     c, _ = api_client
     gate = _WatchedGate(ceiling=1)

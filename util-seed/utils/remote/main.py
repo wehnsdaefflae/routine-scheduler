@@ -124,7 +124,7 @@ JOBS_DIR = ".rsched-jobs"  # per-machine job root, under the machine's workdir (
 QUEUE_DIR = ".rsched-queue"  # tickets + the flock file, beside JOBS_DIR (exclusive machines)
 DEFAULT_DEADLINE_H = 6     # a detached job cannot heartbeat, so every ticket gets a wall clock
 POLL_S = 5                 # how often a waiting job re-checks whether its turn has come
-# The keys a ticket REPORTS. The scheduler's read model (rsched/machine_queue.py) mirrors
+# The keys a ticket REPORTS. The scheduler's read model (rsched/machines/machine_queue.py) mirrors
 # exactly these, so the box's own bookkeeping (the waiting process group, the start stamp)
 # stays on the box instead of leaking into a contract.
 TICKET_KEYS = ("holder", "job", "submitted", "deadline_s", "est_min", "state")

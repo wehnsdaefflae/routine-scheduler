@@ -3,9 +3,9 @@
 POST /api/webhooks/<slug>/<token> is called by THIRD PARTIES (CI, monitors, IFTTT-style
 services), so it deliberately takes no global bearer: the per-trigger URL token —
 server-generated, compared constant-time — IS the auth. The handler's only job is to
-RECORD the event durably in the trigger spool (rsched.triggers.write_event — the same
+RECORD the event durably in the trigger spool (rsched.scheduling.triggers.write_event — the same
 request-file idiom restart.request and the background .requests/ use); FIRING is the
-daemon's job (daemon/triggers.py at the scheduler tick), which keeps one-run-per-routine,
+daemon's job (daemon/managers/triggers.py at the scheduler tick), which keeps one-run-per-routine,
 max_concurrent_runs, and coalescing in one place. Hardening: one generic 404 for unknown
 slug / wrong token / a routine that may not fire (no existence oracle), a payload size cap,
 a per-slug accept rate limit + a durable spool cap so a leaked URL can't fill the disk,
@@ -27,8 +27,9 @@ from typing import NoReturn
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .. import registry, triggers
-from ..patterns import fields
+from rsched.runs import registry
+from rsched.scheduling import triggers
+from rsched.settings import fields
 
 log = logging.getLogger("rsched.hooks")
 

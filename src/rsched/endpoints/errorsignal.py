@@ -1,7 +1,8 @@
 """What a failed call DECLARED about itself — the one structural reading of a provider error.
 
-Retry, failover and prompt-window policy (`base.py`, `engine/overflow.py`, `engine/degrade.py`)
-all ask this module instead of matching English sentences in an error body (R3108).
+Retry, failover and prompt-window policy (`base.py`, `engine/models/overflow.py`,
+`engine/models/degrade.py`) all ask this module instead of matching English sentences in an error
+body (R3108).
 
 A provider's `error.code` / `type` / `param` / `metadata.limit_source` are a DECLARED ENUM the
 provider commits to; its `message` is prose for a human. Reading the enum is structural; reading

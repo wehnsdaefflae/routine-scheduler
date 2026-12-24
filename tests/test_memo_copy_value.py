@@ -8,7 +8,7 @@ import copy
 
 import pytest
 
-from rsched.readmodels import memo
+from rsched.core import memo
 
 
 def _alias_shape(value):

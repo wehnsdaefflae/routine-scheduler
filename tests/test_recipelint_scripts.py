@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.daemon import gate_prepare
-from rsched.workflows.recipelint import _missing_scripts
+from rsched.lint.recipelint import _missing_scripts
+from rsched.scheduling.gates import gate_prepare
 
 
 @pytest.fixture

@@ -3,8 +3,8 @@
 import pytest
 
 from helpers import routine_yaml
-from rsched import schedule
-from rsched.schedule import cron_to_friendly, describe, friendly_to_cron, server_tz
+from rsched.config import schedule
+from rsched.config.schedule import cron_to_friendly, describe, friendly_to_cron, server_tz
 
 
 @pytest.mark.parametrize(("spec", "cron"), [
@@ -197,8 +197,8 @@ def test_every_malformed_spec_is_a_value_error(spec):
 def etc(monkeypatch, tmp_path):
     """The two /etc files server_tz reads, pointed at tmp — absent until a test writes them."""
     monkeypatch.delenv("TZ", raising=False)
-    monkeypatch.setattr("rsched.schedule.ETC_TIMEZONE", tmp_path / "timezone")
-    monkeypatch.setattr("rsched.schedule.ETC_LOCALTIME", tmp_path / "localtime")
+    monkeypatch.setattr("rsched.config.schedule.ETC_TIMEZONE", tmp_path / "timezone")
+    monkeypatch.setattr("rsched.config.schedule.ETC_LOCALTIME", tmp_path / "localtime")
     return tmp_path
 
 

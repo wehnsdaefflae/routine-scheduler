@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from rsched.authoring import outcome_words
 from rsched.config.outcome import OutcomeConfig
-from rsched.engine import outcome_words, verifier
-from rsched.engine.actionschema import ACTION_SCHEMA
-from rsched.readmodels.surface_outcome import names_a_measure
+from rsched.engine.actions.actionschema import ACTION_SCHEMA
+from rsched.engine.finish import verifier
+from rsched.setup.surface_outcome import names_a_measure
 
 ROOT = Path(__file__).resolve().parents[1]
 

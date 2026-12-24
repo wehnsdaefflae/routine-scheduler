@@ -10,12 +10,12 @@ from __future__ import annotations
 import pytest
 
 from helpers import health_events, run_context, server_config
-from rsched import credneedles, secrets
-from rsched.captured_output import REDACT_MIN_CHARS, redaction
-from rsched.engine import commandscreen
-from rsched.engine.executor import dispatch
-from rsched.engine.loop import EngineLoop
-from rsched.grantpolicy import GrantPolicy
+from rsched.engine.actions.executor import dispatch
+from rsched.engine.loop.loop import EngineLoop
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.redaction import commandscreen, credneedles
+from rsched.redaction.captured_output import REDACT_MIN_CHARS, redaction
+from rsched.secrets import secrets
 
 #: A stored credential, and the name it is stored under. The name matters: the marker names it.
 PASSWORD_NAME = "FAU_PASSWORD"
@@ -127,7 +127,7 @@ def test_the_ungated_write_health_row_is_screened_too(shell_ctx):
 def test_the_landed_action_event_carries_the_screened_command(make_routine):
     """`assistant_action` records the action itself, so screening only the observation would
     leave the same credential in the same transcript, one line above."""
-    from rsched.engine.transcript import read_events
+    from rsched.runs.transcript import read_events
     from scripted_run import _server
 
     d = make_routine(slug="lander")

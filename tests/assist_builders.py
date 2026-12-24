@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import yaml
 
-from rsched import assists as lib
+from rsched.library import assists as lib
 
 TS = "20260905-190000"
 

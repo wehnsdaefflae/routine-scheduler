@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from rsched.engine.transcript import EVENT_TYPES
+from rsched.runs.transcript import EVENT_TYPES
 
 TRANSCRIPT_JS = (Path(__file__).resolve().parents[1] / "static" / "components"
                  / "transcript.js").read_text(encoding="utf-8")

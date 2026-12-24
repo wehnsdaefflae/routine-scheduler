@@ -6,11 +6,11 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched import utils_lib
-from rsched.engine.actions import validate_action
-from rsched.engine.authoring import handle_remove_util
-from rsched.grantpolicy import GrantPolicy
-from rsched.policyload import load_policy
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.authoring import handle_remove_util
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.permissions.policyload import load_policy
+from rsched.utils import utils_lib
 
 UTIL = '''# /// script
 # dependencies = []

@@ -8,18 +8,17 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from rsched.connections import github
+from rsched.web.connections import oauth, oauth_scopes
+from rsched.web.control import pause, restart
+
 from . import (
     decisions,
     endpoint_probe,
     endpoints,
-    github,
     machine_access,
     machines,
     modelrow,
-    oauth,
-    oauth_scopes,
-    pause,
-    restart,
     secrets,
     server,
     serverpatch,

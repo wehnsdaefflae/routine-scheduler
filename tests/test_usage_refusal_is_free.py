@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from helpers import server_for
-from rsched.engine.chain import grant_retry_credit, spend_retry_credit
-from rsched.engine.exitgate import is_usage_refusal
-from rsched.engine.observations import render_observation
-from rsched.engine.runtime import run_routine
-from rsched.engine.transcript import read_events
+from rsched.engine.actions.chain import grant_retry_credit, spend_retry_credit
+from rsched.engine.loop.runtime import run_routine
+from rsched.engine.observations.exitgate import is_usage_refusal
+from rsched.engine.observations.observations import render_observation
+from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file
 
 TS = "20261212-150000"
@@ -45,7 +45,7 @@ def _run(make_routine, scripted, monkeypatch, *, name="refuser", body=REFUSER, e
     Returns the run's `assistant_action` events in order."""
     d = make_routine(slug=f"freeretry{name}")
     _script(d, name, body)
-    monkeypatch.setattr("rsched.scripts.run_script",
+    monkeypatch.setattr("rsched.execution.scripts.run_script",
                         lambda rd, nm, args, **kw: (exit_code, "", "usage: wrong call"))
     scripted(replies or [call(name), write_file("state/after.txt"), finish()])
     status, run_dir = run_routine(d, server_for(d), run_ts=TS)

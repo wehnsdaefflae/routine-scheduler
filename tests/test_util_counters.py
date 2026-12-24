@@ -9,17 +9,17 @@ import json
 import subprocess
 
 from helpers import run_context, server_config
-from rsched import utils_run
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.actions import validate_action
-from rsched.engine.budgets_config import Budgets
-from rsched.engine.executor import dispatch
-from rsched.engine.run_context import RunContext
-from rsched.engine.runtime import run_routine
-from rsched.engine.shiftedfields import util_rejection_outcome
-from rsched.engine.transcript import Transcript
-from rsched.grantpolicy import GrantPolicy
-from rsched.paths import read_json
+from rsched.core.paths import read_json
+from rsched.engine.actions.actions import validate_action
+from rsched.engine.actions.executor import dispatch
+from rsched.engine.actions.shiftedfields import util_rejection_outcome
+from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.loop.run_context import RunContext
+from rsched.engine.loop.runtime import run_routine
+from rsched.execution import utils_run
+from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.runs.transcript import Transcript
 from scripted_endpoint import finish, util, write_file
 
 TS = "20260716-210000"
@@ -35,7 +35,7 @@ def _ctx(make_routine, tmp_path, slug="counter") -> RunContext:
 
 
 def test_do_util_counts_outcomes(make_routine, tmp_path, monkeypatch):
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
 
     ctx = _ctx(make_routine, tmp_path)
     codes = iter([0, 2, 3])
@@ -55,7 +55,7 @@ def test_a_miss_on_a_name_that_cannot_be_a_util_is_not_counted(make_routine, tmp
     """A FIELD SHIFT can be schema-valid (`name: "300"`), so it reaches the executor's miss
     without any rejection — and a `missing` tick there mints the same permanent phantom row
     F546 closed at the validation seam. A real-looking miss is still counted."""
-    from rsched import utils_lib
+    from rsched.utils import utils_lib
 
     ctx = _ctx(make_routine, tmp_path)
     monkeypatch.setattr(utils_lib, "list_utils", lambda home: [])
@@ -186,7 +186,7 @@ def test_recipe_commit_stamped_from_git(make_routine, scripted):
     for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "scaffold")):
         subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t",
                         *args], capture_output=True, check=True, env=os.environ)
-    from rsched.recipes import current_recipe_commit
+    from rsched.library.recipes import current_recipe_commit
 
     expected = current_recipe_commit(d, routines_home=None)
     assert expected

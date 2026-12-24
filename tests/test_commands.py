@@ -4,7 +4,7 @@ the chat composer's autocomplete + reference panel feed from.
 
 import pytest
 
-from rsched.engine.commands import CommandError, command_catalog, parse_command
+from rsched.engine.actions.commands import CommandError, command_catalog, parse_command
 
 
 def test_parse_util_with_quotes():

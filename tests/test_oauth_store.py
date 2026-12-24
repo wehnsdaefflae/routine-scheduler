@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.oauth import store
-from rsched.oauth.store import Connection
+from rsched.connections import store
+from rsched.connections.store import Connection
 
 
 @pytest.fixture(autouse=True)

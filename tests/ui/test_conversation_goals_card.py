@@ -1,5 +1,5 @@
 """The conversation rail's GOALS card (D258), through the real console: a conversation keeps what
-the person asked as goals (`b1`, `b2`, …, engine/goals.py) and every reply declares itself final or
+the person asked as goals (`b1`, `b2`, …, engine/goals/goals.py) and every reply declares itself final or
 not, and until this card the person could read neither in the side panel — so the cases the
 decision names are each here (a goal open, met and dropped; both themes; the narrow phone layout),
 and because the card is render-only by decision, the absence of any control that changes a goal is
@@ -13,8 +13,8 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from rsched.engine import goals as goals_mod
-from rsched.paths import atomic_write_json
+from rsched.core.paths import atomic_write_json
+from rsched.engine.goals import goals as goals_mod
 
 from .helpers import start_conversation
 from .viewports import PHONE

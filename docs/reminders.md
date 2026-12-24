@@ -89,7 +89,7 @@ prevent and no reason to spend a turn: those fire as a line on the observation t
 observation-moment rule assist does, and they still count a `fires` and still ask for a
 `remind_feedback` label — the tally means the same thing whatever the trigger was.
 
-Each kind is tested at a **hook point** — `rsched/hooks/points.py`, the one table naming every
+Each kind is tested at a **hook point** — `rsched/engine/assists/points.py`, the one table naming every
 moment the engine fires at, which the rule assists share (`docs/rule-assists.md`). The mapping is
 `points.TRIGGER_POINTS`, and the layer READS it: `engine/remind_points.matching_at` resolves the
 kind to its point and asks `hooks/dispatch.at`, so a kind whose delivery the point cannot carry
@@ -355,16 +355,16 @@ the observation that came back and the turn's own prose, so the same matching ca
 over runs that are already finished.
 
 `rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]`
-(`src/rsched/cli_gatereplay.py`) replays the routine's live set — or a CANDIDATE pattern nobody
+(`src/rsched/cli/cli_gatereplay.py`) replays the routine's live set — or a CANDIDATE pattern nobody
 has curated — over its newest archived runs and reports, per reminder, how many turns it would
 have fired on, how many of those fires would have HELD, and in how many runs it fired at all; a
 pattern that fires NOWHERE gets a row too, because that is the finding a curator came for. The
 same pass verdicts each stage's declared `outputs:` checks (`docs/run-gates.md` and
-`docs/contracts.md` on `engine/exitchecks.py`) and replays the rule assists of the rules the
+`docs/contracts.md` on `engine/finish/exitchecks.py`) and replays the rule assists of the rules the
 routine holds, or of a candidate named with `--rule` (docs/rule-assists.md), so a harness change
 can be regression-tested against the archive before any run pays for it.
 
-The matching itself is `engine/gatereplay.py`, and it is PURE: parsed event rows in, a report
+The matching itself is `readmodels/gatereplay.py`, and it is PURE: parsed event rows in, a report
 out. It replays the engines rather than restating them — the action target is
 `actionschema.canon`, the observation target `observations.format_observation`, the pattern test
 `reminders.matching` — because a second implementation would agree with yesterday's engine and
@@ -382,14 +382,14 @@ otherwise.
 
 ## The runtime
 
-`rsched/reminders.py` is the store — the record, the two homes, the union, the tally.
-`engine/remind.py` is the runtime — interception, the ops, the approval gate — with
-`engine/remindfields.py` holding the write gate's own checks, which need no run state. The two side fields
+`rsched/reminders/reminders.py` is the store — the record, the two homes, the union, the tally.
+`engine/reminders/remind.py` is the runtime — interception, the ops, the approval gate — with
+`engine/reminders/remindfields.py` holding the write gate's own checks, which need no run state. The two side fields
 are `remind` (`{op: add|revise|delete|dead, id?, regex?, description?, scope?, reach?, target?}`) and `remind_feedback`
 (`{id, label}`, or a LIST of those when several reminders fired on one turn — F925: there is no cap
 on concurrent fires and every one is asked for its own label), both modelled on `note`: optional on
 ANY kind, no turn cost, filed by the engine.
-The normalize seam (`engine/fieldshapes.py`) puts the shapes runs evidently MEANT into those
+The normalize seam (`engine/actions/fieldshapes.py`) puts the shapes runs evidently MEANT into those
 canonical ones before the validator sees them: a `remind` with neither `op` nor `id` is an add,
 and ONE label written as a one-element list, as `{<id>: <label>}`, or under `verdict` / `outcome` /
 `feedback` (or as a label value in `disposition`) is the `{id, label}` object — extra keys such as
@@ -411,7 +411,7 @@ One turn, in order:
 A `finish` is never held: it does not reach the dispatch path at all (the finish gate is its
 own seam; pre-finish is where a [rule assist](rule-assists.md) lands instead).
 
-The interception itself is shared. `engine/hold.py` computes the canonical string once, asks
+The interception itself is shared. `engine/loop/hold.py` computes the canonical string once, asks
 each source in precedence order — reminders first, because a pattern this routine learned
 about this action is more specific than a standing principle — and returns the FIRST hold, so
 the model is stopped once per action however many sources match. The per-run ledger is keyed
@@ -451,7 +451,7 @@ Two rules keep the layer from eating the run:
   per run (`assist._fire`).
 - **One hold per action**, however many reminders match.
 
-"Per run" is the GUARD SCOPE every once-only guard shares (`engine/guardscope.py`): a routine's
+"Per run" is the GUARD SCOPE every once-only guard shares (`engine/loop/guardscope.py`): a routine's
 whole run, every leg of it — and a conversation's current REPLY, because each reply is a new task.
 The ledger lives in memory but is not reset when a run resumes: a resumed leg rebuilds it from the
 holds its transcript recorded (a hold's observation needs no extra field — its kind names the
@@ -542,7 +542,7 @@ same way (`engine/notes.clip_notice`). A RECORD already on disk is still refused
 check: the linter has no turn to save and no author to tell, and a caution stored past the cap
 would reach every routine that holds it.
 
-**Both caps are stated in the schema the run is sent** (F680): `engine/schema_remind.py` builds
+**Both caps are stated in the schema the run is sent** (F680): `engine/actions/schema/schema_remind.py` builds
 the `remind` / `remind_feedback` field definitions and interpolates `MAX_REGEX_CHARS` and
 `MAX_DESCRIPTION_CHARS` into their own descriptions, so the number a run reads is the number that
 bounds it. Until 0.433.0 neither appeared there and the only way to learn a limit was to be
@@ -587,7 +587,7 @@ wherever it would become a filename. The store must not be able to break a run; 
 a git-synced multi-writer directory, so a record's own `id` field is untrusted input.
 
 The regex is matched against at most `MATCH_TARGET_CHARS` (2 000) of the canonical string, and
-for at most `MATCH_TIMEOUT_S` (50 ms), both in `rsched/remind_match.py`: the match runs on the `regex` package, whose search takes a
+for at most `MATCH_TIMEOUT_S` (50 ms), both in `rsched/reminders/remind_match.py`: the match runs on the `regex` package, whose search takes a
 timeout, because a bounded SUBJECT does not bound the time — a model-authored pattern that
 backtracks catastrophically would otherwise stall the hold check every action passes. A pattern
 cut off reads as not firing, the same answer as one that no longer compiles; the write gate
