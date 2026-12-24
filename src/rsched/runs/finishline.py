@@ -1,27 +1,11 @@
 """The FINISH LINE — when a routine is done for good (`state/finish-line.json`).
 
-A routine either runs until the operator switches it off, or it has a finish line: zero or more
-OUTCOMES, all of which must be reached, plus an optional `until` date after which it stops
-either way ("submitted — or the deadline has passed"). Every outcome names its JUDGE, because
-the three kinds of "done" are decided by three different parties:
-
-- `date` — the calendar. The scheduler checks it itself; no model and no run is involved.
-- `run`  — the run proves it: it claims `met` with evidence at its finish, the claim is checked
-  against its own transcript (`verifier.py`), and a Decisions card confirms the retirement.
-- `you`  — only the operator can judge it. A run reports the DISTANCE remaining and may never
-  claim it met; the operator's own click on the routine page decides.
-
-Reaching the finish line RETIRES the routine; nothing about that writes config: the
-scheduler derives `retired` from this document (`registry.RoutineInfo.retired`) and one
-`goal-reached` card on the Decisions page makes it permanent (`goalreached.py`). So the document
-is the OPERATOR's: the web is its only writer for what a person sets; no run may write the
-file at all (`fileops` seals it by path). A run's contribution is data the engine stamps from
-the run's finish accounting — a distance line per open outcome and `met` for an outcome the run
-proves — never an edit.
-
-What one finished run delivers is a different question with a different owner and lives in the
-recipe (`donewhen.py`); what a run must never do is guarded before the action, by permissions,
-rules and reminders. This document holds only the end of the routine.
+Zero or more OUTCOMES, all of which must be reached, plus an optional `until` date that ends the
+routine either way. Each outcome names its JUDGE: `date` (the calendar), `run` (a run claims
+`met` with evidence, checked against its own transcript) or `you` (the operator's click; a run
+reports only the DISTANCE left). The document is the operator's: no run writes it, the engine
+only stamps what a run's finish accounting reported, and reaching it retires the routine
+without a config write (`retirement.py`).
 """
 
 from __future__ import annotations
@@ -46,6 +30,7 @@ ENGINE_OWNED = ("distance", "distance_run", "distance_ts", "met_run", "met_ts", 
 
 
 def path(routine_dir: Path) -> Path:
+    """Where a routine's finish line lives."""
     return Path(routine_dir) / FILE
 
 
@@ -65,8 +50,8 @@ def load(routine_dir: Path) -> dict:
 def iso_date(raw: object) -> str:
     """`raw` when it names a real calendar day as YYYY-MM-DD, else "".
 
-    The shape alone is not enough: `2026-02-30` has it, and every later calendar question
-    (`is_reached`, `reached`) would raise on it — inside `registry.scan`, for every routine.
+    The shape alone is not enough: February 30th has it, and every later calendar question
+    would raise on it — inside the catalog scan, for every routine.
     """
     text = str(raw or "")
     if not _DATE_RE.match(text):
@@ -79,6 +64,9 @@ def iso_date(raw: object) -> str:
 
 
 def normalize(raw: dict) -> dict:
+    """`raw` as a well-formed `{outcomes, until}`: outcomes without text are dropped, an unknown
+    judge reads as `you`, an unknown status as `open`, and a malformed id or date as "".
+    """
     outcomes = []
     for o in raw.get("outcomes") or []:
         if not isinstance(o, dict) or not str(o.get("text") or "").strip():
@@ -170,10 +158,11 @@ def _write(routine_dir: Path, doc: dict) -> None:
 
 
 def today() -> dt.date:
+    """Today in the server's local zone — the day a date outcome is judged against."""
     return dt.datetime.now().astimezone().date()
 
 
-def is_reached(outcome: dict, on: dt.date) -> bool:
+def _is_reached(outcome: dict, on: dt.date) -> bool:
     if outcome["judge"] == "date":
         return bool(outcome["date"]) and dt.date.fromisoformat(outcome["date"]) <= on
     return outcome["status"] == "met"
@@ -194,7 +183,7 @@ def reached(doc: dict, on: dt.date | None = None) -> str:
     on = on or today()
     if doc["until"] and dt.date.fromisoformat(doc["until"]) < on:
         return f"its end date {doc['until']} has passed"
-    if doc["outcomes"] and all(is_reached(o, on) for o in doc["outcomes"]):
+    if doc["outcomes"] and all(_is_reached(o, on) for o in doc["outcomes"]):
         return "every outcome of its finish line is reached"
     return ""
 

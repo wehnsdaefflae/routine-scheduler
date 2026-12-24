@@ -14,6 +14,7 @@ import threading
 import time
 
 from rsched.engine.observations.observations import truncate
+from rsched.runs import handback
 
 from . import child, subsalvage
 from .childrun import Subrun, build_child, claim_child
@@ -190,8 +191,8 @@ class SubrunManager:
             # exit (`wait` and the turn boundary), and collecting in either raced. Without a
             # parent_dir only the summary is handed back.
             if sub.parent_dir is not None:
-                sub.collected_paths = child.collect_handback(
-                    sub.ctx.routine.dir / "artifacts", sub.parent_dir, child.SUB, sub.n)
+                sub.collected_paths = handback.collect(
+                    sub.ctx.routine.dir / "artifacts", sub.parent_dir, handback.SUB, sub.n)
             # kill_all may collect a child still running — snapshot so fold and event agree
             usage = _usage_snapshot(sub.ctx.usage)
             self.parent.ctx.add_usage(usage)
@@ -203,7 +204,7 @@ class SubrunManager:
                 "turns": sub.ctx.turn, "usage": usage,
                 **({"collected": list(sub.collected_paths)} if sub.collected_paths else {})})
             # children feed workflow-library optimization like any other run
-            from rsched.runs.usage_log import log_workflow_usage
+            from rsched.runs.usage_stream import log_workflow_usage
 
             pctx = self.parent.ctx
             log_workflow_usage(pctx.server.routines_home, routine=pctx.routine.slug,

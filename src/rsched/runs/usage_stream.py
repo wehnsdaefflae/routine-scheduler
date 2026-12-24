@@ -1,83 +1,141 @@
-"""The ONE parser of the durable usage stream (`.control/workflow-usage.jsonl`), and its one
-fold from LEGS to RUNS.
+"""The durable USAGE STREAM (`<routines_home>/.control/workflow-usage.jsonl`): its one writer,
+its one parser, and its one fold from LEGS to RUNS.
 
-Four read-models fold this stream (stats' monthly spend, run_health's recipe buckets,
-util_stats' reliability table, compression_stats' roll-up); each used to re-read and re-parse
-the whole file per request. This module parses it ONCE per change (stat-fingerprint memo) and
-hands every consumer the same parsed records.
-
-A record is one LEG of a run, not one run. A run the operator continues, or one that resumes
-after a restart, appends a further record under the same `run_id`, and the fields of a leg
-mean two different things: the spend fields (`tokens`, `volume`, `notional_cost`, …) and the
-`compression` tally are the leg's OWN,
-while `turns`, `utils`, `referrals` and `asks_deferred` are CUMULATIVE — a resumed leg's boot
-reseeds them from the prior leg's status (`engine/history.prior_counters`, F131/F132). Summed
-record by record, a cumulative field counts every earlier leg again: a conversation answering
-ten replies with one util call each read as 55 calls. Everything that counts per run reads
-`usage_runs`, the stream folded once per change; `usage_records` is the raw legs.
-
-The returned lists and their records are SHARED — treat them as immutable (fold, filter,
-never mutate). A consumer that must annotate copies first. Unparseable lines are skipped,
-exactly as every hand parser did.
+A row is one finished LEG of a (sub)run, and the stream outlives the run dirs retention
+removes. A resumed or continued run appends a further row under the same `run_id`: a leg's
+spend fields and `compression` tally are its OWN, while `turns`, `utils`, `referrals` and
+`asks_deferred` are CUMULATIVE — so anything that counts per run reads `usage_runs`, never the
+raw `usage_records`. Both are parsed once per change and SHARED: treat them as immutable.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TypeGuard
 
 from rsched.core import memo
-from rsched.core.paths import read_jsonl
+from rsched.core.ids import now_iso
+from rsched.core.paths import append_jsonl, read_jsonl
 
-from .usage_log import REVISE_LEG, WORKFLOW_USAGE_FILE
+WORKFLOW_USAGE_FILE = "workflow-usage.jsonl"
+#: The `leg` value a NARROW revise leg's row carries: the fold reads such a row as spend only.
+REVISE_LEG = "revise"
 
-#: A leg's own spend — summed across a run's legs (usage_log.spend). Every other field is the
-#: newest leg's. `notional_cost` may be null (no completion priced); two nulls stay null.
+#: A leg's own spend (`spend`) — summed across a run's legs. `notional_cost` may be null (no
+#: completion priced); two nulls stay null.
 _LEG_NUMBERS = ("tokens", "cost", "cached_in", "cache_write", "volume", "notional_cost")
 #: A leg's own count maps — summed key by key across a run's legs.
 _LEG_TALLIES = ("compression",)
-#: The CUMULATIVE fields (see the module docstring) — the newest leg's value is the run's.
+#: The cumulative fields — the newest leg's value is the run's.
 _CUMULATIVE = ("turns", "utils", "referrals", "asks_deferred")
 
 
 def stream_path(routines_home: Path) -> Path:
-    return routines_home / ".control" / WORKFLOW_USAGE_FILE
+    """Where a routines home keeps its usage stream."""
+    return Path(routines_home) / ".control" / WORKFLOW_USAGE_FILE
+
+
+# ---- the writer ----------------------------------------------------------------------------
+
+
+def spend(usage: dict) -> dict:
+    """The spend fields of one row, from a usage dict (the `Completion` usage keys).
+
+    - `tokens` — fresh input + output: what a token BUDGET meters. It leaves the prompt cache
+      out, so it is NOT a cost.
+    - `cached_in`, `cache_write` — the leg's prompt-cache reads and writes.
+    - `volume` — all four together, the whole context the model processed. Every RANKING of
+      what a routine costs reads this (or `notional_cost`), never `tokens`.
+    - `cost` — the provider's own reported figure, 0.0 on a subscription transport.
+    - `notional_cost` — the leg at list price whatever transport carried it; None when no
+      completion was priced.
+    """
+    fresh, out = int(usage.get("in") or 0), int(usage.get("out") or 0)
+    cached, written = int(usage.get("cached_in") or 0), int(usage.get("cache_write") or 0)
+    notional = usage.get("notional")
+    return {"tokens": fresh + out, "cost": round(float(usage.get("cost") or 0.0), 6),
+            "cached_in": cached, "cache_write": written,
+            "volume": fresh + out + cached + written,
+            "notional_cost": round(float(notional), 6) if notional is not None else None}
+
+
+def log_workflow_usage(routines_home: Path, *, routine: str, run_id: str,  # noqa: PLR0913 — a flat record writer: one keyword per stream field keeps the vocabulary explicit
+                       workflow: str, depth: int, status: str, turns: int, usage: dict,
+                       referrals: int = 0,
+                       recipe_commit: str | None = None, library_commit: str | None = None,
+                       utils: dict | None = None,
+                       asks_deferred: int = 0, compression: dict | None = None,
+                       fingerprint: dict | None = None, quality: dict | None = None,
+                       outcome: dict | None = None, leg: str = "") -> None:
+    """Append one leg's row. `usage` is the leg's OWN usage, not the run's cumulative total.
+
+    `utils` is ALWAYS written (its presence marks the row as util-counted); `library_commit`,
+    `fingerprint`, `quality` and `outcome` (stored as `outcome_measures`) are a top-level run's;
+    `leg` is `REVISE_LEG` on a narrow revise leg. Best-effort: an I/O error is swallowed, so
+    telemetry never fails a finished run.
+    """
+    try:
+        append_jsonl(stream_path(routines_home), {
+            "ts": now_iso(),
+            "routine": routine,
+            "run_id": run_id,
+            "workflow": workflow or "(unknown)",
+            "depth": depth,
+            "status": status,
+            "turns": turns,
+            **spend(usage),
+            "referrals": referrals,
+            "recipe_commit": recipe_commit,
+            "library_commit": library_commit,
+            "utils": utils or {},
+            "asks_deferred": asks_deferred,
+            "compression": compression or {},
+            **({"fingerprint": fingerprint} if fingerprint else {}),
+            **({"quality": quality} if quality else {}),
+            **({"outcome_measures": outcome} if outcome else {}),
+            **({"leg": leg} if leg else {}),
+        })
+    except OSError:
+        pass
+
+
+# ---- the parser and the fold ---------------------------------------------------------------
 
 
 def usage_records(routines_home: Path) -> list[dict]:
-    """All records — one per LEG — oldest first. Missing file → []."""
+    """All rows — one per LEG — oldest first; [] for a missing file. Unparseable lines are
+    skipped.
+    """
     path = stream_path(routines_home)
-
     return memo.memoized_shared(f"usage-stream:{path}", [path], lambda: read_jsonl(path))
 
 
 def usage_runs(routines_home: Path) -> list[dict]:
-    """One record per RUN — `fold_legs` over `usage_records`, memoized with it. A subrun's
-    `<run>#sub<n>` is a run of its own, exactly as its records were.
+    """One record per RUN — `fold_legs` over `usage_records`, memoized with it. A child's
+    `<run>#sub<n>` is a run of its own.
     """
     path = stream_path(routines_home)
     return memo.memoized_shared(f"usage-runs:{path}", [path],
                                 lambda: fold_legs(usage_records(routines_home)))
 
 
+def _is_number(value: object) -> TypeGuard[float]:
+    """The stream's one definition of a number: an int or a float, never a bool."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _number(value: object) -> float:
-    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+    """A stream number for SUMMING: an unusable value adds nothing."""
+    return value if _is_number(value) else 0
 
 
 def reading(value: object) -> float | None:
-    """One stream number as a READING: a usable float, or None for NO reading at all.
+    """One stream number as a READING: a usable float, or None for no reading at all.
 
-    `_number` answers 0 for an unusable value, which is right when SUMMING a run's legs — a leg
-    that recorded nothing adds nothing. It is wrong for an AVERAGE or a MEDIAN, where 0 is itself
-    a reading: one malformed row would drag the median and could fire a regression flag by
-    itself. So every reader that medians a stream field takes it through here, and a row whose
-    `volume` was written as a dict or a stray string is skipped as a reading rather than raising
-    out of a read model — the rule `readmodels/stats/stats.py` states for this very stream ("one
-    malformed record is skipped whole … never a 500 on the dashboard"). The same definition of a
-    number as `_number`'s, so the two never disagree about what one is.
+    For a reader that averages or medians a field, where the 0 a sum would use is itself a
+    reading: one malformed row must be skipped, not drag the median.
     """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
+    return float(value) if _is_number(value) else None
 
 
 def _add_tallies(older: object, newer: object) -> dict:
@@ -91,16 +149,11 @@ def _add_tallies(older: object, newer: object) -> dict:
 def fold_legs(records: list[dict]) -> list[dict]:
     """One record per RUN, not per leg — the unit every per-run count assumes it has.
 
-    Keep the NEWEST leg (the cumulative fields are right there, and its `status` and `ts` are
-    how the run ended) and SUM the per-leg ones — except a narrow revise leg's row, which adds
-    its spend and counters and changes nothing else. Measured on this instance 2026-09-23: 50.5% of
-    depth-0 records were extra legs (2,445 records over 1,211 runs), so a five-record window
-    was often two runs plus their bookkeeping — and one live specimen, a 148-turn leg carrying
-    2,080 tokens, dragged a median hard enough to flag a routine that had not changed.
-
-    Order is preserved by first appearance, because every caller slices these by recency. The
-    fold never raises: it sits behind a memo every reader shares, so a malformed number counts
-    as nothing here and a run with one leg keeps its raw values for the reader to judge.
+    Keeps the NEWEST leg (its cumulative fields, `status` and `ts` are how the run ended) and
+    SUMS the per-leg ones — except a narrow revise leg's row, which adds its spend and counters
+    and changes nothing else. Order is by first appearance, because callers slice by recency.
+    The fold never raises: it sits behind a memo every reader shares, so a malformed number
+    counts as nothing and a run with one leg keeps its raw values for the reader to judge.
     """
     folded: dict[str, dict] = {}
     for rec in records:
@@ -111,9 +164,8 @@ def fold_legs(records: list[dict]) -> list[dict]:
             continue
         merged = dict(rec)
         if rec.get("leg") == REVISE_LEG:
-            # A NARROW revise leg did no task (engine/finish/reviseleg.py): it adds its spend and
-            # moves the cumulative counters, and the run's status, quality and outcome reading stay
-            # the task leg's — read as a fresh verdict, it hid the task leg behind an edit.
+            # A narrow revise leg did no task: read as a fresh verdict, its row would hide the
+            # task leg's status, quality and outcome reading behind an edit.
             merged = {**prev, **{f: rec[f] for f in _CUMULATIVE if f in rec}}
         for field in _LEG_NUMBERS:
             if field not in prev and field not in rec:

@@ -103,7 +103,7 @@ def monthly_spend(server: ServerConfig) -> dict:
     referrals}}}} — routines sorted by latest-month VOLUME (the whole context the model
     processed), descending: `tokens` leaves the prompt cache out and `cost` is 0.0 on a
     subscription, so neither ranks what a routine costs; `notional` is the list-price dollar
-    figure where one was recorded (usage_log.py), shown beside it, never ranked on.
+    figure where one was recorded (usage_stream.py), shown beside it, never ranked on.
     """
     from rsched.fleet.incarnations import resolver
     from rsched.runs.usage_stream import usage_runs

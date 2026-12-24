@@ -59,11 +59,11 @@ def test_approving_resumes_the_proposing_run_with_its_recipe_writable(web, monke
     # …and it rides a LIVE via, or a resumed leg's boot would never drain it
     msgs = [read_json(p) for p in (tmp / "routines" / "rev" / "inbox").glob("msg-*.json")]
     assert [m["via"] for m in msgs] == ["web-converse"]
-    # the card STAYS until that leg authors a finish (runs/revisearm.py): a leg can die on
+    # the card STAYS until that leg authors a finish (runs/revise.py): a leg can die on
     # its first model call, and the approved lines live nowhere else
     assert [row["id"] for row in pending.load_all(tmp / "routines")] == [rec["id"]]
-    from rsched.runs import revisearm
-    assert revisearm.approved_lines(run_dir) == ["stages/scan.md — read the cursor first"]
+    from rsched.runs import revise
+    assert revise.approved_lines(run_dir) == ["stages/scan.md — read the cursor first"]
 
 
 def test_a_resume_that_cannot_happen_leaves_no_unlock_behind(web, monkeypatch):
@@ -317,8 +317,8 @@ def test_a_refused_resume_withdraws_the_approval_message_it_filed(web, monkeypat
     r = c.post(f"/api/pending-creations/{rec['id']}/revise")
     assert r.status_code == 409
     assert list((tmp / "routines" / "rev" / "inbox").glob("msg-*.json")) == []
-    from rsched.runs import revisearm
-    assert revisearm.arms_spent(run_dir) == 0      # the attempt is given back too
+    from rsched.runs import revise
+    assert revise.arms_spent(run_dir) == 0      # the attempt is given back too
 
 
 def test_other_kinds_are_served_unchanged(web):

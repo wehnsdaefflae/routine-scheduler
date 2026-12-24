@@ -302,7 +302,7 @@ def test_the_proposal_is_filed_from_the_close_out_every_ending_shares(make_routi
 
 def test_a_store_failure_never_turns_a_finished_run_into_a_failed_one(make_routine, tmp_path,
                                                                      monkeypatch):
-    """Best-effort, in the shape `goalreached` established: the proposal is bookkeeping about a
+    """Best-effort, in the shape `retirement` established: the proposal is bookkeeping about a
     run that has already done its work."""
     d = make_routine(slug="broken")
     server = make_test_server(tmp_path)

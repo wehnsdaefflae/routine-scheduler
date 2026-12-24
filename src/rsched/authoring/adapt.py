@@ -18,23 +18,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-import frontmatter
-
 from rsched.config.outcome import OutcomeConfig
 from rsched.library.workflows.library import head_commit, read_workflow
+from rsched.library.workflows.pyworkflow import dump_markdown
 from rsched.lint import patternchecks
 
 from .pipeline import _pipeline
-
-
-def dump_markdown(meta: dict, body: str) -> str:
-    r"""Meta + markdown body → the main.md document: '---\n<yaml>\n---\n\n<body>' with key
-    order preserved and exactly one trailing newline. The single writer-side counterpart of
-    frontmatter.parse, so materialized files always round-trip.
-    """
-    post = frontmatter.Post(body.strip())
-    post.metadata = dict(meta)
-    return frontmatter.dumps(post, sort_keys=False) + "\n"
 
 
 def _routine_frontmatter(meta: dict, slug: str, provenance: dict) -> dict:

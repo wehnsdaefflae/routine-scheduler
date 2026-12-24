@@ -49,8 +49,8 @@ def _routine_dir(server, slug_or_path: str) -> Path:
 
 
 def cmd_run_once(args) -> int:
+    from rsched.engine.loop import control
     from rsched.engine.loop.runtime import run_routine
-    from rsched.runs import abortmark
 
     server, problems = load_server_config()
     for pr in problems:
@@ -67,9 +67,9 @@ def cmd_run_once(args) -> int:
     # F751: each handler records WHO it is before raising the flag — a signal carries no
     # sender, so the handler is the only witness and the finish text names it.
     signal.signal(signal.SIGTERM,
-                  lambda *_: abortmark.signalled("signal", "SIGTERM to `rsched run-once`"))
+                  lambda *_: control.signalled("signal", "SIGTERM to `rsched run-once`"))
     signal.signal(signal.SIGINT,
-                  lambda *_: abortmark.signalled("user", "interrupted at the terminal (Ctrl-C)"))
+                  lambda *_: control.signalled("user", "interrupted at the terminal (Ctrl-C)"))
 
     def on_event(obj: dict) -> None:
         print(_render_event(obj), flush=True)
@@ -106,10 +106,10 @@ def cmd_engine_run(args) -> int:
     """
     logging.basicConfig(level=logging.WARNING, format=LOG_FORMAT)
     from rsched.core import oomrank
-    from rsched.runs import abortmark
     if problem := oomrank.mark_run_expendable():
         logging.getLogger("rsched.engine").warning(problem)
     from rsched.endpoints.instrument import FileSink, set_sink
+    from rsched.engine.loop import control
     from rsched.engine.loop.runtime import run_routine
     from rsched.runs.registry import homes_fingerprint
 
@@ -137,7 +137,7 @@ def cmd_engine_run(args) -> int:
     # a breadcrumb into the run dir first (a console cancel, `rsched abort`) outranks it, since
     # that one knows who asked. An unmarked SIGTERM is a supervisor stop or a deploy.
     signal.signal(signal.SIGTERM,
-                  lambda *_: abortmark.signalled("signal", "SIGTERM to the engine process"))
+                  lambda *_: control.signalled("signal", "SIGTERM to the engine process"))
     try:
         status, _ = run_routine(routine_dir, server, run_ts=args.run_ts,
                                 resume_from=args.run_ts if getattr(args, "resume", False) else None)

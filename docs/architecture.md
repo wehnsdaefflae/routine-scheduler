@@ -1058,7 +1058,7 @@ and the capabilities digest's catalog listing):
   first use (`paths.ensure_gitignored`, the one helper every such store uses), never
   search-indexed, pruned to the `KEEP_DOCS` (32) most recently read.
 - `LEDGER.md` + `.ledger/` — the routine's PROCESS RECORD, written by the ENGINE and never by a
-  run (P1, `rsched/runs/runledger.py`). At the close-out every ending shares (`loopend.finish_run`,
+  run (P1, `rsched/runs/ledger.py`). At the close-out every ending shares (`loopend.finish_run`,
   after result.md and before the autocommit) `engine/finish/ledgerentry.py` appends ONE entry per
   finished depth-0 routine run leg: `### <run_ts> · <status> · <n> turns` (a resumed leg
   `### <run_ts> · leg <n> · …`), the finish summary verbatim, then `Accounting:` (one line per
@@ -1152,8 +1152,8 @@ and the capabilities digest's catalog listing):
   is how one concept read as two mechanisms. Three names had invited
   three mental models, and the copy drifted between them until it claimed something false —
   that children share the parent's working directory (R409/R410). The contract is: isolation, a
-  budget of its own, and a declared HAND-BACK (below). `engine/children/child.py` also owns the mode
-  vocabulary the prompt copy renders (`mode_noun`) and the hand-back path (`handback_dirname`),
+  budget of its own, and a declared HAND-BACK (below). `engine/children/child.py` owns the mode
+  vocabulary the prompt copy renders (`mode_noun`) and `runs/handback.py` the hand-back path (`dirname`),
   so the three surfaces — kind copy, observations, docs — cannot drift apart again.
   The in-engine modes are materialized from a workflow pattern and run recursively
   (`engine/children/childrun.py` `build_child`, tree on disk under `runs/<ts>/sub/<n>/`), differing only
@@ -1167,7 +1167,7 @@ and the capabilities digest's catalog listing):
   FILES by writing them into its OWN `artifacts/` — the convention the Artifacts panel and
   detached tasks already use, so no action-schema field was added and a non-child run pays
   nothing. The engine copies those into the parent's `artifacts/from-sub-<n>/`
-  (`child.collect_handback`, the one copy every hand-back shares) and NAMES the landed paths in the
+  (`handback.collect`, the one copy every hand-back shares) and NAMES the landed paths in the
   notification, so a parent never greps the runs tree for a child's output. Collection happens in
   `subruns._collect`, the child's single finalization point — two paths report an exit (`wait`, which consumes finished
   children directly, and the turn-boundary announcement), so collecting in either reporter was a
@@ -1619,8 +1619,8 @@ meet. A conversation's spine is its own **working plan**
   a LIVE via that the parent's next reply drains, and deliberately NOT a USER via, so nothing wakes
   the parent for it, the composer never offers it as the operator's own editable text, and it does
   not advance `ctx.user_replies`. The copy, the directory name and the wording are
-  `engine/children/child.py`'s, shared with a subtask's and a detached task's hand-back
-  (`handback_dirname` / `collect_handback` / `handback_text`): three landing places
+  `runs/handback.py`'s, shared with a subtask's and a detached task's hand-back
+  (`dirname` / `collect` / `text`): three landing places
   (`from-sub-<n>`, `from-branch-<slug>`, `from-bg-<id>`), one copy, one wording, each naming the
   landed paths rather than a count. The same delivery shape as a detached background task
   (`daemon/detached_delivery.deliver_one`),
@@ -1629,22 +1629,22 @@ meet. A conversation's spine is its own **working plan**
   actions (`POST …/branch`, `POST …/handback`, with `GET …/lineage` for the family in both
   directions): where two lines of work diverge, and whether a branch's result is worth the parent's
   attention, are decisions that cannot be inferred.
-- **A rewind restores a conversation's FILES too** (`runs/artsnap.py`). A routine's directory
+- **A rewind restores a conversation's FILES too** (`runs/artifact_snapshots.py`). A routine's directory
   is the git repo `autocommit` writes at every run end, so its deliverables have a history and a
   run can be undone from it; a conversation is not versioned, and `artifacts/` holds exactly what
   the newest reply left there. So a rewind put the transcript back and left the files as the
   discarded replies wrote them — the conversation saying one thing and its deliverables another.
   Each reply's close-out now copies `artifacts/` to `.artifact-snapshots/<run-ts>-t<turn>/`
-  (`artsnap.take`, called from `loopend.finish_run` for conversations only, best-effort so a lost
+  (`artifact_snapshots.take`, called from `loopend.finish_run` for conversations only, best-effort so a lost
   undo point can never fail a reply), and `rewind.rewind_transcript` restores the newest snapshot
-  at or before the turn it kept (`artsnap.restore`), reporting it as the result's `artifacts` key
+  at or before the turn it kept (`artifact_snapshots.restore`), reporting it as the result's `artifacts` key
   — ABSENT when no snapshot covered that turn, so "nothing to put back" cannot read as a restore.
   A copy rather than a diff, because the moment that matters is the one where the automation is
   wrong and a person can act on a copied file with no tool at all; what was live is copied aside
-  as `pre-restore-…` first; the store keeps `artsnap.KEEP` snapshots per conversation and never
+  as `pre-restore-…` first; the store keeps `artifact_snapshots.KEEP` snapshots per conversation and never
   prunes a pre-restore copy. The directory is dotted, so `api_conversations`' artifact listing
   never serves a snapshot as a deliverable.
-- **UNDO A RUN** (⤺ on the run page, `runs/rundo.py` behind `web/runs/api_run_undo.py`) — the
+- **UNDO A RUN** (⤺ on the run page, `runs/undo.py` behind `web/runs/api_run_undo.py`) — the
   VERSIONED half of the same order, for a routine rather than a conversation: a routine's dir IS
   a git repo, so the material to undo is the run's own autocommit rather than a snapshot. Three
   bounds, each load-bearing. It reverts the run's deliverables and recipe and **never `state/`**
@@ -2559,7 +2559,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   distances and one `stopping_update` transcript event; the next run's digest carries the finish
   line and what the last run left `unmet`, said ONCE at boot and never per turn
   (`engine/prompt/finish_digest.py`).
-- **Retirement — a routine that finishes for good** (`runs/goalreached.py`, operator order
+- **Retirement — a routine that finishes for good** (`runs/retirement.py`, operator order
   2026-09-05: routines want "the ability to disable themselves once they think they reached it").
   Reaching the finish line has a consequence, arranged so that nothing writes config.
   `registry.RoutineInfo.retired` is DERIVED from the finish line (memoized on its file and the
@@ -2609,7 +2609,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   proposing leg's verdict, health record and outcome reading, `result.md` gains the leg's line
   instead of losing the run's summary, and the usage fold reads the leg's `leg: "revise"` row as
   spend only. A D198 invitation and the run view's checkbox keep the full leg. The APPROVAL
-  itself is not consumed by the arming (`runs/revisearm.py`, shaped like
+  itself is not consumed by the arming (`runs/revise.py`, shaped like
   `daemon/reap/reap_resume.py`): the approved lines — the operator's own wording where he edited them
   — are written to a durable record in the proposing run's dir BEFORE the resume is asked for,
   the card stays on the Decisions page, and only a finish the LEG AUTHORED drops it. A card
@@ -2867,8 +2867,8 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   (not a thread the kernel gave that id since) outside the caller's own process group — an
   engine leads a session of its own, and a stale pid once aimed both signals at the daemon. The
   engine's handler
-  records WHO the signal is and then raises the abort flag (`rsched/abortmark.signalled` →
-  `engine/control.request_abort`), which the loop reads at every turn
+  records WHO the signal is and then raises the abort flag (`engine/loop/control.signalled`: `abortmark.record_signal`, then
+  `request_abort`), which the loop reads at every turn
   boundary and right after a model call — no signal interrupts a model call, so a stop that lands
   in one waits for the call or for the SIGKILL. A util, script or `shell` command in flight is
   the one thing the flag must reach mid-turn: it leads a process group in a session of its own,
@@ -2892,7 +2892,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   outside the process (the run page's abort, a conversation's stop, a background task's cancel,
   `rsched abort`) writes `runs/<ts>/abort.json` `{actor, reason, ts, pid}` and then signals, all
   of them through the one shared sequence (`web/api_run_control.abort_with_fallback`); a signal
-  handler inside the engine records what it knows (`abortmark.signalled`) before raising the
+  handler inside the engine records what it knows (`abortmark.record_signal`) before raising the
   flag, the only witness for a stop no door wrote (a `systemctl restart`, whose control-group
   SIGTERM reaches engine and daemon in the same instant); and a parent's kill of a child sets
   that child's own `AbortEvent`, which carries the reason, since the kill never leaves the
@@ -2911,7 +2911,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   `abortmark._unseen_s`. Only a door that left a stamp has one — a signal handler writes no file
   and a parent's kill never leaves the process — and the field is DROPPED rather than filed as
   `0`, because nothing measured is not the same claim as "the engine saw it instantly". It is
-  out of `Abort.__eq__` on purpose: the class is one resolved attribution, and two aborts naming
+  out of `Abort`'s equality on purpose: the class is one resolved attribution, and two aborts naming
   the same actor for the same reason are the same attribution however long each took to land.
 - **Cancelling the one CALL that is running**, without ending the run (F586, decided as D160-C):
   `POST /api/runs/{id}/cancel-action` with the turn, which the web records as control.json

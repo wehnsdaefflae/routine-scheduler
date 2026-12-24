@@ -425,7 +425,7 @@ the jail both read — so `ownseal` subtracts its top-level paths from the jail:
 mounted LIST-ONLY (read-only until D207 moved the read boundary in beside it — see *The
 run-history depth* below) and its UNSEALED children read-write, which means `.memory/`, `runs/`,
 `.util_outputs/`, `.doc_cache/`, `routine.yaml`, the engine-written process record `LEDGER.md`
-and its `.ledger/` archive (P1, `rsched/runs/runledger.py` — `cat >> LEDGER.md` was one of the three
+and its `.ledger/` archive (P1, `rsched/runs/ledger.py` — `cat >> LEDGER.md` was one of the three
 write shapes the 2026-10 `ungated_write` records measured) and — without the recipe-authoring
 permission — `main.md`/`stages/`/`tuning.yaml` are unwritable by any subprocess, however it
 writes. The engine writes the ledger in-process, outside any jail. Landlock

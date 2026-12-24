@@ -47,7 +47,7 @@ def _conversation(server, slug, name, **extra):
 
 
 def test_a_hand_back_carries_its_landed_paths_on_the_record(server):
-    """The renderer must not parse prose: the paths `collect_handback` returned ride the inbox
+    """The renderer must not parse prose: the paths `handback.collect` returned ride the inbox
     record itself, beside the branch's slug and its display name."""
     parent = _conversation(server, "c-p", "Parent")
     made = branches.fork_conversation(server, parent_dir=parent, parent_slug="c-p", at_turn=1)

@@ -7,7 +7,7 @@ import json
 
 from helpers import tmp_server
 from rsched.core.paths import atomic_write_json
-from rsched.runs import registry, runindex
+from rsched.runs import registry
 from run_builders import mk_run
 
 
@@ -19,13 +19,13 @@ def _mk_run(d, ts, state="finished", summary=""):
 def _count_reads(monkeypatch) -> list[str]:
     """Every run dir `run_index` actually read, in order."""
     reads: list[str] = []
-    real = runindex._read_run_fresh
+    real = registry._read_run_fresh
 
     def counting(run_dir, slug):
         reads.append(str(run_dir))
         return real(run_dir, slug)
 
-    monkeypatch.setattr(runindex, "_read_run_fresh", counting)
+    monkeypatch.setattr(registry, "_read_run_fresh", counting)
     return reads
 
 
@@ -38,7 +38,7 @@ def test_a_scan_reads_no_run_until_runs_is_asked_for(make_routine, tmp_path, mon
     for ts in ("20260706-070000", "20260707-070000", "20260708-070000"):
         _mk_run(d, ts)
     server = tmp_server(tmp_path, create=False)
-    runindex._run_memo.clear()
+    registry._run_memo.clear()
     reads = _count_reads(monkeypatch)
 
     entry = registry.scan(server)["lazy"]
@@ -57,7 +57,7 @@ def test_runs_is_read_once_per_entry_and_stays_stable(make_routine, tmp_path, mo
     d = make_routine(slug="once")
     _mk_run(d, "20260706-070000")
     server = tmp_server(tmp_path, create=False)
-    runindex._run_memo.clear()
+    registry._run_memo.clear()
     entry = registry.scan(server)["once"]
     reads = _count_reads(monkeypatch)
 
@@ -91,13 +91,13 @@ def test_run_index_prunes_the_run_dirs_that_are_gone(make_routine, tmp_path):
     d = make_routine(slug="pruned")
     old = _mk_run(d, "20260706-070000")
     _mk_run(d, "20260707-070000")
-    runindex._run_memo.clear()
-    assert len(runindex.run_index(d, "pruned")) == 2
-    assert str(old) in runindex._run_memo
+    registry._run_memo.clear()
+    assert len(registry.run_index(d, "pruned")) == 2
+    assert str(old) in registry._run_memo
 
     sh.rmtree(old)
-    assert [r.ts for r in runindex.run_index(d, "pruned")] == ["20260707-070000"]
-    assert str(old) not in runindex._run_memo, "a deleted run dir must leave the memo"
+    assert [r.ts for r in registry.run_index(d, "pruned")] == ["20260707-070000"]
+    assert str(old) not in registry._run_memo, "a deleted run dir must leave the memo"
 
 
 def test_last_run_reads_one_run_not_the_whole_index(make_routine, tmp_path, monkeypatch):
@@ -110,7 +110,7 @@ def test_last_run_reads_one_run_not_the_whole_index(make_routine, tmp_path, monk
     for ts in ("20260706-070000", "20260707-070000", "20260708-070000"):
         _mk_run(d, ts)
     server = tmp_server(tmp_path, create=False)
-    runindex._run_memo.clear()
+    registry._run_memo.clear()
     entry = registry.scan(server)["newest"]
     reads = _count_reads(monkeypatch)
 
@@ -154,15 +154,15 @@ def test_run_at_reads_the_one_run_a_record_names(make_routine, tmp_path, monkeyp
     d = make_routine(slug="byts")
     for ts in ("20260706-070000", "20260707-070000", "20260708-070000"):
         _mk_run(d, ts, "finished")
-    runindex._run_memo.clear()
+    registry._run_memo.clear()
     reads = _count_reads(monkeypatch)
 
-    run = runindex.run_at(d, "byts", "20260707-070000")
+    run = registry.run_at(d, "byts", "20260707-070000")
     assert run is not None and run.ts == "20260707-070000"
     assert len(reads) == 1
 
-    assert runindex.run_at(d, "byts", "20260101-000000") is None   # a pruned run dir
-    assert runindex.run_at(d, "byts", "") is None                  # a record with no ts
+    assert registry.run_at(d, "byts", "20260101-000000") is None   # a pruned run dir
+    assert registry.run_at(d, "byts", "") is None                  # a record with no ts
 
 
 def test_run_at_refuses_a_ts_that_is_not_a_run_ts(make_routine):
@@ -172,7 +172,7 @@ def test_run_at_refuses_a_ts_that_is_not_a_run_ts(make_routine):
     d = make_routine(slug="hostile")
     _mk_run(d, "20260706-070000")
     for junk in ("..", "../..", "20260706-070000/../../..", ".control", "not-a-ts"):
-        assert runindex.run_at(d, "hostile", junk) is None
+        assert registry.run_at(d, "hostile", junk) is None
 
 
 def test_runs_newest_first_reads_only_as_far_as_the_caller_goes(make_routine, monkeypatch):
@@ -183,10 +183,10 @@ def test_runs_newest_first_reads_only_as_far_as_the_caller_goes(make_routine, mo
     d = make_routine(slug="lazyiter")
     for ts in ("20260706-070000", "20260707-070000", "20260708-070000"):
         _mk_run(d, ts)
-    runindex._run_memo.clear()
+    registry._run_memo.clear()
     reads = _count_reads(monkeypatch)
 
-    it = runindex.runs_newest_first(d, "lazyiter")
+    it = registry.runs_newest_first(d, "lazyiter")
     assert reads == [], "listing the dir must read no run"
     assert next(it).ts == "20260708-070000"
     assert len(reads) == 1, "one yield, one read"
@@ -199,7 +199,7 @@ def test_runs_newest_first_is_empty_for_a_routine_that_never_ran(make_routine):
     gives, because a fresh routine is ordinary and not a failure.
     """
     d = make_routine(slug="noruns")
-    assert list(runindex.runs_newest_first(d, "noruns")) == []
+    assert list(registry.runs_newest_first(d, "noruns")) == []
 
 
 def test_the_summary_row_stops_at_the_first_run_that_carries_one(make_routine, tmp_path,
@@ -214,7 +214,7 @@ def test_the_summary_row_stops_at_the_first_run_that_carries_one(make_routine, t
     _mk_run(d, "20260707-070000", summary="what it last told you")
     _mk_run(d, "20260708-070000", state="running")        # no finish message yet
     server = tmp_server(tmp_path, create=False)
-    runindex._run_memo.clear()
+    registry._run_memo.clear()
     reads = _count_reads(monkeypatch)
 
     [row] = summaries.build(server)

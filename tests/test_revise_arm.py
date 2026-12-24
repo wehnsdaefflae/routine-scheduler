@@ -11,7 +11,7 @@ from rsched.engine.finish import recipeproposal
 from rsched.engine.loop.runtime import run_routine
 from rsched.messages import pending
 from rsched.messages.inbox import file_message
-from rsched.runs import revisearm
+from rsched.runs import revise
 from rsched.runs.revise import NARROW, REVISE_MARKER, write_revise_marker
 from run_builders import mk_run
 from scripted_endpoint import finish
@@ -55,8 +55,8 @@ def test_arming_records_the_approved_lines_and_leaves_the_card_standing(web, mon
     r = c.post(f"/api/pending-creations/{rec['id']}/revise")
     assert r.status_code == 200, r.text
     assert r.json()["arms"] == 1
-    assert revisearm.approved_lines(run_dir) == ["stages/scan.md — read the cursor first"]
-    assert revisearm.armed(run_dir)["proposal"] == rec["id"]
+    assert revise.approved_lines(run_dir) == ["stages/scan.md — read the cursor first"]
+    assert revise.armed(run_dir)["proposal"] == rec["id"]
     assert [row["id"] for row in pending.load_all(tmp / "routines")] == [rec["id"]]
 
 
@@ -69,7 +69,7 @@ def test_a_refused_resume_gives_the_arming_attempt_back(web, monkeypatch):
     monkeypatch.setattr(c.app.state.runner, "resume_terminal", _refused)
 
     assert c.post(f"/api/pending-creations/{rec['id']}/revise").status_code == 409
-    assert revisearm.arms_spent(run_dir) == 0
+    assert revise.arms_spent(run_dir) == 0
     assert not (run_dir / REVISE_MARKER).exists()
     assert len(pending.load_all(tmp / "routines")) == 1
 
@@ -82,15 +82,15 @@ def test_a_card_whose_legs_keep_dying_stops_arming_at_the_cap(web, monkeypatch):
     rec = _queued(c.app.state.server, "rev", TS, ["main.md — x"])
     monkeypatch.setattr(c.app.state.runner, "resume_terminal", _resumed)
 
-    for _ in range(revisearm.MAX_ARMS):
+    for _ in range(revise.MAX_ARMS):
         assert c.post(f"/api/pending-creations/{rec['id']}/revise").status_code == 200
 
     [row] = c.get("/api/pending-creations").json()
     r = c.post(f"/api/pending-creations/{rec['id']}/revise")
     assert r.status_code == 409
     assert row["revise_blocked"] == r.json()["detail"]
-    assert str(revisearm.MAX_ARMS) in row["revise_blocked"]
-    assert revisearm.arms_spent(run_dir) == revisearm.MAX_ARMS
+    assert str(revise.MAX_ARMS) in row["revise_blocked"]
+    assert revise.arms_spent(run_dir) == revise.MAX_ARMS
 
 
 def test_a_re_arm_keeps_the_operators_own_wording(web, monkeypatch):
@@ -125,7 +125,7 @@ def _probe() -> dict:
 def _arm_leg(routine_dir, run_dir, card: dict, lines: list[str]) -> None:
     """What the approval route files: the durable record, the one-shot marker, the live message."""
     text = "The operator approved: " + "; ".join(lines)
-    revisearm.arm(run_dir, proposal=card["id"], lines=lines)
+    revise.arm(run_dir, proposal=card["id"], lines=lines)
     write_revise_marker(run_dir, text, leg=NARROW)
     file_message(routine_dir, text, via="web-converse")
 
@@ -145,7 +145,7 @@ def test_a_leg_whose_model_chain_dies_keeps_the_approval_and_says_so(make_routin
     run_routine(d, server, run_ts=TS, resume_from=TS)
 
     assert [row["id"] for row in pending.load_all(server.routines_home)] == [card["id"]]
-    assert revisearm.approved_lines(run_dir) == ["main.md — drop step 4"]
+    assert revise.approved_lines(run_dir) == ["main.md — drop step 4"]
     result = (run_dir / "result.md").read_text(encoding="utf-8")
     assert "was NOT applied" in result and card["id"] in result
     assert "can arm another leg" in result
@@ -167,7 +167,7 @@ def test_an_authored_finish_consumes_the_approval(make_routine, scripted):
     run_routine(d, server, run_ts=TS, resume_from=TS)
 
     assert pending.load_all(server.routines_home) == []
-    assert not revisearm.record_path(run_dir).exists()
+    assert not revise.arm_record_path(run_dir).exists()
     assert "was NOT applied" not in (run_dir / "result.md").read_text(encoding="utf-8")
 
 
@@ -181,16 +181,16 @@ def test_a_leg_that_never_took_a_turn_costs_no_attempt(make_routine, scripted):
     _status, run_dir = run_routine(d, server, run_ts=TS)
     card = _queued(server, "freechain", TS, ["main.md — drop step 4"])
     _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
-    assert revisearm.arms_spent(run_dir) == 1
+    assert revise.arms_spent(run_dir) == 1
 
     scripted([EndpointError("otari 502 Bad Gateway; chain exhausted")])
     run_routine(d, server, run_ts=TS, resume_from=TS)
 
-    assert revisearm.arms_spent(run_dir) == 0
-    assert not revisearm.arm_blocker(run_dir)
+    assert revise.arms_spent(run_dir) == 0
+    assert not revise.arm_blocker(run_dir)
     # the refund keeps the record: his edited wording is held nowhere else once the leg is gone
-    assert revisearm.approved_lines(run_dir) == ["main.md — drop step 4"]
-    assert f"{revisearm.MAX_ARMS} of {revisearm.MAX_ARMS} attempts left" in (
+    assert revise.approved_lines(run_dir) == ["main.md — drop step 4"]
+    assert f"{revise.MAX_ARMS} of {revise.MAX_ARMS} attempts left" in (
         run_dir / "result.md").read_text(encoding="utf-8")
 
 
@@ -208,9 +208,9 @@ def test_a_leg_that_acted_and_did_not_finish_still_costs_its_attempt(make_routin
               EndpointError("otari 502 Bad Gateway; chain exhausted")])
     run_routine(d, server, run_ts=TS, resume_from=TS)
 
-    assert revisearm.arms_spent(run_dir) == 1
+    assert revise.arms_spent(run_dir) == 1
     assert [row["id"] for row in pending.load_all(server.routines_home)] == [card["id"]]
-    assert f"{revisearm.MAX_ARMS - 1} of {revisearm.MAX_ARMS} attempts left" in (
+    assert f"{revise.MAX_ARMS - 1} of {revise.MAX_ARMS} attempts left" in (
         run_dir / "result.md").read_text(encoding="utf-8")
 
 
@@ -223,15 +223,15 @@ def test_the_cap_still_retires_a_card_whose_legs_die_at_the_work(make_routine, s
     _status, run_dir = run_routine(d, server, run_ts=TS)
     card = _queued(server, "capped", TS, ["main.md — drop step 4"])
 
-    for n in range(revisearm.MAX_ARMS):
+    for n in range(revise.MAX_ARMS):
         _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
-        assert revisearm.arms_spent(run_dir) == n + 1
+        assert revise.arms_spent(run_dir) == n + 1
         scripted([{"say": "Reading it first.", "kind": "read_file", "path": "main.md"},
                   EndpointError("otari 502 Bad Gateway; chain exhausted")])
         run_routine(d, server, run_ts=TS, resume_from=TS)
-        assert revisearm.arms_spent(run_dir) == n + 1
+        assert revise.arms_spent(run_dir) == n + 1
 
-    assert str(revisearm.MAX_ARMS) in revisearm.arm_blocker(run_dir)
+    assert str(revise.MAX_ARMS) in revise.arm_blocker(run_dir)
 
 
 def test_a_leg_that_spends_its_window_without_finishing_keeps_the_approval(make_routine,

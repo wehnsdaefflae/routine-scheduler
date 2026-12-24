@@ -16,7 +16,6 @@ from rsched.engine.memory import notemeta, notes
 from rsched.engine.observations import outputs
 from rsched.messages import answerlines, patchreceipt
 from rsched.runs.runkind import is_conversation
-from rsched.runs.runledger import digest_tail
 
 from . import digesttail, schemaindex
 from .capabilities import capabilities_digest
@@ -142,9 +141,10 @@ def state_digest(routine_dir: Path, deferred_qa: list[dict], open_qs: list[dict]
                                        read_with=f"runs/{last.parent.name}/result.md"))
     else:
         parts.append("Last run result: (no previous runs)")
-    # the engine's process record (rsched/runs/runledger.py) — less the last run's own entry, whose
+    # the engine's process record (rsched/runs/ledger.py) — less the last run's own entry, whose
     # summary is the result printed just above
-    if ledger := digest_tail(routine_dir, skip_run=runs[-1].parent.name if runs else ""):
+    if ledger := digesttail.ledger_tail(routine_dir,
+                                        skip_run=runs[-1].parent.name if runs else ""):
         parts.append(ledger)
     mem_index = routine_dir / ".memory" / "INDEX.md"
     if mem_index.exists():

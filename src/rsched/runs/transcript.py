@@ -1,8 +1,10 @@
-"""Run transcript: append-only JSONL, line-buffered, plus an offset-based reader/tailer.
+"""A run's TRANSCRIPT: append-only JSONL written by the engine alone, and its readers — the
+offset tailer (`read_events`) and the streaming one (`stream_events`).
 
-The event vocabulary is a CONTRACT consumed by the web renderer and the meta routine — every
-type in `EVENT_TYPES` below and no other. An unknown type reads as corruption to both, so the
-tuple and both readers are extended together, never one alone, and no type is repurposed.
+The event vocabulary is a CONTRACT consumed by the web renderer and the meta routines — every
+type in `EVENT_TYPES` and no other. An unknown type reads as corruption to both, so the tuple
+and both readers are extended together, never one alone, and no type is repurposed. A reader
+sees only complete lines, from the plain file or the `.gz` retention leaves in its place.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ log = logging.getLogger("rsched.transcript")
 EVENT_TYPES = (
     "header", "assistant_action", "observation", "question", "answer", "user_injection",
     "child_start", "child_end", "compaction", "error", "refusal", "stopping_update",
-    # A finish that STOOD while declared stages went unentered (F521/R1681) — a notice,
+    # A finish that STOOD while declared stages went unentered — a notice,
     # never a refusal: skipping is sometimes right, going unnoticed never is.
     "stages_skipped", "finish",
     # The escalation ladder's records (engine/oversight/ladder.py): a rung leaves a trace whether it
@@ -32,7 +34,7 @@ EVENT_TYPES = (
     # `user_injection`, so `oversight_directive` records the VERDICT, not the prose.
     "oversight_dispatch", "oversight_directive", "oversight_skipped", "oversight_no_directive",
     "oversight_failed",
-    # A PERSON stopped the call of one turn (D160-C). The observation says what the RUN was
+    # A PERSON stopped the call of one turn. The observation says what the RUN was
     # told; this records that somebody outside reached in, which an audit cannot otherwise
     # tell from a call that failed fast.
     "action_cancelled",
@@ -46,7 +48,7 @@ class Transcript:
     disk — the CLI's live stream. It can only watch; what lands in the file is fixed here.
     """
 
-    def __init__(self, path: Path, on_event: Callable[[dict], None] | None = None):
+    def __init__(self, path: Path, on_event: Callable[[dict], None] | None = None) -> None:
         self.path = path
         self.on_event = on_event
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -55,6 +57,7 @@ class Transcript:
         self._fh: IO[str] = path.open("a", encoding="utf-8", buffering=1)
 
     def write(self, obj: dict) -> None:
+        """Append one event object as a line, flushed before the observer sees it."""
         self._fh.write(json.dumps(obj, ensure_ascii=False) + "\n")
         self._fh.flush()
         if self.on_event is not None:
@@ -62,13 +65,15 @@ class Transcript:
 
     def header(self, *, run_id: str, routine: str, workflow: dict, orchestrator: dict,
                depth: int = 0, parent: str | None = None, brief: str = "") -> None:
+        """Write the run's first line: who it is, what it runs, and under whom."""
         self.write({"type": "header", "run_id": run_id, "routine": routine,
                     "workflow": workflow, "orchestrator": orchestrator,
                     "started": now_iso(), "depth": depth, "parent": parent,
                     **({"brief": brief} if brief else {})})
 
     def event(self, type_: str, payload: dict, *, turn: int | None = None,
-              usage: dict | None = None, **extra) -> dict:
+              usage: dict | None = None, **extra: object) -> dict:
+        """Append one event of a type in `EVENT_TYPES` and return the object written."""
         # engine-internal invariant (the vocabulary is a contract), not input validation
         assert type_ in EVENT_TYPES, f"unknown transcript event type {type_!r}"  # noqa: S101
         obj: dict = {"ts": now_iso(), "type": type_, "payload": payload}
@@ -81,6 +86,7 @@ class Transcript:
         return obj
 
     def close(self) -> None:
+        """Close the append handle; safe to call twice."""
         try:
             self._fh.close()
         except OSError:
@@ -96,9 +102,10 @@ class Transcript:
             pass
 
 
-def _open_bytes(path: Path) -> io.BufferedIOBase:
+def open_bytes(path: Path) -> io.BufferedIOBase:
     """The transcript's BYTES — the plain file, or `<path>.gz` once retention has rotated the
     plain one away. Both hold the same bytes, so a byte offset means the same thing in either.
+    Raises OSError when neither can be opened.
     """
     if path.suffix == ".gz":
         return gzip.open(path, "rb")
@@ -112,13 +119,11 @@ def stream_events(path: Path) -> Iterator[dict]:
     """The transcript's events one at a time, from the start — a long transcript is never held
     whole. The plain file or its rotated `.gz`; a torn or non-object line is skipped.
 
-    `read_events` is the OFFSET reader: it answers "what is new since byte N" and returns a list,
-    which is what a tailer and a render need. A caller that only COUNTS something — how many
-    legs acted, how many signatures a run left — needs neither the offset nor the list, and a
-    500 KB transcript held in memory to answer one integer is the cost this avoids.
+    For a caller that only COUNTS or scans: `read_events` answers "what is new since byte N"
+    with a list, which a tailer and a render need and a count does not.
     """
     try:
-        fh = _open_bytes(path)
+        fh = open_bytes(path)
     except OSError:
         return
     with fh:
@@ -143,7 +148,7 @@ def read_events(path: Path, offset: int = 0) -> tuple[list[dict], int]:
     """
     events: list[dict] = []
     try:
-        fh = _open_bytes(path)
+        fh = open_bytes(path)
     except OSError:
         return [], offset
     with fh:

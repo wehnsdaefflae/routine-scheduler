@@ -15,7 +15,7 @@ import json
 import pytest
 
 from rsched.core.paths import atomic_write_json
-from rsched.runs import branch_lineage, branches
+from rsched.runs import branches
 from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
 
@@ -57,7 +57,7 @@ def test_a_queued_hand_back_is_read_as_handed_back(tmp_path):
     about a branch that is finished and waiting."""
     _conv(tmp_path, "parent")
     _handback(tmp_path, "parent", "kid")
-    assert branch_lineage.handed_back(tmp_path / "conversations" / "parent", "kid") is True
+    assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is True
 
 
 def test_a_consumed_hand_back_is_still_read_as_handed_back(tmp_path):
@@ -66,7 +66,7 @@ def test_a_consumed_hand_back_is_still_read_as_handed_back(tmp_path):
     "handed back" a flag that disappears the moment the parent answers."""
     _conv(tmp_path, "parent")
     _handback(tmp_path, "parent", "kid", consumed_run="20261124-150500")
-    assert branch_lineage.handed_back(tmp_path / "conversations" / "parent", "kid") is True
+    assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is True
 
 
 def test_another_vias_message_is_not_a_hand_back(tmp_path):
@@ -78,14 +78,14 @@ def test_another_vias_message_is_not_a_hand_back(tmp_path):
     inbox.mkdir(parents=True)
     atomic_write_json(inbox / "branch-kid-20261124-150000.json",
                       {"text": "not a hand-back", "via": "background"})
-    assert branch_lineage.handed_back(tmp_path / "conversations" / "parent", "kid") is False
+    assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is False
 
 
 def test_a_branch_with_no_hand_back_reads_false_and_raises_nothing(tmp_path):
     """The ordinary case, and it must not raise on a conversation with no inbox and no runs at
     all: this is a READ for a rail section, and a page must not fail over it."""
     _conv(tmp_path, "parent")
-    assert branch_lineage.handed_back(tmp_path / "conversations" / "parent", "kid") is False
+    assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is False
 
 
 def test_an_unreadable_message_is_skipped_rather_than_raised(tmp_path):
@@ -95,7 +95,7 @@ def test_an_unreadable_message_is_skipped_rather_than_raised(tmp_path):
     inbox = tmp_path / "conversations" / "parent" / "inbox"
     inbox.mkdir(parents=True)
     (inbox / "branch-kid-20261124-150000.json").write_text("{not json", encoding="utf-8")
-    assert branch_lineage.handed_back(tmp_path / "conversations" / "parent", "kid") is False
+    assert branches.handed_back(tmp_path / "conversations" / "parent", "kid") is False
 
 
 def test_live_fields_come_from_the_catalog_the_page_already_has():
@@ -103,9 +103,9 @@ def test_live_fields_come_from_the_catalog_the_page_already_has():
     this same order had just made the lineage read CONDITIONAL — a section that walked the homes
     again would undo that. A slug the catalog does not carry (a deleted branch) reads as `new`."""
     rows = {"kid": {"state": "running", "updated": "20261124-150000"}}
-    assert branch_lineage.live_fields(rows, "kid") == {"state": "running",
+    assert branches.live_fields(rows, "kid") == {"state": "running",
                                                        "updated": "20261124-150000"}
-    assert branch_lineage.live_fields(rows, "gone") == {"state": "new", "updated": ""}
+    assert branches.live_fields(rows, "gone") == {"state": "new", "updated": ""}
 
 
 def test_a_branch_row_adds_the_live_fields_without_losing_the_structural_ones(tmp_path):
@@ -113,7 +113,7 @@ def test_a_branch_row_adds_the_live_fields_without_losing_the_structural_ones(tm
     lineage line, which has rendered `turn` and `name` since F325 — keeps working unchanged."""
     _conv(tmp_path, "parent")
     _handback(tmp_path, "parent", "kid")
-    row = branch_lineage.branch_row(
+    row = branches.branch_row(
         {"slug": "kid", "name": "Kid", "turn": 3, "forked": "20261124-140000"},
         tmp_path / "conversations" / "parent",
         {"kid": {"state": "finished", "updated": "20261124-150000"}})

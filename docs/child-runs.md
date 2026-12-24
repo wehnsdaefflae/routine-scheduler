@@ -43,8 +43,8 @@ is the contract underneath. This unification is F338, and it exists because thre
 invited three mental models: the prompt copy drifted between them until it claimed something
 false — that children share the parent's working directory (R409/R410) — which cost a run a
 recovery detour. `engine/children/child.py` owns the mode vocabulary the prompt renders (`mode_noun`)
-and the WHOLE hand-back — the landing directory (`handback_dirname`), the copy
-(`collect_handback`) and the wording (`handback_text`) — so the kind copy, the observations and
+and `runs/handback.py` the WHOLE hand-back — the landing directory (`dirname`), the copy
+(`collect`) and the wording (`text`) — so the kind copy, the observations and
 these docs cannot drift apart again.
 
 **The contract, obeyed by every mode:**
@@ -217,7 +217,7 @@ Collection happens in `subruns._collect`, the child's single finalization point 
 either reporter. Two paths report an exit (`wait`, which consumes finished children directly, and
 the turn-boundary announcement), so collecting in a reporter meant a child that finished during a
 wait handed nothing back. Anything that must happen once per child belongs at that one point.
-Both reporters name the landed paths in the ONE spelling `child.handback_paths_line` owns, and
+Both reporters name the landed paths in the ONE spelling `handback.paths_line` owns, and
 the `child_end` event records them (`collected`), so the announcement a resumed leg rebuilds
 from the event can name them too.
 

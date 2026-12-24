@@ -10,6 +10,7 @@ import pytest
 
 from helpers import health_events, server_for
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop import control
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs import abortmark
 from rsched.runs.transcript import read_events
@@ -124,10 +125,8 @@ def test_the_first_reason_set_on_an_event_wins():
 def test_a_signal_handler_records_itself_then_raises_the_flag(tmp_path, monkeypatch):
     """What `run-once`'s Ctrl-C installs: record WHO, then raise the flag — in that order,
     because the flag ends the run and the record is its only witness."""
-    from rsched.engine.loop import control
-
     monkeypatch.setitem(control._ABORT, "flag", False)
-    abortmark.signalled("user", "interrupted at the terminal (Ctrl-C)")
+    control.signalled("user", "interrupted at the terminal (Ctrl-C)")
     assert control._ABORT["flag"] is True
     assert abortmark.resolve(tmp_path) == abortmark.Abort(
         "user", "interrupted at the terminal (Ctrl-C)")
@@ -135,11 +134,9 @@ def test_a_signal_handler_records_itself_then_raises_the_flag(tmp_path, monkeypa
 
 def test_the_first_signal_wins_over_a_later_one(tmp_path, monkeypatch):
     """A second signal arriving while the run closes out must not rewrite the attribution."""
-    from rsched.engine.loop import control
-
     monkeypatch.setitem(control._ABORT, "flag", False)
-    abortmark.signalled("user", "interrupted at the terminal (Ctrl-C)")
-    abortmark.signalled("signal", "SIGTERM to the engine process")
+    control.signalled("user", "interrupted at the terminal (Ctrl-C)")
+    control.signalled("signal", "SIGTERM to the engine process")
     assert abortmark.resolve(tmp_path).reason == "interrupted at the terminal (Ctrl-C)"
 
 
@@ -147,12 +144,10 @@ def test_a_door_that_wrote_a_mark_outranks_the_signal_it_sent(tmp_path, monkeypa
     """Both exist on a console cancel: the daemon's SIGTERM reaches the handler, and the door
     wrote first. The door knows WHO asked; the handler only knows a signal arrived.
     """
-    from rsched.engine.loop import control
-
     monkeypatch.setitem(control._ABORT, "flag", False)
     abortmark.write(tmp_path, actor="user", reason="aborted from the run page",
                     pid=os.getpid())
-    abortmark.signalled("signal", "SIGTERM to the engine process")
+    control.signalled("signal", "SIGTERM to the engine process")
     assert abortmark.resolve(tmp_path) == abortmark.Abort("user", "aborted from the run page")
 
 
@@ -219,7 +214,7 @@ def test_a_signalled_abort_names_the_signal(make_routine, scripted):
     supervisor stop or a deploy. The handler is the only witness a signal has.
     """
     d = make_routine(slug="actor-signal")
-    scripted([lambda: (abortmark.signalled("signal", "SIGTERM to the engine process"),
+    scripted([lambda: (control.signalled("signal", "SIGTERM to the engine process"),
                        finish(summary="never reached"))[1]])
     status, run_dir = run_routine(d, _server(d), run_ts=TS)
     assert status == "aborted"

@@ -10,7 +10,7 @@ from rsched.engine.jobs import jobops
 from rsched.engine.loop.control import drain_injections
 from rsched.library import donewhen
 from rsched.messages import inbox
-from rsched.runs import finishline, goalreached, runkind
+from rsched.runs import finishline, retirement, runkind
 
 from . import accounting, exitchecks, finish_rungs, opentabs, recipeverdict, reviseleg, verifier
 from .finish_guard import unbacked_action_claims
@@ -331,7 +331,7 @@ def check_finish(loop, action: dict, ctx) -> str | None:
                               **({"disputed": sorted(disputes)} if disputes else {}),
                               **({"goals": ctx.goals} if stamped else {})})
         if newly:
-            goalreached.maybe_propose_retirement(ctx)
+            retirement.maybe_propose_retirement(ctx)
     if ctx.depth == 0:   # D289: what the run marks for the operator, beside its accounting
         ctx.attention = finishfields.normalize(action.get("attention"))
     return loop._finish_run(action["status"], action["summary"], authored=True,

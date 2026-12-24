@@ -8,7 +8,7 @@
 // deliveries differ in wording and in where the link goes, not in shape.
 //
 // The landed files come from the record's `extra` (inbox.file_message → `handback`), which is
-// the paths `child.collect_handback` returned: the renderer never parses them out of the text.
+// the paths `handback.collect` returned: the renderer never parses them out of the text.
 // Each one is a button, not an anchor — the file route needs the console's auth header, so the
 // artifacts panel fetches it (components/artifacts.js `openPath`), exactly as a click on its
 // own row does.
@@ -34,7 +34,7 @@ export const isHandback = (via) => Object.hasOwn(CHANNELS, String(via || ""));
 
 // The hand-back prose carries a headline line and a "Collected into your artifacts/: …" line,
 // both of which the card itself now says — so the body shows what is left: the child's own
-// summary. Split on the blank lines the one hand-back wording (engine/child.handback_text)
+// summary. Split on the blank lines the one hand-back wording (runs/handback.text)
 // builds the message from, never on a guess about the sentences.
 function summaryOf(text) {
   const parts = String(text || "").split("\n\n").map((p) => p.trim()).filter(Boolean);

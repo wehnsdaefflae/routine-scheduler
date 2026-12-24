@@ -62,7 +62,7 @@ SCOPE: tuple[str, ...] = ("endpoints", "engine")
 #: The same measured set under the package layout: two engine-run modules that sit beside the run
 #: store and the read models stay claimable, and two hook modules that sit under `engine/assists`
 #: stay out — `_Dir(dir=…)` is one field wide, the shape that rejected the whole of `src/rsched`.
-SCOPE_ALSO: tuple[str, ...] = ("readmodels/gatereplay.py", "runs/rundo.py")
+SCOPE_ALSO: tuple[str, ...] = ("readmodels/gatereplay.py", "runs/undo.py")
 SCOPE_NOT: frozenset[str] = frozenset({"engine/assists/restart_hook.py",
                                        "engine/assists/points.py"})
 

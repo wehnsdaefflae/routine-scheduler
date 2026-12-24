@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.engine.loop import control
 from rsched.runs import abortmark
 
 
@@ -52,7 +53,7 @@ def test_a_door_that_left_no_stamp_has_no_interval_rather_than_a_zero(tmp_path):
     parent's kill never leaves the process. Neither has a door moment, so neither has an
     interval — reporting 0 would claim a measurement nobody made.
     """
-    abortmark.signalled("signal", "SIGTERM")
+    control.signalled("signal", "SIGTERM")
     assert abortmark.resolve(tmp_path).unseen_s is None
 
     ev = abortmark.AbortEvent()

@@ -52,7 +52,7 @@ SIGNALS: tuple[Signal, ...] = (
     Signal("unmet", "completeness", "lower", "mean", 0.5, label="lines left unmet / run"),
     Signal("partial", "completeness", "lower", "mean", 0.2, label="partial finishes"),
     Signal("stages_skipped", "completeness", "lower", "mean", 0.5, label="stages skipped / run"),
-    # the whole context volume (usage_log.spend) — what a run costs; its floor is the median
+    # the whole context volume (usage_stream.spend) — what a run costs; its floor is the median
     # absolute drift between adjacent 5-run windows (run_health.VOLUME_FLOOR)
     Signal("volume", "effectiveness", "lower", "median", 1.3, 2_000_000, label="volume / run"),
     Signal("turns", "effectiveness", "lower", "median", 1.3, 5, label="turns / run"),

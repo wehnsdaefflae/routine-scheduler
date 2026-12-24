@@ -13,7 +13,7 @@ it and cannot forget it.
    every file whose mtime is at or after the run's start. An mtime reading, not a transcript
    one, so a file a UTIL or a SCRIPT wrote there counts exactly like one a `write_file` wrote —
    which is the whole point of collecting rather than asking. A child's hand-back lands here
-   too (`engine/child.handback_dirname` copies it to `artifacts/from-<noun>-<key>/`), so it
+   too (`runs/handback.collect` copies it to `artifacts/from-<noun>-<key>/`), so it
    needs no pass of its own and is marked `handback`.
 2. The RUN DIR's own new files, minus the engine's records and the util spill — a script that
    writes its output beside the transcript instead of into a deliverable dir.

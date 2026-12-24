@@ -7,7 +7,7 @@ The engine appends each note to state/notes.md with a provenance stamp (run · t
 action). The stamp is an ADDRESS into the transcript; self-containment is the WRITER's job.
 
 notes.md stays ordinary run-writable state (the transcript keeps the raw record). It is not
-LEDGER.md (`rsched/runs/runledger.py`), and curation into `.memory/` stays a deliberate
+LEDGER.md (`rsched/runs/ledger.py`), and curation into `.memory/` stays a deliberate
 memory_write.
 """
 

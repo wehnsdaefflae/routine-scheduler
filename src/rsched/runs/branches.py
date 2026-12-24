@@ -1,41 +1,11 @@
-"""Conversation branching — the `branch` scheduling mode of the CHILD RUN contract (F325).
+"""Conversation BRANCHES: fork a conversation at a turn, hand a branch's result back, and read
+what became of each branch.
 
-A **branch** forks a conversation at a chosen turn into a NEW conversation whose `parent`
-records the origin slug and the fork point. It starts from the parent's config (models,
-permissions, capabilities, rules, connections, roots, budgets, deliberation) and a COPY of the
-transcript up to the fork point — so it reasons with the same history and **cannot mutate the
-original**. Two divergent lines of work, both live, neither able to damage the other.
-
-It is the `branch` mode of `engine/children/child.py`'s contract, and obeys all three parts:
-
-- **Isolation** — its own directory, its own transcript. Nothing it does reaches the parent
-  except through the hand-back below.
-- **A budget of its own** — a conversation's budgets are per-reply, and the branch gets the
-  parent's ceilings as its own; it never draws down the parent's.
-- **A declared hand-back** — `hand_back()`, below.
-
-Unlike a `child` run, the branch is driven by the USER rather than by the engine: it is a
-conversation, so it advances when someone writes in it. That is the only thing the mode changes.
-
-**Merging is deliberately NOT a transcript merge.** Two divergent histories cannot be
-interleaved into one coherent conversation — the result would be a record of a conversation
-that never happened. Merging is a HAND-BACK, exactly the child-run result: the branch delivers
-a summary plus its artefacts into the parent as a message and files, through the same
-`engine/children/child.py` hand-back a subtask and a detached background task use. The parent then
-chooses what to do with them.
-
-What is copied and what is not, and why:
-
-- `main.md`, `instruction.md`, `tuning.yaml`, `state/`, `attachments/` — copied. The branch must
-  reason with the same recipe, the same working plan and the same files its inherited history
-  refers to; a transcript mentioning `attachments/x.png` with no such file is a broken history.
-- `artifacts/` — NOT copied. Artefacts are what a conversation HANDS OVER, and the branch's job
-  is to produce its own and hand those back. Copying the parent's would make every hand-back
-  return the parent its own files.
-- Per-event `usage` on the copied transcript — STRIPPED. The parent already accounted for that
-  spend; the branch's meters must report what the BRANCH cost, or the same tokens are counted
-  twice across two conversations. The events' content is untouched: usage is telemetry, not part
-  of what was said.
+A branch is a NEW conversation that starts from its parent's config and a copy of the transcript
+up to the fork point, so it reasons with the same history and cannot mutate the original. It
+never merges transcripts: its result returns as a HAND-BACK (`handback.py`) — a summary plus its
+artefacts, filed into the parent as one inbox message. Whether a branch has handed back is READ
+from that message, queued or consumed, never stored a second time.
 """
 
 from __future__ import annotations
@@ -44,35 +14,34 @@ import json
 import logging
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from rsched.config import ServerConfig
 from rsched.core.ids import now_iso, run_ts
 from rsched.core.paths import atomic_write, atomic_write_json, atomic_write_yaml, read_yaml
-from rsched.engine.children import child
 from rsched.messages import inbox
 
+from . import handback
 from .rewind import cut_index_for_turn
 from .transcript import read_events
 
-if TYPE_CHECKING:
-    from rsched.config import ServerConfig
-
 log = logging.getLogger("rsched.runs.branches")
 
-# Copied wholesale so the branch's inherited history still resolves. `artifacts/` is
-# deliberately absent — see the module docstring.
+#: Copied wholesale, so the history the branch inherits still resolves: a transcript naming
+#: `attachments/x.png` with no such file is a broken history. `artifacts/` is absent on purpose —
+#: a branch hands back what IT produced, and copying the parent's would return the parent its own.
 COPIED_TREES = ("state", "attachments")
 COPIED_FILES = ("main.md", "instruction.md", "tuning.yaml")
 
+#: The inbox `via` a hand-back travels under. LIVE, so the parent's next reply consumes it, but
+#: not a user's: it never wakes the parent and never counts as the person having spoken.
+HANDBACK_VIA = "branch"
 
-def claim_branch_dir(conversations_home: Path, parent_slug: str) -> tuple[str, Path]:
-    """`<parent>-b<n>` for the first free n, CLAIMED by creating its directory. The lineage
-    stays readable in the directory name itself, which matters when a branch is later found on
-    disk with no UI in front of it.
 
-    The mkdir IS the claim. The fork route runs on the threadpool, so a double-submitted fork
-    is two forks at once; picking a free name first and creating it with exist_ok let both
-    pick the same n, and the one that lost the race wrote over the other's branch.
+def _claim_branch_dir(conversations_home: Path, parent_slug: str) -> tuple[str, Path]:
+    """`<parent>-b<n>` for the first free n, claimed by CREATING its directory.
+
+    The mkdir is the claim: two forks submitted at once must not both pick the same n and
+    write over each other. The lineage stays readable in the directory name.
     """
     conversations_home.mkdir(parents=True, exist_ok=True)
     n = 1
@@ -86,8 +55,10 @@ def claim_branch_dir(conversations_home: Path, parent_slug: str) -> tuple[str, P
         return slug, conversations_home / slug
 
 
-def _strip_usage(event: dict) -> dict:
-    """One copied transcript event, without its telemetry. See the module docstring."""
+def _without_usage(event: dict) -> dict:
+    """One copied transcript event without its telemetry: the parent already accounted for that
+    spend, and the branch's meters must report what the BRANCH cost.
+    """
     return {k: v for k, v in event.items() if k != "usage"}
 
 
@@ -96,10 +67,9 @@ def fork_conversation(server: ServerConfig, *, parent_dir: Path, parent_slug: st
     """Fork `parent_slug` at `at_turn` into a new conversation. Returns
     `{slug, dir, at_turn, kept_events}`.
 
-    The fork point snaps to a clean TURN boundary — through the assistant action of `at_turn`
-    and the observation that answered it — using the same cut the D69 rewind uses, so a branch
-    can never start from half a turn. Raises ValueError when the parent has no run yet or the
-    turn is not in its transcript.
+    The fork point is a clean turn boundary (`rewind.cut_index_for_turn`), so a branch never
+    starts from half a turn. Raises ValueError when the parent has no run yet or the turn is not
+    in its transcript.
     """
     runs = sorted((d for d in (parent_dir / "runs").iterdir() if d.is_dir()),
                   key=lambda d: d.name, reverse=True) if (parent_dir / "runs").is_dir() else []
@@ -110,7 +80,7 @@ def fork_conversation(server: ServerConfig, *, parent_dir: Path, parent_slug: st
     if cut is None:
         raise ValueError(f"turn {at_turn} is not in this conversation's transcript")
 
-    slug, branch_dir = claim_branch_dir(server.conversations_home, parent_slug)
+    slug, branch_dir = _claim_branch_dir(server.conversations_home, parent_slug)
     for sub in ("state", "inbox", "attachments", "artifacts"):
         (branch_dir / sub).mkdir(parents=True, exist_ok=True)
     for tree in COPIED_TREES:
@@ -124,22 +94,14 @@ def fork_conversation(server: ServerConfig, *, parent_dir: Path, parent_slug: st
 
     raw = read_yaml(parent_dir / "routine.yaml", {})
     parent_name = str(raw.get("name") or parent_slug)
-    # The branch is a NEW routine and must load under its OWN slug (its dir name). The parent's
-    # routine.yaml we just copied carries the PARENT slug; leaving it makes the branch load AS the
-    # parent (load_routine reads raw["slug"] first, only then the dir name, and flags the mismatch)
-    # — a collision in the runner's slug-keyed active map that wedges BOTH conversations: the parent
-    # becomes unreachable and a message to the branch is refused as an overrun of the parent's slug.
+    # The branch loads under its OWN slug: left as the parent's, both conversations would collide
+    # in the runner's slug-keyed active map.
     raw["slug"] = slug
     raw["name"] = name.strip() or f"{parent_name} (branch)"
     raw["description"] = raw["name"]
-    # The provenance the whole feature hangs on: which conversation, and where it split.
     raw["parent"] = {"slug": parent_slug, "turn": at_turn, "forked": now_iso()}
-    # …and the WHOLE chain, oldest first (E3.7(b)): a branch of a branch inherits more than one
-    # cut, and recording only the immediate one left an inherited reply with no bound before it
-    # — `rewind._leg_start` then read it as the conversation's first, so flagging it would have
-    # discarded the entire inherited history. The parent's own lineage plus this fork; a parent
-    # that is not itself a branch contributes nothing, which makes a first-level branch's
-    # lineage exactly its one fork.
+    # The WHOLE chain of forks, oldest first: a branch of a branch inherits every cut, and a
+    # reply before the immediate fork needs its own bound (`rewind._leg_start`).
     lineage = [row for row in (raw.get("lineage") or [])
                if isinstance(row, dict) and isinstance(row.get("turn"), int)]
     raw["lineage"] = [*lineage, {"slug": parent_slug, "turn": at_turn}]
@@ -148,21 +110,17 @@ def fork_conversation(server: ServerConfig, *, parent_dir: Path, parent_slug: st
     ts = run_ts()
     run_dir = branch_dir / "runs" / ts
     run_dir.mkdir(parents=True)
-    kept = [_strip_usage(e) for e in events[: cut + 1]]
-    # The header names the run — copying the parent's verbatim would leave the branch's
-    # transcript claiming to be the parent's run, which every read model keys off.
-    # `lineage` beside `branched_from`, because the HEADER is what `engine/rewind` reads and the
-    # turn numbers in it are this transcript's own (a branch copies the events verbatim, so an
-    # inherited fork turn still names the same event). `branched_from` stays for every reader
-    # that wants the immediate parent, and for every branch forked before `lineage` existed.
+    kept = [_without_usage(e) for e in events[: cut + 1]]
+    # The header names the run, and every read model keys off it. `lineage` rides beside
+    # `branched_from` because the header is what `rewind` reads; the copied events keep their
+    # turn numbers, so an inherited fork turn still names the same event.
     kept[0] = {**kept[0], "run_id": f"{slug}:{ts}", "routine": slug,
                "branched_from": {"slug": parent_slug, "turn": at_turn},
                "lineage": list(raw["lineage"])}
     atomic_write(run_dir / "transcript.jsonl",
                  "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in kept))
-    # A TERMINAL status is what makes the branch resumable: the user's first message in it goes
-    # down the ordinary `resume_terminal` path and replays this transcript, so a branch is a
-    # continued conversation from turn one rather than a special case in the engine.
+    # A TERMINAL status makes the branch resumable: its first message takes the ordinary resume
+    # path and replays this transcript, so a branch is no special case in the engine.
     atomic_write_json(run_dir / "status.json",
                       {"state": "finished", "outcome": "ok", "turn": at_turn,
                        "started": now_iso(), "updated": now_iso(), "usage": {"in": 0, "out": 0},
@@ -177,21 +135,12 @@ def fork_conversation(server: ServerConfig, *, parent_dir: Path, parent_slug: st
 
 
 def hand_back(server: ServerConfig, *, branch_dir: Path, slug: str, summary: str) -> dict:
-    """Deliver a branch's result to its parent: artefacts copied into the parent's
-    `artifacts/from-branch-<slug>/`, and one inbox message carrying the summary and naming
-    them. Returns `{parent, copied, message}`.
+    """Deliver a branch's result to its parent: its artefacts copied into the parent's
+    `artifacts/from-branch-<slug>/`, and one inbox message carrying the summary and naming them.
+    Returns `{parent, copied, message}`.
 
-    The copy, the directory name and the wording are `engine/children/child.py`'s, the same three a
-    subtask's and a detached task's hand-back use (`daemon/detached_delivery.deliver_one`) —
-    that is the point: a hand-back is the child-run result, and the parent already knows how to
-    read one.
-
-    Delivery does NOT wake the parent; its next reply drains the message, the way every other
-    inbox message reaches a conversation. `via="branch"` is what holds that promise: it is a
-    LIVE via (the parent's next reply consumes it) but not a USER one, so the reap never
-    resumes the parent for it, the composer never offers it as the user's own editable text,
-    and it does not count as the user having spoken (inbox.MACHINE_VIAS). Raises ValueError
-    when the conversation is not a branch or its parent is gone.
+    Delivery does not wake the parent; its next reply drains the message (`HANDBACK_VIA`).
+    Raises ValueError when the conversation is not a branch or its parent is gone.
     """
     raw = read_yaml(branch_dir / "routine.yaml", {})
     parent = raw.get("parent") or {}
@@ -202,22 +151,73 @@ def hand_back(server: ServerConfig, *, branch_dir: Path, slug: str, summary: str
     if not (parent_dir / "routine.yaml").is_file():
         raise ValueError(f"the parent conversation {parent_slug!r} no longer exists")
 
-    paths = child.collect_handback(branch_dir / "artifacts", parent_dir,
-                                   child.BRANCH_HANDBACK, slug)
+    paths = handback.collect(branch_dir / "artifacts", parent_dir, handback.BRANCH, slug)
     name = str(raw.get("name") or slug)
-    text = child.handback_text(
+    text = handback.text(
         headline=f"[branch handed back] The branch “{name}” ({slug}) handed its result "
                  "back to you.",
         summary=summary, paths=paths,
         follow_on="This is a hand-back, not a merge: the branch's conversation stays its own. "
                   "Take what is useful from the summary and the files, and tell me what you "
                   "make of it.")
-    # `handback` carries the FACTS of the delivery — which branch, under what name, and the
-    # paths `collect_handback` just returned — beside the prose, because the parent's chat
-    # renders this as a hand-back CARD (static/components/handback-card.js) and a renderer that
-    # had to find the file names inside the message would be parsing a sentence for data the
-    # sender already had.
-    inbox.file_message(parent_dir, text, via="branch", name=f"branch-{slug}-{run_ts()}",
+    # `handback` carries the FACTS of the delivery beside the prose: the parent's chat renders a
+    # hand-back card from them and never parses the sentence for file names.
+    inbox.file_message(parent_dir, text, via=HANDBACK_VIA, name=f"branch-{slug}-{run_ts()}",
                        extra={"handback": {"slug": slug, "name": name, "paths": list(paths)}})
     log.info("branch: %s handed back to %s (%d artefacts)", slug, parent_slug, len(paths))
     return {"parent": parent_slug, "copied": len(paths), "message": text}
+
+
+def _message_via(path: Path) -> str:
+    """One inbox message's `via`, or "" when the file is unreadable or not a message. Never
+    raises: anything can sit in that directory, and this feeds a page.
+    """
+    try:
+        row = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(row.get("via") or "") if isinstance(row, dict) else ""
+
+
+def handed_back(parent_dir: Path, slug: str) -> bool:
+    """Has branch `slug` handed back to the conversation at `parent_dir`?
+
+    True when a `via: branch` message named `branch-<slug>-<ts>` is still queued in the parent's
+    inbox or archived in one of its runs' `consumed/` directories. Matched on the name and the
+    via, never on the message text, which is the branch's own prose.
+    """
+    stem = f"branch-{slug}-"
+    queued = parent_dir / "inbox"
+    if queued.is_dir():
+        for path in queued.glob(f"{stem}*"):
+            if _message_via(path) == HANDBACK_VIA:
+                return True
+    runs = parent_dir / "runs"
+    if runs.is_dir():
+        # newest first: a hand-back is usually recent
+        for run in sorted(runs.iterdir(), reverse=True):
+            consumed = run / "consumed"
+            if not consumed.is_dir():
+                continue
+            for path in consumed.glob(f"{stem}*"):
+                if _message_via(path) == HANDBACK_VIA:
+                    return True
+    return False
+
+
+def live_fields(registry_rows: dict, slug: str) -> dict:
+    """`state` and `updated` for one conversation, from the `slug -> row` listing the caller
+    already holds — no filesystem read of its own. A slug the listing does not carry (a branch
+    whose directory was deleted) reads as `new` with no stamp.
+    """
+    row = registry_rows.get(slug) or {}
+    return {"state": str(row.get("state") or "new"), "updated": str(row.get("updated") or "")}
+
+
+def branch_row(base: dict, parent_dir: Path, registry_rows: dict) -> dict:
+    """One branch's lineage row: `base` (slug, name, fork turn) plus what became of it — its
+    live `state`, when it last moved, and whether it has handed back.
+    """
+    slug = str(base.get("slug") or "")
+    return {**base, **live_fields(registry_rows, slug),
+            "handed_back": handed_back(parent_dir, slug)}

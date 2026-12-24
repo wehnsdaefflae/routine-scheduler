@@ -13,6 +13,10 @@ history.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from rsched.runs import ledger
+
 #: Characters of history any ONE tail may put in the digest — measured: roughly -39% of the
 #: average digest while the median notes tail and last-run result still fit whole.
 TAIL_BUDGET = 2_500
@@ -36,3 +40,41 @@ def clip(text: str, *, budget: int = TAIL_BUDGET, read_with: str = "") -> str:
     dropped = len(text) - len(kept)
     where = f" — {read_with} holds it whole" if read_with else ""
     return kept.rstrip() + f"\n[... {dropped:,} more characters clipped from this block{where}]"
+
+
+def ledger_tail(routine_dir: Path, *, skip_run: str = "", max_lines: int = 30) -> str:
+    """The LEDGER.md section of a run's state digest, or "" when there is nothing earlier to show.
+
+    The newest entry is dropped when it is `skip_run`'s — the run whose `result.md` the digest
+    already prints in full as "Last run result" — so the same summary is not paid for twice on
+    every turn. What remains is the tail of the engine's entries, never the file's preamble: at
+    most `max_lines` lines and `TAIL_BUDGET` characters, the NEWEST kept.
+    """
+    try:
+        _pre, entries = ledger.split((routine_dir / ledger.FILE).read_text(encoding="utf-8"))
+    except OSError:
+        return ""
+    if entries and skip_run and ledger.run_ts_of(entries[-1]) == skip_run:
+        entries = entries[:-1]
+    if not entries:
+        return ""
+    lines = "".join(entries).rstrip("\n").splitlines()
+    cut = len(lines) > max_lines
+    n = f"{len(entries)} entr{'y' if len(entries) == 1 else 'ies'}"
+    head = (f"LEDGER — the engine's record of earlier runs, newest last ({n}"
+            f"{', its tail' if cut else ''}; read_file {ledger.FILE}, older months in "
+            f"{ledger.ARCHIVE_DIR}/):")
+    body = "\n".join(lines[-max_lines:])
+    if len(body) > TAIL_BUDGET:
+        tail: list[str] = []
+        size = 0
+        for line in reversed(lines[-max_lines:]):
+            if tail and size + len(line) + 1 > TAIL_BUDGET:
+                break
+            tail.append(line)
+            size += len(line) + 1
+        dropped = len(body) - size
+        body = ("\n".join(reversed(tail))
+                + f"\n[... {dropped:,} more characters of older entries clipped — "
+                  f"read_file {ledger.FILE} for them]")
+    return head + "\n" + body

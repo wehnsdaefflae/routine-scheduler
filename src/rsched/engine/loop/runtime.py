@@ -36,8 +36,9 @@ def _ensure_decomposed(routine_dir: Path, cfg, server) -> None:
     """
     if (routine_dir / "main.md").exists() or not cfg.workflow_slug:
         return
-    from rsched.authoring.adapt import decompose, dump_markdown
+    from rsched.authoring.adapt import decompose
     from rsched.library.workflows import library
+    from rsched.library.workflows.pyworkflow import dump_markdown
 
     instruction = (routine_dir / "instruction.md").read_text(encoding="utf-8") \
         if (routine_dir / "instruction.md").exists() else ""
@@ -217,7 +218,7 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
         from rsched.engine.finish import outcome, recipeproposal, reviseleg, runrecord
         from rsched.library.workflows import library
         from rsched.measures import overhead_alarm
-        from rsched.runs.usage_log import REVISE_LEG, log_workflow_usage
+        from rsched.runs.usage_stream import REVISE_LEG, log_workflow_usage
 
         # A narrow revise leg did no task (engine/finish/reviseleg.py): the outcome reading and the
         # per-run telemetry are the proposing leg's, and stay as it left them.

@@ -22,7 +22,7 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import read_json
 from rsched.engine.finish import accounting
 from rsched.library import donewhen
-from rsched.runs import finishline, goalreached
+from rsched.runs import finishline, retirement
 
 from .routines_common import _info, active_run_dir
 
@@ -106,8 +106,8 @@ def save(server, routine_dir: Path, slug: str, name: str, body: dict) -> dict:
     `server` is what the queue writer judges its record against (`pending.queue`, D229).
     """
     finishline.save(routine_dir, checked(body), now=now_iso())
-    goalreached.propose(server, slug, name)
-    goalreached.withdraw(routine_dir.parent, slug)
+    retirement.propose(server, slug, name)
+    retirement.withdraw(routine_dir.parent, slug)
     return payload(routine_dir)
 
 

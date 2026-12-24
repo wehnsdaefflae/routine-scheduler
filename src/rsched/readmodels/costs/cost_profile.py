@@ -11,7 +11,7 @@ without ever telling him what it costs per run, which is the figure a budget is 
 This module is the per-run reading, and it is deliberately a READER ONLY: it introduces no
 cost quantity of its own. `volume` (fresh + output + cache reads + cache writes — the whole
 context the model processed) and `notional_cost` are the two figures every ranking on this
-instance already uses (`usage_log.spend`), the runs are the legs folded once by
+instance already uses (`usage_stream.spend`), the runs are the legs folded once by
 `usage_stream.usage_runs`, the incarnation filter is `incarnations.live_runs`, and the trend
 verdict is `run_health.recent_trend` called and reported VERBATIM — not re-derived, so a
 reader can never see this module and the routine page disagree about whether a routine is

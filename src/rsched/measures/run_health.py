@@ -67,7 +67,7 @@ MIN_RUNS = 3
 FAIL_RATE_JUMP = 0.4
 # Turn/volume medians must grow ≥ BALLOON_RATIO× AND by an absolute floor to flag
 # "ballooning": the ratio alone would flag a 2→3-turn routine (noise), the floor alone would
-# miss a small routine tripling. VOLUME is the whole context the model processed (usage_log:
+# miss a small routine tripling. VOLUME is the whole context the model processed (usage_stream:
 # fresh + output + cache reads + cache writes) — `tokens` leaves the cache out, so a routine
 # re-reading a 400k prefix every turn never ballooned by it.
 # 2.7 is MEASURED (D181, operator 2026-10-15): the p95 of adjacent-window variation. 1063

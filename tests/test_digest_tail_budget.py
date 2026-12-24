@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from rsched.engine.memory import notemeta, notes
 from rsched.engine.prompt import digesttail
-from rsched.runs import runledger
+from rsched.runs import ledger
 
 
 def test_a_block_that_fits_is_untouched():
@@ -64,12 +64,12 @@ def test_the_ledger_tail_keeps_the_newest_entries(tmp_path):
     entries = "".join(
         f"### 2026110{i % 10}-120000 · ok · 10 turns\n\n" + ("summary " * 60) + "\n\n"
         for i in range(12))
-    (d / runledger.FILE).write_text("# Ledger\n\n" + entries, encoding="utf-8")
-    out = runledger.digest_tail(d)
+    (d / ledger.FILE).write_text("# Ledger\n\n" + entries, encoding="utf-8")
+    out = digesttail.ledger_tail(d)
     assert len(out) <= digesttail.TAIL_BUDGET + 400, "heading + marker must stay bounded"
     assert out.startswith("LEDGER — the engine's record"), "the heading is the orientation"
     assert "more characters of older entries clipped" in out
-    assert runledger.FILE in out
+    assert ledger.FILE in out
 
 
 def test_the_memory_index_block_is_bounded(tmp_path):

@@ -55,7 +55,7 @@ def test_the_own_dir_is_still_visible_and_its_ordinary_children_writable(tmp_pat
     `cp … state/x.json` and a python write to `state/*.json` are what shell-holding routines
     measurably do (the 30 `ungated_write` health records of 2026-10-18 to 2026-10-21). The
     third shape they used, `cat >> LEDGER.md`, is the one P1 SEALED: the engine writes that
-    record from the finish summary (`rsched/runs/runledger.py`).
+    record from the finish summary (`rsched/runs/ledger.py`).
     """
     own = _dir_with_children(tmp_path)
     ro, rw, ls = _spec(own)

@@ -16,8 +16,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 
 from rsched.core.ids import background_task_id
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.engine.children import child
-from rsched.runs import registry
+from rsched.runs import handback, registry
 
 router = APIRouter(tags=["background"])
 
@@ -33,11 +32,11 @@ def _background_tasks(request: Request, owner_slug: str) -> list[tuple[str, regi
 def _landed_files(owner_dir: Path, taskid: str) -> list[str]:
     """The task's delivered artefacts, as paths the owner's artifact panel addresses.
 
-    Same convention the delivery copied them under (`engine/child.handback_dirname`), read
+    Same convention the delivery copied them under (`runs/handback.dirname`), read
     rather than re-spelled — the rail links each one into the panel, which keys on a path
     relative to the conversation dir.
     """
-    rel = child.handback_dirname(child.BACKGROUND, taskid)
+    rel = handback.dirname(handback.BACKGROUND, taskid)
     base = owner_dir / rel
     if not base.is_dir():
         return []

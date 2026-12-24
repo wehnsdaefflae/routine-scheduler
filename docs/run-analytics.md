@@ -172,7 +172,7 @@ page could report a routine had ballooned without ever reporting its per-run cos
 `readmodels/cost_profile.cost_profile(routines_home, slug)` is that reading, and it is a
 READER ONLY — it introduces no cost quantity of its own. The runs are `usage_stream.usage_runs`
 (legs folded once), the incarnation filter is `incarnations.live_runs`, the quantity is
-`volume` and `notional_cost` exactly as `usage_log.spend` defines them, and the verdict under
+`volume` and `notional_cost` exactly as `usage_stream.spend` defines them, and the verdict under
 `trend` is `recent_trend` called and passed through VERBATIM, over the same window pair — so
 the profile and the routine page can never disagree about whether a routine is flagged
 (`tests/test_cost_profile.py::test_median_agrees_with_the_flags_median` pins the medians
@@ -792,7 +792,7 @@ model, and every ranking that read `tokens` (routine-improver's orient, the tren
 tab, self-audit's cost alarm, which F545 then called "real but benign") put it among the cheap
 routines. On a subscription transport `cost` is 0.0 on every call, so it ranks nothing either.
 
-Every usage row therefore carries the spend in full (`usage_log.spend`, one place):
+Every usage row therefore carries the spend in full (`usage_stream.spend`, one place):
 `tokens`, `cached_in`, `cache_write`, `volume` (all four token classes together — the whole
 context the model processed) and `notional_cost` (the leg at list price). **Every cost ranking
 reads `volume`**: the trend alarm and the version buckets (`volume_median`), the change signal

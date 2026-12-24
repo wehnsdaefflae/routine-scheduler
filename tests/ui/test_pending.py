@@ -192,7 +192,7 @@ _PROVED = {"id": "g1", "text": "the application is submitted", "judge": "run", "
 
 def _queue_goal(ui, *, routine="uir", pid="pc-20260905-090000-bbbbbb", outcomes=None, until="",
                 why="every outcome of its finish line is reached", run_id=None):
-    """The card engine/goalreached.propose files: the finish line's outcomes, its `until` and
+    """The card runs/retirement.propose files: the finish line's outcomes, its `until` and
     why it counts as reached."""
     return _queue(ui, pid=pid, kind="goal-reached", routine=routine, run_id=run_id,
                   summary=f"{routine} reached its finish line — {why}. It has stopped running; "

@@ -1,55 +1,64 @@
-"""Retirement: what happens once a routine reaches its FINISH LINE (`finishline.py`).
+"""RETIREMENT: the one Decisions card a routine gets once its finish line (`finishline.py`) is
+reached.
 
-Retirement is not a config write, so the engine still never writes `routine.yaml`:
-
-- **Stopping firing is DERIVED.** The scheduler builds no fire entry for a routine whose finish
-  line is reached (`registry.RoutineInfo.retired`); editing the finish line brings it back on
-  the next rescan. `enabled` stays the operator's switch, written only by the web.
-- **Making it permanent is a CLICK.** One `goal-reached` card on the Decisions page: approving
-  writes `enabled: false`; declining reopens the outcomes. A line the CALENDAR reached cannot be
-  declined — its date is changed instead, and that save withdraws the card. Doing nothing
-  leaves it paused with the card standing.
-
-Three parties complete a finish line: a RUN whose checked accounting proves its last outcome
-(`maybe_propose_retirement`), the CALENDAR (`propose_if_due`, from the scheduler tick), and the
-OPERATOR ticking an outcome only they judge (queued by the finish-line save).
+Retirement writes no config. That a retired routine stops firing is DERIVED from its finish line
+(`registry.RoutineInfo.retired`); making it permanent is a click on this card — approving writes
+`enabled: false`, declining reopens the outcomes. The card is queued once, by whichever party
+completed the line: a run's checked accounting, the calendar (from the scheduler's tick) or the
+operator's own save; a save that un-reaches the line withdraws it.
 """
 
 from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Protocol
 
+from rsched.config import RoutineConfig, ServerConfig
 from rsched.messages import pending
 
 from . import finishline
+from .transcript import Transcript
 
-log = logging.getLogger("rsched.goalreached")
+log = logging.getLogger("rsched.runs.retirement")
 
+#: The pending record's kind. On disk, so it keeps the name it was given.
 KIND = "goal-reached"
 
 
-def already_queued(routines_home, slug: str) -> bool:
-    """Is a retirement card for this routine already on the Decisions page? Queue-once: a
-    reached finish line stays reached, so without this every tick would file another.
+class _FinishingRun(Protocol):
+    """What `maybe_propose_retirement` reads of the engine's run context."""
+
+    @property
+    def depth(self) -> int: ...
+    @property
+    def server(self) -> ServerConfig: ...
+    @property
+    def routine(self) -> RoutineConfig: ...
+    @property
+    def run_id(self) -> str: ...
+    @property
+    def transcript(self) -> Transcript: ...
+
+
+def _already_queued(routines_home: Path, slug: str) -> bool:
+    """Is a retirement card for this routine already on the Decisions page? A reached finish
+    line stays reached, so without this every tick and every run would file another.
     """
     return any(r.get("kind") == KIND and r.get("routine") == slug
                for r in pending.load_all(routines_home))
 
 
-def propose(server, slug: str, name: str, *, run_id: str = "") -> str:
+def propose(server: ServerConfig, slug: str, name: str, *, run_id: str = "") -> str:
     """Queue the one retirement card for a routine whose finish line is reached. Returns its id,
-    or "" when it is not reached, is already queued, or is not a scheduled routine.
-
-    Takes the server because `pending.queue` judges every record against the live vocabulary
-    (D229).
+    or "" when the line is not reached, a card is already queued, or `slug` is no routine.
     """
     routines_home = server.routines_home
     routine_dir = Path(routines_home) / slug
     doc = finishline.load(routine_dir)
     why = finishline.reached(doc)
     if not why or not (routine_dir / "routine.yaml").is_file() \
-            or already_queued(routines_home, slug):
+            or _already_queued(routines_home, slug):
         return ""
     try:
         rec = pending.queue(
@@ -81,9 +90,9 @@ def withdraw(routines_home: Path, slug: str) -> list[str]:
     return dropped
 
 
-def maybe_propose_retirement(ctx) -> str:
-    """From the finish gate, once the accounting is recorded: queue the card when this run's
-    finish is what completed the finish line. Best-effort — never fails the run.
+def maybe_propose_retirement(ctx: _FinishingRun) -> str:
+    """For a top-level run whose finish just recorded a newly met outcome: queue the card when
+    that completed the finish line, and note it in the transcript. Returns the card id or "".
     """
     if ctx.depth > 0:
         return ""
@@ -92,10 +101,3 @@ def maybe_propose_retirement(ctx) -> str:
         ctx.transcript.event("stopping_update", {"goal_reached": True, "run_id": ctx.run_id,
                                                  "proposal": card})
     return card
-
-
-def propose_if_due(server, slug: str, name: str) -> str:
-    """From the scheduler's tick: a date outcome or the `until` date completes a finish line with
-    no run at all, so the card has to come from the clock.
-    """
-    return propose(server, slug, name)

@@ -18,7 +18,7 @@ from rsched.engine.finish import recipeproposal
 from rsched.engine.loop.runtime import run_routine
 from rsched.messages import pending
 from rsched.messages.inbox import file_message
-from rsched.runs import revisearm, transcript
+from rsched.runs import revise, transcript
 from rsched.runs.revise import NARROW, write_revise_marker
 from run_builders import mk_run
 from scripted_endpoint import finish
@@ -34,7 +34,7 @@ def _queued(srv, slug: str, ts: str, lines: list[str]) -> dict:
 
 def _arm_leg(routine_dir, run_dir, card: dict, lines: list[str]) -> None:
     text = "The operator approved: " + "; ".join(lines)
-    revisearm.arm(run_dir, proposal=card["id"], lines=lines)
+    revise.arm(run_dir, proposal=card["id"], lines=lines)
     write_revise_marker(run_dir, text, leg=NARROW)
     file_message(routine_dir, text, via="web-converse")
 
@@ -42,8 +42,8 @@ def _arm_leg(routine_dir, run_dir, card: dict, lines: list[str]) -> None:
 def _charge(run_dir, arms: int) -> None:
     """The count a pre-F1053 outage left on the record, with its lines intact — the state both
     of his cards were actually in."""
-    rec = revisearm.armed(run_dir)
-    atomic_write_json(revisearm.record_path(run_dir), {**rec, "arms": arms})
+    rec = revise.armed(run_dir)
+    atomic_write_json(revise.arm_record_path(run_dir), {**rec, "arms": arms})
 
 
 def test_a_count_no_ending_gave_back_is_corrected_from_the_transcript(make_routine, scripted):
@@ -58,19 +58,19 @@ def test_a_count_no_ending_gave_back_is_corrected_from_the_transcript(make_routi
     _status, run_dir = run_routine(d, server, run_ts=TS)
     card = _queued(server, "outage", TS, ["main.md — drop step 4"])
 
-    for _ in range(revisearm.MAX_ARMS):
+    for _ in range(revise.MAX_ARMS):
         _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
         scripted([EndpointError("otari 502 Bad Gateway; chain exhausted")])
         run_routine(d, server, run_ts=TS, resume_from=TS)
-    _charge(run_dir, revisearm.MAX_ARMS)
+    _charge(run_dir, revise.MAX_ARMS)
 
-    assert revisearm.legs_that_reached_the_work(run_dir) == 0
-    assert revisearm.arm_blocker(run_dir) == ""
-    assert revisearm.arms_spent(run_dir) == 0
+    assert revise.legs_that_reached_the_work(run_dir) == 0
+    assert revise.arm_blocker(run_dir) == ""
+    assert revise.arms_spent(run_dir) == 0
     # the correction is WRITTEN, so the record on disk stops contradicting the transcript
-    assert read_json(revisearm.record_path(run_dir))["arms"] == 0
+    assert read_json(revise.arm_record_path(run_dir))["arms"] == 0
     # and his wording survives it — the record is the only place an armed leg's lines are held
-    assert revisearm.approved_lines(run_dir) == ["main.md — drop step 4"]
+    assert revise.approved_lines(run_dir) == ["main.md — drop step 4"]
     assert [row["id"] for row in pending.load_all(server.routines_home)] == [card["id"]]
 
 
@@ -85,15 +85,15 @@ def test_legs_that_reached_the_work_still_retire_the_card(make_routine, scripted
     _status, run_dir = run_routine(d, server, run_ts=TS)
     card = _queued(server, "atwork", TS, ["main.md — drop step 4"])
 
-    for _ in range(revisearm.MAX_ARMS):
+    for _ in range(revise.MAX_ARMS):
         _arm_leg(d, run_dir, card, ["main.md — drop step 4"])
         scripted([{"say": "Reading it first.", "kind": "read_file", "path": "main.md"},
                   EndpointError("otari 502 Bad Gateway; chain exhausted")])
         run_routine(d, server, run_ts=TS, resume_from=TS)
 
-    assert revisearm.legs_that_reached_the_work(run_dir) == revisearm.MAX_ARMS
-    assert str(revisearm.MAX_ARMS) in revisearm.arm_blocker(run_dir)
-    assert revisearm.arms_spent(run_dir) == revisearm.MAX_ARMS
+    assert revise.legs_that_reached_the_work(run_dir) == revise.MAX_ARMS
+    assert str(revise.MAX_ARMS) in revise.arm_blocker(run_dir)
+    assert revise.arms_spent(run_dir) == revise.MAX_ARMS
 
 
 def test_an_unreadable_transcript_leaves_the_cap_refusing(make_routine):
@@ -102,12 +102,12 @@ def test_an_unreadable_transcript_leaves_the_cap_refusing(make_routine):
     its charge rather than being handed three fresh attempts by the absence of evidence."""
     d = make_routine(slug="noproof")
     run_dir = mk_run(d, TS, "finished")
-    revisearm.arm(run_dir, proposal="pc-x", lines=["main.md — x"])
-    _charge(run_dir, revisearm.MAX_ARMS)
+    revise.arm(run_dir, proposal="pc-x", lines=["main.md — x"])
+    _charge(run_dir, revise.MAX_ARMS)
 
-    assert revisearm.legs_that_reached_the_work(run_dir) is None
-    assert str(revisearm.MAX_ARMS) in revisearm.arm_blocker(run_dir)
-    assert revisearm.arms_spent(run_dir) == revisearm.MAX_ARMS
+    assert revise.legs_that_reached_the_work(run_dir) is None
+    assert str(revise.MAX_ARMS) in revise.arm_blocker(run_dir)
+    assert revise.arms_spent(run_dir) == revise.MAX_ARMS
 
 
 def test_a_card_below_the_cap_never_reads_the_transcript(make_routine, monkeypatch):
@@ -117,8 +117,8 @@ def test_a_card_below_the_cap_never_reads_the_transcript(make_routine, monkeypat
     pay, so only the cap — where a wrong count costs the operator an approval — reads it."""
     d = make_routine(slug="cheap")
     run_dir = mk_run(d, TS, "finished")
-    revisearm.arm(run_dir, proposal="pc-y", lines=["main.md — y"])
-    _charge(run_dir, revisearm.MAX_ARMS - 1)
+    revise.arm(run_dir, proposal="pc-y", lines=["main.md — y"])
+    _charge(run_dir, revise.MAX_ARMS - 1)
     # A transcript that EXISTS, so nothing but the cap test itself can stop the read: without
     # one the reader returns at its existence check and this guard proves nothing (measured —
     # it stayed green through a neuter that reconciled on every call).
@@ -129,7 +129,7 @@ def test_a_card_below_the_cap_never_reads_the_transcript(make_routine, monkeypat
         raise AssertionError("the transcript was read below the cap")
 
     monkeypatch.setattr(transcript, "stream_events", refuse)
-    assert revisearm.arm_blocker(run_dir) == ""
+    assert revise.arm_blocker(run_dir) == ""
 
 
 @pytest.mark.parametrize("arms", [1, 2])
@@ -138,8 +138,8 @@ def test_a_count_the_transcript_cannot_lower_is_left_alone(make_routine, arms):
     rewritten at all, so nothing here can charge an approval for a leg that never ran."""
     d = make_routine(slug=f"keep{arms}")
     run_dir = mk_run(d, TS, "finished")
-    revisearm.arm(run_dir, proposal="pc-z", lines=["main.md — z"])
+    revise.arm(run_dir, proposal="pc-z", lines=["main.md — z"])
     _charge(run_dir, arms)
 
-    assert revisearm.arm_blocker(run_dir) == ""
-    assert revisearm.arms_spent(run_dir) == arms
+    assert revise.arm_blocker(run_dir) == ""
+    assert revise.arms_spent(run_dir) == arms

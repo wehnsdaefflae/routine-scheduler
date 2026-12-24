@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from rsched.engine.finish.autocommit import autocommit
-from rsched.runs import rundo
+from rsched.runs import undo
 
 RUN = "r:20261111-140003"
 LATER = "r:20261111-150000"
@@ -50,10 +50,10 @@ def test_the_runs_deliverable_and_recipe_go_back(tmp_path):
     repo = _repo(tmp_path)
     _run_wrote(repo, RUN, deliverable="the run's output\n", recipe="# recipe v2\n")
 
-    ready = rundo.plan(repo, RUN)
+    ready = undo.plan(repo, RUN)
     assert ready.ok is True, ready.why
     assert ready.paths == ["artifacts/report.md", "main.md"], ready.paths
-    out = rundo.undo(repo, RUN)
+    out = undo.undo(repo, RUN)
 
     assert out["ok"] is True, out["why"]
     assert (repo / "main.md").read_text(encoding="utf-8") == "# recipe v1\n"
@@ -65,10 +65,10 @@ def test_state_is_never_reverted(tmp_path):
     repo = _repo(tmp_path)
     _run_wrote(repo, RUN, deliverable="out\n", state="step 2 — done by this run\n")
 
-    ready = rundo.plan(repo, RUN)
+    ready = undo.plan(repo, RUN)
     assert ready.protected == ["state/plan.md"], ready.protected
     assert "state/plan.md" not in ready.paths
-    assert rundo.undo(repo, RUN)["ok"] is True
+    assert undo.undo(repo, RUN)["ok"] is True
 
     assert (repo / "state" / "plan.md").read_text(encoding="utf-8") == \
         "step 2 — done by this run\n", "the run's forward state must survive its own undo"
@@ -79,10 +79,10 @@ def test_a_run_that_only_touched_state_has_nothing_to_undo(tmp_path):
     """Said as such, rather than performed as an empty revert that reports success."""
     repo = _repo(tmp_path)
     _run_wrote(repo, RUN, state="only state\n")
-    ready = rundo.plan(repo, RUN)
+    ready = undo.plan(repo, RUN)
     assert ready.ok is False
     assert "changed only state/ files" in ready.why and "the NEXT run reads" in ready.why
-    assert rundo.undo(repo, RUN)["ok"] is False
+    assert undo.undo(repo, RUN)["ok"] is False
 
 
 def test_a_later_commit_on_the_same_paths_refuses_the_undo(tmp_path):
@@ -93,11 +93,11 @@ def test_a_later_commit_on_the_same_paths_refuses_the_undo(tmp_path):
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "operator: fix the recipe by hand")
 
-    ready = rundo.plan(repo, RUN)
+    ready = undo.plan(repo, RUN)
     assert ready.ok is False
     assert "a later commit has touched the same files" in ready.why
     assert "operator: fix the recipe by hand" in ready.why
-    assert rundo.undo(repo, RUN)["ok"] is False
+    assert undo.undo(repo, RUN)["ok"] is False
     assert (repo / "main.md").read_text(encoding="utf-8") == "# recipe v3, edited by hand\n"
 
 
@@ -109,8 +109,8 @@ def test_a_later_commit_on_other_paths_does_not_block(tmp_path):
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", f"{LATER}: ok")
 
-    assert rundo.plan(repo, RUN).ok is True
-    assert rundo.undo(repo, RUN)["ok"] is True
+    assert undo.plan(repo, RUN).ok is True
+    assert undo.undo(repo, RUN)["ok"] is True
     assert (repo / "main.md").read_text(encoding="utf-8") == "# recipe v1\n"
     assert (repo / "artifacts" / "unrelated.md").exists(), "the later work must survive"
 
@@ -123,9 +123,9 @@ def test_every_leg_of_a_resumed_run_is_undone(tmp_path):
     _run_wrote(repo, RUN, deliverable="leg 1\n")
     _run_wrote(repo, RUN, deliverable="leg 2\n", recipe="# recipe v2\n")
 
-    ready = rundo.plan(repo, RUN)
+    ready = undo.plan(repo, RUN)
     assert len(ready.commits) == 2, ready.commits
-    assert rundo.undo(repo, RUN)["ok"] is True
+    assert undo.undo(repo, RUN)["ok"] is True
     assert not (repo / "artifacts" / "report.md").exists()
     assert (repo / "main.md").read_text(encoding="utf-8") == "# recipe v1\n"
 
@@ -138,7 +138,7 @@ def test_the_undo_is_a_commit_and_leaves_the_runs_own_history(tmp_path):
     _run_wrote(repo, RUN, deliverable="out\n")
     before = _git(repo, "rev-parse", "HEAD").strip()
 
-    assert rundo.undo(repo, RUN)["ok"] is True
+    assert undo.undo(repo, RUN)["ok"] is True
     log = _git(repo, "log", "--format=%s", "-n", "3").splitlines()
     assert log[0].startswith(f"undo {RUN}:"), log
     assert f"{RUN}: ok" in log[1], "the run's own commit is still in the history"
@@ -148,13 +148,13 @@ def test_the_undo_is_a_commit_and_leaves_the_runs_own_history(tmp_path):
 def test_an_unversioned_routine_says_so_instead_of_failing(tmp_path):
     plain = tmp_path / "plain"
     (plain / "state").mkdir(parents=True)
-    ready = rundo.plan(plain, RUN)
+    ready = undo.plan(plain, RUN)
     assert ready.ok is False and "not a git repo" in ready.why
 
 
 def test_a_run_with_no_commit_of_its_own_says_so(tmp_path):
     repo = _repo(tmp_path)
-    ready = rundo.plan(repo, "r:19990101-000000")
+    ready = undo.plan(repo, "r:19990101-000000")
     assert ready.ok is False and "no commit of this repo names" in ready.why
 
 
@@ -164,4 +164,4 @@ def test_both_autocommit_subjects_are_recognised(tmp_path, subject):
     repo = _repo(tmp_path)
     (repo / "main.md").write_text("# v2\n", encoding="utf-8")
     autocommit(repo, subject, routines_home=None, run_id=RUN)
-    assert rundo.run_commits(repo, RUN), subject
+    assert undo.run_commits(repo, RUN), subject

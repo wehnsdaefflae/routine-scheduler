@@ -10,7 +10,7 @@ from rsched.engine.children import child, subruns
 from rsched.engine.loop import control
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.observations.observations import format_observation
-from rsched.runs import abortmark
+from rsched.runs import abortmark, handback
 
 
 def _ctx(make_routine, slug: str) -> RunContext:
@@ -37,12 +37,12 @@ def test_mode_noun_never_leaks_a_raw_enum():
     assert child.mode_noun("nonsense") == "child run"      # never the raw value
 
 
-def test_handback_dirname_is_namespaced_per_child():
+def test_the_landing_dir_is_namespaced_per_child():
     """Concurrent siblings must not overwrite each other's deliverables, and the path must be
     stable enough for a parent to name it in later work."""
-    assert child.handback_dirname(child.SUB, 3) == "artifacts/from-sub-3"
-    assert child.handback_dirname(child.SUB, 1) != child.handback_dirname(child.SUB, 2)
-    assert child.handback_dirname(child.SUB, 1).startswith(child.HANDBACK_SUBDIR + "/")
+    assert handback.dirname(handback.SUB, 3) == "artifacts/from-sub-3"
+    assert handback.dirname(handback.SUB, 1) != handback.dirname(handback.SUB, 2)
+    assert handback.dirname(handback.SUB, 1).startswith(handback.SUBDIR + "/")
 
 
 def test_every_handback_noun_is_spelled_here_and_only_here():
@@ -50,12 +50,12 @@ def test_every_handback_noun_is_spelled_here_and_only_here():
     and the background delivery used to spell their own prefix beside their own copytree,
     which is how the module that claims the contract knew only `from-sub-`.
     """
-    assert child.handback_dirname(child.BACKGROUND, "bg-7") == "artifacts/from-bg-bg-7"
-    assert child.handback_dirname(child.BRANCH_HANDBACK, "c-p-b1") == (
+    assert handback.dirname(handback.BACKGROUND, "bg-7") == "artifacts/from-bg-bg-7"
+    assert handback.dirname(handback.BRANCH, "c-p-b1") == (
         "artifacts/from-branch-c-p-b1")
 
 
-def test_collect_handback_copies_and_names_what_landed(tmp_path):
+def test_collect_copies_and_names_what_landed(tmp_path):
     """Paths, not a count: a parent told "3 artefact(s) were copied" has to go and list a
     directory to find out what it was given."""
     src, parent = tmp_path / "kid" / "artifacts", tmp_path / "parent"
@@ -66,12 +66,12 @@ def test_collect_handback_copies_and_names_what_landed(tmp_path):
     (parent / "artifacts").mkdir(parents=True)
     (parent / "artifacts" / "mine.md").write_text("the parent's own", encoding="utf-8")
 
-    paths = child.collect_handback(src, parent, child.SUB, 2)
+    paths = handback.collect(src, parent, handback.SUB, 2)
     assert paths == ("artifacts/from-sub-2/deep/notes.md", "artifacts/from-sub-2/out.csv")
     assert (parent / "artifacts" / "from-sub-2" / "out.csv").is_file()
     assert (parent / "artifacts" / "mine.md").is_file()    # never clobbers the parent's own
     # a child that wrote nothing hands back only its summary
-    assert child.collect_handback(tmp_path / "nothing", parent, child.SUB, 3) == ()
+    assert handback.collect(tmp_path / "nothing", parent, handback.SUB, 3) == ()
 
 
 def test_a_child_hands_back_what_it_wrote_not_what_the_slot_accumulated(tmp_path):
@@ -90,7 +90,7 @@ def test_a_child_hands_back_what_it_wrote_not_what_the_slot_accumulated(tmp_path
     (slot / "stale-sweep.md").write_text("from 2026-09-11", encoding="utf-8")
     (slot / "old" / "deeper" / "ancient.json").write_text("{}", encoding="utf-8")
 
-    paths = child.collect_handback(src, parent, child.SUB, 1)
+    paths = handback.collect(src, parent, handback.SUB, 1)
 
     assert paths == ("artifacts/from-sub-1/deep/data.json",
                      "artifacts/from-sub-1/verdict.md")
@@ -151,7 +151,7 @@ def test_finished_headline_names_what_the_child_handed_back():
 def test_both_reporters_of_an_exit_name_the_hand_back_one_way():
     """A child's exit reaches the parent through whichever of two reporters wins a race — the
     `wait` observation or the turn-boundary announcement — so the hand-back has ONE spelling
-    (`child.handback_paths_line`). The wait used to word it its own way."""
+    (`handback.paths_line`). The wait used to word it its own way."""
     paths = ("artifacts/from-sub-2/out.csv",)
     waited = format_observation({
         "kind": "wait", "timed_out": False, "still_running": [],
@@ -160,7 +160,7 @@ def test_both_reporters_of_an_exit_name_the_hand_back_one_way():
     announced = control.child_finished_message(
         mode=child.PARALLEL, n=2, label="scan", workflow="general-task", status="ok",
         turns=3, summary="s", collected=paths)
-    line = child.handback_paths_line(paths)
+    line = handback.paths_line(paths)
     assert line in waited and line in announced
 
 

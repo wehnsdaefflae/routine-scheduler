@@ -3,7 +3,7 @@
 Its own module rather than two more routes in `api_run_control.py`: that file is at 350 lines
 against this repo's one-responsibility budget, and undoing a FINISHED run's work is a different
 job from steering a live one. Everything about what an undo may touch, what refuses it and why
-lives in `runs/rundo.py`; these routes only expose it.
+lives in `runs/undo.py`; these routes only expose it.
 
 The pair is deliberate, and the GET is the half that makes the control honest: the page asks
 what an undo WOULD do before it offers the button, so a refusal arrives as the server's own
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from rsched.runs.rundo import plan, undo
+from rsched.runs.undo import plan, undo
 
 from .api_runs import _run_dir, require_terminal
 

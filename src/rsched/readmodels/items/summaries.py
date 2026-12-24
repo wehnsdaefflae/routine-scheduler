@@ -36,7 +36,7 @@ from pathlib import Path
 from rsched.config import ServerConfig
 from rsched.core.paths import atomic_write_json, file_lock, read_json
 from rsched.core.stamps import instant
-from rsched.runs import registry, runindex
+from rsched.runs import registry
 
 #: The watermark store — kept at its old path, shape and meaning. Renaming it would have bought a
 #: one-shot migration for no benefit; nothing else reads or writes it.
@@ -93,7 +93,7 @@ def latest_with_summary(info: registry.RoutineInfo) -> registry.RunInfo | None:
     Reading a run reads its `result.md`, and that prose is the larger half of what cataloguing
     a `runs/` tree costs (F1049).
     """
-    return first_with_summary(runindex.runs_newest_first(info.cfg.dir, info.slug))
+    return first_with_summary(registry.runs_newest_first(info.cfg.dir, info.slug))
 
 
 def _recency(run: registry.RunInfo) -> datetime:

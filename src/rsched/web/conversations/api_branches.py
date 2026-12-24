@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from rsched.config import load_routine
 from rsched.core.paths import read_yaml
 from rsched.messages import inbox
-from rsched.runs import branch_lineage, branches, registry
+from rsched.runs import branches, registry
 from rsched.runs.registry import TERMINAL_STATES
 
 from .conversations_common import _item, conversation_info
@@ -140,19 +140,19 @@ def lineage(request: Request, slug: str) -> dict:
         # somewhere, and saying so beats silently reading as a root conversation.
         parent = {**parent, "name": str(raw.get("name") or parent["slug"]),
                   "exists": bool(raw),
-                  **branch_lineage.live_fields(rows, str(parent["slug"]))}
+                  **branches.live_fields(rows, str(parent["slug"]))}
     kids = []
     if home.is_dir():
         # D306 pt 2: each branch carries what BECAME of it — state, last update, whether it has
         # handed back — because a list of names with no state is the gap the operator named
-        # ("no way to tell a branch working from one long finished"). `branch_lineage` owns what
+        # ("no way to tell a branch working from one long finished"). `branches` owns what
         # one row says; the catalog it reads was taken once, above.
         for d in sorted(home.iterdir()):
             raw = _config(d)
             rec = raw.get("parent")
             if not isinstance(rec, dict) or rec.get("slug") != slug:
                 continue
-            kids.append(branch_lineage.branch_row(
+            kids.append(branches.branch_row(
                 {"slug": d.name, "name": str(raw.get("name") or d.name),
                  "turn": rec.get("turn"), "forked": rec.get("forked")},
                 info.cfg.dir, rows))

@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import ast
 
+import frontmatter
+
 REQUIRED_META = ("name", "slug", "description", "when_to_use", "version")
 
 #: The dummy module a pattern imports its action kinds from. Named here because both the
@@ -167,6 +169,16 @@ def render_markdown(source: str, meta: dict, *, done_when: list[str] | None = No
         + ("\n## Never\n\n" + "\n".join(f"- {line}" for line in never) + "\n"
            if never else "")
     )
+
+
+def dump_markdown(meta: dict, body: str) -> str:
+    r"""Meta + markdown body → the main.md document: '---\n<yaml>\n---\n\n<body>' with key
+    order preserved and exactly one trailing newline. The single writer-side counterpart of
+    frontmatter.parse, so materialized files always round-trip.
+    """
+    post = frontmatter.Post(body.strip())
+    post.metadata = dict(meta)
+    return frontmatter.dumps(post, sort_keys=False) + "\n"
 
 
 def _done_when_section(lines: list[str]) -> str:

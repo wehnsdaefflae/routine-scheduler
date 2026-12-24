@@ -11,6 +11,7 @@ from __future__ import annotations
 from rsched.engine.background import background_status
 from rsched.engine.children import child
 from rsched.engine.children.subsalvage import STATE as ORPHANED
+from rsched.runs import handback
 
 
 def _salvaged(row: dict) -> str:
@@ -94,7 +95,7 @@ def format_children(obs: dict, kind: str) -> str | None:  # noqa: PLR0911 — on
         for f in obs.get("finished", []):
             # The WAIT and the turn-boundary announcement both report a child's exit (which
             # wins is a timing race), so both use `child`'s ONE headline and hand-back wording.
-            got = child.handback_paths_line(tuple(f.get("collected") or ()))
+            got = handback.paths_line(tuple(f.get("collected") or ()))
             parts.append(child.finished_headline(
                 mode=str(f.get("mode") or ""), n=f["n"], label=f["label"],
                 status=f["status"], turns=f["turns"])

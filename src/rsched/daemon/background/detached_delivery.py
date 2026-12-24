@@ -7,7 +7,7 @@ The ordering here is the part worth protecting. The inbox message is written BEF
 `delivered.json` marker, with no await between, so a consumer can never see the marker without
 the message; a crash in the gap re-delivers the same deterministic filename, so the owner still
 ends up with exactly one. Artefacts land in `artifacts/from-bg-<id>/` through the shared
-hand-back (`engine/children/child.py`) — namespaced so a delivery never clobbers the conversation's
+hand-back (`runs/handback.py`) — namespaced so a delivery never clobbers the conversation's
 own, and idempotent on a re-delivery.
 
 Delivery never starts a run: an idle owner is WOKEN to drain its inbox, and a live one drains it
@@ -25,9 +25,8 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
 from rsched.daemon import active_map
 from rsched.daemon.runner_state import _pid_alive
-from rsched.engine.children import child
 from rsched.messages import inbox
-from rsched.runs import registry
+from rsched.runs import handback, registry
 
 log = logging.getLogger("rsched.daemon.background.detached_delivery")
 
@@ -94,11 +93,11 @@ async def deliver_one(taskid: str, info: registry.RoutineInfo, state: str) -> No
 
 
 async def copy_artifacts(task_dir: Path, owner_dir: Path, taskid: str) -> tuple:
-    """The shared hand-back (`engine/child.collect_handback`), off the event loop: a blocking
+    """The shared hand-back (`runs/handback.collect`), off the event loop: a blocking
     copytree on the daemon's loop thread stalls every other tick.
     """
-    return await asyncio.to_thread(child.collect_handback, task_dir / "artifacts", owner_dir,
-                                   child.BACKGROUND, taskid)
+    return await asyncio.to_thread(handback.collect, task_dir / "artifacts", owner_dir,
+                                   handback.BACKGROUND, taskid)
 
 
 def delivery_text(info: registry.RoutineInfo, state: str, taskid: str,
@@ -106,7 +105,7 @@ def delivery_text(info: registry.RoutineInfo, state: str, taskid: str,
     label = info.cfg.name or taskid
     verb = {"finished": "finished", "failed": "failed",
             "aborted": "was cancelled"}.get(state, state)
-    return child.handback_text(
+    return handback.text(
         headline=f"[background task {verb}] The detached task “{label}” {verb}.",
         summary=(info.last_run.summary if info.last_run else "") or "",
         paths=paths,

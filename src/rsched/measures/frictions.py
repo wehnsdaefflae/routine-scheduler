@@ -37,7 +37,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from rsched.engine.finish import finish_rungs
-from rsched.runs.transcript import _open_bytes
+from rsched.runs.transcript import open_bytes
 
 #: The finish gate's rungs by the key each one records on its deferral (engine/finish/finishgate.py
 #: `_defer`), READ from the gate's own declaration so the two cannot drift (D152). The
@@ -115,7 +115,7 @@ def _lines(path: Path) -> Iterator[dict]:
     """The transcript's events, streamed — a 700-turn transcript is never held whole. The plain
     file or its rotated `.gz`, read as `read_events` reads them; a torn line is skipped.
     """
-    with _open_bytes(path) as fh:
+    with open_bytes(path) as fh:
         for raw in fh:
             try:
                 ev = json.loads(raw)

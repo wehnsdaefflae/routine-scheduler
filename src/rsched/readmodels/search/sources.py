@@ -24,7 +24,7 @@ from pathlib import Path
 from rsched.config import ServerConfig
 from rsched.core.memo import run_tree
 from rsched.core.paths import read_json
-from rsched.runs.runledger import ARCHIVE_DIR
+from rsched.runs.ledger import ARCHIVE_DIR
 from rsched.runs.transcript import read_events
 
 # One doc row = one searchable unit of prose. `kind` is the search-result vocabulary

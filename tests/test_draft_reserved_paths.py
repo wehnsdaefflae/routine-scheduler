@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from rsched.engine.actions.create_routine import draftlint
 from rsched.engine.goals import obligations
-from rsched.runs import runledger
+from rsched.runs import ledger
 from rsched.sandbox import sealtable
 
 
@@ -56,8 +56,8 @@ def test_the_memory_seal_and_the_config_file_are_screened_too():
 
 def test_the_process_record_is_screened():
     """`LEDGER.md` and its archive are written by the engine from each finished run's summary."""
-    keys = draftlint.preview_keys({"instruction": f"append the digest to {runledger.FILE}"})
-    assert [f["path"] for f in keys["reserved_paths"]] == [runledger.FILE]
+    keys = draftlint.preview_keys({"instruction": f"append the digest to {ledger.FILE}"})
+    assert [f["path"] for f in keys["reserved_paths"]] == [ledger.FILE]
 
 
 def test_a_clean_draft_adds_nothing_to_the_observation():
@@ -87,5 +87,5 @@ def test_the_screened_list_is_the_engines_own():
     from rsched.fleet.jobs import JOBS_FILE
 
     found = {f["path"] for f in draftlint.findings(
-        f"{obligations.FILE} {runledger.FILE} {runledger.ARCHIVE_DIR} {JOBS_FILE}")}
-    assert found == {str(obligations.FILE), runledger.FILE, runledger.ARCHIVE_DIR, JOBS_FILE}
+        f"{obligations.FILE} {ledger.FILE} {ledger.ARCHIVE_DIR} {JOBS_FILE}")}
+    assert found == {str(obligations.FILE), ledger.FILE, ledger.ARCHIVE_DIR, JOBS_FILE}

@@ -36,7 +36,7 @@ its next run reasons from that:
   it authored itself, so a leg that dies before it edits anything — its first model call failing
   through the whole fallback chain, say — leaves your approval exactly where it was, with its
   lines, ready to arm another leg. The run's own result says so in as many words. Three such
-  attempts is the limit (`runs/revisearm.py`): past it the card says to make the change from
+  attempts is the limit (`runs/revise.py`): past it the card says to make the change from
   the routine's own recipe editor, because something is failing before the leg can work at all.
   If you had **edited** the wording, the next `apply it` sends *your* text, not the lines the run
   originally proposed.

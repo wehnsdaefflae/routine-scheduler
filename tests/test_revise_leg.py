@@ -12,8 +12,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.messages.inbox import file_message
 from rsched.runs.revise import NARROW, write_revise_marker
 from rsched.runs.transcript import read_events
-from rsched.runs.usage_log import REVISE_LEG
-from rsched.runs.usage_stream import fold_legs, usage_records
+from rsched.runs.usage_stream import REVISE_LEG, fold_legs, usage_records
 from scripted_endpoint import finish
 
 TS = "20261106-080000"

@@ -41,5 +41,5 @@ discipline from the web package.
 The change family is the clearest case of the writer/reader split this package is about:
 `change_contracts` SCORES the `expect` contracts a change declared, and the WRITER of those
 contracts is `rsched/changecontracts.py` — outside this package, beside `health.log` and
-`usage_log`, because a read model may never be the thing that writes the record it reads.
+`usage_stream`, because a read model may never be the thing that writes the record it reads.
 """

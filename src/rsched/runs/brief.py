@@ -1,13 +1,9 @@
-"""The JOB BRIEF — one line the operator gives a run they start by hand: what THIS run is for.
+"""The JOB BRIEF: one line the operator gives a run they start by hand, saying what THIS run is
+for (`brief.json` in the run dir).
 
-"Run now" and "answer & run now" take it. The brief is the run's first GOAL (`b1`,
-engine/goals/goals.py): a briefed run answers for its goals instead of its recipe's `## Done when`,
-since a run started for one job should not account for the routine's whole list. Anything the
-operator asks for while it runs joins the same list; the finish line is still owed a distance.
-
-The runner writes it into the run dir before the engine starts (`brief.json`); the engine reads
-it ONCE at boot, so it is part of the composed prompt from the first turn and never changes
-under a run.
+The runner writes it before the engine starts and the engine reads it once at boot, so it is in
+the composed prompt from the first turn and never changes under a run. It seeds the run's first
+goal: a briefed run answers for its goals instead of its recipe's `## Done when`.
 """
 
 from __future__ import annotations
@@ -21,10 +17,11 @@ MAX_CHARS = 300
 
 
 def write(run_dir: Path, text: str) -> None:
+    """Store the brief as one line: whitespace collapsed, cut at `MAX_CHARS`."""
     atomic_write_json(Path(run_dir) / FILE, {"brief": " ".join(text.split())[:MAX_CHARS]})
 
 
 def read(run_dir: Path) -> str:
+    """This run's brief, or "" when it was started without one."""
     doc = read_json(Path(run_dir) / FILE)
     return str(doc.get("brief") or "").strip() if isinstance(doc, dict) else ""
-

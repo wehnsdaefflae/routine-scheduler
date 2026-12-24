@@ -373,7 +373,7 @@ def test_dump_markdown_roundtrips_through_engine_parse():
     nested provenance, key order, and a body containing its own '---' lines."""
     import frontmatter
 
-    from rsched.authoring.adapt import dump_markdown
+    from rsched.library.workflows.pyworkflow import dump_markdown
 
     meta = {"name": "N", "slug": "s",
             "materialized_from": {"slug": "wf", "commit": "abc123", "version": 3},

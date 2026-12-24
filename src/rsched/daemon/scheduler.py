@@ -134,10 +134,10 @@ class Scheduler:
                 # own finish line, never written: editing the finish line puts it back on the
                 # next rescan; `enabled` is untouched. One card on the Decisions page makes
                 # it permanent — queued here when the CALENDAR reached it (a date outcome or
-                # the `until` date), since no run did (runs/goalreached.py).
+                # the `until` date), since no run did (runs/retirement.py).
                 if info.retired and info.cfg.enabled:
-                    from rsched.runs.goalreached import propose_if_due
-                    propose_if_due(self.server, slug, info.cfg.name)
+                    from rsched.runs.retirement import propose
+                    propose(self.server, slug, info.cfg.name)
                 continue
             nf = firetimes.next_fire(info.cfg, now)
             if nf is None:

@@ -1,4 +1,4 @@
-"""The engine's LEDGER entry for one finished routine run leg (P1, `rsched/runs/runledger.py`).
+"""The engine's LEDGER entry for one finished routine run leg (P1, `rsched/runs/ledger.py`).
 
 Called once from the close-out every ending shares (`engine/loopend.finish_run`), after
 `result.md` is written and before the autocommit, so the entry is committed with the run it
@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from rsched.core.paths import read_jsonl
-from rsched.runs import runledger
+from rsched.runs import ledger
 
 from . import recipeproposal
 
@@ -39,14 +39,14 @@ def _leg(loop) -> int:
 
 
 def entry(ctx: RunContext, *, status: str, summary: str, leg: int = 1) -> str:
-    """The entry's text, heading first (the shape `rsched/runs/runledger.py` documents)."""
+    """The entry's text, heading first (the shape `rsched/runs/ledger.py` documents)."""
     turns = f"{ctx.turn} turn{'' if ctx.turn == 1 else 's'}"
     leg_part = f"leg {leg} · " if leg > 1 else ""
     parts = [f"### {ctx.run_ts} · {leg_part}{status} · {turns}",
-             runledger.guard_body(summary.strip()) or "(no summary)"]
+             ledger.guard_body(summary.strip()) or "(no summary)"]
     if ctx.accounting:
         parts.append("Accounting:\n" + "\n".join(
-            f"- {runledger.guard_body(' '.join(str(a).split()))}" for a in ctx.accounting))
+            f"- {ledger.guard_body(' '.join(str(a).split()))}" for a in ctx.accounting))
     if revisions := recipeproposal.extract(summary):
         parts.append("Recipe revisions:\n" + "\n".join(f"- {r}" for r in revisions))
     return "\n\n".join(parts) + "\n"
@@ -59,6 +59,6 @@ def record(loop, status: str, summary: str) -> None:
         return
     try:
         text = entry(ctx, status=status, summary=summary, leg=_leg(loop))
-        runledger.append(ctx.routine.dir, text, title=ctx.routine.name or ctx.routine.slug)
+        ledger.append(ctx.routine.dir, text, title=ctx.routine.name or ctx.routine.slug)
     except OSError as exc:
         ctx.transcript.event("error", {"where": "ledger", "error": str(exc)})

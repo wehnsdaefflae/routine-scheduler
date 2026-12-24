@@ -45,7 +45,7 @@ from pydantic import BaseModel
 from rsched.daemon import active_map
 from rsched.engine.finish import recipeproposal
 from rsched.messages import inbox, pending, reciperevise
-from rsched.runs import revisearm
+from rsched.runs import revise
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.web.runs.api_runs import run_state
 
@@ -132,7 +132,7 @@ def revise_refusal(server, rec: dict, runner=None) -> tuple[str, str]:
         # PROCESS, so neither line contradicts the other.
         return state, (f"{run_id} is still winding down — recipe editing unlocks once its "
                        "process has ended; approve this in a moment")
-    return state, revisearm.arm_blocker(run_dir)
+    return state, revise.arm_blocker(run_dir)
 
 
 def with_revise_state(server, rec: dict, runner=None) -> dict:
@@ -215,13 +215,13 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
     routine_dir = server.routines_home / slug
     run_dir = routine_dir / "runs" / ts
     his_words = bool(edited)
-    if not edited and (prior := revisearm.approved_lines(run_dir)):
+    if not edited and (prior := revise.approved_lines(run_dir)):
         # A RE-ARM: the last leg this card armed died without editing anything. What it was told
         # to implement may have been the OPERATOR's wording (he edited it on the card, and the
         # card's own `lines` stay the run's), so a plain `apply it` falls back to the recorded
         # text rather than quietly restoring the phrasing he replaced.
         lines = prior[:recipeproposal.MAX_LINES]
-        his_words = bool(revisearm.armed(run_dir).get("edited"))
+        his_words = bool(revise.armed(run_dir).get("edited"))
     # The predicate the CARD is given too (`revise_refusal` → `with_revise_state`), so the
     # button is disabled exactly where this 409 is raised, and the operator reads the reason
     # on the card instead of spending a click to discover it (F885).
@@ -236,11 +236,11 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
     from rsched.runs.revise import NARROW, clear_revise_marker, write_revise_marker
 
     text = _instruction(lines, edited=his_words)
-    # The DURABLE record FIRST (runs/revisearm.py), before anything is resumed: a leg can die
+    # The DURABLE record FIRST (runs/revise.py), before anything is resumed: a leg can die
     # on its very first model call — an exhausted fallback chain — and the lines below are the
     # operator's deliberate approval, his own wording where he edited them. Written here, they
     # survive that leg; consumed only when the leg reports an AUTHORED finish.
-    arms = revisearm.arm(run_dir, proposal=pid, lines=lines, edited=his_words)
+    arms = revise.arm(run_dir, proposal=pid, lines=lines, edited=his_words)
     # The same pair the run view's checkbox files: the marker unlocks the leg, the message is
     # what the leg reads. `web-converse` is a LIVE via, so the resumed leg's boot drains it —
     # freight on any other channel would wait for a fresh run that a resume never is. `leg`
@@ -254,7 +254,7 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
         # never presented for (the same cleanup api_run_control does). The arming attempt goes
         # back for the same reason: no leg ran, so none was spent.
         clear_revise_marker(run_dir)
-        revisearm.disarm(run_dir)
+        revise.disarm(run_dir)
         # …and the MESSAGE goes back too, which is the half that bit. It rides a LIVE via, so
         # the reap's stranded-message sweep wakes the run on it — as an ORDINARY leg, since
         # the marker above is now gone. That leg reads "your recipe is writable to you on THIS
@@ -266,6 +266,6 @@ async def apply_recipe_revision(request: Request, pid: str, body: Edited | None 
         raise HTTPException(409, f"could not resume {run_id}: {why}")
     # The card STAYS until that leg authors a finish. It is the only durable surface the
     # approved lines have, and a leg the engine ended — chain exhausted before its first
-    # action — would otherwise destroy them (engine/revisearm.settle drops it).
+    # action — would otherwise destroy them (runs/revise.settle drops it).
     return {"ok": True, "id": pid, "resumed": rid, "routine": slug, "lines": lines,
             "edited": his_words, "arms": arms}

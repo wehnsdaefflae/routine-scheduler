@@ -193,7 +193,7 @@ def maybe_propose(ctx, summary: str) -> str:
     """From the close-out every ending shares (`engine/loopend.finish_run`): file the one card
     for the revisions this run's summary named. Returns its proposal id, or "".
 
-    Best-effort, like `goalreached.maybe_propose_retirement`: a store write never fails a
+    Best-effort, like `retirement.maybe_propose_retirement`: a store write never fails a
     finished run, and a run that may write its own recipe files nothing.
     """
     if not asks_for_revisions(ctx):

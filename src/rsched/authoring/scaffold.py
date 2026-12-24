@@ -123,8 +123,9 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     # sitting in the routines home for minutes reads as a broken build (R478: the user watched
     # empty dirs, deleted them mid-flight, and the writes that followed crashed the run).
     from rsched.config.outcome import OutcomeConfig
+    from rsched.library.workflows.pyworkflow import dump_markdown
 
-    from .adapt import decompose, dump_markdown
+    from .adapt import decompose
 
     result = decompose(server, workflow_slug, instruction, done_when=list(done_when or []),
                        never=list(never or []),
@@ -148,7 +149,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     (routine_dir / "main.md").write_text(dump_markdown(main_meta, result["main"]),
                                          encoding="utf-8")
     # The process record's title only: its entries are the ENGINE's, one per finished run
-    # (rsched/runs/runledger.py). Where the routine came from is main.md's `materialized_from`.
+    # (rsched/runs/ledger.py). Where the routine came from is main.md's `materialized_from`.
     ledger = f"# LEDGER — {name}\n\n"
     if result.get("degraded"):
         # never silent (F183/D41): the user must see the routine was born without its stages —

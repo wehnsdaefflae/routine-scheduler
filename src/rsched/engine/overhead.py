@@ -128,7 +128,7 @@ _RECORD_WORDS = frozenset({"ledger", "backlog", "journal", "worklog", "changelog
 #: ledger, backlog, journal or worklog there is still the run's own record of its work.
 _OUTSIDE_WORDS = frozenset({"ledger", "backlog", "journal", "worklog"})
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
-#: A child's delivered work, landed in the parent's `artifacts/` (engine/child.handback_dirname).
+#: A child's delivered work, landed in the parent's `artifacts/` (runs/handback.dirname).
 _HANDBACK = re.compile(r"^from-(sub|bg|branch)-")
 #: A token that looks like a path: it has a slash or ends in a data/document/code file
 #: extension, and is not a flag or a URL. The extension list is closed on purpose — a shell
@@ -182,7 +182,7 @@ def is_process_path(path: str, routine_dir: str) -> bool:
 def _bucket(path: str, routine_dir: str, run_ts: str) -> str:
     """PROCESS or TASK for one named path. A child's work is the task's delegated product,
     whatever it is called: under this run's own `runs/<run_ts>/sub/`, or handed back into
-    `artifacts/from-…` (engine/child.handback_dirname).
+    `artifacts/from-…` (runs/handback.dirname).
     """
     rel = _relative(path, routine_dir)
     parts = PurePosixPath(rel).parts if rel is not None else ()

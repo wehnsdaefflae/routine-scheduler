@@ -5,7 +5,7 @@ from __future__ import annotations
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig
 from rsched.endpoints.catalog import catalogs, prices
-from rsched.runs.usage_log import spend
+from rsched.runs.usage_stream import spend
 
 REFERENCE = {"data": [
     {"id": "anthropic/claude-opus-5", "pricing": {

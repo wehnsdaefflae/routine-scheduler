@@ -276,8 +276,8 @@ entry for what you are about to touch.
   a HAND-BACK — summary always, FILES by the child writing into its own `artifacts/`, which the
   engine copies to the parent's `artifacts/` and NAMES the landed PATHS in the one
   `CHILD RUN FINISHED (<mode>)` notification. A child (either mode), a conversation `branch` and a
-  detached task's delivery all hand back through ONE implementation (`engine/children/child.py`:
-  `handback_dirname` / `collect_handback` / `handback_text`) — three landing places
+  detached task's delivery all hand back through ONE implementation (`runs/handback.py`:
+  `dirname` / `collect` / `text`) — three landing places
   (`from-sub-<n>`, `from-branch-<slug>`, `from-bg-<id>`), one copy, one wording, and every one of
   them names the paths rather than a count. Collection lives in `subruns._collect`, the child's
   single finalization point: two paths report an exit (`wait` and the turn boundary), so anything
@@ -430,7 +430,7 @@ entry for what you are about to touch.
   change and class-locked to `secret:` because the entity id is built server-side from a store
   NAME. Operator-only like every write here; the renderer is shared by both pages
   (`static/components/secret-exposure.js`).
-  **The ENGINE writes the process record; no run does** (P1, `rsched/runs/runledger.py`):
+  **The ENGINE writes the process record; no run does** (P1, `rsched/runs/ledger.py`):
   `LEDGER.md` gets ONE entry per finished depth-0 ROUTINE run leg at the close-out every ending
   shares (`engine/finish/ledgerentry.py` from `loopend.finish_run`) — `### <run_ts> · <status> · <n>
   turns` (a resumed leg `· leg <n> ·`), the summary verbatim, its `Accounting:` and `Recipe
@@ -781,7 +781,7 @@ by a test, by the engine, or by a past incident.
   BACKSTOP. Reaching the finish line RETIRES the routine without writing config:
   `registry.RoutineInfo.retired` is derived from the file, the scheduler builds no fire entry,
   lane chains skip the member as `outcome: "skipped"`, and ONE Decisions card
-  (`runs/goalreached.py`) makes it permanent — approving writes `enabled: false` through the
+  (`runs/retirement.py`) makes it permanent — approving writes `enabled: false` through the
   ordinary PATCH, declining reopens the outcomes (a line the calendar reached is re-dated
   instead; that save withdraws the card). No run writes the finish line; the engine stamps
   only what a finish reported. EVERY FINISHING RUN IS ALSO ASKED FOR ITS OWN RECIPE REVISIONS
@@ -1127,7 +1127,7 @@ by a test, by the engine, or by a past incident.
   token BUDGET meters — adapters keep cache traffic out of it — and a subscription's `cost` is
   0.0 on every call, so ranking by either put freelance-radar (33M cached tokens a run) among the
   cheap routines. Every usage row carries `cached_in`, `cache_write`, `volume` (all four token
-  classes) and `notional_cost` (`usage_log.spend`); every cost RANKING reads `volume`, and a row
+  classes) and `notional_cost` (`usage_stream.spend`); every cost RANKING reads `volume`, and a row
   with `volume: null` is unmeasured, never zero. The dollar figure is priced at the
   instrumentation seam (`endpoints/catalog/prices.py`) from ONE source per route — a metered route's
   reported bill (OpenRouter's `cost`, an Otari gateway's `cost_usd`, read into usage `cost` by

@@ -15,7 +15,7 @@ from rsched.core.paths import append_jsonl, atomic_write_json
 from rsched.engine import overhead
 from rsched.fleet import lanes
 from rsched.measures.overhead_reading import current_recipe
-from rsched.runs.usage_log import WORKFLOW_USAGE_FILE
+from rsched.runs.usage_stream import WORKFLOW_USAGE_FILE
 
 
 def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> None:

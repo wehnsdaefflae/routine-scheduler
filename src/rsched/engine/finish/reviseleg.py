@@ -14,7 +14,7 @@ D200 resumes the proposing run with its recipe writable (`web/pending/api_recipe
 - **what its ending changes** — only the recipe and the leg's own record. The RUN's verdict
   stays the proposing leg's (`run_status`: status.json, usage status, health stream), the
   leg's summary is APPENDED to `result.md` (`result_text`), outcome/obligations/telemetry are
-  not re-run, and its usage row is marked `usage_log.REVISE_LEG` (spend only).
+  not re-run, and its usage row is marked `usage_stream.REVISE_LEG` (spend only).
 
 Not narrow: a D198 invitation (the target's next scheduled run also does its task) and the run
 view's "editable recipe" checkbox (it carries whatever the operator typed). A narrow leg leaves

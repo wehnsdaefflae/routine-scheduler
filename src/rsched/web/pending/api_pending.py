@@ -14,7 +14,7 @@ next run makes the edit — engine/actions/create_routine/reviseroutine.py, and
 this file has no room); one is a DECISION with a choice (`unowned-report`: a report nobody has owned
 for a week, routed or closed by the operator — daemon/watches/owed_watch.py, `_decide_unowned`, the
 only kind whose materialize takes a body). The fifth, `goal-reached`, is the opposite: a routine
-reporting that it is FINISHED. It is queued by `runs/goalreached.py` when its finish line is reached
+reporting that it is FINISHED. It is queued by `runs/retirement.py` when its finish line is reached
 — by a run, by the calendar, or by the operator's own tick; by then the routine has already stopped
 running — that half is derived from its finish line and needs no click. Approving writes `enabled:
 false` through the ordinary PATCH; discarding reopens the finish line, which puts the routine back
@@ -298,7 +298,7 @@ def discard(request: Request, pid: str, body: Discard) -> dict:
         # routine unscheduled with nothing left on the page to act on. A finish line the CALENDAR
         # reached is refused here: reopening changes nothing a date decides, so the next tick
         # would queue the same card again — its date is changed on the routine page; that
-        # save withdraws the card (engine/goalreached.withdraw).
+        # save withdraws the card (runs/retirement.withdraw).
         routine_dir = server.routines_home / str(rec.get("routine") or "")
         if (routine_dir / "routine.yaml").is_file():
             if why := finishline.reached_by_calendar(finishline.load(routine_dir)):

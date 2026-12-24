@@ -17,7 +17,7 @@ from rsched.fleet.jobs import JOBS_FILE
 from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.permissions.rundepth import RUNS_DIR
-from rsched.runs import finishline, runledger
+from rsched.runs import finishline, ledger
 from rsched.sandbox import ownseal, sealednames, sealtable
 
 TS = "20261121-060000"
@@ -42,8 +42,8 @@ def test_the_names_are_their_owners_constants():
     names = {s.name for s in SEALS}
     assert sealtable.DOC_CACHE_DIR == docread.CACHE_DIR
     for owned in (CONFIG_FILE, RUNS_DIR, outputs.OUTPUTS_DIR, docread.CACHE_DIR,
-                  str(finishline.FILE), str(obligations.FILE), runledger.FILE,
-                  runledger.ARCHIVE_DIR, JOBS_FILE, ".memory", "main.md", "stages",
+                  str(finishline.FILE), str(obligations.FILE), ledger.FILE,
+                  ledger.ARCHIVE_DIR, JOBS_FILE, ".memory", "main.md", "stages",
                   "tuning.yaml"):
         assert owned in names, owned
 

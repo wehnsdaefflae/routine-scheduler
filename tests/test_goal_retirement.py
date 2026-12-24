@@ -208,7 +208,7 @@ def test_only_one_proposal_however_many_runs_follow(make_routine, tmp_path):
     """A reached finish line stays reached, so without queue-once every later run files one."""
     from types import SimpleNamespace
 
-    from rsched.runs import goalreached
+    from rsched.runs import retirement
 
     d = make_routine(slug="once")
     server = tmp_server(tmp_path)
@@ -216,8 +216,8 @@ def test_only_one_proposal_however_many_runs_follow(make_routine, tmp_path):
     ctx = SimpleNamespace(depth=0, server=server, routine=SimpleNamespace(
         dir=d, slug="once", name="Once"), run_id="once:1",
         transcript=SimpleNamespace(event=lambda *a, **k: None))
-    assert goalreached.maybe_propose_retirement(ctx) != ""
-    assert goalreached.maybe_propose_retirement(ctx) == ""
+    assert retirement.maybe_propose_retirement(ctx) != ""
+    assert retirement.maybe_propose_retirement(ctx) == ""
     assert len(pending.load_all(server.routines_home)) == 1
 
 

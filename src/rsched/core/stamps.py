@@ -4,7 +4,7 @@
 two stamps cannot be ordered as text: an offset moves a stamp across a UTC cutoff, and text
 order REVERSES across a DST change. Every comparison goes through `instant`. A run-ts is not
 handed to it — `fromisoformat` reads `20261001-080000` as a naive LOCAL time, though every
-run-ts is UTC; `runs.runindex.parse_run_ts` reads that form.
+run-ts is UTC; `runs.registry.parse_run_ts` reads that form.
 """
 
 from __future__ import annotations

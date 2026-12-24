@@ -72,7 +72,7 @@ class Subrun:
     abort_event: abortmark.AbortEvent    # set with the REASON the parent stopped it (F751)
     started_mono: float
     mode: str = child.PARALLEL         # a child.MODE_NOUN key — the scheduling mode only
-    parent_dir: Path | None = None     # where the hand-back lands (child.handback_dirname)
+    parent_dir: Path | None = None     # where the hand-back lands (handback.dirname)
     collected_paths: tuple = ()        # what actually landed there, parent-relative
     note: str = ""                     # e.g. "recipe X unavailable — builtin fallback"
     status: str = "running"            # running | ok | partial | failed | aborted

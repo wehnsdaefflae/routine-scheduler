@@ -28,7 +28,7 @@ from pathlib import Path
 from rsched.core import memo
 from rsched.core.paths import read_json
 from rsched.messages import decline, inbox, patchreceipt
-from rsched.runs import registry, runindex
+from rsched.runs import registry
 
 from .decisions_ledger import _audit_decisions
 
@@ -249,7 +249,7 @@ def _all_questions_fresh(server, home_kind: str, home: Path) -> list[dict]:
             # question is recognizable against what its run actually did.
             # ONE run read, by the ts the record carries — not a ts→run map of the whole index,
             # which cost 732 run reads per home for a dozen lookups on this instance (F1049).
-            run = runindex.run_at(info.cfg.dir, info.slug, str(q.get("asked") or ""))
+            run = registry.run_at(info.cfg.dir, info.slug, str(q.get("asked") or ""))
             if run:
                 item.setdefault("run_id", run.run_id)
                 item["run_state"] = run.state

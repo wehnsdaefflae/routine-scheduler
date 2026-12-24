@@ -1,9 +1,10 @@
 """Where a run's TRANSCRIPT may be CUT, and the one truncation that does it.
 
-Three callers cut a transcript and none may write a second truncation: the D69 rewind (⟲,
-keep THROUGH a turn), conversation branching (copy up to the same boundary) and the operator's
-refusal flag (⚑, keep everything BEFORE the message that opened a reply). Replaying what a cut
-leaves is `history.py`'s job.
+Three callers cut a transcript and none may write a second truncation: the rewind (⟲, keep
+THROUGH a turn), conversation branching (copy up to the same boundary) and the operator's
+refusal flag (⚑, keep everything BEFORE the message that opened a reply). A cut always lands on
+a clean turn boundary, so what it leaves replays into paired messages; what a resumed leg is
+told about that history (`resume_framing`) lives here because it depends on the cut.
 """
 
 from __future__ import annotations
@@ -11,13 +12,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from rsched.core.ids import now_iso
+from rsched.core.paths import atomic_write
+
+from . import artifact_snapshots
+from .transcript import read_events
+
 
 def cut_index_for_turn(events: list[dict], turn: int) -> int | None:
     """The event index that closes `turn` — its LAST assistant_action, plus the observation
     that answered it when there is one. None when the turn is not in the transcript.
 
     The one definition of a clean TURN BOUNDARY: a prefix that replays into paired messages,
-    never an assistant action with no result. A CHAINED turn (D203) carries one
+    never an assistant action with no result. A CHAINED turn carries one
     `assistant_action` per action, all stamped with the same `turn`, so "through turn N" is
     through the LAST of them.
     """
@@ -54,7 +61,7 @@ def _reauthored_note(ev: dict) -> bool:
 
 
 def _fork_turns(head: dict) -> list[int]:
-    """Every turn at which this conversation's history was FORKED, oldest first — E3.7(b).
+    """Every turn at which this conversation's history was FORKED, oldest first.
 
     A branch of a branch inherits every cut (`lineage`): the refusal flag and ⟲ address ANY
     reply, and an inherited one before the immediate fork would otherwise find no bound and
@@ -71,7 +78,7 @@ def _fork_turns(head: dict) -> list[int]:
 def _leg_start(events: list[dict], fin: int) -> tuple[int, bool]:
     """Where the leg that ended at `fin` began, and whether it is the conversation's FIRST:
     just past the previous reply's finish, or past inherited history (every fork in the header's
-    `lineage`, F325/E3.7) — whichever is latest — else just past the header.
+    `lineage`) — whichever is latest — else just past the header.
     """
     bounds = [i for i in range(fin) if events[i].get("type") == "finish"]
     head = events[0] if events and events[0].get("type") == "header" else {}
@@ -108,7 +115,7 @@ def reply_opening(events: list[dict], turn: int, ts: str) -> dict | None:
         keep = opened[0]
         while keep > start and _reauthored_note(events[keep - 1]):
             keep -= 1
-    # The newest turn that BOOKED usage: a chained reply (D203) books the whole turn on its
+    # The newest turn that BOOKED usage: a chained reply books the whole turn on its
     # FIRST action, so the last event of a chain carries none and `served_by` would be "".
     usage = next((events[i].get("usage") for i in reversed(turns)
                   if isinstance(events[i].get("usage"), dict)), None)
@@ -122,7 +129,7 @@ _RESUMED = ("this run was interrupted (budget/error) and is now RESUMED. The con
             "above is the run so far — continue from the last observation; do NOT restart "
             "from step 1. Re-orient briefly, then proceed.")
 #: …and a leg with no turn of its own above it: the ⚑ flag on a conversation's FIRST reply cuts
-#: back to the header alone (D246).
+#: back to the header alone.
 _RESUMED_EMPTY = ("this run is RESUMED, but NOTHING of it is above: the leg that ran before "
                   "this one was discarded, so there is no conversation to continue from and "
                   "no last observation to re-orient in. Treat this as the KICKOFF it now is — "
@@ -147,7 +154,7 @@ def resume_framing(replayed: list[dict]) -> str:
 
 def rewind_transcript(run_dir: Path, keep_through_turn: int | None = None, *,
                       before_reply: tuple[int, str] | None = None) -> dict | None:
-    """D69: rewind a conversation so a dead/derailed run can be RE-OPENED and continued from a
+    """Rewind a conversation so a dead or derailed run can be RE-OPENED and continued from a
     chosen point instead of being lost. ONE truncation, two cut points:
 
     - `keep_through_turn` keeps every event up to and INCLUDING that turn's assistant_action
@@ -164,12 +171,6 @@ def rewind_transcript(run_dir: Path, keep_through_turn: int | None = None, *,
     (kept/dropped counts, the last kept turn, the archive name), or None when there is no such
     cut point or nothing after it.
     """
-    from rsched.core.ids import now_iso
-    from rsched.core.paths import atomic_write
-
-    from . import artsnap
-    from .transcript import read_events
-
     tpath = run_dir / "transcript.jsonl"
     events, _ = read_events(tpath, 0)
     keep: int | None
@@ -199,8 +200,8 @@ def rewind_transcript(run_dir: Path, keep_through_turn: int | None = None, *,
                 and isinstance(e.get("turn"), int)), default=0)
     out = {"kept_events": len(kept), "dropped_events": len(dropped),
            "kept_through_turn": last, "archive": archive}
-    # …and the FILES, for an unversioned conversation (runs/artsnap.py): the newest snapshot
-    # at or before the kept turn. `artifacts` is reported only when a snapshot covered it.
-    if (snap := artsnap.restore(run_dir.parent.parent, last)) is not None:
+    # …and the FILES, for an unversioned conversation: the newest snapshot at or before the
+    # kept turn. `artifacts` is reported only when a snapshot covered it.
+    if (snap := artifact_snapshots.restore(run_dir.parent.parent, last)) is not None:
         out["artifacts"] = snap
     return out

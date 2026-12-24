@@ -29,6 +29,7 @@ from rsched.engine.observations.observations import format_observation, live_obs
 from rsched.engine.reminders import hookmirror
 from rsched.messages import channels, inbox
 from rsched.messages.reports import reports
+from rsched.runs import abortmark, handback
 
 from . import cancelcall, freightnote
 
@@ -43,6 +44,15 @@ def request_abort() -> None:
     process and, while a jailed command runs, by `process.run_jailed`.
     """
     _ABORT["flag"] = True
+
+
+def signalled(actor: str, reason: str) -> None:
+    """A signal handler's door: record WHO this signal is, then raise the process-wide flag —
+    in that order, because the flag ends the run and the record is its only witness
+    (`runs/abortmark.py`).
+    """
+    abortmark.record_signal(actor, reason)
+    request_abort()
 
 
 class RunAborted(Exception):  # noqa: N818 — control-flow signal (caught to finish as aborted)
@@ -254,10 +264,10 @@ def child_finished_message(*, mode: str, n: int, label: str, workflow: str, stat
 
     ONE headline for every mode; only the follow-on differs (a sequential child's result feeds
     the next one). `collected` names the deliverables the engine copied up, rendered by
-    `child.handback_text`, which every hand-back shares.
+    `handback.text`, which every hand-back shares.
     """
     head, _ = truncate(summary, cap=4000)
-    return child.handback_text(
+    return handback.text(
         headline=child.finished_headline(mode=mode, n=n, label=label, status=status,
                                          turns=turns, workflow=workflow),
         summary=head, paths=collected,

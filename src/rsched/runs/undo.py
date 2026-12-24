@@ -1,24 +1,11 @@
-"""UNDO A RUN: revert what one run wrote to a versioned routine (D269).
+"""UNDO A RUN: revert what one run wrote to a versioned routine.
 
-A routine's working directory is a git repo autocommitted at every run end
-(`engine/finish/autocommit.py`), so the material to undo is a commit. (The unversioned case — a
-conversation's artifact snapshots — is `runs/artsnap.py`.)
-
-**Three load-bearing bounds:**
-
-1. **Deliverables and the recipe — NEVER `state/`.** `state/` is what the NEXT run reads;
-   reverting it makes the next run repeat work or act on a world that no longer exists. A run
-   that touched only `state/` has nothing to undo, said as such.
-2. **Refused when a LATER commit touched the same paths** — a repo has several writers, and a
-   revert that silently loses a later edit is worse than none. The refusal names the commits.
-3. **A RESUMED run is several commits** (one per leg); undoing the run reverts all of them,
-   newest first, never only the last leg.
-
-**It reverts, it never rewrites:** history keeps both the work and its undo, so the undo is
-undoable and nothing pushed needs a force-update.
-
-`plan()` is read-only: what an undo WOULD do and why it would be refused, read by the run page
-before it offers the control.
+A routine's directory is a git repo committed at every run end, so the material to undo is the
+run's own commits — every leg of a resumed run, newest first. Three bounds hold: `state/` is
+never reverted, because it is what the NEXT run reads; an undo is refused when a later commit
+touched the same paths, naming them; and it REVERTS, never rewrites, so history keeps both the
+work and its undo. `plan` is the read-only half the run page asks before offering the control.
+(A conversation is unversioned: its undo is `artifact_snapshots`.)
 """
 
 from __future__ import annotations
@@ -27,10 +14,11 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from rsched.git.libgit import commit as commit_all
 from rsched.git.libgit import git
 
 #: The one directory an undo never touches — a run's own forward state (plan, notes, phase,
-#: obligations, the ledgers a later run reads). See bound 1 in the module docstring.
+#: obligations, the ledgers a later run reads).
 PROTECTED = "state/"
 
 
@@ -39,8 +27,8 @@ class Plan:
     """What an undo of one run would do. `ok` is False when it cannot or need not run.
 
     `commits` has NO DEFAULT on purpose: with `run_id` the only required field, every
-    `SimpleNamespace(run_id=…)` in the suite would read as a stand-in for this class to
-    `tests/test_double_conformance.py`.
+    `SimpleNamespace(run_id=…)` in the suite would read as a stand-in for this class to the
+    double-conformance test.
     """
 
     run_id: str
@@ -52,6 +40,7 @@ class Plan:
     why: str = ""
 
     def as_dict(self) -> dict:
+        """The plan as the API serves it."""
         return {"run_id": self.run_id, "commits": self.commits, "paths": self.paths,
                 "protected": self.protected, "blocked_by": self.blocked_by,
                 "ok": self.ok, "why": self.why}
@@ -71,7 +60,7 @@ def _lines(routine_dir: Path, *args: str) -> list[str]:
 def run_commits(routine_dir: Path, run_id: str) -> list[str]:
     """This run's own commits, NEWEST FIRST.
 
-    Matched on the commit SUBJECT, which `engine/loopend` writes as `<run id>: <status>` (and
+    Matched on the commit SUBJECT, which the run's ending writes as `<run id>: <status>` (and
     `<run id>: recipe revision (<status>)` for a revision leg) — the one place a run's identity
     reaches its repo. A resumed run owns one per leg, which is why this returns a list.
     """
@@ -154,8 +143,6 @@ def undo(routine_dir: Path, run_id: str) -> dict:
                                f"{(r.stderr or r.stdout).strip()[:300]}"}
         for rel in ready.protected:
             git(routine_dir, "checkout", "HEAD", "--", rel, timeout=20)
-        from rsched.git.libgit import commit as commit_all
-
         landed = commit_all(
             routine_dir,
             f"undo {run_id}: revert its {len(ready.paths)} file(s), state/ untouched",

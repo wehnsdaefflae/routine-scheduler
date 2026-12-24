@@ -24,7 +24,7 @@ from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notereads
 from rsched.health.log import log_health_event
 from rsched.messages import inbox
-from rsched.runs import abortmark, artsnap, revisearm, runkind
+from rsched.runs import abortmark, artifact_snapshots, revise, runkind
 
 from . import deliverables, ledgerentry, recipeproposal, reviewleg, reviseleg
 from .autocommit import autocommit
@@ -171,10 +171,10 @@ def finish_run(loop, status: str, summary: str, *, authored: bool = False,
                         f"the Decisions page ({card}).]")
     if leg:
         # The approved card is consumed by an AUTHORED finish and by nothing else
-        # (runs/revisearm.py): a leg the ENGINE ended — an exhausted model chain on its first
+        # (runs/revise.py): a leg the ENGINE ended — an exhausted model chain on its first
         # call, a spent reserved turn, an abort — never made the edit, so the operator's
         # approval stays on the Decisions page with its lines, and the result says so.
-        summary += revisearm.settle(ctx, authored=authored)
+        summary += revise.settle(ctx, authored=authored)
     finish_payload = {"status": run_status, "summary": summary, "authored": authored,
                       **({"budget_window": window} if window is not None else {})}
     if leg:
@@ -205,9 +205,9 @@ def finish_run(loop, status: str, summary: str, *, authored: bool = False,
                      (reviseleg.result_text(ctx.run_dir, summary, status) if leg
                       else summary + "\n") + deliverables.footer(produced))
         # A conversation is not versioned, so snapshot its artifacts per reply for ⟲ rewind
-        # (runs/artsnap.py; a routine has git). Best-effort: never fails a reply.
+        # (runs/artifact_snapshots.py; a routine has git). Best-effort: never fails a reply.
         if runkind.is_conversation(ctx):
-            artsnap.take(ctx.routine.dir, ctx.run_ts, ctx.turn)
+            artifact_snapshots.take(ctx.routine.dir, ctx.run_ts, ctx.turn)
         # P1: the engine writes the LEDGER.md entry, before the autocommit commits it
         ledgerentry.record(loop, status, summary)
         if not leg:   # what is still owed, committed with the run that left it owed

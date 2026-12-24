@@ -42,7 +42,7 @@ def _lazy_imports(module: str) -> list[str]:
 
 
 def test_the_finish_gate_imports_the_whole_finish_path_at_module_scope():
-    """The gate's three lazy imports (`verifier`, `assist`, `goalreached`) are what made the
+    """The gate's three lazy imports (`verifier`, `assist`, `retirement`) are what made the
     2026-10-09 loss possible: the engine holds this module's bytecode from boot, but a lazy
     import resolves its target FRESH FROM DISK at the finish, so a run that edits src/rsched/
     reaches its ending with an old caller calling a new module. None of the three imports
