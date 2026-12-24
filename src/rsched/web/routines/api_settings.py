@@ -15,8 +15,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from rsched.core.paths import read_yaml
-from rsched.library.patterns import store
-from rsched.settings import drafts, fields
+from rsched.library import patterns as pattern_files
+from rsched.settings import drafts, fields, patterns
 from rsched.settings.patch_merge import reconciled_triggers
 from rsched.settings.patchmodels import RoutinePatch
 from rsched.settings.recommend import CHECK_MESSAGE
@@ -54,7 +54,7 @@ def _settings_payload(request: Request, slug: str) -> dict:
     info = _info(request, slug)
     server = _state(request).server
     saved = fields.snapshot(info.cfg)
-    pattern = store.read(server.libraries_home, info.cfg.pattern) if info.cfg.pattern else None
+    pattern = patterns.read(server.libraries_home, info.cfg.pattern) if info.cfg.pattern else None
     draft = drafts.prune(server.routines_home, slug, saved, info.cfg.pattern)
     lane = _lane_managed(server, slug)
     keys = sorted(pattern["settings"]) if pattern else list(DEFAULT_PATTERN_FIELDS)
@@ -62,7 +62,7 @@ def _settings_payload(request: Request, slug: str) -> dict:
     # it can neither depart from a pattern nor distinguish two of them.
     compared = [k for k in keys if not (lane and k == "schedule")]
     candidate = {k: saved[k] for k in compared}
-    identical = [p["slug"] for p in store.list_all(server.libraries_home)
+    identical = [p["slug"] for p in patterns.list_all(server.libraries_home)
                  if sorted(p["settings"]) == keys
                  and fields.matches(candidate, {k: p["settings"][k] for k in compared})]
     overrides = (fields.overrides(saved, {k: v for k, v in pattern["settings"].items()
@@ -210,7 +210,7 @@ def propose_pattern(request: Request, slug: str, body: FollowBody) -> dict:
     """
     info = _info(request, slug)
     server = _state(request).server
-    pattern = store.read(server.libraries_home, body.pattern)
+    pattern = patterns.read(server.libraries_home, body.pattern)
     if pattern is None:
         raise HTTPException(404, f"no settings pattern {body.pattern!r}")
     saved = fields.snapshot(info.cfg)
@@ -237,11 +237,11 @@ def recommend_settings(request: Request, slug: str) -> dict:
     main = info.cfg.dir / "main.md"
     task = (info.cfg.description + "\n\n"
             + (main.read_text(encoding="utf-8") if main.is_file() else ""))
-    current = store.read(server.libraries_home, info.cfg.pattern) if info.cfg.pattern else None
+    current = patterns.read(server.libraries_home, info.cfg.pattern) if info.cfg.pattern else None
     workflow = (current or {}).get("workflow") or info.cfg.workflow_slug
     chosen = recommend.choose(server, workflow=workflow, name=info.cfg.name, task=task)
     saved = fields.snapshot(info.cfg)
-    pattern = store.read(server.libraries_home, chosen) if chosen else None
+    pattern = patterns.read(server.libraries_home, chosen) if chosen else None
     changes: dict[str, dict] = {}
     base = dict(saved)
     if pattern is not None and pattern["slug"] != info.cfg.pattern:
@@ -281,23 +281,23 @@ def save_as_pattern(request: Request, slug: str, body: SaveAsBody) -> dict:
     keys = [k for k in (body.fields or _settings_payload(request, slug)["save_as_fields"])
             if k in fields.BY_KEY and fields.BY_KEY[k].governable]
     settings = {k: saved[k] for k in keys}
-    same = [p["slug"] for p in store.list_all(server.libraries_home)
+    same = [p["slug"] for p in patterns.list_all(server.libraries_home)
             if sorted(p["settings"]) == sorted(keys) and fields.matches(settings, p["settings"])]
     if same:
         raise HTTPException(409, f"pattern {same[0]!r} already carries exactly these values — "
                                  "follow it instead of saving a copy")
-    new_slug = store.unique_slug(server.libraries_home, body.title)
-    workflow = body.workflow or (store.read(server.libraries_home, info.cfg.pattern) or {}).get(
+    new_slug = pattern_files.unique_slug(server.libraries_home, body.title)
+    workflow = body.workflow or (patterns.read(server.libraries_home, info.cfg.pattern) or {}).get(
         "workflow") or info.cfg.workflow_slug or "general-task"
     try:
-        pattern = store.create(server.libraries_home, new_slug, {
+        pattern = patterns.create(server.libraries_home, new_slug, {
             "title": body.title, "summary": body.summary, "when": body.when,
             "workflow": workflow, "settings": settings, "from_routine": slug})
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     libgit.commit(server.libraries_home, f"new settings pattern {new_slug} from {slug} via web",
                   routines_home=server.routines_home,
-                  paths=[f"{store.SUBDIR}/{new_slug}.yaml"])
+                  paths=[f"{pattern_files.SUBDIR}/{new_slug}.yaml"])
     apply_updates(request, info, {"pattern": new_slug},
                   message=f"follow new settings pattern {new_slug} via web")
     return {"ok": True, "pattern": pattern, **_settings_payload(request, slug)}
@@ -306,19 +306,19 @@ def save_as_pattern(request: Request, slug: str, body: SaveAsBody) -> dict:
 @router.get("/patterns")
 def list_patterns(request: Request) -> dict:
     server = _state(request).server
-    rows = store.list_all(server.libraries_home)
+    rows = patterns.list_all(server.libraries_home)
     for p in rows:
-        p["followers"] = store.followers(server.routines_home, p["slug"])
+        p["followers"] = pattern_files.followers(server.routines_home, p["slug"])
     return {"patterns": rows, "meta": _meta()}
 
 
 @router.get("/patterns/{slug}")
 def pattern_detail(request: Request, slug: str) -> dict:
     server = _state(request).server
-    pattern = store.read(server.libraries_home, slug)
+    pattern = patterns.read(server.libraries_home, slug)
     if pattern is None:
         raise HTTPException(404, f"no settings pattern {slug!r}")
-    return {**pattern, "followers": store.followers(server.routines_home, slug)}
+    return {**pattern, "followers": pattern_files.followers(server.routines_home, slug)}
 
 
 @router.delete("/patterns/{slug}")
@@ -331,10 +331,10 @@ def delete_pattern(request: Request, slug: str) -> dict:
     from rsched.runs import registry
 
     server = _state(request).server
-    if not store.exists(server.libraries_home, slug):
+    if not pattern_files.exists(server.libraries_home, slug):
         raise HTTPException(404, f"no settings pattern {slug!r}")
     released = []
-    for follower in store.followers(server.routines_home, slug):
+    for follower in pattern_files.followers(server.routines_home, slug):
         info = registry.info(server, server.routines_home, follower)
         if info is None:
             continue
@@ -344,7 +344,7 @@ def delete_pattern(request: Request, slug: str) -> dict:
                              message=f"settings pattern {slug} deleted — follows none now",
                              fields=["pattern"])
         released.append(follower)
-    store.delete(server.libraries_home, slug)
+    pattern_files.delete(server.libraries_home, slug)
     libgit.commit(server.libraries_home, f"delete settings pattern {slug} via web",
-                  routines_home=server.routines_home, paths=[f"{store.SUBDIR}/{slug}.yaml"])
+                  routines_home=server.routines_home, paths=[f"{pattern_files.SUBDIR}/{slug}.yaml"])
     return {"ok": True, "released": released}

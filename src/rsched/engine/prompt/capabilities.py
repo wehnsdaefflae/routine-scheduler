@@ -63,15 +63,15 @@ def _permission_notes(ctx: RunContext, active: list[str]) -> str:
     capped. This is the ONLY prose a permission contributes to the prompt (permissions are
     an enforcement surface, not standards); the general RULES carry the principles.
     """
-    from rsched.library import library_docs
+    from rsched.library import docs
 
     home = ctx.server.permissions_home
     chunks = []
     for slug in active:
-        raw = library_docs.read_doc(home, slug)
+        raw = docs.read_doc(home, slug)
         if not raw:
             continue
-        body = library_docs.doc_body(raw).strip()
+        body = docs.doc_body(raw).strip()
         if not body:
             continue
         if len(body) > PERMISSION_NOTE_MAX_CHARS:
@@ -309,7 +309,7 @@ def capabilities_digest(ctx: RunContext, allowed_kinds: set[str] | None = None) 
         parts.append(machines)
     if {"child", "detach"} & set(kinds):
         try:
-            from rsched.library.workflows.library import list_workflows
+            from rsched.library.workflows import list_workflows
 
             patterns = list(list_workflows(ctx.server.libraries_home))
         except Exception:

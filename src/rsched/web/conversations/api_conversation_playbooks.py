@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from rsched.library.playbooks import playbook_distill, playbook_setup
+from rsched.authoring import playbook_distill
+from rsched.library import playbook_setup
 
 from .conversations_common import conversation_info
 
@@ -20,7 +21,7 @@ def save_playbook(request: Request, slug: str) -> dict:
     FastAPI runs it in a worker thread, so the blocking inference never stalls the event loop.
     """
     from rsched.git import libgit
-    from rsched.library.playbooks import playbooks
+    from rsched.library import playbooks
 
     info = conversation_info(request, slug)
     server = request.app.state.server
@@ -49,7 +50,7 @@ def update_playbook(request: Request, slug: str) -> dict:
     playbook; 404 if that playbook was since deleted (Save a new one instead).
     """
     from rsched.git import libgit
-    from rsched.library.playbooks import playbooks
+    from rsched.library import playbooks
 
     info = conversation_info(request, slug)
     server = request.app.state.server

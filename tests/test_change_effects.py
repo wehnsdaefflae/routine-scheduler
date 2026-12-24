@@ -220,7 +220,7 @@ def test_a_count_is_compared_only_where_it_was_counted_the_same_way():
 
 
 def test_the_skipped_stage_count_is_compared_only_since_its_own_ruler_moved():
-    """`stages_skipped` has its OWN cutoff, 0.366.10: F563 made `statemap.stage_coverage` fold a
+    """`stages_skipped` has its OWN cutoff, 0.366.10: F563 made `stages.stage_coverage` fold a
     second source — the phases a run WROTE into its phase cursor — where before only re-reading
     `stages/<name>.md` counted as entering. The same work then skipped fewer stages (measured
     2026-09-26: 24 of 73 fleet runs reported >=60% of their declared stages skipped,

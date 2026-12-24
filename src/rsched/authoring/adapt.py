@@ -19,8 +19,9 @@ import logging
 from pathlib import Path
 
 from rsched.config.outcome import OutcomeConfig
-from rsched.library.workflows.library import head_commit, read_workflow
-from rsched.library.workflows.pyworkflow import dump_markdown
+from rsched.library.pyworkflow import dump_markdown
+from rsched.library.repo import head_commit
+from rsched.library.workflows import read_workflow
 from rsched.lint import patternchecks
 
 from .pipeline import _pipeline
@@ -44,7 +45,7 @@ def materialize(home: Path, slug: str) -> tuple[str, dict]:
     """Single-file workflow → the routine's main.md content (whole workflow rendered to markdown).
     The Python pattern is rendered to markdown — the orchestrator acts it out.
     """
-    from rsched.library.workflows.pyworkflow import render_markdown
+    from rsched.library.pyworkflow import render_markdown
 
     meta, raw = read_workflow(home, slug)
     provenance = {"slug": slug, "commit": head_commit(home), "version": meta.get("version", 0)}
@@ -98,7 +99,7 @@ def decompose(server, slug: str, instruction: str, *,
         # a stageless recipe is a real quality drop — the fallback must never be silent
         log.warning("decompose(%s) pipeline failed — materializing the whole pattern as "
                     "main.md", slug, exc_info=exc)
-        from rsched.library.workflows.pyworkflow import render_markdown
+        from rsched.library.pyworkflow import render_markdown
 
         from .outcome_words import done_when_line
 

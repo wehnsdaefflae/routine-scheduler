@@ -9,7 +9,7 @@ import yaml
 from helpers import util_src, write_util
 from library_world import _break_sig, _git, build_world
 from rsched.daemon.watches.library_watch import LibraryWatch
-from rsched.library import library_drift
+from rsched.library import drift
 from rsched.messages import pending
 from rsched.setup.remedies import REMEDIES, surface_lines
 from rsched.setup.surface import BOOT_SEVERITIES, NOTE, routine_surface
@@ -103,7 +103,7 @@ def test_a_declined_secret_is_never_filed_as_library_drift(tmp_path, monkeypatch
         _unrelated(lib, name)
         watch._check()
     assert pending.load_all(routines) == []
-    assert library_drift.load(routines) == {}, "nothing was asked, so there is nothing to settle"
+    assert drift.load(routines) == {}, "nothing was asked, so there is nothing to settle"
 
 
 def test_a_drift_row_queued_for_a_declined_secret_is_withdrawn(tmp_path, monkeypatch):
@@ -159,7 +159,7 @@ def test_a_re_asked_gap_says_what_changed_since_the_answer(tmp_path, monkeypatch
     watch._check()
     rec = pending.load_all(routines)[0]
     assert not rec["fields"].get("reask"), "a FIRST ask has no previous answer to explain"
-    library_drift.settle(routines, rec, "drift acknowledged")
+    drift.settle(routines, rec, "drift acknowledged")
     pending.drop(routines, str(rec["id"]))
 
     # a second util declares the same secret, so the gap's stated reason widens
@@ -184,20 +184,20 @@ def test_a_reason_is_offered_only_against_an_answer_that_does_not_cover_the_gap(
     asked), a DIFFERENT entity's answer explains nothing, and a changed STATE is its own reason.
     """
     node = {"id": "secret:NEW_PIN", "state": "absent", "why": "needed by sig, sig2"}
-    answered = {library_drift.fingerprint("holder", {"id": "secret:NEW_PIN", "state": "absent",
+    answered = {drift.fingerprint("holder", {"id": "secret:NEW_PIN", "state": "absent",
                                                      "why": "needed by sig"}):
                 {"routine": "holder", "entity": "secret:NEW_PIN", "at": "2026-10-01T00:00:00Z"}}
-    reason = library_drift.reask_reason(answered, "holder", node)
+    reason = drift.reask_reason(answered, "holder", node)
     assert "needed by sig" in reason and "needed by sig, sig2" in reason
 
     # the answer IS this gap: never asked, so never explained
-    same = {library_drift.fingerprint("holder", node): {"routine": "holder", "at": "x"}}
-    assert library_drift.reask_reason(same, "holder", node) == ""
+    same = {drift.fingerprint("holder", node): {"routine": "holder", "at": "x"}}
+    assert drift.reask_reason(same, "holder", node) == ""
     # another routine's answer, and another entity's, say nothing about this one
-    assert library_drift.reask_reason(answered, "other", node) == ""
-    assert library_drift.reask_reason(
+    assert drift.reask_reason(answered, "other", node) == ""
+    assert drift.reask_reason(
         answered, "holder", {"id": "secret:OTHER", "state": "absent", "why": "w"}) == ""
     # a state change is a different question with a different answer
-    moved = library_drift.reask_reason(
+    moved = drift.reask_reason(
         answered, "holder", {"id": "secret:NEW_PIN", "state": "denied", "why": "needed by sig"})
     assert "absent" in moved and "denied" in moved

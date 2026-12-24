@@ -155,7 +155,7 @@ def test_buckets_by_stamp_and_by_date(tmp_path):
     """Stamped records bucket exactly; pre-stamp records are date-attributed (inferred);
     the newest change is regression-evaluated against the runs before it."""
     server, d = _setup(tmp_path)
-    from rsched.library.recipes import recipe_log
+    from rsched.library.recipe_versions import recipe_log
     v1 = recipe_log(d)[0]["commit"]
     (d / "main.md").write_text("# v2\n", encoding="utf-8")
     _git(d, "add", "-A")

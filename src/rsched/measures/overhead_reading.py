@@ -14,7 +14,7 @@ import statistics
 from pathlib import Path
 
 from rsched.core import memo
-from rsched.library.recipes import recipe_log
+from rsched.library.recipe_versions import recipe_log
 from rsched.runs.usage_stream import stream_path, usage_runs
 
 #: The buckets a run's landed actions are counted into, and the keys its `overhead` record
@@ -91,8 +91,9 @@ def _measured(routines_home: Path) -> dict[str, list[dict]]:
 
 def current_recipe(routine_dir: Path) -> str | None:
     """The routine's current recipe version — the newest commit touching its recipe files — or
-    None for a dir without git history. READ-ONLY, unlike `recipes.current_recipe_commit`, which
-    snapshots dirty recipe files at a run's start: a read model never commits.
+    None for a dir without git history. READ-ONLY, unlike
+    `recipe_versions.current_recipe_commit`, which snapshots dirty recipe files at a run's
+    start: a read model never commits.
     """
     git = Path(routine_dir) / ".git"
     if not git.is_dir():

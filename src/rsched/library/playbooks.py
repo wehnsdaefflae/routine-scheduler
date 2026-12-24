@@ -1,17 +1,9 @@
-"""One-shot playbooks — a fourth library doc category, alongside workflows/rules/permissions.
+"""PLAYBOOKS on disk: saved, generalized conversation briefs that seed a new conversation.
 
-A **playbook** is a saved, generalized conversation BRIEF (NOT a control-flow workflow): the
-proven spec of a kind of work, captured from a finished conversation and reused to seed a new
-one. It mirrors the save-instruction / use-instruction pattern — an always-loaded `MAIN.md`
-(front matter + Parameters/Instructions/Notes) plus optional on-demand detail files, each
-playbook living in its own subfolder `<library>/playbooks/<slug>/`. The catalog is derived live
-from each MAIN.md's front matter (there is no index file); the whole set is git-versioned and
-synced with the rest of the library (`git add -A` at the repo root already covers it).
-
-Distinct from a routine's "recipe" (its materialized main.md): a playbook is a library template,
-never executed. Git lives at the library ROOT — commit with `libgit.commit(home, message,
-routines_home=…, paths=["playbooks/<slug>"])` (C1.10) and read it with
-workflows.library.head_commit / git_log (this module is pure storage).
+Each is a folder `<library>/playbooks/<slug>/` with an always-loaded `MAIN.md` (front matter,
+then parameters and instructions) and optional detail files read on demand. A playbook is a
+template, never executed. The catalog is derived from the front matter; there is no index. This
+module only stores: the caller lints before a write and commits `playbooks/<slug>` after it.
 """
 
 from __future__ import annotations
@@ -22,13 +14,13 @@ from pathlib import Path
 
 import yaml
 
+from rsched.core.frontmatter import parse_lenient
 from rsched.core.ids import is_slug
 from rsched.core.paths import atomic_write
-from rsched.library.library_docs import parse_lenient
 
 MAIN = "MAIN.md"
-# The front-matter keys that define a playbook, in the order MAIN.md writes them. `when` is the
-# one-line catalog entry (== the doc's description); `axis` is the generalization axis.
+#: The front-matter keys, in the order MAIN.md writes them. `when` is the one-line catalog entry
+#: and `axis` names what varies between uses.
 FRONT_KEYS = ("slug", "title", "when", "tags", "axis", "updated")
 
 
@@ -40,10 +32,8 @@ def playbooks_dir(home: Path) -> Path:
 def _playbook_dir(home: Path, slug: str) -> Path | None:
     """`<library>/playbooks/<slug>`, or None when `slug` is not a slug.
 
-    The ONE gate between a caller's slug and the filesystem. The web routes pass the URL
-    segment straight through, and `%2E%2E` arrives as `..` — `playbooks/..` is the library
-    ROOT, so a delete of it was an rmtree of the whole library repo, history included. Every
-    playbook slug is minted by `ids.slugify`, so the slug alphabet refuses nothing real.
+    The ONE gate between a caller's slug and the filesystem: web routes pass the URL segment
+    straight through, and `playbooks/..` is the library root, which a delete would take whole.
     """
     return playbooks_dir(home) / slug if is_slug(slug) else None
 
@@ -55,15 +45,14 @@ def _safe_detail_name(name: str) -> str:
 
 
 def list_playbooks(home: Path) -> list[dict]:
-    """Catalog: one entry per `<slug>/MAIN.md`, derived live from its front matter. `summary` and
-    `when` are the same one-line 'when to reuse' string (kept under both keys so the Library tab's
-    generic renderer and the picker both find it).
+    """One entry per playbook, by slug. `summary` and `when` are the same line under both keys:
+    the Library tab's generic renderer reads one and the picker the other.
     """
     d = playbooks_dir(home)
     if not d.is_dir():
         return []
     out: list[dict] = []
-    # a folder whose name is no slug is nothing the store can open, so the catalog omits it
+    # a folder whose name is no slug cannot be opened by one, so the catalog omits it
     for sub in sorted(p for p in d.iterdir() if p.is_dir() and is_slug(p.name)):
         main = sub / MAIN
         if not main.is_file():
@@ -78,22 +67,20 @@ def list_playbooks(home: Path) -> list[dict]:
                     "axis": str(meta.get("axis") or "").strip(),
                     "tags": meta.get("tags") or [],
                     "updated": str(meta.get("updated") or ""),
-                    # The RAW `setup:` declaration, exactly as the document wrote it. This is
-                    # storage, so it neither validates nor sanitizes: the web layer turns it
-                    # into the credential-free proposal a person confirms, against the live
-                    # library, in one place (playbook_setup.proposal — D313).
+                    # as the document wrote it: `playbook_setup.proposal` is what sanitizes it
                     "setup": meta.get("setup") if isinstance(meta.get("setup"), dict) else {},
                     "details": details})
     return out
 
 
 def slugs(home: Path) -> list[str]:
+    """The slugs `list_playbooks` lists."""
     return [p["slug"] for p in list_playbooks(home)]
 
 
 def read_playbook(home: Path, slug: str) -> dict | None:
-    """{slug, content (full MAIN.md), body (MAIN.md minus front matter), meta, details:{name:body}}
-    or None when the playbook does not exist.
+    """`{slug, content (whole MAIN.md), body (without front matter), meta, details: {name: text}}`,
+    or None when there is no such playbook.
     """
     sub = _playbook_dir(home, slug)
     if sub is None or not (sub / MAIN).is_file():
@@ -115,9 +102,11 @@ def read_detail(home: Path, slug: str, name: str) -> str | None:
 
 
 def compose_main(meta: dict, body: str) -> str:
-    """Assemble a MAIN.md: our fixed front-matter key order (dropping empties), then the body."""
+    """A MAIN.md: the canonical front-matter keys in order, any others after them, empty values
+    dropped, then the body.
+    """
     ordered = {k: meta[k] for k in FRONT_KEYS if str(meta.get(k) or "").strip() or meta.get(k) == 0}
-    for k, v in meta.items():   # keep any extra keys after the canonical ones
+    for k, v in meta.items():
         if k not in ordered and v not in (None, ""):
             ordered[k] = v
     fm = yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True).strip()
@@ -126,9 +115,8 @@ def compose_main(meta: dict, body: str) -> str:
 
 def write_playbook(home: Path, slug: str, *,
                    main: str, details: dict[str, str] | None = None) -> None:
-    """Write `<slug>/MAIN.md` (full text, front matter included), creating the subfolder. When
-    `details` is a dict, it is reconciled — files not in it are removed (so a revision drops stale
-    ones); when `details` is None the existing detail files are left untouched (a MAIN-only edit).
+    """Write MAIN.md (its full text) and, when `details` is given, make the detail files exactly
+    those: one not named is removed, so a revision drops stale ones. None leaves them alone.
     Raises ValueError for a `slug` that is not one.
     """
     sub = _playbook_dir(home, slug)
@@ -149,6 +137,7 @@ def write_playbook(home: Path, slug: str, *,
 
 
 def delete_playbook(home: Path, slug: str) -> bool:
+    """Remove the whole folder; False when there is none."""
     sub = _playbook_dir(home, slug)
     if sub is None or not sub.is_dir():
         return False

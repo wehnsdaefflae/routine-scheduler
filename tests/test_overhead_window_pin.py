@@ -21,7 +21,7 @@ from pathlib import Path
 from helpers import write_usage_stream
 from rsched.core import memo
 from rsched.engine import overhead
-from rsched.library.recipes import recipe_log
+from rsched.library.recipe_versions import recipe_log
 from rsched.measures import overhead_reading, regression, run_health
 from run_builders import git_in
 

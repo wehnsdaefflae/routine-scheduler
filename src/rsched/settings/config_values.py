@@ -21,13 +21,14 @@ from rsched.config.base import DECISION_ROLES, UNCENSORED_OFF
 from rsched.config.outcome import MAX_MEASURES, OutcomeConfig
 from rsched.config.routine import load_routine
 from rsched.config.server import ServerConfig
-from rsched.library import library_reads
+from rsched.library import reads
 from rsched.permissions.capabilities import (
     DEFAULT_KIND_SOURCE,
     SETTING_DEFAULTS,
     capabilities_for,
     floor_capabilities,
 )
+from rsched.permissions.declarations import library_requires
 from rsched.permissions.entities import normalize_grants
 
 from .configflow import MODEL_ROW_KEY, SERVER_KEY
@@ -82,9 +83,9 @@ def _resolve_capabilities(ctx: Any, patch: dict, target: str) -> _Resolved | Non
     docs = patch.get("permissions")
     if not isinstance(docs, list):
         docs = list(cfg.permissions or [])
-    available = set(library_reads.doc_slugs(ctx.server.permissions_home))
+    available = set(reads.doc_slugs(ctx.server.permissions_home))
     active = [p for p in docs if isinstance(p, str) and p in available]
-    lib = library_reads.requires(ctx.server.permissions_home)
+    lib = library_requires(ctx.server.permissions_home)
     written = floor_capabilities(
         active, lib, capabilities_for(active, lib, dict(patch["capabilities"])))
     return _Resolved(target or rdir.name, cfg.capabilities or {}, active, lib, written)

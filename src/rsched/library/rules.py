@@ -1,19 +1,8 @@
-"""The general RULES a routine practises: the held set and when each one applies.
+"""The general RULES a routine practises: which it holds, when each applies, and changing the set.
 
-A rule lives in exactly ONE place — `<libraries_home>/rules/<slug>.md`. A routine holds
-SLUGS (routine.yaml `rules:`), never copies, so a library revision reaches every holder at
-once and a run reads the prose on demand (`read_rule`) instead of carrying its own drifted
-fork. That is the whole point of the layer: a rule is general, the run applies it to its
-particular case, and the rules-review meta routine improves the shared text from what runs
-actually did with it.
-
-The two halves are owned separately. The SET is config: no run writes routine.yaml, so
-binding and unbinding is the user's, and this module is the web layer's arm for it. The PROSE
-is the library's, editable on the Library tab and — for a routine holding the rule-authoring
-capability — with the `write_rule` action, under its own approval level (grants.rule_confirm)
-because a revision lands on every holder. The prompt names each held rule beside the one line
-saying WHEN it applies (`when_lines`), read from the rule itself at every boot, so a routine's
-picture of its rules is never a copy that drifted.
+`routine.yaml`'s `rules:` holds SLUGS, never copies, so a library revision reaches every holder
+at once. The set is config and no run writes it: `apply_changes` is the person's arm, called by
+the web layer. The prose is the library's, edited there under its own approval.
 """
 
 from __future__ import annotations
@@ -25,16 +14,14 @@ import yaml
 from rsched.core.ids import is_slug
 from rsched.core.paths import atomic_write_yaml, read_yaml
 
-from . import library_docs
+from . import docs
 
 CONFIG_FILE = "routine.yaml"
 
 
 def current_rules(routine_dir: Path) -> list[str]:
-    """The slugs this routine practises — routine.yaml's `rules:` list IS the state.
-
-    Lenient on purpose: a hand-broken yaml reads as "no rules" rather than crashing the
-    routine page or a run boot. The strict parse belongs to config.load_routine.
+    """The slugs this routine holds, in order. A hand-broken file reads as "no rules" rather
+    than failing a page or a boot; the strict parse is the config loader's.
     """
     try:
         raw = read_yaml(routine_dir / CONFIG_FILE, {})
@@ -53,23 +40,21 @@ def _write_rules(routine_dir: Path, slugs: list[str]) -> None:
 
 
 def summaries(rules_home: Path, slugs: list[str]) -> dict[str, str]:
-    """{slug: summary} for the held rules, in the held order. A slug the library no longer
-    carries keeps its de-slugged name — the index still names what the routine expects, and
-    the run's `read_rule` reports the miss with the available set.
+    """{slug: summary} in the given order. A slug the library no longer carries keeps its own
+    words, so the listing still names what the routine expects.
     """
-    known = {d["slug"]: d["summary"] for d in library_docs.list_docs(rules_home)}
+    known = {d["slug"]: d["summary"] for d in docs.list_docs(rules_home)}
     return {slug: known.get(slug) or slug.replace("-", " ") for slug in slugs}
 
 
 def when_lines(rules_home: Path, slugs: list[str]) -> list[str]:
-    """`<slug> — <when it applies>` per held rule, in the held order — what the prompt shows
-    so a run knows which rule to read before which moment. A rule the library no longer carries
-    says so; `read_rule` names what is there.
+    """`<slug> — <when it applies>` per rule, in the given order: what the prompt shows, so a run
+    knows which rule to read before which moment.
     """
-    docs = {d["slug"]: d for d in library_docs.list_docs(rules_home)}
+    known = {d["slug"]: d for d in docs.list_docs(rules_home)}
     out = []
     for slug in slugs:
-        doc = docs.get(slug)
+        doc = known.get(slug)
         when = ((doc.get("effect") or {}).get("when") or doc.get("summary") or "") if doc \
             else "not in the library any more"
         out.append(f"{slug} — {when}")
@@ -77,19 +62,18 @@ def when_lines(rules_home: Path, slugs: list[str]) -> list[str]:
 
 
 def unknown(rules_home: Path, slugs: list[str]) -> list[str]:
-    """The slugs the library holds no rule for (or that are not slugs at all), in order — the
-    one reading the picker's accept and a proposal's filing judge share.
+    """The slugs the library holds no rule for, in order — the one reading a picker's accept and
+    a proposal's filing check share.
     """
-    known = set(library_docs.slugs(rules_home))
+    known = set(docs.slugs(rules_home))
     return [slug for slug in slugs if not is_slug(slug) or slug not in known]
 
 
 def apply_changes(rules_home: Path, routine_dir: Path, add: list[str],
                   remove: list[str]) -> tuple[list[str], list[str]]:
-    """One picker submission: add then remove, config written once. Returns
-    (added, removed) — the slugs that actually changed, so the caller can report honestly
-    and skip the git commit when nothing did. An add naming no library rule raises KeyError,
-    which the caller turns into a 400.
+    """Bind and unbind rules in one config write. Returns the slugs that actually changed, as
+    (added, removed), so nothing is committed or reported when nothing did. An `add` the library
+    does not hold raises KeyError, before anything is written.
     """
     held = current_rules(routine_dir)
     if missing := unknown(rules_home, add):

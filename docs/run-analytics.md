@@ -50,7 +50,7 @@ HEAD: the engine autocommits state and outputs at the end of every run, so HEAD 
 constantly while the recipe stays put.
 
 At run start the engine stamps the current recipe commit into the run
-(`rsched/library/recipes.py`):
+(`rsched/library/recipe_versions.py`):
 
 - If recipe files are **dirty** (the improver edited them since the last run; nothing
   commits a target dir until its own next run), they are first committed as a

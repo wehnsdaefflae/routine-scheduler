@@ -1,8 +1,8 @@
 """Per-routine recipe length for the Stats tab (F371 — user order 2026-08-21: the
 recipe's size as its own differently-colored bar chart with a trend, beside token usage).
 
-The recipe set is recipes.RECIPE_PATHSPECS (main.md + stages/ + tuning.yaml — the same
-files the write gates protect and recipes.py versions). Current length is a live worktree
+The recipe set is recipe_versions.RECIPE_PATHSPECS (main.md + stages/ + tuning.yaml — the same
+files the write gates protect and recipe_versions.py versions). Current length is a live worktree
 read in bytes (markdown prose: bytes ≈ chars); the trend baseline is the recipe blob
 sizes at the last commit at least TREND_DAYS old, read with `git ls-tree -r -l` so the
 whole baseline costs TWO git calls per routine. Those two are memoized on the routine
@@ -23,7 +23,7 @@ from pathlib import Path
 from rsched.config import ServerConfig
 from rsched.core import memo
 from rsched.git import libgit
-from rsched.library.recipes import RECIPE_PATHSPECS
+from rsched.library.recipe_versions import RECIPE_PATHSPECS
 
 #: The trend lookback: current length vs the recipe as committed this many days ago.
 TREND_DAYS = 30

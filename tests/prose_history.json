@@ -1,6 +1,5 @@
 {
   "markers": {
-    "src/rsched/library/bootstrap.py": 1,
     "src/rsched/daemon/cli_postdeploy.py": 4,
     "src/rsched/daemon/watches/backup_watch.py": 5,
     "src/rsched/daemon/reap/containerbirth.py": 9,
@@ -19,10 +18,6 @@
     "src/rsched/engine/loop/run_context.py": 1,
     "src/rsched/engine/actions/perform.py": 1,
     "src/rsched/engine/assists/points.py": 5,
-    "src/rsched/library/library_docs.py": 1,
-    "src/rsched/library/library_drift.py": 1,
-    "src/rsched/library/patterns/store.py": 1,
-    "src/rsched/library/playbooks/playbook_distill.py": 2,
     "src/rsched/daemon/postdeploy.py": 7,
     "src/rsched/readmodels/attention.py": 5,
     "src/rsched/readmodels/costs/cache_gap.py": 5,
@@ -31,16 +26,13 @@
     "src/rsched/readmodels/items/item_counts.py": 2,
     "src/rsched/readmodels/items/item_rows.py": 2,
     "src/rsched/readmodels/items/items.py": 1,
-    "src/rsched/library/library_reads.py": 2,
     "src/rsched/readmodels/messages.py": 1,
     "src/rsched/readmodels/health/operator_blocks.py": 3,
     "src/rsched/readmodels/items/orphans.py": 4,
     "src/rsched/readmodels/items/prose_closures.py": 2,
     "src/rsched/readmodels/stats/recipe_size.py": 1,
-    "src/rsched/library/statemap.py": 2,
     "src/rsched/readmodels/items/summaries.py": 1,
     "src/rsched/readmodels/health/wrong_turns.py": 3,
-    "src/rsched/library/seed_assists.py": 2,
     "src/rsched/web/fleet/api_changes.py": 1,
     "src/rsched/web/conversations/api_conversation_config.py": 1,
     "src/rsched/web/conversations/api_conversations.py": 2,
@@ -81,7 +73,6 @@
     "src/rsched/authoring/outcome_stub.py": 2,
     "src/rsched/authoring/pipeline.py": 1,
     "src/rsched/lint/recipelint.py": 1,
-    "src/rsched/authoring/scaffold.py": 1,
-    "src/rsched/library/taskcontract.py": 3
+    "src/rsched/authoring/scaffold.py": 1
   }
 }

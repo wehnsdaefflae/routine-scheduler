@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from rsched.library.patterns import store
+from rsched.settings import patterns
 
 SEED = __import__("pathlib").Path(__file__).resolve().parents[1] / "library-seed"
 
 
 def _seed_patterns() -> list[dict]:
-    return store.list_all(SEED)
+    return patterns.list_all(SEED)

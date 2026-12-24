@@ -180,9 +180,9 @@ def _rule_loop(tmp_path, lib, monkeypatch, written: list):
     """A top-level run holding rule-authoring with its dial off — the shape in which a
     `write_rule` reaches the library write, so the only thing under test is the guard."""
     from rsched.engine.actions import authoring
-    from rsched.library import library_docs
+    from rsched.library import docs
 
-    monkeypatch.setattr(library_docs, "write_doc",
+    monkeypatch.setattr(docs, "write_doc",
                         lambda home, name, content: written.append((name, content)))
     monkeypatch.setattr("rsched.git.libgit.commit", lambda *a, **k: True)
     ctx = SimpleNamespace(

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from rsched.core.paths import atomic_write, read_json
 from rsched.engine.loop.run_context import RunContext, resolve_action_path
-from rsched.library.statemap import STAGES_DIR
+from rsched.library.stages import STAGES_DIR
 from rsched.permissions import rundepth
 from rsched.sandbox import sealtable
 

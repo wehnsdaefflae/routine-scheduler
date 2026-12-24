@@ -119,11 +119,11 @@ def test_bootstrap_generates_and_backfills_the_routine_token(tmp_path, monkeypat
     """A fresh config carries both tokens; an existing config that predates the tier gains
     a routine_token at the next boot (idempotent — a second call changes nothing)."""
     import rsched.core.paths as paths_mod
-    from rsched.library.bootstrap import ensure_config
+    from rsched.config.first_boot import ensure_config
 
     monkeypatch.setattr(paths_mod, "config_file", lambda: tmp_path / "cfg" / "config.yaml")
-    import rsched.library.bootstrap as bootstrap_mod
-    monkeypatch.setattr(bootstrap_mod, "config_file", lambda: tmp_path / "cfg" / "config.yaml")
+    import rsched.config.first_boot as first_boot_mod
+    monkeypatch.setattr(first_boot_mod, "config_file", lambda: tmp_path / "cfg" / "config.yaml")
     assert ensure_config() is True
     text = (tmp_path / "cfg" / "config.yaml").read_text()
     assert "token:" in text and "routine_token:" in text

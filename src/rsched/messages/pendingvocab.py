@@ -14,8 +14,7 @@ from typing import TYPE_CHECKING
 
 from rsched.core.ids import is_slug
 from rsched.fleet import lanes
-from rsched.library.patterns import store
-from rsched.library.workflows import library
+from rsched.library import patterns, workflows
 
 if TYPE_CHECKING:
     from rsched.config import ServerConfig
@@ -46,7 +45,7 @@ def _routine_problem(server: ServerConfig, fields: dict) -> str:
                 "operator's accept click, so the proposal could never be built — a slug is "
                 "lowercase letters, digits and hyphens, starting with a letter or a digit.")
     workflow = str(fields.get("workflow") or "").strip()
-    known = sorted(w["slug"] for w in library.list_workflows(server.libraries_home))
+    known = sorted(w["slug"] for w in workflows.list_workflows(server.libraries_home))
     if workflow not in known:
         why = (" `generate` is the conversation flow's own choice — it DRAFTS a new pattern "
                "while a user watches, and the Decisions page has no way to draft one, so it is "
@@ -57,8 +56,8 @@ def _routine_problem(server: ServerConfig, fields: dict) -> str:
     # Refused on exactly the condition the scaffold raises on: a NAMED pattern the store does
     # not hold. An omitted one is sound — the accept lets the recommender choose.
     pattern = str(fields.get("pattern") or "").strip()
-    if pattern and store.read(server.libraries_home, pattern) is None:
-        held = ", ".join(p["slug"] for p in store.list_all(server.libraries_home))
+    if pattern and patterns.document(server.libraries_home, pattern) is None:
+        held = ", ".join(patterns.slugs(server.libraries_home))
         return (f"pattern: {pattern!r} is not a settings pattern this library holds, so "
                 f"`workflows.scaffold` refuses it on the accept click. It holds: "
                 f"{held or '(none)'}. Omit it to let the recommender choose.")

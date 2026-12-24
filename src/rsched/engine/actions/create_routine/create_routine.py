@@ -48,11 +48,11 @@ def _catalog(server) -> list[dict]:
     """Every BUILDABLE library pattern, one line each, and `generate` LAST — the real catalog
     the draft's choice is made against. `meta` patterns are excluded.
     """
-    from rsched.library.workflows import library
+    from rsched.library.workflows import list_workflows
 
     return [{"slug": w["slug"], "description": w["description"] or w["name"],
              **({"when_to_use": w["when_to_use"]} if w["when_to_use"] else {})}
-            for w in library.list_workflows(server.libraries_home)
+            for w in list_workflows(server.libraries_home)
             if META_TAG not in (w.get("tags") or [])] + [
         {"slug": GENERATE_SLUG,
          "description": "draft a NEW pattern fitted to this task, and build the routine on it",
@@ -134,9 +134,9 @@ def _settings_patterns(server, workflow: str) -> list[dict]:
     """The settings patterns a routine on `workflow` can follow, with the questions each one
     needs answered — what the preview shows so the clarification covers them.
     """
-    from rsched.library.patterns import store
+    from rsched.settings import patterns as pattern_store
 
-    patterns = store.list_all(server.libraries_home)
+    patterns = pattern_store.list_all(server.libraries_home)
     on_workflow = [p for p in patterns if p["workflow"] == workflow] or patterns
     return [{"slug": p["slug"], "summary": p["summary"], "when": p["when"],
              "asks": [a["question"] for a in p["asks"]]} for p in on_workflow]

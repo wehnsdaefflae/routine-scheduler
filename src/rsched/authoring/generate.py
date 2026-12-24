@@ -11,8 +11,10 @@ from rsched.core.ids import slugify
 from rsched.core.paths import atomic_write
 from rsched.endpoints import EndpointRegistry
 from rsched.git import libgit
+from rsched.library import docs
+from rsched.library.repo import rules_dir, workflows_dir
 from rsched.library.taskcontract import PATTERN_CONTRACT
-from rsched.library.workflows.library import list_rules, read_workflow, workflows_dir
+from rsched.library.workflows import read_workflow
 from rsched.lint.lint import lint_workflow_py
 
 FORMAT_SPEC = '''A library workflow is a single self-contained Python file (.py) that DEPICTS a
@@ -102,7 +104,7 @@ def generate(server: ServerConfig, instruction: str, hint: str = "",
     generation (a subtask drafting a pattern) fold its system-model spend into the run's budget.
     """
     home = server.libraries_home
-    rules = list_rules(home)
+    rules = sorted(docs.slugs(rules_dir(home)))
     _, example_raw = read_workflow(home, "general-task")   # a good Python workflow to imitate
     prompt = (
         "Draft ONE new workflow file for the workflow library, for recurring instructions "
@@ -184,7 +186,7 @@ def _strip_fence(text: str) -> str:
 
 
 def _slug_of(draft: str) -> str:
-    from rsched.library.workflows.pyworkflow import parse_py
+    from rsched.library.pyworkflow import parse_py
     try:
         return str(parse_py(draft).get("slug", ""))
     except (SyntaxError, ValueError):

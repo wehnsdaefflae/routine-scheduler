@@ -263,7 +263,7 @@ def test_the_two_filing_paths_refusals_are_byte_identical_after_the_move(server,
 
 def test_an_unknown_settings_pattern_is_refused_at_the_accept_instead_of_silently_dropped(
         server, client):
-    """D229 part 1. `scaffold` read the pattern with `store.read(...) or {}`: an unknown slug
+    """D229 part 1. `scaffold` read the pattern with `patterns.read(...) or {}`: an unknown slug
     answered None, `settings` fell to {}, the `pattern:` key was left OUT of routine.yaml and
     `recommend.at_creation` was handed "" — so the operator's click built a routine following
     NOTHING and said so nowhere. That silence is why filing could not judge `pattern` (a filing

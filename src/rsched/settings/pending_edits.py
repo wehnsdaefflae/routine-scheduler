@@ -18,7 +18,7 @@ from rsched.core import spool
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write, read_json, resolve_rel
 from rsched.git import libgit
-from rsched.library import recipes
+from rsched.library import recipe_versions
 
 FAMILY = "pending-edits"
 PREFIX = "pe"
@@ -44,10 +44,10 @@ def apply_file(routine_dir: Path, payload: dict, routines_home: Path, *,
 
 
 def apply_recipe_revert(routine_dir: Path, payload: dict, routines_home: Path) -> dict:
-    """Roll the recipe back to before a commit, through the `recipes.revert_recipe` the
+    """Roll the recipe back to before a commit, through the `recipe_versions.revert_recipe` the
     endpoint itself uses (it commits under the lock).
     """
-    return recipes.revert_recipe(routine_dir, str(payload["commit"]),
+    return recipe_versions.revert_recipe(routine_dir, str(payload["commit"]),
                                  routines_home=routines_home)
 
 
@@ -106,7 +106,7 @@ def apply_pending(routine_dir: Path, routines_home: Path, slug: str) -> list[dic
             row["result"] = applier(routine_dir, dict(rec.get("payload") or {}),
                                     routines_home)
             row["ok"] = True
-        except (KeyError, TypeError, ValueError, OSError, recipes.RecipeError) as exc:
+        except (KeyError, TypeError, ValueError, OSError, recipe_versions.RecipeError) as exc:
             row["ok"] = False
             row["error"] = f"{type(exc).__name__}: {exc}"
         results.append(row)

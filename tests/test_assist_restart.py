@@ -12,6 +12,7 @@ from rsched.engine.assists import dispatch, points, restart_hook
 from rsched.engine.assists.assist_restart import work_cut_by_daemon_exit
 from rsched.engine.memory import notes
 from rsched.library import assists as lib
+from rsched.reminders import assist_stats
 
 RULE = "evidence-discipline"
 LINE = "the daemon went down while this run was mid-work"
@@ -175,7 +176,7 @@ def test_the_fire_is_recorded_in_the_routines_own_tally(make_routine, tmp_path):
     _hold(routine_dir, [RULE])
     library = _library(tmp_path)
     restart_hook.at_daemon_exit(_server(library), [_run(routine_dir)], "SIGTERM")
-    tally = json.loads(lib.state_path(routine_dir).read_text(encoding="utf-8"))
+    tally = json.loads(assist_stats.state_path(routine_dir).read_text(encoding="utf-8"))
     assert any("on-work-cut-by-a-daemon-exit" in key for key in tally)
 
 

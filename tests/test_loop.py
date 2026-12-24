@@ -74,17 +74,18 @@ def test_apply_model_switch(make_routine):
 def test_ensure_decomposed_builds_main_on_run(make_routine, monkeypatch):
     """A routine created as (workflow + instruction) with no main.md — the wizard's clarify session —
     is decomposed on run: main.md + stages written, carrying the workflow's tools allowlist through."""
+    import rsched.library.repo as repo_mod
+    import rsched.library.workflows as lib_mod
     from rsched.authoring import adapt as adapt_mod
     from rsched.config import load_routine
     from rsched.engine.loop import runtime as runtime_mod
-    from rsched.library.workflows import library as lib_mod
 
     d = make_routine(slug="clarifyish")
     (d / "main.md").unlink()                                   # make it un-decomposed
     (d / "instruction.md").write_text("Refine this draft.\n")
     monkeypatch.setattr(lib_mod, "read_workflow", lambda home, slug: (
         {"tools": ["ask_user", "write_file", "finish"], "includes": ["ask-policy"], "version": 4}, ""))
-    monkeypatch.setattr(lib_mod, "head_commit", lambda home: "deadbee")
+    monkeypatch.setattr(repo_mod, "head_commit", lambda home: "deadbee")
     monkeypatch.setattr(adapt_mod, "decompose", lambda server, slug, instruction, **k: {
         "main": "## Run flow\n1. ask\n## Completion criteria\ndone", "stages": {"ask-step": "ask the user"}})
 

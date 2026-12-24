@@ -141,7 +141,7 @@ def test_autocommit_takes_the_repo_lock(tmp_path):
 
 
 def test_recipe_snapshot_takes_the_repo_lock(tmp_path):
-    from rsched.library.recipes import current_recipe_commit
+    from rsched.library.recipe_versions import current_recipe_commit
 
     _init_repo(tmp_path)
     (tmp_path / "main.md").write_text("# recipe\n", encoding="utf-8")   # a dirty recipe file
@@ -214,7 +214,7 @@ def test_ensure_library_clones_its_remote_into_an_empty_bind_mount(tmp_path):
 
 
 #: EMPTY, and C1.10 is finished. The set held the pass-throughs the first increment left to be
-#: judged before the move was repeated — `library_docs.py:git_commit` (3 call sites) and
+#: judged before the move was repeated — `docs.py:git_commit` (3 call sites) and
 #: the util library's `git_commit` (3). Both are converted and deleted, so from here the test below
 #: is a plain prohibition: no forwarder may stand in front of the primitive at all. The set
 #: stays here rather than being removed, because it is the shrink-only ratchet that refuses a

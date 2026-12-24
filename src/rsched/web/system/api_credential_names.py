@@ -41,7 +41,7 @@ from rsched.secrets import store as secret_store
 router = APIRouter(tags=["settings"])
 
 #: Config-file keys whose value is a credential, as the exporter's own name matcher reads them
-#: (`token`/`routine_token` are `bootstrap.TOKEN_KEYS`; an endpoint's inline key is
+#: (`token`/`routine_token` are `first_boot.TOKEN_KEYS`; an endpoint's inline key is
 #: `endpoints.<name>.api_key`). Served so a redactor need not hardcode this instance's shape.
 CONFIG_CREDENTIAL_FIELDS = ("token", "routine_token", "api_key", "password", "secret")
 

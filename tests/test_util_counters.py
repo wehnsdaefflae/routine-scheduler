@@ -186,7 +186,7 @@ def test_recipe_commit_stamped_from_git(make_routine, scripted):
     for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "scaffold")):
         subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t",
                         *args], capture_output=True, check=True, env=os.environ)
-    from rsched.library.recipes import current_recipe_commit
+    from rsched.library.recipe_versions import current_recipe_commit
 
     expected = current_recipe_commit(d, routines_home=None)
     assert expected

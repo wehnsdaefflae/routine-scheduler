@@ -80,7 +80,7 @@ def test_the_pattern_list_carries_slugs_and_not_descriptions(tmp_path, monkeypat
                                 "new, keep the server-side filter current."},
                 {"slug": "train-a-model",
                  "description": "Advance a model by verified increments on a remote machine."}]
-    monkeypatch.setattr("rsched.library.workflows.library.list_workflows",
+    monkeypatch.setattr("rsched.library.workflows.list_workflows",
                         lambda _home: list(patterns))
     text = capabilities.capabilities_digest(_ctx(tmp_path), allowed_kinds={"child", "util"})
     assert "answer-a-mailbox" in text and "train-a-model" in text, text

@@ -12,6 +12,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from rsched.core import memo
+from rsched.core.frontmatter import parse_lenient
+
 from .capabilities import normalize_capabilities
 from .entities import CLASSES, parse_entity
 
@@ -58,9 +61,6 @@ def normalize_expects(raw: object) -> tuple[dict, list[str]]:
 
 def _frontmatter(path: Path) -> dict:
     """One doc's frontmatter, leniently: a bad edit never takes policy loading down."""
-    # deferred: the library package imports this one
-    from rsched.library.library_docs import parse_lenient
-
     try:
         return parse_lenient(path.read_text(encoding="utf-8"))[0]
     except OSError:
@@ -92,3 +92,21 @@ def read_library_expects(docs_home: Path) -> dict[str, dict]:
         if exp:
             out[path.stem] = exp
     return out
+
+
+def library_requires(permissions_home: Path) -> dict[str, dict]:
+    """`read_library_requires`, read once per change. Shared between callers, which treat it as
+    IMMUTABLE.
+    """
+    return memo.memoized_shared(f"library-requires:{permissions_home}",
+                                memo.tree_paths(permissions_home, "*.md"),
+                                lambda: read_library_requires(permissions_home))
+
+
+def library_expects(docs_home: Path) -> dict[str, dict]:
+    """`read_library_expects`, read once per change. Shared between callers, which treat it as
+    IMMUTABLE.
+    """
+    return memo.memoized_shared(f"library-expects:{docs_home}",
+                                memo.tree_paths(docs_home, "*.md"),
+                                lambda: read_library_expects(docs_home))

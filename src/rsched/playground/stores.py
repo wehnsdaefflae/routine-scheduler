@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from rsched.library import library_docs
+from rsched.library import docs
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ def rules(libraries_home: Path) -> list[Condition]:
     """
     home = Path(libraries_home) / "rules"
     out: list[Condition] = []
-    for doc in library_docs.list_docs(home):
+    for doc in docs.list_docs(home):
         effect = doc.get("effect") or {}
         when = str(effect.get("when") or doc.get("summary") or "").strip()
         lines: list[str] = [

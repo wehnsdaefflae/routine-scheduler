@@ -7,8 +7,8 @@ import json
 
 import pytest
 
+from rsched.authoring import playbook_distill
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.library.playbooks import playbook_distill
 
 #: A reply in the shape `_normalize` consumes — the body key is `main`, not `main_body`
 #: (`main_body` is what `_normalize` RETURNS, and using it here made the fixture look fine

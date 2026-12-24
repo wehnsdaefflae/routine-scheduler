@@ -1,6 +1,6 @@
 # routine-scheduler server config (~/.config/routine-scheduler/config.yaml). Written from
 # config/config.example.yaml by the daemon's first boot — or by deploy/install.sh, which runs the
-# same bootstrap.ensure_config — with BOTH tokens replaced by random ones. Never copy the example
+# same first_boot.ensure_config — with BOTH tokens replaced by random ones. Never copy the example
 # by hand: a copy keeps its placeholder tokens, which anyone can read in the repository.
 
 bind: 127.0.0.1        # 0.0.0.0 to expose on the LAN

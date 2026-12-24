@@ -1,54 +1,24 @@
-"""A contract names only the task (P2) — the checks no generation prompt can guarantee.
+"""A CONTRACT names only the task: the checks, and the prompt text that states the rule.
 
-A routine's CONTRACT is what its documents hold it to: a library pattern's `DONE_WHEN`, a
-recipe's `## Done when` and the steps both describe. Every finish accounts for each Done-when
-line (`engine/finish/accounting.py`), so a line naming the run's OWN RECORD — a LEDGER entry, a
-phase write, a memory note, what the finish summary must say — buys a run turns of bookkeeping that
-deliver nothing to anyone. Measured 2026-11-06 over 24 routines' last runs: twelve spent more turns
-orienting on and recording themselves than on their task, and ~60% of the fleet's Done-when lines
-named a record. The engine owns that record (the finish summary is filed by it, the stage cursor is
-stamped when a run reads `stages/<name>.md`, a `note` side field files notes at no turn cost), so a
-contract that also asks the run for it asks twice.
-
-The CAUSE is the generator, so the rule lives first in the prompts that write these documents
-(`PATTERN_CONTRACT` for `generate.FORMAT_SPEC`, `RECIPE_CONTRACT` for the materialization
-prompts). What is checked here is the part a machine can be SURE of, with a fixed vocabulary:
-
-- `process_only(outcome)` — a Done-when outcome EVERY clause of which names the run's own
-  record (`PROCESS_OBJECTS`). Judged per clause because a product line often mentions a record
-  in passing ("each ride's key is in state/processed_rides.json and LEDGER.md has one entry") —
-  that line still names a task outcome, and its ledger clause is `ledger_instructions`' to
-  catch. The vocabulary names the RUN's record only: `LEDGER` in capitals (the file's name) or
-  a "ledger entry" — never a lower-case "the ledger", which in live recipes is as often a
-  product record a routine keeps for its task (an evaluation ledger's rows) — the work log,
-  `phase.json`, `.memory/` and notes, the finish summary or report, a cursor or high-water mark
-  as such. A `state/` file is NOT in it: a
-  watchlist, a manifest, a processed-ids file is the product or a cursor the task needs, and no
-  word list can tell those apart from bookkeeping. The routine's OUTCOME contract line (the one
-  naming `scripts/outcome.py`) is the task by definition and always counts as a task clause.
-- `ledger_instructions(text)` — a sentence telling a run to WRITE to the ledger or rotate it:
-  a ledger token beside a write verb. Reading what the engine filed is not an instruction to
-  write, so a sentence with a ledger token and no write verb passes, and so does one that is
-  negated ("no ledger of its own") or says the ENGINE writes it — a repaired recipe explains the
-  mechanism in exactly those words.
-
-Both are lint ERRORS: `lint.py` fails a library pattern on them (so `generate` repairs or
-refuses the draft), the materialization pipeline refuses a main/stage carrying them (one retry,
-then the verbatim pattern, which the library lint has already held), and `recipelint` reports
-them as FAIL rows that turn `rsched validate` red — every other recipe note is a phrasing
-report, these are a contract defect the operator has called critical.
+A routine's contract is what its documents hold it to — a pattern's `DONE_WHEN`, a recipe's
+`## Done when` and the steps both describe. The engine keeps the run's own record (its ledger,
+stage and notes), and a finish accounts for every line, so a line asking for that record buys
+bookkeeping that delivers nothing. The prompts that write these documents state the rule; the
+detectors here catch only what a fixed vocabulary can be SURE of, and every match is an error.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 
-#: What the run's OWN record is called. Each entry `(label, pattern)`; the label names the
-#: object in the finding. Case matters for `LEDGER`/`WORKLOG` (the file names) and nowhere else.
+#: What the run's OWN record is called, as `(label for the finding, pattern)`. Case matters for
+#: `LEDGER`/`WORKLOG`, the file names: a lower-case "the ledger" is as often a product a routine
+#: keeps for its task. A `state/` file is not here, because no word list can tell a watchlist or
+#: a cursor the task needs from bookkeeping.
 PROCESS_OBJECTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("a LEDGER entry", re.compile(r"\bLEDGER\b|(?i:\bledger[- ]entr(?:y|ies)\b)")),
-    # A ROTATION of the ledger, not any rotation: llmsectest-weekday's d3 "outranks the
-    # rotation" is its heavy phases' rotation, and the bare word read as the record (2026-11-19).
+    # a rotation OF THE LEDGER: a task may rotate things of its own
     ("a ledger rotation", re.compile(r"(?i)\bledger\b(?:\.md)?\W+(?:\w+\W+){0,4}?rotat\w*"
                                      r"|\brotat(?:e|ed|es|ing|ion)\b\W+(?:\w+\W+){0,4}?ledger\b")),
     ("a work-log entry", re.compile(r"\bWORKLOG\b|(?i:\bwork[- ]?log entr(?:y|ies)\b)")),
@@ -64,16 +34,15 @@ PROCESS_OBJECTS: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"(?i)\brecords? the run\b|\b(?:the|this) run.s (?:record|row|entry)\b")),
 )
 
-#: The routine's outcome contract (`engine/outcome_words.done_when_line`) — a task line always.
+#: The routine's outcome contract (`authoring/outcome_words.done_when_line`): always a task.
 _OUTCOME = re.compile(r"scripts/outcome\.py")
-#: Where one deliverable may end and the next begin. English and German (one live recipe is
-#: written in German, and its contract is held to the same rule).
+#: Where one deliverable may end and the next begin. Recipes are written in English and German,
+#: and both are held to the same rule.
 _CLAUSE = re.compile(r";|,?\s+(?:and|or|und|oder|but|then)\s+|,\s+|\s+—\s+|:\s+")
 _PAREN = re.compile(r"\([^()]*\)")
-#: A segment is a clause of its OWN — a second deliverable — only when it opens like a subject
-#: and carries a finite verb ("every audit pass ran over every repo"). Anything else continues
-#: its neighbour: "the finish report names every pass, what shipped, and every failure" is ONE
-#: deliverable (the report) whose object is a list, and a list item is never a task clause.
+#: A segment is a deliverable of its OWN only when it opens like a subject and carries a finite
+#: verb ("every audit pass ran over every repo"). Anything else continues its neighbour: "the
+#: finish report names every pass, what shipped, and every failure" is one deliverable.
 _SUBJECT = re.compile(
     r"(?i)^(?:the|a|an|every|each|all|any|no|its|this|that|his|her|their|one|exactly|both"
     r"|der|die|das|jede[rsn]?|ein(?:e|en)?|`|state/|[\w.-]+\.(?:md|json|jsonl|ya?ml))\b")
@@ -86,6 +55,7 @@ _MIN_CLAUSE_WORDS = 3
 
 
 def _segments(outcome: str) -> list[str]:
+    """The outcome cut wherever a deliverable MAY end, parentheses left out."""
     out: list[str] = []
     for part in _CLAUSE.split(_PAREN.sub(" ", outcome)):
         part = part.strip(" .,`*")
@@ -120,8 +90,8 @@ def clauses(outcome: str) -> list[tuple[str, str | None]]:
 
 
 def process_only(outcome: str) -> str | None:
-    """The record a Done-when outcome names when EVERY clause of it is the run's own record,
-    else None. The label is the first clause's, for the finding's wording.
+    """The record an outcome names when EVERY clause of it is the run's own record, else None. A
+    product line may mention a record in passing and still names a task outcome.
     """
     found = clauses(outcome)
     if not found or any(label is None for _, label in found):
@@ -143,9 +113,8 @@ _WRITE = re.compile(
     r"(?:ledger(?:\.md)?\s+)?entr(?:y|ies)\b")
 _NEGATED = re.compile(r"(?i)\b(?:never|not|no|do not|don't|must not)\b[^.]{0,60}?\bledger"
                       r"|\bneither\b[^.]{0,60}?\bnor\b")
-#: A sentence saying the ENGINE writes the ledger describes the mechanism, it instructs no run —
-#: in either order: "`LEDGER.md` is the engine's: it writes one entry per finished run, so a run
-#: neither appends to it nor rotates it" names the ledger first (2026-11-19, a false FAIL).
+#: A sentence saying the ENGINE writes the ledger describes the mechanism and instructs no run,
+#: whichever of the two it names first.
 _ENGINE_AUTHOR = re.compile(r"(?i)\bengine-written\b|\bengine\b.{0,160}?\bledger"
                             r"|\bledger(?:\.md)?\W{0,3}\s+is\s+the\s+engine'?s?\b")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*`\"(])")
@@ -171,9 +140,9 @@ def _sentences(text: str) -> list[tuple[int, str]]:
 
 
 def ledger_instructions(text: str) -> list[tuple[int, str]]:
-    """`(line, sentence)` per sentence of `text` that tells a run to write to or rotate the
-    ledger: a ledger token beside a write verb, not negated, not a sentence saying the ENGINE
-    writes it, and not a product tool that merely shares the word.
+    """`(line, sentence)` per sentence telling a run to write to or rotate the ledger: a ledger
+    token beside a write verb, neither negated, nor said of the ENGINE, nor about a product tool
+    that shares the word.
     """
     return [(n, s) for n, s in _sentences(text)
             if _LEDGER.search(_NOT_THE_RUN_LEDGER.sub(" ", s)) and _WRITE.search(s)
@@ -194,19 +163,20 @@ def ledger_findings(text: str) -> list[str]:
             for n, s in ledger_instructions(text)]
 
 
+#: A pattern's DONE_WHEN line. The step is a Python function's name, where a recipe's line
+#: (`donewhen.py`) names a stage file.
 _DONE_LINE = re.compile(r"^d(\d+) · [a-z_][a-z0-9_]* — (\S.*)$")
 #: The dummy module a pattern imports its state helpers from (`routine.state`).
 _STATE_MODULE = "routine.state"
 
 
 def pattern_problems(source: str, meta: dict, filename: str) -> list[str]:
-    """A library pattern's contract: DONE_WHEN in shape, every line a TASK outcome, and no
-    ledger helper or ledger-write instruction anywhere in the file.
+    """A library pattern's contract: DONE_WHEN in shape, every line a TASK outcome, and no ledger
+    helper or ledger-write instruction anywhere in the file.
 
-    Stricter than a recipe on one point: a pattern is the SKELETON every recipe decomposed from
-    it starts from, so a DONE_WHEN line naming the run's record in ANY clause is an error here
-    (a recipe's mixed line is a note — it may carry the person's own words). A harness (tagged
-    `meta`) serves a person in the loop and owes no DONE_WHEN; it still owes no bookkeeping.
+    Stricter than a recipe: every recipe decomposed from a pattern starts from it, so a line
+    naming the run's record in ANY clause is an error. A harness (tagged `meta`) serves a person
+    in the loop and owes no DONE_WHEN; it still owes no bookkeeping.
     """
     out = [f"{filename}: imports `ledger` from {_STATE_MODULE} — the engine writes the run's "
            "ledger from its finish summary; drop the import and every call to it"
@@ -230,8 +200,7 @@ def pattern_problems(source: str, meta: dict, filename: str) -> list[str]:
 
 
 def _state_imports(source: str) -> list[str]:
-    import ast
-
+    """The state helpers a pattern imports; none for source that does not parse."""
     try:
         tree = ast.parse(source)
     except SyntaxError:

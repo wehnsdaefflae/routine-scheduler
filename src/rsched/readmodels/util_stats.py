@@ -38,7 +38,7 @@ from rsched.core import memo
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
 from rsched.git import libgit
-from rsched.library import library_reads
+from rsched.library import reads
 from rsched.runs.transcript import read_events
 from rsched.sandbox import sandboxprofile
 from rsched.utils import calltree
@@ -227,7 +227,7 @@ def util_stats(server: ServerConfig) -> dict:
     first/last timestamps.
     """
     home = server.libraries_home
-    catalog = {u["name"]: u for u in library_reads.utils(home)}
+    catalog = {u["name"]: u for u in reads.utils(home)}
     dates = _git_dates(home)
     stream_agg, covered, stream_runs = _stream_utils(server)
     backfill_agg, backfill_runs = _backfill(server, covered)

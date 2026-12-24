@@ -20,7 +20,7 @@ def test_the_defaults_are_all_rules_the_seed_library_actually_ships():
     all twelve patterns would satisfy the test above while still reaching no routine.
     """
     from rsched.config.base import DEFAULT_RULES
-    from rsched.library import library_docs
+    from rsched.library import docs
 
-    shipped = set(library_docs.slugs(_seed_patterns.__globals__["SEED"] / "rules"))
+    shipped = set(docs.slugs(_seed_patterns.__globals__["SEED"] / "rules"))
     assert not [r for r in DEFAULT_RULES if r not in shipped]

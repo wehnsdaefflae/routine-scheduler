@@ -1,8 +1,8 @@
 """A rule assist's TALLY — `<routine>/state/assists.json`, kept in the stat fields a reminder's
 tally keeps (`store.STAT_FIELDS`), so every reader learns one set of names.
 
-`library/assists.py` says what an assist is and where its tally lives; this module is the
-file's whole read/write surface and its one writer. Lenient on read, strict on write: a value a
+`library/assists.py` says what an assist is; this module is the file's whole read/write surface
+and its one writer. Lenient on read, strict on write: a value a
 hand edit broke reads as zeros, and every write leaves every field present.
 """
 
@@ -11,9 +11,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.library.assists import state_path
+from rsched.library.assists import Assist
 
 from .store import STAT_FIELDS, blank_stats, read_stats
+
+
+def state_path(routine_dir: Path) -> Path:
+    """Where a routine's tally lives."""
+    return Path(routine_dir) / "state" / "assists.json"
 
 
 def read(routine_dir: Path) -> dict[str, dict]:
@@ -51,6 +56,13 @@ def record(routine_dir: Path, key: str, field: str) -> dict:
     tallies[key] = stats
     write(routine_dir, tallies)
     return stats
+
+
+def record_fire(routine_dir: Path, assist: Assist) -> int:
+    """Count one fire of this assist and return the new count — the denominator its outcome
+    labels are read against.
+    """
+    return int(record(routine_dir, assist.key, "fires").get("fires") or 0)
 
 
 def summary(stats: dict) -> str:

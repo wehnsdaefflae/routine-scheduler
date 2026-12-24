@@ -19,8 +19,8 @@ Members: `surface` (the setup surface — what a routine still needs, joined fro
 turns, volume and its PROCESS-OVERHEAD share, folded through `overhead_reading`'s own
 admission so one stream is not read two ways), `health_cautions` (the same payload's other
 half: the reminders in force and the rule assists that have fired, with their tallies),
-`util_stats` (per-util reliability), `statemap` (phase graph + per-phase instrument
-panel), `fileactivity` (per-file read/write counts), `claim_audit` (the execution
+`util_stats` (per-util reliability), `run_view/phases` (phase graph + per-phase
+instrument panel), `fileactivity` (per-file read/write counts), `claim_audit` (the execution
 claims a run's own prose makes, each judged against its recorded invocations and outcomes —
 supported, unsupported or UNCOVERED, never "it did not happen" — with the rejection chronology
 the records hold), `subruntree` (the recursive child
@@ -30,8 +30,7 @@ Messages page can serve both), plus
 the shared primitives `memo` (stat-fingerprint cache with single-flight misses: a
 burst of identical requests computes once — plus `run_tree`, the one walk of a run's
 nested child dirs that every run-scoped model and the search index read), `stamps` (the
-one way two moments are compared — never as text), `library_reads` (the ONE memoized
-reader of the library's parsed docs, util headers and whole-library lint), `usage_stream`
+one way two moments are compared — never as text), `usage_stream`
 (the ONE parser of workflow-usage.jsonl, and its one fold from legs to runs) and
 `health.stream` (the ONE parser of health-events.jsonl; `health.reads` is the fold behind
 `/api/health/blocked`).

@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict
 from rsched.config import DEFAULT_DELIBERATION, DELIBERATION_LEVELS, load_routine
 from rsched.core.paths import atomic_write_json
 from rsched.endpoints.window import model_window_problem
-from rsched.library.workflows import library
+from rsched.library import workflows
 from rsched.runs import conversations as conv_mod
 from rsched.settings.config_fields import validate_efforts, validate_models, validate_roots
 from rsched.web.routines.api_routine_edit import (
@@ -69,7 +69,7 @@ def _parse_rules(server, raw: str) -> list[str] | None:
     library, so a typo cannot quietly produce a conversation holding a rule that has no
     prose — the tail would name a practice nobody wrote.
     """
-    from rsched.library import library_reads
+    from rsched.library import reads
 
     if not raw.strip():
         return None                        # keep CONVERSATION_RULES
@@ -79,7 +79,7 @@ def _parse_rules(server, raw: str) -> list[str] | None:
         raise HTTPException(400, "rules: expected a JSON array of rule slugs") from None
     if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):
         raise HTTPException(400, "rules: expected a JSON array of rule slugs")
-    known = set(library_reads.doc_slugs(server.rules_home))
+    known = set(reads.doc_slugs(server.rules_home))
     picked: list[str] = []
     unknown: list[str] = []
     for v in vals:
@@ -278,7 +278,7 @@ async def create_conversation(request: Request,
                                                 rules=rule_slugs, connections=conn_map)
     except (FileNotFoundError, SyntaxError, ValueError) as exc:
         raise HTTPException(
-            500, library.unusable_reason(conv_mod.CONVERSE_WORKFLOW, exc)) from exc
+            500, workflows.unusable_reason(conv_mod.CONVERSE_WORKFLOW, exc)) from exc
     try:
         rels = await _save_attachments(conv_dir, form.files)
     except HTTPException:
@@ -325,13 +325,14 @@ def conversation_defaults(request: Request) -> dict:
     """
     from types import SimpleNamespace
 
-    from rsched.library import library_reads
+    from rsched.library import reads
+    from rsched.permissions.declarations import library_requires
 
     server = request.app.state.server
-    available = set(library_reads.doc_slugs(server.permissions_home))
+    available = set(reads.doc_slugs(server.permissions_home))
     active = [p for p in conv_mod.CONVERSATION_PERMISSIONS if p in available]
     # floored like the create path — the preview must show what will actually persist
-    lib = library_reads.requires(server.permissions_home)
+    lib = library_requires(server.permissions_home)
     caps = conv_mod.starting_capabilities(active, lib)
     permissions, capabilities = permission_layers_detail(
         server, SimpleNamespace(permissions=active, capabilities=caps),
@@ -341,7 +342,7 @@ def conversation_defaults(request: Request) -> dict:
     # chosen here.
     from rsched.library import rules as rules_mod
 
-    rule_slugs = library_reads.doc_slugs(server.rules_home)
+    rule_slugs = reads.doc_slugs(server.rules_home)
     summaries = rules_mod.summaries(server.rules_home, rule_slugs)
     return {"permissions": permissions, "capabilities": capabilities,
             "budgets": dict(conv_mod.CONVERSATION_BUDGETS),

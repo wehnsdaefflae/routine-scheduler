@@ -16,7 +16,7 @@ def _pattern(slug: str, workflow: str) -> dict:
 @pytest.fixture
 def library(monkeypatch):
     def install(patterns: list[dict], pick: object) -> None:
-        monkeypatch.setattr(recommend.store, "list_all", lambda _home: patterns)
+        monkeypatch.setattr(recommend.patterns, "list_all", lambda _home: patterns)
         monkeypatch.setattr("rsched.authoring.suggest._ask_json",
                             lambda *_a, **_k: (pick, ""))
     return install

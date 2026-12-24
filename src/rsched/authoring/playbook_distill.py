@@ -1,10 +1,8 @@
-"""Distil a conversation into a reusable playbook (and revise one) via the system model.
+"""Distil a conversation into a reusable PLAYBOOK, or revise one from it, with the system model.
 
-The Save-as-playbook / Update-playbook buttons in a conversation call these: read the intent
-(instruction.md — the first message — plus the run transcript) and the PROCEDURE that satisfied
-it, then ask the system model for a GENERALIZED playbook a future conversation can be seeded with.
-Mirrors workflows/adapt.decompose (a structured LLM inference with a graceful failure) and its
-refuse-to-degrade discipline (a revise never overwrites the current playbook with an empty result).
+Both read the intent (the first message and the person's later words) and the procedure that
+satisfied it, and ask for a generalized brief. A person pressed the button, so every failure is
+raised to them; an empty answer is refused rather than stored over the playbook it would replace.
 """
 
 from __future__ import annotations
@@ -14,7 +12,15 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from rsched import endpoints
+from rsched.config import ServerConfig
 from rsched.core import ids
+from rsched.endpoints import failover
+from rsched.endpoints.base import EndpointError
+from rsched.endpoints.subcall import subcall
+from rsched.library import playbooks
+from rsched.runs import registry as runs_registry
+from rsched.runs.transcript import read_events
 
 PLAYBOOK_SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -93,19 +99,15 @@ Return ONLY the JSON playbook object."""
 
 
 def conversation_digest(conv_dir: Path, *, max_chars: int = 24_000) -> str:
-    """A compact intent+procedure digest: the first message (instruction.md — NOT in the
-    transcript) followed by each user message, assistant action (the procedure), and reply from the
-    conversation's one continuous run.
+    """The conversation as compact text: the first message (instruction.md, which the transcript
+    does not hold), then each user message, assistant action and reply of its one run.
     """
-    from rsched.runs import registry
-    from rsched.runs.transcript import read_events
-
     lines: list[str] = []
     instr = conv_dir / "instruction.md"
     if instr.is_file():
         lines.append("INITIAL REQUEST (the first message / brief):\n"
                      + instr.read_text(encoding="utf-8").strip())
-    runs = registry.run_index(conv_dir, conv_dir.name)
+    runs = runs_registry.run_index(conv_dir, conv_dir.name)
     tpath = (runs[0].dir / "transcript.jsonl") if runs else None
     if tpath and tpath.exists():
         events, _ = read_events(tpath, 0)
@@ -125,32 +127,27 @@ def conversation_digest(conv_dir: Path, *, max_chars: int = 24_000) -> str:
     text = "\n".join(ln for ln in lines if ln)
     if len(text) <= max_chars:
         return text
-    # keep the TAIL: the newest exchanges are exactly what an Update-playbook distils
+    # keep the TAIL: the newest exchanges are what a revision distils
     return "[earlier conversation truncated]\n" + text[-max_chars:]
 
 
 def _oneline(v: object) -> str:
+    """The value as one line of single-spaced text."""
     return re.sub(r"\s+", " ", str(v or "")).strip()
 
 
 def _slugify(v: object) -> str:
-    """The ONE slug rule, capped at a filename-sane length. `ids.slugify` owns the alphabet
-    so a name a routine gets and a name a playbook gets cannot round-trip two different
-    ways; only the default and the cap are this module's.
-    """
+    """`ids.slugify`, capped at a filename-sane length."""
     return ids.slugify(str(v or ""), default="playbook")[:60]
 
 
 def _normalize(data: dict) -> dict:
-    """Validate + clean the model's playbook into the shape materialize() consumes. Raises
-    ValueError on an empty body (the refuse-to-degrade guard).
+    """The model's playbook cleaned into the shape `materialize` consumes. Raises ValueError on an
+    empty body.
     """
     main_body = str(data.get("main") or "").strip()
     if not main_body:
         raise ValueError("the model returned an empty playbook body")
-    # `ids.tag_list` owns the alphabet AND the string case: a model answering
-    # `"tags": "evaluation"` where the schema says array must not be iterated per character
-    # (the 2026-11-19 playbook was tagged `e v a l u a` that way).
     tags = ids.tag_list(data.get("tags"), limit=6) or ["general"]
     details = {}
     for d in (data.get("details") or []):
@@ -163,43 +160,16 @@ def _normalize(data: dict) -> dict:
             "tags": tags, "main_body": main_body, "details": details}
 
 
-def _infer(server, prompt: str, *, purpose: str, kind: str) -> dict:
-    """One schema'd system-model call, advancing the CONFIGURED chain when a rung fails hard.
+def _infer(server: ServerConfig, prompt: str, *, purpose: str, kind: str) -> dict:
+    """One schema'd system-model call as a normalized playbook, walking the CONFIGURED fallback
+    chain when a member fails hard.
 
-    F907: the operator's save-as-playbook on `c-20261014-134208` died on an upstream
-    credential-pool HTTP 429. `for_system()` resolves the whole chain and `failover.pick` hands
-    back the member SERVING it — resolve-time avoidance — but a failure that happens during the
-    CALL had nowhere to go here: the exhausted `EndpointError` escaped to the route's 502 while
-    the `fallbacks:` the catalog already declares went untried. The engine's turn loop has had
-    call-time failover since `engine/models/degrade.py`; this button never ran through it.
-
-    So the same primitive is used, not a new policy: `failover.next_after` returns the next
-    usable member strictly after the one that just failed (which `InstrumentedEndpoint` has
-    already marked cooling), skipping members already cooling, and marks it as serving so the
-    rest of the process starts there. Deliberately narrow:
-
-    - only a RETRYABLE error fails over — a 429, a 5xx, a timeout, after the adapter's own
-      retries are spent. An auth failure or a bad request is the same on every rung, so walking
-      the chain would multiply one real error into several;
-    - every rung keeps ITS OWN parameters (`effort`, `temperature`, `max_tokens`), as
-      `resolve_chain` resolved them, and the schema and the 180 s timeout are unchanged. Nothing
-      is truncated to fit a smaller rung: a member that cannot hold the prompt is a failure to
-      report, not a digest to silently cut;
-    - a MALFORMED or EMPTY reply is NOT a transport failure and stays outside this loop, so a
-      model that answered badly is not retried as though it had not answered. A malformed one
-      raises from `_normalize`; an EMPTY one raises `endpoints/subcall.EmptyReplyError`, which is
-      declared non-retryable and therefore re-raised by the handler below rather than walking
-      the chain — silence names itself instead of arriving as a `json.loads("")` ValueError;
-    - the chain is resolved LAZILY, on the first retryable failure only. The happy path keeps
-      the single resolution it always had, and a registry that cannot produce a chain (a test
-      double, a server with no catalog) propagates the original error rather than raising a
-      second one on top of it.
+    Only a retryable transport error moves to the next member: an auth failure or a bad request
+    is the same on every one, and a malformed or empty reply is an answer, not a failure to
+    answer. The chain is resolved on the first such failure, and a registry that cannot produce
+    one leaves the original error standing.
     """
-    from rsched.endpoints import EndpointRegistry, failover
-    from rsched.endpoints.base import EndpointError
-    from rsched.endpoints.subcall import subcall
-
-    registry = EndpointRegistry(server)
+    registry = endpoints.EndpointRegistry(server)
     endpoint, ref = registry.for_system()
     chain: list | None = None
     attempted: list[str] = []
@@ -228,17 +198,19 @@ def _infer(server, prompt: str, *, purpose: str, kind: str) -> dict:
     return _normalize(data)
 
 
-def distill_playbook(server, conv_dir: Path) -> dict:
-    """Infer a NEW generalized playbook from a conversation. Raises on no endpoint / bad output —
-    the caller (a user-initiated button) surfaces the error rather than silently degrading.
+def distill_playbook(server: ServerConfig, conv_dir: Path) -> dict:
+    """Infer a NEW generalized playbook from a conversation. Raises on no endpoint or a bad
+    answer.
     """
     digest = conversation_digest(conv_dir)
     return _infer(server, _DISTILL_PROMPT.format(digest=digest),
                   purpose="Distil conversation → playbook", kind="save-playbook")
 
 
-def revise_playbook(server, conv_dir: Path, existing_main: str, slug: str) -> dict:
-    """Revise the bound playbook from this conversation's deltas. Never renames (keeps `slug`)."""
+def revise_playbook(server: ServerConfig, conv_dir: Path, existing_main: str, slug: str) -> dict:
+    """Revise the playbook this conversation was seeded from. It keeps its `slug`, whatever the
+    model answers.
+    """
     digest = conversation_digest(conv_dir)
     out = _infer(server, _REVISE_PROMPT.format(existing=existing_main, digest=digest, slug=slug),
                  purpose=f"Revise playbook → {slug}", kind="update-playbook")
@@ -247,20 +219,13 @@ def revise_playbook(server, conv_dir: Path, existing_main: str, slug: str) -> di
 
 
 def materialize(pb: dict, *, setup: dict | None = None) -> tuple[str, dict]:
-    """(full MAIN.md text, details dict) from a distilled/revised playbook — stamps today's date.
-
-    `setup` is the credential-free settings block the conversation actually ran with
-    (`playbook_setup.from_config`), so the next conversation seeded from this playbook is
-    offered what this one NEEDED instead of nothing (F954). It carries provider names and never
-    an account: a playbook is a library document anyone reading the library can read, and an
-    account label in one is a standing record of whose mailbox the work was done in. Omitted or
-    empty, no `setup:` key is written at all.
+    """(MAIN.md text, details) for the store, stamped with today's date. `setup` is the
+    credential-free block the conversation ran with (`playbook_setup.from_config`); an empty one
+    writes no `setup:` key.
     """
-    from . import playbooks
-
     meta = {"slug": pb["slug"], "title": pb["title"], "when": pb["when"],
             "tags": pb["tags"], "axis": pb["axis"],
-            # user-facing doc metadata: the LOCAL calendar date, made timezone-explicit
+            # a person reads it, so it is the LOCAL calendar date
             "updated": datetime.now().astimezone().date().isoformat()}
     if setup:
         meta["setup"] = setup

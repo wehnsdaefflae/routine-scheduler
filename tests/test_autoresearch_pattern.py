@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from rsched.library import library_docs
+from rsched.library import docs
+from rsched.library.pyworkflow import parse_py
 from rsched.library.taskcontract import names_a_record, pattern_problems
-from rsched.library.workflows.pyworkflow import parse_py
 from rsched.lint.lint import lint_workflow_py
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
@@ -32,7 +32,7 @@ def meta(source) -> dict:
 
 def test_the_pattern_lints_clean_against_the_shipped_rules(source):
     """The subject is this file, not the linter: a defect here fails naming the pattern."""
-    rules = library_docs.slugs(SEED / "rules")
+    rules = docs.slugs(SEED / "rules")
     problems = lint_workflow_py(source, filename=f"{SLUG}.py", rule_slugs=list(rules))
     assert problems == [], problems
 

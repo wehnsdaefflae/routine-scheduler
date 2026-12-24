@@ -278,7 +278,7 @@ The seed sync is ADD-ONLY: it installs a rule the live library is missing and ne
 one, so a local edit always wins. Every seeded rule already exists live, which means **a
 frontmatter block added to `library-seed/rules/*.md` reaches zero instances on its own.**
 
-What carries it across is `rsched/library/seed_assists.py`, run at every daemon boot from
+What carries it across is `rsched/library/seed_sync.py`, run at every daemon boot from
 `cli/daemon.py` right after the file-level sync: a RECURRING carry at the granularity the problem
 has, the ENTRY. It inserts the seed entries a live rule is missing and never touches one it
 has, never resurrects an id the rule's git history shows somebody removed, never creates a
@@ -287,13 +287,9 @@ one before its `tags:` line. So a NEW declaration needs no migration of its own:
 entry to the seed is the whole delivery, and `test_assist_memory.py` pins that route for the
 newest one.
 
-Each batch of assists USED to need a one-shot `MIGRATION(expires=…)`, and three of them
-shipped before the recurring carry replaced the shape; like every migration here they were
-deleted once they converged. The reason the per-release one-shot had to go is in
-`seed_assists.py`'s own docstring: `migrate_rule_assists` refused a rule whose live copy
-already declared a block, so the very first batch it carried made it unable to carry the
-next — and the hook point would have shipped dead exactly as `evidence-discipline`'s did for
-three releases. A one-shot is still the right tool for a seed doc whose PROSE must change on a
+It is recurring and per entry because a one-shot per batch cannot work twice: one that refuses a
+rule already declaring a block carries the first batch and never the next, and the hook point
+ships dead. A one-shot is still the right tool for a seed doc whose PROSE must change on a
 live instance, which the entry carry deliberately never touches.
 
 ## The nine assists

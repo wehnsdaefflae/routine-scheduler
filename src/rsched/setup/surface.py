@@ -13,7 +13,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.config import RoutineConfig, ServerConfig
-from rsched.library import library_reads
+from rsched.library import reads
+from rsched.permissions import declarations
 from rsched.permissions.capabilities import split_util_verb
 from rsched.secrets import store as secret_store
 from rsched.utils import calltree
@@ -29,8 +30,8 @@ BOOT_SEVERITIES = (BLOCKS, INTERRUPTS)
 
 def _expects(cfg: RoutineConfig, permissions_home: Path, rules_home: Path) -> dict[str, dict]:
     """The soft edge of every held doc AND bound rule (a rule may expect, never require)."""
-    perm_expects = library_reads.expects(permissions_home)
-    rule_expects = library_reads.expects(rules_home)
+    perm_expects = declarations.library_expects(permissions_home)
+    rule_expects = declarations.library_expects(rules_home)
     out = {slug: perm_expects[slug] for slug in cfg.permissions or [] if slug in perm_expects}
     out.update({slug: rule_expects[slug] for slug in cfg.rules or [] if slug in rule_expects})
     return out
@@ -40,7 +41,7 @@ def _util_rows(cfg: RoutineConfig, libraries_home: Path, lib_requires: dict) -> 
     """What the reserved utils this routine holds need: each one's call tree's secrets and
     private stores, or — for a name the library does not have — the row that says so.
     """
-    known = {u["name"] for u in library_reads.utils(libraries_home)}
+    known = {u["name"] for u in reads.utils(libraries_home)}
     rows: list[dict] = []
     secret_needs: dict[str, list[str]] = {}
     fs_needs: list[tuple[str, str, str, str]] = []
@@ -72,7 +73,7 @@ def routine_surface(server: ServerConfig, cfg: RoutineConfig, *,
         permissions_home, rules_home = server.permissions_home, server.rules_home
     else:
         permissions_home, rules_home = libraries_home / "permissions", libraries_home / "rules"
-    lib_requires = library_reads.requires(permissions_home)
+    lib_requires = declarations.library_requires(permissions_home)
 
     rows = needs.expects_nodes(cfg, _expects(cfg, permissions_home, rules_home),
                                getattr(server, "machines", {}) or {})

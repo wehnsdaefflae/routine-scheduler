@@ -96,20 +96,21 @@ def resolve_permission_layers(server, body: PermissionsBody,
     are on' holds regardless of what the client sent. Deactivation cascades live in the
     UI (dropping a capability there also unticks the docs requiring it).
     """
-    from rsched.library import library_reads
+    from rsched.library import reads
     from rsched.permissions.capabilities import (
         capabilities_for,
         floor_capabilities,
         normalize_capabilities,
     )
+    from rsched.permissions.declarations import library_requires
 
-    available = set(library_reads.doc_slugs(server.permissions_home))
+    available = set(reads.doc_slugs(server.permissions_home))
     active = [p for p in body.active if p in available]
     base, problems = normalize_capabilities(
         body.capabilities if body.capabilities is not None else current)
     if body.capabilities is not None and problems:
         raise HTTPException(422, "; ".join(problems))
-    lib = library_reads.requires(server.permissions_home)
+    lib = library_requires(server.permissions_home)
     # Bind the two layers (D8): RAISE the mapping to cover every held doc's requires, then
     # FLOOR it back to them — a gated action / reserved util / run access survives only as
     # the means of a HELD permission. The permission is the switch; the confirm level and

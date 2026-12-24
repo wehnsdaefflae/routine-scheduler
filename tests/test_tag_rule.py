@@ -52,7 +52,7 @@ def test_a_tags_string_is_split_not_iterated() -> None:
 
 def test_a_distilled_playbook_keeps_a_string_tag_whole() -> None:
     """`playbook_distill._normalize` on the exact reply shape that produced the live row."""
-    from rsched.library.playbooks.playbook_distill import _normalize
+    from rsched.authoring.playbook_distill import _normalize
 
     out = _normalize({"slug": "threshold-driven-text-edit-loop", "title": "Raise a score",
                       "when": "when a doc must cross a threshold", "axis": "the document",

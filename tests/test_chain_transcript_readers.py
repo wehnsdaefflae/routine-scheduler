@@ -7,7 +7,7 @@ from helpers import server_for
 from rsched.endpoints.base import Completion
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.loop.runtime import run_routine
-from rsched.library.statemap import phase_stats
+from rsched.readmodels.run_view.phases import phase_stats
 from rsched.runs.rewind import cut_index_for_turn, rewind_transcript
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, write_file

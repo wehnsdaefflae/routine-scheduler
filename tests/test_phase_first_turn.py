@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from rsched.library import statemap
+from rsched.readmodels.run_view import phases
 from rsched.readmodels.run_view.subruntree import build_tree
 from servers import authed_client, make_test_server
 
@@ -38,7 +38,7 @@ def test_phase_stats_records_the_first_turn_of_each_phase(tmp_path):
         {"ts": "2026-07-15T10:01:30+00:00", "type": "assistant_action", "turn": 4,
          "phase": "act", "usage": {"in": 50, "out": 5}, "payload": {}},
     ])
-    cells = {c["phase"]: c for c in statemap.phase_stats(tmp_path)}
+    cells = {c["phase"]: c for c in phases.phase_stats(tmp_path)}
     assert cells[""]["first_turn"] == 1
     assert cells["gather"]["first_turn"] == 2        # not 3 — the FIRST, not the last
     assert cells["act"]["first_turn"] == 4
@@ -53,7 +53,7 @@ def test_phase_stats_first_turn_is_none_when_the_transcript_numbers_nothing(tmp_
         {"ts": "2026-07-15T10:00:10+00:00", "type": "assistant_action",
          "phase": "gather", "usage": {"in": 1, "out": 1}, "payload": {}},
     ])
-    assert statemap.phase_stats(tmp_path)[0]["first_turn"] is None
+    assert phases.phase_stats(tmp_path)[0]["first_turn"] is None
 
 
 def test_build_tree_records_the_parent_turn_that_started_each_child(tmp_path):
@@ -93,7 +93,7 @@ def test_phase_graph_speaks_phases(tmp_path):
     (d / "stages").mkdir(parents=True)
     (d / "stages" / "gather.md").write_text("# Step: gather\n", encoding="utf-8")
     (d / "main.md").write_text("## Run flow\n1. `stages/gather.md` — g.\n", encoding="utf-8")
-    assert statemap.phase_graph(d) == {"phases": [{"name": "gather", "desc": "Step: gather"}],
+    assert phases.phase_graph(d) == {"phases": [{"name": "gather", "desc": "Step: gather"}],
                                        "current": ""}
 
 

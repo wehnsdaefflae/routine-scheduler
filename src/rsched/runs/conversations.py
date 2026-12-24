@@ -27,10 +27,10 @@ from rsched.config import (
 from rsched.config.timezone import server_tz
 from rsched.core.ids import run_ts, tag_list
 from rsched.core.paths import atomic_write_yaml, read_yaml
-from rsched.library import library_docs
-from rsched.library.playbooks import playbooks
-from rsched.library.workflows.library import head_commit, read_workflow
-from rsched.library.workflows.pyworkflow import dump_markdown, render_markdown
+from rsched.library import docs, playbooks
+from rsched.library.pyworkflow import dump_markdown, render_markdown
+from rsched.library.repo import head_commit
+from rsched.library.workflows import read_workflow
 from rsched.permissions.capabilities import capabilities_for, floor_capabilities
 from rsched.permissions.declarations import read_library_requires
 
@@ -202,7 +202,7 @@ def create_conversation(server: ServerConfig, *, slug: str, first_message: str, 
         (conv_dir / sub).mkdir(parents=True)
     # rules are held as slugs only — the prose stays in the library
     wanted = CONVERSATION_RULES if rules is None else rules
-    available_rules = set(library_docs.slugs(server.rules_home))
+    available_rules = set(docs.slugs(server.rules_home))
     active_rules = [r for r in wanted if r in available_rules]
     commit = head_commit(server.libraries_home)
     main_meta = {"name": title, "slug": slug,
@@ -214,7 +214,7 @@ def create_conversation(server: ServerConfig, *, slug: str, first_message: str, 
     (conv_dir / "instruction.md").write_text(
         _seed_instruction(pb, first_message, conv_dir) + "\n", encoding="utf-8")
 
-    available_perms = set(library_docs.slugs(server.permissions_home))
+    available_perms = set(docs.slugs(server.permissions_home))
     active_perms = [p for p in (permissions if permissions is not None
                                 else CONVERSATION_PERMISSIONS) if p in available_perms]
     if capabilities is None:

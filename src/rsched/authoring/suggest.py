@@ -15,7 +15,7 @@ from rsched.config import ServerConfig
 from rsched.core.paths import read_yaml
 from rsched.core.schema_guard import SchemaViolation, parse_reply, validate
 from rsched.endpoints import EndpointRegistry
-from rsched.library.workflows.library import list_workflows
+from rsched.library.workflows import list_workflows
 
 
 def _ask_json(server: ServerConfig, prompt: str, schema: dict, *,

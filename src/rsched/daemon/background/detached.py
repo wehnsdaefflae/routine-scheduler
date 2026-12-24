@@ -200,7 +200,7 @@ class DetachedManager:
 
     def _write_task_yaml(self, taskid: str, task_dir: Path, req: dict, owner_dir: Path,
                          workflow: str) -> None:
-        from rsched.library.workflows.library import head_commit
+        from rsched.library.repo import head_commit
 
         raw = read_yaml(owner_dir / "routine.yaml", {})
         label = str(req.get("label") or taskid)

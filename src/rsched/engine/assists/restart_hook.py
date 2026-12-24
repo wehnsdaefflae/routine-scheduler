@@ -39,6 +39,7 @@ from rsched.config.routine import load_routine
 from rsched.core.paths import read_json
 from rsched.engine.memory import notes
 from rsched.library import assists as lib
+from rsched.reminders import assist_stats
 
 from . import dispatch
 from .assist import rendered_line
@@ -108,7 +109,7 @@ def _for_run(server: Any, run: Any, reason: str) -> int:
                         payload=lambda a: a.payload)
     for assist in fired:
         notes.append_line(target, rendered_line(assist), source=SOURCE)
-        lib.record_fire(cfg.dir, assist)
+        assist_stats.record_fire(cfg.dir, assist)
     return len(fired)
 
 

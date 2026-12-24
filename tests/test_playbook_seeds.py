@@ -16,8 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched.library import library_docs
-from rsched.library.playbooks import playbooks
+from rsched.library import docs, playbooks
 from rsched.lint.lint import lint_playbook_text
 from rsched.permissions.fsroots import guarded_roots
 from servers import seeded_server
@@ -105,8 +104,8 @@ def test_a_chosen_playbook_declares_the_setup_a_conversation_needs(slug):
     meta, _ = _parts(slug)
     setup = meta.get("setup")
     assert isinstance(setup, dict), f"{slug}: setup: must be a mapping, got {type(setup)}"
-    perms = set(library_docs.slugs(LIBRARY_SEED / "permissions"))
-    rules = set(library_docs.slugs(LIBRARY_SEED / "rules"))
+    perms = set(docs.slugs(LIBRARY_SEED / "permissions"))
+    rules = set(docs.slugs(LIBRARY_SEED / "rules"))
     unknown = ([f"permission {p!r}" for p in (setup.get("permissions") or []) if p not in perms]
                + [f"rule {r!r}" for r in (setup.get("rules") or []) if r not in rules])
     assert not unknown, f"{slug}: setup: names {', '.join(unknown)} — no such seed doc"

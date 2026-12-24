@@ -12,8 +12,8 @@ import yaml
 from helpers import tool
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.prompt.capabilities import PERMISSION_NOTE_MAX_CHARS
-from rsched.library import library_docs
-from rsched.library.workflows.pyworkflow import parse_py
+from rsched.library import docs
+from rsched.library.pyworkflow import parse_py
 from rsched.lint.lint import lint_all
 from rsched.permissions.fsroots import guarded_roots
 from rsched.scheduling.gates.admit_script import ADMIT
@@ -133,8 +133,8 @@ def test_seed_playbook_setup_names_entities_that_exist(pb):
     if setup is None:
         pytest.skip(f"{pb.parent.name} declares no setup block")
     assert isinstance(setup, dict), f"{pb.parent.name}: setup: must be a mapping"
-    perms = set(library_docs.slugs(LIBRARY_SEED / "permissions"))
-    rules = set(library_docs.slugs(LIBRARY_SEED / "rules"))
+    perms = set(docs.slugs(LIBRARY_SEED / "permissions"))
+    rules = set(docs.slugs(LIBRARY_SEED / "rules"))
     unknown = ([f"permission {p!r}" for p in (setup.get("permissions") or []) if p not in perms]
                + [f"rule {r!r}" for r in (setup.get("rules") or []) if r not in rules])
     assert not unknown, f"{pb.parent.name}: setup: names {', '.join(unknown)} — no such seed doc"
@@ -150,7 +150,7 @@ def test_seed_permission_note_reaches_the_prompt_whole(perm):
     """A held permission's body is its whole contribution to the prompt, cut on a line
     boundary past PERMISSION_NOTE_MAX_CHARS. The cap is a backstop for library edits; a SEED
     doc past it would lose its last lines of conduct in every run that holds it."""
-    body = library_docs.doc_body(perm.read_text(encoding="utf-8")).strip()
+    body = docs.doc_body(perm.read_text(encoding="utf-8")).strip()
     assert len(body) <= PERMISSION_NOTE_MAX_CHARS
 
 

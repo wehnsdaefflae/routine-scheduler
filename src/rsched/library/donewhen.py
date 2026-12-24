@@ -1,19 +1,13 @@
-"""DONE WHEN — what one finished run leaves behind, read from the recipe's own `## Done when`.
+"""DONE WHEN: what one finished run leaves behind, read from the recipe's own `## Done when`.
 
-It lives in the recipe because that is where the design of a run lives and changes: the
-improver, a recipe revision and `write_recipe` all edit `main.md`; a second copy anywhere
-else is a copy that drifts. One line per outcome, with a stable id and — where the recipe has
-stage modules — the stage that produces it:
-
-    ## Done when
+It lives in the recipe because that is where a run's design changes; a copy anywhere else would
+drift. One line per outcome, with a stable id and, where the recipe has stage modules, the
+stage that produces it:
 
     - d1 · gather — every due source was read, or recorded as unreadable
-    - d2 · publish — the page is published and read back
-    - d3 — the ledger records what was decided and why
+    - d2 — the page is published and read back
 
-A run accounts for every line once, at its main finish (`accounting.py`): met with its
-evidence, unmet with what remains, or not due with how that was established. Nothing here
-limits how much a run does.
+A run accounts for every line at its finish; nothing here limits how much it does.
 """
 
 from __future__ import annotations
@@ -49,6 +43,7 @@ def parse(text: str) -> list[dict]:
 
 
 def read(routine_dir: Path) -> list[dict]:
+    """`parse` over the routine's `main.md`; empty when there is none to read."""
     main = Path(routine_dir) / "main.md"
     try:
         return parse(main.read_text(encoding="utf-8"))

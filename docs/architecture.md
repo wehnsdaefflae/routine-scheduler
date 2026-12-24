@@ -42,11 +42,11 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | `messages` | inbox, questions and answers, reports, proposals, proofs |
 | `runs` | a run on disk: transcript, index, ledger, usage, retention, conversations |
 | `scheduling` | fire times, triggers, one-shots, the global pause, run gates |
-| `lint` | the checks behind `rsched lint` and `validate` |
 | `measures` | run overhead, frictions, run health, change evaluation |
 | `setup` | the setup surface and its remedies |
 | `settings` | the settings EDIT flow: fields, the judge, drafts, patch models and merge, `config_patch` checks |
-| `authoring` | recipe generation, adaptation, scaffolding |
+| `lint` | the checks behind `rsched lint` and `validate` |
+| `authoring` | recipe generation, adaptation, scaffolding, distilling a conversation into a playbook |
 | `playground` | the opt-in experimental retrieval layer of a flagged conversation |
 | `engine` | the run loop, prompt, actions, observations, asks, children, finish, memory |
 | `readmodels` | console-facing folds over the stores |
@@ -345,10 +345,10 @@ the limits (single-writer status.json preserved).
   `anticipated: <stage>` and `economics: {saving_tokens, cost, per_turn, breakeven_turns,
   horizon_turns, compact}` in its `compaction` transcript event, so a boundary pass is
   distinguishable from a forced one and the constants can be tuned from what the test did.
-- **Phase is derived, never bookkept**: the stage modules ARE the phases — `statemap.py` builds the
+- **Phase is derived, never bookkept**: the stage modules ARE the phases — `library/stages.py` builds the
   UI's phase-graph diagram from the routine's own `stages/*.md`,
   in the order main.md STATES — its numbered `## Run flow` list or its arrow chain
-  (`statemap.declared_order`; a stage named in neither follows by first mention, so every routine
+  (`stages.declared_order`; a stage named in neither follows by first mention, so every routine
   still has a diagram) — and
   the engine tracks the run's live position from its stage-module READS: a `read_file` of
   `stages/<name>.md` stamps `ctx.phase` (executor) → status.json (every turn) → the run tail's `state`
@@ -361,7 +361,7 @@ the limits (single-writer status.json preserved).
   and flashes the box (`static/landing.js`). The transcript renderer chapters the say stream with
   labeled phase dividers from the same per-event `phase` stamp, so a run reads as a story. `state/phase.json` stays recipe-private state (the digest
   shows it); it does NOT drive the diagram. Every `assistant_action` transcript event is stamped
-  with the ACTIVE phase, so the rail is also an instrument panel: `statemap.phase_stats` (served at
+  with the ACTIVE phase, so the rail is also an instrument panel: `run_view/phases.phase_stats` (served at
   `/api/runs/<id>/phases`) derives per-phase turns / tokens / cost / wall-clock from the
   transcript — dispatch time lands on the acting phase, completion time on the phase that produced
   the next action; a stage the run jumped over (zero recorded turns) renders as `skipped`, never a
@@ -453,7 +453,7 @@ the limits (single-writer status.json preserved).
   shutdown half beside F746's breadcrumb): the daemon is exiting, so there is no turn loop to
   ask and no turn left to reach — the site hands each live run's own directory to the same
   writer, and the line is read by whichever leg reads that file next, the automatic resume or
-  the next scheduled run. A declaration reaches the live library through `rsched/library/seed_assists.py`,
+  the next scheduled run. A declaration reaches the live library through `rsched/library/seed_sync.py`,
   add-only per entry, because the file-level seed sync cannot carry a block into a rule the
   library already has — which is how three wired points came to fire against zero candidates for
   three releases. `dispatch.at` is the
@@ -1107,7 +1107,7 @@ and the capabilities digest's catalog listing):
   (`components/heartbeat.js`: last 15 runs per card/row via the cards' `recent_runs`, green ok /
   amber partial / red failed / grey aborted, height = tokens, click opens the run). status.json
   also carries `recipe_commit` (the recipe VERSION that produced the run: the last recipe-touching
-  commit, stamped at run start by `recipes.current_recipe_commit`, which first snapshots any
+  commit, stamped at run start by `recipe_versions.current_recipe_commit`, which first snapshots any
   uncommitted recipe edits — the improver's — into a recipe-only commit; null for unversioned
   dirs), `utils` (per-util outcome counts) and `asks_deferred`; gitignored, keep-last-N with gzip).
   The engine commits the working dir
@@ -1755,7 +1755,7 @@ meet. A conversation's spine is its own **working plan**
   `scheduling` greyed — routine-only); rules = the routine defaults minus decision-record, plus **git-checkpoint**
   (checkpoint commits in external project repos — the conversation dir itself is unversioned).
   Conversations feed workflow-usage + health events; they are EXCLUDED from the dashboard,
-  scheduler, and instance-export. `bootstrap.sync_seed_library_docs` (every boot) lands new seed
+  scheduler, and instance-export. `seed_sync.sync_seed_library_docs` (every boot) lands new seed
   workflows/rules/permissions/patterns + playbooks (subfolder-aware), skipping anything the
   library's git history shows was deleted — how `converse`/`git-checkpoint` and seed playbooks
   reach existing instances without un-deleting what an operator removed.
@@ -1848,8 +1848,8 @@ stated rather than papered over: since needles are whole stored values of at lea
 a caller who already knows a value in full can have its presence in a file confirmed; no prefix
 and no shorter fragment ever matches, and no caller-supplied bytes are screened at all
 (`redaction/needles.py` builds the needle set from each store's OWNING module, `redaction/filescreen.py` does
-the rooted bounded scan, `web/system/api_credential_screen.py` serves it). `bootstrap.py` seeds on
-first boot. Everything in the library is user-EDITABLE from
+the rooted bounded scan, `web/system/api_credential_screen.py` serves it). `library/seed_sync.py` tops the
+library up from the seed at every boot. Everything in the library is user-EDITABLE from
 the Library tab, and DELETABLE except permission docs (the capability layer's conduct surface) and
 the `converse` workflow (every conversation is materialized from it BY SLUG, so losing it
 breaks conversation creation) — both guards are server-side.
@@ -1875,7 +1875,7 @@ whose declaration diverges (`stale`) or is missing from the live copy, changing 
 one legitimately — and an entry list differing only in ORDER is not either, since every entry is
 a candidate evaluated by id. On this instance the first measured answer was ZERO.
 - **Workflows** are self-contained **Python pattern files** (`.py`) that DEPICT a routine's control flow —
-  never executed, parsed statically with `ast` (`library/workflows/pyworkflow.py`). Each has a `META = {...}` dict
+  never executed, parsed statically with `ast` (`library/pyworkflow.py`). Each has a `META = {...}` dict
   (`slug / name / description / when_to_use / version / tags / includes`, optional `tools:`
   allowlist), a `PHASES` literal, a top-level `main()` whose body is the per-run control flow,
   one function per step, and dummy parameter imports (`from routine.params import …`) naming the routine's
@@ -2063,15 +2063,15 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   (`when` = the one-line catalog entry; `axis` = the generalization axis — what varies vs. stays
   fixed); the body is `## Parameters` (with `{{named}}` placeholders) + `## Instructions` + optional
   `## Detailed references` / `## Notes`. Storage + the live catalog are `playbooks.py` (a dedicated
-  subfolder reader — NOT single-file `library_docs.py`/`DOC_RE`); git is the library ROOT
+  subfolder reader — NOT the single-file `library/docs.py`); git is the library ROOT
   (`libgit.commit(…, paths=["playbooks/<slug>"])`, C1.10). A conversation is SEEDED from a picked playbook (its brief
   becomes `instruction.md`, the first message specializes it, `playbook: {slug, commit}` in
   `routine.yaml` records the binding → `cfg.playbook_slug`). The conversation's **Save as playbook**
   distils a NEW one and **Update playbook** revises the bound one, both from the transcript via the
-  `system_model` (`playbook_distill.py` — `PLAYBOOK_SCHEMA`, mirroring `adapt.decompose` and
+  `system_model` (`authoring/playbook_distill.py` — `PLAYBOOK_SCHEMA`, mirroring `adapt.decompose` and
   the same refuse-to-degrade discipline). `lint/lint.py` `lint_playbook_text` gates edits; the Library
   tab has a Playbooks section (`web/library/api_playbooks.py`). Reaches existing instances at boot via
-  `bootstrap.sync_seed_library_docs` (subfolder-aware). See docs/playbooks.md.
+  `seed_sync.sync_seed_library_docs` (subfolder-aware). See docs/playbooks.md.
 - **Utils** are self-contained PEP 723 scripts: a docstring header (`<name> — summary`, `usage:`,
   `calls:` (sibling utils exec'd via `gu` — drives transitive secret/net resolution), `tags:`,
   `secrets: NAME,…`, `net: outbound|none`, `fs: roots|none|rw <path>|ro <path>`,
@@ -2209,7 +2209,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   scans run in a thread (boot and every `registry_rescan_s`), because a COLD scan pays those
   resolutions — 3.3 s for the routines home at boot on 2026-11-21 — and on the event loop it
   held every request and every fire behind it. Every other derived view lives in
-  **`rsched/readmodels/`** (stats, run_health, util_stats, statemap, fileactivity, claim_audit —
+  **`rsched/readmodels/`** (stats, run_health, util_stats, fileactivity, claim_audit —
   one run's EXECUTION CLAIMS: each effect its own `say`/`note` prose asserts, judged against the
   recorded invocation and its outcome as `supported`, `unsupported` (only where these records
   cover the channel in full) or `uncovered` (a channel an effect can also take outside the
@@ -2702,7 +2702,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
 - **API auth is two-tier (R94; operator decision 2026-08-05: ENFORCE — superseding D68's
   earlier "leave as-is")**: the PRIMARY bearer (`config.yaml token:`) is the human/web
   credential and authorizes everything; the ROUTINE bearer (`routine_token:`, generated by
-  `bootstrap.ensure_config` when absent — an existing config gains it at the next daemon
+  `first_boot.ensure_config` when absent — an existing config gains it at the next daemon
   boot) authorizes read-only methods plus an explicit non-config allowlist
   (`web/app.py ROUTINE_TOKEN_MUTATIONS`; empty today — the wild-usage survey found only
   reads plus the config writes this seal stops). The

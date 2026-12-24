@@ -322,13 +322,13 @@ Three writers, and each gets what it can carry:
   check, and every ten minutes while any is open — since a secret added to the store or a
   settings accept closes a gap without the library moving.
   A drift card has nothing to materialize, so **dismissing it IS the answer**, and the answer is
-  written down (`library_drift.py`, `.control/library-drift-settled.json`) against the GAP's own
+  written down (`library/drift.py`, `.control/library-drift-settled.json`) against the GAP's own
   identity — the routine, the entity, its state and the stated reason. An answered gap is never
   re-asked while it stays that gap; one that genuinely changes (a different entity, a wider
   reason) is a new question and is asked. A settlement lives exactly as long as its gap, like
   the records: once the gap closes the answer is forgotten, so the same gap opening again later
   is a new question rather than a silence nobody chose.
-  A re-ask **says why the previous answer stopped applying** (`library_drift.reask_reason`,
+  A re-ask **says why the previous answer stopped applying** (`drift.reask_reason`,
   F609) — "you answered this when the stated reason was 'needed by sig'; it is now 'needed by
   sig, sig2'", or that it read `absent` then and reads `denied` now. The fingerprint decides
   WHETHER to ask and that half was already right; what it never carried was the difference, so
@@ -917,7 +917,7 @@ pending change calls, `settings/validate.problem`, asks the same rule — `fsroo
 the pure function that enforcer wraps — so a draft carrying a store or a relative root is refused
 at its writer, 0.562.0), never carried by a settings PATTERN (creation copies a
 pattern's roots past that edge, so the library lint names such a pattern, "Save as new pattern"
-refuses one, and creation leaves the root out — `patterns/store.problems` through that judge,
+refuses one, and creation leaves the root out — `settings/patterns.problems` through that judge,
 `settings/fields.routine_yaml`), and REPORTED by the loader for a
 file that already lists one — that last one deliberately does not drop the root, because a
 routine that has legitimately been reading it would otherwise fail its next run with nothing

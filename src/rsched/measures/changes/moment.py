@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 from rsched.git import libgit
-from rsched.library.recipes import RECIPE_PATHSPECS
+from rsched.library.recipe_versions import RECIPE_PATHSPECS
 from rsched.measures.frictions import SIGNATURE
 
 from .keys import Segment

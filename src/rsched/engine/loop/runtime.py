@@ -37,19 +37,20 @@ def _ensure_decomposed(routine_dir: Path, cfg, server) -> None:
     if (routine_dir / "main.md").exists() or not cfg.workflow_slug:
         return
     from rsched.authoring.adapt import decompose
-    from rsched.library.workflows import library
-    from rsched.library.workflows.pyworkflow import dump_markdown
+    from rsched.library.pyworkflow import dump_markdown
+    from rsched.library.repo import head_commit
+    from rsched.library.workflows import read_workflow
 
     instruction = (routine_dir / "instruction.md").read_text(encoding="utf-8") \
         if (routine_dir / "instruction.md").exists() else ""
     result = decompose(server, cfg.workflow_slug, instruction)
     try:
-        meta, _ = library.read_workflow(server.libraries_home, cfg.workflow_slug)
+        meta, _ = read_workflow(server.libraries_home, cfg.workflow_slug)
     except FileNotFoundError:
         meta = {}
     main_meta = {"name": cfg.name, "slug": cfg.slug,
                  "materialized_from": {"slug": cfg.workflow_slug,
-                                       "commit": library.head_commit(server.libraries_home),
+                                       "commit": head_commit(server.libraries_home),
                                        "version": meta.get("version", 0)}}
     if meta.get("tools") is not None:
         main_meta["tools"] = meta["tools"]
@@ -184,7 +185,7 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
     ctx.brief = brief_mod.read(run_dir)          # written by the runner for a hand-started run
     # Stamp the recipe version that produces this run (snapshots uncommitted recipe edits
     # first; None for unversioned dirs). Lands in status.json + the usage record.
-    from rsched.library.recipes import current_recipe_commit
+    from rsched.library.recipe_versions import current_recipe_commit
 
     ctx.recipe_commit = current_recipe_commit(routine_dir, routines_home=server.routines_home)
     if not resume_from:
@@ -216,7 +217,7 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
         status = engine.run()
         from rsched.engine import overhead
         from rsched.engine.finish import outcome, recipeproposal, reviseleg, runrecord
-        from rsched.library.workflows import library
+        from rsched.library.repo import head_commit
         from rsched.measures import overhead_alarm
         from rsched.runs.usage_stream import REVISE_LEG, log_workflow_usage
 
@@ -236,7 +237,7 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
                            turns=ctx.turn, usage=ctx.usage, referrals=ctx.referrals,
                            recipe_commit=ctx.recipe_commit,
                            # a rule revision moves no recipe commit, so date it here
-                           library_commit=library.head_commit(server.libraries_home),
+                           library_commit=head_commit(server.libraries_home),
                            utils=ctx.util_stats,
                            asks_deferred=ctx.asks_deferred,
                            compression=ctx.compression_stats,

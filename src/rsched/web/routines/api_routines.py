@@ -190,10 +190,10 @@ def revert_recipe(request: Request, slug: str, body: RevertBody) -> dict:
     """One-click rollback of a recipe change: restore main.md / stages/ / tuning.yaml
     to their state just before `commit` and commit only those paths —
     routine.yaml (the user's config) and state files are never touched. Queued while a run
-    is active and applied when it ends (D78-A), by the same `recipes.revert_recipe`.
+    is active and applied when it ends (D78-A), by the same `recipe_versions.revert_recipe`.
     """
-    from rsched.library.recipes import RecipeError
-    from rsched.library.recipes import revert_recipe as do_revert
+    from rsched.library.recipe_versions import RecipeError
+    from rsched.library.recipe_versions import revert_recipe as do_revert
 
     info = _info(request, slug)
 
@@ -215,10 +215,10 @@ def phasegraph(request: Request, slug: str) -> dict:
     phase (the stage module the latest run last read) — the UI's live diagram; transitions
     arrive over the run tail's `state` events. Naming: CLAUDE.md "Phase, stage, state".
     """
-    from rsched.library import statemap
+    from rsched.readmodels.run_view.phases import phase_graph
 
     info = _info(request, slug)
-    return statemap.phase_graph(info.cfg.dir)
+    return phase_graph(info.cfg.dir)
 
 
 @router.get("/routines/{slug}/recipe")
@@ -227,7 +227,7 @@ def recipe(request: Request, slug: str) -> dict:
     each with its heading outline. Powers the routine page's file browser; edits still go
     through the generic /file endpoint.
     """
-    from rsched.library import statemap
+    from rsched.library.stages import recipe_tree
 
     info = _info(request, slug)
-    return statemap.recipe_tree(info.cfg.dir)
+    return recipe_tree(info.cfg.dir)

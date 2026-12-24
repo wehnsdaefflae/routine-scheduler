@@ -69,13 +69,13 @@ def _apply_pattern_fields(server, raw: dict, updates: dict) -> None:
     `shared_reminders` are the library's shared reminders it reads, each an id the store holds.
     Pops both keys.
     """
-    from rsched.library.patterns import store
+    from rsched.library import patterns
 
     if "pattern" in updates:
         want = (updates.pop("pattern") or "").strip()
         if not want:
             raw.pop("pattern", None)
-        elif store.read(server.libraries_home, want) is None:
+        elif patterns.document(server.libraries_home, want) is None:
             raise HTTPException(400, f"no settings pattern {want!r} in the library")
         else:
             raw["pattern"] = want

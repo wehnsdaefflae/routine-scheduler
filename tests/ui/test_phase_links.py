@@ -30,7 +30,7 @@ def _action(turn, phase, say, kind="util"):
 
 def test_a_phase_node_is_a_link_that_lands_on_the_turn_the_phase_begins_at(ui, ui_page):
     """Clicking the `act` node scrolls the transcript to turn 3 — the FIRST turn recorded
-    under that phase (readmodels/statemap `first_turn`) — and flashes it, and the URL carries
+    under that phase (readmodels/run_view/phases `first_turn`) — and flashes it, and the URL carries
     `?turn=3` so the position is shareable."""
     stages = ui.routine_dir(SLUG) / "stages"
     stages.mkdir(exist_ok=True)

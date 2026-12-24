@@ -14,8 +14,8 @@ KNOWN_PATH = Path(__file__).with_name("layers_known.json")
 LAYERS: tuple[str, ...] = (
     "core", "health", "hooks", "git", "secrets", "connections", "config", "fleet", "endpoints",
     "redaction", "utils", "permissions", "sandbox", "execution", "machines", "library",
-    "reminders", "items", "messages", "runs", "scheduling", "lint", "measures", "setup",
-    "settings", "authoring", "playground", "engine", "readmodels", "daemon", "web", "cli",
+    "reminders", "items", "messages", "runs", "scheduling", "measures", "setup",
+    "settings", "lint", "authoring", "playground", "engine", "readmodels", "daemon", "web", "cli",
 )
 RANK = {name: index for index, name in enumerate(LAYERS)}
 

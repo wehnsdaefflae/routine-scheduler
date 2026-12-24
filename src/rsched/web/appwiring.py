@@ -63,7 +63,6 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        from rsched.library import library_docs
         from rsched.utils import library
         from rsched.web.live.ioload import install_pool
 
@@ -82,8 +81,8 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # then make sure its rules/ + permissions/ subdirs exist.
         try:
             library.ensure_library(server.libraries_home, remote=server.libraries_remote)
-            library_docs.ensure_dir(server.rules_home)
-            library_docs.ensure_dir(server.permissions_home)
+            server.rules_home.mkdir(parents=True, exist_ok=True)
+            server.permissions_home.mkdir(parents=True, exist_ok=True)
         except Exception as exc:  # never block startup on a library hiccup
             log.warning("library bootstrap %s: %s", server.libraries_home, exc)
         # regenerate the Help tab's guides when the docs changed — in a

@@ -25,6 +25,7 @@ from rsched.engine.loop import hold as hold_seam
 from rsched.engine.memory import notes
 from rsched.library import assists as lib
 from rsched.library.assists import Assist
+from rsched.reminders import assist_stats
 
 from . import assist_label, dispatch, points
 from .assist_predicates import PREDICATES, Situation
@@ -105,7 +106,7 @@ def _fire(loop, assist: Assist, situation: Situation) -> bool:
     except Exception:       # a predicate must never be able to fail a turn
         return False
     loop.assists_fired.add(assist.key)
-    lib.record_fire(loop.ctx.routine.dir, assist)
+    assist_stats.record_fire(loop.ctx.routine.dir, assist)
     return True
 
 

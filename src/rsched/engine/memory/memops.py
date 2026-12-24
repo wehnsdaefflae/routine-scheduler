@@ -130,7 +130,7 @@ def do_read_rule(action: dict, ctx: RunContext) -> dict:
     does not hold: it applies for this run only, and asking the user to make it permanent is
     a finish-summary or deferred-ask_user matter.
     """
-    from rsched.library import library_docs
+    from rsched.library import docs
 
     name = action["name"]
     home = ctx.server.rules_home
@@ -140,15 +140,15 @@ def do_read_rule(action: dict, ctx: RunContext) -> dict:
     if name == "list":
         return {"kind": "read_rule", "name": "list",
                 "rules": [{"slug": d["slug"], "summary": d["summary"],
-                           "held": d["slug"] in held} for d in library_docs.list_docs(home)]}
+                           "held": d["slug"] in held} for d in docs.list_docs(home)]}
     # A rule is addressed by its SLUG, never by a path: `read_doc` joins the name onto the
     # library dir, so a `../` or absolute name would read any .md past the run's fs jail.
     # validate_action refuses such a name first; this is the backstop.
-    raw = library_docs.read_doc(home, name) if is_slug(name) else None
+    raw = docs.read_doc(home, name) if is_slug(name) else None
     if raw is None:
         return {"kind": "read_rule", "name": name, "missing": True,
-                "available": library_docs.slugs(home)}
-    body = library_docs.doc_body(raw).strip()
+                "available": docs.slugs(home)}
+    body = docs.doc_body(raw).strip()
     return {"kind": "read_rule", "name": name, "content": body,
             "lines": len(body.splitlines()), "held": name in held}
 

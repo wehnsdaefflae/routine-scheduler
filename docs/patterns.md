@@ -8,7 +8,7 @@ where the rest of what a routine is comes from.
 
 ## What a pattern is
 
-One YAML file per pattern, `<library>/patterns/<slug>.yaml` (`rsched/library/patterns/store.py`):
+One YAML file per pattern, `<library>/patterns/<slug>.yaml` (`rsched/library/patterns.py`):
 
 ```yaml
 title: Watcher
@@ -229,7 +229,7 @@ lists every pattern with its followers (`GET /api/patterns`).
 
 ## The library
 
-`rsched lint` checks every pattern (`workflows/lint.lint_patterns`): a sound document naming
+`rsched lint` checks every pattern (`lint/lint.lint_patterns`): a sound document naming
 only rules, permissions and a workflow the library holds — a pattern pointing at a deleted rule
 would hand every follower a binding to nothing — and no instance credential store among its
 folder grants. Creation copies a pattern's roots into the new routine past the guard the routine

@@ -113,7 +113,7 @@ def test_the_distiller_names_silence_instead_of_failing_on_empty_json(monkeypatc
     save-as-playbook button reported a JSON decode error about a reply that did not exist.
     Silence is non-retryable, so the chain is NOT walked — a model that said nothing has not
     failed as a transport."""
-    from rsched.library.playbooks import playbook_distill
+    from rsched.authoring import playbook_distill
 
     ep = _Recorder(Completion(text=""))
 
@@ -163,7 +163,7 @@ def test_no_engine_subcall_site_can_accept_silence_by_omission():
     site added with neither is exactly how F921 happened five times over."""
     sites = ["engine/models/refusal.py", "engine/finish/verifier.py", "engine/loop/historyarchive.py",
              "engine/models/completion.py", "authoring/pipeline.py", "authoring/suggest.py",
-             "authoring/generate.py", "library/playbooks/playbook_distill.py",
+             "authoring/generate.py", "authoring/playbook_distill.py",
              "runs/conversations.py"]
     undecided = []
     for site in sites:

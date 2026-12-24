@@ -72,7 +72,7 @@ def test_the_permission_doc_requires_the_action_not_the_util():
     one; a `requires: utils:` here would reserve a util that no longer exists."""
     from pathlib import Path
 
-    from rsched.library.library_docs import parse_lenient
+    from rsched.core.frontmatter import parse_lenient
     from rsched.permissions.capabilities import normalize_capabilities
 
     doc = (Path(__file__).resolve().parents[1] / "library-seed" / "permissions" / "shell.md")

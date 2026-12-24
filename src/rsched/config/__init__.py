@@ -5,7 +5,8 @@ rule (`lenient`): an invalid key is a problem line and its default, never a fail
 
 `models`, `machines` and `decisions` hold the catalog entries; `schedule` and `timezone` say
 when; `rolechecks` asks what a routine's roles cost on this catalog; `changelog` records every
-routine.yaml change. The names below are the surface most callers import.
+routine.yaml change; `first_boot` gives an instance its config and its tokens. The names below are
+the surface most callers import.
 """
 
 from .base import (

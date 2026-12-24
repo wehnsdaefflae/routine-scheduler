@@ -22,8 +22,8 @@ import frontmatter
 import yaml
 
 from rsched.core.ids import is_slug
+from rsched.library.repo import permissions_dir, rules_dir, workflows_dir
 from rsched.library.taskcontract import pattern_problems
-from rsched.library.workflows.library import permissions_dir, rules_dir, workflows_dir
 
 from . import patternchecks, recipelint
 
@@ -32,7 +32,7 @@ def lint_workflow_py(source: str, *, filename: str, rule_slugs: list[str]) -> li
     """Validate a Python-workflow file: parseable, META completeness, slug↔filename, resolvable
     includes, a main() entry, PHASES, and an action-import line consistent with `tools:`.
     """
-    from rsched.library.workflows.pyworkflow import REQUIRED_META, parse_py
+    from rsched.library.pyworkflow import REQUIRED_META, parse_py
 
     try:
         meta = parse_py(source)
@@ -151,7 +151,7 @@ def _effect_problems(meta: dict, filename: str, subject: str) -> list[str]:
     behaviour is the author's job. `off` is checked against `on` because the failure mode is
     writing the same sentence twice with a negation and calling it a contrast.
     """
-    from rsched.library.library_docs import EFFECT_FIELDS
+    from rsched.library.docs import EFFECT_FIELDS
 
     eff = meta.get("effect")
     if not isinstance(eff, dict):
@@ -288,11 +288,11 @@ def lint_all(home: Path) -> dict[str, list[str]]:
     """path-relative-name → problems. Empty lists mean clean. `home` is the library repo root
     (workflows/, rules/ and permissions/ subdirs).
     """
-    from rsched.library import library_docs
+    from rsched.library import docs
 
     results: dict[str, list[str]] = {}
     rdir, pdir = rules_dir(home), permissions_dir(home)
-    rules = library_docs.slugs(rdir)
+    rules = docs.slugs(rdir)
     wdir = workflows_dir(home)
     if wdir.is_dir():
         for path in sorted(wdir.glob("*.py")):
@@ -312,8 +312,8 @@ def lint_all(home: Path) -> dict[str, list[str]]:
         for path in sorted(remdir.glob("*.json")):
             results[f"reminders/{path.name}"] = lint_global_reminder(
                 path.read_text(encoding="utf-8"), filename=path.name)
-    results.update(lint_patterns(home, rules, library_docs.slugs(pdir)))
-    from rsched.library.playbooks import playbooks
+    results.update(lint_patterns(home, rules, docs.slugs(pdir)))
+    from rsched.library import playbooks
     pbdir = playbooks.playbooks_dir(home)
     if pbdir.is_dir():
         for sub in sorted(p for p in pbdir.iterdir() if p.is_dir()):
@@ -331,13 +331,14 @@ def lint_patterns(home: Path, rules: list[str], permissions: list[str]) -> dict[
     at all (it does not parse, is not a mapping, or is not named by a slug) is reported too:
     every reader passes it over, so this is the one place it is seen.
     """
-    from rsched.library.patterns import store
+    from rsched.library import patterns as pattern_files
+    from rsched.settings import patterns
 
     workflows = {p.stem for p in workflows_dir(home).glob("*.py")} if workflows_dir(
         home).is_dir() else set()
     out: dict[str, list[str]] = {f"patterns/{file}": [f"patterns/{file}: {why}"]
-                                 for file, why in store.unusable(home).items()}
-    for p in store.list_all(home):
+                                 for file, why in pattern_files.unusable(home).items()}
+    for p in patterns.list_all(home):
         name = f"patterns/{p['slug']}.yaml"
         found = list(p["problems"])
         s = p["settings"]

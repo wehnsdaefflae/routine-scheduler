@@ -59,7 +59,7 @@ def test_materialize_carries_workflow_and_provenance():
     content, prov = materialize(SEED, "general-task")
     # the version is read from the pattern, not pinned: the seed mirrors the live library and
     # a routine revising a pattern bumps it, which is not a test failure
-    from rsched.library.workflows.pyworkflow import parse_py
+    from rsched.library.pyworkflow import parse_py
     seed_version = parse_py((SEED / "workflows" / "general-task.py").read_text())["version"]
     assert prov["slug"] == "general-task" and prov["version"] == seed_version
     meta, body = frontmatter.parse(content)
@@ -73,7 +73,7 @@ def test_materialize_carries_workflow_and_provenance():
 
 
 def test_python_workflow_parse_and_lint():
-    from rsched.library.workflows.pyworkflow import parse_py, render_markdown
+    from rsched.library.pyworkflow import parse_py, render_markdown
     from rsched.lint.lint import lint_workflow_py
 
     src = (SEED / "workflows" / "general-task.py").read_text()
@@ -94,8 +94,8 @@ def test_python_workflow_parse_and_lint():
 
 
 def test_tags_on_library_elements():
-    from rsched.library import library_docs
-    from rsched.library.workflows.library import list_workflows
+    from rsched.library import docs
+    from rsched.library.workflows import list_workflows
     from rsched.utils import catalog
 
     wfs = {w["slug"]: w for w in list_workflows(SEED)}
@@ -111,11 +111,11 @@ def test_tags_on_library_elements():
     for w in wfs.values():
         assert len(w["tags"]) >= 3, (w["slug"], w["tags"])
 
-    rules = {d["slug"]: d for d in library_docs.list_docs(SEED / "rules")}
+    rules = {d["slug"]: d for d in docs.list_docs(SEED / "rules")}
     for d in rules.values():
         assert len(d["tags"]) >= 3, (d["slug"], d["tags"])
     assert set(rules["web-research"]["tags"]) >= {"web", "research"}
-    perms = {d["slug"]: d for d in library_docs.list_docs(SEED / "permissions")}
+    perms = {d["slug"]: d for d in docs.list_docs(SEED / "permissions")}
     # seventeen: what every routine does (memory, scripts, run history) needs no permission;
     # a doc that could not act (background tasks, workflow generation) is gone
     assert set(perms) == {"util-authoring", "util-removal", "rule-authoring",
@@ -140,7 +140,7 @@ def test_tags_on_library_elements():
         assert not doc["requires"].get("util_tags"), channel
     # a doc's frontmatter is stripped before its body is shown/inlined
     raw = (SEED / "rules" / "web-research.md").read_text()
-    assert raw.startswith("---") and library_docs.doc_body(raw).lstrip().startswith("# rule:")
+    assert raw.startswith("---") and docs.doc_body(raw).lstrip().startswith("# rule:")
 
     utils = {u["name"]: u for u in catalog.list_utils(SEED.parent / "util-seed")}
     for u in utils.values():
@@ -153,8 +153,8 @@ def test_bootstrap_generates_config_with_token(tmp_path, monkeypatch):
     """Fresh deploy must never serve an open API: ensure_config writes a real token."""
     import yaml
     cfg = tmp_path / "config.yaml"
-    monkeypatch.setattr("rsched.library.bootstrap.config_file", lambda: cfg)
-    from rsched.library.bootstrap import ensure_config
+    monkeypatch.setattr("rsched.config.first_boot.config_file", lambda: cfg)
+    from rsched.config.first_boot import ensure_config
     assert ensure_config() is True and cfg.exists()
     token = yaml.safe_load(cfg.read_text())["token"]
     assert token and token not in ("", "change-me")
@@ -289,7 +289,7 @@ def test_a_library_commit_git_cannot_name_in_time_is_unknown(tmp_path, monkeypat
     import subprocess
 
     from rsched.git import libgit
-    from rsched.library.workflows.library import head_commit
+    from rsched.library.repo import head_commit
 
     def hung(*args, **kwargs):
         raise subprocess.TimeoutExpired(["git"], 30)
@@ -322,8 +322,8 @@ def test_scaffold_creates_valid_routine(tmp_path):
     assert (d / "main.md").exists()
     raw = yaml.safe_load((d / "routine.yaml").read_text())
     # saved FOLLOWING its settings pattern: the pattern's budgets and rules are its own values
-    from rsched.library.patterns import store
-    pattern = store.read(SEED, raw["pattern"])
+    from rsched.settings import patterns
+    pattern = patterns.read(SEED, raw["pattern"])
     assert pattern is not None
     assert raw["budgets"]["max_turns"] == pattern["settings"]["budgets"]["max_turns"]
     assert set(raw["rules"]) == set(pattern["settings"]["rules"])
@@ -373,7 +373,7 @@ def test_dump_markdown_roundtrips_through_engine_parse():
     nested provenance, key order, and a body containing its own '---' lines."""
     import frontmatter
 
-    from rsched.library.workflows.pyworkflow import dump_markdown
+    from rsched.library.pyworkflow import dump_markdown
 
     meta = {"name": "N", "slug": "s",
             "materialized_from": {"slug": "wf", "commit": "abc123", "version": 3},
@@ -418,7 +418,7 @@ def test_lint_validates_meta_tools_vocabulary():
     # instead of the vocabulary one under test. DERIVED, not hardcoded: a hardcoded list goes
     # stale the moment the pattern's import line changes (adding `subruns` to general-task
     # reddened this test on the very next full run).
-    from rsched.library.workflows.pyworkflow import parse_py as _parse
+    from rsched.library.pyworkflow import parse_py as _parse
     imported = repr(list(_parse(src)["action_imports"]))
     good = src.replace('"tools": None,', f'"tools": {imported},', 1)
     assert lint_workflow_py(good, filename="general-task.py", rule_slugs=rules) == []
@@ -465,7 +465,7 @@ def test_rendered_steps_are_what_main_sequences():
     in front of the orchestrator as work to act out (`file_exists — Helper to check if a state
     file exists`), and ordered it by definition rather than by use.
     """
-    from rsched.library.workflows.pyworkflow import parse_py, render_markdown
+    from rsched.library.pyworkflow import parse_py, render_markdown
 
     src = ('"""p"""\n'
            'META = {"name": "X", "slug": "x", "description": "d", "when_to_use": "w",\n'
@@ -491,7 +491,7 @@ def test_rendered_steps_fall_back_without_main():
     """A pattern with no main() still gets a step list — rendering none of them would be worse
     than rendering all of them.
     """
-    from rsched.library.workflows.pyworkflow import parse_py, render_markdown
+    from rsched.library.pyworkflow import parse_py, render_markdown
 
     src = ('"""p"""\n'
            'META = {"name": "X", "slug": "x", "description": "d", "when_to_use": "w",\n'

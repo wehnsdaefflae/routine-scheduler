@@ -173,9 +173,9 @@ def permission_layers_detail(server, cfg, *,
     library conduct doc as a toggle row (held ones active; `routine_only` marks the docs a
     conversation greys out), plus the machine-enforced capabilities mapping + its vocabulary.
     """
-    from rsched.library import library_reads
+    from rsched.library import reads
 
-    all_perms = library_reads.docs(server.permissions_home)
+    all_perms = reads.docs(server.permissions_home)
     held = set(cfg.permissions)
     permissions = [{"slug": p["slug"], "summary": p["summary"], "effect": p["effect"],
                     "title": p["title"],

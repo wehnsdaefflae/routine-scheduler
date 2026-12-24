@@ -191,7 +191,7 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     is the library LINTER (run before the approval ask) instead of a selftest. DELETION is
     deliberately not an action — it would silently un-bind every holder; the user deletes it.
     """
-    from rsched.library import library_docs
+    from rsched.library import docs
     from rsched.lint.lint import lint_rule_text
 
     ctx = loop.ctx
@@ -205,7 +205,7 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
                 "reason": f"{name!r} is not a kebab-case slug — a rule's slug is its filename"}
     home = ctx.server.rules_home
     home.mkdir(parents=True, exist_ok=True)
-    existing = library_docs.read_doc(home, name)
+    existing = docs.read_doc(home, name)
     raw_content = action.get("content")
     if raw_content is None:
         # Edit mode, the normal shape for a revision: legible as a diff to the approver.
@@ -247,7 +247,7 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
         if not is_approval(ask["answer"]):
             return {"kind": "write_rule", "name": name, "declined": True,
                     "answer": str(ask["answer"])[:200]}
-    library_docs.write_doc(home, name, content)
+    docs.write_doc(home, name, content)
     libgit.commit(ctx.server.libraries_home,
                   f"{'author' if creating else 'revise'} rule {name}",
                   routines_home=ctx.server.routines_home, paths=[f"rules/{name}.md"])

@@ -64,10 +64,11 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     console shows and saves schedules in.
     """
     from rsched.config import DEFAULT_RULES
-    from rsched.library import library_docs
-    from rsched.library.patterns import store
-    from rsched.library.workflows import library
-    from rsched.settings import fields, recommend
+    from rsched.library import docs
+    from rsched.library import patterns as pattern_files
+    from rsched.library.repo import head_commit
+    from rsched.library.workflows import read_workflow
+    from rsched.settings import fields, patterns, recommend
 
     if not is_slug(slug):
         raise ValueError(f"slug {slug!r} is not kebab-case")
@@ -75,8 +76,8 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     # fall to `settings = {}`: the routine was built following nothing, the `pattern:` key left
     # out of its routine.yaml and "" handed to the recommender, and the operator who clicked
     # accept was told none of it (D229). A pattern CHOSEN below comes from the store already.
-    if pattern and store.read(server.libraries_home, pattern) is None:
-        held = ", ".join(p["slug"] for p in store.list_all(server.libraries_home))
+    if pattern and pattern_files.document(server.libraries_home, pattern) is None:
+        held = ", ".join(pattern_files.slugs(server.libraries_home))
         raise ValueError(f"pattern {pattern!r} is not a settings pattern this library holds — "
                          f"it holds: {held or '(none)'}")
     # a caller's zone is checked like a saved one: written unchecked, a typo made a routine
@@ -87,16 +88,16 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
         raise ValueError(f"routine dir {routine_dir} already exists")
 
     try:
-        meta, _ = library.read_workflow(server.libraries_home, workflow_slug)
+        meta, _ = read_workflow(server.libraries_home, workflow_slug)
     except FileNotFoundError as exc:
         raise ValueError(f"workflow {workflow_slug!r} not found in the library") from exc
     # The values a routine holds before its pattern's are laid over them: the default rules
     # plus the workflow's own kind rules, the default permissions — what a routine whose
     # library has no pattern at all holds. Validated against the library.
-    available_rules = set(library_docs.slugs(server.rules_home))
+    available_rules = set(docs.slugs(server.rules_home))
     active_rules = [r for r in dict.fromkeys([*DEFAULT_RULES, *(meta.get("includes") or [])])
                     if r in available_rules]
-    available_perms = set(library_docs.slugs(server.permissions_home))
+    available_perms = set(docs.slugs(server.permissions_home))
     active_perms = [p for p in DEFAULT_PERMISSIONS if p in available_perms]
     # the activation cascade: the capabilities the chosen conduct docs require, switched
     # on from the start (the user tunes both layers on the routine page afterwards)
@@ -110,7 +111,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     # Written in full minus the empty lists: every setting a new routine holds is in its own
     # file from the first save, so routine.yaml says what the routine IS.
     own_caps = {k: v for k, v in capabilities.items() if v}
-    commit = library.head_commit(server.libraries_home)
+    commit = head_commit(server.libraries_home)
 
     # DECOMPOSE the single-file workflow (applied to the instruction) into the routine's OWN
     # main.md (entry state machine) + one markdown stage per step/state. The instruction is
@@ -122,7 +123,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
     # sitting in the routines home for minutes reads as a broken build (R478: the user watched
     # empty dirs, deleted them mid-flight, and the writes that followed crashed the run).
     from rsched.config.outcome import OutcomeConfig
-    from rsched.library.workflows.pyworkflow import dump_markdown
+    from rsched.library.pyworkflow import dump_markdown
 
     from .adapt import decompose
 
@@ -131,7 +132,7 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
                        outcome=OutcomeConfig.model_validate(outcome) if outcome else None)
     pattern = pattern or recommend.choose(server, workflow=workflow_slug, name=name,
                                           task=instruction)
-    settings = (store.read(server.libraries_home, pattern) or {}).get("settings") or {}
+    settings = (patterns.read(server.libraries_home, pattern) or {}).get("settings") or {}
     for sub in ("state", "stages", "inbox"):
         (routine_dir / sub).mkdir(parents=True)
     main_meta = {

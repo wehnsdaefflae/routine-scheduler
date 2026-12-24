@@ -1,10 +1,11 @@
-"""statemap: the PHASE graph derived from a routine's stage modules — nothing parsed
+"""stages and run_view/phases: the PHASE graph derived from a routine's stage modules — nothing parsed
 from prose, so every routine with stage modules has a diagram, unconditionally.
 """
 
 import json
 
-from rsched.library import statemap
+from rsched.library import stages
+from rsched.readmodels.run_view import phases as phase_view
 
 
 def test_stage_phases_ordered_by_main_md_mention(tmp_path):
@@ -21,13 +22,13 @@ def test_stage_phases_ordered_by_main_md_mention(tmp_path):
         "---\nname: R\nmodules:\n- act\n- extra\n- gather\n---\n"
         "## Standing practices come first in prose\n\n## Run flow\n"
         "1. `stages/gather.md` — collect.\n2. `stages/act.md` — apply.\n", encoding="utf-8")
-    phases = statemap.stage_phases(d)
+    phases = stages.stage_phases(d)
     assert [s["name"] for s in phases] == ["gather", "act", "extra"]
     assert phases[1]["desc"] == "Step: apply the fixes"
     assert phases[0]["desc"] == ""   # no heading — no description
     # 'act' matched its own mention, not the 'practices' substring (word-ish boundaries)
-    assert statemap.module_rank((d / "main.md").read_text(encoding="utf-8"), "act") \
-        > statemap.module_rank((d / "main.md").read_text(encoding="utf-8"), "gather")
+    assert stages.module_rank((d / "main.md").read_text(encoding="utf-8"), "act") \
+        > stages.module_rank((d / "main.md").read_text(encoding="utf-8"), "gather")
 
 
 def test_stage_phases_file_reference_outranks_name_drop(tmp_path):
@@ -41,7 +42,7 @@ def test_stage_phases_file_reference_outranks_name_drop(tmp_path):
         "Work until `record` finishes the run.\n\n## Run flow\n"
         "1. `stages/orient.md` — look around.\n2. `stages/record.md` — close.\n",
         encoding="utf-8")
-    assert [s["name"] for s in statemap.stage_phases(d)] == ["orient", "record"]
+    assert [s["name"] for s in stages.stage_phases(d)] == ["orient", "record"]
 
 
 def test_phase_graph_current_from_latest_run_status(tmp_path):
@@ -60,19 +61,19 @@ def test_phase_graph_current_from_latest_run_status(tmp_path):
     for run, phase in ((old, "a-one"), (new, "b-two")):
         run.mkdir(parents=True)
         (run / "status.json").write_text(json.dumps({"phase": phase}), encoding="utf-8")
-    g = statemap.phase_graph(d)
+    g = phase_view.phase_graph(d)
     assert [s["name"] for s in g["phases"]] == ["a-one", "b-two"]   # alphabetical: unmentioned
     assert g["current"] == "b-two"
     # missing/broken pieces degrade to empty, never raise
-    assert statemap.phase_graph(tmp_path / "absent") == {"phases": [], "current": ""}
+    assert phase_view.phase_graph(tmp_path / "absent") == {"phases": [], "current": ""}
     (new / "status.json").write_text("not json", encoding="utf-8")
-    assert statemap.phase_graph(d)["current"] == ""
+    assert phase_view.phase_graph(d)["current"] == ""
 
 
 def test_outline_extracts_headings_skipping_fences():
     md = ("# Title\n\n## Run flow\n\n```python\n# not a heading\ndef run(): ...\n```\n\n"
           "## Completion criteria\n### Sub point\ntext\n#### deep\n")
-    got = [(h["level"], h["text"]) for h in statemap.outline(md)]
+    got = [(h["level"], h["text"]) for h in stages.outline(md)]
     # H1 title excluded (levels 2-4 only); the # comment inside the ``` fence is NOT a heading
     assert got == [(2, "Run flow"), (2, "Completion criteria"), (3, "Sub point"), (4, "deep")]
 
@@ -86,7 +87,7 @@ def test_recipe_tree_orders_stages_by_run_flow(tmp_path):
     (d / "stages" / "draft.md").write_text("## How\ndo it\n", encoding="utf-8")
     (d / "stages" / "collect.md").write_text("text\n", encoding="utf-8")
     (d / "stages" / "extra.md").write_text("no flow entry\n", encoding="utf-8")   # extras sort last
-    tree = statemap.recipe_tree(d)
+    tree = stages.recipe_tree(d)
     assert tree["main"]["path"] == "main.md"
     assert [h["text"] for h in tree["main"]["outline"]] == ["Run flow", "Completion criteria"]
     # stages ordered by ## Run flow (collect, draft); extras with no flow entry appended
@@ -101,7 +102,7 @@ def test_phase_stats_aggregates_turns_tokens_time(tmp_path):
     their own bucket."""
     import json
 
-    from rsched.library.statemap import phase_stats
+    from rsched.readmodels.run_view.phases import phase_stats
 
     lines = [
         {"ts": "2026-07-15T10:00:00+00:00", "type": "header", "payload": {}},
@@ -128,7 +129,7 @@ def test_phase_stats_aggregates_turns_tokens_time(tmp_path):
 
 
 def test_phase_stats_empty_without_transcript(tmp_path):
-    from rsched.library.statemap import phase_stats
+    from rsched.readmodels.run_view.phases import phase_stats
 
     assert phase_stats(tmp_path) == []
 
@@ -144,12 +145,12 @@ def test_stage_coverage_counts_a_stage_the_run_only_declared_via_phase_json(tmp_
         "3. `stages/act.md`\n4. `stages/record.md`\n", encoding="utf-8")
 
     # The run re-read only ONE module; it recorded the other two as its phase in turn.
-    cov = statemap.stage_coverage(d, ["orient"], recorded=["gather", "act"])
+    cov = stages.stage_coverage(d, ["orient"], recorded=["gather", "act"])
     assert cov["declared"] == ["orient", "gather", "act", "record"]
     assert cov["entered"] == ["orient", "gather", "act"]   # flow order, not arrival order
     assert cov["skipped"] == ["record"]                    # the only one genuinely untouched
 
     # A recorded phase that is not a declared stage is not evidence about this recipe.
-    assert statemap.stage_coverage(d, [], recorded=["not-a-stage"])["entered"] == []
+    assert stages.stage_coverage(d, [], recorded=["not-a-stage"])["entered"] == []
     # Absent `recorded` keeps the old behaviour exactly — every caller need not pass it.
-    assert statemap.stage_coverage(d, ["orient"])["skipped"] == ["gather", "act", "record"]
+    assert stages.stage_coverage(d, ["orient"])["skipped"] == ["gather", "act", "record"]

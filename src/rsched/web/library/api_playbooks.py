@@ -3,8 +3,8 @@ MAIN edits, delete. The catalog carries each playbook's PROPOSED setup (playbook
 for confirmation at creation; proposing applies nothing.
 Playbooks are captured from conversations (Save/Update-playbook — see
 api_conversations.py) and reused to seed new ones; here they are browsed and hand-edited like any
-library doc. Git lives at the library root: reads through `workflows.library`, writes through
-`libgit.commit` (C1.10).
+library doc. Git lives at the library root: `libgit` reads the log and
+writes the commits.
 """
 
 from __future__ import annotations
@@ -14,10 +14,10 @@ from pydantic import BaseModel
 
 from rsched.core.ids import is_slug
 from rsched.git import libgit
-from rsched.library import library_reads
-from rsched.library.playbooks import playbook_setup, playbooks
-from rsched.library.workflows import library
+from rsched.library import playbook_setup, playbooks, reads
+from rsched.library.repo import head_commit
 from rsched.lint.lint import lint_playbook_text
+from rsched.lint.reads import library_problems
 
 router = APIRouter(tags=["playbooks"])
 
@@ -47,24 +47,24 @@ def list_playbooks(request: Request) -> dict:
     """The catalog — feeds the new-conversation playbook picker AND the Library tab.
 
     `problems` comes off the SAME whole-library lint `/api/library` reports from
-    (`library_reads.lint`, memoized on the library tree), not a second per-request pass over
+    (`lint.reads`, memoized on the library tree), not a second per-request pass over
     the same files: two lint paths over one document is how the composer's picker and the
     Library tab come to disagree about whether a playbook is clean.
     """
     home = _home(request)
-    lint = library_reads.lint(home)
+    lint = library_problems(home)
     server = request.app.state.server
     # D313: each entry carries the SETUP its playbook proposes, sanitized here (the one place
     # that knows which rules and permissions the library actually holds) and credential-free by
     # construction — `connections` is provider NAMES, never an account. The picker renders it
     # for confirmation and the Library tab shows it; neither applies anything, and a confirmed
     # value travels the ordinary create form through the ordinary validators.
-    known = {"rules": library_reads.doc_slugs(server.rules_home),
-             "permissions": library_reads.doc_slugs(server.permissions_home)}
+    known = {"rules": reads.doc_slugs(server.rules_home),
+             "permissions": reads.doc_slugs(server.permissions_home)}
     items = [{**it, "problems": lint.get(f"playbooks/{it['slug']}/MAIN.md", []),
               "setup": playbook_setup.proposal(it, **known)}
              for it in playbooks.list_playbooks(home)]
-    return {"playbooks": items, "head": library.head_commit(home)}
+    return {"playbooks": items, "head": head_commit(home)}
 
 
 @router.get("/playbooks/{slug}")
@@ -74,7 +74,7 @@ def playbook_detail(request: Request, slug: str) -> dict:
     if pb is None:
         raise HTTPException(404, f"no playbook {slug!r}")
     return {"slug": slug, "content": pb["content"], "details": sorted(pb["details"]),
-            "log": library.git_log(home, f"playbooks/{slug}")}
+            "log": libgit.git_log(home, f"playbooks/{slug}")}
 
 
 @router.get("/playbooks/{slug}/detail/{name}")
@@ -103,7 +103,7 @@ def put_playbook(request: Request, slug: str, body: PlaybookBody) -> dict:
     playbooks.write_playbook(home, slug, main=body.content)
     libgit.commit(home, f"edit playbook {slug} via web", paths=[f"playbooks/{slug}"],
                   routines_home=request.app.state.server.routines_home)
-    return {"ok": True, "head": library.head_commit(home)}
+    return {"ok": True, "head": head_commit(home)}
 
 
 @router.delete("/playbooks/{slug}")
@@ -113,4 +113,4 @@ def delete_playbook(request: Request, slug: str) -> dict:
         raise HTTPException(404, f"no playbook {slug!r}")
     libgit.commit(home, f"delete playbook {slug} via web", paths=[f"playbooks/{slug}"],
                   routines_home=request.app.state.server.routines_home)
-    return {"ok": True, "head": library.head_commit(home)}
+    return {"ok": True, "head": head_commit(home)}

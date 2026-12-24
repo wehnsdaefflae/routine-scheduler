@@ -88,7 +88,7 @@ def test_connection_credential_fields_come_from_the_dataclass(client):
 
 
 def test_config_credential_fields_name_both_bearer_tiers(client):
-    """`token` and `routine_token` are bootstrap.TOKEN_KEYS: the second one sits in EVERY
+    """`token` and `routine_token` are first_boot.TOKEN_KEYS: the second one sits in EVERY
     config.yaml and is the one a mirror most easily carries off the box."""
     fields = _get(client).json()["config_fields"]
     assert "token" in fields and "routine_token" in fields and "api_key" in fields

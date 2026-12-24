@@ -52,7 +52,7 @@ def supervisor_pattern_missing(server) -> str:
     countably (`oversight_skipped`); the RECIPE stays the truth of what a run is.
     """
     try:
-        from rsched.library.workflows.library import workflows_dir
+        from rsched.library.repo import workflows_dir
 
         home = getattr(server, "libraries_home", None)
         if home is None:

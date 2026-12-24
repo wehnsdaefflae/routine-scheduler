@@ -18,6 +18,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from rsched.library.assists import PREDICATE_MOMENTS
+
 from .assist_child import child_fell_short, spawned_a_thin_brief
 from .assist_memory import notes_outgrew_memory
 from .assist_outcome import outcome_questioned
@@ -225,36 +227,39 @@ _RENDERED = (".html", ".htm", ".css", ".js", ".svg", ".pdf", ".tex",
 _LOOK_UTILS = frozenset({"browser-session", "vision", "video-extract"})
 
 
-#: name -> Predicate. The linter validates a rule's `predicate:` against these keys, so a
-#: removed name is a lint error rather than a silently dead assist.
-PREDICATES: dict[str, Predicate] = {
-    "repeated-failure": Predicate(moment="observation", check=_repeated_failure,
-        describes="the same call has now failed twice this run"),
-    "capability-denied": Predicate(moment="observation", check=_capability_denied,
-        describes="a permission refused something this run wanted"),
-    "user-corrected": Predicate(moment="boundary", check=_user_corrected,
-        describes="the user just said something to this run"),
-    "uncheckpointed-repo-write": Predicate(moment="pre-action", check=_uncheckpointed_repo_write,
-        describes="this edits a git repo the engine does not version; its working tree "
-                  "holds changes no commit can restore"),
-    "asks-piling-up": Predicate(moment="boundary", check=_asks_piling_up,
-        describes="several decisions are waiting on the user"),
-    "unclosed-delivered-report": Predicate(moment="pre-finish",
-        check=_unclosed_delivered_report,
-        describes="another routine handed you work this run and nobody has answered it"),
-    "rendered-output-unseen": Predicate(moment="pre-finish", check=_rendered_output_unseen,
-        describes="this run wrote pages or documents and never looked at them rendered"),
-    "notes-outgrew-memory": Predicate(moment="pre-finish", check=notes_outgrew_memory,
-        describes="your notes have piled up unconsolidated, or your memory index has grown "
-                  "past what a run reads"),
-    "outcome-questioned": Predicate(moment="boundary", check=outcome_questioned,
-        describes="the person's words question what this routine PRODUCES"),
-    "child-fell-short": Predicate(moment="child-exit", check=child_fell_short,
-        describes="a child run you started just exited without finishing ok"),
-    "thin-child-brief": Predicate(moment="spawn", check=spawned_a_thin_brief,
-        describes="you just started a child on a brief that may not stand on its own"),
-    "children-killed-at-end": Predicate(moment="run-end", check=children_killed_at_end,
-        describes="children were still working when this run ended, so they were terminated"),
-    "work-cut-by-daemon-exit": Predicate(moment="restart", check=work_cut_by_daemon_exit,
-        describes="the daemon went down while this run was mid-work, cutting its turn"),
+#: name -> (the check, what fired). The names and the moment each answers at are the library's
+#: vocabulary (`PREDICATE_MOMENTS`), which the linter holds a rule's `predicate:` to.
+_CHECKS: dict[str, tuple[Callable[[Situation], bool], str]] = {
+    "repeated-failure": (_repeated_failure,
+        "the same call has now failed twice this run"),
+    "capability-denied": (_capability_denied,
+        "a permission refused something this run wanted"),
+    "user-corrected": (_user_corrected,
+        "the user just said something to this run"),
+    "uncheckpointed-repo-write": (_uncheckpointed_repo_write,
+        ("this edits a git repo the engine does not version; its working tree "
+         "holds changes no commit can restore")),
+    "asks-piling-up": (_asks_piling_up,
+        "several decisions are waiting on the user"),
+    "unclosed-delivered-report": (_unclosed_delivered_report,
+        "another routine handed you work this run and nobody has answered it"),
+    "rendered-output-unseen": (_rendered_output_unseen,
+        "this run wrote pages or documents and never looked at them rendered"),
+    "notes-outgrew-memory": (notes_outgrew_memory,
+        ("your notes have piled up unconsolidated, or your memory index has grown "
+         "past what a run reads")),
+    "outcome-questioned": (outcome_questioned,
+        "the person's words question what this routine PRODUCES"),
+    "child-fell-short": (child_fell_short,
+        "a child run you started just exited without finishing ok"),
+    "thin-child-brief": (spawned_a_thin_brief,
+        "you just started a child on a brief that may not stand on its own"),
+    "children-killed-at-end": (children_killed_at_end,
+        "children were still working when this run ended, so they were terminated"),
+    "work-cut-by-daemon-exit": (work_cut_by_daemon_exit,
+        "the daemon went down while this run was mid-work, cutting its turn"),
 }
+
+PREDICATES: dict[str, Predicate] = {
+    name: Predicate(moment=PREDICATE_MOMENTS[name], check=check, describes=describes)
+    for name, (check, describes) in _CHECKS.items()}

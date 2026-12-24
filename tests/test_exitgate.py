@@ -8,7 +8,7 @@ import yaml
 from helpers import prompt_text, server_for
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.exitgate import declared_informational, failure_tally_key
-from rsched.library import assists as lib
+from rsched.reminders import assist_stats
 from scripted_endpoint import finish
 
 TS = "20260905-190000"
@@ -102,7 +102,7 @@ def test_three_declared_polls_do_not_trip_the_detector(make_routine, scripted, m
     d, ep, status = _run_polls(make_routine, scripted, monkeypatch, POLLER)
     shown = prompt_text(ep)
     assert "[RULE fix-the-cause" not in shown
-    assert not lib.state_path(d).exists()       # the assist never fired, so no guard was kept
+    assert not assist_stats.state_path(d).exists()       # the assist never fired, so no guard was kept
     assert status == "ok"
 
 

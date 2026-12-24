@@ -65,7 +65,7 @@ def test_a_stage_with_no_module_or_no_outputs_declares_nothing(make_routine):
 
 def test_broken_frontmatter_declares_nothing_rather_than_raising(make_routine):
     """A hand-edited stage module with invalid YAML costs a run nothing — the lenient parser
-    (`library_docs.parse_lenient`) is the one every user-editable file is read with."""
+    (`frontmatter.parse_lenient`) is the one every user-editable file is read with."""
     d = make_routine(slug="exitchecks-broken")
     stages = d / "stages"
     stages.mkdir(exist_ok=True)

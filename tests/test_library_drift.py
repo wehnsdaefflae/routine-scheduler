@@ -9,7 +9,7 @@ from helpers import util_src
 from library_world import _break_sig, _git, build_world
 from rsched.daemon.watches.library_watch import LibraryWatch
 from rsched.git import libgit
-from rsched.library import library_drift
+from rsched.library import drift
 from rsched.messages import pending
 from servers import authed_client, seeded_server
 
@@ -39,7 +39,7 @@ def _answer(routines, rec) -> None:
     """What the operator's only answer to a drift card does: settle the gap, drop the record —
     exactly the pair `web/api_pending.discard` performs on a dismissal (pinned below).
     """
-    library_drift.settle(routines, rec, "drift acknowledged")
+    drift.settle(routines, rec, "drift acknowledged")
     pending.drop(routines, str(rec["id"]))
 
 
@@ -96,11 +96,11 @@ def test_a_settled_gap_that_closes_is_forgotten_so_it_can_be_asked_again(world, 
     _break_sig(lib)
     watch._check()
     _answer(routines, pending.load_all(routines)[0])
-    assert len(library_drift.load(routines)) == 1
+    assert len(drift.load(routines)) == 1
 
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
     LibraryWatch(server)._check()                    # a new process sweeps; the gap is closed
-    assert library_drift.load(routines) == {}
+    assert drift.load(routines) == {}
 
     monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)   # the secret goes away again
     _unrelated(lib)
@@ -178,7 +178,7 @@ def test_dismissing_a_drift_card_settles_the_gap_it_is_about(web_server, client,
     node = {"id": "secret:ZULIP_API_KEY", "state": "absent", "severity": "blocks",
             "why": "needed by zulip", "source": {"utils": ["zulip"]}}
     _queue_drift(web_server, node=node,
-                 gap=library_drift.fingerprint("holder", node))
+                 gap=drift.fingerprint("holder", node))
     pid = client.get("/api/pending-creations").json()[0]["id"]
 
     r = client.post(f"/api/pending-creations/{pid}/discard", json={"reason": "acknowledged"})
@@ -186,7 +186,7 @@ def test_dismissing_a_drift_card_settles_the_gap_it_is_about(web_server, client,
     key = "holder|secret:ZULIP_API_KEY|absent|needed by zulip"
     assert r.json()["settled"] == key
     assert client.get("/api/pending-creations").json() == []
-    settled = library_drift.load(web_server.routines_home)
+    settled = drift.load(web_server.routines_home)
     assert list(settled) == [key] and settled[key]["reason"] == "acknowledged"
     # `holder` is the routine the drift BROKE, not a proposer — nothing is messaged
     assert r.json()["notified"] is False
@@ -207,7 +207,7 @@ def test_dismissing_a_record_from_before_the_settled_store_still_settles_its_gap
     r = client.post(f"/api/pending-creations/{pid}/discard", json={"reason": ""})
     assert r.status_code == 200
     assert r.json()["settled"] == "holder|util:zulip|absent|held as a reserved util"
-    assert list(library_drift.load(web_server.routines_home)) == [
+    assert list(drift.load(web_server.routines_home)) == [
         "holder|util:zulip|absent|held as a reserved util"]
 
 
@@ -224,5 +224,5 @@ def test_discarding_an_ordinary_proposal_settles_no_gap(web_server, client):
 
     r = client.post(f"/api/pending-creations/{pid}/discard", json={"reason": "no"})
     assert r.status_code == 200 and r.json()["settled"] == ""
-    assert library_drift.load(web_server.routines_home) == {}
-    assert not (web_server.routines_home / library_drift.STORE).exists()
+    assert drift.load(web_server.routines_home) == {}
+    assert not (web_server.routines_home / drift.STORE).exists()

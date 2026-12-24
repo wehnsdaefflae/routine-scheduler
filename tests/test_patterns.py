@@ -1,12 +1,13 @@
 """Settings patterns: the vocabulary, the immutable store, pending changes and the one accept."""
 import pytest
+import yaml
 
 from pattern_seeds import SEED, _seed_patterns
 from rsched.config import load_routine
 from rsched.core.paths import read_yaml
-from rsched.library.patterns import store
+from rsched.library import patterns as pattern_files
 from rsched.permissions.fsroots import GUARDED_ROOT_REASON
-from rsched.settings import drafts, fields
+from rsched.settings import drafts, fields, patterns
 
 
 def test_sets_compare_as_sets_and_triggers_ignore_their_identity():
@@ -73,12 +74,12 @@ def pattern_doc(**settings):
 
 def test_patterns_are_created_never_overwritten(tmp_path):
     lib = tmp_path / "lib"
-    stored = store.create(lib, "watcher", pattern_doc())
+    stored = patterns.create(lib, "watcher", pattern_doc())
     assert stored["settings"]["keep_runs"] == 20 and stored["problems"] == []
     with pytest.raises(FileExistsError):
-        store.create(lib, "watcher", pattern_doc())
-    assert [p["slug"] for p in store.list_all(lib)] == ["watcher"]
-    assert store.delete(lib, "watcher") and store.read(lib, "watcher") is None
+        patterns.create(lib, "watcher", pattern_doc())
+    assert [p["slug"] for p in patterns.list_all(lib)] == ["watcher"]
+    assert pattern_files.delete(lib, "watcher") and patterns.read(lib, "watcher") is None
 
 
 @pytest.mark.parametrize("doc", [
@@ -90,7 +91,7 @@ def test_patterns_are_created_never_overwritten(tmp_path):
      "asks": [{"field": "nope", "question": "?"}]}])
 def test_an_unsound_pattern_is_refused(tmp_path, doc):
     with pytest.raises(ValueError):
-        store.create(tmp_path / "lib", "p", doc)
+        patterns.create(tmp_path / "lib", "p", doc)
 
 
 def test_a_pattern_file_that_is_no_pattern_is_named_by_lint_and_breaks_no_listing(tmp_path):
@@ -100,16 +101,32 @@ def test_a_pattern_file_that_is_no_pattern_is_named_by_lint_and_breaks_no_listin
     from rsched.lint.lint import lint_patterns
 
     lib = tmp_path / "lib"
-    store.create(lib, "watcher", pattern_doc())
-    (store.home(lib) / "broken.yaml").write_text("title: [unclosed\n", encoding="utf-8")
-    (store.home(lib) / "listy.yaml").write_text("- a\n- b\n", encoding="utf-8")
-    (store.home(lib) / "Bad Name.yaml").write_text("title: t\n", encoding="utf-8")
-    assert [p["slug"] for p in store.list_all(lib)] == ["watcher"]
-    assert store.read(lib, "broken") is None
+    patterns.create(lib, "watcher", pattern_doc())
+    (pattern_files.home(lib) / "broken.yaml").write_text("title: [unclosed\n", encoding="utf-8")
+    (pattern_files.home(lib) / "listy.yaml").write_text("- a\n- b\n", encoding="utf-8")
+    (pattern_files.home(lib) / "Bad Name.yaml").write_text("title: t\n", encoding="utf-8")
+    assert [p["slug"] for p in patterns.list_all(lib)] == ["watcher"]
+    assert patterns.read(lib, "broken") is None
     found = lint_patterns(lib, ["ask-policy"], [])
     assert "invalid YAML" in found["patterns/broken.yaml"][0]
     assert "a pattern is a mapping" in found["patterns/listy.yaml"][0]
     assert "kebab-case" in found["patterns/Bad Name.yaml"][0]
+
+
+def test_a_pattern_with_the_wrong_shape_under_a_key_breaks_no_listing(tmp_path):
+    """A mapping whose `settings` or `asks` is not what the key holds is listed with its
+    problem: one such file edited by hand must not take every page that lists patterns down."""
+    lib = tmp_path / "lib"
+    patterns.create(lib, "watcher", pattern_doc())
+    for slug, doc in (("listed", pattern_doc() | {"settings": ["keep_runs"]}),
+                      ("asked", pattern_doc() | {"asks": 3})):
+        (pattern_files.home(lib) / f"{slug}.yaml").write_text(yaml.safe_dump(doc),
+                                                              encoding="utf-8")
+    rows = {p["slug"]: p for p in patterns.list_all(lib)}
+    assert set(rows) == {"watcher", "listed", "asked"}
+    assert rows["listed"]["settings"] == {} and rows["asked"]["asks"] == []
+    assert rows["listed"]["problems"] == ["settings must name at least one field"]
+    assert rows["asked"]["problems"] == ["asks must be a list"]
 
 
 def test_a_pattern_never_grants_a_credential_store(tmp_path):
@@ -123,16 +140,16 @@ def test_a_pattern_never_grants_a_credential_store(tmp_path):
     risky = {"fs_read_roots": ["~/.ssh", "~/notes"], "fs_write_roots": ["~/.credentials/x"],
              "keep_runs": 20}
     with pytest.raises(ValueError, match="credential store"):
-        store.create(lib, "auditor", pattern_doc(**risky))
-    store.home(lib).mkdir(parents=True)        # a library copy that predates the check
-    (store.home(lib) / "auditor.yaml").write_text(
+        patterns.create(lib, "auditor", pattern_doc(**risky))
+    pattern_files.home(lib).mkdir(parents=True)        # a library copy that predates the check
+    (pattern_files.home(lib) / "auditor.yaml").write_text(
         "title: Auditor\nsummary: s\nworkflow: w\nsettings:\n  fs_read_roots: [~/.ssh, ~/notes]\n"
         "  fs_write_roots: [~/.credentials/x]\n", encoding="utf-8")
     found = lint_patterns(lib, [], [])["patterns/auditor.yaml"]
     assert [f for f in found if "credential store" in f] == [
         f"patterns/auditor.yaml: settings.fs_read_roots: ~/.ssh {GUARDED_ROOT_REASON}",
         f"patterns/auditor.yaml: settings.fs_write_roots: ~/.credentials/x {GUARDED_ROOT_REASON}"]
-    out = fields.routine_yaml(store.read(lib, "auditor")["settings"], tz="UTC")
+    out = fields.routine_yaml(patterns.read(lib, "auditor")["settings"], tz="UTC")
     assert out["fs_read_roots"] == ["~/notes"] and out["fs_write_roots"] == []
 
 
@@ -141,7 +158,7 @@ def test_a_routine_yaml_that_does_not_parse_follows_nothing(tmp_path):
     for slug, text in (("good", "pattern: watcher\n"), ("bad", "pattern: [watcher\n")):
         (home / slug).mkdir(parents=True)
         (home / slug / "routine.yaml").write_text(text, encoding="utf-8")
-    assert store.followers(home, "watcher") == ["good"]
+    assert pattern_files.followers(home, "watcher") == ["good"]
 
 
 def test_creation_proposes_a_patterns_access_decisions_and_writes_none(tmp_path):
@@ -162,7 +179,7 @@ def test_creation_proposes_a_patterns_access_decisions_and_writes_none(tmp_path)
                         ignore=shutil.ignore_patterns("__pycache__"))
     server.routines_home = tmp_path / "routines"
     server.routines_home.mkdir()
-    store.create(server.libraries_home, "granting", {
+    patterns.create(server.libraries_home, "granting", {
         **pattern_doc(rules=["ask-policy"], grants={"secret:FOO_KEY": True}),
         "workflow": "general-task"})
     d = scaffold(server, slug="newbie", name="Newbie", instruction="Do the thing.",
@@ -197,7 +214,7 @@ def client(api_client, make_routine):
 
 def test_following_a_pattern_is_proposed_not_written(client):
     c, tmp = client
-    store.create(tmp / "library", "watcher", pattern_doc(keep_runs=12))
+    patterns.create(tmp / "library", "watcher", pattern_doc(keep_runs=12))
     before = (tmp / "routines/alpha/routine.yaml").read_text()
     out = c.post("/api/routines/alpha/settings/follow", json={"pattern": "watcher"}).json()
     assert out["draft"]["pattern"] == "watcher"
@@ -207,7 +224,7 @@ def test_following_a_pattern_is_proposed_not_written(client):
 
 def test_one_accept_applies_every_kept_change_and_clears_the_draft(client):
     c, tmp = client
-    store.create(tmp / "library", "watcher", pattern_doc(keep_runs=12))
+    patterns.create(tmp / "library", "watcher", pattern_doc(keep_runs=12))
     c.post("/api/routines/alpha/settings/follow", json={"pattern": "watcher"})
     r = c.post("/api/routines/alpha/settings", json={
         "changes": {"keep_runs": 12, "improve": False,
@@ -300,8 +317,8 @@ def test_deleting_a_pattern_releases_its_followers_and_keeps_their_values(client
 
 def test_a_broken_pattern_file_leaves_every_settings_surface_up(client):
     c, tmp = client
-    store.create(tmp / "library", "watcher", pattern_doc())
-    (store.home(tmp / "library") / "broken.yaml").write_text("summary: [x\n", encoding="utf-8")
+    patterns.create(tmp / "library", "watcher", pattern_doc())
+    (pattern_files.home(tmp / "library") / "broken.yaml").write_text("summary: [x\n", encoding="utf-8")
     listed = c.get("/api/patterns")
     assert listed.status_code == 200
     assert [p["slug"] for p in listed.json()["patterns"]] == ["watcher"]
@@ -313,7 +330,7 @@ def test_a_pattern_file_that_no_longer_parses_can_still_be_deleted(client):
     one way to remove it answered "no settings pattern" (404), because it asked the READER,
     which cannot use the file, whether the file exists."""
     c, tmp = client
-    broken = store.home(tmp / "library") / "broken.yaml"
+    broken = pattern_files.home(tmp / "library") / "broken.yaml"
     broken.parent.mkdir(parents=True, exist_ok=True)
     broken.write_text("summary: [x\n", encoding="utf-8")
     r = c.delete("/api/patterns/broken")
@@ -343,11 +360,11 @@ def test_every_shipped_pattern_is_sound_and_governs_every_field():
 
 
 def test_every_shipped_pattern_names_only_what_the_library_ships():
-    from rsched.library import library_docs
-    from rsched.library.workflows.library import list_workflows
+    from rsched.library import docs
+    from rsched.library.workflows import list_workflows
 
-    rules = set(library_docs.slugs(SEED / "rules"))
-    permissions = set(library_docs.slugs(SEED / "permissions"))
+    rules = set(docs.slugs(SEED / "rules"))
+    permissions = set(docs.slugs(SEED / "permissions"))
     workflows = {w["slug"] for w in list_workflows(SEED)}
     for p in _seed_patterns():
         s = p["settings"]

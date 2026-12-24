@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from rsched.endpoints import EndpointRegistry as _RealRegistry  # captured before any monkeypatch
-from rsched.library.playbooks import playbooks
+from rsched.library import playbooks
 from servers import authed_client, seeded_server
 
 REPO = Path(__file__).resolve().parents[1]
@@ -160,7 +160,7 @@ def test_lint_catches_problems():
 # ---- seed sync (reaches existing instances at boot) --------------------------------------------
 
 def test_sync_installs_playbook_subfolders(tmp_path):
-    from rsched.library.bootstrap import sync_seed_library_docs
+    from rsched.library.seed_sync import sync_seed_library_docs
     lib = tmp_path / "lib"
     (lib / "workflows").mkdir(parents=True)
     (lib / "rules").mkdir()
@@ -172,7 +172,7 @@ def test_sync_installs_playbook_subfolders(tmp_path):
 # ---- distill + revise ---------------------------------------------------------------------------
 
 def test_distill_and_revise(server, monkeypatch):
-    from rsched.library.playbooks import playbook_distill
+    from rsched.authoring import playbook_distill
     from rsched.lint.lint import lint_playbook_text
     from rsched.runs import conversations as conv_mod
 
@@ -197,7 +197,7 @@ def test_distill_and_revise(server, monkeypatch):
 
 
 def test_distill_refuses_empty(server, monkeypatch):
-    from rsched.library.playbooks import playbook_distill
+    from rsched.authoring import playbook_distill
     from rsched.runs import conversations as conv_mod
     conv = conv_mod.create_conversation(server, slug="c-empty", first_message="do a thing")
     _patch_system_model(monkeypatch, {**_REPLY, "main": ""})
@@ -334,7 +334,7 @@ def test_distilled_slug_follows_the_one_slug_rule():
     """`ids.slugify` owns the alphabet, so a title a routine would get and the same title a
     playbook gets cannot round-trip two different ways — the local regex kept runs of
     separators the shared rule collapses. Only the default and the 60-char cap stay here."""
-    from rsched.library.playbooks.playbook_distill import _slugify
+    from rsched.authoring.playbook_distill import _slugify
 
     assert _slugify("Deep  --  Research") == "deep-research"
     assert _slugify("") == "playbook"

@@ -19,7 +19,7 @@ from rsched.core import memo
 from rsched.core.stamps import instant
 from rsched.fleet.incarnations import live_runs
 from rsched.health.reads import budget_endings
-from rsched.library.recipes import recipe_log
+from rsched.library.recipe_versions import recipe_log
 from rsched.runs.usage_stream import reading, usage_runs
 
 from . import health_cautions, overhead_reading

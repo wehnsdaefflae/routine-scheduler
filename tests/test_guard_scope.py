@@ -14,7 +14,7 @@ from helpers import seed_local_reminders, server_for, set_capabilities, transcri
 from rsched.endpoints.base import EndpointError
 from rsched.engine.loop import guardscope, hold
 from rsched.engine.loop.runtime import run_routine
-from rsched.library import assists as lib
+from rsched.reminders import assist_stats
 from rsched.reminders import store as rem_store
 from rsched.reminders.store import Reminder
 from rsched.runs import finishline
@@ -76,7 +76,7 @@ def test_an_observation_assist_does_not_fire_again_after_a_resume(make_routine, 
               finish()])
     status, _run_dir = run_routine(d, server, run_ts=TS, resume_from=TS)
     assert status == "ok"
-    assert json.loads(lib.state_path(d).read_text())["fix-the-cause/m"]["fires"] == 1
+    assert json.loads(assist_stats.state_path(d).read_text())["fix-the-cause/m"]["fires"] == 1
 
 
 def test_a_boundary_assist_does_not_fire_again_after_a_resume(make_routine, scripted):

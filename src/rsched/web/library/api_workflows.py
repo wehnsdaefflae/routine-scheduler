@@ -10,13 +10,14 @@ from pydantic import BaseModel
 
 from rsched.core.paths import atomic_write
 from rsched.git import libgit
-from rsched.library import library_reads
-from rsched.library.workflows import library
+from rsched.library import reads, workflows
+from rsched.library.repo import head_commit, workflows_dir
 from rsched.lint.lint import (
     lint_permission_text,
     lint_rule_text,
     lint_workflow_py,
 )
+from rsched.lint.reads import library_problems
 
 from . import api_library_utils
 
@@ -33,14 +34,14 @@ def _home(request: Request):
 
 def _workflow_file(home, slug: str):
     """The workflow file for a slug (`workflows/<slug>.py`), or None."""
-    path = library.workflows_dir(home) / f"{slug}.py"
+    path = workflows_dir(home) / f"{slug}.py"
     return path if path.exists() else None
 
 
 @router.get("/library")
 def library_overview(request: Request) -> dict:
     """Everything under the Library tab: workflows, rules, permissions, patterns, playbooks,
-    global utils — every kind `library_reads.lint` walks, so no kind's problems go unserved.
+    global utils — every kind `lint.reads` walks, so no kind's problems go unserved.
     """
     from rsched.config import (
         DEFAULT_BUDGETS,
@@ -48,26 +49,26 @@ def library_overview(request: Request) -> dict:
         DEFAULT_PERMISSIONS,
         DEFAULT_RULES,
     )
-    from rsched.library.patterns import store as patterns_store
-    from rsched.library.playbooks import playbooks
+    from rsched.library import playbooks
     from rsched.permissions.capabilities import CAPABILITY_ACTIONS
     from rsched.reminders import curated
+    from rsched.settings import patterns
 
     home = _home(request)
     server = request.app.state.server
-    lint = library_reads.lint(home)
+    lint = library_problems(home)
     return {
         "workflows": [{**w, "problems": lint.get(f"workflows/{w['file']}", [])}
-                      for w in library.list_workflows(home)],
+                      for w in workflows.list_workflows(home)],
         "rules": [{**r, "problems": lint.get(f"rules/{r['slug']}.md", [])}
-                  for r in library_reads.docs(server.rules_home)],
+                  for r in reads.docs(server.rules_home)],
         "permissions": [{**p, "problems": lint.get(f"permissions/{p['slug']}.md", [])}
-                        for p in library_reads.docs(server.permissions_home)],
+                        for p in reads.docs(server.permissions_home)],
         "playbooks": [{**p, "problems": lint.get(f"playbooks/{p['slug']}/MAIN.md", [])}
                       for p in playbooks.list_playbooks(home)],
         "patterns": [{**p, "problems": lint.get(f"patterns/{p['slug']}.yaml", [])}
-                     for p in patterns_store.list_all(home)],
-        "utils": library_reads.utils(server.libraries_home),
+                     for p in patterns.list_all(home)],
+        "utils": reads.utils(server.libraries_home),
         # The CURATED consequence reminders (rsched/reminders/curated.py). A curated reminder
         # holds a matching action in every routine it reaches, so the one surface that must exist is
         # the one that shows what is in there — a record the engine skips included — and can take
@@ -81,7 +82,7 @@ def library_overview(request: Request) -> dict:
         "default_permissions": list(DEFAULT_PERMISSIONS),
         "default_budgets": dict(DEFAULT_BUDGETS),
         "default_deliberation": DEFAULT_DELIBERATION,
-        "heads": {"workflows": library.head_commit(home)},
+        "heads": {"workflows": head_commit(home)},
     }
 
 
@@ -96,16 +97,16 @@ def _docs_home(request: Request, kind: str):
 
 @router.get("/library/{kind}/{slug}")
 def library_doc_detail(request: Request, kind: str, slug: str) -> dict:
-    from rsched.library import library_docs
+    from rsched.library import docs
 
     if kind == "utils":
         return api_library_utils.util_detail(request, slug)
     home = _docs_home(request, kind)
-    content = library_docs.read_doc(home, slug)
+    content = docs.read_doc(home, slug)
     if content is None:
         raise HTTPException(404, f"no {kind[:-1]} {slug!r}")
     out: dict = {"slug": slug, "content": content,
-           "log": library_docs.git_log(home, f"{slug}.md")}
+           "log": libgit.git_log(home, f"{slug}.md")}
     if kind == "permissions":
         # parsed requires: prefills the structured editor panel (see PUT below)
         import frontmatter as fm
@@ -194,7 +195,7 @@ def preview_impact(request: Request, kind: str, slug: str, body: ImpactBody) -> 
 
 @router.put("/library/{kind}/{slug}")
 def put_library_doc(request: Request, kind: str, slug: str, body: DocBody) -> dict:
-    from rsched.library import library_docs
+    from rsched.library import docs
 
     if kind == "utils":
         return api_library_utils.put_util(
@@ -223,7 +224,7 @@ def put_library_doc(request: Request, kind: str, slug: str, body: DocBody) -> di
     if problems:
         raise HTTPException(422, "; ".join(problems))
     _require_digest(request, kind, slug, content, body.impact_digest)
-    library_docs.write_doc(home, slug, content.rstrip() + "\n")
+    docs.write_doc(home, slug, content.rstrip() + "\n")
     libgit.commit(home, f"edit {kind[:-1]} {slug} via web", paths=[f"{slug}.md"],
                   routines_home=request.app.state.server.routines_home)
     return {"ok": True}
@@ -291,7 +292,7 @@ def workflow_detail(request: Request, slug: str) -> dict:
         raise HTTPException(404, f"no workflow {slug!r}")
     rel = str(path.relative_to(home))
     return {"slug": slug, "content": path.read_text(encoding="utf-8"),
-            "log": library.git_log(home, rel)}
+            "log": libgit.git_log(home, rel)}
 
 
 class PutBody(BaseModel):
@@ -302,7 +303,7 @@ class PutBody(BaseModel):
 def put_workflow(request: Request, slug: str, body: PutBody) -> dict:
     home = _home(request)
     server = request.app.state.server
-    rules = library_reads.doc_slugs(server.rules_home)
+    rules = reads.doc_slugs(server.rules_home)
     problems = lint_workflow_py(body.content, filename=f"{slug}.py", rule_slugs=rules)
     if problems:
         raise HTTPException(422, "; ".join(problems))
@@ -310,7 +311,7 @@ def put_workflow(request: Request, slug: str, body: PutBody) -> dict:
     atomic_write(home / rel, body.content.rstrip() + "\n")
     libgit.commit(home, f"edit {rel} via web", routines_home=server.routines_home,
                   paths=[rel])
-    return {"ok": True, "head": library.head_commit(home)}
+    return {"ok": True, "head": head_commit(home)}
 
 
 @router.delete("/workflows/{slug}")
@@ -338,5 +339,5 @@ def delete_workflow(request: Request, slug: str) -> dict:
     libgit.commit(home, f"delete workflows/{slug}.py via web",
                   paths=[f"workflows/{slug}.py"],
                   routines_home=request.app.state.server.routines_home)
-    return {"ok": True, "head": library.head_commit(home)}
+    return {"ok": True, "head": head_commit(home)}
 

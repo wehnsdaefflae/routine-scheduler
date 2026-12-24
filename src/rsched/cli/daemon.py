@@ -10,9 +10,9 @@ import argparse
 import logging
 import os
 
+from rsched.config import first_boot
 from rsched.daemon.migrate_stranded_answers import run_migration as refile_stranded_answers
-from rsched.library import bootstrap, seed_declarations
-from rsched.library.seed_assists import sync_seed_rule_assists
+from rsched.library import seed_declarations, seed_sync
 from rsched.utils.library import ensure_library
 
 from . import instance
@@ -38,7 +38,7 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
     from rsched.web.app import create_app
 
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
-    bootstrap.ensure_config()   # a fresh deploy gets a config with tokens, so the API is not open
+    first_boot.ensure_config()   # a fresh deploy gets a config with tokens, so the API is not open
     server, problems = instance.read_config()
     homes = {"libraries_home": server.libraries_home, "routines_home": server.routines_home}
     # A container's library is an empty bind mount at first boot, and the util sync installs
@@ -47,13 +47,13 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
         ensure_library(server.libraries_home, remote=server.libraries_remote)
     except Exception as exc:
         log.warning("library bootstrap %s: %s", server.libraries_home, exc)
-    bootstrap.sync_seed_utils(**homes)
-    bootstrap.sync_seed_library_docs(**homes)
+    seed_sync.sync_seed_utils(**homes)
+    seed_sync.sync_seed_library_docs(**homes)
     # Entry by entry: the file sync above only adds files, so it cannot carry an `assists:` entry
     # into a rule the library already has. What no sync could carry is then reported.
-    sync_seed_rule_assists(**homes)
+    seed_sync.sync_seed_rule_assists(**homes)
     seed_declarations.report(**homes)
-    bootstrap.adopt_library_edits(**homes)   # out-of-band edits get history
+    seed_sync.adopt_library_edits(**homes)   # out-of-band edits get history
     # MIGRATION(expires=2027-02-15): answers a recipe-revision leg consumed before it stopped
     # doing so come back as HELD decisions the operator delivers or settles.
     refile_stranded_answers(server)

@@ -9,7 +9,7 @@ import pytest
 from rsched.authoring import generate, outcome_words, pipeline_prompts
 from rsched.config.outcome import OutcomeConfig
 from rsched.library import taskcontract
-from rsched.library.workflows.pyworkflow import parse_py
+from rsched.library.pyworkflow import parse_py
 from rsched.lint.lint import lint_workflow_py
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed" / "workflows"

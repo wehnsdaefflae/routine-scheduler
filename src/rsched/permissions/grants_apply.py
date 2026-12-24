@@ -30,6 +30,7 @@ from .capabilities import (
     normalize_capabilities,
     split_util_verb,
 )
+from .declarations import library_requires
 
 #: The routine.yaml keys a grant decision can move — what the change log compares.
 _AUTHORITY_KEYS = ("permissions", "capabilities", "machines", "fs_read_roots", "fs_write_roots",
@@ -49,13 +50,6 @@ def resolve_account(provider: str) -> str:
     return accounts[0]
 
 
-def _library_requires(server: Any) -> dict[str, dict]:
-    # deferred: the library package imports this one
-    from rsched.library import library_reads
-
-    return library_reads.requires(server.permissions_home)
-
-
 def _covering_docs(server: Any, cls: str, name: str) -> list[str]:
     """The permission doc whose `requires:` covers this capability entity — one is enough to
     carry it through the floor. For a gated kind no library doc names, its canonical source.
@@ -69,7 +63,7 @@ def _covering_docs(server: Any, cls: str, name: str) -> list[str]:
         return e_bare == bare and (not verb or not e_verb or e_verb == verb)
 
     docs = []
-    for slug, req in _library_requires(server).items():
+    for slug, req in library_requires(server.permissions_home).items():
         if ((cls == "action" and name in (req.get("actions") or []))
                 or (cls == "util" and any(covers(e) for e in req.get("utils") or []))):
             docs.append(slug)
@@ -98,7 +92,7 @@ def _apply_capability(server: Any, raw: dict, cls: str, name: str) -> None:
                                  "(Library → Permissions)")
     active = [str(p) for p in raw.get("permissions") or []]
     active += [d for d in docs if d not in active]
-    lib = _library_requires(server)
+    lib = library_requires(server.permissions_home)
     if cls == "action":
         base["actions"] = [*base.get("actions", []), name]
     elif cls == "util":

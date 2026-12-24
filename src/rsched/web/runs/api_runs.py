@@ -188,7 +188,7 @@ def run_phases(request: Request, run_id: str) -> dict:
     `first_turn`) derived from the run's transcript — the phase-graph rail's numbers, and
     the turn each of its nodes links to.
     """
-    from rsched.library.statemap import phase_stats
+    from rsched.readmodels.run_view.phases import phase_stats
 
     _, run_dir = _run_dir(request, run_id)
     return {"phases": phase_stats(run_dir)}

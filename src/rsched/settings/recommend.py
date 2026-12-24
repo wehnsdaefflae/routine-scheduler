@@ -19,11 +19,10 @@ from rsched.config.routine import load_routine
 from rsched.config.server import ServerConfig
 from rsched.connections.providers import PROVIDERS
 from rsched.core.paths import expand
-from rsched.library import library_docs
-from rsched.library.patterns import store
+from rsched.library import docs
 from rsched.scheduling.gates import checks as gate_checks
 
-from . import drafts, fields, validate
+from . import drafts, fields, patterns, validate
 
 log = logging.getLogger("rsched.settings.recommend")
 
@@ -79,13 +78,13 @@ def choose(server: ServerConfig, *, workflow: str, name: str, task: str) -> str:
     exactly one, else the system model's pick among all of them. "" only when the library holds
     no pattern at all.
     """
-    patterns = store.list_all(Path(server.libraries_home))
-    if not patterns:
+    held = patterns.list_all(Path(server.libraries_home))
+    if not held:
         return ""
-    on_workflow = [p for p in patterns if p["workflow"] == workflow]
+    on_workflow = [p for p in held if p["workflow"] == workflow]
     if len(on_workflow) == 1:
         return on_workflow[0]["slug"]
-    pool = on_workflow or patterns
+    pool = on_workflow or held
     listing = "\n".join(f"- {p['slug']}: {p['summary']} WHEN: {p['when']}" for p in pool)
     obj, _why = suggest._ask_json(server, (
         "Pick the settings pattern this recurring LLM-agent routine should follow. Answer with "
@@ -98,7 +97,7 @@ def choose(server: ServerConfig, *, workflow: str, name: str, task: str) -> str:
     # No usable pick (the model is down, or named a slug that is not offered): the NEUTRAL
     # pattern, never whichever sorts first — an alphabetical accident presented as a
     # recommendation.
-    if any(p["slug"] == NEUTRAL_PATTERN for p in patterns):
+    if any(p["slug"] == NEUTRAL_PATTERN for p in held):
         return NEUTRAL_PATTERN
     return pool[0]["slug"]
 
@@ -143,7 +142,7 @@ def at_creation(server: ServerConfig, *, slug: str, pattern_slug: str, context: 
     if cfg is None:
         return []
     saved = fields.snapshot(cfg)
-    pattern = store.read(Path(server.libraries_home), pattern_slug) if pattern_slug else None
+    pattern = patterns.read(Path(server.libraries_home), pattern_slug) if pattern_slug else None
     changes = recommend(server, slug=slug, saved=saved, pattern=pattern, context=context)
     if pattern is not None:
         reason = f"the value {pattern['title']} carries — it decides access, so it waits for you"
@@ -167,9 +166,9 @@ def at_creation(server: ServerConfig, *, slug: str, pattern_slug: str, context: 
 def _prompt(server: ServerConfig, slug: str, saved: dict, pattern: dict | None, context: str,
             allowed: list[str]) -> str:
     providers = ", ".join(sorted(PROVIDERS)) or "none configured"
-    perms = "\n".join(_permission(d) for d in library_docs.list_docs(server.permissions_home))
+    perms = "\n".join(_permission(d) for d in docs.list_docs(server.permissions_home))
     rules = "\n".join(f"- {d['slug']}: {d['summary']}"
-                      for d in library_docs.list_docs(server.rules_home))
+                      for d in docs.list_docs(server.rules_home))
     # Each gate parameter with its type and meaning: a name alone leaves the model to guess
     # formats, and a `weekdays` check counts from Monday while the SCHEDULE counts from Sunday.
     kinds = "\n".join(

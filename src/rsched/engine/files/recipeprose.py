@@ -5,7 +5,7 @@ recipes don't mention utils by name"*) has been in the rule library and in `reci
 weeks, and it was still breached by 7 files across 5 routines when this routine measured it
 with that same check over the whole live fleet (202 recipe files clean):
 the order was written everywhere and ENFORCED nowhere. `rsched validate` reports a breach to
-whoever runs the command, and `workflows/lint` fails a LIBRARY write — but a routine's own
+whoever runs the command, and `lint/lint` fails a LIBRARY write — but a routine's own
 `main.md` and `stages/*.md` are written by a revise leg, by routine-improver and by the
 routine itself, and none of those paths ever read the finished document back. So the breach
 lands, nobody is told, and the only thing that would have caught it is a periodic
@@ -39,7 +39,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.library.statemap import STAGES_DIR
+from rsched.library.stages import STAGES_DIR
 
 
 def is_recipe(path: Path) -> bool:

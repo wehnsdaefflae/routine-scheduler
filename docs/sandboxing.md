@@ -694,4 +694,4 @@ turn). The correction routes to a blocking ACCESS REQUEST for the entity
 unblocks the recreate (`authoring.recreate_denial`, probe: `utils/library.py` `was_deleted`) —
 deliberately with no allow-forever, so a fresh deletion always outranks an old grant. Any prior deletion counts — the web UI is the only deliberate
 delete path, so every deletion is user intent. The boot seed-sync obeys the same rule:
-a user-deleted seed util is never resurrected (`bootstrap.sync_seed_utils`).
+a user-deleted seed util is never resurrected (`seed_sync.sync_seed_utils`).

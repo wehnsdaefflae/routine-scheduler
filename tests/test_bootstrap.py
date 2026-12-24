@@ -1,10 +1,11 @@
-"""Boot bootstrap (bootstrap.py): the seed syncs, out-of-band library edits, and the
+"""What boot prepares (`config/first_boot.py`, `library/seed_sync.py`): the seed syncs, out-of-band library edits, and the
 config tokens a fresh or hand-copied install must never keep."""
 
 import pytest
 import yaml
 
-from rsched.library import bootstrap
+from rsched.config import first_boot
+from rsched.library import seed_sync
 from rsched.utils import library
 
 # ------------------------------------------------------------------ seed syncing
@@ -13,7 +14,7 @@ from rsched.utils import library
 def test_sync_seed_utils_installs_missing_never_overwrites(tmp_path, monkeypatch):
     """A util added to util-seed after bootstrap reaches the live catalog at daemon boot;
     an existing (possibly locally-modified) util is never touched."""
-    from rsched.library import bootstrap
+    from rsched.library import seed_sync
     fake_repo = tmp_path / "repo"
     for name in ("newutil", "oldutil"):
         (fake_repo / "util-seed" / "utils" / name).mkdir(parents=True)
@@ -22,12 +23,12 @@ def test_sync_seed_utils_installs_missing_never_overwrites(tmp_path, monkeypatch
     lib = tmp_path / "lib"
     (lib / "utils" / "oldutil").mkdir(parents=True)
     (lib / "utils" / "oldutil" / "main.py").write_text("# locally modified\n", encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "repo_root", lambda: fake_repo)
-    assert bootstrap.sync_seed_utils(lib, routines_home=tmp_path) == 1
+    monkeypatch.setattr(seed_sync, "repo_root", lambda: fake_repo)
+    assert seed_sync.sync_seed_utils(lib, routines_home=tmp_path) == 1
     assert (lib / "utils" / "newutil" / "main.py").read_text(encoding="utf-8") == "# seed newutil\n"
     assert (lib / "utils" / "oldutil" / "main.py").read_text(encoding="utf-8") == "# locally modified\n"
     # second boot: nothing new, nothing touched
-    assert bootstrap.sync_seed_utils(lib, routines_home=tmp_path) == 0
+    assert seed_sync.sync_seed_utils(lib, routines_home=tmp_path) == 0
 
 
 @pytest.mark.parametrize("bind_mounted", [True, False])
@@ -49,7 +50,7 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
                              port=8321, routines_home=tmp_path / "routines",
                              permissions_home=lib / "permissions")
     server.routines_home.mkdir()
-    monkeypatch.setattr(bootstrap, "ensure_config", lambda: False)
+    monkeypatch.setattr(first_boot, "ensure_config", lambda: False)
     monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
     monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
@@ -66,11 +67,11 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
 def test_sync_seed_utils_no_library_yet(tmp_path, monkeypatch):
     """Before the library exists (the daemon's boot creates it first), the sync is a silent
     no-op."""
-    from rsched.library import bootstrap
+    from rsched.library import seed_sync
     fake_repo = tmp_path / "repo"
     (fake_repo / "util-seed" / "utils" / "x").mkdir(parents=True)
-    monkeypatch.setattr(bootstrap, "repo_root", lambda: fake_repo)
-    assert bootstrap.sync_seed_utils(tmp_path / "nolib", routines_home=tmp_path) == 0
+    monkeypatch.setattr(seed_sync, "repo_root", lambda: fake_repo)
+    assert seed_sync.sync_seed_utils(tmp_path / "nolib", routines_home=tmp_path) == 0
 
 
 def test_adopt_library_edits_commits_out_of_band_writes(tmp_path):
@@ -78,7 +79,7 @@ def test_adopt_library_edits_commits_out_of_band_writes(tmp_path):
     the user's editor) have no committing writer — boot adopts them so they get history.
     """
     from rsched.git import libgit
-    from rsched.library.bootstrap import adopt_library_edits
+    from rsched.library.seed_sync import adopt_library_edits
 
     home = tmp_path / "libraries"
     (home / "rules").mkdir(parents=True)
@@ -99,7 +100,7 @@ def test_adopt_library_edits_commits_out_of_band_writes(tmp_path):
 def _config_at(tmp_path, monkeypatch, text: str):
     cfg = tmp_path / "config.yaml"
     cfg.write_text(text, encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "config_file", lambda: cfg)
+    monkeypatch.setattr(first_boot, "config_file", lambda: cfg)
     return cfg
 
 
@@ -108,13 +109,13 @@ def test_an_old_host_config_never_keeps_the_examples_routine_token(tmp_path, mon
     routine tier's bearer was the example's `change-me-too` — a value published in the repo,
     which opens every GET outside the denied subtrees to anyone who read it. A known
     placeholder is no secret: boot replaces it, and the primary is left exactly as it was."""
-    example = (bootstrap.repo_root() / "config" / "config.example.yaml").read_text(
+    example = (first_boot.repo_root() / "config" / "config.example.yaml").read_text(
         encoding="utf-8")
     cfg = _config_at(tmp_path, monkeypatch,
                      example.replace('token: "change-me"', 'token: "generated-primary"', 1))
     assert yaml.safe_load(cfg.read_text(encoding="utf-8"))["routine_token"] == "change-me-too"
 
-    assert bootstrap.ensure_config() is False
+    assert first_boot.ensure_config() is False
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     assert raw["token"] == "generated-primary"
     assert raw["routine_token"] not in ("change-me-too", "change-me", "generated-primary")
@@ -128,28 +129,28 @@ def test_a_placeholder_or_missing_primary_token_is_replaced(tmp_path, monkeypatc
     for text in ('token: "change-me"\nroutine_token: "own-secret"\n',
                  'bind: 127.0.0.1\nroutine_token: "own-secret"\n'):
         cfg = _config_at(tmp_path, monkeypatch, text)
-        assert bootstrap.ensure_config() is False
+        assert first_boot.ensure_config() is False
         raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
         assert raw["token"] not in ("change-me", "change-me-too", "", None, "own-secret")
         assert len(raw["token"]) >= 24 and raw["routine_token"] == "own-secret"
 
 
 def test_both_placeholders_are_replaced_with_two_distinct_secrets(tmp_path, monkeypatch):
-    example = (bootstrap.repo_root() / "config" / "config.example.yaml").read_text(
+    example = (first_boot.repo_root() / "config" / "config.example.yaml").read_text(
         encoding="utf-8")
     cfg = _config_at(tmp_path, monkeypatch, example)            # copied verbatim, by hand
-    assert bootstrap.ensure_config() is False
+    assert first_boot.ensure_config() is False
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     assert {raw["token"], raw["routine_token"]}.isdisjoint({"change-me", "change-me-too"})
     assert raw["token"] != raw["routine_token"]
-    assert bootstrap.ensure_config() is False                   # idempotent: now all secrets
+    assert first_boot.ensure_config() is False                   # idempotent: now all secrets
     assert yaml.safe_load(cfg.read_text(encoding="utf-8")) == raw
 
 
 def test_a_routine_token_equal_to_the_primary_is_replaced(tmp_path, monkeypatch):
     """R94: the primary must never double as the routine tier, or the seal is vacuous."""
     cfg = _config_at(tmp_path, monkeypatch, 'token: "same"\nroutine_token: "same"\n')
-    assert bootstrap.ensure_config() is False
+    assert first_boot.ensure_config() is False
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     assert raw["token"] == "same" and raw["routine_token"] not in ("same", "")
 
@@ -160,7 +161,7 @@ def test_a_real_or_deliberately_empty_routine_token_is_left_alone(tmp_path, monk
     for text in ('token: "p"\nroutine_token: "a-real-secret"  # mine\n',
                  'token: "p"\nroutine_token: ""\n'):
         cfg = _config_at(tmp_path, monkeypatch, text)
-        assert bootstrap.ensure_config() is False
+        assert first_boot.ensure_config() is False
         assert cfg.read_text(encoding="utf-8") == text
 
 
@@ -191,7 +192,7 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
                              port=8321, routines_home=tmp_path / "routines",
                              permissions_home=lib / "permissions")
     server.routines_home.mkdir()
-    monkeypatch.setattr(bootstrap, "ensure_config", lambda: False)
+    monkeypatch.setattr(first_boot, "ensure_config", lambda: False)
     monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
     monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
@@ -205,8 +206,8 @@ def test_a_fresh_instance_boots_with_the_library_whole(tmp_path):
     home, routines = tmp_path / "libraries", tmp_path / "routines"
     routines.mkdir()
     library.ensure_library(home)
-    assert bootstrap.sync_seed_library_docs(home, routines_home=routines) > 0
-    assert bootstrap.sync_seed_utils(home, routines_home=routines) > 0
+    assert seed_sync.sync_seed_library_docs(home, routines_home=routines) > 0
+    assert seed_sync.sync_seed_utils(home, routines_home=routines) > 0
     assert list((home / "workflows").glob("*.py")) and list((home / "rules").glob("*.md"))
     assert list((home / "permissions").glob("*.md"))
     assert (home / "utils").is_dir() and any((home / "utils").iterdir())

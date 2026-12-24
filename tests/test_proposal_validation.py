@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched.library.patterns import store
-from rsched.settings import drafts, validate
+from rsched.library import patterns as pattern_files
+from rsched.settings import drafts, patterns, validate
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 
@@ -121,9 +121,9 @@ def test_the_pattern_writer_refuses_invalid_vocabulary(tmp_path, settings, named
     pending changes, so a pattern storable with invalid vocabulary is a proposal defect on
     every routine made from it. `store.problems` judged names only."""
     with pytest.raises(ValueError) as exc:
-        store.create(tmp_path / "library", "watcher", pattern_doc(**settings))
+        patterns.create(tmp_path / "library", "watcher", pattern_doc(**settings))
     assert named in str(exc.value), str(exc.value)
-    assert store.read(tmp_path / "library", "watcher") is None
+    assert patterns.read(tmp_path / "library", "watcher") is None
 
 
 def test_following_a_pattern_that_carries_invalid_vocabulary_is_refused_at_the_click(
@@ -136,7 +136,7 @@ def test_following_a_pattern_that_carries_invalid_vocabulary_is_refused_at_the_c
     """
     c, tmp = api_client
     make_routine("alpha")
-    lib = store.home(tmp / "library")
+    lib = pattern_files.home(tmp / "library")
     lib.mkdir(parents=True, exist_ok=True)
     (lib / "watcher.yaml").write_text(yaml.safe_dump({
         "title": "Watcher", "summary": "watches things", "workflow": "watch-and-report",
@@ -155,7 +155,7 @@ def test_every_shipped_pattern_can_still_be_proposed_whole(tmp_path):
     patterns — a guard that blocks the operator is worse than the defect it closes.
     """
     home = tmp_path / "routines"
-    shipped = store.list_all(SEED)
+    shipped = patterns.list_all(SEED)
     assert len(shipped) == 12
     for p in shipped:
         changes = {k: {"value": v, "reason": "the value this pattern carries"}

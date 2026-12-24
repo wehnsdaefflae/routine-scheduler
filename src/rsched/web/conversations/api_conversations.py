@@ -55,14 +55,14 @@ def commands(request: Request, slug: str) -> dict:
     execution) and the util catalog (name + summary + usage).
     """
     from rsched.engine.actions.commands import command_catalog
-    from rsched.library import library_reads
+    from rsched.library import reads
     from rsched.permissions.grantpolicy import load_policy
 
     info = conversation_info(request, slug)
     server = request.app.state.server
     policy = load_policy(server.permissions_home, info.cfg.permissions,
                          info.cfg.capabilities)
-    return command_catalog(policy, library_reads.utils(server.libraries_home))
+    return command_catalog(policy, reads.utils(server.libraries_home))
 
 
 @router.post("/conversations/{slug}/message")

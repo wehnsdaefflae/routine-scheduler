@@ -489,7 +489,7 @@ entry for what you are about to touch.
   relevant, so noticing the moment is the engine's job and not the model's. It is not a
   capability (holding the rule IS the decision), the predicate is named and resolved from
   `engine/assists/assist_predicates.py` because a rule may never ship code, and the FILE-level seed sync
-  being add-only means a declaration reaches a live rule through `seed_assists.py` (docs/rule-assists.md).
+  being add-only means a declaration reaches a live rule through `library/seed_sync.py` (docs/rule-assists.md).
   The MOMENT and the PAYLOAD are coupled: `pre-action` can only HOLD (a chosen action is only
   reachable by stopping it), the free moments can only REMIND. A hold — from either layer —
   goes through ONE seam (`engine/loop/hold.py`): the canonical string is computed once, sources are
@@ -888,9 +888,8 @@ by a test, by the engine, or by a past incident.
   failure as `commit_failed`; its `routines_home` is REQUIRED so every call site decides
   where that lands. A WRITER calls it directly — never through a per-module `git_commit`
   pass-through, which hides which primitive was reached and is where a divergent default
-  (`routines_home=None`, an unscoped stage) would spread unseen. C1.10 is FINISHED: all three
-  wrappers are gone (`workflows.library`, then `library_docs` and `utils/library.py` with their 6 call
-  sites), and `tests/test_libgit.py::test_no_pass_through_forwarder_stands_in_front_of_libgit_commit`
+  (`routines_home=None`, an unscoped stage) would spread unseen. C1.10 is FINISHED: no
+  wrapper is left, and `tests/test_libgit.py::test_no_pass_through_forwarder_stands_in_front_of_libgit_commit`
   is now a plain prohibition — its held-back set is empty and shrink-only, so a re-introduced
   forwarder reds the gate.
   A lock is removed only when `indexlock` proves it stale — never widen
@@ -1582,7 +1581,7 @@ so the container keeps the host's zone; `config.timezone.server_tz()` takes the 
 `/etc/timezone` / the localtime symlink that names a zone `ZoneInfo` loads, else UTC — and a
 schedule that names no zone runs in that one, `config.timezone.default_tz()`). Server config:
 `~/.config/routine-scheduler/config.yaml` (generated with a random token on
-first boot by `bootstrap.ensure_config`, so a fresh deploy is never an open API). Web UI on `:8321`,
+first boot by `first_boot.ensure_config`, so a fresh deploy is never an open API). Web UI on `:8321`,
 two-tier bearer auth (the operator token, plus a generated `routine_token` — what runs get injected
 as `RSCHED_API_TOKEN` — which is refused on config-mutating routes AND on three read subtrees
 the sandbox forbids, `/api/fs`, `/api/settings`, `/api/debug`, `/api/search`,

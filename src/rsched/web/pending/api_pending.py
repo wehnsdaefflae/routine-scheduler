@@ -33,7 +33,7 @@ from rsched.config import timezone
 from rsched.daemon.watches import owed_watch
 from rsched.engine.actions.create_routine import reviseroutine
 from rsched.fleet import lanes
-from rsched.library import library_drift
+from rsched.library import drift
 from rsched.messages import pending
 from rsched.runs import finishline
 
@@ -281,7 +281,7 @@ def discard(request: Request, pid: str, body: Discard) -> dict:
 
     For a `library-drift` card this is not a discard but the only ANSWER it has — the card is a
     notice with nothing to materialize — so it also records the gap as settled, and the watcher
-    stops asking about that gap until the gap itself changes (`library_drift`, F604).
+    stops asking about that gap until the gap itself changes (`library/drift`, F604).
     """
     server = request.app.state.server
     rec = pending.load(server.routines_home, pid)
@@ -293,7 +293,7 @@ def discard(request: Request, pid: str, body: Discard) -> dict:
         # A drift card has nothing to materialize, so `dismiss` IS its answer — and dropping
         # the record was all it did, which left the answer nowhere (F604). The gap is written
         # down as settled, so the next library commit does not re-ask a question he answered.
-        settled = library_drift.settle(server.routines_home, rec, body.reason.strip())
+        settled = drift.settle(server.routines_home, rec, body.reason.strip())
     if rec.get("kind") == "goal-reached":
         # Discarding a retirement means "not yet — keep going", so that has to change the finish
         # line, because retirement is DERIVED from it. Dropping the record alone would leave the

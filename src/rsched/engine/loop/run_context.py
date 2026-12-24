@@ -109,7 +109,7 @@ class RunContext(RunMetering):
     # stronger evidence source: `phases_entered` misses a stage whose module the run did not
     # re-read.
     phases_recorded: list[str] = field(default_factory=list)
-    # The recipe version (recipes.current_recipe_commit) that produced this run; None for
+    # The recipe version (recipe_versions.current_recipe_commit) that produced this run; None for
     # unversioned dirs. In status.json and the usage record so outcomes stay attributable.
     recipe_commit: str | None = None
     # Live deliberation level (config.DELIBERATION_LEVELS); a control.json switch mutates it.
@@ -399,7 +399,7 @@ class RunContext(RunMetering):
         """
         key = (tuple(self.phases_entered), tuple(self.phases_recorded))
         if self._stage_coverage_key != key:
-            from rsched.library.statemap import stage_coverage
+            from rsched.library.stages import stage_coverage
             self._stage_coverage = stage_coverage(self.routine.dir, self.phases_entered,
                                                  recorded=self.phases_recorded)
             self._stage_coverage_key = key

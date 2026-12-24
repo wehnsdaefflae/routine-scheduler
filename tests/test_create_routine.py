@@ -440,7 +440,7 @@ def test_harness_patterns_are_not_offered_as_buildable(tmp_path):
     and wizard suggestions"); the creation catalog was the one surface that never applied it,
     so it offered converse as a choice against the pattern's own instructions.
     """
-    from rsched.library.workflows.library import list_workflows
+    from rsched.library.workflows import list_workflows
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")

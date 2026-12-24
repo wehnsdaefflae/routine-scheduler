@@ -36,7 +36,7 @@ import frontmatter
 import yaml
 
 from rsched.library import taskcontract
-from rsched.library.statemap import STAGES_DIR
+from rsched.library.stages import STAGES_DIR
 from rsched.permissions.capabilities import GATED_KINDS
 from rsched.scheduling.gates import admit_script
 

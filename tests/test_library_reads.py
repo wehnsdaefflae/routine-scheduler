@@ -7,7 +7,9 @@ import json
 from pathlib import Path
 
 from rsched.core import memo
-from rsched.library import library_reads
+from rsched.library import reads
+from rsched.lint.reads import library_problems
+from rsched.permissions.declarations import library_requires
 
 
 def _library(tmp_path: Path) -> Path:
@@ -33,20 +35,20 @@ def test_the_library_is_parsed_once_per_change_not_once_per_request(tmp_path, mo
     lib = _library(tmp_path)
     memo.reset()
     parses = []
-    import rsched.library.library_docs as library_docs_mod
+    import rsched.library.docs as library_docs_mod
     real = library_docs_mod.list_docs
     monkeypatch.setattr(library_docs_mod, "list_docs",
                         lambda home: (parses.append(home), real(home))[1])
 
-    first = library_reads.docs(lib / "permissions")
+    first = reads.docs(lib / "permissions")
     assert [d["slug"] for d in first] == ["memory"]
     for _ in range(5):
-        assert library_reads.docs(lib / "permissions") is first
+        assert reads.docs(lib / "permissions") is first
     assert len(parses) == 1, "five reads of an unchanged library must parse once"
 
     (lib / "permissions" / "sandbox.md").write_text(
         "---\ntags: [a, b, c]\n---\n# permission: sandbox — doc\nbody\n", encoding="utf-8")
-    assert [d["slug"] for d in library_reads.docs(lib / "permissions")] == ["memory", "sandbox"]
+    assert [d["slug"] for d in reads.docs(lib / "permissions")] == ["memory", "sandbox"]
     assert len(parses) == 2
 
 
@@ -56,16 +58,16 @@ def test_the_whole_library_lint_invalidates_on_any_kind_it_walks(tmp_path):
     """
     lib = _library(tmp_path)
     memo.reset()
-    assert "reminders/rem-x.json" not in library_reads.lint(lib)
+    assert "reminders/rem-x.json" not in library_problems(lib)
     (lib / "reminders" / "rem-x.json").write_text(
         json.dumps({"id": "rem-x", "regex": "^util:", "description": ""}), encoding="utf-8")
-    problems = library_reads.lint(lib)
+    problems = library_problems(lib)
     assert problems["reminders/rem-x.json"], "a reminder added after the first read must be seen"
     (lib / "patterns").mkdir()
     (lib / "patterns" / "steward.yaml").write_text(
         "title: Steward\nsummary: s\nworkflow: gone\nsettings:\n  rules: [nope]\n",
         encoding="utf-8")
-    problems = library_reads.lint(lib)
+    problems = library_problems(lib)
     assert problems["patterns/steward.yaml"], "a pattern added after the first read must be seen"
 
 
@@ -76,15 +78,15 @@ def test_the_util_catalog_is_read_once_per_change(tmp_path):
     """
     lib = _library(tmp_path)
     memo.reset()
-    first = library_reads.utils(lib)
+    first = reads.utils(lib)
     assert [u["name"] for u in first] == ["ping"]
-    assert library_reads.utils(lib) is first, "an unchanged util tree must not be re-read"
+    assert reads.utils(lib) is first, "an unchanged util tree must not be re-read"
     pong = lib / "utils" / "pong"
     pong.mkdir()
     pong.joinpath("main.py").write_text(
         '"""pong — answer back\n\nusage: gu pong\ntags: a, b, c\ncalls: (none)\n'
         'net: none\nfs: none\nsecrets: (none)\n"""\n', encoding="utf-8")
-    assert [u["name"] for u in library_reads.utils(lib)] == ["ping", "pong"], (
+    assert [u["name"] for u in reads.utils(lib)] == ["ping", "pong"], (
         "a util added after the first read must be seen")
 
 
@@ -114,3 +116,17 @@ def test_the_memo_bound_evicts_the_least_recently_used(tmp_path, monkeypatch):
     computed.clear()
     read("hot")
     assert computed == [], "the recently used entry must survive a burst of cheap ones"
+
+
+def test_a_permissions_requirements_are_read_once_per_change(tmp_path):
+    """The gates and the setup surface ask for the same declarations on every request, so an
+    unchanged directory answers with the one parsed copy and an edit is seen at the next ask.
+    """
+    perms = _library(tmp_path) / "permissions"
+    memo.reset()
+    first = library_requires(perms)
+    assert set(first) == {"memory"} and library_requires(perms) is first
+    (perms / "sandbox.md").write_text(
+        "---\ntags: [a, b, c]\nrequires:\n  actions: [shell]\n---\n# permission: sandbox — doc\n",
+        encoding="utf-8")
+    assert set(library_requires(perms)) == {"memory", "sandbox"}

@@ -9,7 +9,7 @@ import pytest
 from rsched.authoring import pipeline
 from rsched.endpoints.base import Completion
 from rsched.engine.finish import exitchecks
-from rsched.library.workflows.pyworkflow import parse_py
+from rsched.library.pyworkflow import parse_py
 from rsched.lint import patternchecks
 from rsched.lint.lint import lint_workflow_py
 

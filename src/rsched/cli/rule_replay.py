@@ -23,7 +23,7 @@ from rsched.endpoints.base import EndpointError
 from rsched.endpoints.subcall import subcall
 from rsched.engine.loop import rulereplay
 from rsched.engine.prompt import promptcapture
-from rsched.library import library_docs
+from rsched.library import docs
 from rsched.runs.transcript import read_events
 
 from . import instance
@@ -66,8 +66,8 @@ def system_of(run_dir: Path) -> str:
 
 def current_text(rules_home: Path, slug: str) -> str:
     """The rule's text as `read_rule` would hand it to a run — the baseline arm's input."""
-    raw = library_docs.read_doc(rules_home, slug)
-    return "" if raw is None else library_docs.doc_body(raw).strip()
+    raw = docs.read_doc(rules_home, slug)
+    return "" if raw is None else docs.doc_body(raw).strip()
 
 
 def model_decider(server: ServerConfig, *, purpose: str) -> rulereplay.Decide:

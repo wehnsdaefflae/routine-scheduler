@@ -56,10 +56,10 @@ def client(server):
 # ---- the seed pattern + trait -----------------------------------------------------------------
 
 def test_converse_seed_lints_clean():
-    from rsched.library import library_docs
+    from rsched.library import docs
     from rsched.lint.lint import lint_rule_text, lint_workflow_py
 
-    rules = library_docs.slugs(SEED / "rules")
+    rules = docs.slugs(SEED / "rules")
     assert "git-checkpoint" in rules
     src = (SEED / "workflows" / "converse.py").read_text()
     assert lint_workflow_py(src, filename="converse.py", rule_slugs=rules) == []
@@ -986,7 +986,7 @@ def test_registry_scan_conversations_home(server):
 
 def test_sync_seed_library_docs(tmp_path):
     from rsched.core.paths import repo_root
-    from rsched.library.bootstrap import sync_seed_library_docs
+    from rsched.library.seed_sync import sync_seed_library_docs
 
     lib = tmp_path / "lib"
     (lib / "workflows").mkdir(parents=True)
@@ -1005,15 +1005,15 @@ def test_sync_seed_library_docs(tmp_path):
 def test_sync_seed_library_docs_tolerates_a_seed_kind_with_no_directory(tmp_path, monkeypatch):
     """A doc kind the seed tree does not carry yet is skipped, never a boot failure: the sync
     runs at every daemon start, before anything could repair the tree."""
-    import rsched.library.bootstrap as bootstrap_mod
+    import rsched.library.seed_sync as seed_sync_mod
 
     seed = tmp_path / "repo"
     (seed / "library-seed" / "rules").mkdir(parents=True)
     (seed / "library-seed" / "rules" / "only.md").write_text("# rule: only — x\n")
-    monkeypatch.setattr(bootstrap_mod, "repo_root", lambda: seed)
+    monkeypatch.setattr(seed_sync_mod, "repo_root", lambda: seed)
     lib = tmp_path / "lib"
     lib.mkdir()
-    assert bootstrap_mod.sync_seed_library_docs(lib, routines_home=tmp_path) == 1
+    assert seed_sync_mod.sync_seed_library_docs(lib, routines_home=tmp_path) == 1
     assert (lib / "rules" / "only.md").exists()
     assert not (lib / "patterns").exists()
 
@@ -1024,7 +1024,7 @@ def test_sync_seed_library_docs_never_resurrects_a_deleted_doc(tmp_path):
     post-commit push hook. The git history is what tells the two apart.
     """
     from rsched.git import libgit
-    from rsched.library.bootstrap import sync_seed_library_docs
+    from rsched.library.seed_sync import sync_seed_library_docs
     from rsched.utils import library
 
     lib = tmp_path / "lib"

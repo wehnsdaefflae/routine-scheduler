@@ -29,7 +29,7 @@ latest motion (F604), because keying them on the commit that happened to arrive 
 the operator twice and blamed the wrong change for it:
 
 - a question he ANSWERED stays answered. His only answer to a drift card is `dismiss`, which
-  drops the record — so until the answer itself was written down (`library_drift`), the next
+  drops the record — so until the answer itself was written down (`library/drift`), the next
   commit found no open record and queued the identical question. A gap that genuinely changes
   (a different node, a different stated reason) is a new question and is still asked;
 - the record names what OPENED the gap, not what arrived with it. This compares HEADs, so the
@@ -53,7 +53,7 @@ from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.library_watch")
 
-#: The linter's two UNREADABLE verdicts (`workflows/lint.lint_workflow_py`), which it returns
+#: The linter's two UNREADABLE verdicts (`lint/lint.lint_workflow_py`), which it returns
 #: alone because nothing further can be checked on a file it could not read: invalid Python,
 #: and a META that is not a plain literal. Every other problem it reports is style — real, and
 #: the Library tab's business, not a reason to tell the whole fleet something is broken.
@@ -159,10 +159,10 @@ class LibraryWatch:
         it fails at the moment someone asks for it. Style problems the same linter reports are
         left out on purpose — they are the Library tab's business, not the fleet's.
         """
-        from rsched.library import library_reads
+        from rsched.lint.reads import library_problems
 
         try:
-            verdicts = library_reads.lint(self.server.libraries_home)
+            verdicts = library_problems(self.server.libraries_home)
         except Exception:        # a linter that cannot run must not stop the watcher
             log.exception("library watch: the lint pass raised")
             return []
@@ -191,14 +191,14 @@ class LibraryWatch:
         Only BLOCKING rows queue. An interrupt already asks the user at the moment it matters,
         and queueing those too would turn a genuine signal into a list nobody reads.
 
-        A gap the operator has ALREADY ANSWERED is not asked again (`library_drift`): his only
+        A gap the operator has ALREADY ANSWERED is not asked again (`library/drift`): his only
         answer to a drift card is `dismiss`, which drops the record, so before F604 the next
         library commit — about anything — found no open record and re-queued the identical
         question. Both the open records and the settled answers are matched on the gap's
         FINGERPRINT rather than on its entity alone, so a gap that genuinely changed (a
         different node, a different stated reason) is still a new question.
         """
-        from rsched.library import library_drift
+        from rsched.library import drift
         from rsched.messages import pending
 
         home = self.server.routines_home
@@ -210,25 +210,25 @@ class LibraryWatch:
         # `_withdraw_closed`: the fingerprint that answer was keyed on is no longer live, which
         # is exactly what makes the widened gap a new question. So by the time the question is
         # queued, the answer it supersedes is already gone from the store.
-        answered = library_drift.load(home)
+        answered = drift.load(home)
         self._withdraw_closed(gaps, resolved)
         # The SKIP still reads the store AFTER the withdrawal: a settlement that was retired
         # because its gap closed must not silence the gap opening again.
-        settled = library_drift.load(home)
-        already = {library_drift.of_record(rec)
+        settled = drift.load(home)
+        already = {drift.of_record(rec)
                    for rec in pending.load_all(home) if rec.get("kind") == "library-drift"}
         for key, (slug, node) in gaps.items():
-            gap = library_drift.fingerprint(slug, node)
+            gap = drift.fingerprint(slug, node)
             if gap in already or gap in settled:
                 continue              # one record per gap, and an answered gap stays answered
             # `pending.identity` still dedupes on the ENTITY, so a gap whose reason widens
             # while its card is still OPEN updates nothing and keeps the one card — the card
             # the operator has not read yet already points at this entity.
-            trigger = library_drift.trigger(head, node, self._opened_by(prev, head, node))
+            trigger = drift.trigger(head, node, self._opened_by(prev, head, node))
             # A gap he has answered BEFORE, in another form: the fingerprint says this is a new
             # question, and the record has to say WHY (F609) — otherwise a re-ask he was right to
             # receive reads exactly like the defect of being asked twice.
-            reask = library_drift.reask_reason(answered, slug, node)
+            reask = drift.reask_reason(answered, slug, node)
             fields = {"entity": key, "gap": gap, "node": node, "head": head,
                       "trigger": trigger}
             if reask:
@@ -245,14 +245,14 @@ class LibraryWatch:
         The honest half of F604: the watcher compares HEADs, so the commit it noticed the gap at
         is merely the newer of the two and naming it as the cause was never a claim this module
         could support. What it CAN support is the history over the range it actually missed,
-        narrowed to the files the gap is about (`library_drift.source_paths`). A `prev` the repo
+        narrowed to the files the gap is about (`drift.source_paths`). A `prev` the repo
         no longer holds (a restored bundle, a rewritten history) makes the range unreadable,
-        which `_read` turns into no commits — and `library_drift.trigger` then says what is
+        which `_read` turns into no commits — and `drift.trigger` then says what is
         known instead of implying a cause.
         """
-        from rsched.library import library_drift
+        from rsched.library import drift
 
-        paths = library_drift.source_paths(node)
+        paths = drift.source_paths(node)
         if not (prev and paths):
             return []
         out = _read(self.server.libraries_home, "log", "--format=%H %s",
@@ -272,11 +272,11 @@ class LibraryWatch:
         The guard skips the resolve — every routine, every library read — when there is nothing
         it could retire. That is BOTH kinds of state `_withdraw_closed` maintains: the open
         records, and the operator's settled answers, which live exactly as long as their gaps
-        (`library_drift`). Asking only about the records left a settlement alive after its gap
+        (`library/drift`). Asking only about the records left a settlement alive after its gap
         closed, because answering a card is what REMOVES the record — so the one thing that
         made a sweep necessary was the one thing that switched it off.
         """
-        from rsched.library import library_drift
+        from rsched.library import drift
         from rsched.messages import pending
 
         now = time.monotonic()
@@ -287,7 +287,7 @@ class LibraryWatch:
         if not home.is_dir():
             return
         open_records = any(r.get("kind") == "library-drift" for r in pending.load_all(home))
-        if not open_records and not library_drift.load(home):
+        if not open_records and not drift.load(home):
             return
         self._withdraw_closed(*self._resolve())
 
@@ -325,9 +325,9 @@ class LibraryWatch:
 
         The operator's SETTLED answers go the same way, on the same rule: a settlement lives
         exactly as long as the gap it answers, so a gap that closes and opens again later is a
-        new question rather than a silence nobody chose (`library_drift`).
+        new question rather than a silence nobody chose (`library/drift`).
         """
-        from rsched.library import library_drift
+        from rsched.library import drift
         from rsched.messages import pending
 
         home = self.server.routines_home
@@ -340,9 +340,9 @@ class LibraryWatch:
             if gone or (slug in resolved and entity not in gaps):
                 pending.drop(home, str(rec["id"]))
                 log.info("library drift closed: %s", entity)
-        live = {library_drift.fingerprint(slug, node) for slug, node in gaps.values()}
-        stale = [key for key, was in library_drift.load(home).items()
+        live = {drift.fingerprint(slug, node) for slug, node in gaps.values()}
+        stale = [key for key, was in drift.load(home).items()
                  if not (home / str(was.get("routine") or "") / "routine.yaml").is_file()
                  or (str(was.get("routine") or "") in resolved and key not in live)]
-        for key in library_drift.forget(home, stale):
+        for key in drift.forget(home, stale):
             log.info("library drift settlement retired, its gap is closed: %s", key)

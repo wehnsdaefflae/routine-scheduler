@@ -16,7 +16,7 @@ import yaml
 from rsched.engine.assists.assist_memory import INDEX_BOUND, NOTE_BACKLOG
 from rsched.engine.assists.assist_predicates import PREDICATES, Situation
 from rsched.library.assists import normalize_assists
-from rsched.library.seed_assists import sync_seed_rule_assists
+from rsched.library.seed_sync import sync_seed_rule_assists
 from rsched.lint.lint import lint_rule_text
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed" / "rules" / "decision-record.md"
@@ -202,15 +202,15 @@ def live_and_seed(tmp_path, monkeypatch):
     head, rest = seed_text.split("assists:", 1)
     without = head + "tags:" + rest.split("tags:", 1)[1]
     home = _live_copy(tmp_path, without)
-    monkeypatch.setattr("rsched.library.seed_assists.repo_root", lambda: repo)
+    monkeypatch.setattr("rsched.library.seed_sync.repo_root", lambda: repo)
     assert _ids(home) == [], "the live copy under test must start with no declaration"
     return home, tmp_path
 
 
 def test_the_declaration_reaches_a_live_rule_that_has_no_assists_block(live_and_seed):
     """An unused layer is not a delivery: editing the seed alone changes nothing on a live
-    instance, because `bootstrap.sync_seed_library_docs` is add-only at the FILE level. The
-    entry-level sync (`seed_assists`, run at every boot from `cli/daemon.py`) is what carries it,
+    instance, because `seed_sync.sync_seed_library_docs` is add-only at the FILE level. The
+    entry-level sync (`sync_seed_rule_assists`, run at every boot from `cli/daemon.py`) is what carries it,
     which is why this needs no one-shot migration of its own."""
     home, routines = live_and_seed
     assert sync_seed_rule_assists(home, routines_home=routines / "routines") == [
@@ -238,7 +238,7 @@ def test_an_already_declared_entry_is_never_inserted_twice(tmp_path, monkeypatch
     (home / "rules").mkdir(parents=True)
     live = home / "rules" / f"{RULE}.md"
     live.write_text(seed_text, encoding="utf-8")        # already declares it; never in history
-    monkeypatch.setattr("rsched.library.seed_assists.repo_root", lambda: repo)
+    monkeypatch.setattr("rsched.library.seed_sync.repo_root", lambda: repo)
     assert sync_seed_rule_assists(home, routines_home=tmp_path / "routines") == []
     assert live.read_text(encoding="utf-8") == seed_text
     assert _ids(home) == [ASSIST_ID]

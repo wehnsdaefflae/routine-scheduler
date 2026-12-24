@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.config import ServerConfig
-from rsched.library import library_reads
+from rsched.library import reads
 from rsched.reminders import assist_stats, curated, dead, liveset
 from rsched.reminders import store as reminders_store
 
@@ -29,7 +29,7 @@ def cautions(server: ServerConfig, routine_dir: Path) -> dict:
     except OSError:
         local, shared = [], []
     tallies = assist_stats.read(routine_dir)
-    known = {a.key: a for a in library_reads.assists(server.rules_home)}
+    known = {a.key: a for a in reads.assists(server.rules_home)}
     rows = []
     for key, stats in sorted(tallies.items(), key=lambda kv: (-kv[1]["fires"], kv[0])):
         a = known.get(key)

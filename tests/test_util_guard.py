@@ -14,7 +14,7 @@ from rsched.endpoints.base import Completion
 from rsched.engine.actions.authoring import recreate_denial
 from rsched.engine.loop.runtime import run_routine
 from rsched.git import libgit
-from rsched.library import bootstrap
+from rsched.library import seed_sync
 from rsched.runs.transcript import read_events
 from rsched.utils import library
 from scripted_endpoint import finish
@@ -151,15 +151,15 @@ def test_seed_sync_never_resurrects_deleted(tmp_path, monkeypatch):
     seed = fake_repo / "util-seed" / "utils" / "doomed"
     seed.mkdir(parents=True)
     (seed / "main.py").write_text(UTIL_BODY, encoding="utf-8")
-    monkeypatch.setattr(bootstrap, "repo_root", lambda: fake_repo)
+    monkeypatch.setattr(seed_sync, "repo_root", lambda: fake_repo)
     home = tmp_path / "library"
     library.ensure_library(home)
     libgit.commit(home, "init", routines_home=None)
 
-    assert bootstrap.sync_seed_utils(home, routines_home=tmp_path) == 1            # lands like any new seed
+    assert seed_sync.sync_seed_utils(home, routines_home=tmp_path) == 1            # lands like any new seed
     shutil.rmtree(library.util_dir(home, "doomed"))
     libgit.commit(home, "delete util doomed via web", routines_home=None)
-    assert bootstrap.sync_seed_utils(home, routines_home=tmp_path) == 0            # never resurrected
+    assert seed_sync.sync_seed_utils(home, routines_home=tmp_path) == 0            # never resurrected
     assert not library.exists(home, "doomed")
 
 

@@ -8,7 +8,7 @@ from assist_builders import TS, _hold_rule, _rule
 from helpers import server_for, transcript_events
 from rsched.endpoints.base import EndpointError
 from rsched.engine.loop.runtime import run_routine
-from rsched.library import assists as lib
+from rsched.reminders import assist_stats
 from scripted_endpoint import finish, util, write_file
 
 
@@ -18,7 +18,7 @@ def _down() -> EndpointError:
 
 
 def _fires(d) -> int:
-    state = lib.state_path(d)
+    state = assist_stats.state_path(d)
     return json.loads(state.read_text())["fix-the-cause/m"]["fires"] if state.is_file() else 0
 
 

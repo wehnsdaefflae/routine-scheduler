@@ -14,7 +14,7 @@
 // BEFORE the current one that no turn ever ran under (the run never read its module)
 // is marked "skipped" rather than checked off — passed, not done.
 // A node whose phase HAS turns is a LINK to where that phase begins in the transcript
-// (statemap's `first_turn`): `turnHref(n)` from the host view builds the address, and the
+// (run_view/phases' `first_turn`): `turnHref(n)` from the host view builds the address, and the
 // run view lands and flashes the turn box. A phase with no recorded turn has nowhere to
 // go, so it stays a plain node rather than a link that dead-ends.
 

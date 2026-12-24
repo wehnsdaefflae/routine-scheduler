@@ -40,8 +40,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rsched.core.frontmatter import parse_lenient
 from rsched.execution import scripts
-from rsched.library.library_docs import parse_lenient
 from rsched.runs import finishline
 from rsched.runs.fileactivity import file_activity
 from rsched.sandbox import sandbox
@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 # states and `tests/test_finish_stands.py` pins): this module runs ON the finish path, and a
 # lazy import resolves FRESH FROM DISK — so a run that edits `src/rsched/` would reach its
 # finish with an old caller calling a new module and lose its authored summary. Neither
-# `library_docs`, `fileactivity`, `scripts` nor `sandbox` imports the engine back; measured in
+# `core.frontmatter`, `fileactivity`, `scripts` nor `sandbox` imports the engine back; measured in
 # both orders when this module was written.
 
 log = logging.getLogger(__name__)
@@ -69,7 +69,7 @@ def declared(routine_dir: Path, stage: str) -> list[dict]:
     """The `outputs:` a stage module declares, as a list of check dicts — `[]` when the stage
     declares none, has no module, or carries frontmatter that does not parse.
 
-    Read with the library's lenient parser (`library_docs.parse_lenient`), so a hand-edited
+    Read with the library's lenient parser (`frontmatter.parse_lenient`), so a hand-edited
     stage module with broken YAML costs a run nothing.
     """
     if not stage:

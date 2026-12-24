@@ -204,7 +204,7 @@ def apply_rule_additions(loop) -> None:
     The web layer records the slug; each added rule's prose arrives here as an appended engine
     note read from the library, and its assists start firing (`assist.rules_bound`).
     """
-    from rsched.library import library_docs
+    from rsched.library import docs
 
     ctx = loop.ctx
     if (sw := _fresh(loop, "add_rules", loop._last_rules_ts)) is None:
@@ -214,11 +214,11 @@ def apply_rule_additions(loop) -> None:
     for slug in slugs:
         if slug in ctx.consulted_rules:
             continue
-        raw = library_docs.read_doc(ctx.server.rules_home, slug)
+        raw = docs.read_doc(ctx.server.rules_home, slug)
         if raw is None:
             continue
         ctx.consulted_rules.add(slug)
-        text = library_docs.doc_body(raw).strip()
+        text = docs.doc_body(raw).strip()
         note = (f"the user bound the general rule {slug!r} to this routine — it applies from "
                 f"now on; every later run holds it too:\n\n{text}")
         enginenote.append(loop, note)

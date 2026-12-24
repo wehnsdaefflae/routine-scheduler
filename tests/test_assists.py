@@ -16,6 +16,7 @@ from rsched.engine.observations.observations import is_failure
 from rsched.library import assists as lib
 from rsched.library.assists import normalize_assists
 from rsched.lint.lint import lint_rule_text
+from rsched.reminders import assist_stats
 from rsched.reminders.store import Reminder
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util, write_file
@@ -117,10 +118,10 @@ def test_a_hand_broken_fire_count_never_fails_the_turn(tmp_path):
     """The tally is best-effort — a failed count must never fail the turn that fired. Only the
     write was guarded: a count that does not parse raised from the read, mid-observation."""
     assist = normalize_assists(_assist(), rule="fix-the-cause")[0][0]
-    lib.state_path(tmp_path).parent.mkdir(parents=True)
-    lib.state_path(tmp_path).write_text(json.dumps({assist.key: "many"}), encoding="utf-8")
-    assert lib.record_fire(tmp_path, assist) == 1
-    assert lib.record_fire(tmp_path, assist) == 2
+    assist_stats.state_path(tmp_path).parent.mkdir(parents=True)
+    assist_stats.state_path(tmp_path).write_text(json.dumps({assist.key: "many"}), encoding="utf-8")
+    assert assist_stats.record_fire(tmp_path, assist) == 1
+    assert assist_stats.record_fire(tmp_path, assist) == 2
 
 
 def test_only_the_rules_a_routine_holds_contribute(tmp_path):
@@ -189,7 +190,7 @@ def test_an_observation_assist_rides_the_tail_of_the_second_failure(make_routine
     assert shown.count("[RULE fix-the-cause") == 1           # once per run, not per failure
     observations = [e for e in events if e["type"] == "observation"]
     assert "[RULE" not in json.dumps(observations[0])        # the FIRST failure is information
-    assert json.loads(lib.state_path(d).read_text())["fix-the-cause/m"]["fires"] == 1
+    assert json.loads(assist_stats.state_path(d).read_text())["fix-the-cause/m"]["fires"] == 1
     assert status == "ok"
 
 
@@ -331,7 +332,7 @@ def test_a_routine_that_does_not_hold_the_rule_is_untouched(make_routine, script
                    write_file("state/a.txt"), finish()])
     status, _run_dir = run_routine(d, server, run_ts=TS)
     assert "[RULE" not in prompt_text(ep)
-    assert not lib.state_path(d).exists()
+    assert not assist_stats.state_path(d).exists()
     assert status == "ok"
 
 
@@ -653,7 +654,7 @@ def test_the_new_predicates_read_the_signals_the_engine_already_keeps(tmp_path):
 def test_a_rules_row_carries_its_assists(tmp_path):
     """A rule with an assist behaves differently for every holder — it can hold an action or
     defer a finish — so a rules listing that omits it describes a rule that no longer exists."""
-    from rsched.library.library_docs import list_docs
+    from rsched.library.docs import list_docs
 
     rules = tmp_path / "rules"
     rules.mkdir()
@@ -734,3 +735,11 @@ def test_the_reminder_layer_is_on_by_default(tmp_path):
     # LOCAL, not global: born local, global is earned — the shared store still needs the dial
     # raised deliberately, and a write there still needs the user's approval
     assert caps["reminders"] == "local"
+
+
+def test_the_library_vocabulary_and_the_engines_checks_name_the_same_predicates():
+    """The library validates a declaration against `PREDICATE_MOMENTS` and the engine resolves it
+    in `PREDICATES`: a name in only one is an assist that lints clean and never fires, or a
+    check no rule can declare."""
+    assert set(lib.PREDICATE_MOMENTS) == set(PREDICATES)
+    assert set(lib.PREDICATE_MOMENTS.values()) <= set(lib.MOMENTS)
