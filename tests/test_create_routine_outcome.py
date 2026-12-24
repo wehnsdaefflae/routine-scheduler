@@ -1,4 +1,4 @@
-"""Creation collects the OUTCOME contract (authoring/outcome_words.py): `create_routine` creates or
+"""Creation collects the OUTCOME contract (authoring/outcome_contract.py): `create_routine` creates or
 queues nothing without `produces`, writes it into the new routine.yaml as declared, and the
 recipe it builds names the measures in `## Done when` — so a routine is born answering "what is
 this for, counted how", the question freelance-radar was never asked."""
@@ -10,7 +10,7 @@ import yaml
 
 from create_routine_builders import ACTION, _approve, _ctx, _server
 from helpers import PRODUCES
-from rsched.authoring import outcome_words, pipeline
+from rsched.authoring import decompose, decompose_prompts, outcome_contract
 from rsched.config.outcome import OutcomeConfig
 from rsched.endpoints.base import Completion
 from rsched.engine.actions.create_routine import create_confirm, create_routine
@@ -36,7 +36,7 @@ def _confirmed(ctx, action: dict) -> dict:
 
 
 def test_the_words_become_the_contract():
-    got = outcome_words.contract(["principal: Mark",
+    got = outcome_contract.parse(["principal: Mark",
                                   "interviews · count · higher — interviews booked",
                                   "weight_kg | level | lower -- his weight this morning"])
     assert isinstance(got, OutcomeConfig) and got.principal == "Mark"
@@ -46,12 +46,12 @@ def test_the_words_become_the_contract():
 
 
 def test_a_contract_that_is_not_one_is_named_never_guessed():
-    assert "no outcome" in outcome_words.contract([])
-    assert "neither form" in outcome_words.contract(["principal: M", "lots of interviews"])
-    assert "principal" in outcome_words.contract(["x · count · higher — x"])
-    assert "repeat" in outcome_words.contract(["principal: M", "x · count · higher — a",
+    assert "no outcome" in outcome_contract.parse([])
+    assert "neither form" in outcome_contract.parse(["principal: M", "lots of interviews"])
+    assert "principal" in outcome_contract.parse(["x · count · higher — x"])
+    assert "repeat" in outcome_contract.parse(["principal: M", "x · count · higher — a",
                                                "x · level · lower — b"])
-    assert "two `principal:`" in outcome_words.contract(["principal: M", "principal: N"])
+    assert "two `principal:`" in outcome_contract.parse(["principal: M", "principal: N"])
 
 
 def test_the_draft_asks_for_it_and_the_confirm_refuses_without_it(tmp_path):
@@ -92,7 +92,7 @@ def test_the_created_routine_declares_it_and_its_recipe_names_it(tmp_path):
     assert obs.get("created")
     made = server.routines_home / ACTION["target"]
     raw = yaml.safe_load((made / "routine.yaml").read_text(encoding="utf-8"))
-    assert raw["outcome"] == outcome_words.contract(PRODUCES).model_dump()
+    assert raw["outcome"] == outcome_contract.parse(PRODUCES).model_dump()
     assert any(names_a_measure(line["text"], ["replies"]) for line in donewhen.read(made))
     # Born declared, NAMED and MEASURING: the contract was demanded, so the measuring script is
     # scaffolded from the same lines (D286) and the routine owes its own page nothing. Until
@@ -105,12 +105,12 @@ def test_the_created_routine_declares_it_and_its_recipe_names_it(tmp_path):
 
 
 def test_the_generator_is_told_the_measures_and_the_line_to_write():
-    cfg = outcome_words.contract(PRODUCES)
+    cfg = outcome_contract.parse(PRODUCES)
     assert isinstance(cfg, OutcomeConfig)
-    prompt = pipeline._outcome_prompt(cfg)
+    prompt = decompose_prompts.outcome_note(cfg)
     assert "`replies` (count, higher is better)" in prompt
-    assert outcome_words.done_when_line(cfg) in prompt and "scripts/outcome.py" in prompt
-    assert pipeline._outcome_prompt(None) == ""
+    assert outcome_contract.done_when_line(cfg) in prompt and "scripts/outcome.py" in prompt
+    assert decompose_prompts.outcome_note(None) == ""
 
 
 def test_a_hand_made_proposal_without_it_is_not_materialized(tmp_path):
@@ -135,10 +135,10 @@ def test_a_recipe_whose_done_when_names_no_measure_is_regenerated(monkeypatch):
 
     from rsched.library import donewhen as dw
 
-    cfg = outcome_words.contract(PRODUCES)
+    cfg = outcome_contract.parse(PRODUCES)
     outline = {"stages": [{"name": "work", "scope": "do it", "inputs": "-", "outputs": "-"}]}
     plain = "## Run flow\n\n1. **work** — `stages/work.md`\n\n## Done when\n\n- d1 — it ran\n"
-    named = plain + f"- d2 — {outcome_words.done_when_line(cfg)}\n"
+    named = plain + f"- d2 — {outcome_contract.done_when_line(cfg)}\n"
     answers = iter([outline, {"main": plain}, {"main": named},
                     {"body": "Read the inbox.\nWrite the record."}])
     # A REAL Completion out of the scripted endpoint (F766): a namespace standing in for one is
@@ -146,7 +146,8 @@ def test_a_recipe_whose_done_when_names_no_measure_is_regenerated(monkeypatch):
     endpoint = SimpleNamespace(complete=lambda *_a, **_k: Completion(
         parsed=next(answers), text=""))
     ref = SimpleNamespace(model="m", effort="", temperature=None, max_tokens=0)
-    monkeypatch.setattr(pipeline, "DECOMPOSE_ATTEMPTS", 2)
-    out = pipeline._pipeline(lambda: (endpoint, ref), "raw", "task", pins=[], done_when=[],
-                             never=[], slug="general-task", outcome=cfg)
-    assert any(names_a_measure(line["text"], ["replies"]) for line in dw.parse(out["main"]))
+    monkeypatch.setattr(decompose, "DECOMPOSE_ATTEMPTS", 2)
+    main, _ = decompose.generate_recipe(lambda: (endpoint, ref), "raw", "task", pins=[],
+                                        done_when=[], never=[], slug="general-task",
+                                        outcome=cfg)
+    assert any(names_a_measure(line["text"], ["replies"]) for line in dw.parse(main))

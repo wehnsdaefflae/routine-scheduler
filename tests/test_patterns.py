@@ -98,7 +98,7 @@ def test_a_pattern_file_that_is_no_pattern_is_named_by_lint_and_breaks_no_listin
     """One hand-broken file (a merge conflict, a typo) used to raise out of every listing — each
     routine's settings page, the Library tab, creation's catalog, `rsched lint` itself — while
     a file that parsed to a list was silently left out of all of them, lint included."""
-    from rsched.lint.lint import lint_patterns
+    from rsched.lint.library import lint_patterns
 
     lib = tmp_path / "lib"
     patterns.create(lib, "watcher", pattern_doc())
@@ -134,7 +134,7 @@ def test_a_pattern_never_grants_a_credential_store(tmp_path):
     refuses one by hand — the seed instance-auditor pattern once handed the console's config dir
     to every routine made from it. A pattern naming a store is a problem the lint reports, a
     "Save as new pattern" refuses, and creation writes without that root."""
-    from rsched.lint.lint import lint_patterns
+    from rsched.lint.library import lint_patterns
 
     lib = tmp_path / "lib"
     risky = {"fs_read_roots": ["~/.ssh", "~/notes"], "fs_write_roots": ["~/.credentials/x"],

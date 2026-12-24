@@ -88,7 +88,7 @@ def test_the_playbook_lint_catches_the_per_character_artefact() -> None:
     """Why the live row survived: the lint asked for at least ONE non-empty tag, and six
     single letters satisfied that. `rsched lint --kind playbooks` reported pass on it.
     """
-    from rsched.lint.lint import lint_playbook_text
+    from rsched.lint.documents import lint_playbook_text
 
     problems = lint_playbook_text(BROKEN_PLAYBOOK, filename="threshold/MAIN.md")
     assert [p for p in problems if "'e'" in p], problems

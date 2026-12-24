@@ -264,7 +264,7 @@ adds live endpoint smoke tests). Quality gates are strict and enforced:
   the deliberate house-style reason. Zero findings on the full repo is the only passing
   state. The seed trees (`library-seed/`, `util-seed/`) are excluded: workflow patterns are
   never-executed ast-parsed depictions and utils are PEP 723 scripts — each has its own gate
-  (`lint/lint.py`; util header checks + `--selftest`).
+  (`src/rsched/lint/`; util header checks + `--selftest`).
 - `uv run mypy` — type check of `src/rsched`.
 - `uv run pytest tests/test_file_size.py` — the 500-line cap on `src/` and `static/` files from
   CLAUDE.md's Standards. The few files still over it are listed in `tests/size_ratchet.json` and
@@ -291,7 +291,8 @@ user-facing here.
 
 - `src/rsched/` — `engine/` (the run loop), `endpoints/` (direct API adapters),
   `daemon/` (cron scheduler + subprocess runner), `web/` (FastAPI + WebSockets),
-  `workflows/` (library, lint, adapt, scaffold, suggest, generate)
+  `library/` (the documents routines are built from), `lint/` (their checks), `authoring/`
+  (scaffolding a routine, drafting a pattern)
 - `static/` — no-build vanilla-JS frontend; `docs/` — hand-written guides, rendered into
   the Help tab (`docs_build.py`, at boot, from the checkout named by Settings → Source)
 - `library-seed/` + `util-seed/` — seeded to `~/.local/share/routine-scheduler-libraries`,

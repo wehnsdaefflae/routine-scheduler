@@ -15,7 +15,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.observations import is_failure
 from rsched.library import assists as lib
 from rsched.library.assists import normalize_assists
-from rsched.lint.lint import lint_rule_text
+from rsched.lint.documents import lint_rule_text
 from rsched.reminders import assist_stats
 from rsched.reminders.store import Reminder
 from rsched.runs.transcript import read_events

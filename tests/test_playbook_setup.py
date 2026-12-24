@@ -94,7 +94,7 @@ def test_a_playbook_with_no_setup_declares_nothing():
 
 def test_a_string_where_a_list_belongs_is_one_entry_not_one_per_character():
     """A hand-edited `permissions: shell` is five letters to a naive iterator — how the
-    distiller once tagged a playbook `e v a l u a` (lint/lint.lint_playbook_text)."""
+    distiller once tagged a playbook `e v a l u a` (lint/documents.lint_playbook_text)."""
     out = _prop({"permissions": "shell", "rules": "ask-policy"})
     assert out["permissions"] == ["shell"] and out["rules"] == ["ask-policy"]
 

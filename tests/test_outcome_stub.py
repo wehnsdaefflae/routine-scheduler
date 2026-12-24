@@ -7,8 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from rsched.authoring.outcome_contract import parse
 from rsched.authoring.outcome_stub import render
-from rsched.authoring.outcome_words import contract
 from rsched.authoring.scaffold import scaffold
 from rsched.config import ServerConfig, load_routine
 from rsched.engine.finish import outcome as outcome_reader
@@ -29,7 +29,7 @@ def _server(tmp_path: Path) -> ServerConfig:
 
 
 def _declared(lines: list[str] | None = None):
-    cfg = contract(lines or PRODUCES)
+    cfg = parse(lines or PRODUCES)
     assert not isinstance(cfg, str), cfg
     return cfg
 
@@ -45,7 +45,7 @@ def test_a_new_routine_is_born_measuring_its_declared_outcome(tmp_path):
     declared = _declared()
 
     d = scaffold(server, slug="born-measuring", name="Born measuring", instruction="x",
-                 workflow_slug="general-task", outcome=declared.model_dump())
+                 workflow_slug="general-task", outcome=declared)
 
     script = d / "scripts" / "outcome.py"
     assert script.is_file(), "the contract was demanded and nothing was scaffolded to measure it"
@@ -64,7 +64,7 @@ def test_the_setup_surface_no_longer_calls_a_newborn_routine_unmeasured(tmp_path
 
     server = _server(tmp_path)
     d = scaffold(server, slug="surfaced", name="Surfaced", instruction="x",
-                 workflow_slug="general-task", outcome=_declared().model_dump())
+                 workflow_slug="general-task", outcome=_declared())
     cfg, problems = load_routine(d)
     assert problems == [], problems
 
@@ -113,7 +113,7 @@ def test_the_stub_reports_what_the_routines_own_records_hold(tmp_path):
     """
     server = _server(tmp_path)
     d = scaffold(server, slug="recording", name="Recording", instruction="x",
-                 workflow_slug="general-task", outcome=_declared().model_dump())
+                 workflow_slug="general-task", outcome=_declared())
     (d / "state").mkdir(exist_ok=True)
     (d / "state" / "outcome.json").write_text(json.dumps({"interviews": 3, "weight_kg": 84.2}),
                                               encoding="utf-8")
@@ -132,7 +132,7 @@ def test_a_record_that_is_not_a_number_is_left_out_rather_than_coerced(tmp_path)
     """
     server = _server(tmp_path)
     d = scaffold(server, slug="worded", name="Worded", instruction="x",
-                 workflow_slug="general-task", outcome=_declared().model_dump())
+                 workflow_slug="general-task", outcome=_declared())
     (d / "state").mkdir(exist_ok=True)
     (d / "state" / "outcome.json").write_text(json.dumps({"interviews": "lots"}),
                                               encoding="utf-8")
@@ -162,7 +162,7 @@ def test_the_stub_carries_a_selftest_that_passes(tmp_path):
     """Every results script in this instance has one, and it is what an author edits against."""
     server = _server(tmp_path)
     d = scaffold(server, slug="selftested", name="Selftested", instruction="x",
-                 workflow_slug="general-task", outcome=_declared().model_dump())
+                 workflow_slug="general-task", outcome=_declared())
 
     proc = _run(d / "scripts" / "outcome.py", "--selftest")
 

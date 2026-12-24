@@ -192,7 +192,7 @@ def handle_write_rule(loop, action: dict, poll_s: float) -> dict:  # noqa: PLR09
     deliberately not an action — it would silently un-bind every holder; the user deletes it.
     """
     from rsched.library import docs
-    from rsched.lint.lint import lint_rule_text
+    from rsched.lint.documents import lint_rule_text
 
     ctx = loop.ctx
     name = action["name"]

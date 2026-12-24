@@ -6,12 +6,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.authoring import pipeline
+from rsched.authoring import decompose
 from rsched.endpoints.base import Completion
 from rsched.engine.finish import exitchecks
 from rsched.library.pyworkflow import parse_py
-from rsched.lint import patternchecks
-from rsched.lint.lint import lint_workflow_py
+from rsched.lint.workflows import check_problems, lint_workflow_py
 
 GATE = {"path": "state/gate.json", "check": "written_this_run"}
 
@@ -20,6 +19,7 @@ GATE = {"path": "state/gate.json", "check": "written_this_run"}
     ({"path": "x"}, "must be a list"),
     (["state/gate.json"], "is not a mapping"),
     ([{"path": "state/a.json", "check": "script", "name": "s"}], "is not one of"),
+    ([{**GATE, "check": ["state"]}], "is not one of"),
     ([{"path": "/etc/passwd", "check": "written_this_run"}], "relative path"),
     ([{"path": "../other/state.json", "check": "written_this_run"}], "relative path"),
     ([{"path": "state/a.json", "check": "state"}], "names the `key`"),
@@ -29,7 +29,7 @@ GATE = {"path": "state/gate.json", "check": "written_this_run"}
 def test_the_lint_refuses_a_check_no_routine_could_be_born_with(checks, fragment):
     """Every defect is named once, with the CHECKS index it sits at; a `script` check is
     refused because a routine has no scripts of its own at birth."""
-    found = patternchecks.problems(checks, "p.py")
+    found = check_problems(checks, "p.py")
     assert len(found) == 1 and fragment in found[0], found
 
 
@@ -38,7 +38,7 @@ def test_a_valid_literal_lints_clean_and_reaches_the_parsed_meta():
     so a shipped pattern with a bad CHECKS fails `rsched lint` like any other defect."""
     source = ("META = {}\nCHECKS = [" + repr(GATE) + "]\n")
     assert parse_py(source)["checks"] == [GATE]
-    assert patternchecks.problems([GATE, {**GATE, "check": "state", "key": "scanned",
+    assert check_problems([GATE, {**GATE, "check": "state", "key": "scanned",
                                           "equals": "today", "binding": True}], "p.py") == []
     bad = lint_workflow_py("META = {}\nCHECKS = 'state/gate.json'\n", filename="x.py",
                            rule_slugs=[])
@@ -53,7 +53,7 @@ def test_a_check_lands_on_the_stage_that_produces_its_path(tmp_path):
                {"name": "report", "outputs": "the delivered digest"}]
     stages = {"scan": "---\nnote: kept\n---\nScan.\nWrite state/gate.json.",
               "report": "Read state/gate.json.\nDeliver."}
-    out = patternchecks.attach(stages, outline, [GATE])
+    out = decompose._with_checks(stages, outline, [GATE])
     (tmp_path / "stages").mkdir()
     for name, body in out.items():
         (tmp_path / "stages" / f"{name}.md").write_text(body, encoding="utf-8")
@@ -77,13 +77,14 @@ def test_the_pipeline_carries_the_checks_and_pins_their_paths(monkeypatch):
         answers = iter([outline, {"main": main}, {"body": stage_body}, {"body": "Tell.\nDone."}])
         endpoint = SimpleNamespace(complete=lambda *_a, **_k: Completion(
             parsed=next(answers), text=""))
-        return pipeline._pipeline(lambda: (endpoint, ref), "raw", "task", pins=["state/gate.json"],
-                                  done_when=[], never=[], slug="p", checks=[GATE])
+        return decompose.generate_recipe(lambda: (endpoint, ref), "raw", "task",
+                                         pins=["state/gate.json"], done_when=[], never=[],
+                                         slug="p", checks=[GATE])[1]
 
     out = run("Scan the sources.\nWrite state/gate.json.")
-    assert out["stages"]["scan"].startswith("---\noutputs:")
-    assert "outputs" not in out["stages"]["tell"]
-    monkeypatch.setattr(pipeline, "DECOMPOSE_ATTEMPTS", 1)
+    assert out["scan"].startswith("---\noutputs:")
+    assert "outputs" not in out["tell"]
+    monkeypatch.setattr(decompose, "DECOMPOSE_ATTEMPTS", 1)
     lost = {**outline, "stages": [{**s, "outputs": "-"} for s in outline["stages"]]}
     outline = lost
     main = main.replace("state/gate.json", "the scan")

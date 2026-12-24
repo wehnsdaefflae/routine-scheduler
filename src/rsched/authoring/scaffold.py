@@ -1,5 +1,8 @@
-"""Create a routine directory: workflow REFERENCE (edited in the library), the held
-general-rule slugs, stages/ modules; its own git repo with the auto-push hook.
+"""Create a routine directory: its recipe, its `routine.yaml` following a settings pattern, its
+own git repo with the auto-push hook, and what the person still has to accept.
+
+Everything slow or refusable happens before the directory exists, since a half-made skeleton
+in the routines home reads as a broken routine.
 """
 
 from __future__ import annotations
@@ -10,22 +13,32 @@ from rsched.config import (
     DEFAULT_BUDGETS,
     DEFAULT_DELIBERATION,
     DEFAULT_PERMISSIONS,
+    DEFAULT_RULES,
     DELIBERATION_LEVELS,
     ServerConfig,
     write_tuning,
 )
+from rsched.config.outcome import OutcomeConfig
 from rsched.config.timezone import default_tz, known_tz
 from rsched.core.ids import is_slug, now_iso
 from rsched.core.paths import atomic_write_yaml
 from rsched.git import libgit
 from rsched.health.log import log_health_event
+from rsched.library import docs
+from rsched.library import patterns as pattern_files
+from rsched.library.workflows import read_workflow
+from rsched.permissions.capabilities import capabilities_for, floor_capabilities
+from rsched.permissions.declarations import read_library_requires
+from rsched.runs import finishline
+from rsched.settings import fields, patterns, recommend
 
-from . import uncensored_default
+from . import outcome_stub, uncensored_default
+from .decompose import decompose
+from .recipe import Recipe, write_recipe
 
-# mnt/ = transient remote-machine share mounts; .util_outputs/ = spilled util output
-# (engine-owned and pruned, and it can carry whatever a util printed — never committed);
-# .doc_cache/ = documents read_file converted to Markdown (engine-owned and pruned, and a
-# copy of whatever a run read — never committed)
+# What a run leaves in its directory that is never the routine's history: mnt/ is transient
+# remote-machine mounts; .util_outputs/ and .doc_cache/ hold whatever a util printed or a
+# document said, engine-owned and pruned.
 GITIGNORE = "runs/\ninbox/\nquestions/\nmnt/\n.util_outputs/\n.doc_cache/\n"
 
 
@@ -38,201 +51,128 @@ def scaffold(server: ServerConfig, *, slug: str, name: str, instruction: str,  #
              pattern: str = "", done_when: list[str] | None = None,
              finish_line: list[str] | None = None,
              setup: list[str] | None = None, never: list[str] | None = None,
-             outcome: dict | None = None) -> Path:
-    """Create ~/routines/<slug>, FOLLOWING a settings pattern (docs/patterns.md).
+             outcome: OutcomeConfig | None = None) -> Path:
+    """Create ~/routines/<slug> and return it; ValueError refuses a request before anything is
+    written.
 
-    The routine is saved with its pattern's values — `pattern` names it, or the recommender
-    picks the one built on `workflow_slug` — and everything specific to THIS routine becomes
-    PENDING changes on its page, under "check the changes i recommend.": what the person
-    settled while designing it (`setup`, their answers to the pattern's questions), the
-    `finish_line` they described (`run: …`, `you: …`, `YYYY-MM-DD: …`, `until YYYY-MM-DD`), and
-    whatever else the recommender finds. The caller's own values (a cron, roots, tags) are
-    applied — they are decisions made in code, not proposals.
+    The routine is saved with the values of its settings pattern (`pattern`, or the
+    recommender's choice for `workflow_slug`). What is specific to it becomes PENDING changes
+    on its page: `setup` (the person's answers to the pattern's questions), `finish_line` (in
+    `finishline.from_words`' form) and whatever the recommender finds. A `cron`, roots and tags
+    the caller gives are decisions, written as given.
 
-    The workflow is REFERENCED (edited only in the library). The clarified `instruction` is
-    the compile SEED: it is decomposed into main.md + stages/ and NOT persisted.
-    `done_when` — what the person said one finished run delivers — becomes the recipe's
-    `## Done when`; `never` — what they said a run must never do — its `## Never` (and
-    context for the settings recommended to stop it before the action). `outcome` — the
-    contract the person settled (authoring/outcome_words.py) — is written into routine.yaml as
-    declared, not proposed: their confirmation of the draft was the accept, the recipe's
-    Done-when names its measures, and a `scripts/outcome.py` STUB derived from the same lines
-    is written beside it (`outcome_stub.py`, D286) so the first run records a reading instead
-    of an outcome error. A one-line
-    `description` (for the UI) is always written, falling back to the name. `tz` is the zone
-    the schedule is in — empty means the server's (`config.timezone.default_tz`), the zone the
-    console shows and saves schedules in.
+    `instruction` is the compile seed: it is decomposed into the recipe and not kept.
+    `done_when` and `never` become the recipe's sections of those names. `outcome` is written
+    as declared, with the stub script that measures it. An empty `tz` is the server's zone.
     """
-    from rsched.config import DEFAULT_RULES
-    from rsched.library import docs
-    from rsched.library import patterns as pattern_files
-    from rsched.library.repo import head_commit
-    from rsched.library.workflows import read_workflow
-    from rsched.settings import fields, patterns, recommend
-
     if not is_slug(slug):
         raise ValueError(f"slug {slug!r} is not kebab-case")
-    # A pattern the caller NAMED and the library does not hold used to read as None below and
-    # fall to `settings = {}`: the routine was built following nothing, the `pattern:` key left
-    # out of its routine.yaml and "" handed to the recommender, and the operator who clicked
-    # accept was told none of it (D229). A pattern CHOSEN below comes from the store already.
     if pattern and pattern_files.document(server.libraries_home, pattern) is None:
         held = ", ".join(pattern_files.documents(server.libraries_home))
         raise ValueError(f"pattern {pattern!r} is not a settings pattern this library holds — "
                          f"it holds: {held or '(none)'}")
-    # a caller's zone is checked like a saved one: written unchecked, a typo made a routine
-    # whose own config refused its schedule's zone at every load
     tz = known_tz(tz) if tz else default_tz()
     routine_dir = server.routines_home / slug
     if routine_dir.exists():
         raise ValueError(f"routine dir {routine_dir} already exists")
-
     try:
         meta, _ = read_workflow(server.libraries_home, workflow_slug)
     except FileNotFoundError as exc:
         raise ValueError(f"workflow {workflow_slug!r} not found in the library") from exc
-    # The values a routine holds before its pattern's are laid over them: the default rules
-    # plus the workflow's own kind rules, the default permissions — what a routine whose
-    # library has no pattern at all holds. Validated against the library.
-    available_rules = set(docs.slugs(server.rules_home))
-    active_rules = [r for r in dict.fromkeys([*DEFAULT_RULES, *(meta.get("includes") or [])])
-                    if r in available_rules]
-    available_perms = set(docs.slugs(server.permissions_home))
-    active_perms = [p for p in DEFAULT_PERMISSIONS if p in available_perms]
-    # the activation cascade: the capabilities the chosen conduct docs require, switched
-    # on from the start (the user tunes both layers on the routine page afterwards)
-    from rsched.permissions.capabilities import capabilities_for, floor_capabilities
-    from rsched.permissions.declarations import read_library_requires
+    permissions, capabilities = _held_permissions(server)
 
-    # the SAME raise-then-floor discipline the save path applies (api_routines) — creation
-    # used to raise only, so a floor violation surfaced on first edit instead of at birth
-    lib = read_library_requires(server.permissions_home)
-    capabilities = floor_capabilities(active_perms, lib, capabilities_for(active_perms, lib))
-    # Written in full minus the empty lists: every setting a new routine holds is in its own
-    # file from the first save, so routine.yaml says what the routine IS.
-    own_caps = {k: v for k, v in capabilities.items() if v}
-    commit = head_commit(server.libraries_home)
-
-    # DECOMPOSE the single-file workflow (applied to the instruction) into the routine's OWN
-    # main.md (entry state machine) + one markdown stage per step/state. The instruction is
-    # consumed here (not persisted); rules are NOT part of the decomposition — they are
-    # general by construction and stay in the library. Degrades to the whole workflow as
-    # main.md if no endpoint is available.
-    # Decompose FIRST: it is the slow step (an LLM call that can run for minutes), and the
-    # routine dir must not exist until every file's content is in hand — a half-made skeleton
-    # sitting in the routines home for minutes reads as a broken build (R478: the user watched
-    # empty dirs, deleted them mid-flight, and the writes that followed crashed the run).
-    from rsched.config.outcome import OutcomeConfig
-    from rsched.library.pyworkflow import dump_markdown
-
-    from .adapt import decompose
-
-    result = decompose(server, workflow_slug, instruction, done_when=list(done_when or []),
-                       never=list(never or []),
-                       outcome=OutcomeConfig.model_validate(outcome) if outcome else None)
+    recipe = decompose(server, workflow_slug, instruction, done_when=done_when, never=never,
+                       outcome=outcome)
     pattern = pattern or recommend.choose(server, workflow=workflow_slug, name=name,
                                           task=instruction)
     settings = (patterns.read(server.libraries_home, pattern) or {}).get("settings") or {}
-    for sub in ("state", "stages", "inbox"):
-        (routine_dir / sub).mkdir(parents=True)
-    main_meta = {
-        "name": name, "slug": slug,
-        "materialized_from": {"slug": workflow_slug, "commit": commit,
-                              "version": meta.get("version", 0)},
-        # the workflow's `tools:` allowlist rides along — the engine enforces it per turn
-        **({"tools": list(meta["tools"])} if meta.get("tools") is not None else {}),
-    }
-    for stage_name, stage_body in result["stages"].items():
-        (routine_dir / "stages" / f"{stage_name}.md").write_text(stage_body.rstrip() + "\n",
-                                                                 encoding="utf-8")
-    # main.md last, over the now-complete stages/ — the stages are the sole source of truth
-    (routine_dir / "main.md").write_text(dump_markdown(main_meta, result["main"]),
-                                         encoding="utf-8")
-    # The process record's title only: its entries are the ENGINE's, one per finished run
-    # (rsched/runs/ledger.py). Where the routine came from is main.md's `materialized_from`.
-    ledger = f"# LEDGER — {name}\n\n"
-    if result.get("degraded"):
-        # never silent (F183/D41): the user must see the routine was born without its stages —
-        # and WHY (F197: a cause-less warning sent the 2026-07-24 outage hunt through the
-        # daemon journal, which sandboxed audit routines cannot read)
-        why = str(result.get("reason") or "unknown failure")
-        ledger += ("⚠ scaffolded without generated stages: the stage-generator was "
-                   "unreachable at creation (usually a transient model outage — quota/rate "
-                   "limit), so main.md is the verbatim workflow pattern and stages/ is empty. "
-                   "The routine is fully functional and runs on the pattern as-is; for tailored "
-                   "stages, re-create it when models are available (or ask a run to draft the "
-                   f"stage modules).\nCause: {why}\n")
-        log_health_event(server.routines_home, "wizard_build_degraded",
-                         routine=slug, run_id="", detail=why)
-    (routine_dir / "LEDGER.md").write_text(ledger, encoding="utf-8")
-    (routine_dir / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
-    # The contract was DEMANDED before anything was created, so the measuring script is
-    # scaffolded with it (D286): a routine born with an `outcome:` and no `scripts/outcome.py`
-    # records an outcome error at every run and its own settings page calls it broken on the
-    # day it was made (`setup/routine.py`). Stub and per-measure marker are derived
-    # from the same lines — `authoring/outcome_stub.py` says why it reports 0 rather than
-    # leaving a measure out.
-    if outcome:
-        from .outcome_stub import write as write_outcome_stub
-
-        write_outcome_stub(routine_dir, OutcomeConfig.model_validate(outcome))
-
+    if not settings:
+        pattern = ""        # nothing was followed, so nothing is named
+    schedule = {"cron": cron, "tz": tz}
     cfg = {
         "name": name,
         "slug": slug,
         "description": (description or "").strip() or name,
         "enabled": True,
         **({"tags": list(tags)} if tags else {}),
-        "schedule": {"cron": cron, "tz": tz},
-        "workflow": {"library_slug": workflow_slug, "library_commit": commit},
-        "permissions": active_perms,
-        "rules": active_rules,
-        **({"capabilities": own_caps} if own_caps else {}),
-        **({"outcome": outcome} if outcome else {}),
+        "schedule": schedule,
+        "workflow": {"library_slug": workflow_slug, "library_commit": recipe.source["commit"]},
+        "permissions": permissions,
+        "rules": _held_rules(server, meta),
+        **({"capabilities": capabilities} if capabilities else {}),
+        **({"outcome": outcome.model_dump()} if outcome else {}),
         "budgets": dict(DEFAULT_BUDGETS),
         "retention": {"keep_runs": 30},
-        # the pattern's values over the defaults — the routine is saved following it
-        **({"pattern": pattern} if settings else {}),
+        # the pattern's values over the defaults, and the caller's own over the pattern's
+        **({"pattern": pattern} if pattern else {}),
         **fields.routine_yaml(settings, tz=tz),
+        **({"schedule": schedule} if cron else {}),
+        **({"tags": list(tags)} if tags else {}),
+        **({"fs_read_roots": [fields.tilde(p) for p in fs_read_roots]} if fs_read_roots else {}),
+        **({"fs_write_roots": [fields.tilde(p) for p in fs_write_roots]}
+           if fs_write_roots else {}),
     }
-    # values the CALLER decided stand over the pattern's (a cron the CLI was given, roots the
-    # API was sent); an unset one leaves the pattern's
-    if cron:
-        cfg["schedule"] = {"cron": cron, "tz": tz}
-    if tags:
-        cfg["tags"] = list(tags)
-    if fs_read_roots:
-        cfg["fs_read_roots"] = [fields.tilde(p) for p in fs_read_roots]
-    if fs_write_roots:
-        cfg["fs_write_roots"] = [fields.tilde(p) for p in fs_write_roots]
-    # R3680: every settings pattern ships `models: {}`, so a routine was born with NO uncensored
-    # role and, with no fleet uncensored default, `endpoints.for_uncensored` returns None =
-    # referral off. The role is FILLED here (only when nothing named it and the instance has no
-    # default) from what this instance already stands for; `uncensored_default` says where from.
-    if filled := uncensored_default.with_uncensored(cfg.get("models") or {}, server):
-        cfg["models"] = filled
+    if models := uncensored_default.with_uncensored(cfg.get("models") or {}, server):
+        cfg["models"] = models
+
+    for sub in ("state", "stages", "inbox"):
+        (routine_dir / sub).mkdir(parents=True)
+    write_recipe(routine_dir, recipe, name=name, slug=slug)
+    (routine_dir / "LEDGER.md").write_text(_ledger(name, recipe), encoding="utf-8")
+    if recipe.degraded:
+        log_health_event(server.routines_home, "wizard_build_degraded",
+                         routine=slug, run_id="", detail=recipe.degraded)
+    (routine_dir / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    if outcome:
+        outcome_stub.write(routine_dir, outcome)
     atomic_write_yaml(routine_dir / "routine.yaml", cfg)
-    # The pattern's own finish line, if it carries one; the finish line the PERSON described
-    # is specific to this routine, so it is proposed below rather than written here.
+    # the pattern's own finish line; the one the PERSON described is proposed below
     fields.write_finish_line(routine_dir, settings, now=now_iso())
-    # tuning.yaml (recipe-classed, improver-editable): the pattern's deliberation level.
-    # Always written, so the file exists for later tuning edits.
     level = fields.deliberation(settings)
     write_tuning(routine_dir, {"deliberation": level if level in DELIBERATION_LEVELS
                                else DEFAULT_DELIBERATION})
-
-    # ONE implementation for every managed repo: the neutral identity, the push hook and the
-    # first commit (F285)
     libgit.init_repo(routine_dir, first_commit=f"scaffold {slug} from workflow {workflow_slug}")
-    # What is specific to THIS routine waits for the person's accept, highlighted on its page.
-    from rsched.runs import finishline
 
-    context = "\n".join([instruction, *(f"Settled while designing it: {line}"
-                                        for line in setup or []),
+    context = "\n".join([instruction,
+                         *(f"Settled while designing it: {line}" for line in setup or []),
                          *(f"A finished run delivers: {line}" for line in done_when or []),
                          *(f"A run must never: {line}" for line in never or [])])
-    recommend.at_creation(server, slug=slug, pattern_slug=pattern if settings else "",
-                          context=context,
+    recommend.at_creation(server, slug=slug, pattern_slug=pattern, context=context,
                           finish_line=finishline.from_words(list(finish_line or [])))
     return routine_dir
 
+
+def _held_rules(server: ServerConfig, workflow_meta: dict) -> list[str]:
+    """The rules a routine holds before its pattern's replace them: the defaults and those the
+    workflow suggests, less any the library lacks.
+    """
+    available = set(docs.slugs(server.rules_home))
+    wanted = dict.fromkeys([*DEFAULT_RULES, *(workflow_meta.get("includes") or [])])
+    return [rule for rule in wanted if rule in available]
+
+
+def _held_permissions(server: ServerConfig) -> tuple[list[str], dict]:
+    """The default permissions the library holds, and the capabilities they require: exactly
+    those, by the raise-then-floor every later save applies. Empty lists are left out.
+    """
+    available = set(docs.slugs(server.permissions_home))
+    held = [p for p in DEFAULT_PERMISSIONS if p in available]
+    requires = read_library_requires(server.permissions_home)
+    capabilities = floor_capabilities(held, requires, capabilities_for(held, requires))
+    return held, {key: value for key, value in capabilities.items() if value}
+
+
+def _ledger(name: str, recipe: Recipe) -> str:
+    """LEDGER.md as it starts: a title, since its entries are the engine's, and for a degraded
+    build what is missing and why.
+    """
+    title = f"# LEDGER — {name}\n\n"
+    if not recipe.degraded:
+        return title
+    return title + (
+        "⚠ scaffolded without generated stages: the stage-generator was "
+        "unreachable at creation (usually a transient model outage — quota/rate "
+        "limit), so main.md is the verbatim workflow pattern and stages/ is empty. "
+        "The routine is fully functional and runs on the pattern as-is; for tailored "
+        "stages, re-create it when models are available (or ask a run to draft the "
+        f"stage modules).\nCause: {recipe.degraded}\n")

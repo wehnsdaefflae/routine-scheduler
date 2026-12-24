@@ -1,4 +1,4 @@
-"""The materialization pipeline's OUTPUT BUDGET (`authoring/pipeline.py`): what each call asks
+"""The materialization pipeline's OUTPUT BUDGET (`authoring/decompose.py`): what each call asks
 for, against what the model can actually return.
 """
 
@@ -8,14 +8,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.authoring import pipeline
+from rsched.authoring import decompose
 from rsched.config import DEFAULT_MODEL_MAX_TOKENS
 from rsched.endpoints.base import Completion
 
 OUTLINE = {"stages": [{"name": "work", "scope": "do it", "inputs": "-", "outputs": "-"}]}
 MAIN = {"main": "## Run flow\n\n1. **work** — `stages/work.md`\n\n## Done when\n\n- d1 — it ran\n"}
 STAGE = {"body": "Read the inbox.\nWrite the record."}
-CONSTANTS = [pipeline.OUTLINE_MAX_TOKENS, pipeline.MAIN_MAX_TOKENS, pipeline.STAGE_MAX_TOKENS]
+CONSTANTS = [decompose.OUTLINE_MAX_TOKENS, decompose.MAIN_MAX_TOKENS, decompose.STAGE_MAX_TOKENS]
 
 
 def _asked(**ref_fields) -> list[int]:
@@ -27,14 +27,14 @@ def _asked(**ref_fields) -> list[int]:
 
     def complete(_messages, **kw):
         asked.append(kw["max_tokens"])
-        # A REAL Completion, never a namespace standing in for one: `_pipeline` reads whatever
+        # A REAL Completion, never a namespace standing in for one: `generate_recipe` reads whatever
         # fields an endpoint fills, and a hand-built surface lacks the next one added (F766).
         return Completion(parsed=next(answers), text="")
 
     ref = SimpleNamespace(model="m", effort="", temperature=None, **ref_fields)
-    out = pipeline._pipeline(lambda: (SimpleNamespace(complete=complete), ref), "raw", "task",
-                             pins=[], done_when=[], never=[], slug="general-task")
-    assert out["stages"]["work"]      # the pipeline really ran, it did not degrade
+    _, stages = decompose.generate_recipe(lambda: (SimpleNamespace(complete=complete), ref), "raw",
+                                          "task", pins=[], done_when=[], never=[], slug="general-task")
+    assert stages["work"]      # the pipeline really ran, it did not degrade
     return asked
 
 

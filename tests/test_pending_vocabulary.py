@@ -62,7 +62,7 @@ def _unjudged_record(server, fields: dict, *, summary: str) -> str:
 
 def test_a_slug_the_scaffold_would_refuse_is_refused_at_filing_with_the_field_named(
         server, sched_ctx):
-    """`workflows.scaffold` raises "slug … is not kebab-case" — on the ACCEPT CLICK, because
+    """`authoring.scaffold` raises "slug … is not kebab-case" — on the ACCEPT CLICK, because
     nothing judged the slug when the record was written."""
     obs = _create(sched_ctx, {"target": "FAU Comms Steward", "name": "FAU comms steward",
                               "prompt": "Watch the comms inbox.", "workflow": "general-task"})

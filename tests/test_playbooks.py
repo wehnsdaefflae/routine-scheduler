@@ -142,13 +142,13 @@ def test_the_delete_route_refuses_a_dot_dot_slug(client):
 # ---- lint + the seed playbook -------------------------------------------------------------------
 
 def test_seed_playbook_lints_clean():
-    from rsched.lint.lint import lint_playbook_text
+    from rsched.lint.documents import lint_playbook_text
     main = (SEED / "playbooks" / "research-and-report" / "MAIN.md").read_text()
     assert lint_playbook_text(main, filename="research-and-report/MAIN.md") == []
 
 
 def test_lint_catches_problems():
-    from rsched.lint.lint import lint_playbook_text
+    from rsched.lint.documents import lint_playbook_text
     probs = lint_playbook_text("---\ntitle: X\ntags: []\n---\nno instructions here",
                                filename="x/MAIN.md")
     assert any("slug" in p for p in probs)
@@ -173,7 +173,7 @@ def test_sync_installs_playbook_subfolders(tmp_path):
 
 def test_distill_and_revise(server, monkeypatch):
     from rsched.authoring import playbook_distill
-    from rsched.lint.lint import lint_playbook_text
+    from rsched.lint.documents import lint_playbook_text
     from rsched.runs import conversations as conv_mod
 
     d = conv_mod.create_conversation(server, slug="c-x",

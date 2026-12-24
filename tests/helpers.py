@@ -342,7 +342,7 @@ def pid_alive(pid: int) -> bool:
     return not stat.rsplit(") ", 1)[1].startswith("Z")
 
 
-#: A `create_routine` `produces` field that settles an outcome contract (authoring/outcome_words.py).
+#: A `create_routine` `produces` field that settles an outcome contract (authoring/outcome_contract.py).
 PRODUCES = ["principal: the operator", "replies · count · higher — replies from people"]
 
 OUTCOME_SCRIPT = '''# /// script

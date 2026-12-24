@@ -1,21 +1,30 @@
-"""Create a library workflow on demand: one LLM draft, lint-gated with one repair round,
-committed and immediately in circulation. Workflows are Python-pattern files (`.py`).
+"""Draft a new workflow pattern with the system model: one draft, held to the library lint with
+one repair round, then committed and in circulation at once.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+from pathlib import Path
 
 from rsched.config import ServerConfig
 from rsched.core.ids import slugify
 from rsched.core.paths import atomic_write
 from rsched.endpoints import EndpointRegistry
+from rsched.endpoints.subcall import subcall
 from rsched.git import libgit
 from rsched.library import docs
+from rsched.library.pyworkflow import parse_py
 from rsched.library.repo import rules_dir, workflows_dir
 from rsched.library.taskcontract import PATTERN_CONTRACT
 from rsched.library.workflows import read_workflow
-from rsched.lint.lint import lint_workflow_py
+from rsched.lint.workflows import lint_workflow_py
+
+DRAFT_TIMEOUT_S = 180
+
+#: The library pattern the drafter is shown to imitate.
+EXAMPLE_PATTERN = "general-task"
 
 FORMAT_SPEC = '''A library workflow is a single self-contained Python file (.py) that DEPICTS a
 routine's control flow — it is NEVER executed. Structure:
@@ -29,7 +38,7 @@ from routine.params import (
     PARAM_ONE,    # <type> — <what it means>
     PARAM_TWO,    # <type> — <what it means>
 )
-from routine.actions import read_file, write_file, util, write_util, spawn, wait, \
+from routine.actions import read_file, write_file, util, write_util, child, wait, \
 ask_user, finish
 from routine.state import phase    # ONLY when PHASES has more than one entry — the cross-run \
 lifecycle phase (state/phase.json)
@@ -96,22 +105,54 @@ phase and say so in the docstring — do not name an ending you do not implement
 A CONTRACT NAMES ONLY THE TASK. ''' + PATTERN_CONTRACT
 
 
-def generate(server: ServerConfig, instruction: str, hint: str = "",
-             on_usage=None) -> tuple[str, str]:
-    """Draft a new Python workflow for the instruction. Returns (slug, problems_note); the file is
-    written + committed on success. Raises RuntimeError when the draft can't be made valid.
-    `on_usage(usage)` is called with each completion's usage — the seam that lets an IN-RUN
-    generation (a subtask drafting a pattern) fold its system-model spend into the run's budget.
+def draft_workflow(server: ServerConfig, instruction: str, hint: str = "",
+                   on_usage: Callable[[dict], None] | None = None) -> str:
+    """Draft, lint, write and commit a pattern fitted to `instruction`; returns its slug.
+
+    Raises RuntimeError when the model says nothing or its draft fails the lint twice, and then
+    nothing is written. `on_usage` gets each completion's usage, so a run drafting a pattern
+    books the spend on its own budget.
     """
     home = server.libraries_home
     rules = sorted(docs.slugs(rules_dir(home)))
-    _, example_raw = read_workflow(home, "general-task")   # a good Python workflow to imitate
-    prompt = (
+    endpoint, ref = EndpointRegistry(server).for_system()
+
+    def ask(prompt: str, purpose: str) -> str:
+        reply = subcall(endpoint, ref, [{"role": "user", "content": prompt}], purpose=purpose,
+                        kind="generate", timeout=DRAFT_TIMEOUT_S, allow_empty=True)
+        if on_usage is not None and reply.usage:
+            on_usage(reply.usage)       # a silent reply was paid for too
+        if reply.is_empty():
+            raise RuntimeError(
+                f"{ref.endpoint}/{ref.model} returned an EMPTY completion for {purpose!r} "
+                f"(stop_reason={reply.stop_reason or 'unreported'}) — nothing was drafted")
+        return _strip_fence(reply.text)
+
+    def lint(source: str) -> tuple[str, list[str]]:
+        slug = _slug_of(source) or slugify(instruction[:40])
+        return slug, lint_workflow_py(source, filename=f"{slug}.py", rule_slugs=rules)
+
+    source = ask(_draft_prompt(home, instruction, hint, rules), "Draft workflow")
+    slug, problems = lint(source)
+    if problems:
+        source = ask(f"This Python workflow file failed lint:\n{source}\n\nProblems:\n"
+                     + "\n".join(f"- {p}" for p in problems)
+                     + "\n\nReply with ONLY the corrected complete .py file content.",
+                     "Fix drafted workflow")
+        slug, problems = lint(source)
+    if problems:
+        raise RuntimeError(f"generated workflow failed lint twice: {problems}")
+    return _add_to_library(server, slug, source)
+
+
+def _draft_prompt(home: Path, instruction: str, hint: str, rules: list[str]) -> str:
+    _, example = read_workflow(home, EXAMPLE_PATTERN)
+    return (
         "Draft ONE new workflow file for the workflow library, for recurring instructions "
         f"shaped like this one:\n\nINSTRUCTION:\n{instruction}\n\n"
         + (f"SHAPE HINT: {hint}\n\n" if hint else "")
         + f"{FORMAT_SPEC}\n\nAvailable rules for `includes`: {rules}\n\n"
-        f"A good existing workflow for reference:\n\n{example_raw}\n\n"
+        f"A good existing workflow for reference:\n\n{example}\n\n"
         "Requirements: generalize (the workflow is a PATTERN — the instruction stays separate), "
         "depict the control flow with real Python, version: 1. "
         "NEVER name a util or show its flags — name the CAPABILITY a step needs ('fetch the "
@@ -123,55 +164,25 @@ def generate(server: ServerConfig, instruction: str, hint: str = "",
         "'the old <thing>', and no dates or counts that were true once. "
         "Reply with ONLY the complete .py file content."
     )
-    endpoint, ref = EndpointRegistry(server).for_system()
 
-    def _complete(messages, purpose):
-        comp = endpoint.complete(messages, model=ref.model, temperature=ref.temperature,
-                                 effort=ref.effort, max_tokens=ref.max_tokens,
-                                 timeout=180, purpose=purpose, kind="generate")
-        if on_usage is not None and getattr(comp, "usage", None):
-            on_usage(comp.usage)
-        if comp.is_empty():
-            # F921: "failed lint twice" of an EMPTY reply blames the draft for a model that
-            # said nothing — and the retry below would ask it to fix a file it never wrote.
-            raise RuntimeError(
-                f"{ref.endpoint}/{ref.model} returned an EMPTY completion for {purpose!r} "
-                f"(stop_reason={comp.stop_reason or 'unreported'}) — nothing was drafted")
-        return comp
 
-    draft = _strip_fence(_complete([{"role": "user", "content": prompt}], "Draft workflow").text)
-
-    problems: list[str] = []
-    for attempt in range(2):
-        slug = _slug_of(draft) or slugify(instruction[:40])
-        problems = lint_workflow_py(draft, filename=f"{slug}.py", rule_slugs=rules)
-        if not problems:
-            path = workflows_dir(home) / f"{slug}.py"
-            base_slug, n = slug, 2
-            while path.exists():   # -2, -3, … — a second collision must never overwrite
-                slug = f"{base_slug}-{n}"
-                path = workflows_dir(home) / f"{slug}.py"
-                n += 1
-            if slug != base_slug:
-                # keep META["slug"] == filename, or the library lint flags it forever
-                # slug is kebab-case ([a-z0-9-]) — safe inside a replacement template
-                draft = re.sub(r"([\'\"]slug[\'\"]\s*:\s*[\'\"])"
-                               + re.escape(base_slug) + r"([\'\"])",
-                               r"\g<1>" + slug + r"\g<2>", draft, count=1)
-            # atomic: the catalog, the lint and the library sync read this directory live
-            atomic_write(path, draft.rstrip() + "\n")
-            libgit.commit(home, f"draft workflow {slug} (generated on demand)",
-                          routines_home=server.routines_home,
-                          paths=[f"workflows/{slug}.py"])
-            return slug, ""
-        if attempt == 0:
-            fix = _complete([{"role": "user", "content":
-                f"This Python workflow file failed lint:\n{draft}\n\nProblems:\n"
-                + "\n".join(f"- {p}" for p in problems)
-                + "\n\nReply with ONLY the corrected complete .py file content."}],
-                "Fix drafted workflow")
-            draft = _strip_fence(fix.text)
-    raise RuntimeError(f"generated workflow failed lint twice: {problems}")
+def _add_to_library(server: ServerConfig, slug: str, source: str) -> str:
+    """Write and commit the pattern under the first free slug (`x`, `x-2`, `x-3`, …), so it
+    never overwrites one. Returns that slug, which its META names too.
+    """
+    home = server.libraries_home
+    free, n = slug, 2
+    while (path := workflows_dir(home) / f"{free}.py").exists():
+        free = f"{slug}-{n}"
+        n += 1
+    if free != slug:
+        source = re.sub(r"([\'\"]slug[\'\"]\s*:\s*[\'\"])" + re.escape(slug) + r"([\'\"])",
+                        r"\g<1>" + free + r"\g<2>", source, count=1)
+    # atomic: the catalog, the lint and the library sync read this directory live
+    atomic_write(path, source.rstrip() + "\n")
+    libgit.commit(home, f"draft workflow {free} (generated on demand)",
+                  routines_home=server.routines_home, paths=[f"workflows/{free}.py"])
+    return free
 
 
 def _strip_fence(text: str) -> str:
@@ -186,7 +197,6 @@ def _strip_fence(text: str) -> str:
 
 
 def _slug_of(draft: str) -> str:
-    from rsched.library.pyworkflow import parse_py
     try:
         return str(parse_py(draft).get("slug", ""))
     except (SyntaxError, ValueError):

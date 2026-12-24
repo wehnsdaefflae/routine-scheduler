@@ -667,7 +667,7 @@ the contract mandatory (docs/rules-permissions.md, "The outcome row").
 
 A NEW routine is born with it. `create_routine` refuses to create or queue anything without
 `produces` — `principal: <who>` and one `<id> · count|level · higher|lower — <what it counts>`
-line per measure, in the person's words (`authoring/outcome_words.py`) — because "what is this for,
+line per measure, in the person's words (`authoring/outcome_contract.py`) — because "what is this for,
 counted how" is the question freelance-radar was never asked. Scaffold writes it into
 routine.yaml as declared (the person's confirmation of the draft is the accept), the recipe
 generator must give `## Done when` a line naming the measures, and scaffold also writes a

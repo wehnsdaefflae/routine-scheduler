@@ -3,7 +3,7 @@ the user into a scheduled routine, in TWO steps: preview first, materialize afte
 
 The FIRST call validates the workflow against the live library, stores a DRAFT in
 `state/routine-draft.json` and returns a preview carrying the pattern catalog; nothing is
-created. A second call with the SAME fields materializes through `workflows.scaffold` (the one
+created. A second call with the SAME fields materializes through `authoring.scaffold` (the one
 materializer).
 
 The confirm gate asks ONE question: has the user spoken since the draft was written? A later
@@ -18,7 +18,8 @@ synchronous; the registry rescan picks the dir up.
 
 from __future__ import annotations
 
-from rsched.authoring import outcome_words
+from rsched.authoring import outcome_contract
+from rsched.config.outcome import OutcomeConfig
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.runkind import is_root_conversation
 
@@ -75,15 +76,13 @@ def _generate_pattern(ctx: RunContext, slug: str, name: str, instruction: str) -
                        "it. Nothing was created. Tell the user, and either pick a catalog "
                        "pattern with them or let a later reply do the drafting.")
     try:
-        from rsched.authoring.generate import generate
+        from rsched.authoring.draft import draft_workflow
 
-        new_slug, _problems = generate(ctx.server, instruction, hint=name,
-                                       on_usage=ctx.add_usage)
+        return draft_workflow(ctx.server, instruction, hint=name, on_usage=ctx.add_usage)
     except Exception as exc:
         return refused(f"drafting a new pattern failed ({exc}). Nothing was created. Say so "
                        "and settle the workflow question with the user again — do NOT "
                        "silently build on a catalog pattern they did not choose.")
-    return new_slug
 
 
 def _unknown_workflow_obs(slug: str, workflow_slug: str, catalog: list[dict]) -> dict:
@@ -184,7 +183,7 @@ def _preview_obs(draft: dict, catalog: list[dict], *, updated: bool,
                     "into `done_when`, which lists outcomes. ASK A FOURTH: what does this "
                     "routine exist to PRODUCE, for whom, as numbers they would count "
                     "(applications sent, interviews, euros won, kilograms) — never activity it "
-                    f"does to itself. Their answer goes in `produces`: {outcome_words.FORM}; "
+                    f"does to itself. Their answer goes in `produces`: {outcome_contract.FORM}; "
                     "nothing is created without it. Pick the settings pattern from "
                     "settings_patterns with them and ask each of its questions the task does "
                     "not answer; their answers go in `setup`. Then finish the reply — or put "
@@ -208,7 +207,7 @@ def _materialize(ctx: RunContext, *, slug: str, name: str, instruction: str,  # 
                  done_when: list[str] | None = None,
                  finish_line: list[str] | None = None,
                  never: list[str] | None = None,
-                 outcome: outcome_words.OutcomeConfig | str = "") -> dict:
+                 outcome: OutcomeConfig | str = "") -> dict:
     """The confirmed half: draft the fitted pattern if that is what the user picked, then build
     the routine from `workflow_slug`. Every failure here is an OBSERVATION the model can act on
     — a conversation run must never die because a build step did.
@@ -216,13 +215,13 @@ def _materialize(ctx: RunContext, *, slug: str, name: str, instruction: str,  # 
     from rsched.authoring.scaffold import scaffold
 
     if isinstance(outcome, str):        # the contract is the one field a confirm may not lack
-        return outcome_words.refusal(slug, outcome)
+        return outcome_contract.refusal(slug, outcome)
     if workflow_slug == GENERATE_SLUG:
         drafted = _generate_pattern(ctx, slug, name, instruction)
         if isinstance(drafted, dict):
             return drafted          # refused or failed — the draft stands, nothing created
         workflow_slug = drafted
-    from rsched.authoring.suggest import generate_description
+    from rsched.authoring.describe import generate_description
     try:
         # A generated description; falls back to the name when no endpoint answers.
         description = generate_description(ctx.server, name=name, instruction=instruction,
@@ -231,7 +230,7 @@ def _materialize(ctx: RunContext, *, slug: str, name: str, instruction: str,  # 
                                workflow_slug=workflow_slug, description=description,
                                pattern=pattern, setup=setup, done_when=done_when,
                                finish_line=finish_line, never=never,
-                               outcome=outcome.model_dump())
+                               outcome=outcome)
     except ValueError as exc:
         # bad slug, unknown workflow, or a dir that appeared mid-flight — a teaching rejection,
         # corrected by the model, never a crash
@@ -313,10 +312,10 @@ def handle_create_routine(ctx: RunContext, action: dict) -> dict:
               "workflow": workflow_slug, "pattern": pattern, "setup": setup,
               "done_when": done_when, "finish_line": finish_line, "never": never,
               "produces": outcome}
-    declared = outcome_words.contract(outcome)
+    declared = outcome_contract.parse(outcome)
     # malformed: refused anywhere; absent: refused before a proposal is queued (and at confirm)
     if isinstance(declared, str) and (outcome or not (ctx.depth or is_root_conversation(ctx))):
-        return outcome_words.refusal(slug, declared)
+        return outcome_contract.refusal(slug, declared)
     # A run with no user in the loop QUEUES the same draft; one click on the Decisions page
     # materializes it through this scaffold path.
     if (elsewhere := _for_non_conversation(ctx, fields)) is not None:

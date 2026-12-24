@@ -357,7 +357,7 @@ def test_validate_action_carries_capability_denials():
 
 
 def test_lint_flags_bad_requires():
-    from rsched.lint.lint import lint_permission_text, lint_rule_text
+    from rsched.lint.documents import lint_permission_text, lint_rule_text
 
     bad = ("---\ntags: [a, b, c]\nrequires:\n  actions: [dance]\n  runs: all\n---\n"
            "# permission: x — y\n\nlong enough body\nmore\n")

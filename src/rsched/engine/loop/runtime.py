@@ -36,30 +36,13 @@ def _ensure_decomposed(routine_dir: Path, cfg, server) -> None:
     """
     if (routine_dir / "main.md").exists() or not cfg.workflow_slug:
         return
-    from rsched.authoring.adapt import decompose
-    from rsched.library.pyworkflow import dump_markdown
-    from rsched.library.repo import head_commit
-    from rsched.library.workflows import read_workflow
+    from rsched.authoring.decompose import decompose
+    from rsched.authoring.recipe import write_recipe
 
     instruction = (routine_dir / "instruction.md").read_text(encoding="utf-8") \
         if (routine_dir / "instruction.md").exists() else ""
-    result = decompose(server, cfg.workflow_slug, instruction)
-    try:
-        meta, _ = read_workflow(server.libraries_home, cfg.workflow_slug)
-    except FileNotFoundError:
-        meta = {}
-    main_meta = {"name": cfg.name, "slug": cfg.slug,
-                 "materialized_from": {"slug": cfg.workflow_slug,
-                                       "commit": head_commit(server.libraries_home),
-                                       "version": meta.get("version", 0)}}
-    if meta.get("tools") is not None:
-        main_meta["tools"] = meta["tools"]
-    from rsched.core.paths import atomic_write
-
-    (routine_dir / "stages").mkdir(exist_ok=True)
-    for stage_name, stage_body in result["stages"].items():
-        atomic_write(routine_dir / "stages" / f"{stage_name}.md", stage_body.rstrip() + "\n")
-    atomic_write(routine_dir / "main.md", dump_markdown(main_meta, result["main"]))
+    write_recipe(routine_dir, decompose(server, cfg.workflow_slug, instruction),
+                 name=cfg.name, slug=cfg.slug)
 
 
 # A run must carry enough cache traffic for the ratio to mean anything; the floor sits where

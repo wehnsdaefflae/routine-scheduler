@@ -860,7 +860,7 @@ itself, which is a choice rather than an escalation. The one surviving seam:
   (`config.base.uncensored_model`); with neither, or the role set to `off`, the engine still
   detects and flags - only the takeover is skipped (the event says so). The role has no
   system-model fallback. On an instance WITHOUT a fleet default, a routine CREATED through
-  `workflows.scaffold` is born with the role filled from this instance's own standard
+  `authoring.scaffold` is born with the role filled from this instance's own standard
   (`authoring/uncensored_default.py`).
 - **Only free-text replies are considered** - a schema-constrained (`response_schema`)
   reply is an answer by construction. An explicit `model: uncensored` call is the

@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from rsched.authoring import generate, outcome_words, pipeline_prompts
+from rsched.authoring import decompose_prompts, draft, outcome_contract
 from rsched.config.outcome import OutcomeConfig
 from rsched.library import taskcontract
 from rsched.library.pyworkflow import parse_py
-from rsched.lint.lint import lint_workflow_py
+from rsched.lint.workflows import lint_workflow_py
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed" / "workflows"
 
@@ -78,11 +78,11 @@ def test_a_product_ledger_is_not_the_runs_ledger():
 
 
 def test_the_outcome_contract_line_is_the_task_by_definition():
-    """The engine generates it (`outcome_words.done_when_line`) and the setup surface BLOCKS
+    """The engine generates it (`outcome_contract.done_when_line`) and the setup surface BLOCKS
     without it, so its mention of the summary is never a contract defect."""
     cfg = OutcomeConfig.model_validate({"principal": "Mark", "measures": [
         {"id": "syncs_pushed", "kind": "count", "better": "higher", "label": "syncs pushed"}]})
-    line = outcome_words.done_when_line(cfg)
+    line = outcome_contract.done_when_line(cfg)
     assert taskcontract.process_only(line) is None
     assert taskcontract.names_a_record(line) is None
 
@@ -190,13 +190,13 @@ def test_every_seed_pattern_names_only_the_task(path):
 # ---- the cause: both generation prompts carry the rule ----------------------------------------
 
 def test_the_pattern_format_names_no_ledger_helper_and_carries_the_contract():
-    assert "ledger" not in generate.FORMAT_SPEC.split("META = {")[0]
-    assert taskcontract.PATTERN_CONTRACT in generate.FORMAT_SPEC
+    assert "ledger" not in draft.FORMAT_SPEC.split("META = {")[0]
+    assert taskcontract.PATTERN_CONTRACT in draft.FORMAT_SPEC
 
 
 def test_every_materialization_call_carries_the_recipe_contract():
     """SELF_CONTAINED rides the main call and every stage call; the outline is told no stage
     records the run."""
-    assert taskcontract.RECIPE_CONTRACT in pipeline_prompts.SELF_CONTAINED
-    assert "recording the run" in pipeline_prompts.OUTLINE_TAIL
-    assert "never of the run's own record" in pipeline_prompts.MAIN_RULES
+    assert taskcontract.RECIPE_CONTRACT in decompose_prompts.SELF_CONTAINED
+    assert "recording the run" in decompose_prompts.OUTLINE_TAIL
+    assert "never of the run's own record" in decompose_prompts.MAIN_RULES

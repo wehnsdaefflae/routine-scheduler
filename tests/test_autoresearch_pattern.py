@@ -13,7 +13,7 @@ import pytest
 from rsched.library import docs
 from rsched.library.pyworkflow import parse_py
 from rsched.library.taskcontract import names_a_record, pattern_problems
-from rsched.lint.lint import lint_workflow_py
+from rsched.lint.workflows import lint_workflow_py
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 SLUG = "autoresearch-a-method"

@@ -34,7 +34,7 @@ PROCESS_OBJECTS: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"(?i)\brecords? the run\b|\b(?:the|this) run.s (?:record|row|entry)\b")),
 )
 
-#: The routine's outcome contract (`authoring/outcome_words.done_when_line`): always a task.
+#: The routine's outcome contract (`authoring/outcome_contract.done_when_line`): always a task.
 _OUTCOME = re.compile(r"scripts/outcome\.py")
 #: Where one deliverable may end and the next begin. Recipes are written in English and German,
 #: and both are held to the same rule.
@@ -216,7 +216,7 @@ from its finish summary into LEDGER.md (sealed — no run writes or rotates it),
 stage when it reads a stage module, and files the `note` side field to the run's notes at no \
 turn cost. So:"""
 
-#: Spliced into `generate.FORMAT_SPEC` — the pattern author's form of the rule.
+#: Spliced into `draft.FORMAT_SPEC` — the pattern author's form of the rule.
 PATTERN_CONTRACT = _CORE + """
 - No step whose job is recording the run: no record/log/bookkeeping step, no ledger write, no \
 ledger rotation, no phase write between steps, no orient step that reads the whole ledger (the \

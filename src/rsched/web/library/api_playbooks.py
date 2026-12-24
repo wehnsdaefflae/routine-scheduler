@@ -16,7 +16,7 @@ from rsched.core.ids import is_slug
 from rsched.git import libgit
 from rsched.library import playbook_setup, playbooks, reads
 from rsched.library.repo import head_commit
-from rsched.lint.lint import lint_playbook_text
+from rsched.lint.documents import lint_playbook_text
 from rsched.lint.reads import library_problems
 
 router = APIRouter(tags=["playbooks"])

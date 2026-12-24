@@ -1,10 +1,10 @@
-"""`recipelint._missing_scripts` — which `scripts/<name>.py` mentions are CALLS (F533)."""
+"""`lint/recipe._missing_scripts` — which `scripts/<name>.py` mentions are CALLS (F533)."""
 
 from __future__ import annotations
 
 import pytest
 
-from rsched.lint.recipelint import _missing_scripts
+from rsched.lint.recipe import _missing_scripts
 from rsched.scheduling.gates import admit_script
 
 

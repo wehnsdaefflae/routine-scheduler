@@ -1,11 +1,11 @@
 """The RECIPE PROSE GATE — a recipe may not name a tool, refused where it is written.
 
 The operator's standing order (*"we should have a standing order FOR MONTHS saying that
-recipes don't mention utils by name"*) has been in the rule library and in `recipelint` for
+recipes don't mention utils by name"*) has been in the rule library and in `lint/toolnames.py` for
 weeks, and it was still breached by 7 files across 5 routines when this routine measured it
 with that same check over the whole live fleet (202 recipe files clean):
 the order was written everywhere and ENFORCED nowhere. `rsched validate` reports a breach to
-whoever runs the command, and `lint/lint` fails a LIBRARY write — but a routine's own
+whoever runs the command, and `lint/documents.py` fails a LIBRARY write — but a routine's own
 `main.md` and `stages/*.md` are written by a revise leg, by routine-improver and by the
 routine itself, and none of those paths ever read the finished document back. So the breach
 lands, nobody is told, and the only thing that would have caught it is a periodic
@@ -14,7 +14,7 @@ re-measurement by hand.
 His decision closes that: the check belongs in the recipe-authoring PATH, at the moment the
 write is made, which is also the one moment the writer can still fix it for free.
 
-**What it refuses, and why that is not a token blocklist.** The check is `recipelint`'s own
+**What it refuses, and why that is not a token blocklist.** The check is `lint/toolnames.py`'s own
 (`tool_names`), unchanged and shared, and it matches the CALL FORM — `gu <name>`,
 `util name=<name>` — never a bare word. That distinction is the whole design: the rule says
 *"the test is whether the line reads as* call this", so a document whose SUBJECT is a
@@ -65,7 +65,7 @@ def refusal(path: Path, before: str, after: str) -> str | None:
     if not is_recipe(path):
         return None
     try:
-        from rsched.lint.recipelint import tool_names
+        from rsched.lint.toolnames import tool_names
 
         name = f"{STAGES_DIR}/{path.name}" if path.name != "main.md" else path.name
         was = {_subject(f) for f in tool_names(before, filename=name, subject="a recipe")}

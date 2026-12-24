@@ -85,9 +85,9 @@ def test_compaction_still_calls_a_non_json_reply_non_json(tmp_path):
 
 def test_suggest_reports_empty_rather_than_malformed(monkeypatch, tmp_path):
     """A reworded prompt cannot fix a silent model, so a caller retrying on "malformed" would
-    retry the one thing that cannot help — and `_ask_json` would spend its repair round asking
+    retry the one thing that cannot help — and `ask_json` would spend its repair round asking
     a silent model to try again."""
-    from rsched.authoring import suggest as sug_mod
+    from rsched.endpoints import askjson
 
     ep = _Silent()
 
@@ -98,10 +98,10 @@ def test_suggest_reports_empty_rather_than_malformed(monkeypatch, tmp_path):
         def for_system(self):
             return ep, _ref()
 
-    monkeypatch.setattr(sug_mod, "EndpointRegistry", _Reg)
+    monkeypatch.setattr(askjson, "EndpointRegistry", _Reg)
     s = ServerConfig()
     s.routines_home = tmp_path
-    obj, why = sug_mod._ask_json(s, "pick one", {"type": "object"}, purpose="test")
+    obj, why = askjson.ask_json(s, "pick one", {"type": "object"}, purpose="test")
     assert obj is None
     assert why == "empty", why
     assert ep.calls == 1, "a silent model must not be asked to repair a reply it never gave"
@@ -112,7 +112,7 @@ def test_generate_does_not_blame_the_lint_for_a_silent_model(monkeypatch, tmp_pa
     repair round would ask it to fix a file that does not exist."""
     import shutil
 
-    from rsched.authoring import generate as gen_mod
+    from rsched.authoring import draft as gen_mod
 
     lib = tmp_path / "library"
     for kind in ("workflows", "rules", "permissions"):
@@ -132,7 +132,7 @@ def test_generate_does_not_blame_the_lint_for_a_silent_model(monkeypatch, tmp_pa
     s.routines_home = tmp_path / "routines"
     s.libraries_home = lib
     with pytest.raises(RuntimeError) as exc:
-        gen_mod.generate(s, "do a thing")
+        gen_mod.draft_workflow(s, "do a thing")
     assert "EMPTY completion" in str(exc.value)
     assert "failed lint" not in str(exc.value)
     assert ep.calls == 1, "a silent model must not be asked to repair a draft it never wrote"
@@ -155,7 +155,7 @@ def test_every_engine_reader_of_a_reply_can_name_the_case():
     # model-reply reader into `engine/loop/historyarchive.py`, leaving compaction the deterministic
     # window arithmetic, which never sees a completion.
     readers = ["engine/models/completion.py", "engine/loop/historyarchive.py", "engine/finish/verifier.py",
-               "authoring/suggest.py", "authoring/generate.py"]
+               "endpoints/subcall.py", "authoring/draft.py"]
     missing = [r for r in readers
                if "is_empty()" not in (REPO / "src" / "rsched" / r).read_text(encoding="utf-8")]
     assert not missing, f"these read a model reply without being able to name silence: {missing}"

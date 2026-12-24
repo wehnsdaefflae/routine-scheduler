@@ -14,8 +14,7 @@ from pathlib import Path
 from rsched.config import RoutineConfig, ServerConfig, load_routine
 from rsched.config.rolechecks import chain_problems, roles_problem, system_model_problems
 from rsched.fleet import lanes
-from rsched.lint import toolbaseline
-from rsched.lint.recipelint import recipe_errors, recipe_notes
+from rsched.lint.recipe import recipe_errors, recipe_notes, tool_name_breaches
 from rsched.scheduling.gates import admit_script
 from rsched.setup.nodes import BLOCKS
 from rsched.setup.remedies import surface_lines
@@ -66,7 +65,7 @@ def _recipe_findings(cfg: RoutineConfig) -> list[Finding]:
     """The recipe's contract defects and any tool-name finding above its baseline are fatal; its
     phrasing is a note.
     """
-    contract = recipe_errors(cfg.dir) + toolbaseline.breaches(cfg.dir.name, cfg.dir)
+    contract = recipe_errors(cfg.dir) + tool_name_breaches(cfg.dir.name, cfg.dir)
     return [*(Finding(f"FAIL  recipe · {line}", fatal=True) for line in contract),
             *(Finding(f"NOTE  recipe · {line}")
               for line in recipe_notes(cfg.dir, cfg.capabilities))]

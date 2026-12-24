@@ -46,7 +46,7 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | `setup` | the setup surface and its remedies |
 | `settings` | the settings EDIT flow: fields, the judge, drafts, patch models and merge, `config_patch` checks |
 | `lint` | the checks behind `rsched lint` and `validate` |
-| `authoring` | recipe generation, adaptation, scaffolding, distilling a conversation into a playbook |
+| `authoring` | what the system model writes: a routine from a pattern (recipe, description, scaffold), a new pattern, a playbook from a conversation |
 | `playground` | the opt-in experimental retrieval layer of a flagged conversation |
 | `engine` | the run loop, prompt, actions, observations, asks, children, finish, memory |
 | `readmodels` | console-facing folds over the stores |
@@ -612,7 +612,9 @@ own `effort`, `temperature` and cap — so none can be dropped by a caller that 
 and raises `EmptyReplyError`, an `EndpointError` of the engine's `empty` class, unless the caller
 declares `allow_empty`. It deliberately holds no retry, failover or schema repair: those are
 policies the callers differ on, and folding them in would make one site's recovery another site's
-surprise. A run's TURN completion is not a subcall — it keeps `engine/models/completionrequest.py`,
+surprise. One policy is shared on top of it: `endpoints/askjson.py` asks the system model for a
+schema-valid object with one repair round and never raises, for the flows a person is waiting on (a
+new routine's description, a settings recommendation). A run's TURN completion is not a subcall — it keeps `engine/models/completionrequest.py`,
 which carries the contract delivery the retry loop needs.
 
 Whether that caching is actually WORKING is a measured reading, not an assumption:
@@ -1880,7 +1882,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   allowlist), a `PHASES` literal, a top-level `main()` whose body is the per-run control flow,
   one function per step, and dummy parameter imports (`from routine.params import …`) naming the routine's
   parameters by type+meaning. The runtime is
-  unchanged — routines are still the markdown `main.md`+`stages/` the orchestrator interprets: `adapt.decompose`
+  unchanged — routines are still the markdown `main.md`+`stages/` the orchestrator interprets: `decompose.decompose`
   turns a Python pattern into that markdown at scaffold; `materialize` renders it whole (sub-routines/fallback).
   A `tools:` list restricts action kinds (`finish` always allowed), and must COVER the pattern's
   action-import line — the schema is narrowed to `tools:`, so an imported-but-excluded kind is prose
@@ -1894,11 +1896,11 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   record step, and no DONE_WHEN line names the run's own record — the engine keeps that record,
   so `routine.state` offers only `phase`, the cross-run lifecycle value set at a milestone. The same
   vocabulary refuses a generated recipe that asks its run for bookkeeping and fails `rsched
-  validate` over a live one. `lint/lint.py` gates every change;
+  validate` over a live one. `lint/workflows.py` gates every change;
   `generate` drafts via the `system_model`. Routine creation is initiated from a CONVERSATION ONLY (D58/D59) — there is no standalone new-routine
   wizard page. The conversation agent clarifies the task WITH the user in normal chat, then emits the **`create_routine`**
   action (`engine/actions/create_routine/create_routine.py`) — valid ONLY from a root conversation — which materializes the routine
-  SYNCHRONOUSLY through the SAME `workflows.scaffold` path the retired wizard build once called (decompose the chosen
+  SYNCHRONOUSLY through the SAME `authoring.scaffold` path an accepted proposal takes (decompose the chosen
   workflow into main.md + stages/, record its held rules, write routine.yaml, init the auto-push git repo; the
   daemon's `registry_rescan_s` timer picks the new dir up).
   **A created routine is born with a resolvable `uncensored` role** (R3680,
@@ -1961,7 +1963,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   could have fixed it had finished days earlier. Only a value the accept would refuse is refused
   here, so a filing check can never be stricter than the apply. The Decisions page
   carries a band of proposals — what would be created, from which routine and run, with the full
-  instruction — and one click materializes through the SAME `workflows.scaffold` / `rsched.fleet.lanes`
+  instruction — and one click materializes through the SAME `authoring.scaffold` / `rsched.fleet.lanes`
   calls, or discards. **The engine still never writes `routine.yaml`**: the web layer materializes,
   exactly as it applies forever-grants, and that is why the materializer lives there. The proposing
   routine learns the outcome the ordinary way, from an inbox message its NEXT run drains — nothing
@@ -2068,8 +2070,8 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   becomes `instruction.md`, the first message specializes it, `playbook: {slug, commit}` in
   `routine.yaml` records the binding → `cfg.playbook_slug`). The conversation's **Save as playbook**
   distils a NEW one and **Update playbook** revises the bound one, both from the transcript via the
-  `system_model` (`authoring/playbook_distill.py` — `PLAYBOOK_SCHEMA`, mirroring `adapt.decompose` and
-  the same refuse-to-degrade discipline). `lint/lint.py` `lint_playbook_text` gates edits; the Library
+  `system_model` (`authoring/playbook_distill.py` — `PLAYBOOK_SCHEMA`, mirroring `authoring/decompose.py` and
+  the same refuse-to-degrade discipline). `lint/documents.py` `lint_playbook_text` gates edits; the Library
   tab has a Playbooks section (`web/library/api_playbooks.py`). Reaches existing instances at boot via
   `seed_sync.sync_seed_library_docs` (subfolder-aware). See docs/playbooks.md.
 - **Utils** are self-contained PEP 723 scripts: a docstring header (`<name> — summary`, `usage:`,

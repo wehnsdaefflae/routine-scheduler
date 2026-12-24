@@ -57,7 +57,8 @@ def client(server):
 
 def test_converse_seed_lints_clean():
     from rsched.library import docs
-    from rsched.lint.lint import lint_rule_text, lint_workflow_py
+    from rsched.lint.documents import lint_rule_text
+    from rsched.lint.workflows import lint_workflow_py
 
     rules = docs.slugs(SEED / "rules")
     assert "git-checkpoint" in rules

@@ -12,12 +12,9 @@ from rsched.core.paths import atomic_write
 from rsched.git import libgit
 from rsched.library import reads, workflows
 from rsched.library.repo import head_commit, workflows_dir
-from rsched.lint.lint import (
-    lint_permission_text,
-    lint_rule_text,
-    lint_workflow_py,
-)
+from rsched.lint.documents import lint_permission_text, lint_rule_text
 from rsched.lint.reads import library_problems
+from rsched.lint.workflows import lint_workflow_py
 
 from . import api_library_utils
 

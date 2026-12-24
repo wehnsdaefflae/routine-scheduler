@@ -8,7 +8,7 @@ from rsched.core import memo
 from rsched.library import patterns, playbooks, repo
 from rsched.reminders import curated
 
-from .lint import lint_all
+from .library import lint_all
 
 
 def library_problems(libraries_home: Path) -> dict[str, list[str]]:

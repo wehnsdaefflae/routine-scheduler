@@ -17,7 +17,7 @@ def _pattern(slug: str, workflow: str) -> dict:
 def library(monkeypatch):
     def install(patterns: list[dict], pick: object) -> None:
         monkeypatch.setattr(recommend.patterns, "list_all", lambda _home: patterns)
-        monkeypatch.setattr("rsched.authoring.suggest._ask_json",
+        monkeypatch.setattr("rsched.settings.recommend.ask_json",
                             lambda *_a, **_k: (pick, ""))
     return install
 

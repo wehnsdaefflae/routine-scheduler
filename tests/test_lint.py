@@ -6,15 +6,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from rsched.authoring.adapt import materialize
+from rsched.authoring.recipe import materialize
 from rsched.authoring.scaffold import scaffold
 from rsched.config import ServerConfig, load_routine
-from rsched.lint.lint import (
-    lint_all,
-    lint_permission_text,
-    lint_rule_text,
-    lint_workflow_py,
-)
+from rsched.lint.documents import lint_permission_text, lint_rule_text
+from rsched.lint.library import lint_all
+from rsched.lint.workflows import lint_workflow_py
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed"
 UTIL_SEED = Path(__file__).resolve().parents[1] / "util-seed"
@@ -56,14 +53,14 @@ def test_materialize_carries_workflow_and_provenance():
 
     # materialize = the un-decomposed baseline: the Python workflow rendered into main.md (the
     # orchestrator acts the pattern out; the pattern is fenced in the body).
-    content, prov = materialize(SEED, "general-task")
+    content = materialize(SEED, "general-task")
     # the version is read from the pattern, not pinned: the seed mirrors the live library and
     # a routine revising a pattern bumps it, which is not a test failure
     from rsched.library.pyworkflow import parse_py
     seed_version = parse_py((SEED / "workflows" / "general-task.py").read_text())["version"]
-    assert prov["slug"] == "general-task" and prov["version"] == seed_version
     meta, body = frontmatter.parse(content)
-    assert meta["materialized_from"]["slug"] == "general-task" and meta["name"] == "General task"
+    prov = meta["materialized_from"]
+    assert prov["slug"] == "general-task" and prov["version"] == seed_version and meta["name"] == "General task"
     assert "## Run flow" in body and "## Phases" in body
     # No completion section: what DONE means lives in state/stopping.json, not in a
     # frozen recipe heading that the user cannot edit.
@@ -74,7 +71,7 @@ def test_materialize_carries_workflow_and_provenance():
 
 def test_python_workflow_parse_and_lint():
     from rsched.library.pyworkflow import parse_py, render_markdown
-    from rsched.lint.lint import lint_workflow_py
+    from rsched.lint.workflows import lint_workflow_py
 
     src = (SEED / "workflows" / "general-task.py").read_text()
     meta = parse_py(src)                                  # parsed statically — never executed
@@ -184,7 +181,7 @@ def _py_workflow(tags: str) -> str:
 
 
 def test_lint_requires_three_tags():
-    from rsched.lint.lint import lint_rule_text
+    from rsched.lint.documents import lint_rule_text
     assert any("at least 3 tags" in p
                for p in lint_workflow_py(_py_workflow('["a", "b"]'), filename="x.py", rule_slugs=[]))
     assert not any("tags" in p
@@ -194,7 +191,7 @@ def test_lint_requires_three_tags():
 
 
 def test_lint_rejects_non_list_tags():
-    from rsched.lint.lint import lint_rule_text
+    from rsched.lint.documents import lint_rule_text
 
     assert any("tags must be a list" in p
                for p in lint_workflow_py(_py_workflow('"not-a-list"'), filename="x.py", rule_slugs=[]))
@@ -253,7 +250,7 @@ def test_scaffold_stamps_tools_allowlist(tmp_path):
     the engine reads and enforces it at run time."""
     import frontmatter
 
-    from rsched.lint.lint import lint_workflow_py
+    from rsched.lint.workflows import lint_workflow_py
 
     assert lint_workflow_py(RECORDER, filename="recorder.py", rule_slugs=[]) == []
     lib = tmp_path / "library"
@@ -369,7 +366,7 @@ def test_scaffold_writes_home_as_tilde_and_a_root_beside_it_verbatim(tmp_path, m
 
 
 def test_dump_markdown_roundtrips_through_engine_parse():
-    """What scaffold/adapt/runtime write is exactly what the engine parses back —
+    """What recipe.write_recipe and `materialize` write is exactly what the engine parses back —
     nested provenance, key order, and a body containing its own '---' lines."""
     import frontmatter
 
@@ -507,7 +504,7 @@ def test_lint_rejects_action_import_the_tools_allowlist_excludes():
     imports but the allowlist excludes is prose describing a channel the run cannot emit —
     improvement-proposer imported write_util/spawn/wait while declaring itself record-only.
     """
-    from rsched.lint.lint import lint_workflow_py
+    from rsched.lint.workflows import lint_workflow_py
 
     base = ('"""p"""\n'
             'from routine.actions import read_file, write_util, finish\n'
@@ -530,7 +527,7 @@ def test_lint_all_covers_every_directory_the_library_holds(tmp_path):
     directory nobody checks. The shared reminder store arrived after the first kinds and was
     never wired in, so a malformed reminder was found by whatever read it next.
     """
-    from rsched.lint.lint import lint_all
+    from rsched.lint.library import lint_all
 
     home = merged_library(tmp_path)
     (home / "reminders").mkdir()

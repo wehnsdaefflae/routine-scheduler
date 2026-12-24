@@ -55,7 +55,7 @@ def test_a_reclick_while_the_description_is_generating_builds_nothing_twice(
         assert release.wait(10), "the second request never answered"
         return "a description"
 
-    monkeypatch.setattr("rsched.authoring.suggest.generate_description", slow_description)
+    monkeypatch.setattr("rsched.authoring.describe.generate_description", slow_description)
     first: list = []
     t = threading.Thread(target=lambda: first.append(
         client.post(f"/api/pending-creations/{pid}/materialize")))

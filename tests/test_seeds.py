@@ -14,7 +14,7 @@ from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.prompt.capabilities import PERMISSION_NOTE_MAX_CHARS
 from rsched.library import docs
 from rsched.library.pyworkflow import parse_py
-from rsched.lint.lint import lint_all
+from rsched.lint.library import lint_all
 from rsched.permissions.fsroots import guarded_roots
 from rsched.scheduling.gates.admit_script import ADMIT
 from rsched.utils.headercheck import header_problems

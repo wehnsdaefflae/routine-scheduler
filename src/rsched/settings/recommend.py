@@ -14,11 +14,11 @@ import logging
 import os
 from pathlib import Path
 
-from rsched.authoring import suggest
 from rsched.config.routine import load_routine
 from rsched.config.server import ServerConfig
 from rsched.connections.providers import PROVIDERS
 from rsched.core.paths import expand
+from rsched.endpoints.askjson import ask_json
 from rsched.library import docs
 from rsched.scheduling.gates import checks as gate_checks
 
@@ -86,7 +86,7 @@ def choose(server: ServerConfig, *, workflow: str, name: str, task: str) -> str:
         return on_workflow[0]["slug"]
     pool = on_workflow or held
     listing = "\n".join(f"- {p['slug']}: {p['summary']} WHEN: {p['when']}" for p in pool)
-    obj, _why = suggest._ask_json(server, (
+    obj, _why = ask_json(server, (
         "Pick the settings pattern this recurring LLM-agent routine should follow. Answer with "
         "one slug from the list.\n\n"
         f"ROUTINE: {name}\nTASK:\n{task[:6000]}\n\nPATTERNS:\n{listing}"),
@@ -109,8 +109,8 @@ def recommend(server: ServerConfig, *, slug: str, saved: dict, pattern: dict | N
     """
     allowed = [k for k in fields.GOVERNABLE if k not in _NOT_PROPOSED]
     prompt = _prompt(server, slug, saved, pattern, context, allowed)
-    obj, why = suggest._ask_json(server, prompt, CHANGES_SCHEMA,
-                                 purpose=f"recommend settings → {slug}")
+    obj, why = ask_json(server, prompt, CHANGES_SCHEMA,
+                        purpose=f"recommend settings → {slug}")
     if obj is None:
         log.warning("recommend(%s): no recommendation (%s)", slug, why)
         return {}

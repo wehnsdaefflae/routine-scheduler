@@ -8,7 +8,7 @@ from pathlib import Path
 
 from rsched.authoring.scaffold import scaffold
 from rsched.core.paths import expand
-from rsched.lint.lint import lint_all
+from rsched.lint.library import lint_all
 
 from . import instance
 

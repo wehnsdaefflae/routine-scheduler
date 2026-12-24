@@ -5,11 +5,11 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import declare_outcome
-from rsched.authoring import pipeline
+from rsched.authoring import decompose
 from rsched.cli import validate
 from rsched.endpoints.base import Completion
 from rsched.library import donewhen
-from rsched.lint.recipelint import recipe_errors, recipe_notes
+from rsched.lint.recipe import recipe_errors, recipe_notes
 
 MAIN = """# Recipe
 
@@ -79,8 +79,8 @@ def test_the_pipeline_regenerates_a_main_that_asks_for_bookkeeping(monkeypatch):
     endpoint = SimpleNamespace(complete=lambda *_a, **_k: Completion(
         parsed=next(answers), text=""))
     ref = SimpleNamespace(model="m", effort="", temperature=None, max_tokens=0)
-    monkeypatch.setattr(pipeline, "DECOMPOSE_ATTEMPTS", 2)
-    out = pipeline._pipeline(lambda: (endpoint, ref), "raw", "task", pins=[], done_when=[],
-                             never=[], slug="general-task")
-    assert [ln["id"] for ln in donewhen.parse(out["main"])] == ["d1"]
-    assert "LEDGER" not in out["stages"]["work"]
+    monkeypatch.setattr(decompose, "DECOMPOSE_ATTEMPTS", 2)
+    main, stages = decompose.generate_recipe(lambda: (endpoint, ref), "raw", "task", pins=[],
+                                             done_when=[], never=[], slug="general-task")
+    assert [ln["id"] for ln in donewhen.parse(main)] == ["d1"]
+    assert "LEDGER" not in stages["work"]

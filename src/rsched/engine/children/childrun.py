@@ -134,10 +134,10 @@ def materialize_to_disk(server, slug: str, sub_dir, prompt: str, *,
     """
     from rsched.core.paths import atomic_write
     try:
-        from rsched.authoring.adapt import materialize
+        from rsched.authoring.recipe import materialize
 
         # a child is not decomposed (no per-spawn LLM) — the whole workflow is its main.md
-        main_content, _ = materialize(server.libraries_home, slug)
+        main_content = materialize(server.libraries_home, slug)
         atomic_write(sub_dir / "main.md", main_content)
         atomic_write(sub_dir / "instruction.md", prompt)
         return slug, ""

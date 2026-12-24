@@ -1,4 +1,4 @@
-"""A recipe may not name a tool, and the write path is where that is REFUSED (b12). The standing order has been in the rule library and in `recipelint` for weeks and was still breached by 7 files across 5 routines, because `rsched validate` only reports to whoever runs it while a recipe is written by a revise leg, by routine-improver and by the routine itself — so the refusal belongs at the write, which is also the one moment the writer can fix it for free; what it must NOT do is block the repair of a breach that was already there, or judge a document whose subject matter IS the tool."""
+"""A recipe may not name a tool, and the write path is where that is REFUSED (b12). The standing order has been in the rule library and in `lint/toolnames.py` for weeks and was still breached by 7 files across 5 routines, because `rsched validate` only reports to whoever runs it while a recipe is written by a revise leg, by routine-improver and by the routine itself — so the refusal belongs at the write, which is also the one moment the writer can fix it for free; what it must NOT do is block the repair of a breach that was already there, or judge a document whose subject matter IS the tool."""
 
 from __future__ import annotations
 
@@ -135,5 +135,5 @@ def test_a_lint_defect_can_never_block_a_write(tmp_path, monkeypatch):
     def boom(*_a, **_k):
         raise RuntimeError("the linter is broken")
 
-    monkeypatch.setattr("rsched.lint.recipelint.tool_names", boom)
+    monkeypatch.setattr("rsched.lint.toolnames.tool_names", boom)
     assert recipeprose.refusal(tmp_path / "main.md", "", f"## Do\n{CALL}") is None

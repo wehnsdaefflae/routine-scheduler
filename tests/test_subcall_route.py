@@ -162,8 +162,8 @@ def test_no_engine_subcall_site_can_accept_silence_by_omission():
     through the route (which decides silence for it) or consults the predicate itself; a new
     site added with neither is exactly how F921 happened five times over."""
     sites = ["engine/models/refusal.py", "engine/finish/verifier.py", "engine/loop/historyarchive.py",
-             "engine/models/completion.py", "authoring/pipeline.py", "authoring/suggest.py",
-             "authoring/generate.py", "authoring/playbook_distill.py",
+             "engine/models/completion.py", "authoring/decompose.py", "endpoints/askjson.py",
+             "authoring/draft.py", "authoring/playbook_distill.py",
              "runs/conversations.py"]
     undecided = []
     for site in sites:

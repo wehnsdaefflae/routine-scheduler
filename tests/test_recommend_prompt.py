@@ -21,7 +21,7 @@ def test_the_recommender_never_proposes_the_routine_s_own_directory(tmp_path, mo
         {"field": "fs_write_roots", "value_json": json.dumps(["work", "/srv/feeld"]),
          "reason": "r"},
         {"field": "fs_read_roots", "value_json": json.dumps(["state"]), "reason": "r"}]}
-    monkeypatch.setattr("rsched.authoring.suggest._ask_json", lambda *a, **k: (reply, ""))
+    monkeypatch.setattr("rsched.settings.recommend.ask_json", lambda *a, **k: (reply, ""))
     monkeypatch.setattr(recommend, "_prompt", lambda *a, **k: "")
     server = SimpleNamespace(routines_home=tmp_path / "routines")
     out = recommend.recommend(server, slug="feeld", saved={"fs_read_roots": [],

@@ -1,6 +1,6 @@
 """The `create_routine` action (D58 + D92): registration + schema, the structural
 root-conversation gate, and the TWO-STEP preview→confirm flow ending in real
-materialization through workflows.scaffold against the seeded library.
+materialization through authoring.scaffold against the seeded library.
 """
 
 import json
@@ -129,9 +129,9 @@ def test_generate_drafts_the_fitted_pattern_then_builds_on_it(tmp_path, monkeypa
         seen.update(instruction=instruction, hint=hint)
         shutil.copy(SEED / "workflows" / "general-task.py",
                     srv.libraries_home / "workflows" / "fitted-pattern.py")
-        return "fitted-pattern", ""
+        return "fitted-pattern"
 
-    monkeypatch.setattr("rsched.authoring.generate.generate", fake_generate)
+    monkeypatch.setattr("rsched.authoring.draft.draft_workflow", fake_generate)
     create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
     confirm = _age_draft(ctx, {**ACTION, "workflow": "generate"})
     obs = create_routine.handle_create_routine(ctx, confirm)
@@ -149,7 +149,7 @@ def test_generate_failure_creates_nothing_and_never_falls_back(tmp_path, monkeyp
     def boom(*_a, **_k):
         raise RuntimeError("the draft never linted clean")
 
-    monkeypatch.setattr("rsched.authoring.generate.generate", boom)
+    monkeypatch.setattr("rsched.authoring.draft.draft_workflow", boom)
     create_routine.handle_create_routine(ctx, {**ACTION, "workflow": "generate"})
     confirm = _age_draft(ctx, {**ACTION, "workflow": "generate"})
     obs = create_routine.handle_create_routine(ctx, confirm)
@@ -305,7 +305,6 @@ def test_mid_build_oserror_is_teaching_error_and_leaves_no_dir(tmp_path, monkeyp
     """R478: a filesystem shift during the slow decompose crashed the engine rc=1 and left
     an empty skeleton. Now: an error observation, and NO half-made dir — the routine dir is
     only created after decompose returns."""
-    from rsched.authoring import adapt
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     create_routine.handle_create_routine(ctx, dict(ACTION))
@@ -314,7 +313,7 @@ def test_mid_build_oserror_is_teaching_error_and_leaves_no_dir(tmp_path, monkeyp
     def boom(*a, **k):
         raise FileNotFoundError("stages/orient-project-state.md vanished mid-build")
 
-    monkeypatch.setattr(adapt, "decompose", boom)
+    monkeypatch.setattr("rsched.authoring.scaffold.decompose", boom)
     obs = create_routine.handle_create_routine(ctx, confirm)
     assert "materialization failed mid-build" in obs.get("error", "")
     assert not (server.routines_home / ACTION["target"]).exists()
@@ -420,7 +419,7 @@ def test_materialize_generates_a_comprehensive_description(tmp_path, monkeypatch
         def for_system(self):
             return _Ep(), ModelRef(endpoint="scripted", model="sys", name="system")
 
-    monkeypatch.setattr("rsched.authoring.suggest.EndpointRegistry", _Reg)
+    monkeypatch.setattr("rsched.endpoints.askjson.EndpointRegistry", _Reg)
 
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")

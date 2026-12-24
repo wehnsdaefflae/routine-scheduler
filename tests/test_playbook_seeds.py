@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from rsched.library import docs, playbooks
-from rsched.lint.lint import lint_playbook_text
+from rsched.lint.documents import lint_playbook_text
 from rsched.permissions.fsroots import guarded_roots
 from servers import seeded_server
 

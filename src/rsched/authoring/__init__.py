@@ -1,7 +1,7 @@
-"""The workflow library: Python pattern files that DEPICT control flow, never execute.
+"""Making things the system model writes: a routine from a workflow pattern, or a new pattern.
 
-Workflows are parsed statically (`pyworkflow.py`), linted (`lint.py`), ranked/drafted by
-the system model (`suggest.py` / `generate.py`), and decomposed into a routine's own
-`main.md` + `stages/` markdown at scaffold time (`adapt.py`) — the runtime interprets only
-that materialized markdown.
+`scaffold` creates a routine directory. Its recipe comes from `decompose`, the pattern applied
+to the task (`recipe` is what such a recipe is on disk); its outcome from `outcome_contract`
+and `outcome_stub`; its description from `describe`. `draft` adds a pattern to the library.
+A run reads only the materialized markdown, never the pattern.
 """

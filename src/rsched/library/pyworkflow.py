@@ -45,7 +45,7 @@ def parse_py(source: str) -> dict:
     out = dict(meta)
     out["phases"] = literals.get("PHASES")
     out["done_when"] = [str(x) for x in done_when] if isinstance(done_when, list) else []
-    out["checks"] = literals.get("CHECKS")       # raw: `patternchecks.problems` judges it
+    out["checks"] = literals.get("CHECKS")       # raw: `lint.workflows.check_problems` judges it
     out["action_imports"] = action_imports
     out["has_main"] = "main" in funcs
     return out

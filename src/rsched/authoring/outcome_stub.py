@@ -1,37 +1,10 @@
-"""The `scripts/outcome.py` a new routine is BORN with, derived from its `produces` lines.
+"""The `scripts/outcome.py` a new routine is created with, derived from its outcome contract, so
+its first run records a reading and not an error.
 
-`create_routine` REQUIRES `produces` before anything is created (authoring/outcome_words.py), so
-the outcome CONTRACT always existed and the script that measures it never did: the routine's
-first run recorded `{"error": "the routine declares an outcome but has no scripts/outcome.py"}`
-and its own settings page called it broken on the day it was made.
-`drawerrr-irreversible-actions` (created 2026-11-10) flagged itself immediately —
-"recipe:outcome — it declares an outcome but has no scripts/outcome.py to measure it — every
-run records an outcome error instead of a reading".
-
-The operator's answer, verbatim (2026-11-12, D286): *"At creation: scaffold a
-`scripts/outcome.py` stub derived from the `produces` lines, so a new routine measures
-something from its first run (the reporter's preference)"*. He was given the alternative of
-REFUSING creation until the author supplies a real script and did not choose it.
-
-DERIVED, never guessed. A `produces` line has a defined form, so the contract parsed from it
-(`OutcomeConfig`) names every measure's id, the words the person used for it, its kind and
-which way is better — everything the script needs to print a reading the engine's own reader
-accepts (`engine/outcome.parse`: exit 0, one JSON object on the last line, a number for every
-declared measure; anything else is an `error`, never a zero).
-
-WHY THE STUB REPORTS 0 FOR A MEASURE ITS RECORD DOES NOT CARRY, which is the one place this
-file departs from the convention every hand-written results script here follows ("a measure the
-records cannot support is LEFT OUT, never estimated"). Leaving one out makes the engine drop
-the WHOLE reading as an error — exactly the state D286 exists to end — so a stub that honoured
-that convention at birth would measure nothing and change nothing. For a `count` 0 is the
-truth at birth (the routine has produced nothing yet); for a `level` it is a placeholder, and
-the stub says so in its own prose and in its TODO rather than letting a reader mistake it for a
-measurement. The honesty is carried by the TODO, not by the absence of a number.
-
-The stub is a routine script like any other (rsched/execution/scripts.py): its docstring header is
-the only surface the engine machine-reads, so it declares `net: none` and `secrets: none` and
-carries a `--selftest`, and it is stdlib-only with no PEP 723 block — a results script that needed a
-venv built would hang a run's last turn on an install.
+The engine keeps a reading only when every declared measure is a number. So the stub reports 0
+for a measure its record does not carry: true of a `count` in a routine that has produced
+nothing yet, a placeholder for a `level`, and its own docstring and TODO say which is which. It
+is stdlib-only, because installing anything would hang a run's last turn.
 """
 
 from __future__ import annotations
@@ -41,16 +14,11 @@ from pathlib import Path
 
 from rsched.config.outcome import OutcomeConfig
 
-SCRIPT = "outcome"
-
-#: The record the stub counts from until a stage writes the routine's real ones. One file, one
-#: shape (`{<measure id>: <number>}`), so a stage can start feeding the series before anybody
-#: edits the script — which is what makes a stub worth scaffolding rather than a comment.
+#: The record the stub counts from, `{<measure id>: <number>}`: a stage writing it feeds the
+#: series before anybody edits the script.
 RECORD_REL = "state/outcome.json"
 
-#: Substituted by `str.replace`, never `%` or `.format`: the template is Python source full of
-#: braces, and doubling every one of them to survive a format call is how a generated file
-#: acquires a syntax error nobody reads until a run's last turn.
+#: Filled by `str.replace`, never `%` or `.format`: the template is Python source full of braces.
 _TEMPLATE = '''\
 """outcome — the numbers this routine produces for @@PRINCIPAL@@, from its own records.
 
@@ -138,19 +106,13 @@ if __name__ == "__main__":
 
 
 def _oneline(text: str) -> str:
-    """The person's own words on one line — what a label IS, wherever it is rendered."""
+    """The person's own words on one line, otherwise as written."""
     return " ".join(str(text).split())
 
 
 def _prose(text: str) -> str:
-    r"""One line of the person's words, safe inside the GENERATED file's docstring.
-
-    A backslash is escaped and a triple quote defused because this text is compiled as Python
-    source: `produces` is the person's prose, and a label holding `\\d` would make the
-    scaffolded script raise a SyntaxWarning at import — which this repo's own suite turns into
-    an error — while one holding a triple quote would end the docstring early. The value the
-    script REPORTS is never passed through here (`_oneline` is), so no label gains a visible
-    escape.
+    """One line of the person's words, safe inside the generated file's docstring: an unescaped
+    backslash would be a SyntaxWarning at import, and a triple quote would end the docstring.
     """
     return _oneline(text).replace("\\", "\\\\").replace('"""', "'''")
 
@@ -163,15 +125,14 @@ def _table(cfg: OutcomeConfig) -> str:
 
 
 def _todo(cfg: OutcomeConfig) -> str:
-    """The TODO block — what a REAL measurement of each number would read."""
+    """The TODO block: what a real measurement of each number would read."""
     return "".join(f"  - `{m.id}`: {_prose(m.label)} — count it from the records this routine "
                    f"keeps, not from `{RECORD_REL}`.\n" for m in cfg.measures)
 
 
 def render(cfg: OutcomeConfig) -> str:
     """The stub's source for the contract `cfg`, ready to write as `scripts/outcome.py`."""
-    # `_oneline`, not `_prose`: this becomes a JSON literal, which escapes itself — passing it
-    # through the docstring-safe form would put a visible `\\` in the person's own words.
+    # `_oneline`, not `_prose`: a JSON literal escapes itself
     measures = {m.id: _oneline(m.label) for m in cfg.measures}
     return (_TEMPLATE
             .replace("@@PRINCIPAL@@", _prose(cfg.principal))
@@ -183,7 +144,7 @@ def render(cfg: OutcomeConfig) -> str:
 
 def write(routine_dir: Path, cfg: OutcomeConfig) -> Path:
     """Write the stub into a freshly scaffolded routine and return its path."""
-    path = Path(routine_dir) / "scripts" / f"{SCRIPT}.py"
+    path = routine_dir / "scripts" / "outcome.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(render(cfg), encoding="utf-8")
     return path

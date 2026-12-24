@@ -5,7 +5,7 @@
  "rsched.config.routine -> rsched.scheduling.triggers",
  "rsched.config.rungate -> rsched.scheduling.gates.checks",
  "rsched.engine.actions.finishfields -> rsched.readmodels.attention",
- "rsched.lint.lint -> rsched.engine.actions.actions",
+ "rsched.lint.workflows -> rsched.engine.actions.actions",
  "rsched.messages.pendingvocab -> rsched.runs.registry",
  "rsched.permissions.availability -> rsched.engine.actions.actionschema",
  "rsched.permissions.capabilities -> rsched.engine.actions.actionschema",
@@ -16,6 +16,5 @@
  "rsched.readmodels.operator_conditions -> rsched.daemon.watches.owed_watch",
  "rsched.redaction.needles -> rsched.scheduling.triggers",
  "rsched.reminders.checks -> rsched.engine.actions.actionbrief",
- "rsched.reminders.checks -> rsched.engine.actions.actionschema",
- "rsched.settings.recommend -> rsched.authoring.suggest"
+ "rsched.reminders.checks -> rsched.engine.actions.actionschema"
 ]

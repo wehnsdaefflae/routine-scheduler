@@ -127,7 +127,7 @@ function details(rec, openDrift = true) {
       el("summary", { style: "cursor:pointer;color:var(--ink-2)" }, "the evidence"), body);
   }
   if (rec.kind === "create_routine") {
-    // what it exists to PRODUCE (its outcome contract, authoring/outcome_words.py) before the
+    // what it exists to PRODUCE (its outcome contract, authoring/outcome_contract.py) before the
     // instruction: the first thing to judge about a routine is what it is for
     body.append(el("div", { class: "faint" }, `name: ${f.name || "(none)"}`),
       el("div", { class: "mt", "data-produces": "" },

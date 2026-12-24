@@ -1,18 +1,19 @@
-"""The materialization pipeline's PROMPTS — every sentence the generator reads while it turns a
-workflow pattern plus an instruction into a recipe (`pipeline.py` runs them).
+"""Every sentence the generator reads while it turns a workflow pattern plus an instruction
+into a recipe (`decompose.py` asks and checks).
 
-These are where the recipe rules are enforced at their only enforceable point: a recipe is
-LLM-written, so the generator is the cause. WHAT, never which tool (a name-matching linter over a
-finished file would go red the day a util is named after an ordinary word); instructions, never
-history; and a contract that names only the task (`taskcontract.RECIPE_CONTRACT`) — the one rule
-of the four that ALSO has a machine check behind it, because its defects have a fixed vocabulary.
+A recipe is LLM-written, so its rules are enforced here, at their cause: WHAT and never which
+tool, instructions and never history, and a contract that names only the task. Only the last has
+a fixed vocabulary, so only it is also checked by machine (`taskcontract`).
 """
 
 from __future__ import annotations
 
+from rsched.config.outcome import OutcomeConfig
 from rsched.library.taskcontract import RECIPE_CONTRACT
 
-CONTEXT = """\
+from .outcome_contract import done_when_line
+
+_CONTEXT = """\
 You are generating a ROUTINE by applying a workflow pattern to a specific task.
 
 WORKFLOW (a Python control-flow pattern — a precise depiction you do NOT execute):
@@ -120,3 +121,82 @@ STAGE_RULES = """\
 - Turn the pattern's step into concrete prose for THIS task — never leave Python in the output.
 
 Return ONLY the JSON object {"body": ...}."""
+
+
+def context(workflow: str, instruction: str) -> str:
+    """What every call opens with: the pattern and the task it is applied to."""
+    return _CONTEXT.format(workflow=workflow, instruction=instruction)
+
+
+def outline_prompt(ctx: str, pins: list[str]) -> str:
+    """The first call: which stages this task has."""
+    return ctx + OUTLINE_TAIL + _pin_note(pins)
+
+
+def main_prompt(ctx: str, outline: list[dict], pins: list[str], *, done_when: list[str],
+                never: list[str], outcome: OutcomeConfig | None) -> str:
+    """The second call: main.md over the planned stages, carrying what the person settled."""
+    return (ctx + "The routine's stages are already planned — the OUTLINE (each stage is "
+            "generated as its own module):\n" + _outline_lines(outline) + "\n\n" + MAIN_RULES
+            + _users_done(done_when) + _users_never(never) + outcome_note(outcome)
+            + SELF_CONTAINED + _pin_note(pins))
+
+
+def stage_prompt(ctx: str, outline: list[dict], main: str, stage: dict,
+                 pins: list[str]) -> str:
+    """One call per stage: its whole module, with main.md and the outline in view."""
+    return (ctx + "The routine's main.md (already generated):\n---\n" + main
+            + "\n---\n\nThe full stage OUTLINE (each stage is its own module):\n"
+            + _outline_lines(outline) + "\n\nWrite the COMPLETE module for the stage "
+            f"`{stage['name']}` (file `stages/{stage['name']}.md`) and ONLY that stage.\n"
+            f"- Its scope: {stage['scope']}\n- Its inputs: {stage['inputs']}\n"
+            f"- Its outputs: {stage['outputs']}\n" + STAGE_RULES
+            + SELF_CONTAINED + _pin_note(pins))
+
+
+def _outline_lines(outline: list[dict]) -> str:
+    return "\n".join(f"- `stages/{s['name']}.md` — scope: {s['scope']} · inputs: {s['inputs']}"
+                     f" · outputs: {s['outputs']}" for s in outline)
+
+
+def _pin_note(pins: list[str]) -> str:
+    if not pins:
+        return ""
+    return ("\n\nPINNED DELIVERABLES — the generated main/stages MUST keep these literal paths, "
+            "serving the same role they have in the workflow pattern:\n"
+            + "\n".join(f"- {p}" for p in pins))
+
+
+def _users_done(done_when: list[str]) -> str:
+    if not done_when:
+        return ""
+    return ("\n\nWhat the USER said a finished run delivers — carry each into `## Done when` in "
+            "their words, merged with the pattern's skeleton:\n"
+            + "\n".join(f"- {line}" for line in done_when))
+
+
+def _users_never(never: list[str]) -> str:
+    if not never:
+        return ""
+    return ("\n\nWhat the USER said a run must NEVER do — end main with a `## Never` section "
+            "after `## Done when`, one `- <prohibition>` line per item, in their words:\n"
+            + "\n".join(f"- {line}" for line in never))
+
+
+def outcome_note(outcome: OutcomeConfig | None) -> str:
+    """What the routine exists to produce, and the Done-when line naming its measures."""
+    if outcome is None:
+        return ""
+    rows = "\n".join(f"- `{m.id}` ({m.kind}, {m.better} is better) — {m.label}"
+                     for m in outcome.measures)
+    return (f"\n\nWhat this routine exists to PRODUCE for {outcome.principal} — its outcome, "
+            "counted after every run by its own `scripts/outcome.py`:\n" + rows + "\nAdd this "
+            f"line to `## Done when`, with its d-number: `- dN — {done_when_line(outcome)}`. "
+            "Make the stages keep, in `state/`, the dated records each measure is counted "
+            "from. The routine is CREATED with a `scripts/outcome.py` STUB derived from these "
+            "lines (D286), which counts every measure out of `state/outcome.json` and carries "
+            "a TODO per measure: say in main that a run replaces that placeholder reading with "
+            "real counting from those dated records — standard library only, reading only this "
+            "routine's own records, printing ONE JSON object of those ids and their numbers on "
+            "its last line, with a `--selftest`. Once it counts for real, a measure the records "
+            "cannot support is left out, never estimated.")

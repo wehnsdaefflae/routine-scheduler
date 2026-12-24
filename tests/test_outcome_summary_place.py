@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.authoring import outcome_words
+from rsched.authoring import outcome_contract
 from rsched.config.outcome import OutcomeConfig
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.finish import verifier
@@ -23,7 +23,7 @@ CFG = OutcomeConfig.model_validate({
 
 
 def test_the_generated_done_when_line_puts_the_outcome_where_the_schema_puts_it():
-    line = outcome_words.done_when_line(CFG)
+    line = outcome_contract.done_when_line(CFG)
     assert "**Work:**" in line
     assert "leads with the outcome" not in line        # the clause two routines paid for
     assert "scripts/outcome.py" in line
@@ -36,7 +36,7 @@ def test_the_line_and_the_schema_name_the_same_part():
     is given must not point at different places in the same summary."""
     described = ACTION_SCHEMA["properties"]["summary"]["description"]
     assert "**Work:**" in described
-    assert "**Work:**" in outcome_words.done_when_line(CFG)
+    assert "**Work:**" in outcome_contract.done_when_line(CFG)
     # …and the schema still describes the two-part shape the operator settled on
     assert "TWO labelled parts" in described and "**Process:**" in described
 
@@ -44,7 +44,7 @@ def test_the_line_and_the_schema_name_the_same_part():
 def test_the_claim_judge_is_told_where_the_outcome_belongs():
     """The judge decides these lines. Shown a two-part summary whose counts sit in `**Work:**`,
     it must not read the schema's own shape as the line's failure."""
-    claims = [{"id": "d7", "stage": "", "text": outcome_words.done_when_line(CFG)}]
+    claims = [{"id": "d7", "stage": "", "text": outcome_contract.done_when_line(CFG)}]
     prompt = verifier._prompt(claims, "**Process:** exported 3 files.\n"
                                       "**Work:** syncs_pushed 1 · days_since_push 0.", "tail")
     assert "**Work:**" in prompt

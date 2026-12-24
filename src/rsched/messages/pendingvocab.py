@@ -41,7 +41,7 @@ def _routine_problem(server: ServerConfig, fields: dict) -> str:
     """
     slug = str(fields.get("slug") or "").strip()
     if not is_slug(slug):
-        return (f"slug: {slug!r} is not kebab-case. `workflows.scaffold` refuses it on the "
+        return (f"slug: {slug!r} is not kebab-case. `authoring.scaffold` refuses it on the "
                 "operator's accept click, so the proposal could never be built — a slug is "
                 "lowercase letters, digits and hyphens, starting with a letter or a digit.")
     workflow = str(fields.get("workflow") or "").strip()
@@ -59,7 +59,7 @@ def _routine_problem(server: ServerConfig, fields: dict) -> str:
     if pattern and patterns.document(server.libraries_home, pattern) is None:
         held = ", ".join(patterns.documents(server.libraries_home))
         return (f"pattern: {pattern!r} is not a settings pattern this library holds, so "
-                f"`workflows.scaffold` refuses it on the accept click. It holds: "
+                f"`authoring.scaffold` refuses it on the accept click. It holds: "
                 f"{held or '(none)'}. Omit it to let the recommender choose.")
     return ""
 

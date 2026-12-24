@@ -52,12 +52,12 @@ def test_a_pattern_that_materializes_files_nothing(tmp_path, monkeypatch):
     fixtures stand up no library at all, so EVERY pattern degrades there and the negative case is
     unprovable through them, while the materializer is the shared seam both callers go through.
     """
-    from rsched.authoring import adapt
+    from rsched.authoring import recipe
     from rsched.engine.children import childrun
 
     server = tmp_server(tmp_path)
     (Path(server.routines_home) / ".control").mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(adapt, "materialize", lambda home, slug: ("# the pattern\n", {}))
+    monkeypatch.setattr(recipe, "materialize", lambda home, slug: "# the pattern\n")
     sub = tmp_path / "sub" / "1"
     sub.mkdir(parents=True)
 

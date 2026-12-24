@@ -17,7 +17,7 @@ from rsched.engine.assists.assist_memory import INDEX_BOUND, NOTE_BACKLOG
 from rsched.engine.assists.assist_predicates import PREDICATES, Situation
 from rsched.library.assists import normalize_assists
 from rsched.library.seed_sync import sync_seed_rule_assists
-from rsched.lint.lint import lint_rule_text
+from rsched.lint.documents import lint_rule_text
 
 SEED = Path(__file__).resolve().parents[1] / "library-seed" / "rules" / "decision-record.md"
 RULE = "decision-record"

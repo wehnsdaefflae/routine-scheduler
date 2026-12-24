@@ -53,7 +53,7 @@ from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.library_watch")
 
-#: The linter's two UNREADABLE verdicts (`lint/lint.lint_workflow_py`), which it returns
+#: The linter's two UNREADABLE verdicts (`lint/workflows.lint_workflow_py`), which it returns
 #: alone because nothing further can be checked on a file it could not read: invalid Python,
 #: and a META that is not a plain literal. Every other problem it reports is style — real, and
 #: the Library tab's business, not a reason to tell the whole fleet something is broken.

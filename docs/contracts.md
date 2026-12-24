@@ -337,7 +337,7 @@ entry for what you are about to touch.
   **`create_routine` / `manage_lane` are conversation-INITIATED, not conversation-only** (F328):
   a root conversation materializes them; a run with no user in the loop writes a PROPOSAL to
   `.control/pending-creations/` that the Decisions page materializes with one click through the
-  SAME `workflows.scaffold` / `rsched.fleet.lanes` path. A proposal's field values are judged against
+  SAME `authoring.scaffold` / `rsched.fleet.lanes` path. A proposal's field values are judged against
   the LIVE vocabulary IN THE QUEUE WRITER (`pendingvocab.problem`, called by `pending.queue` —
   D229/F610), so a filing path added later cannot bypass it — the workflow pattern and the
   settings `pattern` against the library, lane members against the registry, `on_failure`
@@ -355,7 +355,7 @@ entry for what you are about to touch.
   instruction prose (R353): `pattern` + `setup` (the settings pattern and its answers),
   `done_when` (the recipe's `## Done when`), `finish_line` (judge-led outcomes and `until`),
   `never` (the recipe's `## Never`) and `produces` — the OUTCOME contract, REQUIRED before
-  anything is created or queued (`authoring/outcome_words.py`), written into routine.yaml as
+  anything is created or queued (`authoring/outcome_contract.py`), written into routine.yaml as
   declared because the confirmed draft is the accept. The routine is saved with its pattern's
   values; everything specific to it lands as PENDING changes under "check the changes i
   recommend." — the engine still never writes `routine.yaml`. `manage_lane list` answers directly (naming each
@@ -637,8 +637,8 @@ by a test, by the engine, or by a past incident.
 - **A recipe says WHAT, never which tool.** Workflow patterns, materialized recipes, general
   rules and playbooks may not name a util or show its flags — they name the capability, the run picks the
   tool from its live CAPABILITIES catalog, and what worked is persisted in the ROUTINE'S memory,
-  never the recipe. The generation prompts (`authoring/pipeline_prompts.py` and
-  `authoring/generate.py`) state the order; `workflows/recipelint.tool_names` checks explicit
+  never the recipe. The generation prompts (`authoring/decompose_prompts.py` and
+  `authoring/draft.py`) state the order; `lint/toolnames.tool_names` checks explicit
   call forms, not a dynamic name catalog. Implementation calls fail library lint; live recipes
   get an actionable NOTE. See docs/authoring.md for legitimate services/protocols, paths, and
   explicit library-subject references — never a blanket exemption for maintenance routines.
@@ -651,7 +651,7 @@ by a test, by the engine, or by a past incident.
   phase/memory/notes write, a cursor advance, what the finish summary must contain); `state/`
   holds the product or a cursor the task needs, and a repeated state update is a `script`. Stated
   in both generation prompts (`taskcontract.PATTERN_CONTRACT`/`RECIPE_CONTRACT`) AND checked,
-  because unlike a util name its vocabulary is fixed: `lint/lint.py` fails a pattern, the
+  because unlike a util name its vocabulary is fixed: `lint/workflows.py` fails a pattern, the
   materialization pipeline retries a main/stage, `rsched validate` FAILS a live recipe. The
   vocabulary leaves out `state/` files and a lower-case "the ledger" ON PURPOSE — a watchlist or
   an evaluation ledger's rows are product, and a false positive there gets a check switched off.
@@ -772,7 +772,7 @@ by a test, by the engine, or by a past incident.
   `met` over a still-failing binding check is recorded `unmet (check failed)` rather than
   disputed, because that check read the filesystem rather than a conversation tail. A pattern's
   `CHECKS` literal carries such declarations into the stages of every routine generated from it
-  (`lint/patternchecks.py`, docs/authoring.md). Both these
+  (`lint/workflows.py`, docs/authoring.md). Both these
   sensors, the reminder patterns and the rule assists can be REPLAYED OFFLINE over archived transcripts —
   `rsched gate-replay <routine>` over `readmodels/gatereplay.py`, the regression suite for a harness
   change (`docs/reminders.md`): a `written_this_run` check is decidable from the run's own file
@@ -1445,7 +1445,7 @@ by a test, by the engine, or by a past incident.
   are green in every commit — on the FULL repo, not just changed files; pre-commit enforces
   both. New ignores need the same one-line justification the existing ones carry. The two
   seed trees are excluded (`extend-exclude`): `library-seed/workflows` are never-executed
-  ast-parsed pattern files gated by `lint/lint.py`, `util-seed` are PEP 723 scripts
+  ast-parsed pattern files gated by `lint/workflows.py`, `util-seed` are PEP 723 scripts
   gated by `headercheck.header_problems` + their `--selftest`. The one file there that is
   neither is `util-seed/gu`, the DISPATCHER every util runs through (D225): a stdlib-only
   executable, excluded for the same single-file-script reason and gated instead by

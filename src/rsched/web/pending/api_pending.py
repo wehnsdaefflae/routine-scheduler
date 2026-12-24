@@ -3,7 +3,7 @@
 The WEB layer materializes, exactly as it already applies forever-grants — that is the whole
 reason this file exists rather than the engine doing it. A run never writes `routine.yaml`, so a
 scheduled run's proposal has to cross into the config-writing half somewhere — this is the one
-place it does. Materializing goes through the SAME `workflows.scaffold` / `rsched.fleet.lanes`
+place it does. Materializing goes through the SAME `authoring.scaffold` / `rsched.fleet.lanes`
 calls a conversation's confirmed creation uses — one materializer, not a second path that can
 drift from it.
 
@@ -122,10 +122,10 @@ def _materialize_routine(server, fields: dict) -> dict:
         return [t for t in raw if isinstance(t, str) and t.strip()] \
             if isinstance(raw, list) else []
 
-    from rsched.authoring.outcome_words import contract
-    from rsched.authoring.suggest import generate_description
+    from rsched.authoring.describe import generate_description
+    from rsched.authoring.outcome_contract import parse
 
-    declared = contract(lines("produces"))
+    declared = parse(lines("produces"))
     if isinstance(declared, str):      # the queue refuses this, so only a hand-made record
         raise HTTPException(422, f"this proposal carries no usable outcome contract "
                                  f"({declared}) — discard it")
@@ -141,7 +141,7 @@ def _materialize_routine(server, fields: dict) -> dict:
                            # conversation's confirmed call does — one materializer, one path
                            pattern=str(fields.get("pattern") or ""), setup=lines("setup"),
                            done_when=lines("done_when"), finish_line=lines("finish_line"),
-                           never=lines("never"), outcome=declared.model_dump())
+                           never=lines("never"), outcome=declared)
     return {"created": "routine", "slug": slug, "dir": str(routine_dir)}
 
 

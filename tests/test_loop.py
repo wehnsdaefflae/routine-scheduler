@@ -74,20 +74,19 @@ def test_apply_model_switch(make_routine):
 def test_ensure_decomposed_builds_main_on_run(make_routine, monkeypatch):
     """A routine created as (workflow + instruction) with no main.md — the wizard's clarify session —
     is decomposed on run: main.md + stages written, carrying the workflow's tools allowlist through."""
-    import rsched.library.repo as repo_mod
-    import rsched.library.workflows as lib_mod
-    from rsched.authoring import adapt as adapt_mod
+    from rsched.authoring import decompose as decompose_mod
+    from rsched.authoring import recipe as recipe_mod
     from rsched.config import load_routine
     from rsched.engine.loop import runtime as runtime_mod
 
     d = make_routine(slug="clarifyish")
     (d / "main.md").unlink()                                   # make it un-decomposed
     (d / "instruction.md").write_text("Refine this draft.\n")
-    monkeypatch.setattr(lib_mod, "read_workflow", lambda home, slug: (
+    monkeypatch.setattr(decompose_mod, "read_workflow", lambda home, slug: (
         {"tools": ["ask_user", "write_file", "finish"], "includes": ["ask-policy"], "version": 4}, ""))
-    monkeypatch.setattr(repo_mod, "head_commit", lambda home: "deadbee")
-    monkeypatch.setattr(adapt_mod, "decompose", lambda server, slug, instruction, **k: {
-        "main": "## Run flow\n1. ask\n## Completion criteria\ndone", "stages": {"ask-step": "ask the user"}})
+    monkeypatch.setattr(recipe_mod, "head_commit", lambda home: "deadbee")
+    monkeypatch.setattr(decompose_mod, "generate_recipe", lambda resolve, raw, instruction, **k: (
+        "## Run flow\n1. ask\n## Completion criteria\ndone", {"ask-step": "ask the user"}))
 
     cfg, _ = load_routine(d)
     runtime_mod._ensure_decomposed(d, cfg, _server(d))
@@ -2982,16 +2981,16 @@ def test_write_util_path_name_rejected_in_schema_cycle(make_routine, scripted):
 def test_build_child_carries_tools_allowlist(make_routine, monkeypatch):
     """A child materialized from a pattern with a `tools:` allowlist gets that allowlist on
     its EngineLoop — the restriction must not be dropped between materialize and the loop."""
-    from rsched.authoring import adapt
+    from rsched.authoring import recipe
     from rsched.engine.budgets.budgets_config import Budgets
     from rsched.engine.children.childrun import build_child, claim_child
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="childtools")
-    monkeypatch.setattr(adapt, "materialize", lambda home, slug: (
-        ("---\nname: T\nslug: t\nmaterialized_from: {slug: t, commit: '', version: 1}\n"
-         "tools: [read_file, ask_user]\n---\n\nBody.\n"), {}))
+    monkeypatch.setattr(recipe, "materialize", lambda home, slug: (
+        "---\nname: T\nslug: t\nmaterialized_from: {slug: t, commit: '', version: 1}\n"
+        "tools: [read_file, ask_user]\n---\n\nBody.\n"))
     from rsched.config import load_routine
     from scripted_endpoint import ScriptedEndpoint
     cfg, _ = load_routine(d)

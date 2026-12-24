@@ -1,18 +1,13 @@
-"""The OUTCOME CONTRACT a routine is created with — read from the lines its creation settled.
+"""The OUTCOME CONTRACT a routine is created with, read from the lines its creation settled.
 
 `create_routine` carries `produces`: what the person said the routine exists to produce, in
-their words, as `config/outcome.py` wants it. One line names who the results are for, and one
-line per measure names the number:
+their words. One line names who the results are for, and one line per measure the number:
 
     principal: Mark
     interviews · count · higher — interviews or calls booked with a client
-    weight_kg · level · lower — his weight on the scale this morning
 
-Every route that creates a routine requires it: a routine nobody asked "what is this for,
-counted how" runs on its own account of itself, and `rsched validate` fails one without it. The
-person's confirmation of the draft IS the accept: scaffold writes the contract into routine.yaml
-AND a `scripts/outcome.py` stub from the same lines (`authoring/outcome_stub.py`), which a later
-run replaces with real counting.
+Every route that creates a routine requires it, and the person's confirmation of the draft is
+the accept: scaffold writes it into routine.yaml and derives `scripts/outcome.py` from it.
 """
 
 from __future__ import annotations
@@ -23,8 +18,6 @@ from pydantic import ValidationError
 
 from rsched.config.outcome import OutcomeConfig
 
-__all__ = ["FORM", "OutcomeConfig", "contract", "done_when_line", "refusal"]
-
 FORM = ("`principal: <who the results are for>` once, then one line per measure: "
         "`<id> · <count|level> · <higher|lower> — <what it counts, in their words>`")
 
@@ -33,12 +26,12 @@ _MEASURE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*[·|]\s*(count|level)\s*[·|]\s*(
                       r"\s*(?:—|–|-{1,2})\s*(.+?)\s*$", re.IGNORECASE)
 
 
-def contract(entries: list[str]) -> OutcomeConfig | str:
+def parse(lines: list[str]) -> OutcomeConfig | str:
     """The contract the lines declare, or ONE sentence naming what is wrong with them."""
-    if not entries:
+    if not lines:
         return f"no outcome was given — {FORM}"
     principal, measures = "", []
-    for line in entries:
+    for line in lines:
         if m := _PRINCIPAL.match(line):
             if principal:
                 return "two `principal:` lines — the results are for one principal"
@@ -56,7 +49,7 @@ def contract(entries: list[str]) -> OutcomeConfig | str:
 
 
 def refusal(slug: str, why: str) -> dict:
-    """create_routine's observation for a contract that is absent or malformed."""
+    """`create_routine`'s observation for a contract that is absent or malformed."""
     return {"kind": "create_routine", "slug": slug, "rejected": True,
             "reason": f"the outcome contract is not settled ({why}). Nothing was created. Ask "
                       "the user what this routine exists to PRODUCE and for whom, counted how "
@@ -64,13 +57,9 @@ def refusal(slug: str, why: str) -> dict:
 
 
 def done_when_line(cfg: OutcomeConfig) -> str:
-    """The recipe's Done-when line for the contract: it names every measure as a word, which
-    is what the setup surface checks (setup/routine.names_a_measure).
-
-    It names `**Work:**` because that is where the action schema's two-part summary puts the
-    outcome (`engine/actions/actionschema.py`), which `static/md.js`'s `outcomeLine` reads back as
-    each console row's one-line outcome; a line demanding the summary open with the outcome would
-    contradict the schema.
+    """The recipe's Done-when line for the contract. It names every measure as a word, which
+    the setup surface checks (`setup/routine.names_a_measure`), and it names `**Work:**`
+    because the action schema puts the outcome in that part of a finish summary.
     """
     ids = ", ".join(m.id for m in cfg.measures)
     return ("the run's summary opens its `**Work:**` part with the outcome as "
