@@ -29,7 +29,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from rsched.messages import inbox
+from rsched.messages import channels
 
 from . import goalpicks
 
@@ -115,7 +115,7 @@ def _person_spoke(ev: dict) -> str:
         return ""
     if p.get("source") == "engine" or p.get("command") or p.get("report"):
         return ""
-    return text if inbox.user_authored(str(p.get("via") or "")) else ""
+    return text if channels.user_authored(str(p.get("via") or "")) else ""
 
 
 def person_texts(events: list[dict], *, opening: str = "", brief: str = "") -> list[str]:

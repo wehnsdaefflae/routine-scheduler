@@ -197,7 +197,7 @@ CLAUDE.md's Commands section is the short form.
   `warn`/`note` row is reported only — and so does a recipe CONTRACT defect, the one recipe
   finding that is not a phrasing: `FAIL  recipe ·`, see "A contract names only the task"); `lint`
   covers the library. `reports --wrongly-settled` reads the report LEDGER — the rows a
-  non-owner disposed of before D182 closed that gate (`report_threads.disposed_by_non_owner`,
+  non-owner disposed of before D182 closed that gate (`threads.disposed_by_non_owner`,
   R3246): id, sender, date and title, `--json` for one document. It is a READ, so no row
   re-opens and no verdict changes — the rows stay settled, deliberately; what was missing was
   the ability to ASK which ones they were. `engine-run` is internal

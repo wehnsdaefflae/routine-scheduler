@@ -18,7 +18,7 @@ from pathlib import Path
 
 from rsched.core import memo, stamps
 from rsched.core.paths import read_json
-from rsched.messages import decision_answers
+from rsched.messages import audit_feedback
 
 _DECISION_RE = re.compile(r"\[AUDIT decision · ([^\]]+)\]")
 
@@ -98,7 +98,6 @@ def _audit_decisions_fresh(rdir: Path) -> list[dict]:
     status, is still listed on the Messages page (`readmodels.items`) with its status.
     """
     from rsched.items.records import SELF_AUDIT_SLUG, read_report
-    from rsched.messages.api_audit import queued_messages
 
     # FROM THE HOOK STREAM, not from `audit/report.json` (F945 step 5): the rows this ledger
     # offers the operator as answerable cards must be the same rows the Messages page lists,
@@ -107,7 +106,7 @@ def _audit_decisions_fresh(rdir: Path) -> list[dict]:
     # `{}` when the stream knows of no observation: every lookup below reads empty, which is
     # what the file read's own missing-file case produced, so no guard is owed here.
     report = read_report(rdir.parent)
-    queued = {m.group(1).strip() for p in queued_messages(rdir)
+    queued = {m.group(1).strip() for p in audit_feedback.queued_messages(rdir)
               if (m := _DECISION_RE.match(p.get("text") or ""))}
     # Durable answered markers: a mid-run delivery consumes the inbox message instantly,
     # so `queued` alone cannot keep an answered decision out of the inbox while the report
@@ -118,7 +117,7 @@ def _audit_decisions_fresh(rdir: Path) -> list[dict]:
     answered = read_json(rdir / "audit" / "decisions-answered.json")
     if not isinstance(answered, dict):
         answered = {}
-    words = decision_answers.queued_answer_words(rdir)
+    words = audit_feedback.queued_answer_words(rdir)
     generated = str(report.get("generated") or "")
     out = []
     for d in report.get("decisions") or []:
@@ -142,7 +141,7 @@ def _audit_decisions_fresh(rdir: Path) -> list[dict]:
                    or str(d.get("detail") or "").lstrip().upper().startswith("SETTLED"))
         if not did or settled or len(options) == 1:
             continue
-        # ANSWERED, by the two records his click writes (`web/api_audit.write_feedback`). The
+        # ANSWERED, by the two records his click writes (`audit_feedback.write_feedback`). The
         # durable marker decides when it exists, because it is the one with a timestamp: an
         # answer at-or-after this report is answered, and a NEWER report re-asking the
         # decision outranks it (self-audit re-asks deliberately). A queued message with no

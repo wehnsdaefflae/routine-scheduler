@@ -14,7 +14,7 @@ from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notemeta, notes
 from rsched.engine.observations import outputs
-from rsched.messages import answerlines, patchreceipt
+from rsched.messages import channels, patchreceipt, questions
 from rsched.runs.runkind import is_conversation
 
 from . import digesttail, schemaindex
@@ -162,7 +162,7 @@ def state_digest(routine_dir: Path, deferred_qa: list[dict], open_qs: list[dict]
     # F529: inbox freight THIS leg may not consume (a resumed leg drains only
     # LIVE_MESSAGE_VIAS) — named, never delivered, so the run does not misread it as absent.
     from rsched.messages import inbox as inbox_mod
-    freight = inbox_mod.queued_freight(routine_dir, exclude_vias=inbox_mod.LIVE_MESSAGE_VIAS)
+    freight = inbox_mod.queued_freight(routine_dir, exclude_vias=channels.LIVE_MESSAGE_VIAS)
     if freight:
         flines = "\n".join(
             f"- [report {f['report']} from {f['from'] or 'a sibling routine'}] {f['text']}"
@@ -180,9 +180,9 @@ def state_digest(routine_dir: Path, deferred_qa: list[dict], open_qs: list[dict]
         parts.append(f"Open deferred questions (still unanswered):\n{qlines}")
     if deferred_qa:
         # Each answer carries its verdicts — patch APPLIED/NOT APPLIED, a decline, a proof —
-        # in one order shared with the mid-run door (rsched/messages/answerlines.py).
+        # in one order shared with the mid-run door (rsched/messages/questions.py).
         alines = "\n".join(f"- Q: {p['question']}\n  A: {p['answer']}"
-                           + answerlines.suffixes(p) for p in deferred_qa)
+                           + questions.verdict_lines(p) for p in deferred_qa)
         parts.append(f"ANSWERS received to earlier questions (consume now):\n{alines}")
     return "\n\n".join(p for p in parts if p)
 

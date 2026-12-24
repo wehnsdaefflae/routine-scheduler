@@ -451,7 +451,7 @@ def test_a_long_path_keeps_the_extension_its_predicates_read():
 def test_a_report_answered_elsewhere_is_no_longer_owed(tmp_path):
     """R2086: the run's own list only learns of the replies it files through `report`; the
     ledger knows about every other way a thread closes."""
-    from rsched.messages.reports.report_threads import still_owed
+    from rsched.messages.reports.threads import still_owed
 
     rows = [{"id": "R1"}, {"id": "R2"}, {"id": "R3"}, {"id": "R4", "closes": True},
             {"id": "R5", "superseded": {"by": "R9"}},

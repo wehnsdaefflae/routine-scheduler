@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.messages import answerlines, inbox, proofs
+from rsched.messages import proofs, questions
 
 _PROOF = {"a: do it": {"predicate": "release_names_item", "reads": "state/shipped.jsonl",
                        "category": "routine_act"},
@@ -13,7 +13,7 @@ _PROOF = {"a: do it": {"predicate": "release_names_item", "reads": "state/shippe
 
 
 def _ask(routine_dir, qid, **kw):
-    inbox.file_question(routine_dir, qid, "Ship it?", list(_PROOF), "20261108-140001", **kw)
+    questions.file_question(routine_dir, qid, "Ship it?", list(_PROOF), "20261108-140001", **kw)
 
 
 def _answer(routine_dir, qid, text):
@@ -54,7 +54,7 @@ def test_the_answer_pair_a_run_consumes_carries_the_chosen_options_proof(tmp_pat
     _ask(rd, "q-1", proof=_PROOF)
     _answer(rd, "q-1", "a: do it")
 
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
     assert len(pairs) == 1
     assert pairs[0]["proof"]["a: do it"]["state"] == proofs.IN_PROGRESS
     assert pairs[0]["proof"]["b: leave it"]["state"] == proofs.DECLINED
@@ -69,9 +69,9 @@ def test_a_prose_answer_carries_the_proof_with_nothing_selected(tmp_path):
     _ask(rd, "q-1", proof=_PROOF)
     _answer(rd, "q-1", "whichever is cheaper, you decide")
 
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
     assert {e["state"] for e in pairs[0]["proof"].values()} == {proofs.OPEN}
-    assert answerlines.suffixes(pairs[0]) == ""      # nothing is in progress, so nothing to say
+    assert questions.verdict_lines(pairs[0]) == ""      # nothing is in progress, so nothing to say
 
 
 def test_both_delivery_doors_render_the_same_verdict_lines(tmp_path):
@@ -84,11 +84,11 @@ def test_both_delivery_doors_render_the_same_verdict_lines(tmp_path):
 
     boot = inspect.getsource(composer.state_digest)
     live = inspect.getsource(control.drain_injections)
-    assert "answerlines.suffixes" in boot
-    assert "answerlines.suffixes" in live
+    assert "questions.verdict_lines" in boot
+    assert "questions.verdict_lines" in live
     # and neither composes the list itself any more
-    assert "decline.digest_suffix" not in boot
-    assert "decline.digest_suffix" not in live
+    assert "decline.digest_line" not in boot
+    assert "decline.digest_line" not in live
 
 
 def test_the_proof_line_names_the_predicate_and_what_it_reads(tmp_path):
@@ -97,9 +97,9 @@ def test_the_proof_line_names_the_predicate_and_what_it_reads(tmp_path):
     (rd / "questions" / "pending").mkdir(parents=True)
     _ask(rd, "q-1", proof=_PROOF)
     _answer(rd, "q-1", "a: do it")
-    pair = inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed")[0]
+    pair = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")[0]
 
-    line = answerlines.suffixes(pair)
+    line = questions.verdict_lines(pair)
     assert "release_names_item" in line
     assert "state/shipped.jsonl" in line
     assert "CONDITIONAL" in line

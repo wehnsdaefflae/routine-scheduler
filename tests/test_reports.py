@@ -19,8 +19,8 @@ from rsched.engine.observations.observations import format_observation
 from rsched.fleet import jobs
 from rsched.items.reports import REF_RE
 from rsched.messages.inbox import drain_messages
-from rsched.messages.reports.reports import (
-    Disposal,
+from rsched.messages.reports.disposal import Disposal
+from rsched.messages.reports.ledger import (
     next_id,
     reports_path,
     retract_report,
@@ -107,7 +107,7 @@ def test_no_id_is_minted_without_the_ledger_lock(tmp_path, monkeypatch):
     handler surfaces that, an unaddressed one is best-effort anyway."""
     from contextlib import contextmanager
 
-    import rsched.messages.reports.reports as reports_mod
+    import rsched.messages.reports.ledger as ledger_mod
 
     loop, home = _loop(tmp_path, slug="self-audit")
     target = bare_routine(home, "routine-improver")
@@ -117,7 +117,7 @@ def test_no_id_is_minted_without_the_ledger_lock(tmp_path, monkeypatch):
     def stalled(_path, **_kw):
         yield False
 
-    monkeypatch.setattr(reports_mod, "file_lock", stalled)
+    monkeypatch.setattr(ledger_mod, "file_lock", stalled)
     obs = handle_report(loop, {"title": "during the stall", "target": "routine-improver"})
     assert obs["filed"] is False and obs["id"] == ""
     assert [r["id"] for r in _rows(home)] == ["R1"]
@@ -590,7 +590,7 @@ def test_discard_undelivered_report_clears_an_orphan(tmp_path):
     row with no inbox message (batch-appended, so no run can ever drain it). It appends a retracted
     event, so the row reads `dropped` and leaves the banner + backlog; it REFUSES a report whose
     delivery is still waiting (retract's job) and an unknown id."""
-    from rsched.messages.reports.reports import discard_undelivered_report
+    from rsched.messages.reports.ledger import discard_undelivered_report
     from rsched.readmodels.items.orphans import find_undelivered
 
     loop, home = _loop(tmp_path, slug="self-audit")
@@ -658,7 +658,7 @@ def test_options_on_a_report_file_an_open_decision_for_the_user(tmp_path):
     assert "R1" in rec["question"] and "self-audit" in rec["question"]
 
     # it is OPEN work owed by the user — the count the routine card and the badge read
-    from rsched.messages.inbox import open_questions
+    from rsched.messages.questions import open_questions
     assert [q["qid"] for q in open_questions(home / "some-routine")] == [qid]
     assert loop.ctx.asks_deferred == 1          # counted as a decision thrown over the wall
     assert [k for k, _ in loop.events] == ["question"]   # asked in the transcript, like any ask

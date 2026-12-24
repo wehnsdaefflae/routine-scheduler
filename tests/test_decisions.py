@@ -20,7 +20,7 @@ TS = "20260708-070000"
 
 
 def test_open_questions_flags_answered_when_answer_waiting(make_routine):
-    from rsched.messages.inbox import open_questions
+    from rsched.messages.questions import open_questions
 
     d = make_routine(slug="answered")
     pending = d / "questions" / "pending"

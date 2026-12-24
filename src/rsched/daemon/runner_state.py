@@ -42,11 +42,11 @@ def _stranded_user_messages(routine_dir: Path) -> bool:
     Everything else that lands in an inbox — report deliveries, trigger events, one-shot
     provenance, background results, branch hand-backs, audit feedback — has its own wake
     policy and must never re-open a finished run from the reap. Both the vocabulary and the
-    scan live with the engine's inbox (`engine.inbox`) because the resume-boot drain (F359)
+    scan live with the engine's inbox (`messages.inbox`) because the resume-boot drain (F359)
     keys on the same channels, so wake policy and consumption policy stay ONE rule.
     """
-    from rsched.messages import inbox
-    return inbox.has_pending_messages(routine_dir, vias=inbox.USER_MESSAGE_VIAS)
+    from rsched.messages import channels, inbox
+    return inbox.has_pending_messages(routine_dir, vias=channels.USER_MESSAGE_VIAS)
 
 
 def stranded_input(routine_dir: Path, home: str) -> bool:

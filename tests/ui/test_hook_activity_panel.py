@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from playwright.sync_api import expect
 
 from rsched.hooks import mirror
-from rsched.messages.reports import reportproj
+from rsched.messages.reports import ledger
 from rsched.scheduling import scheduleproj
 
 PANEL = ".hookact-panel"
@@ -118,7 +118,7 @@ def test_the_panel_reads_the_whole_stream_by_recipient_not_only_the_two_windows(
                                                 "description": "that deletes the tree",
                                                 "kind": "action", "scope": "local"},
                            routine="uir", run_id="uir:20260715-100000")
-    reportproj.filed(ui.routines, report_id="R90", routine="uir",
+    ledger.filed(ui.routines, report_id="R90", routine="uir",
                      run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")
 
     ui_page.goto(f"{ui.url}/#/messages")
@@ -153,7 +153,7 @@ def test_the_stream_list_is_banded_rather_than_one_flat_list(ui, ui_page):
     # routine, whose rows nothing will ever read
     mirror.record_injection(ui.routines, run_id="c-20260101-000000:20260101-000000", turn=2,
                             via="web", text="an old conversation", routine="c-20260101-000000")
-    reportproj.filed(ui.routines, report_id="R90", routine="uir",
+    ledger.filed(ui.routines, report_id="R90", routine="uir",
                      run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")
 
     ui_page.goto(f"{ui.url}/#/messages")

@@ -193,15 +193,15 @@ def cmd_scaffold(args) -> int:
 def cmd_reports(args) -> int:
     """`rsched reports --wrongly-settled` — the rows a NON-OWNER disposed of (R3246).
 
-    D182 closed the write gate (`report_threads.disposable`) and deliberately left the rows it
+    D182 closed the write gate (`threads.disposable`) and deliberately left the rows it
     would now refuse settled, because re-deriving them would hand triage hundreds at once. That
     left no way to ASK which ones they were: the only artefact that knew the number was a
     docstring. This is that question, and nothing more — a read over the folded ledger
-    (`reports.read_reports`, the canonical view every read surface uses), printing id, sender,
+    (`ledger.read_reports`, the canonical view every read surface uses), printing id, sender,
     date and title. No row re-opens and no verdict changes.
     """
-    from rsched.messages.reports.report_threads import disposed_by_non_owner
-    from rsched.messages.reports.reports import read_reports, reports_path
+    from rsched.messages.reports.ledger import read_reports, reports_path
+    from rsched.messages.reports.threads import disposed_by_non_owner
 
     server, _ = load_server_config()
     found = disposed_by_non_owner(read_reports(reports_path(server.routines_home)))

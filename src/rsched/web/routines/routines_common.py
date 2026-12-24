@@ -84,7 +84,7 @@ def queued_message(inbox: Path, msg_id: str, *, via: str = "",
 
 def rewrite_queued_message(inbox: Path, msg_id: str, edit: Callable[[dict], dict], *,
                            via: str = "", noun: str = "message") -> dict:
-    """Rewrite a still-queued inbox message in place through `engine.inbox.rewrite_message`
+    """Rewrite a still-queued inbox message in place through `messages.inbox.rewrite_message`
     — resolved by `queued_message` (same id pattern, same `via` narrowing), 404 once a drain
     has taken it. Never `atomic_write_json` on the resolved path: that re-creates a message
     a run consumed after the resolve, and delivers the edit twice.

@@ -119,7 +119,7 @@ def waiting_answers(routine_dir: Path) -> list[str]:
     — and a leg told nothing about them would describe the operator's decisions as still
     awaiting him, in a summary appended to the run's result, where HE reads it.
 
-    Read straight off the directory rather than through `engine/inbox`: this is one glob, and
+    Read straight off the directory rather than through `messages/inbox`: this is one glob, and
     the module holding a leg's framing note should not grow an import of the drain it declines.
     """
     try:

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from helpers import hook_of_row
 from rsched.hooks.model import Hook, addressee, split_addressee
-from rsched.messages.reports.reportinv import hook_of_row
-from rsched.messages.reports.reportproj import rows_for
+from rsched.messages.reports.ledger import rows_for
 from rsched.readmodels.hookwho import OPERATOR, TRIAGE, by_recipient, concerns, recipients
 
 #: The ledger shapes F945's census found, as rows: two filings (one addressed, one triage) and

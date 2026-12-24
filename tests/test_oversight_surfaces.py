@@ -87,7 +87,7 @@ def test_an_injection_event_carries_the_channel_that_filed_it(tmp_path):
     assert ev["payload"]["via"] == "oversight"
     assert ev["payload"]["source"] == "rung-1"
     # a machine delivering is not the user speaking: the channel decides, and `oversight` is
-    # not in inbox.USER_MESSAGE_VIAS
+    # not in channels.USER_MESSAGE_VIAS
     assert loop.ctx.user_replies == 0
 
 

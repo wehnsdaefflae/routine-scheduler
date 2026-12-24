@@ -1,7 +1,7 @@
 """The ASK protocol — turning a run's need for a human into a decision record and back.
 
 EVERY kind of required user feedback funnels into the same decision record
-(inbox.file_question): plain asks and util approvals, deferred and blocking. A blocking
+(questions.file_question): plain asks and util approvals, deferred and blocking. A blocking
 decision waits up to the routine's ask_timeout_min; on timeout the run CONTINUES on the
 model's stated `default` and the question stays open as deferred so a late answer still
 reaches the next run. Waiting time is credited back to the wall-clock budget.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from rsched.core.ids import question_id
 from rsched.engine.loop.control import RunAborted
-from rsched.messages import inbox
+from rsched.messages import inbox, questions
 from rsched.permissions import availability
 from rsched.runs import runkind
 from rsched.settings import config_bridge
@@ -109,7 +109,7 @@ def file_report_decision(loop, *, question: str, options: list[str],
     ctx.transcript.event("question", {"qid": qid, "mode": "deferred", "question": question,
                                       "options": picks, "type": "report",
                                       "subject": report_id})
-    inbox.file_question(qdir, qid, question, picks, ctx.run_ts, qtype="report",
+    questions.file_question(qdir, qid, question, picks, ctx.run_ts, qtype="report",
                         report=report_id, report_target=target)
     ctx.asks_deferred += 1
     return qid
@@ -128,7 +128,7 @@ def _await_reply(loop, qdir: Path, qid: str, qtype: str, *, deadline: float,
     while time.monotonic() < deadline:
         if loop._aborted():
             raise RunAborted
-        answer = inbox.take_answer(qdir, qid, loop.consumed_dir)
+        answer = questions.take_answer(qdir, qid, loop.consumed_dir)
         if answer is not None and _held_not_settled(qtype, answer):
             src = str(answer.get("source", "web"))
             ctx.transcript.event("answer", {"qid": qid, "text": str(answer["text"]),
@@ -202,7 +202,7 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
         """(Re)file the record as DEFERRED — every ending that leaves it open.
         `churn` counts it in `asks_deferred`; a dialog reply does not.
         """
-        inbox.file_question(qdir, qid, question, options, ctx.run_ts, qtype=qtype,
+        questions.file_question(qdir, qid, question, options, ctx.run_ts, qtype=qtype,
                             default=default, config_patch=cpatch, config_target=ctarget,
                             request=req_ids, batch=batch, blocks_work=blocks, proof=proof,
                             supersedes=replaces)
@@ -229,7 +229,7 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
                .isoformat(timespec="seconds"))
     # blocking decisions are durable records too — the Decisions page never depends on a
     # live status.json to show one, and an aborted run leaves it behind as deferred
-    inbox.file_question(qdir, qid, question, options, ctx.run_ts,
+    questions.file_question(qdir, qid, question, options, ctx.run_ts,
                         mode="blocking", qtype=qtype, default=default, expires=expires,
                         config_patch=cpatch, config_target=ctarget, supersedes=replaces,
                         request=req_ids, batch=batch, blocks_work=blocks, proof=proof)
@@ -273,7 +273,7 @@ def handle_ask(loop, action: dict, poll_s: float, qtype: str = "question",
             return {"kind": "ask_user", "qid": qid, "mode": mode, "dialog": True,
                     "user_message": answer["text"],
                     **({"request": req_ids} if req_ids else {})}
-        inbox.resolve_question(qdir, qid)
+        questions.resolve_question(qdir, qid)
         if req_ids:
             # a typed decision: seed the run overlay and rebuild policy + schema; forever-
             # decisions were persisted by the web at click time (the engine writes no config)

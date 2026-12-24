@@ -25,7 +25,7 @@ The attribution is one rule in three clauses, and the order is the whole content
 A REPORT's lifecycle rows are the exception that shaped the module, and they keep their own
 path. `delivered`, `retracted` and `superseded` all carry `addressee: triage` whatever the
 report's recipient is, because the ledger projection is required to be INVERTIBLE
-(`reportproj.rows_for(reportinv.hook_of_row(row)) == row`, pinned per row shape) and the
+(`ledger.rows_for(hook_of_row(row)) == row`, pinned per row shape) and the
 ledger's event rows carry no target field: inventing one in the addressee would make the round
 trip emit a key the ledger never had. So the recipient of a lifecycle fact lives in the payload
 (`to`) when the event names it, and otherwise only in the FILING row for the same id — which is

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from helpers import seed_reports
 
-# The R2886 / R2313 pair, as `reports.read_reports` folds it (D177: the ROW keeps the detail
+# The R2886 / R2313 pair, as `ledger.read_reports` folds it (D177: the ROW keeps the detail
 # whole, so the prose a settled report claimed with is still on disk).
 CLAIMED = {"id": "R2313", "ts": "2026-10-07T18:10:00+02:00",
            "routine": "c-20261007-150942", "target": "scheduler-improvement-research",
@@ -95,7 +95,7 @@ def test_a_retracted_claim_is_not_flagged():
 
 def test_liveness_is_the_ledgers_own_reading():
     """One predicate, not a second opinion (the F768 discipline): the row's liveness is
-    `report_threads.still_owed`, so a row ANOTHER report settled is not flagged here while the
+    `threads.still_owed`, so a row ANOTHER report settled is not flagged here while the
     backlog counts it settled — two surfaces disagreeing about whether work is live is the
     defect this family of checks exists to end.
     """

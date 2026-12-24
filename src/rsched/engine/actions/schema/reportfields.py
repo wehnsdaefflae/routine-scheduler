@@ -4,12 +4,12 @@
 finished, `supersedes` the rows it TAKES OVER (they stay live under this report), and `closes`
 says the reply itself is born settled. The contradictions refused here are the pairs that say
 opposite things about who holds the work next. A `closes` with nothing to complete is not one
-of them: it is accepted and corrected in `report_disposal`. The wording is a surface runs read.
+of them: it is accepted and corrected in `reports/disposal.py`. The wording is a surface runs read.
 """
 
 from __future__ import annotations
 
-from rsched.messages.reports.reports import REPORT_ID_RE
+from rsched.messages.reports.ledger import REPORT_ID_RE
 
 
 def field_problems(obj: dict) -> list[str]:
@@ -27,7 +27,7 @@ def field_problems(obj: dict) -> list[str]:
         return []
     # `closes` is a property OF a disposal (`answers` one exchange, `settles` several); with
     # neither there is nothing to complete — and that shape is NOT refused here. It is accepted
-    # and CORRECTED where the disposal is built (`report_disposal.Disposal`): the field is
+    # and CORRECTED where the disposal is built (`disposal.Disposal`): the field is
     # dropped, the notice is filed owing no reply and settling no row, and the observation says
     # so (`obs_admin`). The refusal that used to live here cost a turn per occurrence to teach
     # a field nobody wanted — every measured sender meant "this notice needs no answer" — and

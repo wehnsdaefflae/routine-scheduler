@@ -12,7 +12,7 @@ from rsched.engine.goals import obligations
 from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
 from rsched.messages import pending
-from rsched.messages.reports import reports
+from rsched.messages.reports import ledger
 from scripted_endpoint import finish
 from servers import authed_client, seeded_server
 
@@ -75,17 +75,17 @@ def test_owed_work_past_a_week_reaches_the_operator(tmp_path, make_routine):
         {"id": "b1", "text": "the profile is updated", "quote": APPROVAL, "since": old,
          "remains": "not written"}]})
     make_routine(slug="scheduler-builder")
-    reports.file_report(home, routine="radar", run_id="radar:1",
+    ledger.file_report(home, routine="radar", run_id="radar:1",
                         title="Nobody owns deploying the kit")
     # AGE IT IN BOTH STORES. Since D152 step 9 the report read comes from the hook stream
-    # (`hooks/reportread`) and `reports.jsonl` is its projection, so back-dating the ledger
+    # (`messages/reports/ledger.py`) and `reports.jsonl` is its projection, so back-dating the ledger
     # alone leaves the row today's age everywhere the watch looks. The ledger is back-dated too
     # because this test's later assertions read that file directly.
-    ledger = reports.reports_path(home)
+    ledger_file = ledger.reports_path(home)
     stream = hookstore.hooks_path(home)
-    rows = [json.loads(x) for x in ledger.read_text().splitlines()]
+    rows = [json.loads(x) for x in ledger_file.read_text().splitlines()]
     rows[0]["ts"] = f"{old}T08:00:00+00:00"
-    ledger.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    ledger_file.write_text("".join(json.dumps(r) + "\n" for r in rows))
     hooks = [json.loads(x) for x in stream.read_text().splitlines()]
     hooks[0]["ts"] = f"{old}T08:00:00+00:00"
     stream.write_text("".join(json.dumps(h) + "\n" for h in hooks))
@@ -103,7 +103,7 @@ def test_owed_work_past_a_week_reaches_the_operator(tmp_path, make_routine):
         r = c.post(f"/api/pending-creations/{rec['id']}/materialize",
                    json={"choice": "route", "to": "scheduler-builder"})
         assert r.status_code == 200, r.text
-    folded = [json.loads(x) for x in ledger.read_text().splitlines()]
+    folded = [json.loads(x) for x in ledger_file.read_text().splitlines()]
     assert any(x.get("event") == "superseded" and x.get("to") == "scheduler-builder"
                for x in folded)
     assert list((home / "scheduler-builder" / "inbox").glob("*rep-*.json"))
@@ -134,7 +134,7 @@ def test_the_daily_check_also_checks_decision_proofs(tmp_path, make_routine):
     # the patch is NOT live in that routine's config, and he was the one who had to apply it
     assert record["proof"]["a: raise it"]["state"] == proofs.NEGATIVE
     assert proofs.unproven(record) is True
-    assert proofs.louder_than_open(record) is True
+    assert proofs.state_of(record) == proofs.NEGATIVE
 
 
 def test_what_is_owed_is_committed_with_the_run_and_never_restamped(make_routine, scripted):

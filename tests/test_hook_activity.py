@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from helpers import tmp_server
 from rsched.core import memo
 from rsched.hooks import mirror
-from rsched.messages.reports import reportproj
+from rsched.messages.reports import ledger
 from rsched.readmodels import hook_activity
 from rsched.scheduling import scheduleproj
 from servers import authed_client, make_test_server
@@ -165,7 +165,7 @@ def test_the_fold_marks_the_two_groups_that_name_work_for_a_person(tmp_path):
     """Triage and the operator are queues rather than routines, and the panel marks them as
     such instead of leaving a reader to recognise two slugs that are not slugs."""
     server = tmp_server(tmp_path)
-    reportproj.filed(server.routines_home, report_id="R1", routine="alpha",
+    ledger.filed(server.routines_home, report_id="R1", routine="alpha",
                      run_id="alpha:20261122-090000", title="t", detail="d")
     memo.reset()
 

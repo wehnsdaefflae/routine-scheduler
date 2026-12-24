@@ -164,7 +164,7 @@ export function declinedChip(q) {
  *  instance ever shows.
  *
  *  Reads the stored map through the taxonomy's `proofState`, the same reduction
- *  `rsched/proofs.state_of` makes server-side, so the chip and the band can never disagree
+ *  `rsched/messages/proofs.state_of` makes server-side, so the chip and the band can never disagree
  *  about which state a row is in. */
 export function proofChip(q) {
   const state = proofState(q);
@@ -187,7 +187,7 @@ export function proofNote(q) {
 }
 
 /** Was this card taken back by the routine that ASKED it (F943) — retracted, or superseded by
- *  a newer question? The server-side reading is `rsched/withdraw.withdrawn`.
+ *  a newer question? The server-side reading is `rsched/messages/withdraw.withdrawn`.
  *
  *  Exported because the view needs it to pick a card SHAPE: a withdrawn row is settled and
  *  carries no answer at all, so the answered branch's test (`q.answered`) misses it and the

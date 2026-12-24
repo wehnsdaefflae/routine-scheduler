@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.messages import proofs
+from rsched.messages import proofs, questions
 
 _PROOF = {
     "a: ship it": {"predicate": "release_names_item",
@@ -78,22 +78,6 @@ def test_only_a_positive_proof_or_an_override_stops_the_decision_being_unproven(
     assert proofs.unproven(negative) is True          # performed, and the proof is ABSENT
 
 
-def test_an_override_is_his_act_and_says_who_and_when():
-    """*"an operator override that a proof has been verified"*, gated behind an are-you-sure
-    step in the UI — so the record must say it was overridden, never look self-proven."""
-    record = _answered("a: ship it")
-    over = proofs.overridden(record["proof"], "a: ship it",
-                             who="operator", when="2026-11-08T15:04:00+01:00")
-    assert over["a: ship it"]["state"] == proofs.POSITIVE
-    assert over["a: ship it"]["overridden_by"] == "operator"
-    assert over["a: ship it"]["overridden_ts"] == "2026-11-08T15:04:00+01:00"
-    assert proofs.unproven({**record, "proof": over}) is False
-    # and it is distinguishable from a proof that was actually checked
-    assert proofs.overridden_option(over) == "a: ship it"
-    assert proofs.overridden_option(
-        proofs.checked(record["proof"], "a: ship it", found=True)) == ""
-
-
 def test_a_negative_proof_renders_louder_than_an_unanswered_one():
     """His ordering: `negative` flags unexpected events, so it outranks `open` on any
     surface. A positive one outranks everything, because it CLEARS the row."""
@@ -101,8 +85,6 @@ def test_a_negative_proof_renders_louder_than_an_unanswered_one():
     assert proofs.state_of({"proof": filed}) == proofs.OPEN
     mixed = proofs.checked(proofs.answered(filed, "a: ship it"), "a: ship it", found=False)
     assert proofs.state_of({"proof": mixed}) == proofs.NEGATIVE
-    assert proofs.louder_than_open({"proof": mixed}) is True
-    assert proofs.louder_than_open({"proof": filed}) is False
     # one positive is enough, whatever the others say
     both = proofs.checked(mixed, "b: leave it", found=True)
     assert proofs.state_of({"proof": both}) == proofs.POSITIVE
@@ -114,7 +96,6 @@ def test_a_record_with_no_proof_at_all_is_never_called_unproven():
     assert proofs.unproven({"answered": True}) is False
     assert proofs.unproven({"answered": True, "proof": {}}) is False
     assert proofs.state_of({}) == ""
-    assert proofs.louder_than_open({}) is False
     assert proofs.unproven({"proof": proofs.filed(_PROOF)}) is False   # not answered yet
 
 
@@ -127,17 +108,15 @@ def test_the_asking_run_is_told_its_answer_is_conditional_and_on_what():
     line = proofs.digest_line(pair)
     assert "release_names_item" in line
     assert "state/shipped.jsonl" in line
-    assert proofs.digest_suffix(pair).startswith("\n  ")
+    assert questions.verdict_lines(pair).startswith("\n  ")
     # nothing to say about an answer whose decision carried no proof
     assert proofs.digest_line({"question": "?", "answer": "yes"}) == ""
-    assert proofs.digest_suffix({"question": "?", "answer": "yes"}) == ""
+    assert questions.verdict_lines({"question": "?", "answer": "yes"}) == ""
 
 
-def test_checking_or_overriding_an_option_the_decision_never_offered_is_refused():
+def test_checking_an_option_the_decision_never_offered_is_refused():
     """A typo in a predicate id would otherwise write a proof state nobody asked for, onto a
     record that looks proven afterwards."""
     filed = proofs.filed(_PROOF)
     with pytest.raises(KeyError):
         proofs.checked(filed, "c: something else", found=True)
-    with pytest.raises(KeyError):
-        proofs.overridden(filed, "c: something else", who="operator", when="now")

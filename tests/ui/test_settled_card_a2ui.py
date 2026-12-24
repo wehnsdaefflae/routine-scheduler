@@ -7,7 +7,7 @@ import re
 
 from playwright.sync_api import expect
 
-from rsched.messages import inbox
+from rsched.messages import questions
 
 from .helpers import answered_row, hold_requests, release, until
 
@@ -26,7 +26,7 @@ def _answered(ui, ui_page):
     card.get_by_role("button", name="answer", exact=True).click()
     expect(card).to_contain_text("answered")
     until((ui.routines / "uir" / "inbox" / f"answer-{QID}.json").exists, what="the answer file")
-    inbox.collect_deferred_answers(
+    questions.collect_deferred_answers(
         ui.routines / "uir", ui.routines / "uir" / "runs" / "20261202-090500" / "consumed")
     ui_page.goto(f"{ui.url}/#/questions?view=answered")
     return answered_row(ui_page)

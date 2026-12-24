@@ -8,7 +8,7 @@ import yaml
 
 from rsched.core.paths import atomic_write_json
 from rsched.messages import answerfile
-from rsched.messages.inbox_questions import collect_deferred_answers, open_questions, take_answer
+from rsched.messages.questions import collect_deferred_answers, open_questions, take_answer
 from rsched.scheduling.gates.builtin import pending_answers
 from servers import authed_client, make_test_server
 

@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from rsched.core.paths import atomic_write_json
-from rsched.messages import inbox
+from rsched.messages import channels
 from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
 
@@ -80,7 +80,7 @@ def test_a_fork_with_an_instruction_files_it_and_starts_the_branch(server, clien
     record = json.loads(msgs[0].read_text(encoding="utf-8"))
     assert record["text"] == "Cost out option B over three years."
     assert record["via"] == "conversation"
-    assert inbox.user_authored(record["via"])      # the operator's own click started this
+    assert channels.user_authored(record["via"])      # the operator's own click started this
     # the wake is the branch's, asked for on the branch's own slug
     assert client.app.state.runner.woken == [(slug, "converse")]
 

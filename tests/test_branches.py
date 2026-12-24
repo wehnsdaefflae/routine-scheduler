@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 from rsched.core.paths import atomic_write_json
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 from rsched.runs import branches
 from rsched.runs import conversations as conv_mod
 from servers import authed_client, seeded_server
@@ -246,10 +246,10 @@ def test_handback_is_delivered_on_the_branch_channel_not_the_user_one(server):
                        summary="done")
     record = json.loads(next((d / "inbox").glob("msg-branch-*.json")).read_text())
     assert record["via"] == "branch"
-    assert record["via"] in inbox.LIVE_MESSAGE_VIAS      # the parent's next reply drains it
-    assert record["via"] not in inbox.USER_MESSAGE_VIAS  # …but nothing wakes the parent for it
-    assert not inbox.user_authored(record["via"])
-    assert not inbox.has_pending_messages(d, vias=inbox.USER_MESSAGE_VIAS)
+    assert record["via"] in channels.LIVE_MESSAGE_VIAS      # the parent's next reply drains it
+    assert record["via"] not in channels.USER_MESSAGE_VIAS  # …but nothing wakes the parent for it
+    assert not channels.user_authored(record["via"])
+    assert not inbox.has_pending_messages(d, vias=channels.USER_MESSAGE_VIAS)
 
 
 def test_handback_refuses_from_a_root_conversation(server):

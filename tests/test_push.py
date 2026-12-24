@@ -13,7 +13,7 @@ from helpers import tmp_server
 from rsched.config import ServerConfig
 from rsched.daemon import push
 from rsched.daemon.events import EventBus
-from rsched.messages import inbox
+from rsched.messages import questions
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def test_subscription_store_upserts_by_endpoint(tmp_path):
 def test_notify_pushes_each_new_decision_once(make_routine, tmp_path, monkeypatch):
     server = _server(tmp_path)
     d = make_routine(slug="asker")
-    inbox.file_question(d, "q-1", "Ship it?", ["yes", "no"], "20260712-070000")
+    questions.file_question(d, "q-1", "Ship it?", ["yes", "no"], "20260712-070000")
     push.add_subscription(server, SUB_A)
     sent: list[dict] = []
     monkeypatch.setattr(push, "_send_one", lambda _srv, sub, payload: sent.append(payload) or True)
@@ -79,7 +79,7 @@ def test_notify_pushes_each_new_decision_once(make_routine, tmp_path, monkeypatc
     # the same decision never pushes twice…
     assert push.notify_new_decisions(server) == 0
     # …but a new one does
-    inbox.file_question(d, "q-2", "And now?", [], "20260712-080000")
+    questions.file_question(d, "q-2", "And now?", [], "20260712-080000")
     assert push.notify_new_decisions(server) == 1
     assert sent[-1]["tag"] == "rsched-q-2"
 
@@ -92,7 +92,7 @@ def test_answered_decision_is_withdrawn(make_routine, tmp_path, monkeypatch):
 
     server = _server(tmp_path)
     d = make_routine(slug="asker")
-    inbox.file_question(d, "q-1", "Ship it?", ["yes", "no"], "20260712-070000")
+    questions.file_question(d, "q-1", "Ship it?", ["yes", "no"], "20260712-070000")
     push.add_subscription(server, SUB_A)
     sent: list[dict] = []
     monkeypatch.setattr(push, "_send_one", lambda _srv, sub, payload: sent.append(payload) or True)
@@ -148,7 +148,7 @@ def test_a_standing_proposal_is_pushed_and_withdrawn_once_decided(tmp_path, monk
 def test_notify_is_a_noop_without_subscribers(make_routine, tmp_path, monkeypatch):
     server = _server(tmp_path)
     d = make_routine(slug="quiet")
-    inbox.file_question(d, "q-9", "Anyone?", [], "20260712-070000")
+    questions.file_question(d, "q-9", "Anyone?", [], "20260712-070000")
     called = []
     monkeypatch.setattr(push, "_send_one", lambda *a: called.append(a) or True)
     assert push.notify_new_decisions(server) == 0

@@ -9,7 +9,7 @@ page — a READ MODEL: nothing here writes a message.
                 delivery vehicle). User-creatable/editable/deletable while it waits.
     outbox    — reports THIS routine addressed to another that the recipient has NOT yet
                 consumed: ledger order rows with `target` and no `delivered` stamp. A
-                retracted row (`reports.retract_report`) leaves the folder — it is neither
+                retracted row (`ledger.retract_report`) leaves the folder — it is neither
                 waiting nor consumed; the Messages page still lists it, status `dropped`.
     read      — already consumed by THIS routine: `runs/<ts>/consumed/msg-*.json`,
                 newest first. Read-only — history, not a work queue.
@@ -30,7 +30,7 @@ from pathlib import Path
 from rsched.core.paths import read_json
 from rsched.core.stamps import instant
 from rsched.messages.inbox import optional_freight
-from rsched.messages.reports.reports import read_reports, reports_path
+from rsched.messages.reports.ledger import read_reports, reports_path
 
 READ_CAP = 50            # the read folder is history — cap it, newest first
 _UNDATED = datetime.min.replace(tzinfo=UTC)
@@ -43,7 +43,7 @@ def _msg_row(path: Path, *, folder: str, editable: bool, run_ts: str = "") -> di
             "text": str(rec.get("text") or ""),
             "from": str(rec.get("from") or rec.get("source") or rec.get("via") or "user"),
             # The optional keys of the `msg-*` shape, in the one spelling its owner defines
-            # (`engine/inbox.optional_freight`). Attachments (D275) are rels under the routine
+            # (`messages/inbox.optional_freight`). Attachments (D275) are rels under the routine
             # dir, rendered through `/routines/{slug}/attachment`, and are carried on a
             # CONSUMED row too: the message moves into `runs/<ts>/consumed/` while the files
             # never move, so history shows what a run was actually given.

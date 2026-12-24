@@ -63,7 +63,7 @@ def test_a_patch_that_never_landed_is_negative_not_merely_open(tmp_path):
     record = json.loads((rdir / "questions" / "answered" / "q-1.json").read_text(encoding="utf-8"))
     assert record["proof"]["a: raise it to 500"]["state"] == proofs.NEGATIVE
     assert proofs.unproven(record) is True
-    assert proofs.louder_than_open(record) is True
+    assert proofs.state_of(record) == proofs.NEGATIVE
 
 
 def test_an_unknown_predicate_leaves_the_state_alone(tmp_path):

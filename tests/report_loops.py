@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from helpers import bare_routine
-from rsched.messages.reports.reports import (
+from rsched.messages.reports.ledger import (
     read_reports,
     reports_path,
 )

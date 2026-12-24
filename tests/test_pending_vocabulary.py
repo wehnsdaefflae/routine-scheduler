@@ -233,7 +233,7 @@ def test_a_writer_that_goes_straight_to_the_queue_is_judged_too(server):
     write, where every writer must pass — `queue` refuses instead of filing."""
     fields = {"slug": "fau-comms-steward", "name": "F", "instruction": "p",
               "workflow": "generate", "pattern": "", "produces": PRODUCES}
-    with pytest.raises(pendingvocab.Refused, match="workflow:"):
+    with pytest.raises(pending.Refused, match="workflow:"):
         pending.queue(server, kind="create_routine", routine="routine-improver",
                       run_id="r:1", fields=fields, summary="s")
     assert _queued(server) == []

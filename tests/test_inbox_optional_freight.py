@@ -41,7 +41,7 @@ def test_every_reader_of_the_shape_agrees_on_a_malformed_value(tmp_path):
     Before this they did not — which is the whole of F-12.
     """
     from rsched.core.paths import atomic_write_json
-    from rsched.messages.api_audit import queued_messages
+    from rsched.messages.audit_feedback import queued_messages
     from rsched.readmodels.messages import _msg_row
 
     inbox = tmp_path / "inbox"

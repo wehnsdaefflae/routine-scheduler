@@ -9,7 +9,7 @@ from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import mirror as hookmirror
 from rsched.hooks import model as hooks
 from rsched.hooks import store as hookstore
-from rsched.messages.reports import reports
+from rsched.messages.reports import ledger
 from rsched.reminders import store as remstore
 from rsched.scheduling import scheduleproj
 from scripted_endpoint import finish
@@ -77,7 +77,7 @@ def test_no_mechanism_invents_a_vocabulary_value(tmp_path, make_routine, scripte
     """The companion to "no mechanism adds a field": no mechanism adds a VALUE either."""
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
-    reports.file_report(home, routine="builder", run_id="builder:1", title="t",
+    ledger.file_report(home, routine="builder", run_id="builder:1", title="t",
                         target="self-audit")
     d = make_routine(slug="vocr")
     set_capabilities(d, reminders="local")

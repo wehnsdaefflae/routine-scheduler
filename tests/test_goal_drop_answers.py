@@ -19,7 +19,7 @@ def goal(verb: str, **fields) -> dict:
 
 
 def _answer(routine_dir: Path, qid: str, question: str, answer: str, *, ts: str) -> None:
-    """One settled answer, in the shape `inbox_questions._archive_answer` writes."""
+    """One settled answer, in the shape `questions._archive_answer` writes."""
     from rsched.core.paths import atomic_write_json
 
     adir = routine_dir / "questions" / "answered"

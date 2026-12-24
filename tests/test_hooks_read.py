@@ -10,8 +10,13 @@ from pathlib import Path
 import pytest
 
 from rsched.core.paths import read_jsonl
-from rsched.messages.reports.reportproj import stream_rows
-from rsched.messages.reports.reports import file_report, fold_rows, read_reports, reports_path
+from rsched.messages.reports.ledger import (
+    file_report,
+    fold_rows,
+    read_reports,
+    reports_path,
+    stream_rows,
+)
 
 LIVE = Path("/home/mark/routines")
 

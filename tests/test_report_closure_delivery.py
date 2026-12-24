@@ -6,7 +6,7 @@ from helpers import bare_routine
 from report_loops import _loop, _rows
 from rsched.engine.actions.admin_handlers import handle_report
 from rsched.messages.inbox import drain_messages
-from rsched.messages.reports.reports import stamp_delivered
+from rsched.messages.reports.ledger import stamp_delivered
 
 
 @pytest.mark.parametrize("disposal", ["answers", "settles"])

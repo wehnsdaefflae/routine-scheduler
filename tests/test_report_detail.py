@@ -8,7 +8,7 @@ from helpers import bare_routine
 from report_loops import _loop, _rows
 from rsched.engine.actions.admin_handlers import handle_report
 from rsched.engine.observations.observations import format_observation
-from rsched.messages.reports.report_detail import DETAIL_MAX, clip_detail
+from rsched.messages.reports.delivery import DETAIL_MAX, clip_detail
 
 
 def test_the_dropped_count_does_not_depend_on_knowing_the_row_id():
@@ -20,17 +20,6 @@ def test_the_dropped_count_does_not_depend_on_knowing_the_row_id():
     assert clip_detail(detail)[1] == clip_detail(detail, "R1")[1]
     assert clip_detail(detail, "R1")[0].endswith("]")
     assert "R1" in clip_detail(detail, "R1")[0]
-
-
-def test_the_name_every_caller_knows_still_resolves():
-    """`reports.clip_detail` / `reports.DETAIL_MAX` are what the engine and the docs name, and
-    D177 moved the code to `report_detail`. The re-export is load-bearing: `admin_handlers`
-    calls `reports.clip_detail` to measure the filer's warning."""
-    from rsched.messages.reports import report_detail, reports
-
-    assert reports.clip_detail is report_detail.clip_detail
-    assert reports.DETAIL_MAX == report_detail.DETAIL_MAX == DETAIL_MAX
-    assert reports.TRUNCATION_NOTE is report_detail.TRUNCATION_NOTE
 
 
 def test_an_over_long_detail_says_it_was_cut_everywhere_it_lands(tmp_path):

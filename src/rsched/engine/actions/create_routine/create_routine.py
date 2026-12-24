@@ -276,7 +276,7 @@ def _for_non_conversation(ctx: RunContext, fields: dict) -> dict | None:
                           "your finish summary and let the run that started you decide."}
     if not is_root_conversation(ctx):
         # judged against the live vocabulary first, so a bad proposal is refused to THIS run
-        from rsched.messages.pendingvocab import queued_routine_obs
+        from rsched.messages.pending import queued_routine_obs
         return queued_routine_obs(ctx, fields)
     return None
 

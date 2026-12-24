@@ -9,7 +9,7 @@ import re
 import yaml
 from playwright.sync_api import expect
 
-from rsched.messages.reports import reports
+from rsched.messages.reports import ledger
 
 from .helpers import picker_ready, unfold, until, visible_toast
 
@@ -61,12 +61,12 @@ def test_messages_folders_and_outbox_retract(ui, ui_page, make_routine):
     consumed.mkdir(parents=True, exist_ok=True)
     (consumed / "msg-0.json").write_text(
         json.dumps({"text": "old note", "ts": "2025-12-31T00:00:00"}), encoding="utf-8")
-    _, rid, _ = reports.file_report(ui.routines, routine="uir", run_id="uir:1",
+    _, rid, _ = ledger.file_report(ui.routines, routine="uir", run_id="uir:1",
                                  title="pending hand-off", detail="please fix it",
                                  target="peer", target_dir=peer)
-    _, rid2, _ = reports.file_report(ui.routines, routine="uir", run_id="uir:1",
+    _, rid2, _ = ledger.file_report(ui.routines, routine="uir", run_id="uir:1",
                                   title="landed hand-off", target="peer", target_dir=peer)
-    reports.stamp_delivered(ui.routines, [{"report": rid2}], run_id="peer:20260102-000000")
+    ledger.stamp_delivered(ui.routines, [{"report": rid2}], run_id="peer:20260102-000000")
 
     ui_page.goto(f"{ui.url}#/routine/uir")
     ui_page.wait_for_selector("h2:has-text('Messages')")
@@ -97,7 +97,7 @@ def test_messages_folders_and_outbox_retract(ui, ui_page, make_routine):
     expect(ui_page.locator(".msg-item.outbox")).to_have_count(0)
     expect(ui_page.locator(".msg-tab", has_text="Outbox 0")).to_be_visible()
     assert not (peer / "inbox" / f"msg-rep-{rid}.json").exists()
-    rows = {r["id"]: r for r in reports.read_reports(reports.reports_path(ui.routines))}
+    rows = {r["id"]: r for r in ledger.read_reports(ledger.reports_path(ui.routines))}
     assert rows[rid]["retracted"]["ts"]
 
 

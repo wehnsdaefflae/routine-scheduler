@@ -20,7 +20,7 @@ from rsched.core import pidident
 from rsched.core.ids import is_slug
 from rsched.core.memo import copy_value, fingerprint, stat_memoized
 from rsched.core.paths import read_json
-from rsched.messages.inbox import open_questions
+from rsched.messages.questions import open_questions
 
 from . import finishline
 

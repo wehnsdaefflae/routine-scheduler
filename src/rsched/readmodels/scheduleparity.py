@@ -170,8 +170,8 @@ def week_one_shots(server, slugs: list[str], start: datetime,
     The switch the D152 campaign ends on. The stream decides, and the comparison that used to
     be report-only is now what makes the switch safe rather than what postpones it: a request
     the spool holds and the fold does not is SERVED FROM THE SPOOL and filed as a divergence,
-    so no reading of this route can lose a one-shot. That is `reportread`'s rule, which the
-    report ledger's own read half was built on.
+    so no reading of this route can lose a one-shot. That is the rule the report ledger's own
+    read half was built on (`messages/reports/ledger.py`).
 
     Both readings are still taken on every read, and that is deliberate: the fold alone would
     silently drop a fire whose `record_armed` write failed — best-effort by design — and the

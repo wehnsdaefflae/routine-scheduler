@@ -2,7 +2,7 @@
 with its status, purpose, origin and the changelog rows that addressed it (docs/items.md;
 the page rename is D74 — the ids and the endpoint keep the item vocabulary).
 
-Mostly the READ half; `api_audit` keeps the page's structured write channel (reviewer
+Mostly the READ half; `api_audit.py` keeps the page's structured write channel (reviewer
 feedback into the self-audit routine's inbox) and `api_messages` the free-form one, while the
 write that lives HERE is about an item rather than addressed to a run: as a side effect of
 SERVING the index, each item's origin stamp (firstseen.py — this handler is the one place
@@ -23,10 +23,12 @@ from pydantic import BaseModel, ConfigDict
 from rsched.core import memo
 from rsched.items import firstseen
 from rsched.items.records import SELF_AUDIT_SLUG, read_header
-from rsched.messages.api_audit import _routine_dir, answered_decisions, queued_messages
+from rsched.messages.audit_feedback import answered_decisions, queued_messages
 from rsched.readmodels.items import item_counts, item_purpose, summaries
 from rsched.readmodels.items import items as items_model
 from rsched.runs import registry
+
+from .api_audit import audit_dir
 
 router = APIRouter(tags=["items"])
 
@@ -71,9 +73,9 @@ def orphans(request: Request) -> list[dict]:
     server = request.app.state.server
     home = server.routines_home
     _, installed = _fleet(request)
-    ledger = (items_model.build(_routine_dir(request), home)["items"]
-              if _routine_dir(request).is_dir() else [])
-    return (orphans_model.load(_routine_dir(request))
+    ledger = (items_model.build(audit_dir(request), home)["items"]
+              if audit_dir(request).is_dir() else [])
+    return (orphans_model.load(audit_dir(request))
             + orphans_model.load_undelivered(home, installed)
             + list(prose_closures.load(home))
             + design_orders.unrecorded(server.source_repo, ledger))
@@ -87,7 +89,7 @@ def discard_orphan(request: Request, report_id: str) -> dict:
     row is not an undelivered orphan (delivered, already retracted, unaddressed, or its delivery
     is still waiting — that one is retracted from the routine's outbox instead).
     """
-    from rsched.messages.reports.reports import discard_undelivered_report
+    from rsched.messages.reports.ledger import discard_undelivered_report
 
     home = request.app.state.server.routines_home
     try:
@@ -128,7 +130,7 @@ def items(request: Request,
     exchanges, all under one `reports` chip. A run summary has no purpose and matches neither.
     """
     server = request.app.state.server
-    routine_dir = _routine_dir(request)
+    routine_dir = audit_dir(request)
     exists = routine_dir.is_dir()
     # A run's finish summary is an item too, and it comes from `registry.scan` rather than from
     # the maintenance record — so it is merged in BEFORE filtering, and it is served on the

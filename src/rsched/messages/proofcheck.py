@@ -1,73 +1,47 @@
-"""CHECKING a decision's proof — the half that turns D220's promise into a fact.
+"""CHECKING a decision's proof: for each answered decision whose chosen option is still owed,
+run that option's predicate and write `positive` or `negative` back to the archived record.
 
-`rsched/messages/proofs.py` holds the vocabulary and the state machine; this module runs the checks.
-For each answered decision whose chosen option sits `in_progress`, it runs that option's predicate
-and writes `positive` (the proof is there, so the actions can be assumed performed) or `negative`
-(the actions were performed and the proof is STILL absent — the operator's own "unexpected event"
-state, and the case nothing on this instance notices today).
-
-## Why the registry is small, and why an unknown predicate changes nothing
-
-A predicate is a named, computable check. Exactly one is implementable from what a decision
-record already carries:
-
-* `config_patch_live` — the decision proposed a `config_patch`, so the proof is that the live
-  config holds those values. It is a PATCH, so it is compared key by key: the live config holds
-  far more than the patch names, and a whole-object comparison would call every real answer
-  negative. `config_target` (D123/F458) decides WHOSE config is read — reading the asker's own
-  would prove the wrong thing, forever negatively.
-
-Everything else a routine might promise — a release that names an item, a row that was dropped,
-a file that exists — is a predicate THAT routine can compute and this module cannot, because
-the evidence lives in its own state. So an id with no entry here is `unknown` and the sweep
-LEAVES THE STATE ALONE. A check that cannot run must never read as a check that failed:
-otherwise every predicate nobody has implemented turns into a false alarm on the operator's
-page, which is the opposite of what D220 asks for.
-
-## What the sweep writes, and what it must never touch
-
-Only `questions/answered/*.json` — the durable archive that is what a settled card is rebuilt
-from (F525) — and only the `proof` map inside it. A record with no proof is not rewritten at
-all: every decision the fleet has ever answered is in that state, and re-stamping settled
-history on the day this ships would be a change nobody asked for.
-
-A `positive` proof is never re-checked (it cleared the row; the work landed). A `negative` one
-IS, every sweep: the operator applies a patch a day later, and a loud state that cannot clear
-itself is a state he learns to ignore.
+A check that cannot run never reads as one that failed: an unknown predicate, or one that
+raises, leaves the state alone. Only the `proof` map of an archived record is written, and a
+record with no proof is not rewritten at all. A `positive` proof is never re-checked; a
+`negative` one is, every sweep, so a decision carried out late can clear itself.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
-from rsched.core.paths import atomic_write_json, read_json
+from rsched.core.paths import atomic_write_json, read_json, read_yaml
 
-from . import proofs
+from . import proofs, questions
 
 log = logging.getLogger("rsched.messages.proofcheck")
 
 
+class Predicate(Protocol):
+    """A named, computable check over one decision record."""
+
+    def __call__(self, record: dict, *, rdir: Path, routines_home: Path | None) -> bool: ...
+
+
 def _live_config(record: dict, rdir: Path, routines_home: Path | None) -> dict:
     """The config the patch would have landed in — the target's, or the asker's own."""
-    import yaml
     target = str(record.get("config_target") or "").strip()
     path = ((routines_home / target / "routine.yaml")
             if target and routines_home else rdir / "routine.yaml")
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+        loaded = read_yaml(path)
     except (OSError, ValueError):
         return {}
     return loaded if isinstance(loaded, dict) else {}
 
 
 def _holds(live: object, patch: dict) -> bool:
-    """Does `live` hold every key the patch names, to the value it names? Key by key.
-
-    A patch body is a partial document: `{"budgets": {"max_turns": 500}}` says nothing about
-    `max_minutes`, and a whole-object comparison would therefore read every applied patch as
-    not applied.
+    """Does `live` hold every key the patch names, to the value it names? Key by key: a patch
+    is a partial document, and a whole-object comparison would read every applied patch as not
+    applied.
     """
     if not isinstance(live, dict):
         return False
@@ -82,11 +56,8 @@ def _holds(live: object, patch: dict) -> bool:
 
 
 def config_patch_live(record: dict, *, rdir: Path, routines_home: Path | None) -> bool:
-    """Is the `config_patch` this decision proposed LIVE in the config it targets?
-
-    False when the record carries no patch at all: such a decision should not have been filed
-    with this predicate, and claiming its proof positive would be the silent assumption the
-    whole lifecycle exists to remove.
+    """Is the `config_patch` this decision proposed LIVE in the config it targets? False when
+    the record carries no patch: nothing may be assumed proven.
     """
     patch = record.get("config_patch")
     if not isinstance(patch, dict) or not patch:
@@ -94,23 +65,19 @@ def config_patch_live(record: dict, *, rdir: Path, routines_home: Path | None) -
     return _holds(_live_config(record, rdir, routines_home), patch)
 
 
-#: Predicate id → the check. Every entry needs a real reader (the sweep below is it) and a
-#: documented reading, because a routine filing a decision chooses from this table.
-PREDICATES: dict[str, Callable[..., bool]] = {"config_patch_live": config_patch_live}
+#: Predicate id → the check. A routine filing a decision chooses from this table; anything else
+#: it might promise is evidence in its own state, which this instance cannot compute.
+PREDICATES: dict[str, Predicate] = {"config_patch_live": config_patch_live}
 
 
 def known(predicate: str) -> bool:
-    """Can this instance check that predicate? — for a surface that must say so, and for a
-    routine choosing one at filing time.
-    """
+    """Can this instance check that predicate?"""
     return str(predicate) in PREDICATES
 
 
 def run_predicate(predicate: str, record: dict, *, rdir: Path | None = None,
                   routines_home: Path | None = None) -> bool:
-    """Run one predicate by id. KeyError for an unknown one — the sweep asks `known` first,
-    so reaching this with a bad id is a caller's bug and must be loud.
-    """
+    """Run one predicate by id. KeyError for an unknown one — a caller asks `known` first."""
     if predicate not in PREDICATES:
         raise KeyError(f"no proof predicate {predicate!r} — this instance can check "
                        f"{sorted(PREDICATES)}")
@@ -118,9 +85,7 @@ def run_predicate(predicate: str, record: dict, *, rdir: Path | None = None,
 
 
 def _outstanding(proof: dict) -> tuple[str, dict]:
-    """The option whose proof is still owed — `in_progress`, or `negative` (re-checked every
-    sweep, so a decision he carried out late can clear itself). ("", {}) when none is.
-    """
+    """The option whose proof is still owed — `in_progress` or `negative` — or ("", {})."""
     for option, entry in proof.items():
         if isinstance(entry, dict) and entry.get("state") in (proofs.IN_PROGRESS,
                                                               proofs.NEGATIVE):
@@ -130,11 +95,8 @@ def _outstanding(proof: dict) -> tuple[str, dict]:
 
 def check_record(record: dict, *, rdir: Path,
                  routines_home: Path | None = None) -> dict | None:
-    """That record with its proof moved on, or None when nothing moved.
-
-    None covers every reason to leave it alone: no proof, nothing outstanding, an unknown
-    predicate, or a predicate that raised. The caller writes only what it is given, so a
-    record this returns None for is not rewritten at all.
+    """That record with its proof moved on, or None when nothing moved: no proof, nothing
+    outstanding, an unknown predicate, one that raised, or a state that already says so.
     """
     proof = record.get("proof")
     if not isinstance(proof, dict) or not proof:
@@ -148,23 +110,18 @@ def check_record(record: dict, *, rdir: Path,
     try:
         found = run_predicate(predicate, record, rdir=rdir, routines_home=routines_home)
     except Exception:
-        # Never let one routine's unreadable config stop the sweep over the others, and never
-        # record a verdict an exception produced: an inference resting on nothing is worse
-        # than an honest "still in progress".
+        # One routine's broken config must not stop the sweep over the others, and an exception
+        # is no verdict.
         log.exception("proof predicate %s raised for %s", predicate, record.get("qid"))
         return None
     if entry.get("state") == (proofs.POSITIVE if found else proofs.NEGATIVE):
-        return None                      # already says that; re-stamping would be noise
+        return None
     return {**record, "proof": proofs.checked(proof, option, found=found)}
 
 
 def sweep_routine(rdir: Path, *, routines_home: Path | None = None) -> int:
-    """Check every answered decision of ONE routine; returns how many proofs moved.
-
-    Reads the durable archive (`questions/answered/`), which is the record that survives the
-    run that consumed the answer — the pending file is gone by then (F525).
-    """
-    adir = Path(rdir) / "questions" / "answered"
+    """Check every answered decision of ONE routine; returns how many proofs moved."""
+    adir = questions.archive_dir(Path(rdir))
     if not adir.is_dir():
         return 0
     moved = 0

@@ -125,7 +125,7 @@ async def test_tick_fires_due_injects_reason_and_consumes(tmp_path):
 
 
 async def test_the_wake_up_text_goes_through_the_one_inbox_writer(tmp_path, monkeypatch):
-    """F499: `engine.inbox.file_message` is the ONE writer of the msg-* shape, and `name=`
+    """F499: `messages.inbox.file_message` is the ONE writer of the msg-* shape, and `name=`
     exists for exactly the channels whose filename is a KEY (`once-<id>` is an idempotency
     key — a crash between the write and the unlink must re-deliver the same file, not queue
     a second). This manager hand-rolled the filename beside that writer."""

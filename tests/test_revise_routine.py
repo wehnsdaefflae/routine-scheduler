@@ -10,7 +10,7 @@ import pytest
 
 from rsched.engine.actions.create_routine.create_routine import handle_create_routine
 from rsched.engine.actions.create_routine.reviseroutine import KIND
-from rsched.messages import pending, reciperevise
+from rsched.messages import pending, recipe_invitations
 from servers import seeded_server
 
 ASK = {"target": "vodafone-outage-claims", "name": "x", "revises": True,
@@ -57,7 +57,7 @@ def test_a_revision_files_one_decision_and_writes_nothing(improver, server):
     [rec] = pending.load_all(home)
     assert rec["kind"] == KIND and rec["fields"]["target"] == "vodafone-outage-claims"
     # nothing reached the recipe, and nothing is waiting for the target's next run either
-    assert reciperevise.pending(home, "vodafone-outage-claims") == []
+    assert recipe_invitations.pending(home, "vodafone-outage-claims") == []
     assert "scan.md" not in (home / "vodafone-outage-claims" / "main.md").read_text()
     # one standing card per proposer × target × wording
     handle_create_routine(improver, ASK)
@@ -74,12 +74,12 @@ def test_approving_the_card_hands_the_lines_to_the_target(improver, server):
         r = c.post(f"/api/pending-creations/{rec['id']}/materialize")
         assert r.status_code == 200, r.text
         assert r.json()["revises"] == "vodafone-outage-claims"
-    [waiting] = reciperevise.pending(home, "vodafone-outage-claims")
+    [waiting] = recipe_invitations.pending(home, "vodafone-outage-claims")
     assert waiting.is_file() and pending.load_all(home) == []
     # the target's run is told whose words they are, and may refuse a line it finds wrong
-    told = reciperevise.instruction(reciperevise.take(home, "vodafone-outage-claims"))
+    told = recipe_invitations.instruction(recipe_invitations.take(home, "vodafone-outage-claims"))
     assert "routine-improver" in told and "NOT YOURS" in told
     assert "do NOT make that edit" in told
     assert "routine.yaml" in told and "sealed" in told
     # one-shot: consumed entries are gone, so the next fire is not handed them again
-    assert reciperevise.pending(home, "vodafone-outage-claims") == []
+    assert recipe_invitations.pending(home, "vodafone-outage-claims") == []

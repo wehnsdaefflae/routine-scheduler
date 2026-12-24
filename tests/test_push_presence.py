@@ -10,7 +10,7 @@ from helpers import tmp_server
 from rsched.config import ServerConfig
 from rsched.core.paths import atomic_write_json
 from rsched.daemon import push
-from rsched.messages import inbox
+from rsched.messages import questions
 
 SUB_A = {"endpoint": "https://push.example/a", "keys": {"p256dh": "x", "auth": "y"}}
 
@@ -42,7 +42,7 @@ def _catch(monkeypatch) -> list[dict]:
 def test_no_push_while_he_is_at_the_console(make_routine, tmp_path, monkeypatch):
     server = _server(tmp_path)
     d = make_routine(slug="asker")
-    inbox.file_question(d, "q-present", "Ship it?", ["yes", "no"], "20260712-070000")
+    questions.file_question(d, "q-present", "Ship it?", ["yes", "no"], "20260712-070000")
     push.add_subscription(server, SUB_A)
     sent = _catch(monkeypatch)
     push.note_presence(server)
@@ -57,7 +57,7 @@ def test_one_push_once_the_presence_window_lapses(make_routine, tmp_path, monkey
     """
     server = _server(tmp_path)
     d = make_routine(slug="asker")
-    inbox.file_question(d, "q-lapse", "Ship it?", ["yes", "no"], "20260712-070000")
+    questions.file_question(d, "q-lapse", "Ship it?", ["yes", "no"], "20260712-070000")
     push.add_subscription(server, SUB_A)
     sent = _catch(monkeypatch)
 
@@ -75,7 +75,7 @@ def test_nothing_is_pushed_if_he_settled_it_while_he_was_here(make_routine, tmp_
     """
     server = _server(tmp_path)
     d = make_routine(slug="asker")
-    inbox.file_question(d, "q-settled", "Ship it?", ["yes", "no"], "20260712-070000")
+    questions.file_question(d, "q-settled", "Ship it?", ["yes", "no"], "20260712-070000")
     push.add_subscription(server, SUB_A)
     sent = _catch(monkeypatch)
     push.note_presence(server)
@@ -94,7 +94,7 @@ def test_a_withdrawal_is_never_held_by_presence(make_routine, tmp_path, monkeypa
     """
     server = _server(tmp_path)
     d = make_routine(slug="asker")
-    inbox.file_question(d, "q-away", "Ship it?", ["yes", "no"], "20260712-070000")
+    questions.file_question(d, "q-away", "Ship it?", ["yes", "no"], "20260712-070000")
     push.add_subscription(server, SUB_A)
     sent = _catch(monkeypatch)
     assert push.notify_new_decisions(server) == 1        # pushed while he was away

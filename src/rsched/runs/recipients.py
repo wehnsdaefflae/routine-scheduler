@@ -1,25 +1,11 @@
 """Who would READ what is sent to a routine — and, when nobody would, where to send it instead.
 
-A report addressed to a routine is delivered into its inbox and read on its next run; a note in
-a shared store is read at its addressee's next boot. A routine that starts no run — switched off
-by the operator (`enabled: false`) or retired by its finish line — reads neither, so both
-channels refuse at the moment of SENDING (F614 for reports, `note_refusal` for notes): the one
-moment the sender still holds the context to redirect it.
-
-A refusal that only said "off" left the sender guessing where the work went, and the usual
-reason a routine is switched off is that its work MOVED — two routines merged, or several became
-the JOBS of one (docs/jobs.md). So every refusal carries SUGGESTIONS: routines that would read
-the message, each with why, best first —
-
-1. the routine that CARRIES the target as a job: a job whose `origin` names it. The job is
-   named too, so the hand-off lands on the right work inside that routine;
-2. the target's lane-mates — routines fired in the same chain;
-3. the routines sharing a store with it;
-4. the routines sharing a tag with it, most shared tags first.
-
-Every suggestion is a routine that reads (`reads`): offering another switched-off routine would
-only buy the sender a second refusal. None at all is an honest answer — triage (a report with
-no `target`) is read whatever happens, and every refusal names it.
+A routine that starts no run (switched off, or retired by its finish line) reads neither a
+report in its inbox nor a note in a shared store, so both channels refuse at the moment of
+SENDING, while the sender still holds the context to redirect. Every refusal carries
+SUGGESTIONS, best first: the routine that carries the target as a JOB, its lane-mates, the
+routines sharing a store with it, then those sharing a tag. Every suggestion is a routine that
+reads; none at all is an honest answer, and triage is named by every refusal.
 """
 
 from __future__ import annotations
@@ -29,7 +15,8 @@ from pathlib import Path
 
 from rsched.config import ServerConfig
 from rsched.fleet import jobs, lanes, sharedstores
-from rsched.runs import registry
+
+from . import registry
 
 #: How many suggestions a refusal carries — enough to choose between, short enough to read.
 LIMIT = 6
@@ -37,11 +24,14 @@ LIMIT = 6
 
 @dataclass(frozen=True)
 class Suggestion:
+    """One routine that would read the message, and why it is offered."""
+
     slug: str
     why: str
     job: str = ""           # the job inside `slug` that carries the work, when one does
 
     def as_dict(self) -> dict:
+        """The suggestion as an observation carries it; `job` is absent rather than empty."""
         return {"slug": self.slug, "why": self.why, **({"job": self.job} if self.job else {})}
 
 

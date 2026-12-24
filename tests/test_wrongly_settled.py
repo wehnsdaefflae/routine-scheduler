@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 
 from rsched.cli import cli
-from rsched.messages.reports.report_threads import disposed_by_non_owner
-from rsched.messages.reports.reports import (
-    Disposal,
+from rsched.messages.reports.disposal import Disposal
+from rsched.messages.reports.ledger import (
     file_report,
     read_reports,
     reports_path,
     retract_report,
 )
+from rsched.messages.reports.threads import disposed_by_non_owner
 
 
 def _file(home: Path, routine: str, title: str, *, target: str = "",

@@ -1,10 +1,10 @@
-"""The reviewer-feedback channel's durable state (web/api_audit): the answered-decision markers
+"""The reviewer-feedback channel's durable state (messages/audit_feedback): the answered-decision markers
 that keep an answered audit decision from re-presenting once a run drains its message."""
 
 from __future__ import annotations
 
 from rsched.core.paths import read_json
-from rsched.messages.api_audit import Feedback, write_feedback
+from rsched.messages.audit_feedback import Feedback, write_feedback
 from run_builders import hammer
 
 

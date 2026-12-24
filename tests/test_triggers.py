@@ -151,7 +151,7 @@ async def test_tick_fires_once_and_injects_every_payload(tmp_path):
 
 
 async def test_the_injection_goes_through_the_one_inbox_writer(tmp_path, monkeypatch):
-    """F499: `engine.inbox.file_message` is the ONE writer of the msg-* shape, and `name=`
+    """F499: `messages.inbox.file_message` is the ONE writer of the msg-* shape, and `name=`
     exists for exactly the channels whose filename is a KEY. This manager hand-rolled its
     own `atomic_write_json(... / "inbox" / f"msg-trig-…")` beside it — the drift the single
     writer exists to prevent, one `ts` spelling and one uniqueness rule per endpoint."""

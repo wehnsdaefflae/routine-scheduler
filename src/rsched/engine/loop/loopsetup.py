@@ -28,12 +28,12 @@ def _take_invited_revisions(ctx: RunContext) -> bool:
     if ctx.depth > 0 or runkind.is_conversation(ctx) or runkind.is_detached_run(ctx):
         return False
     try:
-        from rsched.messages import inbox, reciperevise
-        records = reciperevise.take(ctx.server.routines_home, ctx.routine.slug)
+        from rsched.messages import inbox, recipe_invitations
+        records = recipe_invitations.take(ctx.server.routines_home, ctx.routine.slug)
         if not records:
             return False
         # `web-converse` is a LIVE via, so this leg's own boot drains it.
-        inbox.file_message(ctx.routine.dir, reciperevise.instruction(records),
+        inbox.file_message(ctx.routine.dir, recipe_invitations.instruction(records),
                            via="web-converse")
     except OSError:
         return False
@@ -46,9 +46,9 @@ def _revise_unlock(loop, ctx: RunContext, *, resume: bool) -> tuple[bool, bool]:
 
     The /revise marker is read once and cleared here; an unlocked leg gains the file-edit kinds
     even where `tools:` omits them. An invited revision from another routine (D198,
-    rsched/messages/reciperevise.py) is the same one-leg unlock, consumed at init so a run is never
-    rewritten mid-flight. It is taken before a full-leg marker (so it is not skipped unread),
-    but not on a narrow leg, which makes only the edit its card approved.
+    rsched/messages/recipe_invitations.py) is the same one-leg unlock, consumed at init so a
+    run is never rewritten mid-flight. It is taken before a full-leg marker (so it is not
+    skipped unread), but not on a narrow leg, which makes only the edit its card approved.
     """
     from rsched.runs.revise import REVISE_KINDS, clear_revise_marker, is_narrow, revise_marker
     marker = revise_marker(ctx.run_dir)

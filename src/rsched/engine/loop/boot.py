@@ -22,8 +22,8 @@ from rsched.engine.prompt.composer import (
 )
 from rsched.fleet import sharedstores
 from rsched.library import rules
-from rsched.messages import inbox
-from rsched.messages.reports import reports
+from rsched.messages import channels, inbox, questions
+from rsched.messages.reports import ledger
 from rsched.runs import rewind, runkind
 from rsched.runs.transcript import read_events
 
@@ -74,7 +74,7 @@ def boot(loop) -> None:
         # …but NEVER on the narrow revise leg, which may act on nothing but its approved edit
         # list: consuming there marks an answer read by the one leg unable to do anything
         # about it, and the next fresh run never sees it (`reviseleg.consumes_answers`).
-        deferred_qa = (inbox.collect_deferred_answers(
+        deferred_qa = (questions.collect_deferred_answers(
             ctx.routine.dir, loop.consumed_dir,
             own_run_ts=ctx.run_ts if resuming else None)
             if reviseleg.consumes_answers(loop) else [])
@@ -82,11 +82,11 @@ def boot(loop) -> None:
         # is composed (the live twin is control.drain_injections).
         from rsched.engine.asks.requests import apply_deferred_decisions
         apply_deferred_decisions(loop, deferred_qa)
-        open_qs = inbox.open_questions(ctx.routine.dir)
+        open_qs = questions.open_questions(ctx.routine.dir)
         msgs = inbox.drain_messages(
             ctx.routine.dir, loop.consumed_dir,
-            vias=inbox.LIVE_MESSAGE_VIAS if resuming else None)
-        ctx.reports_open += reports.stamp_delivered(
+            vias=channels.LIVE_MESSAGE_VIAS if resuming else None)
+        ctx.reports_open += ledger.stamp_delivered(
             ctx.server.routines_home, msgs, run_id=ctx.run_id)
         # what is STILL queued is what the digest will name: the boundary clock counts it said
         freightnote.seed(loop)
@@ -219,7 +219,7 @@ def boot(loop) -> None:
     if ctx.depth == 0:
         while extra := inbox.drain_messages(
                 ctx.routine.dir, loop.consumed_dir,
-                vias=inbox.LIVE_MESSAGE_VIAS if resuming else None):
+                vias=channels.LIVE_MESSAGE_VIAS if resuming else None):
             _ingest(loop, extra, resuming=True)
         _setup_gap_note(loop)     # fresh boot AND resume: the library may have moved between
         # D223: a prompt already over the model's window gets a HARD COMPACTION that states

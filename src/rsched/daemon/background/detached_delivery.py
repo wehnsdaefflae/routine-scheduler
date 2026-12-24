@@ -25,7 +25,7 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
 from rsched.daemon import active_map
 from rsched.daemon.runner_state import _pid_alive
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 from rsched.runs import handback, registry
 
 log = logging.getLogger("rsched.daemon.background.detached_delivery")
@@ -141,14 +141,14 @@ async def wake_owner(mgr, owner_dir: Path, slug: str) -> None:
     if mgr.runner.is_active(active_map.home_of(mgr.server, owner_dir), slug) or (
             mgr.runner.draining):
         return
-    # the ONE inbox predicate (engine/inbox), asked about exactly what the wake's RESUMED leg
+    # the ONE inbox predicate (messages/inbox), asked about exactly what the wake's RESUMED leg
     # drains: LIVE_MESSAGE_VIAS — the user's own messages, a background result, a branch
     # hand-back, a one-shot's fire text. Anything else waiting (a report, audit feedback) is a
     # fresh run's freight (F359), so a wake for it consumed nothing and the next tick woke the
     # owner again: one full reply per tick for as long as the delivered task stood, the F367
     # loop on another channel. An unparseable file does not count either,
     # because the drain it would wake for is fail-closed on the same file.
-    if not inbox.has_pending_messages(owner_dir, vias=inbox.LIVE_MESSAGE_VIAS):
+    if not inbox.has_pending_messages(owner_dir, vias=channels.LIVE_MESSAGE_VIAS):
         return
     owner_cfg, _ = load_routine(owner_dir)
     if owner_cfg is None:

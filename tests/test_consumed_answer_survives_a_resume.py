@@ -98,9 +98,9 @@ def test_a_recovered_pair_claims_no_verdict_it_cannot_know():
     """The event carries the words and nothing else, so the patch receipt, the decline verdict
     and the proof line must all stay silent rather than assert a state nobody recorded."""
     from rsched.engine.loop.history import consumed_answers
-    from rsched.messages import answerlines
+    from rsched.messages import questions
 
     pair, = consumed_answers([{"type": "answer",
                                "payload": {"qid": "q-1", "question": "Q?", "text": EDIT,
                                            "source": "deferred"}}])
-    assert answerlines.suffixes(pair) == ""
+    assert questions.verdict_lines(pair) == ""

@@ -12,7 +12,7 @@ from helpers import run_context
 from rsched.core.paths import atomic_write_json
 from rsched.engine.prompt.composer import state_digest
 from rsched.messages import patchreceipt
-from rsched.messages.inbox_questions import collect_deferred_answers
+from rsched.messages.questions import collect_deferred_answers
 from servers import authed_client, make_test_server
 
 QID = "q-20261021-013505-40"
@@ -235,7 +235,7 @@ def test_an_open_question_carrying_no_patch_gains_nothing(tmp_path):
 #
 # The apply BUTTON was never affected: static/components/configproposal.js resolves
 # `q.config_target || q.routine`. So the fix is to read the receipt off the same field the
-# button trusts, which is also the field `engine/inbox_questions` writes on the record.
+# button trusts, which is also the field `messages/questions` writes on the record.
 
 
 def test_a_cross_routine_receipt_names_the_target_not_the_asker():
@@ -262,7 +262,7 @@ def test_the_digest_sentence_is_true_of_the_target():
 
 def test_a_self_patch_still_names_the_asker():
     """The common path, which must not regress into the fix: no `config_target` means the patch
-    is for the asking routine itself (`inbox_questions` omits the key then), and the asker IS
+    is for the asking routine itself (`questions` omits the key then), and the asker IS
     the right answer there."""
     fields = patchreceipt.receipt(
         {"qid": QID, "routine": "apir", "config_patch": {"budgets": {"max_turns": 600}}},
@@ -291,7 +291,7 @@ def test_the_pending_clause_names_the_target_the_apply_button_resolves_against()
 
 
 def test_the_pending_clause_stays_silent_when_no_surface_named_a_target():
-    """A self-patch names nobody — `inbox_questions` omits `config_target` then — and the
+    """A self-patch names nobody — `questions` omits `config_target` then — and the
     clause must not invent the asker as the target it does not have."""
     suffix = patchreceipt.pending_suffix(
         {"qid": QID, "config_patch": {"budgets": {"max_turns": 600}}})

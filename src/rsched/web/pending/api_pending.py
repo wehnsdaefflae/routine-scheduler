@@ -64,22 +64,23 @@ def _decide_unowned(server, rec: dict, body: Choice | None) -> dict:
     it — so the ledger says who decided, and nothing is answered in anybody else's name.
     """
     from rsched.daemon.watches.owed_watch import runs
-    from rsched.messages.reports import reports
+    from rsched.messages.reports import ledger
+    from rsched.messages.reports.disposal import Disposal
 
     f = rec.get("fields") or {}
     rid, title = str(f.get("report") or ""), str(f.get("title") or "")
     home = server.routines_home
     if body is None or body.choice == "close":
-        filed = reports.file_report(
+        filed = ledger.file_report(
             home, routine="operator", run_id="decisions-page", title=f"Closed: {title}",
             detail=f"{rid} had no owner for {f.get('days')} days; the operator closed it.",
-            disposal=reports.Disposal(settles=(rid,), closes=True))
+            disposal=Disposal(settles=(rid,), closes=True))
         if filed is None:
             raise HTTPException(503, "the report ledger is busy — try again")
         return {"closed": rid}
     if not runs(home, body.to):
         raise HTTPException(400, f"{body.to!r} is not a routine that runs")
-    filed = reports.file_report(
+    filed = ledger.file_report(
         home, routine="operator", run_id="decisions-page", target=body.to,
         target_dir=home / body.to, supersedes=(rid,), title=f"Yours now: {title}",
         detail=(f"{rid} had no owner for {f.get('days')} days, so the operator decided on the "

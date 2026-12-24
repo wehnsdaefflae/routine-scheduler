@@ -14,9 +14,9 @@ import difflib
 from pathlib import Path
 
 from rsched.engine.children import runtree
-from rsched.messages import recipients
-from rsched.messages.reports import report_threads, reports
-from rsched.runs import registry
+from rsched.messages.reports import claims, delivery, ledger, threads
+from rsched.messages.reports.disposal import Disposal
+from rsched.runs import recipients, registry
 from rsched.scheduling import schedule_once, scheduleproj
 
 
@@ -151,11 +151,11 @@ def handle_report(loop, action: dict) -> dict:
     wanted = [str(i).strip().upper() for i in (action.get("supersedes") or [])]
     settles = [str(i).strip().upper() for i in (action.get("settles") or []) if str(i).strip()]
     # one ledger read answers both preconditions below (what may be folded, and disposed of)
-    rows = (reports.read_reports(reports.reports_path(home))
+    rows = (ledger.read_reports(ledger.reports_path(home))
             if wanted or settles or answers else [])
     folded: list[str] = []
     if wanted:
-        folded, unusable = report_threads.supersedable(rows, wanted)
+        folded, unusable = threads.supersedable(rows, wanted)
         if unusable:
             # all-or-nothing, worded PER ID by `supersedable` (a folded row names its live row)
             return {"kind": "report", "target": target, "supersedes": wanted,
@@ -163,36 +163,36 @@ def handle_report(loop, action: dict) -> dict:
     # D182: `answers` and `settles` dispose of a row only FOR THE ROUTINE IT WAS DELIVERED TO;
     # checked here so the author can act on the refusal
     if wanted_disposals := ([answers.upper()] if answers else []) + settles:
-        _ok, elsewhere, unrouted = report_threads.disposable(rows, wanted_disposals,
-                                                            replier=ctx.routine.slug)
+        _ok, elsewhere, unrouted = threads.disposable(rows, wanted_disposals,
+                                                      replier=ctx.routine.slug)
         if elsewhere or unrouted:
             return {"kind": "report", "target": target, "undeliverable_disposal": True,
-                    "elsewhere": [(rid, report_threads.owner_of(rows, rid) or "")
+                    "elsewhere": [(rid, threads.owner_of(rows, rid) or "")
                                   for rid in elsewhere],
                     "unrouted": unrouted}
     # Built here rather than in the call: a `closes` with nothing to complete is DROPPED by the
     # value object, and the run has to be told that in this turn's observation — the correction
     # is only explicit if the filer reads it.
-    disposal = reports.Disposal(answers=answers, closes=bool(action.get("closes")),
-                                settles=tuple(settles))
+    disposal = Disposal(answers=answers, closes=bool(action.get("closes")),
+                        settles=tuple(settles))
     try:
-        filed = reports.file_report(home, routine=ctx.routine.slug, run_id=ctx.run_id,
-                                    title=title, detail=detail, target=target,
-                                    target_dir=target_dir, disposal=disposal,
-                                    supersedes=tuple(folded))
-    except report_threads.ThreadCapError as cap:
-        return {"kind": "report", "target": target, "thread_cap": report_threads.OPEN_THREAD_CAP,
+        filed = ledger.file_report(home, routine=ctx.routine.slug, run_id=ctx.run_id,
+                                   title=title, detail=detail, target=target,
+                                   target_dir=target_dir, disposal=disposal,
+                                   supersedes=tuple(folded))
+    except threads.ThreadCapError as cap:
+        return {"kind": "report", "target": target, "thread_cap": threads.OPEN_THREAD_CAP,
                 "open_to_target": cap.open_ids, "oldest": cap.open_ids[0]}
     out = {"kind": "report", "title": title, "filed": filed is not None,
            "id": filed[1] if filed else ""}
     if filed and disposal.closes_dropped:
         out["closes_dropped"] = True
     # tell the filer the detail cap bit, while it can still re-file the rest
-    if filed and (dropped := reports.clip_detail(detail)[1]):
+    if filed and (dropped := delivery.clip_detail(detail)[1]):
         out["detail_truncated"] = dropped
     # prose claiming to close a row no field disposes of closes nothing; said now, while the
     # author can still add the field — not a refusal, since the id may merely be cited
-    if filed and (claimed := report_threads.undisposed_claims(
+    if filed and (claimed := claims.undisposed_claims(
             title=title, detail=detail,
             disposed=(answers, *settles, *(filed[2] or ())))):
         out["claimed_not_disposed"] = claimed

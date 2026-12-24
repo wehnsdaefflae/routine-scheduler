@@ -42,8 +42,8 @@ the engine's own finish ever touches.
 | --- | --- | --- |
 | `<self-audit>/audit/report.json` | the self-audit routine — and since F945 step 5 a source NO engine read opens: the daemon observes it onto the stream below and every item surface reads it from there, with one deliberate exception (the backfill that carries the pre-stream history, `items.records.read_file_records`). Step 5 cut over the item index; the two readings that still opened the file — the deferral-orphan banner and the Decisions page's answerable cards — were cut over after it, through `items.records.read_report`, which is the CURRENT report folded from the stream in this file's own shape | findings + decisions, and their CURRENT status — as the stream carries them, verbatim |
 | `<self-audit>/audit/changelog.jsonl` | the self-audit routine | the archive: which commit addressed which item, when (`commit` empty for a builder completion without a release, whose items self-audit settles) |
-| `<self-audit>/audit/decisions-answered.json` | the web layer (`api_audit`) | durable "the user answered this decision" markers |
-| `<routines>/.control/hooks.jsonl` | the engine (`rsched/hooks/reportproj`, D152) — the SOURCE, written first, and since step 9 also what every report surface READS (`rsched/hooks/reportread`) | every report a run filed, and how far an addressed one got; since F945 also every finding and decision the engine has observed (`rsched/items/records.py`), so one stream carries all of it — and the Messages page reads it WHOLE: `readmodels/hook_activity.whole_stream` folds every row by whom it concerns (`rsched/hooks/hookwho`) and reports how many of them it attributed, so a source no reading places is visible as a gap rather than absent |
+| `<self-audit>/audit/decisions-answered.json` | the web layer (`messages/audit_feedback.py`) | durable "the user answered this decision" markers |
+| `<routines>/.control/hooks.jsonl` | the engine (`rsched/messages/reports/ledger.py`, D152) — the SOURCE, written first, and since step 9 also what every report surface READS (`rsched/messages/reports/ledger.py`) | every report a run filed, and how far an addressed one got; since F945 also every finding and decision the engine has observed (`rsched/items/records.py`), so one stream carries all of it — and the Messages page reads it WHOLE: `readmodels/hook_activity.whole_stream` folds every row by whom it concerns (`rsched/hooks/hookwho`) and reports how many of them it attributed, so a source no reading places is visible as a gap rather than absent |
 | `<routines>/.control/reports.jsonl` | the engine, as a PROJECTION of the stream above — kept for its readers OUTSIDE the engine (the operator reads it by eye, routine scripts fold it); no engine read opens it | the same reports, in the same bytes it has always had |
 | `<routines>/.control/config-changes.jsonl` | the web layer, at every door that writes a routine's `routine.yaml` (`rsched/config/changelog.py`, F1020): the shared choreography `web/routines_common.write_routine_config`, the grant apply, and the grant-decision rows. Append-only, written AFTER the config write has landed and unable to refuse one, so it is a LOWER BOUND on what happened — a line that is there happened | one row per change: the routine, the fields, each field's before/after, the authority it ran under (every config-mutating route refuses the routine token, so a write that reached one was the operator's) and the door it came in by. `config.changelog.provenance` answers "who authorized this field", so a bleed check can say "granted by the operator on the routine page at 14:02" instead of "changed", and "nothing recorded it" is a DIFFERENT answer from drift |
 | `<routines>/.control/item-records.json` | the daemon (`daemon/item_record_watch` → `rsched/items/records.py`), as a PROJECTION of the stream above — the hook is written first and this file is folded from it (F945), in the same bytes and for the same readers it has always had | the LAST RECORDED row of every finding and decision `report.json` ever carried, and when it left |
@@ -204,7 +204,7 @@ report is settled by a REPLY (`answers` / `settles`), never by a decision card.
 
 An `R<n>` derives its status from its OWN ledger, which is the authority for it the way
 `report.json` is for an `F<n>`. In precedence order: **`dropped`** when the user RETRACTED
-it before the target consumed it (`reports.retract_report`, docs/messages.md — the
+it before the target consumed it (`ledger.retract_report`, docs/messages.md — the
 recipient never saw it, so no other state can apply, and a retracted reply settles
 nothing); **the CARRIER's status** when the row was SUPERSEDED (see below); **`settled`** when
 the row itself carries
@@ -221,10 +221,10 @@ target that
 wants to be WOKEN by deliveries declares a `report` trigger on its own Triggers card
 (docs/triggers.md) — bursts coalesce into one run per cooldown window.
 
-**Where the detail cap bites.** A report's `detail` is capped at `reports.DETAIL_MAX` (4000
+**Where the detail cap bites.** A report's `detail` is capped at `delivery.DETAIL_MAX` (4000
 characters) **in the DELIVERED message only**: the ledger row keeps it whole, and the cut
-message carries a marker naming its own `R<n>` as the row holding the rest (`reports.clip_detail`,
-implemented in `rsched/messages/reports/report_detail.py` — the bound belongs to the DELIVERY, not to the ledger;
+message carries a marker naming its own `R<n>` as the row holding the rest (`delivery.clip_detail`,
+implemented in `rsched/messages/reports/delivery.py` — the bound belongs to the DELIVERY, not to the ledger;
 D177, the operator 2026-10-11: *"the ledger is cheap disk, the prompt is the scarce resource, and
 R2436's lost question would have been recoverable"*).
 The filer is told in its own observation how many characters did not reach the reader, and that
@@ -238,7 +238,7 @@ unclosable). Those 273 rows stay as they are — the text is gone from before th
 re-cut would only make it look recoverable.
 
 **The terminal acknowledgment.** A reply row may set `closes: true` beside `answers` (a bare
-`closes` is ACCEPTED and CORRECTED in one place — `reports.Disposal`, so the action layer and
+`closes` is ACCEPTED and CORRECTED in one place — `disposal.Disposal`, so the action layer and
 an out-of-band caller cannot disagree: the field is dropped, the notice is filed owing no reply
 and settling no row, and the filing observation says exactly that. D196, the operator
 2026-10-18, first had it refused loudly at both entrances; what he rejected then — and what the
@@ -290,11 +290,11 @@ someone who was not the row's owner, 317 of them of rows never routed to anyone*
 with nobody having read them. The operator's own bug report R2552 disappeared from every open
 view 14 seconds after he filed it, settled by its own follow-up.
 
-The gate is a WRITE precondition in the report handler (`report_threads.disposable`), with two
+The gate is a WRITE precondition in the report handler (`threads.disposable`), with two
 refusals that stay apart because they need different moves: a row delivered elsewhere is its
 owner's to answer — reply to the owner, or `supersedes` it to take the thread over — while an
 **unrouted row must be routed before anyone but triage can settle it**. An unaddressed row's
-recipient is triage (`report_threads.TRIAGE_READER`, self-audit), so triage may dispose of it
+recipient is triage (`threads.TRIAGE_READER`, self-audit), so triage may dispose of it
 directly (F840, 2026-11-05): before that an unaddressed row about triage's OWN subject had no
 disposer at all — settling was refused as unrouted, routing was refused because a routine
 cannot address itself — and R3173 sat in triage with its defect fixed.
@@ -307,7 +307,7 @@ hundreds of rows at once.
 **Which rows were they?** "Do not re-open them" and "nobody can ever see which ones they were"
 are two different decisions, and only the first was taken — for a year the only artefact that
 knew the number was a docstring comment. `rsched reports --wrongly-settled` is the question
-(`report_threads.disposed_by_non_owner`, R3246): every row a non-owner disposed of, with id,
+(`threads.disposed_by_non_owner`, R3246): every row a non-owner disposed of, with id,
 sender, date, title, the report that disposed of it and the owner it belonged to — `""` for
 exactly the ones that were never routed, which is how they went with nobody having read them.
 The listing is built from `disposable` itself, one call per disposer, so it can never disagree
@@ -358,7 +358,7 @@ It exists because two documented operations had no mechanism (F492/D110, 0.345.0
   could not perform. Live reports went from 28 to 50 in the eleven days after that shipped.
 
 **The open-thread cap.** `file_report` refuses a report that would open more than
-`report_threads.OPEN_THREAD_CAP` (3) parallel threads from one sender to one owner, and the
+`threads.OPEN_THREAD_CAP` (3) parallel threads from one sender to one owner, and the
 observation names the open ids oldest-first. A reply (`answers`) and a fold (`supersedes`) are
 exempt — both REDUCE the thread count, and capping the way out is how a cap loses a finding.
 A fold is judged by what the ledger actually takes over under its lock, not by what it asked
@@ -375,7 +375,7 @@ days before the count, so `disabled` is not `defunct`), while `retired` is the r
 line reached and is permanent. Nothing is written and nothing is dropped — the row comes back as an
 observation, and the sender re-files it to the owner that holds the problem now, or leaves `target`
 out so it goes to triage, which is read. Which owner that is was the sender's guess until the
-refusal started SUGGESTING it (`rsched/messages/recipients.py`): the usual reason a routine is switched
+refusal started SUGGESTING it (`rsched/runs/recipients.py`): the usual reason a routine is switched
 off is that its work moved, so the refusal names the routines that would read the report, best
 first — the one carrying the target as a task (docs/jobs.md, "Merging routines"; the task is
 named, so the hand-off lands on the right work), then its lane-mates, the routines sharing a store
@@ -400,7 +400,7 @@ counting them would make every deferral its own proof of delivery.)
 **An addressed report whose message was never written.** The same module carries the second loss
 mechanism, because it is lost the same way — off every filter, counted in every backlog figure,
 and owned by nobody. `file_report` writes the ledger row and the target's `inbox/msg-rep-<id>.json`
-in ONE call (through `engine/inbox.file_message`, the one writer of that shape — the
+in ONE call (through `messages/inbox.file_message`, the one writer of that shape — the
 `rep-<id>` stem is an idempotency key, which is exactly why the delivery can be read back by
 name and retracted), so an addressed report always has a message waiting for its target's
 next run. A row
@@ -416,14 +416,14 @@ message still sitting in the inbox is the normal waiting state, not this.
 said in its own words that it closed the row, while its `answers`/`settles`/`supersedes` named
 none of it. R2886 is the specimen — it opened "Closing R2313. Both halves disposed of", carried
 `answers: "R2743"` + `closes: true` + no `settles`, and R2313 stayed the oldest live row on the
-instance for 20 days. F770 ships the predicate (`report_threads.undisposed_claims`) and says so
+instance for 20 days. F770 ships the predicate (`claims.undisposed_claims`) and says so
 on the FILING observation, which warns and deliberately does not refuse — so the claim used to be
 evaluated once, in front of the one party who already believed the row was closed, and never
 again: a run that does not act on its own observation stranded the row exactly as before. This is
 that predicate's second reader. It flags only a claim whose claimant is itself SETTLED (while the
 claiming thread is open the pair is being worked and the filing warning is still in front of the
 author who can add the field) and never a retracted one, it reads liveness with the ledger's own
-`report_threads.still_owed` rather than a second opinion, and it names the `owner` — the routine
+`threads.still_owed` rather than a second opinion, and it names the `owner` — the routine
 the row was delivered to, the only one whose `settles` can end it. The flag quotes the words that
 claimed, taken from the text that was judged: the title, else the detail's opening sentence.
 
@@ -445,7 +445,7 @@ the count beside it called the same row stranded. Two surfaces disagreeing about
 drainable is the shape of the defect F738 was built to end.
 
 The stream is append-only. The report row is written by the `report` action; the `delivered`,
-`retracted` and `superseded` events are further rows, folded onto it by `reports.read_reports`
+`retracted` and `superseded` events are further rows, folded onto it by `ledger.read_reports`
 — ONCE per append, behind the read-models' stat fingerprint. The fold is not cheap and it
 grows with the fleet's traffic (2.9 MB / 2,199 lines today), and it answers every routine
 page's Messages panel, every orphans read and every outbox retraction; re-parsing it per
@@ -536,7 +536,7 @@ browsing by default because a folded row cannot be answered and settles with its
 never hidden from a `search` that names one), `limit`.
 
 The STRUCTURED reviewer feedback (finding comments, decision answers) keeps its tagged
-channel: `POST`/`PUT /api/audit/feedback` (`rsched/messages/api_audit.py`) write and edit tagged
+channel: `POST`/`PUT /api/audit/feedback` (`rsched/web/fleet/api_audit.py`) write and edit tagged
 messages in the self-audit routine's inbox, where the next run drains them — their text is
 re-formatted from fields, which is why they cannot ride the generic endpoint. Everything
 else — the free note for the next run, and withdrawing ANY queued message — goes through
@@ -546,7 +546,7 @@ still happens on the Decisions page, through the same inbox.
 ## Report ids
 
 The `report` action stamps a monotonic `R<n>` on every report as it is appended
-(`rsched/messages/reports/reports.py`), under the same advisory file lock the append takes, so two runs filing
+(`rsched/messages/reports/ledger.py`), under the same advisory file lock the append takes, so two runs filing
 at once cannot collide; a filing that cannot take the lock (a holder stalled past the lock's
 timeout) is refused and says so, rather than numbered without it. The id comes back in the
 action's observation, so the filing run can name it in its own summary, and it is how a later

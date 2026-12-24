@@ -1078,17 +1078,17 @@ and the capabilities digest's catalog listing):
   observation `sealtable.LEDGER_REFUSAL`), `ownseal.sealed_names` withholds both from every
   jailed subprocess, and the operator's file endpoint refuses them by name.
 - `state/`, `inbox/` (daemon/web drop messages + answers here; a message's **`via`**
-  is a CLOSED set, `engine/inbox.VIAS`, validated by the one writer `inbox.file_message`, and it
+  is a CLOSED set, `messages/channels.VIAS`, validated by the one writer `inbox.file_message`, and it
   is not a label but the SWITCH that decides when the message is consumed, whether the post-finish
   reap may resume a finished run for it, whether the conversation surface offers it as the
   operator's own editable text, and whether it counts as the user having spoken —
-  `inbox.MACHINE_VIAS` is the one answer to "did a PERSON write this", read by `ctx.user_replies`),
+  `channels.MACHINE_VIAS` is the one answer to "did a PERSON write this", read by `ctx.user_replies`),
   `questions/pending/`
-  (a message is written by ONE function, `engine.inbox.file_message`, with a deterministic
+  (a message is written by ONE function, `messages.inbox.file_message`, with a deterministic
   `name=` stem per channel — `trig-<event>`, `once-<id>`, `branch-<slug>-<ts>`, `bg-<taskid>` —
   and every SCANNER selects `msg-*.json` rather than "every file that is not `answer-*`",
   because `paths.atomic_write` creates its temp file IN the target directory; the directory's
-  SECOND shape, `answer-<qid>.json`, has its own one writer `rsched/answerfile.write` — a
+  SECOND shape, `answer-<qid>.json`, has its own one writer `messages/answerfile.write` — a
   separate seam because an answer carries no `via` and must never buy a run, and one that
   refuses a record neither reader would consume, D143 — and `tests/test_policy_inbox_writer.py`
   allow-lists exactly those two writers with the invariants each holds)
@@ -1438,10 +1438,10 @@ and the capabilities digest's catalog listing):
   Two rules fall out and bound what a hook can do: the run tree is the only addressing scheme,
   and `hold_before_action` is the only delivery moment that can change what runs. For a REPORT
   this stream is now the SOURCE on BOTH sides, which is what "replace last" meant:
-  `reports.file_report` writes the hook first and appends the `reports.jsonl` row as its
-  PROJECTION (`rsched/hooks/reportproj`), lifecycle events included, and a hook that cannot be
-  written refuses the filing — while `reports.read_reports`, the one seam ~20 modules read
-  through, folds the STREAM (`rsched/hooks/reportread`, step 9). No caller changed; what the
+  `ledger.file_report` writes the hook first and appends the `reports.jsonl` row as its
+  PROJECTION (`rsched/messages/reports/ledger.py`), lifecycle events included, and a hook that cannot be
+  written refuses the filing — while `ledger.read_reports`, the one seam ~20 modules read
+  through, folds the STREAM (`rsched/messages/reports/ledger.py`, step 9). No caller changed; what the
   step cost was the HISTORY, which had to be complete first: a one-shot pre-stream backfill,
   then a repair of 8 mirror-era rows whose hooks carried no disposal at all.
   The stream is the read's ONLY source: a read never opens `reports.jsonl`, and the memo
@@ -1521,8 +1521,8 @@ and the capabilities digest's catalog listing):
   The two DECISIONS taken from report history — the open-thread cap that refuses a run's
   fourth parallel report to one owner, on the write path, and the pre-finish hold that asks a
   run to answer a hand-off before it ends — read the same folded stream as every surface
-  (`report_threads.open_threads` / `still_owed` over `reports.read_reports`), so a refusal or a
-  hold is always justified by the count a person can see. `hooks/reportinv.hook_of_row` keeps
+  (`threads.open_threads` / `still_owed` over `ledger.read_reports`), so a refusal or a
+  hold is always justified by the count a person can see. `hook_of_row` (`tests/helpers.py`) keeps
   the projection's exact inverse, which is what makes "the ledger is a projection" checkable
   row for row. Every finished
   (sub)run appends to
@@ -2260,7 +2260,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   the row without one. A `never` answer is the operator's again: the page's UNDELIVERED band,
   counted by the header badge, with `POST /api/questions/{qid}/deliver` (one run reads it: a
   finished conversation resumes, a routine gets one manual fire) and `…/settle` (archived as a
-  run's consumption would, `settled_by: operator`, no run — `messages/answer_settle.py`), both
+  run's consumption would, `settled_by: operator`, no run — `messages/questions.settle`), both
   refusing any row that has a reader (`web/questions/api_question_deliver.py`). Two conversation answers
   sat seven weeks as "answered · queued" before this.
   `registry.info(server, home, slug)` answers for ONE directory off the same
@@ -2271,7 +2271,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   settled card, the rail's decisions badge (`static/components/header-badges.js`, through the
   page's own `unapplied` predicate — an answered patch that never landed is counted as waiting
   on him, D322), `config-optimizer` (which reads the API rather than the prompt), and the asking
-  RUN, which gets it on its answer pair (`engine/inbox_questions.collect_deferred_answers`) and
+  RUN, which gets it on its answer pair (`messages/questions.collect_deferred_answers`) and
   reads it as a line of its state digest (`engine/composer`). It is true in both directions
   because the `approve & apply` button is what declares it — `config_patch_applied` on the answer
   POST, or `POST /api/questions/{qid}/patch-applied` (`web/questions/api_patch_applied.py`) when the patch

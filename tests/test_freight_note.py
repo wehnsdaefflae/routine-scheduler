@@ -29,7 +29,7 @@ def test_an_answer_that_lands_mid_run_is_named_to_the_live_run(make_routine, scr
     (d / "inbox").mkdir(exist_ok=True)
 
     def answer_lands():
-        # exactly what a click on the Decisions page files (web/api_audit.write_feedback):
+        # exactly what a click on the Decisions page files (messages/audit_feedback.write_feedback):
         # his words, on the `web-audit` channel, which a live run may not consume
         inbox.file_message(d, "[AUDIT decision · D159] selected: B — ship the drain\nand "
                               "say so in the report",

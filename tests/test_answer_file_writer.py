@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from rsched.messages import answerfile, inbox
+from rsched.messages import answerfile, questions
 
 
 def _read(routine_dir, qid) -> dict:
@@ -31,10 +31,10 @@ def test_an_answer_written_through_the_seam_is_consumed_by_a_run(tmp_path):
     to achieve."""
     rd = tmp_path / "r"
     (rd / "questions" / "pending").mkdir(parents=True)
-    inbox.file_question(rd, "q-1", "Which one?", ["a", "b"], "20261031-140002")
+    questions.file_question(rd, "q-1", "Which one?", ["a", "b"], "20261031-140002")
 
     answerfile.write(rd, "q-1", {"text": "a", "source": "web"})
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
 
     assert [(p["qid"], p["answer"]) for p in pairs] == [("q-1", "a")]
 
@@ -51,17 +51,17 @@ def test_a_record_no_reader_would_consume_is_refused(tmp_path):
     # the control: an EMPTY text is a real answer (an access request decided with no prose),
     # because both readers test for the KEY, not for its truth
     answerfile.write(rd, "q-2", {"text": "", "decision": "allow_now", "source": "web"})
-    assert inbox.take_answer(rd, "q-2", tmp_path / "c")["decision"] == "allow_now"
+    assert questions.take_answer(rd, "q-2", tmp_path / "c")["decision"] == "allow_now"
 
 
 def test_a_defer_marker_is_a_valid_record_without_text(tmp_path):
     """The Decisions page's defer releases a parked run without deciding — the one record
-    shape that legitimately carries no text (`engine.inbox.take_answer` returns it like an
+    shape that legitimately carries no text (`engine.questions.take_answer` returns it like an
     answer, and the caller unblocks on its stated default)."""
     rd = tmp_path / "r"
     answerfile.write(rd, "q-1", {"defer": True, "source": "web"})
 
-    taken = inbox.take_answer(rd, "q-1", tmp_path / "c")
+    taken = questions.take_answer(rd, "q-1", tmp_path / "c")
     assert taken["defer"] is True
     assert taken["qid"] == "q-1"
 
@@ -100,9 +100,9 @@ def test_a_correction_never_resurrects_an_answer_a_run_already_took(tmp_path):
     """
     rd = tmp_path / "r"
     answerfile.write(rd, "q-1", {"text": "Ok", "source": "web"})
-    inbox.take_answer(rd, "q-1", tmp_path / "run" / "consumed")       # a run drains it
+    questions.take_answer(rd, "q-1", tmp_path / "run" / "consumed")       # a run drains it
     assert not answerfile.path(rd, "q-1").exists()
 
     assert answerfile.update(rd, "q-1", {"config_patch_applied": True}) is None
     assert not answerfile.path(rd, "q-1").exists()
-    assert inbox.collect_deferred_answers(rd, tmp_path / "run2" / "consumed") == []
+    assert questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed") == []

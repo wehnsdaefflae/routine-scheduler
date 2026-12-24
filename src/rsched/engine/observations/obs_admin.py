@@ -12,8 +12,8 @@ otherwise a queued proposal falls through to a success line over a payload that 
 
 from __future__ import annotations
 
-from rsched.messages import recipients
-from rsched.messages.reports.report_threads import TRIAGE_READER
+from rsched.messages.reports.threads import TRIAGE_READER
+from rsched.runs import recipients
 
 #: The kinds that can come back QUEUED — a scheduled run's proposal for the Decisions page.
 #: Both carry the same three keys (`queued`, `id`, `next`) plus a self-describing

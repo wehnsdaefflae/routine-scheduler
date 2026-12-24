@@ -1,5 +1,5 @@
 """The reminder READ is served from the hook stream alone, with the tallies joined from the
-store (D152 step 4 / goal b4) — the reminder twin of `hooks/reportread`.
+store (D152 step 4 / goal b4) — the reminder twin of `messages/reports/ledger.py`.
 """
 
 from __future__ import annotations

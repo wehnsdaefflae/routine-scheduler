@@ -116,7 +116,7 @@ def _queued_obs(ctx: RunContext, action: dict, verb: str) -> dict:
     the operator (D229) — the twin of create_routine's. A value the accept would refuse is
     refused to THIS run, which can still fix it.
     """
-    from rsched.messages.pendingvocab import queued_lane_obs
+    from rsched.messages.pending import queued_lane_obs
 
     return queued_lane_obs(ctx, action, verb, _proposal_line(ctx, action, verb))
 

@@ -532,7 +532,7 @@ def test_two_asks_in_one_turn_get_two_decision_records(tmp_path):
     from types import SimpleNamespace
 
     from rsched.engine.asks.interact import _free_qid
-    from rsched.messages.inbox import file_question, resolve_question
+    from rsched.messages.questions import file_question, resolve_question
 
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path), run_ts=TS, turn=5,
                           root_routine_dir=tmp_path)
@@ -569,7 +569,7 @@ def test_a_grant_that_lands_mid_run_does_not_truncate_the_store(make_routine, sc
         requests_mod.rebuild_policy(loop)
 
     monkeypatch.setattr(requests_mod, "apply_deferred_decisions", grant_at_boot)
-    monkeypatch.setattr("rsched.engine.loop.control.inbox.collect_deferred_answers",
+    monkeypatch.setattr("rsched.engine.loop.control.questions.collect_deferred_answers",
                         lambda *a, **k: [{"question": "may I?", "answer": "allow"}])
     ep = scripted([{**write_file("state/a.txt"),
                     "remind": {"op": "add", "regex": "^util:c", "description": "brand new"}},

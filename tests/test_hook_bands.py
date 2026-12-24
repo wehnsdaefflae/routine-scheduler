@@ -9,7 +9,7 @@ written through the REAL writers so the fold meets the shapes the system appends
 from helpers import tmp_server
 from rsched.core import memo
 from rsched.hooks import mirror
-from rsched.messages.reports import reportproj
+from rsched.messages.reports import ledger
 from rsched.readmodels import hook_activity, hookwho
 from servers import authed_client, make_test_server
 
@@ -50,7 +50,7 @@ def test_the_fold_bands_every_recipient_and_counts_each_band(tmp_path):
     server = tmp_server(tmp_path)
     _inject(server)
     _inject(server, run_id="ghost:20261122-090000", turn=4, routine="ghost")
-    reportproj.filed(server.routines_home, report_id="R1", routine="alpha",
+    ledger.filed(server.routines_home, report_id="R1", routine="alpha",
                      run_id="alpha:20261122-090000", title="t", detail="d")
     memo.reset()
 

@@ -15,7 +15,7 @@ this layer's rebuild (`engine/loop/guardscope.py`).
 
 from __future__ import annotations
 
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 
 from . import enginenote
 
@@ -53,7 +53,7 @@ def seed(loop) -> None:
         return
     named(loop).update(
         f["file"] for f in inbox.queued_freight(ctx.routine.dir,
-                                                exclude_vias=inbox.LIVE_MESSAGE_VIAS))
+                                                exclude_vias=channels.LIVE_MESSAGE_VIAS))
 
 
 def line(item: dict) -> str:
@@ -79,7 +79,7 @@ def at_boundary(loop) -> None:
         return
     already = named(loop)
     fresh = [f for f in inbox.queued_freight(ctx.routine.dir,
-                                             exclude_vias=inbox.LIVE_MESSAGE_VIAS)
+                                             exclude_vias=channels.LIVE_MESSAGE_VIAS)
              if f["file"] not in already]
     if not fresh:
         return

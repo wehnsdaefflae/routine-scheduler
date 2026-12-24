@@ -12,7 +12,7 @@ docs/messages.md) is:
   belong to the Decisions page.
 - **outbox** — rows are derived from the append-only report ledger, and a report is the
   RUN's utterance: the user neither authors nor rewrites one. The one write is RETRACTION
-  of a not-yet-consumed addressed report (`reports.retract_report`); a correction is a new
+  of a not-yet-consumed addressed report (`ledger.retract_report`); a correction is a new
   message written to the target's inbox in the user's own voice.
 - **read / received** — consumed history; no write endpoint exists at all.
 
@@ -33,7 +33,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 
 from rsched.core.ids import now_iso
-from rsched.messages.reports.reports import read_reports, reports_path, retract_report
+from rsched.messages.reports.ledger import read_reports, reports_path, retract_report
 from rsched.readmodels import messages
 from rsched.web.conversations.conversations_common import _save_attachments
 
@@ -159,14 +159,15 @@ def create_bug_report(request: Request, slug: str, body: BugReport) -> dict:
     operator's request for this very button — itself travelled on, after being passed over
     twice.
 
-    `reports.file_report` is that durability AND the same delivery: an addressed report
+    `ledger.file_report` is that durability AND the same delivery: an addressed report
     writes the `msg-*` into the target's inbox itself, so this files one message, not two.
     The row is the operator's own voice (`routine="operator"`, as the Decisions page already
     files when it closes or routes an unowned report), which keeps the split honest — nobody
     is pretending a run said this — while giving it an `R<n>`, a row in the append-only
     ledger, a disposal lifecycle and, unowned, the overdue watch.
     """
-    from rsched.messages.reports.reports import ThreadCapError, file_report
+    from rsched.messages.reports.ledger import file_report
+    from rsched.messages.reports.threads import ThreadCapError
 
     info = _info(request, slug)
     text = _clean_text(MessageBody(text=body.text))

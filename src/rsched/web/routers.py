@@ -16,8 +16,6 @@ from fastapi import FastAPI
 
 
 def include_api_routers(app: FastAPI, deps: list) -> None:
-    from rsched.messages import api_audit
-
     from . import api_hooks, settings
     from .conversations import (
         api_background,
@@ -31,6 +29,7 @@ def include_api_routers(app: FastAPI, deps: list) -> None:
     )
     from .diagnostics import api_traces
     from .fleet import (
+        api_audit,
         api_changes,
         api_health,
         api_hook_activity,

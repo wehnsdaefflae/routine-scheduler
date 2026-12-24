@@ -127,7 +127,7 @@ every check still answers — because WHICH jobs have work is what the run needs
 Built in, never configured, because each one is work by construction:
 
 - freight waits in the inbox (a message, a report addressed to the routine) — the ONE inbox
-  predicate (`engine/inbox.has_pending_messages`, read by `scheduling/gates/builtin.pending_inbox`),
+  predicate (`messages/inbox.has_pending_messages`, read by `scheduling/gates/builtin.pending_inbox`),
   fail-open like every gate read: a `msg-*` file it cannot parse counts as work. A CLOSURE is
   not freight — a `closes: true` reply ends a thread and asks nothing, so it waits unconsumed
   for the next admitted run. Counted, closures had

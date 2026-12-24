@@ -45,7 +45,7 @@ def evidence_list(value: object) -> list[str]:
     row anyone writes by hand.
 
     The guard belongs to the SHAPE rather than to whoever reads it next — the same placement
-    `engine/inbox.optional_freight` was given for the `msg-*` keys, after three readers spelled
+    `messages/inbox.optional_freight` was given for the `msg-*` keys, after three readers spelled
     one shape three ways and a malformed value rendered on one page and raised on the other.
     """
     if isinstance(value, str):
@@ -71,7 +71,7 @@ def report_item(kind: str, entry: dict, report: dict,
     # `tests/test_api.py::test_items_page_reflects_answered_decision_after_consumption` pins
     # that an item's status comes from the REPORT (self-audit's judgement, where `settled`
     # means the item is dealt with) while the answer is an OVERLAY the pages apply from
-    # `web/api_audit.answered_decisions`. The live case says the same: D213 was answered on
+    # `audit_feedback.answered_decisions`. The live case says the same: D213 was answered on
     # 2026-10-25 and the work it authorized (F756) is still unshipped, so `settled` would
     # misreport it. What was missing was never the status — it was the resolution below.
     item = {

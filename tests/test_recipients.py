@@ -1,4 +1,4 @@
-"""Where a message goes when its addressee reads nothing (rsched/messages/recipients.py)."""
+"""Where a message goes when its addressee reads nothing (rsched/runs/recipients.py)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import yaml
 from helpers import run_context
 from rsched.engine.files.fileops import do_write_file
 from rsched.fleet import jobs, lanes, sharedstores
-from rsched.messages import recipients
 from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.runs import recipients
 from servers import make_test_server
 
 

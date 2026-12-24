@@ -5,7 +5,8 @@ from __future__ import annotations
 from helpers import seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore
-from rsched.messages.reports import reportproj, reports
+from rsched.messages.reports import ledger
+from rsched.messages.reports.disposal import Disposal
 from rsched.reminders import store as remstore
 from scripted_endpoint import finish, util, write_file
 
@@ -21,7 +22,7 @@ def _home(tmp_path):
 def _file(home, **kw):
     kw.setdefault("routine", "builder")
     kw.setdefault("run_id", "builder:1")
-    filed = reports.file_report(home, **kw)
+    filed = ledger.file_report(home, **kw)
     assert filed is not None
     return filed[1]
 
@@ -30,16 +31,16 @@ def _file(home, **kw):
 
 
 def test_the_ledger_row_is_the_projection_of_the_hook(tmp_path):
-    """The claim of this step in one assertion: the row on disk is what `reportproj` computes
+    """The claim of this step in one assertion: the row on disk is what `reports/ledger.py` computes
     from the hook, key for key. Two writers can disagree; a writer and a projection cannot.
     """
     home = _home(tmp_path)
     rid = _file(home, title="the gate reds on main", detail="see run X", target="self-audit")
 
     hook = next(h for h in hookstore.read_hooks(home) if h.id == rid)
-    rows = [r for r in reports.read_reports(reports.reports_path(home)) if r["id"] == rid]
+    rows = [r for r in ledger.read_reports(ledger.reports_path(home)) if r["id"] == rid]
 
-    assert rows == [reportproj.ledger_row(hook)]
+    assert rows == [ledger.ledger_row(hook)]
 
 
 def test_the_stream_carries_the_whole_disposal(tmp_path):
@@ -51,7 +52,7 @@ def test_the_stream_carries_the_whole_disposal(tmp_path):
     first = _file(home, title="a defect", detail="d", target="self-audit")
     reply = _file(home, routine="self-audit", run_id="self-audit:1", title="fixed", detail="d",
                   target="builder",
-                  disposal=reports.Disposal(answers=first, closes=True))
+                  disposal=Disposal(answers=first, closes=True))
 
     hook = next(h for h in hookstore.read_hooks(home) if h.id == reply)
 
@@ -92,7 +93,7 @@ def test_a_delivery_and_a_retraction_are_facts_on_the_stream(tmp_path):
     rid = _file(home, title="pick this up", detail="d", target="self-audit",
                 target_dir=target_dir)
 
-    reports.stamp_delivered(home, [{"report": rid}], run_id="self-audit:2")
+    ledger.stamp_delivered(home, [{"report": rid}], run_id="self-audit:2")
     events = [h for h in hookstore.read_hooks(home) if h.id == rid and h.payload.get("event")]
 
     assert [h.payload["event"] for h in events] == ["delivered"]
@@ -101,7 +102,7 @@ def test_a_delivery_and_a_retraction_are_facts_on_the_stream(tmp_path):
 
     second = _file(home, title="withdraw me", detail="d", target="self-audit",
                    target_dir=target_dir)
-    reports.retract_report(home, second)
+    ledger.retract_report(home, second)
     retracted = [h for h in hookstore.read_hooks(home)
                  if h.id == second and h.payload.get("event") == "retracted"]
 
@@ -121,14 +122,14 @@ def test_the_ledger_rebuilds_from_the_hook_stream_alone(tmp_path):
     one = _file(home, title="one", detail="d", target="self-audit", target_dir=target_dir)
     two = _file(home, title="two", detail="d")
     _file(home, routine="self-audit", run_id="self-audit:1", title="answering", detail="d",
-          target="builder", disposal=reports.Disposal(answers=one, closes=True))
+          target="builder", disposal=Disposal(answers=one, closes=True))
     _file(home, title="folding", detail="d", target="self-audit", supersedes=(two,))
-    reports.stamp_delivered(home, [{"report": one}], run_id="self-audit:2")
+    ledger.stamp_delivered(home, [{"report": one}], run_id="self-audit:2")
 
-    rebuilt = reportproj.rebuild(home)
-    ledger = reports.read_reports(reports.reports_path(home))
+    rebuilt = ledger.rebuild(home)
+    read = ledger.read_reports(ledger.reports_path(home))
 
-    assert rebuilt == ledger
+    assert rebuilt == read
 
 
 def test_a_hook_write_failure_refuses_the_filing(tmp_path, monkeypatch):
@@ -143,9 +144,9 @@ def test_a_hook_write_failure_refuses_the_filing(tmp_path, monkeypatch):
     home = _home(tmp_path)
     monkeypatch.setattr(hookstore, "write", boom)
 
-    assert reports.file_report(home, routine="builder", run_id="builder:1", title="t",
+    assert ledger.file_report(home, routine="builder", run_id="builder:1", title="t",
                                detail="d", target="self-audit") is None
-    assert reports.read_reports(reports.reports_path(home)) == []
+    assert ledger.read_reports(ledger.reports_path(home)) == []
 
 
 # --- the reminder half ----------------------------------------------------------------------

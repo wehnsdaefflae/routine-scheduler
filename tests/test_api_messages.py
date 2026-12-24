@@ -8,7 +8,7 @@ import json
 import pytest
 
 from rsched.core.paths import read_json
-from rsched.messages.reports import reports
+from rsched.messages.reports import ledger
 from servers import authed_client, make_test_server
 
 
@@ -105,11 +105,11 @@ def test_outbox_retract(client):
     home = tmp / "routines"
     (home / "self-audit").mkdir()      # /api/items keys "exists" off this dir
     peer = home / "peer"
-    _, rid, _ = reports.file_report(home, routine="apir", run_id="apir:1", title="hand-off",
+    _, rid, _ = ledger.file_report(home, routine="apir", run_id="apir:1", title="hand-off",
                                  detail="d", target="peer", target_dir=peer)
-    _, rid2, _ = reports.file_report(home, routine="apir", run_id="apir:1", title="landed",
+    _, rid2, _ = ledger.file_report(home, routine="apir", run_id="apir:1", title="landed",
                                   detail="d", target="peer", target_dir=peer)
-    reports.stamp_delivered(home, [{"report": rid2}], run_id="peer:2")
+    ledger.stamp_delivered(home, [{"report": rid2}], run_id="peer:2")
 
     assert [m["report"] for m in c.get("/api/routines/apir/messages").json()["outbox"]] == [rid]
     r = c.delete(f"/api/routines/apir/outbox/{rid}")
@@ -197,7 +197,7 @@ def test_the_attachment_route_serves_attachments_and_nothing_else(client):
 def test_an_attachment_with_no_words_is_a_message(client):
     """The D275 decision, pinned: dragging a screenshot in and saying nothing is a REAL
     message, so an attachment-only POST is ALLOWED and the `[attached files]` block becomes
-    the body. It may not be left empty — `engine/inbox._drain_locked` injects only a record
+    the body. It may not be left empty — `messages/inbox.drain_messages` injects only a record
     with a truthy `text`, so an empty-text record would be logged "not a message file" and
     consumed without the run ever seeing the file, which reads as a broken upload. Nothing
     at all (no words, no file) is still the 400 it is today."""

@@ -5,7 +5,7 @@ behind the operator's approval (D198).
 recipe has three other mechanisms (`write_recipe`, `runs/revise.py`,
 `engine/finish/recipeproposal.py`); this one answers "who may rewrite WHOSE recipe", replacing the
 ungated route of editing another routine's `main.md` through a write root: the operator decides,
-and the edit is made by the run that owns the recipe (`rsched/messages/reciperevise.py`).
+and the edit is made by the run that owns the recipe (`rsched/messages/recipe_invitations.py`).
 
 - the CALLER needs `write_recipe` — the capability that already means "trusted with recipe
   prose"; no second capability.

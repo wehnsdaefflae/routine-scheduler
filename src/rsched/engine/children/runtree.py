@@ -24,7 +24,7 @@ from pathlib import Path
 from rsched.hooks.model import addressee as hook_addressee
 from rsched.messages import inbox
 
-#: The delivery channel. On `inbox.MACHINE_VIAS`, so a hook from another run is never counted
+#: The delivery channel. On `channels.MACHINE_VIAS`, so a hook from another run is never counted
 #: as the user talking to this one (`ctx.user_replies`, the `user-spoke` assist predicate).
 VIA = "hook"
 

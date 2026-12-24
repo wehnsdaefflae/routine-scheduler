@@ -7,11 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from rsched.messages.reports.report_disposal import Disposal
-from rsched.messages.reports.report_threads import ThreadCapError
-from rsched.messages.reports.reportinv import hook_of_row
-from rsched.messages.reports.reportproj import rows_for
-from rsched.messages.reports.reports import file_report, reports_path
+from helpers import hook_of_row
+from rsched.messages.reports.disposal import Disposal
+from rsched.messages.reports.ledger import file_report, reports_path, rows_for
+from rsched.messages.reports.threads import ThreadCapError
 
 LEDGER = Path("/home/mark/routines/.control/reports.jsonl")
 
@@ -132,8 +131,8 @@ def test_the_finish_hold_predicate_reads_the_stream(tmp_path):
     from types import SimpleNamespace
 
     from rsched.engine.assists import assist_predicates
-    from rsched.messages.reports.report_threads import still_owed
-    from rsched.messages.reports.reports import read_reports
+    from rsched.messages.reports.ledger import read_reports
+    from rsched.messages.reports.threads import still_owed
 
     home = _home(tmp_path)
     _file(home, "a", "b", 1)                        # R1: a hands work to b

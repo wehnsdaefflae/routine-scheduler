@@ -27,8 +27,8 @@ from rsched.engine.finish import reviseleg
 from rsched.engine.models import refusal
 from rsched.engine.observations.observations import format_observation, live_observation, truncate
 from rsched.engine.reminders import hookmirror
-from rsched.messages import channels, inbox
-from rsched.messages.reports import reports
+from rsched.messages import channels, inbox, questions
+from rsched.messages.reports import ledger
 from rsched.runs import abortmark, handback
 
 from . import cancelcall, freightnote
@@ -125,7 +125,7 @@ def inject_user_message(loop, m: dict) -> None:
         # a hand-back's facts (which child, which files) — the chat renders them as a card
         **({"handback": m["handback"]} if isinstance(m.get("handback"), dict) else {}),
         **({"attachments": m["attachments"]} if m.get("attachments") else {})})
-    if inbox.user_authored(str(m.get("via") or "")):
+    if channels.user_authored(str(m.get("via") or "")):
         # `user_replies` is "has the user spoken"; machine deliveries are told apart by CHANNEL.
         ctx.user_replies += 1
     msg: dict = {"role": "user",
@@ -226,7 +226,7 @@ def drain_injections(loop) -> None:
     # task's result); queued freight is for the routine's NEXT run's boot, by design.
     # The narrow revise leg takes none of them: it may act on nothing but its approved edit
     # list, so consuming an answer there destroys it (`reviseleg.consumes_answers`).
-    pairs = (inbox.collect_deferred_answers(ctx.routine.dir, loop.consumed_dir,
+    pairs = (questions.collect_deferred_answers(ctx.routine.dir, loop.consumed_dir,
                                             own_run_ts=ctx.run_ts if loop.resume else None)
              if reviseleg.consumes_answers(loop) else [])
     if pairs:
@@ -235,22 +235,21 @@ def drain_injections(loop) -> None:
         from rsched.engine.asks.requests import apply_deferred_decisions
         apply_deferred_decisions(loop, pairs)
     # The verdicts riding an answer, in one order shared with the boot digest.
-    from rsched.messages import answerlines
 
     for qa in pairs:
-        extra = answerlines.suffixes(qa)
+        extra = questions.verdict_lines(qa)
         inject_user_message(loop, {"text": f"ANSWER to your deferred question "
                                            f"“{qa['question']}”:\n{qa['answer']}{extra}"})
     drained = inbox.drain_messages(ctx.routine.dir, loop.consumed_dir,
-                                   vias=inbox.LIVE_MESSAGE_VIAS)
+                                   vias=channels.LIVE_MESSAGE_VIAS)
     for m in drained:
         inject_user_message(loop, m)
     # an INTERVENTION: the person said something while the run worked — a quality signal
     # (engine/finish/runrecord.py), unlike the message that opens a leg (boot) or an answer it asked
     # for
     ctx.interventions += sum(1 for m in drained if not m.get("command")
-                             and inbox.user_authored(str(m.get("via") or "")))
-    ctx.reports_open += reports.stamp_delivered(
+                             and channels.user_authored(str(m.get("via") or "")))
+    ctx.reports_open += ledger.stamp_delivered(
         ctx.server.routines_home, drained, run_id=ctx.run_id)
     # What this run may NOT consume is NAMED here (never delivered), so it is not read as lost.
     freightnote.at_boundary(loop)

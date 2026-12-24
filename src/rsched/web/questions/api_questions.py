@@ -22,7 +22,8 @@ from starlette.concurrency import run_in_threadpool
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json, read_yaml
-from rsched.messages import answerfile, patchreceipt, report_answers
+from rsched.messages import answerfile, patchreceipt, questions
+from rsched.messages.reports import answers
 from rsched.readmodels.decisions.decisions_read import _audit_decisions, _record_dir, find_question
 from rsched.readmodels.decisions.decisions_window import SETTLED_MAX, open_window
 from rsched.runs import registry
@@ -102,7 +103,8 @@ async def answer(request: Request, qid: str, body: Answer) -> dict:
 
 def _answer_audit_decision(request: Request, qid: str, body: Answer) -> dict:
     """A self-audit decision's answer: the report's own `[AUDIT decision · id]` feedback."""
-    from rsched.messages.api_audit import Feedback, write_feedback
+    from rsched.messages.audit_feedback import Feedback
+    from rsched.web.fleet.api_audit import write_feedback
 
     match = next((q for q in _audit_decisions(request.app.state.server)
                   if q["qid"] == qid), None)
@@ -143,9 +145,10 @@ def _file_answer(request: Request, qid: str, body: Answer) -> tuple[dict, Path, 
 
 
 def _relay_report_answer(server, match: dict, body: Answer) -> None:
-    """Tell the report's owner what was decided and ledger it (`web/report_answers` says why)."""
-    report_answers.relay(server, match,
-                         str(body.text or "").strip() or str(body.decision or ""))
+    """Tell the report's owner what was decided and ledger it (`messages/reports/answers.py` says
+    why).
+    """
+    answers.relay(server, match, str(body.text or "").strip() or str(body.decision or ""))
 
 
 async def _run_now(request: Request, match: dict, brief: str = "") -> str | None:
@@ -294,14 +297,12 @@ def revise_question_answer(request: Request, qid: str, body: Revision) -> dict:
     place. One a run has already consumed is re-queued from its archived record, so the
     amendment reaches the NEXT run — a correction no run ever reads is not a correction.
     """
-    from rsched.messages import inbox
-
     server = request.app.state.server
     if not body.text.strip():
         raise HTTPException(400, "empty revision")
     routine, routine_dir = _answered_record_dir(server, qid)
     try:
-        inbox.revise_answer(routine_dir, qid, body.text)
+        questions.revise_answer(routine_dir, qid, body.text)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     _announce_answer(request, qid, routine)

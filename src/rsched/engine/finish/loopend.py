@@ -23,7 +23,7 @@ from rsched.engine.loop import archival
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notereads
 from rsched.health.log import log_health_event
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 from rsched.runs import abortmark, artifact_snapshots, revise, runkind
 
 from . import deliverables, ledgerentry, recipeproposal, reviewleg, reviseleg
@@ -151,7 +151,7 @@ def finish_run(loop, status: str, summary: str, *, authored: bool = False,
     if killed:
         summary += f"\n[{killed} still-running sub-workflow(s) were terminated at run end.]"
     if ctx.depth == 0 and inbox.has_pending_messages(ctx.routine.dir,
-                                                     vias=inbox.LIVE_MESSAGE_VIAS):
+                                                     vias=channels.LIVE_MESSAGE_VIAS):
         # Endings the finish deferral cannot serve (spent reserved turn, abort, engine failure,
         # a racing message): say so in result.md; the message stays queued for the next leg.
         summary += ("\n[A user message arrived as this run ended — it could not be "

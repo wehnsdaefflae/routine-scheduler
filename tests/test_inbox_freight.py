@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.messages import inbox
-from rsched.messages.inbox import LIVE_MESSAGE_VIAS
+from rsched.messages.channels import LIVE_MESSAGE_VIAS
 
 
 def _routine(tmp_path: Path) -> Path:

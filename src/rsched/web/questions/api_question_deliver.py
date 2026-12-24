@@ -9,7 +9,8 @@ Both routes act on exactly that state and refuse anything else, naming what IS t
   run reads it, and held again when no run started. Your click starts it, which is the only
   way a run may start outside the schedule and the triggers you configured.
 - `POST /questions/{qid}/settle` — no run: the ask and the answer are archived the way a run's
-  consumption archives them (`engine/answer_settle`), for an answer you no longer want acted on.
+  consumption archives them (`messages/questions.settle`), for an answer you no longer want
+  acted on.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from rsched.config import load_routine
-from rsched.messages import answer_settle, answerfile
+from rsched.messages import answerfile, questions
 from rsched.readmodels.decisions.decision_pickup import annotate
 from rsched.readmodels.decisions.decisions_read import _record_dir, find_question
 from rsched.runs import registry
@@ -82,7 +83,7 @@ async def _start_reader(state, match: dict, cfg) -> dict:
 @router.post("/questions/{qid}/settle")
 def settle(request: Request, qid: str) -> dict:
     match, routine_dir = _undelivered(request, qid)
-    if not answer_settle.settle(routine_dir, qid):
+    if not questions.settle(routine_dir, qid):
         raise HTTPException(409, f"{qid}'s answer was consumed meanwhile")
     request.app.state.bus.publish({"event": "question_answered", "qid": qid,
                                    "routine": match["routine"]})

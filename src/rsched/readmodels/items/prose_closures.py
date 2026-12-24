@@ -8,7 +8,7 @@ Some report said in its own words that it disposed of it.
 
 ## The gap this closes
 
-F770 shipped the predicate (`report_threads.undisposed_claims`) and gave it exactly ONE reader:
+F770 shipped the predicate (`claims.undisposed_claims`) and gave it exactly ONE reader:
 the filing observation in `engine/actions/admin_handlers.py`, which WARNS and deliberately does not
 refuse — the prose may be a citation the check reads as a claim. So the claim is evaluated once,
 at filing time, in front of the one party who already believes the row is closed. A run that does
@@ -38,16 +38,16 @@ retraction unlinks a report on purpose, so a withdrawn claim claims nothing.
 Both halves are borrowed rather than re-derived (the F768 discipline — two surfaces disagreeing
 about whether work is live is the defect this family of checks exists to end):
 
-- WHAT COUNTS AS A CLAIM is `report_threads.undisposed_claims`, over the same two texts
+- WHAT COUNTS AS A CLAIM is `claims.undisposed_claims`, over the same two texts
   (`title`, and the detail's `opening_sentence`) and against the same three disposal fields the
   filing check compares — so this surface and that warning can never read one report differently,
   and `tests/test_report_claims.py` remains the one statement of the rule.
-- WHETHER A ROW IS LIVE is `report_threads.still_owed`, the ledger's own reading of open — so a
+- WHETHER A ROW IS LIVE is `threads.still_owed`, the ledger's own reading of open — so a
   row some OTHER report settled is not flagged here while the backlog counts it settled.
 
 ## What it costs to read
 
-`reports.read_reports` — the whole folded ledger (2.9 MB / ~2,200 rows on the live instance),
+`ledger.read_reports` — the whole folded ledger (2.9 MB / ~2,200 rows on the live instance),
 which this surface does not re-parse: the fold is memoized behind the read-models' stat
 fingerprint and shared with every other reader of the stream (the Messages panel, the two orphan
 banners, every outbox retraction), so a third reader adds no parse. On top of it this module runs
@@ -61,7 +61,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core import memo
-from rsched.messages.reports import report_threads
+from rsched.messages.reports import threads
+from rsched.messages.reports.claims import opening_sentence, undisposed_claims
 
 #: What the flag is called on the wire, beside `kind: "deferral"` / `kind: "undelivered"`.
 KIND = "prose-closure"
@@ -79,10 +80,10 @@ def _claimed_by(row: dict) -> dict[str, str]:
     disposed = (str(row.get("answers") or ""),
                 *(row.get("settles") or ()), *(row.get("supersedes") or ()))
     texts = (str(row.get("title") or ""),
-             report_threads.opening_sentence(str(row.get("detail") or "")))
+             opening_sentence(str(row.get("detail") or "")))
     out: dict[str, str] = {}
     for text in texts:
-        for rid in report_threads.undisposed_claims(title=text, detail="", disposed=disposed):
+        for rid in undisposed_claims(title=text, detail="", disposed=disposed):
             out.setdefault(rid, text.strip())
     return out
 
@@ -90,7 +91,7 @@ def _claimed_by(row: dict) -> dict[str, str]:
 def find(rows: list[dict]) -> list[dict]:
     """Every live row a settled report's prose claimed to dispose of, NEWEST CLAIM FIRST.
 
-    `rows` is the folded stream (`reports.read_reports`). The newest claim leads because that is
+    `rows` is the folded stream (`ledger.read_reports`). The newest claim leads because that is
     the one still fixable by the run that made it — the older a prose-only closure is, the more
     certainly its author is gone.
     """
@@ -106,7 +107,7 @@ def find(rows: list[dict]) -> list[dict]:
     # ONE liveness question for every id involved — the claimants' and the claimed rows' — so
     # the scan stays linear in the ledger rather than re-folding it per claim.
     claimants = [str(row.get("id") or "").strip().upper() for row, _, _ in claims]
-    owed = set(report_threads.still_owed(rows, [*claimants, *(rid for _, rid, _ in claims)]))
+    owed = set(threads.still_owed(rows, [*claimants, *(rid for _, rid, _ in claims)]))
 
     out: list[dict] = []
     by_id = {str(r.get("id") or "").strip().upper(): r for r in rows}
@@ -124,7 +125,7 @@ def find(rows: list[dict]) -> list[dict]:
             "ts": str(live.get("ts") or ""),
             # the only routine whose `settles` can end this row (`answers`/`settles` dispose of
             # a row for the routine it was delivered TO — the engine refuses anyone else)
-            "owner": report_threads.owner_of(rows, rid) or "",
+            "owner": threads.owner_of(rows, rid) or "",
             "claimed_by": claimant,
             "claimed_by_routine": str(row.get("routine") or ""),
             "claimed_ts": str(row.get("ts") or ""),
@@ -142,7 +143,7 @@ def load(routines_home: Path) -> list[dict]:
     Shared (never deep-copied) like the fold underneath it: the rows are small and every caller
     concatenates them into a new list. Treat the result as immutable.
     """
-    from rsched.messages.reports.reports import read_reports, reports_path
+    from rsched.messages.reports.ledger import read_reports, reports_path
 
     path = reports_path(routines_home)
     return memo.memoized_shared(f"prose-closures:{path}", [path],

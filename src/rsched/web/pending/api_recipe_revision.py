@@ -44,7 +44,7 @@ from pydantic import BaseModel
 
 from rsched.daemon import active_map
 from rsched.engine.finish import recipeproposal
-from rsched.messages import inbox, pending, reciperevise
+from rsched.messages import inbox, pending, recipe_invitations
 from rsched.runs import revise
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.web.runs.api_runs import run_state
@@ -71,7 +71,7 @@ def materialize_revise(server, rec: dict) -> dict:
     as D200's card above: the proposal is PROSE about a recipe, not a diff, and only a run that
     can read what that recipe is FOR can turn it into an edit. Unlike D200's card there is no
     leg to resume — the reasoning is the PROPOSER's and the recipe is the TARGET's — so the
-    invitation waits for the target's next fire (`rsched/messages/reciperevise.py`) instead of
+    invitation waits for the target's next fire (`rsched/messages/recipe_invitations.py`) instead of
     resuming anybody.
     """
     fields = rec.get("fields") or {}
@@ -81,12 +81,12 @@ def materialize_revise(server, rec: dict) -> dict:
         raise ValueError("this proposal names no revision — discard it")
     if not (server.routines_home / target / "routine.yaml").is_file():
         raise ValueError(f"routine {target!r} is gone — discard this proposal")
-    entry = reciperevise.invite(server.routines_home, target, lines=lines,
+    entry = recipe_invitations.invite(server.routines_home, target, lines=lines,
                                 by=str(rec.get("routine") or ""),
                                 run_id=str(fields.get("run_id") or rec.get("run_id") or ""),
                                 approved_by=str(rec.get("id") or ""))
     if entry is None:
-        raise ValueError(f"{target} already has {reciperevise.MAX_PENDING} revisions waiting "
+        raise ValueError(f"{target} already has {recipe_invitations.MAX_PENDING} revisions waiting "
                          "for its next run — approve this once it has run")
     return {"revises": target, "lines": lines, "armed": True}
 

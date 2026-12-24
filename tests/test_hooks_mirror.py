@@ -6,7 +6,7 @@ from helpers import reminder, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import mirror as hookmirror
 from rsched.hooks import store as hookstore
-from rsched.messages.reports import reports
+from rsched.messages.reports import ledger
 from rsched.reminders import store as remstore
 from scripted_endpoint import finish
 
@@ -18,12 +18,12 @@ TS = "20260919-090000"
 
 def test_a_filed_report_is_recorded_as_a_hook(tmp_path):
     """Mechanism a): trigger `send`, addressee the target routine, delivery `next_prompt`,
-    disposition `open`. Taken from the live path — `reports.file_report` — so the row proves
+    disposition `open`. Taken from the live path — `ledger.file_report` — so the row proves
     the mirror and not a reconstruction of it.
     """
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
-    filed = reports.file_report(home, routine="builder", run_id="builder:1",
+    filed = ledger.file_report(home, routine="builder", run_id="builder:1",
                                 title="the gate reds on main", detail="see run X",
                                 target="self-audit")
     assert filed is not None
@@ -48,7 +48,7 @@ def test_an_unaddressed_report_is_addressed_to_triage(tmp_path):
     """
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
-    reports.file_report(home, routine="builder", run_id="builder:1", title="odd log line")
+    ledger.file_report(home, routine="builder", run_id="builder:1", title="odd log line")
 
     assert hookstore.read_hooks(home)[0].addressee == "triage"
 
@@ -61,17 +61,17 @@ def test_the_report_ledger_and_its_delivery_are_unchanged_by_the_mirror(tmp_path
     (home / ".control").mkdir(parents=True)
     target = home / "self-audit"
     (target / "inbox").mkdir(parents=True)
-    filed = reports.file_report(home, routine="builder", run_id="builder:1", title="t",
+    filed = ledger.file_report(home, routine="builder", run_id="builder:1", title="t",
                                 detail="d", target="self-audit", target_dir=target)
     assert filed is not None
     _, rid, _ = filed
 
-    ledger = reports.read_reports(reports.reports_path(home))
+    rows = ledger.read_reports(ledger.reports_path(home))
     delivered = sorted((target / "inbox").glob("msg-rep-*.json"))
 
-    assert [r["id"] for r in ledger] == [rid]
-    assert ledger[0]["title"] == "t"
-    assert ledger[0]["target"] == "self-audit"
+    assert [r["id"] for r in rows] == [rid]
+    assert rows[0]["title"] == "t"
+    assert rows[0]["target"] == "self-audit"
     assert len(delivered) == 1
     assert f"REPORT {rid} from routine `builder`" in delivered[0].read_text()
 

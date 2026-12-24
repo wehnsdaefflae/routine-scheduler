@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "rsched"
 
 #: `via` is also the word two NON-inbox records use for "how this arrived". They are listed
 #: here rather than excluded by filename so that a third one has to be looked at: if it is an
-#: inbox message, it belongs in `inbox.VIAS`, and a writer choosing a channel the closed set
+#: inbox message, it belongs in `channels.VIAS`, and a writer choosing a channel the closed set
 #: never heard of is the failure this pins.
 _NOT_INBOX_CHANNELS = {
     "vision-util",   # engine/mediaops — how an image was described, not where it came from
@@ -36,9 +36,9 @@ def test_the_closed_set_holds_every_via_the_tree_actually_writes():
     """
     written = {m for path in SRC.rglob("*.py")
                for m in _VIA_LITERAL.findall(path.read_text(encoding="utf-8"))}
-    unknown = written - inbox.VIAS - _NOT_INBOX_CHANNELS
+    unknown = written - channels.VIAS - _NOT_INBOX_CHANNELS
     assert not unknown, (f"{sorted(unknown)} is written as a `via` but is not an inbox "
-                         "channel — add it to inbox.VIAS (and decide its delivery policy) "
+                         "channel — add it to channels.VIAS (and decide its delivery policy) "
                          "or to _NOT_INBOX_CHANNELS if it is not an inbox message")
 
 
@@ -49,7 +49,7 @@ def test_the_one_writer_refuses_a_channel_nobody_chose(tmp_path):
     assert list((d / "inbox").glob("msg-*.json")) == []
     # every member of the closed set is accepted, "" (the routine page's queued message)
     # included — the set IS the vocabulary, not a subset of it
-    for via in sorted(inbox.VIAS):
+    for via in sorted(channels.VIAS):
         inbox.file_message(d, "ok", via=via, name=f"x-{via or 'none'}")
 
 
@@ -58,11 +58,11 @@ def test_only_a_person_advances_the_user_reply_count():
     confirm gate and the `user-spoke` assist predicate. A report, a background result, a
     branch hand-back, a trigger text and a proposal outcome are machines delivering.
     """
-    assert inbox.MACHINE_VIAS < inbox.VIAS
+    assert channels.MACHINE_VIAS < channels.VIAS
     for via in ("report", "background", "branch", "trigger", "schedule_once", "pending"):
-        assert not inbox.user_authored(via)
+        assert not channels.user_authored(via)
     for via in ("", "conversation", "web", "web-converse", "web-audit"):
-        assert inbox.user_authored(via)
+        assert channels.user_authored(via)
 
 
 def test_a_live_leg_sees_exactly_what_its_drain_would_consume(tmp_path):
@@ -73,11 +73,11 @@ def test_a_live_leg_sees_exactly_what_its_drain_would_consume(tmp_path):
     inbox.file_message(d, "for the next fresh run", via="report", name="rep-R1",
                        extra={"report": "R1", "from": "sibling"})
     assert inbox.has_pending_messages(d)                               # something is waiting
-    assert not inbox.has_pending_messages(d, vias=inbox.LIVE_MESSAGE_VIAS)   # …not for US
-    assert inbox.drain_messages(d, tmp_path / "c", vias=inbox.LIVE_MESSAGE_VIAS) == []
+    assert not inbox.has_pending_messages(d, vias=channels.LIVE_MESSAGE_VIAS)   # …not for US
+    assert inbox.drain_messages(d, tmp_path / "c", vias=channels.LIVE_MESSAGE_VIAS) == []
 
     inbox.file_message(d, "talking to this run", via="web")
-    assert inbox.has_pending_messages(d, vias=inbox.LIVE_MESSAGE_VIAS)
+    assert inbox.has_pending_messages(d, vias=channels.LIVE_MESSAGE_VIAS)
 
 
 def test_a_resumed_leg_drains_the_one_shot_that_woke_it(tmp_path):
@@ -89,8 +89,8 @@ def test_a_resumed_leg_drains_the_one_shot_that_woke_it(tmp_path):
     d = _routine(tmp_path)
     inbox.file_message(d, "[scheduled-once fire] armed by chatty: check the build",
                        via="schedule_once", name="once-r1")
-    assert inbox.has_pending_messages(d, vias=inbox.LIVE_MESSAGE_VIAS)
-    drained = inbox.drain_messages(d, tmp_path / "c", vias=inbox.LIVE_MESSAGE_VIAS)
+    assert inbox.has_pending_messages(d, vias=channels.LIVE_MESSAGE_VIAS)
+    drained = inbox.drain_messages(d, tmp_path / "c", vias=channels.LIVE_MESSAGE_VIAS)
     assert [m["via"] for m in drained] == ["schedule_once"]
     assert not inbox.has_pending_messages(d)
 

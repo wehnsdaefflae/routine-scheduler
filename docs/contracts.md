@@ -202,8 +202,8 @@ entry for what you are about to touch.
   fields — trigger, addressee, payload, delivery, disposition — of which a report, a
   consequence reminder and a mid-run injection are three settings, in the one store
   `.control/hooks.jsonl`. A REPORT is written there FIRST and its `reports.jsonl` row is the
-  projection (`rsched/hooks/reportproj`) — and since step 9 the stream is also what every report
-  surface READS (`rsched/hooks/reportread`, behind `reports.read_reports` — the stream is the
+  projection (`rsched/messages/reports/ledger.py`) — and since step 9 the stream is also what every report
+  surface READS (`rsched/messages/reports/ledger.py`, behind `ledger.read_reports` — the stream is the
   only read source; the ledger is still written for readers outside the engine). The reminder and
   injection paths still mirror theirs through `engine/hookmirror`. Two rules bound the mechanism: the run
   tree is the only addressing scheme, and `hold_before_action` is the only delivery moment that
@@ -290,7 +290,7 @@ entry for what you are about to touch.
   `inbox/`, which its NEXT SCHEDULED RUN drains — it starts no run and wakes nobody. The target
   closes it by reporting back with `answers: "<R id>"`, adding `closes: true` when the reply ends
   the exchange — a closure is born settled; without it the reply is itself a new open report.
-  A `closes` carrying NEITHER `answers` nor `settles` completes nothing, so `reports.Disposal`
+  A `closes` carrying NEITHER `answers` nor `settles` completes nothing, so `disposal.Disposal`
   drops it and says so: the notice is filed owing no reply (delivered marked `no_reply`, which
   keeps it freight the gate admits) and settling no row, and the filing observation names the
   drop. One correction, in the value object, so the action layer and an out-of-band caller
@@ -312,7 +312,7 @@ entry for what you are about to touch.
   "add your evidence to the OLDEST open one" asks the append-only ledger for an append it
   cannot perform.
   Paired with it, `file_report` REFUSES a fourth parallel thread from one sender to one owner
-  (`report_threads.OPEN_THREAD_CAP`, D110) and names the open ids oldest-first; a reply and a
+  (`threads.OPEN_THREAD_CAP`, D110) and names the open ids oldest-first; a reply and a
   fold are exempt, because both reduce the count and capping the way out is how a cap loses a
   finding. Closing what you received is the SAME RUN's job, not the next audit's (D131): the
   `problem-routing` rule carries a `pre-finish` assist that spends one turn on a run ending
@@ -326,7 +326,7 @@ entry for what you are about to touch.
   never be read, so the engine's write gate refuses it (`sharedstores.note_refusal`) and names
   an addressed `report` as the channel that reaches that routine. A note — or an addressed
   report — to a routine that starts no run (switched off, retired) is refused the same way, and
-  every such refusal SUGGESTS where it goes instead (`rsched/messages/recipients.py`): the routine
+  every such refusal SUGGESTS where it goes instead (`rsched/runs/recipients.py`): the routine
   carrying the addressee as a job (`origin`, docs/jobs.md "Merging routines") first, then its
   lane-mates, store-sharers and tag-sharers, each one a routine that reads. A note is coordination; a
   report is work an OWNER must act on.
@@ -369,7 +369,7 @@ entry for what you are about to touch.
   proposes a revision of ANOTHER routine's recipe, `prompt` carrying it one line per change as
   prose (never a diff, `recipeproposal`'s reason). It always files ONE `revise-routine` card
   (`api_recipe_revision.materialize_revise`); approved, the WRITE is the target's own next run under the one-leg unlock, handed the lines as its
-  instruction through an invitation spool (`rsched/messages/reciperevise.py`, consumed at that run's
+  instruction through an invitation spool (`rsched/messages/recipe_invitations.py`, consumed at that run's
   init so nothing is rewritten mid-flight) — and a routine may not revise ITSELF through this
   path, which the three own-recipe mechanisms already cover.
   `ask_user` asks ONE question or SEVERAL in one action (`questions:`, each entry with its own
@@ -405,7 +405,7 @@ entry for what you are about to touch.
   predicate with no registry entry leaves the state ALONE — a check that cannot run must never
   read as a check that failed. A record carrying no `proof` behaves exactly as it always did,
   which is every ask filed before this existed. The verdicts riding an ANSWER — the patch
-  receipt, the decline, the proof — are composed in ONE order (`rsched/answerlines.suffixes`) for
+  receipt, the decline, the proof — are composed in ONE order (`questions.verdict_lines`) for
   both delivery doors, the boot digest and the live turn boundary.
   `ask_user` carries an optional `default` — what the run DOES when a blocking ask times out —
   and an optional `request` ("<class>:<name>" entity id, entities.py): a typed ACCESS REQUEST the
@@ -1005,8 +1005,8 @@ by a test, by the engine, or by a past incident.
 - **An inbox message's `via` is not a label — it is the delivery POLICY.** It decides when the
   message is consumed, whether the post-finish reap may resume a finished run for it, whether the
   conversation surface offers it as the operator's own editable text, and whether it counts as the
-  user having spoken (`inbox.MACHINE_VIAS`, read by `ctx.user_replies`). It is a CLOSED set
-  (`engine/inbox.VIAS`) that the single writer `inbox.file_message` validates, seeded from what
+  user having spoken (`channels.MACHINE_VIAS`, read by `ctx.user_replies`). It is a CLOSED set
+  (`messages/channels.VIAS`) that the single writer `inbox.file_message` validates, seeded from what
   the code actually writes — a branch hand-back filed on the USER channel was read by the parent
   as the operator speaking. A QUEUED message is edited only through `inbox.rewrite_message`, under
   the inbox lock the drain holds: a check-then-write lost the race to a drain and re-queued the
@@ -1285,7 +1285,7 @@ by a test, by the engine, or by a past incident.
   decision, disproved its own premise within the hour, and could only file a SECOND card
   correcting the first — so the Decisions page carried two cards for one matter with the stale
   one reading exactly as current as the correction (F943). The two dispositions are the pair
-  REPORTS have always had (`reports.retract_report`, a report's `supersedes` fold), and
+  REPORTS have always had (`ledger.retract_report`, a report's `supersedes` fold), and
   deliberately the same two field shapes, so a withdrawn card renders the way
   `items/reports.py` already renders a dropped or folded report: `retracted`
   `{ts, reason}`, or `superseded_by` `{ts, by, reason}` naming the question that is the live
@@ -1299,7 +1299,7 @@ by a test, by the engine, or by a past incident.
   the operator has spoken and withdrawing would delete the one copy of his words), and a
   supersession whose carrier is not itself an open record (400 — a retraction may leave the
   matter with no card, a supersession must not). The engine holds the other end: neither
-  `revise_answer` nor the late-answer recovery path (`inbox_questions._reanswered`) will
+  `revise_answer` nor the late-answer recovery path (`questions._reanswered`) will
   re-queue a withdrawn record, which would otherwise put the card back on the page as open and
   overwrite the withdrawal row with `answered: true`.
   **The routes are not a run's way in**: a run's bearer is the routine token, which reaches no

@@ -27,7 +27,7 @@ Decisions page's record, and rendering them as messages would fork that vocabula
 ## One writer, one stem
 
 The directory holds TWO record shapes and each has exactly one writer:
-`msg-*.json` → `engine/inbox.file_message`, `answer-<qid>.json` → `rsched/answerfile.write`
+`msg-*.json` → `messages/inbox.file_message`, `answer-<qid>.json` → `messages/answerfile.write`
 (D143). They are separate writers on purpose — the message seam validates `via` against the
 closed `VIAS` set and produces freight a drain consumes, while an answer has no delivery
 policy and must never buy a run (docs/triggers.md) — and `tests/test_policy_inbox_writer.py`
@@ -39,7 +39,7 @@ somebody spells.
 The answer shape had the same history as the message one and was finished later: four
 modules spelled `inbox/answer-<qid>.json` themselves at seven sites (the answer, the
 answer-and-run-now rewrite and the defer marker in `web/api_questions`, plus
-`web/api_question_decline`, `web/api_patch_applied` and `engine/inbox_questions.revise_answer`),
+`web/api_question_decline`, `web/api_patch_applied` and `messages/questions.revise_answer`),
 each stamping its own `ts`. What the seam adds beyond one spelling: a record carrying neither
 `text` nor `defer` is REFUSED at the write, because both readers skip such a file without
 consuming it — it would wait in the inbox unread, and an answer does not admit the run that
@@ -47,7 +47,7 @@ might have noticed; and a correction to an already-filed answer (`answerfile.upd
 `approve & apply` button reports through) rewrites a still-queued file and creates nothing, so
 correcting an answer a run already drained cannot re-file it as fresh for the next one.
 
-Every `msg-*.json` file is written by `engine/inbox.file_message` and by nothing else. The
+Every `msg-*.json` file is written by `messages/inbox.file_message` and by nothing else. The
 channels differ only in what they pass it: a `via` (which decides WHEN the message is
 consumed — see below), the extra keys that channel adds (`attachments` for a conversation
 message, the run page's injection and a routine-page queued message alike, `command` for a
@@ -147,7 +147,7 @@ results) and delivered reports alike, because the inbox file IS the delivery veh
 - `DELETE /api/routines/{slug}/messages/{msg_id}` — withdraw; the run never sees it.
   Gone from the inbox = consumed = immutable: both mutations answer 404 then. Every in-place
   edit (this route, the conversation queue's, the audit feedback editor's) goes through
-  `engine/inbox.rewrite_message`, which checks and writes under the drain's own lock
+  `messages/inbox.rewrite_message`, which checks and writes under the drain's own lock
   (`inbox/.lock`): an `atomic_write` re-CREATES a missing path, so a drain landing between a
   separate check and the write re-queued the consumed message and the run received the edit
   twice. `tests/test_policy_inbox_writer.py` fails on a write to a `queued_message` path.
@@ -158,7 +158,7 @@ user neither authors one (user→routine text is an inbox message on the target)
 one (that would put words in the run's mouth and fork the ledger's record). The one write:
 
 - `DELETE /api/routines/{slug}/outbox/{report_id}` — retract a not-yet-consumed addressed
-  report (`reports.retract_report`). The pending `msg-rep-*.json` is unlinked from the
+  report (`ledger.retract_report`). The pending `msg-rep-*.json` is unlinked from the
   target's inbox (the recipient never sees it) and a `retracted` event row is appended
   under the ledger lock; the report row itself is never touched. A correction is a NEW
   message the user writes into the target's inbox, in their own voice.
@@ -230,7 +230,7 @@ message belongs to the transcript record.
 
   A queued message's ATTACHMENTS are shown back here too (D275 — the operator's scope answer
   named "the Messages page", and this is the page that lists the whole queue): the row carries
-  the rels (`api_audit.queued_messages`) and renders through
+  the rels (`audit_feedback.queued_messages`) and renders through
   `components/queued-attachments.js`, which owns the object URLs. Its own module because
   `views/messages.js` is over the size bar and frozen at its ratchet ceiling — and because the
   LIFETIME is the real work: this page reloads its whole queue on every submit, edit,

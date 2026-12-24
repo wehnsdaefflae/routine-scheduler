@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 
-from rsched.messages import inbox
+from rsched.messages import questions
 
 
 def _ask(routine_dir, qid, question="Pick one", options=None):
-    inbox.file_question(routine_dir, qid, question, options or ["a", "b"], "20260921-113706")
+    questions.file_question(routine_dir, qid, question, options or ["a", "b"], "20260921-113706")
 
 
 def _answer(routine_dir, qid, text):
@@ -27,10 +27,10 @@ def test_consuming_an_answer_keeps_the_record_the_user_can_read(tmp_path):
     _ask(rd, "q-1", "Four things only you can do")
     _answer(rd, "q-1", "1. i think it works now. i opened the tailgate port")
 
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
     assert [p["qid"] for p in pairs] == ["q-1"]          # the run still receives it
 
-    settled = inbox.answered_questions(rd)
+    settled = questions.answered_questions(rd)
     assert len(settled) == 1
     rec = settled[0]
     assert rec["qid"] == "q-1"
@@ -47,11 +47,11 @@ def test_the_archived_answer_is_not_re_delivered_to_the_next_run(tmp_path):
     (rd / "questions" / "pending").mkdir(parents=True)
     _ask(rd, "q-1")
     _answer(rd, "q-1", "yes")
-    inbox.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")
+    questions.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")
 
-    assert inbox.collect_deferred_answers(rd, tmp_path / "run2" / "consumed") == []
-    assert inbox.open_questions(rd) == []                 # and it is no longer OPEN
-    assert len(inbox.answered_questions(rd)) == 1         # but it is still readable
+    assert questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed") == []
+    assert questions.open_questions(rd) == []                 # and it is no longer OPEN
+    assert len(questions.answered_questions(rd)) == 1         # but it is still readable
 
 
 def test_revising_a_consumed_answer_re_queues_it_for_the_next_run(tmp_path):
@@ -62,17 +62,17 @@ def test_revising_a_consumed_answer_re_queues_it_for_the_next_run(tmp_path):
     (rd / "questions" / "pending").mkdir(parents=True)
     _ask(rd, "q-1", "Four things only you can do")
     _answer(rd, "q-1", "1. it works now")
-    inbox.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")
+    questions.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")
 
-    inbox.revise_answer(rd, "q-1", "1. it works now\n2. copy the gmail creds\n3. it can ask")
+    questions.revise_answer(rd, "q-1", "1. it works now\n2. copy the gmail creds\n3. it can ask")
 
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run2" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed")
     assert len(pairs) == 1
     assert "3. it can ask" in pairs[0]["answer"]
     assert pairs[0]["question"] == "Four things only you can do"   # context came back too
     assert pairs[0].get("revised") is True                          # marked as an amendment
 
-    settled = inbox.answered_questions(rd)
+    settled = questions.answered_questions(rd)
     assert len(settled) == 1                       # ONE row, amended — never a duplicate
     assert "3. it can ask" in settled[0]["answer"]
 
@@ -82,7 +82,7 @@ def test_revising_an_answer_that_was_never_filed_is_refused(tmp_path):
     rd = tmp_path / "self-audit"
     (rd / "questions" / "pending").mkdir(parents=True)
     try:
-        inbox.revise_answer(rd, "q-nope", "text")
+        questions.revise_answer(rd, "q-nope", "text")
     except LookupError:
         return
     raise AssertionError("revise_answer must refuse an unknown qid")
@@ -95,9 +95,9 @@ def test_an_answer_still_waiting_is_revised_in_place(tmp_path):
     _ask(rd, "q-1")
     _answer(rd, "q-1", "first")
 
-    inbox.revise_answer(rd, "q-1", "second")
+    questions.revise_answer(rd, "q-1", "second")
 
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed")
     assert [p["answer"] for p in pairs] == ["second"]
 
 
@@ -107,16 +107,16 @@ def test_a_second_answer_after_consumption_still_reaches_the_next_run(tmp_path):
     (rd / "questions" / "pending").mkdir(parents=True)
     _ask(rd, "q-1", "Which one?", ["Apply — add the 7-day heartbeat", "Leave it"])
     _answer(rd, "q-1", "approved & applied the proposed config change")
-    assert len(inbox.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")) == 1
+    assert len(questions.collect_deferred_answers(rd, tmp_path / "run1" / "consumed")) == 1
     assert not (rd / "questions" / "pending" / "q-1.json").exists()   # consumed, as designed
 
     _answer(rd, "q-1", "Apply — add the 7-day heartbeat")             # he clicks the option
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "run2" / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "run2" / "consumed")
 
     assert [p["answer"] for p in pairs] == ["Apply — add the 7-day heartbeat"]
     assert pairs[0]["question"] == "Which one?"          # the ask came back from the archive
     assert not (rd / "inbox" / "answer-q-1.json").exists()            # and it is drained
-    settled = inbox.answered_questions(rd)
+    settled = questions.answered_questions(rd)
     assert len(settled) == 1                             # still ONE row, carrying the latest
     assert settled[0]["answer"] == "Apply — add the 7-day heartbeat"
     assert settled[0]["revised"] is True                 # amended, with the original's time
@@ -133,5 +133,5 @@ def test_an_answer_for_a_question_nobody_ever_asked_is_left_alone(tmp_path):
     (rd / "questions" / "pending").mkdir(parents=True)
     _answer(rd, "q-blocking", "yes")
 
-    assert inbox.collect_deferred_answers(rd, tmp_path / "run" / "consumed") == []
+    assert questions.collect_deferred_answers(rd, tmp_path / "run" / "consumed") == []
     assert (rd / "inbox" / "answer-q-blocking.json").exists()         # untouched

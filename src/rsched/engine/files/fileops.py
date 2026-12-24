@@ -208,7 +208,7 @@ def _write_gate(ctx: RunContext, resolved, *, creates: bool = True) -> str | Non
     """
     err = storeseal.refusal(ctx, resolved, _BEFORE_REMOVAL, creates=creates)
     if err is None and creates:
-        from rsched.messages.recipients import note_refusal
+        from rsched.runs.recipients import note_refusal
 
         err = note_refusal(ctx.server, resolved)
     elif err is None:

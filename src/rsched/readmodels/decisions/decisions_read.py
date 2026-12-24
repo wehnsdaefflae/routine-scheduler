@@ -27,7 +27,7 @@ from pathlib import Path
 
 from rsched.core import memo
 from rsched.core.paths import read_json
-from rsched.messages import decline, inbox, patchreceipt
+from rsched.messages import decline, patchreceipt, questions
 from rsched.runs import registry
 
 from .decisions_ledger import _audit_decisions
@@ -260,7 +260,7 @@ def _all_questions_fresh(server, home_kind: str, home: Path) -> list[dict]:
         # hit exactly that ("why can't i see this answer... i want to revise it"). These
         # are settled, never open: they sort into the page's Settled group and carry
         # `settled: True` so nothing counts them as work owed.
-        for rec in inbox.answered_questions(info.cfg.dir)[:SETTLED_CAP]:
+        for rec in questions.answered_questions(info.cfg.dir)[:SETTLED_CAP]:
             if str(rec.get("qid")) in seen:
                 continue
             out.append({**rec, "routine": info.slug, "mode": "deferred",

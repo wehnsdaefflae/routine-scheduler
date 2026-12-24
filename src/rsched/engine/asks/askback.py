@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rsched.messages import inbox
+from rsched.messages import questions
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +37,7 @@ def supersede(loop, qdir: Path, key: tuple[str, str]) -> None:
     open decision either.
     """
     if old := loop.dialog_qids.pop(key, None):
-        inbox.resolve_question(qdir, old)
+        questions.resolve_question(qdir, old)
 
 
 def rebuild_dialogs(loop, events: list[dict]) -> None:

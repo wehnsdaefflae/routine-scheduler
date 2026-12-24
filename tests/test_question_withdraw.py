@@ -4,7 +4,7 @@
 import pytest
 
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.messages import inbox, withdraw
+from rsched.messages import questions, withdraw
 from rsched.readmodels.decisions import decisions_window
 from run_builders import mk_run
 from servers import authed_client, make_test_server
@@ -67,8 +67,8 @@ def test_a_withdrawal_writes_no_answer_and_reaches_no_run(client):
 
     routine_dir = tmp / "routines" / "apir"
     assert not (routine_dir / "inbox" / "answer-q-w2.json").exists()
-    assert inbox.collect_deferred_answers(routine_dir, tmp / "run" / "consumed") == []
-    assert inbox.open_questions(routine_dir) == []
+    assert questions.collect_deferred_answers(routine_dir, tmp / "run" / "consumed") == []
+    assert questions.open_questions(routine_dir) == []
 
 
 def test_a_supersession_names_the_card_that_is_live_now(client):
@@ -175,9 +175,9 @@ def test_a_withdrawn_card_is_never_re_queued_by_a_revision(client):
 
     assert c.post("/api/questions/q-w5/revise", json={"text": "actually yes"}).status_code == 404
     routine_dir = tmp / "routines" / "apir"
-    assert inbox.open_questions(routine_dir) == []
+    assert questions.open_questions(routine_dir) == []
     with pytest.raises(LookupError):
-        inbox.revise_answer(routine_dir, "q-w5", "actually yes")
+        questions.revise_answer(routine_dir, "q-w5", "actually yes")
 
 
 def test_a_late_answer_file_cannot_resurrect_a_withdrawn_question(client):
@@ -191,7 +191,7 @@ def test_a_late_answer_file_cannot_resurrect_a_withdrawn_question(client):
     routine_dir = tmp / "routines" / "apir"
     atomic_write_json(routine_dir / "inbox" / "answer-q-w6.json",
                       {"qid": "q-w6", "text": "go ahead", "source": "web"})
-    assert inbox.collect_deferred_answers(routine_dir, tmp / "run" / "consumed") == []
+    assert questions.collect_deferred_answers(routine_dir, tmp / "run" / "consumed") == []
     rec = _archived(tmp, "q-w6")
     assert rec["withdrawn"] is True and "answered" not in rec
     assert rec["retracted"]["reason"] == "premise gone"

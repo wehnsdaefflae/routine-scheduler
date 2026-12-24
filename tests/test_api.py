@@ -409,7 +409,7 @@ def test_routine_messages_four_folders(client):
     """D74 phase 1 (operator order 2026-08-05): the routine's MESSAGES read model folds
     the existing stores into inbox (waiting, editable) · outbox (addressed, recipient
     has not consumed) · read (consumed by this routine) · received (recipient consumed)."""
-    from rsched.messages.reports import reports
+    from rsched.messages.reports import ledger
 
     c, tmp = client
     d = tmp / "routines" / "apir"
@@ -423,13 +423,13 @@ def test_routine_messages_four_folders(client):
         json.dumps({"text": "old msg", "ts": "2025-12-31T00:00:00"}), encoding="utf-8")
     other = tmp / "routines" / "other"
     (other / "inbox").mkdir(parents=True)
-    reports.file_report(tmp / "routines", routine="apir", run_id="apir:1",
+    ledger.file_report(tmp / "routines", routine="apir", run_id="apir:1",
                         title="pending hand-off", detail="d1", target="other",
                         target_dir=other)
-    _, rid2, _ = reports.file_report(tmp / "routines", routine="apir", run_id="apir:1",
+    _, rid2, _ = ledger.file_report(tmp / "routines", routine="apir", run_id="apir:1",
                                   title="picked-up hand-off", detail="d2", target="other",
                                   target_dir=other)
-    reports.stamp_delivered(tmp / "routines", [{"report": rid2}], run_id="other:2")
+    ledger.stamp_delivered(tmp / "routines", [{"report": rid2}], run_id="other:2")
 
     data = c.get("/api/routines/apir/messages").json()
     assert [m["text"] for m in data["inbox"]] == ["waiting msg"]

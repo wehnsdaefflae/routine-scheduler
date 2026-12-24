@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from rsched.messages import askclass
-from rsched.messages.inbox_questions import open_questions
+from rsched.messages.questions import open_questions
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from rsched.engine.loop.run_context import RunContext

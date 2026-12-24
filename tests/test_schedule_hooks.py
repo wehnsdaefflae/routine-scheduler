@@ -129,7 +129,7 @@ def test_an_event_outside_the_vocabulary_is_refused_not_written(tmp_path):
 def test_a_stream_that_cannot_be_written_never_stops_a_one_shot_being_armed(tmp_path,
                                                                             monkeypatch):
     """The spool is the SOURCE and this row is a diagnostic. The opposite choice from
-    `reportproj`, which refuses loudly — there the hook IS the source and a lost row is lost
+    `reports/ledger.py`, which refuses loudly — there the hook IS the source and a lost row is lost
     work.
     """
     server = tmp_server(tmp_path)

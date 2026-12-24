@@ -7,7 +7,7 @@ import re
 from playwright.sync_api import expect
 
 from rsched.core.paths import read_json
-from rsched.messages import inbox
+from rsched.messages import questions
 
 from .helpers import answered_row, until
 
@@ -19,7 +19,7 @@ def _seed(ui, qid):
 
 def _consume(ui, run="20260921-132502"):
     """What a run's boot does: take the answer and drop the pending record."""
-    return inbox.collect_deferred_answers(
+    return questions.collect_deferred_answers(
         ui.routines / "uir", ui.routines / "uir" / "runs" / run / "consumed")
 
 

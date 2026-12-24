@@ -257,7 +257,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "GATED PROCESSING — job(s) due this run have no checkpoint yet",
         "Job(s) carried to the next run",
         # A message for a routine that reads nothing is refused WITH where to send it instead
-        # (rsched/messages/recipients.py): the report refusal's last sentence and the note gate's words
+        # (rsched/runs/recipients.py): the report refusal's last sentence and the note gate's words
         # the NEXT FIRE'S GATE block (engine/prompt/gate_digest.py): its heading, the ask's rule, and
         # the line that tells a run which of the routine's checks never let a fire skip
         "NEXT FIRE'S GATE (",

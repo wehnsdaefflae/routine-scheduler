@@ -69,7 +69,7 @@ _BINDING = re.compile(r"""^\s*(?:for\s+(?P<loop>\w+)\s+in|(?P<name>\w+)\s*=(?!=)
 #: expression that built it (`api_question_decline` has a 409 guard, the payload and three
 #: lines of comment in between), so a fixed window would miss it — the name is tracked
 #: instead, and reset at every `def`, because `path` is bound to something else entirely in
-#: the next function of the very same module (`engine/inbox_questions._archive_answer`).
+#: the next function of the very same module (`engine/questions._archive_answer`).
 _WRITE_OF = re.compile(r"""\b(?:atomic_write_json|atomic_write)\s*\(\s*(\w+)\s*[,)]"""
                        r"""|\b(\w+)\.(?:write_text|write_bytes)\s*\(""")
 
@@ -118,7 +118,7 @@ def test_only_one_module_writes_the_msg_star_shape():
             if _WRITE_CALL.search(window):
                 problems.append(
                     f"src/rsched/{rel}:{n}: builds a `msg-*` inbox filename and writes it — "
-                    f"`engine.inbox.file_message` is the ONE writer of that shape (F499). "
+                    f"`messages.inbox.file_message` is the ONE writer of that shape (F499). "
                     f"Call it instead: `file_message(routine_dir, text, via=…, "
                     f"name='<deterministic-key>')` when the filename is an idempotency key, "
                     f"or without `name=` for the unique `msg-<ts>-<rand>` form; an in-place "
@@ -187,7 +187,7 @@ def test_only_the_sanctioned_writers_write_into_a_routines_inbox():
                 f"Each shape there has ONE writer, holding invariants a second site drifts "
                 f"from: call `answerfile.write(routine_dir, qid, payload)` to file an answer "
                 f"(or `answerfile.update(routine_dir, qid, fields)` to correct one already "
-                f"queued), and `engine.inbox.file_message(...)` for the `msg-*` shape — "
+                f"queued), and `messages.inbox.file_message(...)` for the `msg-*` shape — "
                 f"`inbox.rewrite_message` for an in-place edit of queued freight. A genuinely "
                 f"new record shape in that directory is a new entry in SANCTIONED_WRITERS "
                 f"WITH its reason, not a write here (D143/F499).")

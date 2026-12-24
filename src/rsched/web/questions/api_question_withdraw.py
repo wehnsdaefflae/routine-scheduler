@@ -38,7 +38,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from rsched.messages import answerfile, withdraw
+from rsched.messages import answerfile, questions, withdraw
 from rsched.readmodels.decisions.decisions_read import _record_dir, find_question
 
 from .api_questions import _announce_answer, _record_match
@@ -127,7 +127,7 @@ def _move(routine_dir, qid: str, match: dict, event: dict, *, key: str) -> None:
               "snoozed", "routine", "conversation", "background", "owner")
     question = {k: v for k, v in match.items() if k not in served}
     try:
-        withdraw.record(routine_dir, qid, question, event, key=key)
+        questions.archive_withdrawn(routine_dir, qid, question, event, key=key)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    withdraw.drop_pending(routine_dir, qid)
+    questions.drop_pending(routine_dir, qid)

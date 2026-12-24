@@ -48,7 +48,7 @@ export const waitsOnYou = (q) => {
 
 /** The CLASS this decision carries — `"blocking"` or `"closing"` (D212 (c)).
  *
- *  `engine/askclass.of`, client-side, and the same three-step reading `engine/closingasks.of_record`
+ *  `messages/askclass.of`, client-side, and the same three-step reading `engine/closingasks.of_record`
  *  makes server-side — stated once here because the bands, the filter chips, the rank and the
  *  captions must all read one derivation or the toolbar and the page can disagree about a card:
  *
@@ -96,7 +96,7 @@ export const proofState = (q) => {
 
 /** Was this decision ANSWERED while nothing yet shows the work landed? (F795)
  *
- *  `rsched/proofs.unproven`, client-side. A row with no proof map is FALSE — every decision
+ *  `rsched/messages/proofs.unproven`, client-side. A row with no proof map is FALSE — every decision
  *  filed before D220 is in that state, and this band must not re-open the instance's whole
  *  settled history. His rule: a decision stays open and visible until one option has a
  *  positive proof, or it is actively discarded or overridden.
@@ -127,7 +127,7 @@ export const undelivered = (q) => Boolean(q.answered) && !q.settled
  *  exactly as `unproven` refuses to re-open every decision filed before proofs existed.
  *
  *  A DISMISSED patch is not here either: that is the band's other exit, the operator deciding
- *  against the change (`rsched/patchreceipt.DISMISSED`). Without it a row he had deliberately
+ *  against the change (`rsched/messages/patchreceipt.DISMISSED`). Without it a row he had deliberately
  *  refused would be indistinguishable from one he had overlooked, and a band nobody can clear
  *  is ignored within a week. A `meta` row is an audit decision and carries no config at all.
  */

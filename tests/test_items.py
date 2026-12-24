@@ -200,7 +200,7 @@ def test_a_hand_trimmed_fold_stamp_reads_as_no_fold_rather_than_a_500(audit_home
     it reads its status. The hook stream cannot carry such a stamp, so the rows are handed to
     the read model directly — folded from the hand-written file, as they once were served."""
     from rsched.core.paths import read_jsonl
-    from rsched.messages.reports.reports import fold_rows
+    from rsched.messages.reports.ledger import fold_rows
 
     monkeypatch.setattr(items_model, "read_reports", lambda path: fold_rows(read_jsonl(path)))
     with (audit_home / ".control" / "reports.jsonl").open("a", encoding="utf-8") as fh:

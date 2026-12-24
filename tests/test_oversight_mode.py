@@ -1,7 +1,7 @@
 """Steps 2 and 3 of the ladder: the fourth child-run MODE and the delivery CHANNEL."""
 
 from rsched.engine.children import child
-from rsched.messages import inbox
+from rsched.messages import channels
 
 # --------------------------------------------------------------------- the fourth mode
 
@@ -70,23 +70,23 @@ def test_unknown_mode_still_falls_back_rather_than_raising():
 def test_oversight_is_a_known_via():
     """A writer must be able to file on it at all: `file_message` refuses a via VIAS does not
     know. Fails if the channel is used before it is declared."""
-    assert "oversight" in inbox.VIAS
+    assert "oversight" in channels.VIAS
 
 
 def test_oversight_is_deliverable_to_a_running_run():
     """The point of the channel. A directive that only reached the next fresh run would arrive
     after the drift it was meant to correct. Fails if it is left off LIVE_MESSAGE_VIAS."""
-    assert "oversight" in inbox.LIVE_MESSAGE_VIAS
+    assert "oversight" in channels.LIVE_MESSAGE_VIAS
 
 
 def test_oversight_is_not_the_user_speaking():
     """`ctx.user_replies` gates the create_routine confirm and the `user-spoke` assist. A
     supervisor advancing it would let machine freight stand in for the operator's consent."""
-    assert "oversight" in inbox.MACHINE_VIAS
-    assert inbox.user_authored("oversight") is False
+    assert "oversight" in channels.MACHINE_VIAS
+    assert channels.user_authored("oversight") is False
 
 
 def test_oversight_is_not_in_the_user_message_vias():
     """The narrower set means "the user is talking to THIS run" — a resumed leg's boot drains
     only these. A machine channel in it would let a stale directive re-enter at a boot."""
-    assert "oversight" not in inbox.USER_MESSAGE_VIAS
+    assert "oversight" not in channels.USER_MESSAGE_VIAS

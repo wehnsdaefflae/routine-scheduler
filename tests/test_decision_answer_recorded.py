@@ -59,7 +59,7 @@ def test_an_answered_decision_carries_the_operators_words_as_its_resolution(tmp_
     assert item["resolution"], "an answered decision with an empty resolution records nothing"
     assert "ship F756" in item["resolution"], item["resolution"]
     # The STATUS stays the report's: D213 is answered and the work it authorized (F756) is
-    # not shipped, so `settled` would misreport it. `web/api_audit.answered_decisions` is the
+    # not shipped, so `settled` would misreport it. `messages/audit_feedback.answered_decisions` is the
     # overlay that says "he answered this", and `test_api.py::
     # test_items_page_reflects_answered_decision_after_consumption` pins that division.
     assert item["status"] == "open"

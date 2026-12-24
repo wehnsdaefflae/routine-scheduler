@@ -131,7 +131,7 @@ def find_undelivered(reports: list[dict], routines_home: Path,
                      installed: Collection[str] = ()) -> list[dict]:
     """Every addressed report whose message never reached its target's inbox, newest first.
 
-    `reports` is the folded stream (`rsched.messages.reports.reports.read_reports`). The check is
+    `reports` is the folded stream (`rsched.messages.reports.ledger.read_reports`). The check is
     the FILE, not the stamp: the stamp says a run has read the message, while the file's absence
     says no run ever can.
 
@@ -197,6 +197,6 @@ def load_undelivered(routines_home: Path, installed: Collection[str] = ()) -> li
     """`find_undelivered` over the live report stream, judged against the fleet the caller
     knows (`registry.scan`'s keys — the same set the `unroutable` count uses).
     """
-    from rsched.messages.reports.reports import read_reports, reports_path
+    from rsched.messages.reports.ledger import read_reports, reports_path
 
     return find_undelivered(read_reports(reports_path(routines_home)), routines_home, installed)

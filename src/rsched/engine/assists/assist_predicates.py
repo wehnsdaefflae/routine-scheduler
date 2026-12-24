@@ -192,13 +192,13 @@ def _unclosed_delivered_report(s: Situation) -> bool:
     owed = list(s.ctx.reports_open)
     if not owed:
         return False
-    from rsched.messages.reports import reports
-    from rsched.messages.reports.report_threads import still_owed
+    from rsched.messages.reports import ledger
+    from rsched.messages.reports.threads import still_owed
 
     home = s.ctx.server.routines_home
     # `read_reports` folds the HOOK STREAM (D152 step 9) — the one source every report
     # surface reads, so the hold is placed on the count a person can see.
-    return bool(still_owed(reports.read_reports(reports.reports_path(home)), owed))
+    return bool(still_owed(ledger.read_reports(ledger.reports_path(home)), owed))
 
 
 def _rendered_output_unseen(s: Situation) -> bool:

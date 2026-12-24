@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 
 from rsched.engine.finish import verifier
-from rsched.messages import inbox
+from rsched.messages import questions
 from rsched.runs import runkind
 
 from . import goalpicks, goals
@@ -82,7 +82,7 @@ def answered_texts(routine_dir, *, since: str = "") -> list[str]:
     `since` (the YYYY-MM-DD `obligations.save` stamps on a carried goal) bounds the read like
     `heard_at(after=…)`: an earlier answer cannot be the reason a goal changed. Same-day counts.
     """
-    rows = inbox.answered_questions(Path(routine_dir))
+    rows = questions.answered_questions(Path(routine_dir))
     out = []
     for row in reversed(rows):                      # answered_questions is newest first
         text = str(row.get("answer") or "").strip()

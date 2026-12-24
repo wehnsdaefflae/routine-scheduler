@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import time
 
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 
 from . import subsalvage
 
@@ -86,7 +86,7 @@ def wait(subs, action: dict, *, poll_s: float, aborted) -> dict:
         # lands. Root runs only (children don't drain the routine inbox).
         if (loop.ctx.depth == 0
                 and inbox.has_pending_messages(loop.ctx.routine.dir,
-                                               vias=inbox.LIVE_MESSAGE_VIAS)):
+                                               vias=channels.LIVE_MESSAGE_VIAS)):
             return answer(interrupted_by_user=True, timed_out=False)
         subs.exit_event.clear()
         # re-check after clear: an exit between check and wait must not be lost

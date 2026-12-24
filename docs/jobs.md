@@ -140,7 +140,7 @@ jobs of `fau`.
 What the old routine RECEIVED does not stop arriving: other routines still know its slug and keep
 addressing reports — and shared-store notes — to it. A switched-off routine starts no run, so both
 channels refuse at sending (docs/items.md, "A target that would never READ it"; docs/lanes-tags.md
-for notes) and name where the message should go instead (`rsched/messages/recipients.py`). The job's
+for notes) and name where the message should go instead (`rsched/runs/recipients.py`). The job's
 `origin` is what makes that answer exact: a report for `nanogeofeld` is refused with *"'fau'
 (carries 'nanogeofeld' as its job 'nanogeofeld' — address 'fau' and name the job
 'nanogeofeld' in the title)"* first, before the lane-mates, store-sharers and tag-sharers. The run

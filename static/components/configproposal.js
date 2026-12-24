@@ -169,7 +169,7 @@ export function configProposal(q, { host, clearWarn, onApplied }) {
       // patch is the whole act there; the answer already exists.
       //
       // R2778: either way the RECORD has to say the patch was applied, because the asking run
-      // reads that field now (engine/inbox_questions → the state digest). A fresh answer
+      // reads that field now (messages/questions → the state digest). A fresh answer
       // carries the signal; an answer already filed is corrected through its own route, which
       // touches no answer text and re-opens nothing. Without this the run would be told "NOT
       // APPLIED" about a change that IS live — worse than the silence R2778 replaced.

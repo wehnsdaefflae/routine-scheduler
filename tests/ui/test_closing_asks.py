@@ -127,7 +127,7 @@ def test_revising_on_the_banner_posts_the_new_text_to_the_revise_route(ui, ui_pa
     for this surface.
     """
     # The durable record BEHIND the banner payload, on the harness's one real routine: a live
-    # closing ask always has one (`inbox_questions.file_question` wrote it), `/revise` 404s
+    # closing ask always has one (`questions.file_question` wrote it), `/revise` 404s
     # without it, and `find_question` only walks dirs carrying a routine.yaml — so a test that
     # seeded the finish event alone would prove the button posts and nothing more.
     ui.seed_question("uir", "q-20261101-155000-6", "which shape?", options=["left"])

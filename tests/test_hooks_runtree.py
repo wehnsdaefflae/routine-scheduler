@@ -186,8 +186,8 @@ def test_a_hook_is_not_the_user_talking(make_routine):
     control.drain_injections(loop)
 
     assert child.user_replies == 0
-    assert not inbox.user_authored("hook")
-    assert "hook" in inbox.VIAS
+    assert not channels.user_authored("hook")
+    assert "hook" in channels.VIAS
 
 
 def test_a_hook_is_labelled_a_hook_in_the_prompt_live_and_replayed():

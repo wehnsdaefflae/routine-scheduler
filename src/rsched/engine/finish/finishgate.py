@@ -9,7 +9,7 @@ from rsched.engine.goals import goals
 from rsched.engine.jobs import jobops
 from rsched.engine.loop.control import drain_injections
 from rsched.library import donewhen
-from rsched.messages import inbox
+from rsched.messages import channels, inbox
 from rsched.runs import finishline, retirement, runkind
 
 from . import accounting, exitchecks, finish_rungs, opentabs, recipeverdict, reviseleg, verifier
@@ -210,7 +210,7 @@ def check_finish(loop, action: dict, ctx) -> str | None:
     # never silently outlived. On the spent reserved-finish turn _finish_run surfaces it instead.
     if (finish_rungs.eligible(loop, ctx, "pending_user_input")
             and inbox.has_pending_messages(ctx.routine.dir,
-                                           vias=inbox.LIVE_MESSAGE_VIAS)):
+                                           vias=channels.LIVE_MESSAGE_VIAS)):
         _defer(loop, ctx,
                "OBSERVATION (finish deferred): a user message arrived while you were "
                "finishing — it is delivered below instead of being dropped. Address it, then "

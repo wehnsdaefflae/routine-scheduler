@@ -16,6 +16,8 @@ import yaml
 from rsched.config import ServerConfig, load_routine
 from rsched.engine.budgets.budgets_config import Budgets
 from rsched.engine.loop.run_context import RunContext
+from rsched.hooks.model import Hook, addressee
+from rsched.messages.reports import ledger
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.reminders import store as reminder_store
 from rsched.reminders.store import Reminder
@@ -164,19 +166,54 @@ def seed_local_reminders(routine_dir: Path, rows: list[Reminder], gstats: dict |
                                        target=routine_dir.name if r.owner else "")
 
 
+def hook_of_row(row: dict) -> Hook:
+    """The hook one `reports.jsonl` row IS, a filing or a lifecycle fact — the exact inverse of
+    `ledger.rows_for`, so a fixture seeds the stream the way the one writer leaves it. Lenient:
+    the payload is assembled directly, so a row shape today's `Disposal` corrects reads back as
+    what it says, and a row that is no object as a hook with an empty id."""
+    row = row if isinstance(row, dict) else {}
+    report_id = str(row.get("id") or "")
+    ts = str(row.get("ts") or "")
+    if event := str(row.get("event") or ""):
+        payload: dict = {"event": event}
+        for key in ("run_id", "by", "to"):
+            if value := str(row.get(key) or ""):
+                payload[key] = value
+        return Hook(id=report_id, source="report", trigger={"kind": "send"},
+                    addressee=addressee("triage"), payload=payload, delivery="next_prompt",
+                    disposition="settled" if event in ledger.TERMINAL_EVENTS else "open",
+                    origin={"run_id": run} if (run := str(row.get("run_id") or "")) else {},
+                    ts=ts)
+    filing: dict = {"title": str(row.get("title") or ""),
+                    "detail": str(row.get("detail") or "")}
+    if answers := str(row.get("answers") or ""):
+        filing["answers"] = answers
+    if row.get("closes"):
+        filing["closes"] = True
+    if settles := [str(i) for i in (row.get("settles") or ())]:
+        filing["settles"] = settles
+    if supersedes := [str(i) for i in (row.get("supersedes") or ())]:
+        filing["supersedes"] = supersedes
+    target = str(row.get("target") or "")
+    return Hook(id=report_id, source="report", trigger={"kind": "send"},
+                addressee=addressee("routine", target) if target else addressee("triage"),
+                payload=filing, delivery="next_prompt", disposition="open",
+                origin={"routine": str(row.get("routine") or ""),
+                        "run_id": str(row.get("run_id") or "")},
+                ts=ts)
+
+
 def seed_reports(routines_home: Path, rows: list[dict]) -> None:
-    """Append report rows the way the one writer does: the hook first (`hook_of_row`, the
-    projection's exact inverse), then its `reports.jsonl` row. A fixture writing the ledger
-    alone writes a state no filing reaches, and the read serves the hook stream only."""
+    """Append report rows the way the one writer does: the hook first (`hook_of_row`), then its
+    `reports.jsonl` row. A fixture writing the ledger alone writes a state no filing reaches,
+    and the read serves the hook stream only."""
     from rsched.core.paths import append_jsonl
     from rsched.hooks import store as hookstore
-    from rsched.messages.reports.reportinv import hook_of_row
-    from rsched.messages.reports.reports import reports_path
 
-    reports_path(routines_home).parent.mkdir(parents=True, exist_ok=True)
+    ledger.reports_path(routines_home).parent.mkdir(parents=True, exist_ok=True)
     for row in rows:
         hookstore.write(routines_home, hook_of_row(row))
-        append_jsonl(reports_path(routines_home), row)
+        append_jsonl(ledger.reports_path(routines_home), row)
 
 
 def seed_report(routine_dir: Path, report: dict) -> None:

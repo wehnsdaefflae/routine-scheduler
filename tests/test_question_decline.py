@@ -3,7 +3,7 @@
 import pytest
 
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.messages import decline, inbox, patchreceipt
+from rsched.messages import decline, patchreceipt, questions
 from run_builders import mk_run
 from servers import authed_client, make_test_server
 
@@ -150,7 +150,7 @@ def test_a_consumed_decline_is_still_a_decline_on_the_page(client, tmp_path):
     assert c.post("/api/questions/q-n6/decline",
                   json={"reason": "no budget"}).status_code == 200
     rd = tmp / "routines" / "apir"
-    inbox.collect_deferred_answers(rd, tmp_path / "consumed")      # the asking run boots
+    questions.collect_deferred_answers(rd, tmp_path / "consumed")      # the asking run boots
     assert not (rd / "inbox" / "answer-q-n6.json").exists()
 
     archived = read_json(rd / "questions" / "answered" / "q-n6.json")
@@ -172,14 +172,14 @@ def test_the_asking_run_reads_declined_as_a_value(client, tmp_path):
                   json={"reason": "out of scope"}).status_code == 200
 
     rd = tmp / "routines" / "apir"
-    pairs = inbox.collect_deferred_answers(rd, tmp_path / "consumed")
+    pairs = questions.collect_deferred_answers(rd, tmp_path / "consumed")
     assert len(pairs) == 1
     pair = pairs[0]
     assert pair["question"] == "Build the thing?"
     assert pair["decision"] == "declined" and pair["reason"] == "out of scope"
     line = decline.digest_line(pair)
     assert "declined" in line and "REFUSED" in line and "out of scope" in line
-    assert decline.digest_suffix(pair).startswith("\n  ")
+    assert questions.verdict_lines(pair).startswith("\n  ")
     # an ordinary answer gains nothing — no reader learns to expect the field
     assert decline.digest_line({"decision": "allow_now"}) == ""
     assert decline.carry({}, {"text": "sure"}) == {}

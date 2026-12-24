@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.messages.reports.report_threads import undisposed_claims
+from rsched.messages.reports.claims import undisposed_claims
 
 DISPOSITION_CLAIMS = [
     ("Closing R2313. Both halves disposed of", ["R2313"]),

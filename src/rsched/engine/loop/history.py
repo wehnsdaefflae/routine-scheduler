@@ -130,7 +130,7 @@ def consumed_answers(events: list[dict]) -> list[dict]:
     recovered (`source: "deferred"`, which is the only writer of it, plus the `question` the
     section's `Q:` line needs); a pair carries its text and nothing else, because the verdicts
     that ride a live answer — whether its `config_patch` is applied, whether it was a decline,
-    whether it settles a proof — are not in the event, and `answerlines.suffixes` correctly
+    whether it settles a proof — are not in the event, and `questions.verdict_lines` correctly
     renders none for a pair that does not carry them. An answer the model read and acted on is
     repeated, which costs a few hundred characters and says something true; the alternative
     loses an instruction.

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from rsched.engine.asks import closingasks
 from rsched.messages import askclass
-from rsched.messages.inbox_questions import file_question
+from rsched.messages.questions import file_question
 
 
 def _ctx(tmp_path, run_ts: str = "20261101-140001"):
@@ -49,7 +49,7 @@ def test_a_blocking_ask_never_rides_the_finish(tmp_path):
 
 def test_another_runs_ask_is_not_this_runs_to_advertise(tmp_path):
     """A qid is `q-<run-ts>-<turn>` (engine/interact._free_qid) and that prefix is how
-    `inbox_questions.take_answer` already attributes a record. The fleet's open questions are
+    `questions.take_answer` already attributes a record. The fleet's open questions are
     the Decisions page's surface, not this one's.
     """
     ctx = _ctx(tmp_path)

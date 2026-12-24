@@ -30,7 +30,7 @@ import asyncio
 import logging
 
 from rsched.core.ids import now_iso
-from rsched.messages import inbox_questions
+from rsched.messages import questions
 from rsched.permissions import configdial
 from rsched.runs import registry
 from rsched.settings import autoapply
@@ -42,7 +42,7 @@ def _file_card(server, slug: str, rec: dict, why: str) -> None:
     """Write the decision record the ask would have filed, plus WHY it is a card after all."""
     routine_dir = server.routines_home / slug
     question = str(rec.get("question") or "").strip() or "a config change this run proposed"
-    inbox_questions.file_question(
+    questions.file_question(
         routine_dir, str(rec.get("qid") or f"aa-{now_iso()}"),
         f"{question}\n\n[the autonomous apply was refused: {why}]",
         [], str(rec.get("ts") or now_iso()),

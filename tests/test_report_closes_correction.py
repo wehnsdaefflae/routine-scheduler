@@ -21,9 +21,9 @@ from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.admin_handlers import handle_report
 from rsched.engine.observations.observations import format_observation
 from rsched.messages.inbox import drain_messages
-from rsched.messages.reports.report_detail import message_text
-from rsched.messages.reports.reports import (
-    Disposal,
+from rsched.messages.reports.delivery import message_text
+from rsched.messages.reports.disposal import Disposal
+from rsched.messages.reports.ledger import (
     file_report,
     read_reports,
     reports_path,

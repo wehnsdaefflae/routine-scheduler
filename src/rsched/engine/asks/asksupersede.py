@@ -22,7 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core.paths import read_json
-from rsched.messages import answerfile, withdraw
+from rsched.messages import answerfile, questions, withdraw
 
 #: Where an open record lives, relative to its routine's dir.
 _PENDING = ("questions", "pending")
@@ -86,10 +86,10 @@ def fold_own(ctx, new_qid: str, ids: list[str]) -> str:
             continue           # answered since `resolve`: his word stands
         event = withdraw.stamp(f"replaced by {new_qid}, filed by the same routine", by=new_qid)
         try:
-            withdraw.record(own_dir, qid, record, event, key=withdraw.SUPERSEDED_BY)
+            questions.archive_withdrawn(own_dir, qid, record, event, key=withdraw.SUPERSEDED_BY)
         except ValueError:
             continue
-        withdraw.drop_pending(own_dir, qid)
+        questions.drop_pending(own_dir, qid)
         took.append(qid)
     said = f" It REPLACES {', '.join(took)}: withdrawn now." if took else ""
     if waits:
