@@ -130,11 +130,11 @@ def test_both_readers_word_the_null_verdict_as_an_answer():
     """The event rides `stopping_update`, whose two renderers otherwise say "accounting:
     nothing owed" — exactly the wrong sentence for a run that answered a question.
     """
-    from rsched.cli.cli_render import _accounting
+    from rsched.cli.render import accounting_line
 
     payload = {"revisions": recipeproposal.NONE, "recipe_proposal": "", "run_id": "r:1"}
-    assert "recipe sound" in _accounting(payload)
-    assert "nothing owed" not in _accounting(payload)
+    assert "recipe sound" in accounting_line(payload)
+    assert "nothing owed" not in accounting_line(payload)
 
     js = (Path(__file__).resolve().parents[1] / "static" / "components"
           / "obs-accounting.js").read_text(encoding="utf-8")

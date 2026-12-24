@@ -210,7 +210,7 @@ def live_and_seed(tmp_path, monkeypatch):
 def test_the_declaration_reaches_a_live_rule_that_has_no_assists_block(live_and_seed):
     """An unused layer is not a delivery: editing the seed alone changes nothing on a live
     instance, because `bootstrap.sync_seed_library_docs` is add-only at the FILE level. The
-    entry-level sync (`seed_assists`, run at every boot from `cli_daemon`) is what carries it,
+    entry-level sync (`seed_assists`, run at every boot from `cli/daemon.py`) is what carries it,
     which is why this needs no one-shot migration of its own."""
     home, routines = live_and_seed
     assert sync_seed_rule_assists(home, routines_home=routines / "routines") == [

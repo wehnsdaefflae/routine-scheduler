@@ -279,7 +279,7 @@ one, so a local edit always wins. Every seeded rule already exists live, which m
 frontmatter block added to `library-seed/rules/*.md` reaches zero instances on its own.**
 
 What carries it across is `rsched/library/seed_assists.py`, run at every daemon boot from
-`cli_daemon` right after the file-level sync: a RECURRING carry at the granularity the problem
+`cli/daemon.py` right after the file-level sync: a RECURRING carry at the granularity the problem
 has, the ENTRY. It inserts the seed entries a live rule is missing and never touches one it
 has, never resurrects an id the rule's git history shows somebody removed, never creates a
 missing rule, and edits nothing but the `assists:` block — a rule with no block at all gains

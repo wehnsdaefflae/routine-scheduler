@@ -149,7 +149,7 @@ def divergences(libraries_home: Path, *, seed_root: Path | None = None) -> list[
 def report(libraries_home: Path, *, routines_home: Path, seed_root: Path | None = None) -> int:
     """File ONE `seed_declarations_stale` row for this boot's divergences; return how many.
 
-    Called at boot after the seed syncs (`cli_daemon`), so the number describes the library the
+    Called at boot after the seed syncs (`cli/daemon.py`), so the number describes the library the
     daemon is actually about to serve. Read-only in every sense that matters: nothing is
     overwritten, no policy changes, and a failure here never reaches the boot — a detector that
     can fail a start is worse than the drift it reports.

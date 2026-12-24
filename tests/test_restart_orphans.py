@@ -203,12 +203,12 @@ def test_drain_waits_while_a_run_is_in_flight_and_refuses_to_report_quiet(
     """The operator's first clause. A deploy that restarts now would interrupt this run, so the
     command exits NON-ZERO and names it — `rsched drain && docker compose up -d` then stops,
     which is the whole point: the deployer decides, informed."""
-    from rsched.cli import cli_runctl
+    from rsched.cli import instance, live_runs
     server = _server(tmp_path)
     _orphan(make_routine, "busy")
-    monkeypatch.setattr(cli_runctl, "load_server_config", lambda: (server, []))
-    assert cli_runctl.cmd_drain(_DrainArgs(timeout=0)) == 1
-    assert cli_runctl.active_runs(server) == ["busy:20260701-070000"]
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
+    assert live_runs.cmd_drain(_DrainArgs(timeout=0)) == 1
+    assert live_runs.active_runs(server) == ["busy:20260701-070000"]
     # and the pause is in place, so nothing NEW starts while the deployer decides
     assert pause.paused(server)
 
@@ -218,13 +218,13 @@ def test_drain_reports_quiet_and_leaves_the_pause_for_the_deploy(make_routine, t
     """On a quiet instance it exits 0 — and the pause STAYS, because the deploy is still to
     come: the replacement process reads the same sentinel, so no fire slips into the 30 seconds
     before it is replaced."""
-    from rsched.cli import cli_runctl
+    from rsched.cli import instance, live_runs
     server = _server(tmp_path)
     make_routine(slug="idle")                      # no run dir: nothing in flight
-    monkeypatch.setattr(cli_runctl, "load_server_config", lambda: (server, []))
-    assert cli_runctl.cmd_drain(_DrainArgs(timeout=0)) == 0
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
+    assert live_runs.cmd_drain(_DrainArgs(timeout=0)) == 0
     assert pause.paused(server)
-    assert cli_runctl.cmd_drain(_DrainArgs(resume=True)) == 0
+    assert live_runs.cmd_drain(_DrainArgs(resume=True)) == 0
     assert not pause.paused(server)
 
 
@@ -232,7 +232,7 @@ def test_drain_sees_a_conversation_as_in_flight_too(make_routine, tmp_path):
     """All three homes: a conversation and a detached background task ARE runs, and a deploy
     that kills a conversation mid-dialogue is exactly the case `restart.PARKED` protects
     against on the daemon's own path."""
-    from rsched.cli import cli_runctl
+    from rsched.cli import live_runs
     server = _server(tmp_path)
     talking = server.conversations_home / "chatty"
     (talking / "state").mkdir(parents=True)
@@ -240,7 +240,7 @@ def test_drain_sees_a_conversation_as_in_flight_too(make_routine, tmp_path):
     (talking / "routine.yaml").write_text(
         "slug: chatty\ndescription: a conversation\nschedule:\n  cron: ''\n", encoding="utf-8")
     mk_run(talking, "20260701-080000", "running", pid=999999)
-    assert cli_runctl.active_runs(server) == ["chatty:20260701-080000"]
+    assert live_runs.active_runs(server) == ["chatty:20260701-080000"]
 
 
 def test_drain_does_not_wait_for_a_run_parked_on_a_person_and_says_so(make_routine, tmp_path,
@@ -248,11 +248,11 @@ def test_drain_does_not_wait_for_a_run_parked_on_a_person_and_says_so(make_routi
     """D347. A parked run does no work and holds no slot, yet it counted as in flight — one
     conversation parked on a question held four consecutive gateway deploys past the 3500s cap.
     The deploy proceeds; the run is NAMED, because the restart will interrupt it."""
-    from rsched.cli import cli_runctl
+    from rsched.cli import instance, live_runs
     server = _server(tmp_path)
     _orphan(make_routine, "parked", state="waiting_user")
-    monkeypatch.setattr(cli_runctl, "load_server_config", lambda: (server, []))
-    assert cli_runctl.cmd_drain(_DrainArgs(timeout=0)) == 0
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
+    assert live_runs.cmd_drain(_DrainArgs(timeout=0)) == 0
     assert "parked:20260701-070000" in capsys.readouterr().err
 
 
@@ -260,13 +260,13 @@ def test_a_working_run_beside_a_parked_one_still_holds_the_drain(make_routine, t
                                                                  monkeypatch):
     """The exemption is for parked runs ALONE: the drain exists to protect work in flight, and
     one parked sibling must not make a busy instance read as quiet."""
-    from rsched.cli import cli_runctl
+    from rsched.cli import instance, live_runs
     server = _server(tmp_path)
     _orphan(make_routine, "busy")
     _orphan(make_routine, "parked", state="paused")
-    monkeypatch.setattr(cli_runctl, "load_server_config", lambda: (server, []))
-    assert cli_runctl.cmd_drain(_DrainArgs(timeout=0)) == 1
-    assert cli_runctl.active_runs(server, include_parked=False) == ["busy:20260701-070000"]
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
+    assert live_runs.cmd_drain(_DrainArgs(timeout=0)) == 1
+    assert live_runs.active_runs(server, include_parked=False) == ["busy:20260701-070000"]
 
 
 def test_skipping_parked_runs_is_opt_in_so_the_daemons_own_restart_still_defers(
@@ -274,11 +274,11 @@ def test_skipping_parked_runs_is_opt_in_so_the_daemons_own_restart_still_defers(
     """Why a flag and not a default. `daemon/restart.py`'s first invariant is that a restart
     never fires out from under a dialogue, and the Settings restart button reads the same
     count — so the default must go on counting a parked run."""
-    from rsched.cli import cli_runctl
+    from rsched.cli import live_runs
     server = _server(tmp_path)
     _orphan(make_routine, "parked", state="waiting_user")
-    assert cli_runctl.active_runs(server) == ["parked:20260701-070000"]
-    assert cli_runctl.active_runs(server, include_parked=False) == []
+    assert live_runs.active_runs(server) == ["parked:20260701-070000"]
+    assert live_runs.active_runs(server, include_parked=False) == []
     assert restart.restart_action(True, ["waiting_user"], True) == "defer"
 
 

@@ -257,17 +257,17 @@ def test_the_per_routine_readout_resolves_the_pair_through_the_default(tmp_path)
 
 
 def test_the_shared_verifier_warning_falls_silent_once_the_fleet_default_splits_the_roles():
-    """`verifier_model.py` had its own copy of the precedence, so it would have gone on
+    """`judge_model.py` had its own copy of the precedence, so it would have gone on
     reporting "both unset, so both run the system model" about an instance where the default
     had already made the claim verifier a different model."""
-    from rsched.cli.verifier_model import shared_verifier_problem
+    from rsched.cli.judge_model import shared_model_note
 
     both_on_system = _server(system_model="Big")
-    line = shared_verifier_problem(both_on_system, {})
+    line = shared_model_note(both_on_system, {})
     assert line and "both unset, so both run the system model" in line
 
     split = _server(system_model="Big", system_tool_call_model="Cheap")
-    assert shared_verifier_problem(split, {}) is None
+    assert shared_model_note(split, {}) is None
 
 
 def test_the_routine_page_payload_names_the_tool_call_default():

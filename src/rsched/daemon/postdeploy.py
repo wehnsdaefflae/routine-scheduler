@@ -34,7 +34,7 @@ a RECORD, so the session leaves a trace instead of living in the operator's head
 
 EVERY FUNCTION HERE IS PURE, over inputs the caller passes in — a parsed status payload, a
 `staleness()` verdict, a list of stat results. The HTTP call, the config read and the `os.stat`
-live in `cli_postdeploy.py`. That is the split `rolechecks.py` + `cli_validate.py` already use,
+live in `cli_postdeploy.py`. That is the split `rolechecks.py` + `cli/validate.py` already use,
 and it is what makes the checklist testable at all: a test can build the 19-nights shape, or a
 root-owned home, without a live instance and without `tests/production_guard.py` having anything
 to object to.
@@ -283,7 +283,7 @@ def model_chain_depth(problems: list[str], routines: int, read: bool) -> Check:
     dies at its FIRST failure — and 12 of the 13 catalog models declare `fallbacks: []`. The retry
     budget is real but short (3 attempts, exponential), so a provider 503 lasting seconds is enough.
 
-    A NOTE, never a FAIL, and that is deliberate rather than timid: `cli_validate` reports these
+    A NOTE, never a FAIL, and that is deliberate rather than timid: `cli/validate.py` reports these
     lines without counting them because whether a single-domain or single-member chain is
     acceptable is a judgement about THIS instance's providers — a one-provider instance has no
     other domain to reach — and a boot check that went red over it would be switched off inside

@@ -45,7 +45,6 @@ RENDERS_RECORDS: dict[str, str] = {
                            "would otherwise be re-worded by the generic wording on a replay",
     "engine/children/subsalvage.py": "a dead child's usage, summed from its RECORDED observations",
     "engine/loop/history.py": "a prior leg's usage, summed from its RECORDED observations",
-    "cli/cli_render.py": "the CLI's transcript renderer, over runs recorded at any version",
 }
 
 #: The console's counterpart of RENDERS_RECORDS: JS modules that render a RECORDED transcript.

@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 
 import yaml
 
-from rsched.cli import cli
-from rsched.cli.cli_census import census
+from rsched.cli import main
+from rsched.cli.census import census
 from rsched.engine.actions.actionschema import KINDS
 
 NOW = datetime.now(tz=UTC)
@@ -77,10 +77,10 @@ def test_census_counts_use_and_names_what_is_never_used(cli_server, make_routine
 
 def test_census_cli_prints_lines_or_one_json_document(cli_server, make_routine, capsys):
     _seed(cli_server, make_routine)
-    assert cli.main(["census"]) == 0
+    assert main(["census"]) == 0
     out = capsys.readouterr().out
     assert "action_kinds:" in out and "never used:" in out and "read_file" in out
-    assert cli.main(["census", "--json", "--days", "30"]) == 0
+    assert main(["census", "--json", "--days", "30"]) == 0
     assert json.loads(capsys.readouterr().out)["days"] == 30
 
 

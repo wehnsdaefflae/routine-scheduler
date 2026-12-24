@@ -247,7 +247,7 @@ def test_a_stale_member_is_kept_but_never_blocks_an_edit(api_client):
 def test_validate_names_a_phantom_member_and_an_empty_scheduled_lane(tmp_path):
     """The two instance-level cases no routine's own setup surface can see. Nothing cascades
     a deletion out of the store, so `rsched validate` is where a phantom member surfaces."""
-    from rsched.cli.cli_validate import _instance_problems
+    from rsched.cli.validate import instance_notes
 
     _mk(tmp_path, "alpha")
     home = tmp_path / "routines"
@@ -255,7 +255,7 @@ def test_validate_names_a_phantom_member_and_an_empty_scheduled_lane(tmp_path):
     lanes.create(home, name="Labs", members=[m("alpha"), m("ghost")])
     lanes.create(home, name="Empty", members=[], cron="0 7 * * *")
 
-    lines = _instance_problems(server)
+    lines = instance_notes(server)
     assert any("'ghost'" in ln and "not a routine" in ln for ln in lines)
     assert any("Empty" in ln and "no members" in ln for ln in lines)
     assert not any("alpha" in ln for ln in lines)

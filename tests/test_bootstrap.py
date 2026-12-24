@@ -40,7 +40,7 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
     patterns) until the next restart. The daemon's boot creates the repo first."""
     from types import SimpleNamespace
 
-    from rsched.cli import cli_daemon
+    from rsched.cli import daemon, instance
 
     lib = tmp_path / "lib"
     if bind_mounted:
@@ -50,11 +50,11 @@ def test_a_fresh_containers_first_boot_seeds_utils_and_docs(tmp_path, monkeypatc
                              permissions_home=lib / "permissions")
     server.routines_home.mkdir()
     monkeypatch.setattr(bootstrap, "ensure_config", lambda: False)
-    monkeypatch.setattr(cli_daemon, "load_server_config", lambda: (server, []))
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
     monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
 
-    assert cli_daemon.cmd_daemon(None) == 0
+    assert daemon.cmd_daemon(None) == 0
     assert (lib / ".git").is_dir()
     assert (lib / "utils" / "remote" / "main.py").is_file()       # utils at the FIRST boot
     assert (lib / "workflows" / "converse.py").is_file()          # conversations can start
@@ -184,7 +184,7 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
     attribute fails HERE rather than on a fresh container."""
     from types import SimpleNamespace
 
-    from rsched.cli import cli_daemon
+    from rsched.cli import daemon, instance
 
     lib = tmp_path / "lib"
     server = SimpleNamespace(libraries_home=lib, libraries_remote="", bind="127.0.0.1",
@@ -192,11 +192,11 @@ def test_the_boot_survives_every_migration_on_a_minimal_server(tmp_path, monkeyp
                              permissions_home=lib / "permissions")
     server.routines_home.mkdir()
     monkeypatch.setattr(bootstrap, "ensure_config", lambda: False)
-    monkeypatch.setattr(cli_daemon, "load_server_config", lambda: (server, []))
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
     monkeypatch.setattr("rsched.web.app.create_app", lambda s: None)
     monkeypatch.setattr("uvicorn.run", lambda *a, **k: None)
 
-    assert cli_daemon.cmd_daemon(None) == 0
+    assert daemon.cmd_daemon(None) == 0
 
 
 def test_a_fresh_instance_boots_with_the_library_whole(tmp_path):

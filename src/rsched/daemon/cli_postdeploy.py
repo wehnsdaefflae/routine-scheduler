@@ -4,13 +4,13 @@ serves what we built?
 All the I/O of the checklist in `rsched/daemon/postdeploy.py` lives here and nowhere else: the HTTP
 call to `/api/status`, the `__version__` read out of the checkout, the walk over the state homes,
 the append to the record. Every judgement is the pure module's. That split is `rolechecks.py` +
-`cli_validate.py`'s, and here it also decides what is testable: a test can hand the checklist the
+`cli/validate.py`'s, and here it also decides what is testable: a test can hand the checklist the
 19-nights shape or a root-owned home with no live instance anywhere near it.
 
 `load_server_config` is imported AT MODULE LEVEL deliberately — the suite's `cli_server` fixture
 patches that seam on each holding module, and a `cmd_*` module that imports it inside the function
-loads the PRODUCTION config and answers about the real instance (`cli_runctl`'s docstring says the
-same, for the same reason).
+loads the PRODUCTION config and answers about the real instance (the CLI's own commands
+keep that seam in `cli/instance.py`).
 
 WHERE IT SITS IN A SESSION (deploy/DOCKER.md, "Rebuilding"):
 

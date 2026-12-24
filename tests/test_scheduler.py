@@ -330,16 +330,16 @@ def test_notable_stderr_extracts_only_warnings_and_errors():
 
 def _engine_stderr(monkeypatch, *records: tuple[int, str]) -> bytes:
     """What `engine-run` actually writes to stderr for these log records: the logging
-    configuration `cli.cmd_engine_run` installs, captured from its own call and replayed into
+    configuration `run.cmd_engine_run` installs, captured from its own call and replayed into
     a buffer — never a hand-typed line, which is how the matcher and the writer drifted."""
     import io
 
-    from rsched.cli import cli
+    from rsched.cli import run
 
     seen: dict = {}
     monkeypatch.setattr(logging, "basicConfig", lambda **kw: seen.update(kw))
     args = type("A", (), {"config": "/nonexistent/config.yaml", "homes": ""})()
-    assert cli.cmd_engine_run(args) == 2          # refuses the missing config AFTER logging
+    assert run.cmd_engine_run(args) == 2          # refuses the missing config AFTER logging
     buf = io.StringIO()
     handler = logging.StreamHandler(buf)
     handler.setFormatter(logging.Formatter(seen["format"]))

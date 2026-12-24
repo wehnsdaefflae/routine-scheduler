@@ -355,7 +355,7 @@ the observation that came back and the turn's own prose, so the same matching ca
 over runs that are already finished.
 
 `rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--json]`
-(`src/rsched/cli/cli_gatereplay.py`) replays the routine's live set — or a CANDIDATE pattern nobody
+(`src/rsched/cli/gate_replay.py`) replays the routine's live set — or a CANDIDATE pattern nobody
 has curated — over its newest archived runs and reports, per reminder, how many turns it would
 have fired on, how many of those fires would have HELD, and in how many runs it fired at all; a
 pattern that fires NOWHERE gets a row too, because that is the finding a curator came for. The

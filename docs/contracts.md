@@ -608,7 +608,7 @@ by a test, by the engine, or by a past incident.
   write a completed migration's tombstone however you like — and never spell a live marker
   mid-sentence, where it still counts. A WRAPPED comment counts as one sentence: a marker that
   opens a `#` line continuing a comment line ending on a word is narration (2026-11-19 — two
-  tombstones in `cli_daemon.py` wrapped that way and were filed as due-soon). A **back-compat alias table** (a constant holding a
+  tombstones wrapped that way and were filed as due-soon). A **back-compat alias table** (a constant holding a
   pre-rename spelling) must declare an expiry too: it is as temporary as a migration, and
   migration-shaped-code detection cannot see it.
   **The hard fail keeps its teeth and gets LEAD TIME** (F628): a second check in the same file
@@ -806,7 +806,7 @@ by a test, by the engine, or by a past incident.
   ask with no revision, and no event at all — the ask exists to distinguish "I looked and
   nothing was contradicted" from not having looked, and without the event those two are
   byte-identical in the record. Both readers of the event word it as an answer rather than as
-  an accounting (`cli_render._accounting`, `static/components/obs-accounting.js`). THE OPERATOR MAY REWORD THE LINES BEFORE
+  an accounting (`cli/render.accounting_line`, `static/components/obs-accounting.js`). THE OPERATOR MAY REWORD THE LINES BEFORE
   APPROVING (F790): prose has no patch to adjust, so his wording rides the approval as an
   optional body, capped server-side at `MAX_LINES`, and `_instruction()` has a second framing
   saying THE LINES ARE HIS — never tell a leg that an edited sentence is its own, because it
@@ -946,8 +946,8 @@ by a test, by the engine, or by a past incident.
   instance's providers (a one-provider instance has no other domain to reach), so it prints as a
   `NOTE  failover ·` line beside the setup and recipe notes and leaves the exit code alone.
   Making it fatal is the operator's call.
-  `src/rsched/cli/cli_validate.py` is where all of this lives — `cli.py` was at the size bar, so the
-  command moved out whole, exactly as F746 moved `abort`/`drain` into `cli_runctl.py`.
+  `src/rsched/cli/validate.py` is where all of this lives: each check returns findings, and only a
+  FATAL one fails the command.
   An `expects:` row must be an UNCONDITIONAL presumption — it fires on EVERY holder, and has
   been wrong twice the same way by presuming a write root a holder never needs.
 - **A missed fire is SKIPPED, whatever the cause — there is no catch-up** (D237, operator
@@ -1548,7 +1548,7 @@ BEFORE a deploy: it pauses scheduling, waits for the in-flight runs and exits no
 what is still running, so `rsched drain && docker compose up -d` stops rather than eating a run.
 A run PARKED on a person is not in flight — it does no work and holds no slot, and waiting on it
 blocked four consecutive deploys on one open question — so the drain names it instead of waiting
-(`cli_runctl.active_runs(include_parked=False)`, opt-in: the daemon's own restart still defers)
+(`live_runs.active_runs(include_parked=False)`, opt-in: the daemon's own restart still defers)
 (`--resume` lifts the pause afterwards; the drain deliberately leaves it in place so no fire
 slips into the seconds before the process is replaced). **`rsched postdeploy`** is the one to type
 AFTER it (R2428): the instance is now running the new code, and nothing ever asked whether it is

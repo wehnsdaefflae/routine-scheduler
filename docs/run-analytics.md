@@ -1233,7 +1233,7 @@ served case leaves out the tail and action record the scorer re-asks with.
 ## Disuse: `rsched census`
 
 Every measurement above asks whether a feature works; none asks whether anything USES it.
-`rsched census [--days 60] [--json]` (`src/rsched/cli/cli_census.py`, read-only) reads the retained
+`rsched census [--days 60] [--json]` (`src/rsched/cli/census.py`, read-only) reads the retained
 transcripts of every routine and conversation, the health stream, and every `routine.yaml` —
 routines', conversations' and detached background tasks', since `kind` and `playbook` live only in
 a conversation's and `owner` only in a task's — and reports per name a count and the number of

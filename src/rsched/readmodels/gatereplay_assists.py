@@ -10,7 +10,7 @@ tree, the report store, the notes files — cannot be replayed from a transcript
 `replayed: false` with the reason, never guessed.
 
 Pure: events, assists and a context for the callee lookup in; rows out. Reading homes is the
-CLI's (`cli_gatereplay`).
+CLI's (`cli/gate_replay.py`).
 """
 
 from __future__ import annotations

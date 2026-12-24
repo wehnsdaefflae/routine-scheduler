@@ -1,4 +1,4 @@
-"""The THIN half of the offline gate replay (`cli_gatereplay`) — the only part that reads a
+"""The THIN half of the offline gate replay (`cli/gate_replay.py`) — the only part that reads a
 routine's archived runs, pinned hermetically: `cli_server` points every holder's
 `load_server_config` at tmp homes and `make_routine` builds the routine under them, so nothing
 here reads the live instance (which `tests/production_guard` forbids outright).
@@ -10,7 +10,8 @@ import gzip
 import json
 from types import SimpleNamespace
 
-from rsched.cli import cli_gatereplay as cg
+from rsched.cli import gate_replay as cg
+from rsched.cli import instance
 from rsched.reminders import store
 
 
@@ -175,8 +176,8 @@ def test_a_config_problem_goes_to_stderr_so_the_json_stays_parseable(cli_server,
     """
     d = make_routine(slug="replay-noisy")
     _transcript(d, "20260101-000000", _pushing())
-    server, _ = cg.load_server_config()
-    monkeypatch.setattr(cg, "load_server_config",
+    server, _ = instance.load_server_config()
+    monkeypatch.setattr(instance, "load_server_config",
                         lambda: (server, ["config.yaml: unreadable (Permission denied)"]))
 
     assert cg.cmd_gate_replay(_args("replay-noisy", regex=["^util:git push"], json=True)) == 0

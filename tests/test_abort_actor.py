@@ -268,7 +268,7 @@ def test_the_cli_door_marks_the_run_before_signalling(cli_server, make_routine, 
     signal then achieves (here the pid is dead, so the abort reports failure — and the
     breadcrumb is still the record of who asked).
     """
-    from rsched.cli import cli
+    from rsched.cli import live_runs
 
     d = make_routine(slug="cli-abortee")
     run_dir = d / "runs" / "20260716-200000"
@@ -277,7 +277,7 @@ def test_the_cli_door_marks_the_run_before_signalling(cli_server, make_routine, 
         "run_id": "cli-abortee:20260716-200000", "state": "running", "pid": 999_999_999,
         "started": "20260716-200000", "updated": "2026-07-16T20:00:00+00:00",
         "turn": 1, "usage": {}, "elapsed_s": 1})
-    assert cli.cmd_abort(SimpleNamespace(run_id="cli-abortee")) == 1
+    assert live_runs.cmd_abort(SimpleNamespace(run_id="cli-abortee")) == 1
     capsys.readouterr()
     mark = read_json(run_dir / abortmark.MARK_FILE)
     assert mark["actor"] == "user" and mark["pid"] == 999_999_999

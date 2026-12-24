@@ -1,34 +1,27 @@
-"""`rsched gate-replay` — replay the deterministic gates over a routine's archived runs.
+"""`rsched gate-replay`: what the deterministic gates would have done over archived runs.
 
-Reminder patterns, stage exit checks and the rule assists (`readmodels/gatereplay_assists.py`) of
-the rules the routine holds, or of a candidate rule named with `--rule`.
-
-The THIN half of the offline replay: this module is the only part that reads the live instance's
-homes, and it does nothing with what it reads except hand parsed event rows to
-`engine/gatereplay`. That split is deliberate and is what makes the replay testable — the suite
-may not touch the live homes (`tests/production_guard`), so the logic has to be reachable
-without them and the reading has to be trivial enough to need no test of its own.
-
-What it answers, per archived run and summed over them: which reminders would have fired and
-which of those fires would have HELD a turn, and what each stage's declared `outputs:` check
-would have said. A candidate pattern can be replayed before it is curated anywhere
-(`--regex action=^util:git push`), which is the regression suite the decision asked for: change
-a pattern, replay it over the runs that already happened, read the holds it gains and loses.
+The gates are the reminder patterns, the stage exit checks and the rule assists — the routine's
+own, or a candidate pattern (`--regex`) or rule (`--rule`) nobody has adopted yet. This module
+reads the instance; `readmodels.gatereplay` and `gatereplay_assists` decide, over parsed event
+rows alone, so they are testable without a live home.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.config import load_routine, load_server_config
+from rsched.config import ServerConfig, load_routine
 from rsched.engine.finish import exitchecks
 from rsched.library import assists as assists_lib
 from rsched.readmodels import gatereplay, gatereplay_assists
 from rsched.reminders import curated, liveset, store
 from rsched.runs.transcript import read_events
+
+from . import instance
 
 #: How many of a routine's runs are replayed when the caller names no number. Enough to show a
 #: pattern's behaviour, small enough to answer while someone waits.
@@ -36,10 +29,8 @@ DEFAULT_RUNS = 20
 
 
 def transcripts(routine_dir: Path, limit: int) -> list[Path]:
-    """The newest `limit` run transcripts of this routine, oldest first.
-
-    A rotated transcript (`.jsonl.gz`) counts: retention gzips the older ones and the reader
-    takes either, so the window is runs rather than whatever retention has not compressed yet.
+    """The newest `limit` run transcripts of this routine, oldest first — every one for 0.
+    A transcript retention has gzipped counts like any other.
     """
     runs = routine_dir / "runs"
     if not runs.is_dir():
@@ -50,10 +41,8 @@ def transcripts(routine_dir: Path, limit: int) -> list[Path]:
 
 
 def declared_checks(routine_dir: Path) -> list[dict]:
-    """Every `outputs:` declaration of every stage module, each tagged with its stage.
-
-    Read through the engine's own reader (`exitchecks.declared`), so a stage whose frontmatter
-    does not parse contributes nothing here exactly as it contributes nothing to a live finish.
+    """Every `outputs:` declaration of every stage module, each tagged with its stage — read by
+    the engine's own reader, so an unparseable stage contributes nothing, as in a live finish.
     """
     stages = routine_dir / "stages"
     out: list[dict] = []
@@ -82,33 +71,30 @@ def candidates(specs: list[str]) -> list[store.Reminder]:
 
 
 def live_reminders(routine_dir: Path, libraries_home: Path) -> list[store.Reminder]:
-    """The set a run of this routine would hold — its own reminders plus the curated ones that
-    reach it, formed by the store itself so the replay never sees a different union than a run.
-    """
+    """The set a run of this routine would hold, formed by the engine's own union."""
     return liveset.active(routine_dir, curated.reminders_home(libraries_home), "local")
 
 
-def rule_assists(server, routine_dir: Path, candidates: list[str]) -> list:
-    """The assists of the rules this routine HOLDS, plus those of each CANDIDATE rule named —
-    read through the store a run loads them with (`assists.for_rules`).
-    """
+def rule_assists(server: ServerConfig, routine_dir: Path,
+                 candidate_rules: list[str]) -> list[assists_lib.Assist]:
+    """The assists of the rules this routine holds, plus those of each candidate rule named."""
     cfg, _problems = load_routine(routine_dir)
     held = list(cfg.rules or []) if cfg else []
     try:
-        return assists_lib.for_rules(server.rules_home, list(dict.fromkeys([*held, *candidates])))
+        return assists_lib.for_rules(server.rules_home,
+                                     list(dict.fromkeys([*held, *candidate_rules])))
     except OSError:
         return []
 
 
 def replay_routine(routine_dir: Path, *, limit: int = DEFAULT_RUNS,
                    reminders: list[store.Reminder] | None = None,
-                   checks: list[dict] | None = None, assists: list | None = None,
-                   server=None) -> dict:
-    """One report per archived run, plus the totals per reminder across all of them.
-
-    The per-run reports are kept whole: a fire is only interesting with the turn and the action
-    it fired on, and a total alone cannot say which run to go and read. `server` lets the assist
-    replay read a util's declared informational exits, as the live failure tally does.
+                   checks: list[dict] | None = None,
+                   assists: list[assists_lib.Assist] | None = None,
+                   server: ServerConfig | None = None) -> dict:
+    """One report per archived run, each kept whole so a fire can be read where it happened, plus
+    the totals across all of them. `server` lets the assist replay read a util's declared
+    informational exits, as the live failure tally does.
     """
     callee = SimpleNamespace(server=server, routine=SimpleNamespace(dir=routine_dir))
     runs: list[dict] = []
@@ -121,10 +107,8 @@ def replay_routine(routine_dir: Path, *, limit: int = DEFAULT_RUNS,
 
 
 def totals(runs: list[dict]) -> dict:
-    """Fires and would-be holds per reminder over every replayed run, plus the verdict counts.
-
-    The number a curator acts on: one run says nothing about a pattern, and a pattern that holds
-    a turn in every run is a different finding from one that held once.
+    """Fires and would-be holds per reminder over every replayed run, the exit-check verdict
+    counts, and the assists' own totals.
     """
     per: dict[str, dict] = {}
     for run in runs:
@@ -146,6 +130,18 @@ def totals(runs: list[dict]) -> dict:
             "assists": gatereplay_assists.totals([r.get("assists") or [] for r in runs])}
 
 
+def _assist_line(row: dict) -> str:
+    """One assist's total: what it would have done against what it did, or why it was not
+    replayed.
+    """
+    head = f"  assist {row['key']} ({row['predicate']}): "
+    if not row["replayed"]:
+        return head + f"not replayed — {row['why']}; fired in {row['did']} of {row['runs']} runs"
+    return (head + f"would fire in {row['would']}, did in {row['did']} of {row['runs']} runs — "
+            f"{row['gained']} gained, {row['lost']} lost"
+            + (f" (partial: {row['why']})" if row.get("why") else ""))
+
+
 def lines(doc: dict) -> list[str]:
     """The report as a person reads it — the totals, then the runs a fire actually came from."""
     agg = doc["totals"]
@@ -153,12 +149,7 @@ def lines(doc: dict) -> list[str]:
     out += [f"  {row['id']} ({row['kind']}) /{row['regex']}/ — {row['fires']} fires, "
             f"{row['holds']} would have held, in {row['runs']} of {agg['runs']} runs"
             for row in agg["reminders"]]
-    for row in agg["assists"]:
-        out.append(f"  assist {row['key']} ({row['predicate']}): " + (
-            f"would fire in {row['would']}, did in {row['did']} of {row['runs']} runs — "
-            f"{row['gained']} gained, {row['lost']} lost"
-            + (f" (partial: {row['why']})" if row.get("why") else "") if row["replayed"]
-            else f"not replayed — {row['why']}; fired in {row['did']} of {row['runs']} runs"))
+    out += [_assist_line(row) for row in agg["assists"]]
     if agg["check_verdicts"]:
         out.append("  exit checks: " + ", ".join(
             f"{verdict} {count}" for verdict, count in sorted(agg["check_verdicts"].items())))
@@ -172,16 +163,9 @@ def lines(doc: dict) -> list[str]:
     return out
 
 
-def cmd_gate_replay(args) -> int:
-    server, problems = load_server_config()
-    # A DIAGNOSTIC goes to stderr and the report to stdout, so `--json` is a document a pipe can
-    # parse. Measured rather than assumed: run against a real archived transcript from a jailed
-    # shell, the config loader reports an unreadable config, and with that line on stdout the
-    # 90 KB document in front of it stopped being JSON — `json.load` raised on character 0. The
-    # sibling commands print their problems to stdout, which has the same consequence for their
-    # own `--json`; that is reported rather than changed here.
-    for line in problems:
-        print(f"server config: {line}", file=sys.stderr)
+def cmd_gate_replay(args: argparse.Namespace) -> int:
+    """Print the replay report; 1 when the routine does not exist."""
+    server = instance.load_server("server config")
     routine_dir = server.routines_home / args.routine
     if not (routine_dir / "routine.yaml").exists():
         print(f"no routine `{args.routine}` under {server.routines_home}", file=sys.stderr)
@@ -199,8 +183,8 @@ def cmd_gate_replay(args) -> int:
     return 0
 
 
-def add_parser(sub) -> None:
-    """Register `gate-replay` on the CLI's subparsers — called from `cli.main`."""
+def add_parser(sub: argparse._SubParsersAction) -> None:
+    """Register `gate-replay`."""
     gr = sub.add_parser("gate-replay",
                         help="replay reminder patterns and stage exit checks over a routine's "
                              "archived runs and report what each would have done")

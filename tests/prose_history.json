@@ -2,8 +2,6 @@
   "markers": {
     "src/rsched/library/bootstrap.py": 1,
     "src/rsched/daemon/cli_postdeploy.py": 4,
-    "src/rsched/cli/cli_runctl.py": 3,
-    "src/rsched/cli/cli_validate.py": 1,
     "src/rsched/daemon/watches/backup_watch.py": 5,
     "src/rsched/daemon/reap/containerbirth.py": 9,
     "src/rsched/daemon/watches/marker_watch.py": 1,
@@ -43,7 +41,6 @@
     "src/rsched/readmodels/items/summaries.py": 1,
     "src/rsched/readmodels/health/wrong_turns.py": 3,
     "src/rsched/library/seed_assists.py": 2,
-    "src/rsched/cli/verifier_model.py": 1,
     "src/rsched/web/fleet/api_changes.py": 1,
     "src/rsched/web/conversations/api_conversation_config.py": 1,
     "src/rsched/web/conversations/api_conversations.py": 2,

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from helpers import declare_outcome
 from rsched.authoring import pipeline
-from rsched.cli import cli
+from rsched.cli import validate
 from rsched.endpoints.base import Completion
 from rsched.library import donewhen
 from rsched.lint.recipelint import recipe_errors, recipe_notes
@@ -60,7 +60,7 @@ def test_validate_fails_over_a_contract_defect(cli_server, make_routine, capsys)
     _recipe(d.parent)
     declare_outcome(d)
 
-    assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 1
+    assert validate.cmd_validate(SimpleNamespace(routine="testr")) == 1
     out = capsys.readouterr().out
     assert "testr: PROBLEMS" in out
     assert "FAIL  recipe · main.md: Done when d2: names only a LEDGER entry" in out

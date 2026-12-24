@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from rsched.cli.cli_render import _render_event
+from rsched.cli.render import render_event
 from rsched.runs.transcript import EVENT_TYPES, Transcript, read_events
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "rsched"
@@ -35,7 +35,7 @@ def test_the_cancel_type_is_in_the_contract():
 
 def test_both_renderers_know_the_type():
     """An event type with no renderer in `components/transcript.js` is silently DROPPED by its
-    `add()`, so the console shows nothing at all; `cli_render` falls back to a bare type line.
+    `add()`, so the console shows nothing at all; `cli/render.py` falls back to a bare type line.
     Both are checked here against their own source, because this type's whole purpose is being
     VISIBLE to a reader afterwards.
     """
@@ -43,7 +43,7 @@ def test_both_renderers_know_the_type():
     assert "action_cancelled:" in js, "no renderer in the console's SIMPLE map → dropped by add()"
     css = (STATIC / "views.css").read_text(encoding="utf-8")
     assert ".ev.cancelled" in css, "the renderer's class has no style"
-    assert "action_cancelled" in (SRC / "cli" / "cli_render.py").read_text(encoding="utf-8")
+    assert "action_cancelled" in (SRC / "cli" / "render.py").read_text(encoding="utf-8")
 
 
 # -- through the REAL Transcript, not a fake ----------------------------------------------
@@ -73,10 +73,10 @@ def test_the_real_transcript_accepts_and_round_trips_the_event(tmp_path):
 
 
 def test_the_cli_renders_a_real_line_not_a_bare_type(tmp_path):
-    """`_render_event` falls back to `· <type>`, which is technically visible and tells a reader
+    """`render_event` falls back to `· <type>`, which is technically visible and tells a reader
     nothing. `tests/test_cli.py` requires a real line for every type; this pins what it says.
     """
-    line = _render_event({"type": "action_cancelled", "turn": 7,
+    line = render_event({"type": "action_cancelled", "turn": 7,
                         "payload": {"kind": "shell", "brief": "sleep 600", "exit": 125}})
     assert "cancelled by the user" in line
     assert "shell" in line
@@ -94,7 +94,7 @@ def test_the_record_survives_a_payload_with_nothing_in_it(tmp_path):
     transcript.close()
     written, _offset = read_events(path)
     assert [e for e in written if e["type"] == "action_cancelled"]
-    line = _render_event({"type": "action_cancelled", "turn": 1, "payload": {"kind": "util"}})
+    line = render_event({"type": "action_cancelled", "turn": 1, "payload": {"kind": "util"}})
     assert "cancelled by the user" in line
 
 

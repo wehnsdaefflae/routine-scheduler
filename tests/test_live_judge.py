@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from rsched.cli.cli_judgeevals import answers, judge
+from rsched.cli.judge_evals import answers, judge
 from rsched.config import load_routine, load_server_config
 from rsched.config.base import role_default_model
 from rsched.core.paths import config_file

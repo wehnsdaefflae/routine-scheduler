@@ -392,17 +392,17 @@ def test_cmd_lint_libraries_home_skips_server_config(tmp_path, monkeypatch):
     """
     from types import SimpleNamespace
 
-    from rsched.cli import cli
+    from rsched.cli import instance, library
 
     def _boom(*a, **k):
         raise AssertionError("load_server_config must not run when --libraries-home is given")
 
-    monkeypatch.setattr(cli, "load_server_config", _boom)
+    monkeypatch.setattr(instance, "load_server_config", _boom)
     home = merged_library(tmp_path)
-    assert cli.cmd_lint(SimpleNamespace(target=None, libraries_home=str(home))) == 0
+    assert library.cmd_lint(SimpleNamespace(target=None, libraries_home=str(home))) == 0
     # without the flag it falls back to load_server_config (here our boom fires)
     with pytest.raises(AssertionError):
-        cli.cmd_lint(SimpleNamespace(target=None, libraries_home=None))
+        library.cmd_lint(SimpleNamespace(target=None, libraries_home=None))
 
 
 def test_lint_validates_meta_tools_vocabulary():

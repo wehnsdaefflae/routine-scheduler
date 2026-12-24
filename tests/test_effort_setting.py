@@ -8,7 +8,7 @@ import pytest
 import yaml
 from fastapi import HTTPException
 
-from rsched.cli.cli_overrides import parse_effort_overrides
+from rsched.cli.run import parse_effort_overrides
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig, load_routine
 from rsched.core.paths import atomic_write_json
 from rsched.endpoints import EndpointRegistry

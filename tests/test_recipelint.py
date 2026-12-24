@@ -7,7 +7,7 @@ tests/test_recipe_contract.py.
 from types import SimpleNamespace
 
 from helpers import declare_outcome
-from rsched.cli import cli
+from rsched.cli import validate
 from rsched.lint.recipelint import recipe_notes
 
 MAIN = """# Test recipe
@@ -138,7 +138,7 @@ def test_validate_reports_the_recipe_and_stays_green(cli_server, make_routine, t
     (d / "main.md").write_text(MAIN, encoding="utf-8")   # routes to stages/report.md: absent
     declare_outcome(d)
 
-    assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 0   # a REPORT, not a gate
+    assert validate.cmd_validate(SimpleNamespace(routine="testr")) == 0   # a REPORT, not a gate
     out = capsys.readouterr().out
     assert "testr: ok" in out
     assert "NOTE  recipe · main.md: routes to `stages/report.md`" in out
@@ -154,7 +154,7 @@ def test_validate_tool_name_note_gives_an_actionable_remedy(
     (d / "main.md").write_text("# Mail\n\nRead Gmail over IMAP with `gu mail list`.\n")
     declare_outcome(d)
 
-    assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 1
+    assert validate.cmd_validate(SimpleNamespace(routine="testr")) == 1
     out = capsys.readouterr().out
     assert "NOTE  recipe · main.md: names the tool `mail`" in out
     assert "Rewrite this step to name the capability instead" in out
@@ -174,7 +174,7 @@ def test_a_recipe_the_baseline_names_keeps_its_note_and_passes(
     (d / "main.md").write_text("# Mail\n\nRead Gmail over IMAP with `gu mail list`.\n")
     declare_outcome(d)
 
-    assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 0
+    assert validate.cmd_validate(SimpleNamespace(routine="testr")) == 0
     out = capsys.readouterr().out
     assert "NOTE  recipe · main.md: names the tool `mail`" in out
     assert "over the tool-name baseline" not in out

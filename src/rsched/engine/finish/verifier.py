@@ -6,7 +6,7 @@ context, not the run's own — is asked, per line claimed `met` (a Done-when lin
 finish-line outcome the run proves), whether the run's record supports it. A refuted claim
 sets the finish aside for one turn; the model either does the work or restates its case. It is
 a second MODEL only when that role resolves to a different one; `rsched validate` names a
-routine whose verifier shares its main model (`rsched/cli/verifier_model.py`).
+routine whose verifier shares its main model (`rsched/cli/judge_model.py`).
 
 The judge reads the run's ACTION RECORD (`loop.turn_records`, one line per turn, which survives
 compaction) next to the tail of its conversation — the tail alone misses early actions on a
@@ -169,7 +169,7 @@ def _verdicts(completion) -> list | None:
 def ask(endpoint, ref, claims: list[dict], summary: str, tail_text: str, actions_text: str, *,
         purpose: str) -> tuple[list | None, Completion]:
     """ONE judge call: the prompt, schema and reading a finish uses, so an eval of a judge model
-    (`cli_judgeevals`) asks exactly what a run is asked. `(verdicts or None, completion)`.
+    (`cli/judge_evals.py`) asks exactly what a run is asked. `(verdicts or None, completion)`.
     """
     completion = endpoint.complete(
         [{"role": "user", "content": _prompt(claims, summary, tail_text, actions_text)}],

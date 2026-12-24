@@ -211,7 +211,7 @@ def test_no_system_model_configured_is_not_a_problem():
 
 
 def test_the_system_model_check_survives_a_minimal_server_stand_in():
-    """`rsched validate`'s own tests hand `_instance_problems` a stand-in carrying only the
+    """`rsched validate`'s own tests hand `instance_notes` a stand-in carrying only the
     fields that test needs (tests/test_lanes.py gives it `routines_home` alone). A hard
     attribute read there failed the whole command for a question it was not asked — the same
     shape as the four-attribute server the fresh-container boot test hands `cmd_daemon`.
@@ -232,7 +232,7 @@ def test_a_single_domain_chain_prints_a_note_and_never_changes_the_exit_code(
     call. A check that turned that judgement into a failed command would be switched off
     inside a week (the reasoning `cmd_validate` already gives for the recipe notes).
     """
-    from rsched.cli import cli_validate
+    from rsched.cli import instance, validate
     from rsched.config.models import EndpointConfig, ModelConfig
 
     home = tmp_path / "routines"
@@ -249,8 +249,8 @@ def test_a_single_domain_chain_prints_a_note_and_never_changes_the_exit_code(
                                             base_url="http://one/v1", key_var="K"),
                        "ep2": EndpointConfig(name="ep2", kind="openai",
                                              base_url=second_base_url, key_var="K2")})
-        monkeypatch.setattr(cli_validate, "load_server_config", lambda: (server, []))
-        rc = cli_validate.cmd_validate(_Args())
+        monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
+        rc = validate.cmd_validate(_Args())
         return rc, capsys.readouterr().out
 
     shared_rc, shared_out = _run("http://one/v1")      # both members behind one host

@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from helpers import declare_outcome
-from rsched.cli import cli
+from rsched.cli import validate
 from rsched.config.rungate import RunGateConfig
 from rsched.scheduling.gates import admit_script
 
@@ -64,7 +64,7 @@ def test_validate_refuses_to_call_an_unpreparable_gate_flyable(cli_server, make_
     admission will refuse is not — however well-formed its routine.yaml is."""
     _gated(make_routine(slug="dark"), '"""gate\ncalls: web-request\n"""\n')
 
-    assert cli.cmd_validate(SimpleNamespace(routine="dark")) == 1
+    assert validate.cmd_validate(SimpleNamespace(routine="dark")) == 1
     out = capsys.readouterr().out
     assert "dark: PROBLEMS" in out
     assert "its run gate cannot be prepared" in out
@@ -75,7 +75,7 @@ def test_a_preparable_gate_adds_no_row(cli_server, make_routine, capsys):
     """And the other half, or the check would simply fail everyone with a gate."""
     declare_outcome(_gated(make_routine(slug="fine"), GOOD))
 
-    assert cli.cmd_validate(SimpleNamespace(routine="fine")) == 0
+    assert validate.cmd_validate(SimpleNamespace(routine="fine")) == 0
     out = capsys.readouterr().out
     assert "fine: ok" in out
     assert "run gate cannot be prepared" not in out

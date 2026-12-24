@@ -392,13 +392,13 @@ the limits (single-writer status.json preserved).
   (`engine/finish/exitchecks.py`) and the rule assists (`readmodels/gatereplay_assists.py`) can be
   REPLAYED OFFLINE over archived transcripts —
   `readmodels/gatereplay.py`, pure (parsed event rows in, a report out, no model call) behind
-  `rsched gate-replay` (`cli_gatereplay.py`), the only half that reads a run directory. That is
+  `rsched gate-replay` (`cli/gate_replay.py`), the only half that reads a run directory. That is
   the regression suite for a harness change: a candidate regex is measured against the runs that
   already happened — how many turns it fires on, how many it would HOLD — before any run pays
   for it, and the split exists because no test may read the live homes
   (`tests/production_guard`). Full narration in [reminders](reminders.md).
 - **A candidate RULE TEXT is replayed over past decision points before it reaches its holders**
-  (`engine/loop/rulereplay.py`, pure, behind `rsched rule-replay` — `cli_rulereplay.py`, the only
+  (`engine/loop/rulereplay.py`, pure, behind `rsched rule-replay` — `cli/rule_replay.py`, the only
   half that reads a run directory or calls a model). A rule revision reaches every routine
   holding it at once, and is otherwise judged only afterwards. The archive answers instead: a
   stored transcript replays into the exact message list the model read
@@ -2815,7 +2815,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
 - **An EXTERNAL restart** (a deploy, `systemctl restart`, a container replacement) runs none of
   that state machine: SIGTERM arrives from outside and uvicorn bounds the graceful shutdown to
   10 s, so the exit cannot wait for runs that last hours (F746). `rsched drain`
-  (`cli_runctl.py`) is the before-half the deployer runs — it pauses scheduling, waits for the
+  (`cli/live_runs.py`) is the before-half the deployer runs — it pauses scheduling, waits for the
   in-flight runs and exits non-zero naming what is still running, so `&&` stops a deploy instead
   of eating a run. The after-half is two things: the app lifespan's shutdown half writes the
   deliberate-shutdown mark on ANY graceful SIGTERM (`restart.mark_graceful_exit`, leaving a more

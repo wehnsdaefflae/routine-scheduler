@@ -1,5 +1,8 @@
 """`python -m rsched.cli …` — how the daemon starts an engine process."""
 
-from .cli import main
+import sys
 
-main()
+from .parser import main
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.cli import cli, cli_census
+from rsched.cli import census, instance, main
 
 
 def _refusing_iterdir(blocked: Path):
@@ -42,9 +42,9 @@ def _listable_but_unreadable(server) -> Path:
 def test_a_config_problem_goes_to_stderr_so_the_json_stays_parseable(cli_server, make_routine,
                                                                     monkeypatch, capsys):
     make_routine(slug="alpha")
-    monkeypatch.setattr(cli_census, "load_server_config",
+    monkeypatch.setattr(instance, "load_server_config",
                         lambda: (cli_server, ["/home/mark/.config/x.yaml: unreadable"]))
-    assert cli.main(["census", "--json", "--days", "30"]) == 0
+    assert main(["census", "--json", "--days", "30"]) == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out)["days"] == 30, "the diagnostic must not sit in front of it"
     assert "unreadable" in captured.err
@@ -52,9 +52,9 @@ def test_a_config_problem_goes_to_stderr_so_the_json_stays_parseable(cli_server,
 
 def test_the_human_form_still_shows_the_problem(cli_server, make_routine, monkeypatch, capsys):
     make_routine(slug="alpha")
-    monkeypatch.setattr(cli_census, "load_server_config",
+    monkeypatch.setattr(instance, "load_server_config",
                         lambda: (cli_server, ["/home/mark/.config/x.yaml: unreadable"]))
-    assert cli.main(["census"]) == 0
+    assert main(["census"]) == 0
     captured = capsys.readouterr()
     assert "unreadable" in captured.err
     assert "action_kinds:" in captured.out
@@ -68,7 +68,7 @@ def test_a_home_that_cannot_be_listed_is_reported_not_crashed_on(cli_server, mak
     unreadable = _listable_but_unreadable(cli_server)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(Path, "iterdir", _refusing_iterdir(unreadable))
-        doc = cli_census.census(cli_server, 30)
+        doc = census.census(cli_server, 30)
     assert doc["configs"] >= 1, "the readable homes are still counted"
     assert str(unreadable) in " ".join(doc["unreadable"]), (
         "a home it could not walk has to be named in the document, not dropped")
@@ -79,7 +79,7 @@ def test_the_cli_exits_zero_and_names_the_unreadable_home(cli_server, make_routi
     unreadable = _listable_but_unreadable(cli_server)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(Path, "iterdir", _refusing_iterdir(unreadable))
-        assert cli.main(["census", "--json"]) == 0
+        assert main(["census", "--json"]) == 0
         captured = capsys.readouterr()
     assert str(unreadable) in json.loads(captured.out)["unreadable"][0]
     assert "could not be read" in captured.err

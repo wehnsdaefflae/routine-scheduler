@@ -106,7 +106,7 @@ def resume_after_restart(runner, cfg: RoutineConfig, run: registry.RunInfo, why:
     rather than abort"*. The drain half is the restart sentinel's (the daemon waits for a quiet
     gap before exiting on its own request); this is the other half, for the exit no drain can
     hold — an EXTERNAL SIGTERM from a deploy, a `systemctl restart`, a container replacement.
-    uvicorn bounds its graceful shutdown to 10 s (`cli_daemon`) and a run lasts hours, so the
+    uvicorn bounds its graceful shutdown to 10 s (`cli/daemon.py`) and a run lasts hours, so the
     exit cannot wait for the work: the honest equivalent is that the work CONTINUES on the next
     boot instead of dying at the turn it reached.
 

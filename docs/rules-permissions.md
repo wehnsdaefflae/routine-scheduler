@@ -487,7 +487,7 @@ until you bind it, so authoring is the cheap operation and revising is the expen
 
 A revision can be measured BEFORE that approval rather than after it: `rsched rule-replay
 <slug> <candidate-file> --points FILE` re-decides past turns with the candidate text in force
-(`engine/loop/rulereplay.py` pure, `cli_rulereplay.py` the half that reads a run directory and calls
+(`engine/loop/rulereplay.py` pure, `cli/rule_replay.py` the half that reads a run directory and calls
 a model). The candidate goes where rule prose actually reaches a run — the observation of the
 run's own `read_rule`, since the composed prompt inlines none of it — and the report keeps two
 arms apart: HELD-IN points, turns where the failure the revision targets happened and the action

@@ -66,7 +66,7 @@ def test_narration_about_a_marker_is_not_a_declaration():
         ('    """The three `trigger_*` appliers were deleted when their '
          "MIGRATION(expires=2026-10-15)\n    came due; the routes that queued them went too"),
         "# the deprecation whose MIGRATION(expires=2026-10-15) we honoured in 0.423.1",
-        # 2026-11-19: the WRAPPED sentence — `cli_daemon.py`'s two tombstones, as written. The
+        # 2026-11-19: the WRAPPED sentence — two tombstones, as written. The
         # marker opened its line, so the watch filed both as due-soon for a migration deleted
         # weeks before.
         ("    # (The `converse` pattern's goals revision was carried by a one-shot here until its\n"

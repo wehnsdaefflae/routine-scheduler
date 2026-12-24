@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.cli import cli
+from rsched.cli import run
 from rsched.core import oomrank
 
 
@@ -24,5 +24,5 @@ def test_engine_run_ranks_itself_before_anything_else(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(oomrank, "mark_run_expendable", lambda: calls.append(1) or "")
     args = SimpleNamespace(config=str(tmp_path / "absent.yaml"), homes="x")
-    assert cli.cmd_engine_run(args) == 2          # refused at the config check …
+    assert run.cmd_engine_run(args) == 2          # refused at the config check …
     assert calls == [1]                           # … which the rank already preceded

@@ -1,4 +1,4 @@
-"""The THIN half of the rule replay (`cli_rulereplay`) — the only part that reads a run
+"""The THIN half of the rule replay (`cli/rule_replay.py`) — the only part that reads a run
 directory and the only part that reaches a model, pinned hermetically: `cli_server` points the
 shared holders' `load_server_config` at tmp homes and `local_server` points THIS module's at the
 same ones, `make_routine` builds the routine under them, and the decider is monkeypatched to a
@@ -16,7 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.cli import cli_rulereplay as cr
+from rsched.cli import instance
+from rsched.cli import rule_replay as cr
 from rsched.engine.loop import rulereplay
 
 SLUG = "verify-independently"
@@ -25,7 +26,7 @@ SLUG = "verify-independently"
 @pytest.fixture
 def local_server(cli_server, monkeypatch):
     """`cli_server`'s tmp homes wired into THIS module's own `load_server_config` seam."""
-    monkeypatch.setattr(cr, "load_server_config", lambda: (cli_server, []))
+    monkeypatch.setattr(instance, "load_server_config", lambda: (cli_server, []))
     return cli_server
 
 

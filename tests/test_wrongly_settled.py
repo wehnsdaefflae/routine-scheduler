@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.cli import cli
+from rsched.cli import main
 from rsched.messages.reports.disposal import Disposal
 from rsched.messages.reports.ledger import (
     file_report,
@@ -126,7 +126,7 @@ def test_the_cli_verb_prints_one_line_per_row(cli_server, capsys):
     _file(home, "freelance-radar", "web-request clobbers --out on a 403")
     _file(home, "freelance-radar", "more on the same", disposal=Disposal(answers="R1"))
 
-    assert cli.main(["reports", "--wrongly-settled"]) == 0
+    assert main(["reports", "--wrongly-settled"]) == 0
     captured = capsys.readouterr()
     assert "R1" in captured.out
     assert "freelance-radar" in captured.out
@@ -140,7 +140,7 @@ def test_the_cli_verb_answers_in_json(cli_server, capsys):
     _file(home, "freelance-radar", "I'll take this", target="self-audit",
           disposal=Disposal(settles=("R1",)))
 
-    assert cli.main(["reports", "--wrongly-settled", "--json"]) == 0
+    assert main(["reports", "--wrongly-settled", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert [r["id"] for r in payload["wrongly_settled"]] == ["R1"]
     assert payload["wrongly_settled"][0]["owner"] == "global-utils-review"
@@ -149,5 +149,5 @@ def test_the_cli_verb_answers_in_json(cli_server, capsys):
 
 def test_the_cli_verb_on_an_instance_with_no_ledger_yet(cli_server, capsys):
     """A read that answers zero is the healthy instance's answer, not an error."""
-    assert cli.main(["reports", "--wrongly-settled", "--json"]) == 0
+    assert main(["reports", "--wrongly-settled", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == {"wrongly_settled": [], "count": 0}

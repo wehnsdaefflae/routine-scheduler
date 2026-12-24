@@ -186,13 +186,13 @@ def test_the_homes_checked_are_the_ones_the_daemon_writes(cli_server):
 
 
 def test_the_subcommand_is_reachable_through_the_real_argv_parser(healthy, capsys):
-    """Through `cli.main`, not by calling the body: a command body that works and a parser that
+    """Through `main`, not by calling the body: a command body that works and a parser that
     never registers it is a command the operator cannot type. `--no-record` is parsed here too,
     so the flags are exercised as argparse sees them.
     """
-    from rsched.cli import cli
+    from rsched.cli import main
 
-    code = cli.main(["postdeploy", "--no-record"])
+    code = main(["postdeploy", "--no-record"])
 
     assert code == 0
     assert CHECK_NAMES[0] in capsys.readouterr().out

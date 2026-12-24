@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 from tests.helpers import server_config
 
-from rsched.cli.cli_judgeevals import collect
-from rsched.cli.verifier_model import unscored_judge_problem
+from rsched.cli.judge_evals import collect
+from rsched.cli.judge_model import unscored_note
 from rsched.endpoints.base import Completion
 from rsched.engine.finish import judgecases, verifier
 from rsched.measures import judgeevals
@@ -124,13 +124,13 @@ def test_validate_names_a_judge_model_that_has_not_passed(tmp_path):
                            models={"m": SimpleNamespace(model="m")})
     cases = [{"id": f"c{i}"} for i in range(judgeevals.MIN_LABELLED)]
     judgeevals.add_cases(tmp_path, cases)
-    assert unscored_judge_problem(server, {}) is None
+    assert unscored_note(server, {}) is None
     for c in cases:
         judgeevals.label(tmp_path, c["id"], "judge")
-    assert "never scored" in (unscored_judge_problem(server, {}) or "")
+    assert "never scored" in (unscored_note(server, {}) or "")
     judgeevals.record_score(tmp_path, "m", {"labelled": 10, "agreed": 10, "agreement": 1.0,
                                             "passed": True})
-    assert unscored_judge_problem(server, {}) is None
+    assert unscored_note(server, {}) is None
 
 
 def test_the_console_reads_cases_without_their_transcript_and_records_a_label(api_client):

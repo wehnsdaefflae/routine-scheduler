@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from helpers import health_events, measured_run, write_usage_stream
-from rsched.cli import cli
+from rsched.cli import validate
 from rsched.core import memo
 from rsched.engine import overhead
 from rsched.engine.prompt import finish_digest
@@ -106,7 +106,7 @@ def test_validate_prints_a_note_and_stays_green(cli_server, make_routine, capsys
     declare_outcome(d)
     _stream(cli_server.routines_home, [0.5, 0.6, 0.4], slug="testr",
             recipe=overhead_reading.current_recipe(d))
-    assert cli.cmd_validate(SimpleNamespace(routine="testr")) == 0
+    assert validate.cmd_validate(SimpleNamespace(routine="testr")) == 0
     out = capsys.readouterr().out
     assert "NOTE  recipe:overhead: its runs are dominated by its own process" in out
     assert "fix: revise its recipe so its runs stop spending 50%" in out

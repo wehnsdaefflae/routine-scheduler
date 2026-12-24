@@ -164,7 +164,7 @@ def test_an_abort_ends_the_shell_command_in_flight(make_routine, scripted):
         deadline = time.monotonic() + 20
         while not member.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
-        request_abort()      # what cli.cmd_engine_run's SIGTERM handler does
+        request_abort()      # what run.cmd_engine_run's SIGTERM handler does
 
     aborter = threading.Thread(target=abort_once_running, daemon=True)
     aborter.start()

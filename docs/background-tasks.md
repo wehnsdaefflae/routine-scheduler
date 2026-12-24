@@ -236,7 +236,7 @@ cannot offer.
   confirmation a cancelling run gets named nothing, in the vocabulary of the other namespace.
   Both are pinned by `tests/ui/test_cancelled_background_row.py`, which asserts the rendered
   TEXT: the class was never what was wrong. The terminal renderer had the same bug in its action
-  brief (`cli_render.py`, `tests/test_cli.py`).
+  brief (`cli/render.py`, `tests/test_cli.py`).
 
 ### Phase 4 — the cap, the budget, and who may use it
 

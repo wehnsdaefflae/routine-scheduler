@@ -8,7 +8,7 @@ module turns one run's events into those cases, with the judge's INPUTS rebuilt 
 that moment: the finish summary, the conversation tail and the action record, through the verifier's
 own readers over the replayed conversation, so a re-asked judge reads what the first one read.
 
-Pure: events in, case dicts out. Reading the homes and calling a model are `cli_judgeevals`'s.
+Pure: events in, case dicts out. Reading the homes and calling a model are `cli/judge_evals.py`'s.
 A sensor deferral (`checks_failed`, engine/finish/exitchecks.py) is not a judge call and is skipped.
 """
 

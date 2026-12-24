@@ -211,14 +211,8 @@ ignore = [
     "E501",    # long literal lines in scripted-action fixtures
     "PT018",   # composite asserts read as one assertion of one fact; pytest introspection shows parts
 ]
-"src/rsched/cli/cli.py" = ["T201"]  # print IS the CLI's output surface
-"src/rsched/cli/cli_runctl.py" = ["T201"]  # the same surface: abort and drain report to the operator
-"src/rsched/cli/cli_validate.py" = ["T201"]  # the same surface: validate's findings ARE its output
+"src/rsched/cli/*.py" = ["T201"]  # print IS the CLI's output surface
 "src/rsched/daemon/cli_postdeploy.py" = ["T201"]  # the same surface: the post-deploy checklist IS its output
-"src/rsched/cli/cli_census.py" = ["T201"]  # the same surface: the census IS its output
-"src/rsched/cli/cli_gatereplay.py" = ["T201"]  # the same surface: the replay report IS its output
-"src/rsched/cli/cli_rulereplay.py" = ["T201"]  # the same surface: the rule-replay report IS its output
-"src/rsched/cli/cli_judgeevals.py" = ["T201"]  # the same surface: the judge's score IS its output
 # The browser sidecar's auth proxy runs INSIDE the chrome image, which has no rsched install
 # and no logging config — stderr is its only output surface, and it is executed as a script.
 "deploy/browser-auth-proxy.py" = ["T201", "INP001"]

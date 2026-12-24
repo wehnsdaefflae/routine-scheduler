@@ -1,18 +1,16 @@
-"""`rsched census` — what this instance actually USES, so disuse is visible before anything is
-added to a feature. Over the retained transcripts (routines and conversations) and every
-`routine.yaml` (routines, conversations and detached background tasks — a conversation's `kind`
-and `playbook` and a task's `owner` live only there) it counts action kinds landed, side fields
-used, top-level config keys, `capabilities` values and health events written — each with its
-count and the number of distinct subjects — and lists every entry of each known vocabulary at
-zero. Read-only.
+"""`rsched census`: what this instance uses of its vocabularies, and what it never uses.
 
-An ALIAS kind (`websearch`, `code_search` — engine/actions/kindaliases.py) lands as the util call it
-spells, so it is counted from the event's `spelled` mark, IN ADDITION to that util call: the
-`util` count is every util call however it was written.
+It counts action kinds, side fields, config keys, capability values and health events over the
+retained transcripts, every `routine.yaml` and the health stream, each with its number of distinct
+subjects. Read-only.
+
+An alias kind lands as the util call it spells, so it is counted from the event's `spelled` mark
+in addition to that call: the `util` count is every util call however it was written.
 """
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import sys
@@ -24,7 +22,7 @@ from pathlib import Path
 
 import yaml
 
-from rsched.config import load_server_config
+from rsched.config import ServerConfig
 from rsched.config.routine import TOP_KEYS
 from rsched.core.paths import read_jsonl, read_yaml
 from rsched.engine.actions.actions import SIDE_FIELDS
@@ -32,8 +30,12 @@ from rsched.engine.actions.actionschema import KINDS
 from rsched.health.stream import HEALTH_EVENTS_FILE
 from rsched.health.vocab import EVENTS
 
+from . import instance
+
 
 class _Tally:
+    """How often each name was seen, and by how many subjects."""
+
     def __init__(self) -> None:
         self.count: Counter[str] = Counter()
         self.where: defaultdict[str, set[str]] = defaultdict(set)
@@ -43,6 +45,7 @@ class _Tally:
         self.where[name].add(subject)
 
     def section(self, known: tuple[str, ...] | frozenset[str] | None) -> dict:
+        """The report's rows, most used first — and the unused entries of a `known` vocabulary."""
         used = [{"name": n, "count": c, "subjects": len(self.where[n])}
                 for n, c in self.count.most_common()]
         return {"used": used, **({} if known is None else
@@ -50,11 +53,8 @@ class _Tally:
 
 
 def _subjects(home: Path, unreadable: list[str]) -> Iterator[Path]:
-    """The subject directories in one home — recording a home it could not LIST.
-
-    A sandboxed caller may stat a home's name without being allowed to read it, so `is_dir()`
-    passes and `iterdir()` raises. Recorded rather than raised, and recorded rather than
-    skipped: a count over a tree nobody could walk must not read as a count of an empty one.
+    """The subject directories in one home. A home a sandboxed caller may stat but not list is
+    added to `unreadable`: a count over it must not read as the count of an empty one.
     """
     if not home.is_dir():
         return
@@ -67,8 +67,10 @@ def _subjects(home: Path, unreadable: list[str]) -> Iterator[Path]:
 
 
 def _actions(path: Path, since: str) -> Iterator[dict]:
-    """Every landed `assistant_action` event in one transcript (plain or rotated) from `since`
-    on — the whole event, since the alias mark rides beside the payload.
+    """Every landed `assistant_action` event in one transcript (plain or rotated) from `since` on.
+
+    Lines are screened as bytes before any is parsed, which `transcript.read_events` does not
+    do: a census reads every retained run.
     """
     try:
         with (gzip.open(path, "rb") if path.suffix == ".gz" else path.open("rb")) as fh:
@@ -86,8 +88,9 @@ def _actions(path: Path, since: str) -> Iterator[dict]:
         return
 
 
-def _scan_transcripts(server, since: str, days: int, kinds: _Tally, sides: _Tally,
-                      unreadable: list[str]) -> int:
+def _scan_transcripts(server: ServerConfig, since: str, days: int, kinds: _Tally,
+                      sides: _Tally, unreadable: list[str]) -> int:
+    """Count every landed action's kind and side fields; returns how many transcripts were read."""
     oldest_mtime, transcripts = time.time() - (days + 1) * 86400, 0
     for home in (server.routines_home, server.conversations_home):
         for subject in _subjects(home, unreadable):
@@ -105,7 +108,8 @@ def _scan_transcripts(server, since: str, days: int, kinds: _Tally, sides: _Tall
     return transcripts
 
 
-def _scan_configs(server, keys: _Tally, caps: _Tally, unreadable: list[str]) -> int:
+def _scan_configs(server: ServerConfig, keys: _Tally, caps: _Tally,
+                  unreadable: list[str]) -> int:
     """Count every config's top-level keys and capability values; returns how many were read."""
     configs = 0
     for home in (server.routines_home, server.conversations_home, server.background_home):
@@ -127,11 +131,12 @@ def _scan_configs(server, keys: _Tally, caps: _Tally, unreadable: list[str]) -> 
     return configs
 
 
-def census(server, days: int) -> dict:
+def census(server: ServerConfig, days: int) -> dict:
+    """The whole report over the last `days` days, as the document `--json` prints. `unreadable`
+    names the homes the counts could not reach.
+    """
     since = (datetime.now(tz=UTC) - timedelta(days=days)).date().isoformat()
     kinds, sides, keys, caps, events = _Tally(), _Tally(), _Tally(), _Tally(), _Tally()
-    #: Every home the walk could not LIST, so the counts below are read against what was
-    #: actually reachable instead of as a complete picture.
     unreadable: list[str] = []
     transcripts = _scan_transcripts(server, since, days, kinds, sides, unreadable)
     configs = _scan_configs(server, keys, caps, unreadable)
@@ -145,14 +150,9 @@ def census(server, days: int) -> dict:
             "health_events": events.section(frozenset(EVENTS))}
 
 
-def cmd_census(args) -> int:
-    # A DIAGNOSTIC goes to stderr and the document to stdout, so `--json` is something a pipe
-    # can parse: one config-problem line in front of it stopped `json.load` at character 0,
-    # exactly in the misconfigured case the diagnostic exists for.
-    server, problems = load_server_config()
-    for line in problems:
-        print(f"server config: {line}", file=sys.stderr)
-    doc = census(server, args.days)
+def cmd_census(args: argparse.Namespace) -> int:
+    """Print the census as lines, or as one JSON document."""
+    doc = census(instance.load_server("server config"), args.days)
     for line in doc["unreadable"]:
         print(f"home could not be read, so its subjects are not counted: {line}",
               file=sys.stderr)
@@ -171,8 +171,8 @@ def cmd_census(args) -> int:
     return 0
 
 
-def add_parser(sub) -> None:
-    """Register `census` on the CLI's subparsers — called from `cli.main`."""
+def add_parser(sub: argparse._SubParsersAction) -> None:
+    """Register `census`."""
     ce = sub.add_parser("census", help="what this instance uses — and never uses — of its "
                                        "action kinds, side fields, config keys and health events")
     ce.add_argument("--days", type=int, default=60, help="window in days (default 60)")

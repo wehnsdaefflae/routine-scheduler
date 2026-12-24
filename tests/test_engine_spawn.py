@@ -4,12 +4,13 @@ refuses when it is not told (F394).
 
 from __future__ import annotations
 
+import runpy
 import sys
 
 import pytest
 import yaml
 
-from rsched.cli.cli import main
+from rsched.cli import main
 from rsched.config import ServerConfig, load_server_config
 from rsched.daemon.runner_state import engine_cmd
 from rsched.runs.registry import homes_fingerprint
@@ -130,8 +131,22 @@ def test_engine_run_accepts_the_matching_pair(tmp_path, monkeypatch, make_routin
         return "ok", None
 
     monkeypatch.setattr("rsched.engine.loop.runtime.run_routine", fake_run_routine)
-    monkeypatch.setattr("rsched.cli.cli.signal.signal", lambda *a: None)
+    monkeypatch.setattr("rsched.cli.run.signal.signal", lambda *a: None)
     code = main(["engine-run", str(d), "--run-ts", "20260827-190000",
                  "--config", str(server.source), "--homes", homes_fingerprint(server)])
     assert code == 0
     assert seen["dir"] == d and seen["home"] == server.routines_home
+
+
+@pytest.mark.parametrize(("argv", "code"), [
+    (["engine-run", "r", "--run-ts", "t", "--config", "/nonexistent/c.yaml", "--homes", "x"], 2),
+    (["lint", "--libraries-home", "/nonexistent/library"], 0),
+])
+def test_the_module_door_exits_with_the_commands_code(monkeypatch, argv, code):
+    """`python -m rsched.cli` is how every engine process starts, and the reap records its exit
+    code — so the door hands on what `main` returned."""
+    monkeypatch.setattr(sys, "argv", ["rsched", *argv])
+    monkeypatch.setattr("rsched.core.oomrank.mark_run_expendable", lambda: "")
+    with pytest.raises(SystemExit) as exit_:
+        runpy.run_module("rsched.cli", run_name="__main__")
+    assert exit_.value.code == code
