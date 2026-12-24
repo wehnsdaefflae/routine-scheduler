@@ -64,6 +64,20 @@ def test_a_long_wait_is_read_at_every_threshold_not_only_at_the_floor(tmp_path):
         watch.disarm(token)
 
 
+def test_the_first_reading_does_not_wait_for_the_host_to_be_up_an_hour(tmp_path, monkeypatch):
+    """A watch that has taken no reading is not inside a cooldown, however young the monotonic
+    clock is: on a freshly booted host the first stall is read like any other."""
+    monkeypatch.setattr(slowsample.time, "monotonic", lambda: 120.0)
+    app, watch = _watch(tmp_path, cooldown_s=3600.0)
+    token = watch.arm("GET", "/api/questions")
+    try:
+        watch._live[token]["started"] = 120.0 - 2.1
+        assert watch._tick() is True
+        assert len(_samples(app)) == 1
+    finally:
+        watch.disarm(token)
+
+
 def test_each_threshold_is_read_once_not_once_per_tick(tmp_path):
     """The watcher ticks four times a second. Without a per-request record of what has already
     been read, a request sitting past 8 s would be sampled on EVERY tick — a frame walk four

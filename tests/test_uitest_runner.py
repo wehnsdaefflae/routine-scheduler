@@ -46,7 +46,7 @@ def test_the_job_file_carries_no_credential(spool, monkeypatch, tmp_path):
     monkeypatch.setenv("RSCHED_API_TOKEN", "nor-me")
     monkeypatch.setenv("RSCHED_TEST_BIND", "127.0.0.1")
     # A WRITABLE path, and that is not cosmetic: the release gate's own progress plugin
-    # (self-audit's scripts/gate_progress.py) reads AUDIT_GATE_PROGRESS on every runtest hook —
+    # (`deploy/gate/gate_progress.py`) reads AUDIT_GATE_PROGRESS on every runtest hook —
     # including the logreport for THIS test, fired while the monkeypatch is still in effect. A
     # non-existent destination made its os.open raise inside the hook, which pytest turns into
     # an INTERNALERROR that kills the whole session: every release gate over main died here,
@@ -103,7 +103,7 @@ def test_no_runner_is_named_and_leaves_no_job_behind(spool, capsys):
 
 
 def test_the_no_runner_code_is_the_one_the_gate_reads_as_unavailable():
-    # self-audit's candidate_gate maps 77 (MISSING_CREDENTIAL) to `unavailable`: a stage that
+    # `deploy/gate/candidate_gate.py` maps 77 (MISSING_CREDENTIAL) to `unavailable`: a stage that
     # could not run says nothing about the candidate. An absent container is the same case.
     assert protocol.NO_RUNNER == 77
 

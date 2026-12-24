@@ -7,8 +7,8 @@ must not queue for half an hour behind another gate's browser stage.
 
 A job's environment is the runner's own (HOME, PATH, the image's venv) plus what the caller was
 allowed to carry, with the job's own directory first on PYTHONPATH — that is where a caller puts
-a plugin that lives outside the checkout (the gate's `gate_progress`), since this container
-mounts only the checkout.
+a plugin the job must load from wherever the caller ran (the gate carries its `gate_progress`),
+since this container mounts only the checkout.
 
 Each job also comes back with the PEAK MEMORY of this container's own cgroup for its duration
 (cgroupmem.py, carried in `result.json` — protocol.py): this process is the only one that can

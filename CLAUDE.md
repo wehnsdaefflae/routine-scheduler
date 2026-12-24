@@ -96,7 +96,7 @@ about to touch, not all of them.
   the version (next minor above main's newest CHANGELOG header), one merger at a time behind
   `/tmp/rsched-merge.lock` (never the gate lock), and the re-gate owed after a rebase is
   CLASSIFIED from the delta — prose / leaf test modules / anything else — into the merge commit's
-  trailer. `plan` reads and writes nothing
+  trailer. `plan` reads and writes nothing. The stamp is `deploy/gate/candidate_gate.py`'s
 - `uv run rsched census [--days 60] [--json]` — what the instance uses and NEVER uses (action kinds,
   side fields, config keys, capabilities, health events); read it before adding to a feature
 - `uv run rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--rule SLUG] [--json]`

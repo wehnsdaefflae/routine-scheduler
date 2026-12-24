@@ -136,7 +136,9 @@ class SlowWatch:
         #: The watcher thread's own counter, so a file name never draws from the hot path's
         #: token sequence and two stalls inside one second cannot collide on a name.
         self._samples = itertools.count(1)
-        self._last = 0.0
+        #: When the last first-reading was taken. No reading yet is -inf, never 0.0: the clock is
+        #: monotonic, so a zero would read as a cooldown in progress for the host's first hour up.
+        self._last = float("-inf")
         self._thread: threading.Thread | None = None
 
     # ---- the hot path ---------------------------------------------------------------------

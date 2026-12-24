@@ -75,9 +75,9 @@ setup:
    minor version in `src/rsched/__init__.py`.
 6. **Pin it with a test that fails first.** Engine and web behaviour get a fast test, and
    anything a person sees on a page gets a browser test under `tests/ui/`. Run a selection
-   through self-audit's gate script, which takes the shared gate lock for you (two concurrent
-   gates run this box out of memory): `~/routines/self-audit/scripts/candidate_gate.py
-   <worktree> tests --lock-wait 1500 -m "" <test files>`. Neuter the fix once and watch the
+   through the release gate, which takes the shared gate lock for you (two concurrent gates
+   run this box out of memory), from the main checkout: `python3
+   deploy/gate/candidate_gate.py <worktree> tests --lock-wait 1500 -m "" <test files>`. Neuter the fix once and watch the
    new test go red before you trust its green.
 7. **Run the strict gates on the whole tree:** `candidate_gate.py <worktree> quality` (ruff,
    mypy, the dead-code and size ratchets). Fix what they find; never add an ignore without its

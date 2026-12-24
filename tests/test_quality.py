@@ -43,9 +43,11 @@ def test_vulture_clean():
     already owns unused imports/variables/arguments; what it cannot see is a whole function or
     constant that no longer has a caller, because each file is locally consistent. Adopting this
     found four: a dead ServerConfig property, a duplicated sandbox-mode tuple (two sources of
-    truth for one contract), a write-only RunContext field, and a dead wizard helper.
+    truth for one contract), a write-only RunContext field, and a dead wizard helper. The release
+    gate's scripts are scanned with the tests that replace their seams, for the same reason
+    `src` and `tests` are scanned together.
     """
-    _gate("vulture", "src", "tests", "--min-confidence", "60")
+    _gate("vulture", "src", "tests", "deploy/gate", "--min-confidence", "60")
 
 
 def test_uv_lock_matches_pyproject():

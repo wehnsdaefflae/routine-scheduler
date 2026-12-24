@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.776.0] — 2026-12-24
+
+### Changed
+
+- **The release gate lives in the repo it gates.** `deploy/gate/candidate_gate.py` and its two
+  helpers came in from a routine's private scripts, with their 155 checks now running in the fast
+  suite as `tests/test_candidate_gate.py`. The command line, exit codes, verdicts, stamp format,
+  lock and evidence files are unchanged, so `deploy/merge-to-main.py` reads the same stamps. The
+  evidence directory and the browser-stage client are found from the main checkout
+  (`git rev-parse --git-common-dir`) instead of a hard-coded path, whichever copy of the script is
+  running. `docs/testing.md` says how to run it.
+
+### Fixed
+
+- **A slow request was not sampled during the host's first hour after a boot.** The slow-request
+  watch started its cooldown clock at zero on a monotonic clock, so a freshly booted host looked
+  as if a reading had just been taken. A watch with no reading yet is no longer in a cooldown.
+
 ## [0.775.0] — 2026-12-24
 
 ### Changed

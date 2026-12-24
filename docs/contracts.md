@@ -628,8 +628,8 @@ by a test, by the engine, or by a past incident.
   now say the opposite.
 - **The quality gates run on the FULL repo**, not the changed files. `tests/test_quality.py`
   runs ruff, mypy AND vulture (dead code — what ruff cannot see is a symbol whose last caller
-  went away; `src` and `tests` are scanned together so a src symbol used only by a test is not
-  reported), and the engine bypasses pre-commit — so a red gate can otherwise sail through.
+  went away; `src`, `tests` and `deploy/gate` are scanned together so a symbol used only by a
+  test is not reported), and the engine bypasses pre-commit — so a red gate can otherwise sail through.
   `tests/test_file_size.py` is the fourth, and the only one no tool can do: the 500-line cap in
   Standards, with the files still over it held in `tests/size_ratchet.json`. A standard
   nothing reads is advice — the tree had drifted to 107 files over the bar before anything

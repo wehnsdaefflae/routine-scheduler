@@ -142,6 +142,19 @@ CLAUDE.md's Commands section is the short form.
   real `ServerConfig`**, which carries every declared field by construction. `tests/util_call_ctx`
   builds it — `_server(home, **over)` — and every such double calls that rather than listing
   fields of its own.
+- `deploy/gate/candidate_gate.py` — the RELEASE GATE, the script that decides whether a
+  candidate tree may merge: `python deploy/gate/candidate_gate.py ROOT quality|tests|release
+  [--from quality|fast|ui] [--detach] [--python BIN] [--lock-wait S]`, polled with `ROOT status
+  --stamp STAMP [--wait S]`; its `--help` is the reference for verdicts and exit codes.
+  `quality` is ruff + mypy, `tests` is one pytest selection, `release` is quality → fast →
+  the browser suite (through `deploy/uitest/submit.py`) plus one serial re-run of what failed,
+  and every pytest it starts runs under `flock /tmp/rsched-gates.lock`. ROOT is the tree under
+  test. Run the MAIN checkout's copy against a worktree, so no candidate is judged by a gate it
+  edited. Evidence — logs, progress ledgers, and the `<stamp>.result.json` the merge step reads
+  — lands in the main checkout's `.audit-wt/.gate-evidence/` whichever copy ran
+  (`AUDIT_GATE_EVIDENCE` overrides). Beside it: `gate_progress.py`, the pytest plugin every
+  stage loads, and `gate_evidence_fold.py`, which reads the evidence back.
+  `tests/test_candidate_gate.py` pins the three in the fast suite.
 - `deploy/merge-to-main.py` — the ONE merge path a green candidate takes to `main`, because the
   gate lock serializes the TEST runs and nothing serialized the MERGES. Three writers ship to
   this main (`self-audit`, `scheduler-builder`, the operator's sessions) and on 2026-11-21
