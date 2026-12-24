@@ -1,9 +1,8 @@
 """RUNNING one ad-hoc shell command — the `shell` action's subprocess.
 
 The jail is the run's granted roots wholesale with the network open (`fs_roots=True`,
-`net=True`): what a call can reach is bounded by the run's grants alone, and narrowing either
-term here would be the only thing bounding it further. Secrets: NONE — the store is scrubbed
-wholesale, and a command that needs a credential is a util with a `secrets:` line.
+`net=True`): the run's grants alone bound what a command can reach. Secrets: NONE — the store
+is scrubbed wholesale, and a command that needs a credential is a util with a `secrets:` line.
 """
 
 from __future__ import annotations

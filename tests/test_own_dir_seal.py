@@ -116,7 +116,7 @@ def test_the_kernel_actually_refuses_the_write_a_shell_redirect_used_to_make(
     if not sandbox.available():
         pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")
     real_toolchain = sandbox.toolchain
-    # the tmp roots as the toolchain itself names them, so this cannot drift from _SYSTEM_RW
+    # the tmp roots as the toolchain itself names them, so this cannot drift from SYSTEM_RW
     scratch = Path(tempfile.gettempdir()).resolve()
 
     def _is_scratch(root: str) -> bool:

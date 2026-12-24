@@ -438,7 +438,7 @@ entry for what you are about to touch.
   past 32 KiB of entries. The PREAMBLE above the first engine heading (a title, a frozen brief,
   every hand-written section from before) is never moved or shown. Children, conversations and
   detached tasks keep none. Sealed in BOTH layers — the write gate and the jail via `ownseal`
-  both read its `rsched/sealtable` rows — so never re-add a rule assist, recipe stage or prose
+  both read its `rsched/sandbox/sealtable.py` rows — so never re-add a rule assist, recipe stage or prose
   that asks a run to write or rotate it: what a run would record goes in its finish summary or a
   `note`.
   `memory_*` are the ONLY way into `.memory/` for a RUN (generic file actions are rejected
