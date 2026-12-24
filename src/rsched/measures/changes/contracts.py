@@ -1,53 +1,11 @@
-"""Did the change do what its proposer PROMISED? — the `expect` contract, scored.
+"""Did the change do what its proposer PROMISED? — the `expect` contract a change declares
+(`rsched/changecontracts.py`), scored against the runs: the TARGETED reading, beside the general
+verdict rather than instead of it.
 
-`change_effects` judges every change on the general signals, and `change_frictions` asks whether
-the failures that repeated before it came back. Neither reads what the change was FOR. A
-proposer that changes one thing writes a contract beside it first
-(`rsched/changecontracts.py`): the signature it expects to move, which way, and how many
-runs on the changed key it wants before anyone judges the claim. This module reads that claim back
-against the runs — the TARGETED reading, beside the general verdict rather than instead of it.
-
-Per target, one reading per run, from the vocabulary the target names:
-
-- `friction:<signature>` — did the run carry it (measures/frictions.py)? A run with no recorded
-  frictions reads UNKNOWN and is counted on neither side, the rule `change_frictions` already
-  holds: unknown is never clean.
-- `health:<event>` — did the health stream file that event for the run?
-- `signal:<name>` — the run's value for that judged signal (`change_signals.run_signals`), None
-  where the run has no reading.
-
-The two sides are the runs BEFORE the contract's own stamp (at most `WINDOW`) and the runs on the
-CHANGED KEY after it — the behaviour-key segment (`change_keys.segments`) the first run after the
-contract falls in, which is what "N runs on the changed key" means: a routine re-edited before
-the claim had its runs has destroyed its own evidence, and the segment ending is exactly that.
-
-The verdicts:
-
-- `confirmed` — every target moved the way the contract said;
-- `no_effect` — a target did not move past its threshold;
-- `regressed` — a target moved the OTHER way, which is the only verdict that argues for the
-  `rollback` commit the contract named;
-- `underexposed` — the changed key has fewer than `runs` runs yet, or a target has no reading
-  on one of its sides. It is NOT a soft no: a claim nobody can read yet is unjudged, and the
-  rejected-edit record a proposer learns from must never be fed by one.
-
-A contract's verdict folds its targets worst-first: `regressed`, then `underexposed`, then
-`no_effect`, then `confirmed`. A claim is confirmed only when every signature it named moved;
-one that cannot be read yet leaves the claim untested rather than unmet.
-
-What moving MEANS is not re-invented here. A judged signal uses `change_signals.compare`, whose
-thresholds and medians are the calibrated ones the general verdict runs on, translated back from
-"better/worse" to the contract's raw `up`/`down`. A friction or health target reads as a SHARE of
-the runs on its side, where `SHARE_MOVE` is half of them — with two runs a side, the smallest
-honest claim is one run's worth of difference.
-
-A KNOWN BOUND, and it belongs here rather than in a caller's head: a target whose vocabulary
-entry is younger than the runs before the contract reads 0.0 on that side instead of unknown
-(the health stream has no row for an event that did not exist, and `change_signals.COUNTED_SINCE`
-governs only the signals it names). A contract written about a brand-new event will therefore
-read `confirmed` against a before-side of zeros, and only a contract written AFTER the signature
-existed is evidence. Nothing here reverts, proposes or refuses anything — flag-first, like the
-rest of this family.
+Each target is read once per run — a friction signature, a health event or a judged signal — on
+the runs BEFORE the contract's stamp and on the runs of the CHANGED KEY after it, and scores
+`confirmed`, `no_effect`, `regressed` (the one verdict that argues for the `rollback`) or
+`underexposed`, which is unjudged and never a soft no. A contract's verdict is its worst target's.
 """
 
 from __future__ import annotations
@@ -59,17 +17,18 @@ from rsched.changecontracts import contract_path, problem
 from rsched.core import memo
 from rsched.core.paths import read_jsonl
 from rsched.core.stamps import at_or_after, instant
-from rsched.health.stream import health_records
+from rsched.health import stream as health_stream
 from rsched.runs.usage_stream import stream_path
 
-from . import change_effects, change_frictions
-from .change_fleet import WINDOW
-from .change_keys import segments
-from .change_signals import SIGNALS, Signal, aggregate, compare, run_signals
+from . import effects, moment
+from .keys import segments
+from .signals import BY_NAME, WINDOW, aggregate, compare, run_signals
 
 #: The share of a side's runs a friction or health target must move by to count. Half: with the
 #: two runs a side these claims are written for, one run's worth of difference is the smallest
-#: reading that is not a single run's slip.
+#: reading that is not a single run's slip. A target whose vocabulary entry is younger than the
+#: runs before the contract reads 0.0 there, not unknown — only a contract written AFTER its
+#: signature existed is evidence.
 SHARE_MOVE = 0.5
 #: Worst first — a contract's verdict is the first of these any of its targets scored.
 PRECEDENCE = ("regressed", "underexposed", "no_effect", "confirmed")
@@ -85,14 +44,10 @@ def _when(ts: object) -> datetime:
     return instant(ts) or datetime.fromtimestamp(0, tz=UTC)
 
 
-def _signal(name: str) -> Signal | None:
-    return next((s for s in SIGNALS if s.name == name), None)
-
-
 def _reading(rec: dict, kind: str, name: str, health: set[tuple[str, str]]) -> Reading:
     """One run's reading of one target, or None when the run has no reading for it."""
     if kind == "friction":
-        found = change_frictions.frictions_of(rec)
+        found = moment.frictions_of(rec)
         return None if found is None else float(name in found)
     if kind == "health":
         run_id = str(rec.get("run_id") or "")
@@ -105,15 +60,14 @@ def _side(runs: list[dict], kind: str, name: str,
     """A side's reading of one target and how many runs it was read from — None when none of
     them carried a reading.
 
-    A judged signal is folded by `change_signals.aggregate`, which takes the MEDIAN of the
-    heavy-tailed ones (volume, turns, wall time: one outsized run must not decide) and the mean
-    of the rest. A friction or health target is a share of the side's runs, so its fold is the
-    mean by construction.
+    A judged signal is folded by `signals.aggregate` (the median of the heavy-tailed ones, the
+    mean of the rest). A friction or health target is a share of the side's runs, so its fold is
+    the mean by construction.
     """
     values = [v for rec in runs if (v := _reading(rec, kind, name, health)) is not None]
     if not values:
         return None, 0
-    if kind == "signal" and (sig := _signal(name)) is not None:
+    if kind == "signal" and (sig := BY_NAME.get(name)) is not None:
         return aggregate([{name: v} for v in values], sig), len(values)
     return sum(values) / len(values), len(values)
 
@@ -121,11 +75,11 @@ def _side(runs: list[dict], kind: str, name: str,
 def _moved(kind: str, name: str, before: float, after: float) -> str:
     """Which way the reading moved — `""` when the difference is below its threshold.
 
-    A judged signal is asked through `change_signals.compare`, so a contract and the general
-    verdict can never disagree about whether a number moved at all; its answer is in terms of
-    the signal's own direction of good and is translated back to the contract's raw `down`/`up`.
+    A judged signal is asked through `signals.compare`, so a contract and the general verdict
+    can never disagree about whether a number moved at all; its answer is in terms of the
+    signal's own direction of good and is translated back to the contract's raw `down`/`up`.
     """
-    if kind == "signal" and (sig := _signal(name)) is not None:
+    if kind == "signal" and (sig := BY_NAME.get(name)) is not None:
         verdict = compare(before, after, sig)
         if verdict == 0:
             return ""
@@ -137,7 +91,9 @@ def _moved(kind: str, name: str, before: float, after: float) -> str:
 
 def _score_target(target: str, contract: dict, before: list[dict], after: list[dict],
                   health: set[tuple[str, str]]) -> dict:
-    """One target's reading and verdict (module docstring)."""
+    """One target's two readings and its verdict: `underexposed` while the changed key has fewer
+    than the contract's `runs` or either side has no reading.
+    """
     kind, _, name = str(target).partition(":")
     was, n_before = _side(before, kind, name, health)
     now, n_after = _side(after, kind, name, health)
@@ -163,8 +119,8 @@ def _windows(runs: list[dict], ts: object) -> tuple[list[dict], list[dict]]:
     if not after:
         return before[-WINDOW:], []
     first = after[0].get("run_id")
-    segment = next((members for _key, members in segments(runs)
-                    if any(r.get("run_id") == first for r in members)), after)
+    segment = next((seg.runs for seg in segments(runs)
+                    if any(r.get("run_id") == first for r in seg.runs)), after)
     changed = [r for r in segment if at_or_after(r.get("ts"), ts)]
     return before[-WINDOW:], changed[:WINDOW]
 
@@ -188,11 +144,11 @@ def score(routines_home: Path, slug: str) -> dict:
     `{routine, contracts: [...], malformed}` — a contract row carries the claim as written, its
     per-target readings, its own verdict and the `general` verdict of the change it sits on, so a
     reader sees the two readings together and never has to take the targeted one on its own.
-    Memoized on the contract file and the usage stream, the two inputs that can move it.
+    Memoized on the contract file, the usage stream and the health stream — every input that
+    can move it.
 
-    A row that is not a contract (`changecontracts.problem`) is SKIPPED — the file is written by
-    proposers and hand-trimmed like every other JSONL stream here, so one malformed row must not
-    cost the rest. It is not silent either: `malformed` counts them, because a proposer whose
+    A row that is not a contract (`changecontracts.problem`) is SKIPPED, so one malformed row in
+    a hand-trimmed file does not cost the rest, and COUNTED in `malformed`: a proposer whose
     writes never score is a defect to see rather than a quiet zero.
     """
     runs_home = Path(routines_home)
@@ -201,10 +157,10 @@ def score(routines_home: Path, slug: str) -> dict:
     def compute() -> dict:
         rows = read_jsonl(path)
         contracts = [row for row in rows if not problem(row)]
-        runs = change_effects.routine_runs(runs_home).get(slug, [])
-        verdicts = change_effects.changes(runs_home)["routines"].get(slug, [])
+        runs = effects.routine_runs(runs_home).get(slug, [])
+        verdicts = effects.changes(runs_home)["routines"].get(slug, [])
         health = {(str(rec.get("run_id") or ""), str(rec.get("event") or ""))
-                  for rec in health_records(runs_home)
+                  for rec in health_stream.health_records(runs_home)
                   if str(rec.get("routine") or "") == slug}
         out = []
         for contract in contracts:
@@ -221,5 +177,5 @@ def score(routines_home: Path, slug: str) -> dict:
         return {"routine": slug, "contracts": out,
                 "malformed": len(rows) - len(contracts)}
 
-    return memo.memoized_shared(f"change-contracts:{slug}:{path}",
-                                [path, stream_path(runs_home)], compute)
+    sources = [path, stream_path(runs_home), health_stream.stream_path(runs_home)]
+    return memo.memoized_shared(f"change-contracts:{slug}:{path}", sources, compute)

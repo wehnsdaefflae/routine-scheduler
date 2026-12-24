@@ -1,148 +1,98 @@
-"""Per-routine health bucketed by RECIPE VERSION, plus two deterministic regression flags.
+"""A routine's health bucketed by RECIPE VERSION: every run is attributed to the recipe version
+that produced it, so a recipe change that quietly degrades a routine shows up as numbers. The
+newest version is judged against the runs before it and the last runs against the ones before
+them (`regression.py`); both flag only.
 
-The product claims routines improve through use (the routine-improver edits recipes
-directly) — this read-model closes the loop: every run is attributed to the recipe
-version that produced it (recipes.current_recipe_commit, stamped by the engine into
-status.json and the workflow-usage record), so a recipe change that quietly degrades a
-routine shows up as numbers, not as transcript archaeology.
-
-Source: the durable workflow-usage stream (depth-0 records — run dirs fall to retention,
-the stream survives) joined with the routine dir's recipe-commit series (recipes.
-recipe_log). Records that predate the recipe_commit field are attributed BY DATE — the
-newest recipe commit not after the run — and reported as `inferred` (pre-stamp history
-was committed at the NEXT run's end, so date attribution can be off by one run around
-old recipe changes; honest, not exact).
-
-The regression heuristic is deliberately simple thresholds — no statistics libraries:
-window medians and rate deltas over the runs just before/after the newest recipe change.
-Every constant carries its reason. The SAME thresholds are applied a second way, keyed on
-time rather than on version (`recent_trend`), because a library rule revision reaches every
-holder at once and moves no recipe commit, so the version-keyed flag is structurally blind
-to it. Both FLAG only: what consumes them is a routine's development view (Changes → the
-routine, which carries the version table and the banner), the one development line on the
-production routine page (`recipe_regression`), the health payload and routine-improver's
-target ORDER (its `orient` stage flags a candidate on the same two window ratios, and
-`select-targets` puts the flagged ones first — a sweep spends its hour where the numbers
-moved). Reverting stays the user's one click, never automatic.
+Read from the durable usage stream joined with the routine dir's recipe-commit series. A record
+without a `recipe_commit` stamp is attributed BY DATE — the newest recipe commit not after the
+run — and reported `inferred`. RUNS are bucketed, never legs: every figure here counts runs.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 from rsched.config import ServerConfig
 from rsched.core import memo
 from rsched.core.stamps import instant
-from rsched.engine import overhead
 from rsched.fleet.incarnations import live_runs
 from rsched.health.reads import budget_endings
 from rsched.library.recipes import recipe_log
-from rsched.runs.usage_stream import fold_legs, reading, usage_runs
+from rsched.runs.usage_stream import reading, usage_runs
 
 from . import health_cautions, overhead_reading
+from .regression import median, readings, recent_trend, regression_flag
 
-# --- regression heuristic constants (each with its MEASURED number) -----------------
-# All six measured against this instance's own stream 2026-11-07 (R3245): 4,877 records →
-# 1,997 folded depth-0 runs over 227 actors, as adjacent before/after window pairs of ONE
-# actor stepped by one run — NOTHING changed between the halves, so every figure here is
-# ordinary variation and every flag it reports a FALSE one. None of the six moved; five of
-# them stopped being plausible prose. Re-measure: scheduler-builder scripts/regression_constants.
-# Runs on each side of the newest recipe change; 5 ≈ a week of a daily routine. MEASURED: the
-# noise band hardly moves with the window (volume-ratio p95 2.48/2.51/2.59 at 3/5/7, turns
-# 1.82/1.79/1.83; false flags 7.5%/9.3%/8.4%) — a wider window buys no quiet.
-# PINNED equal to engine/overhead's WINDOW and MIN_RUNS (tests/test_overhead_window_pin.py):
-# that module folds this same stream into per-recipe-version medians for the same remedy, and
-# two windows over one stream is how a routine is told to revise for one reason while the
-# other reader sees nothing. Deliberately different is allowed; silently different is not.
-REGRESSION_WINDOW = 5
-# Below 3 runs a comparison is a coin flip. MEASURED, and load-bearing in a way nobody had
-# written down: at a window of 2 ONE failure is a fail-rate delta of 0.5, which clears
-# FAIL_RATE_JUMP by itself, and the ordinary tails widen (turns max 5.0→6.98×, volume
-# 8.29→10.14×). This floor is what stops a single flaky run being a regression.
-MIN_RUNS = 3
-# MEASURED: ordinary 5-vs-5 deltas run median 0.0, p90 0.2, p95 0.2, p99 0.4, max 0.6 — +0.4
-# sits at the p99 and flags 40 of 1,412 unchanged windows (2.8%). It is also the only value
-# distinct from 0.2 (a 5-run fail rate moves in 0.2 steps): 0.3 flags the same 40, 0.2 flags 201.
-FAIL_RATE_JUMP = 0.4
-# Turn/volume medians must grow ≥ BALLOON_RATIO× AND by an absolute floor to flag
-# "ballooning": the ratio alone would flag a 2→3-turn routine (noise), the floor alone would
-# miss a small routine tripling. VOLUME is the whole context the model processed (usage_stream:
-# fresh + output + cache reads + cache writes) — `tokens` leaves the cache out, so a routine
-# re-reading a 400k prefix every turn never ballooned by it.
-# 2.7 is MEASURED (D181, operator 2026-10-15): the p95 of adjacent-window variation. 1063
-# token windows (2026-10-13) gave median 1.04, p95 2.73, max 7.16 — the former 1.5 sat INSIDE
-# that spread, 20.4% of unchanged windows clearing it. Re-measured on VOLUME 2026-10-17 (740
-# windows) p95 2.51, and CONFIRMED 2026-11-07 (1,110 windows): median 1.09, p75 1.40, p90
-# 1.99, p95 2.51, max 5.88 — unmoved in three weeks. The regression it exists for is 6.8×
-# (49,409 → 338,024 tokens, self-audit 2026-09). Lowering it under 2.7 re-enters the measured
-# band; tests/test_balloon_ratio.py fails if it is.
-BALLOON_RATIO = 2.7
-# MEASURED and INERT: every candidate from 3 to 13 flags the same 4 windows of 1,412 — no pair
-# clears 2.7× turns with a delta under 13 (ordinary |delta| median 13). The ratio decides turns
-# alone today; this floor costs nothing and still guards the 1→3-turn case it cannot see.
-TURNS_FLOOR = 5
-# MEASURED and load-bearing, unlike TURNS_FLOOR: 1M flags 98 unchanged windows, 2M 94, 3M 87,
-# 5M 71, 10M 43. 2M is still the median ABSOLUTE adjacent change — 2,217,034 over 1,110 windows
-# (2026-11-07) against D181's 2,179,949 over 740. It is also the WHOLE decision for the 66 of
-# 1,412 windows whose BEFORE half has no volume reading: growth from nothing satisfies any
-# ratio, so only this floor stands there.
-VOLUME_FLOOR = 2_000_000
-
-# recipe_log depth for bucketing — far beyond any real routine's recipe-change count
+#: `recipe_log` depth for bucketing — far beyond any real routine's recipe-change count.
 _LOG_LIMIT = 500
-
-
-def _median(vals: list[float]) -> float:
-    if not vals:
-        return 0.0
-    s = sorted(vals)
-    mid = len(s) // 2
-    return float(s[mid]) if len(s) % 2 else (s[mid - 1] + s[mid]) / 2.0
-
-
-def _readings(recs: list[dict], field: str) -> list[float]:
-    """The usable values of one stream field — an unmeasured OR malformed row is NO reading.
-
-    Both were `float(rec[field])` behind an `is not None` guard, which raises TypeError straight
-    out of this read model on a row whose number was written as a dict or a stray string (R3138).
-    `fold_legs` sanitizes only runs with SEVERAL legs ("a run with one leg keeps its raw values"),
-    so a single-leg row reaches here exactly as it was written. Four readers fold this stream —
-    the production routine page's development line, `GET /routines/{slug}/health`, the
-    routine-improver's target order and run-end telemetry (`_log_cost_trend`) — so the skip
-    belongs here rather than in each caller, and a malformed row may not become a 0 either: 0 is
-    a reading, and one of them drags a median hard enough to fire a flag by itself.
-    """
-    return [v for v in (reading(rec.get(field)) for rec in recs) if v is not None]
+_STATUSES = ("ok", "partial", "failed", "aborted")
 
 
 def _stream_runs(server: ServerConfig, slug: str) -> list[dict]:
-    """This routine's depth-0 RUNS (`usage_runs` — the legs already folded), in chronological
-    order of their first leg — the routine's OWN: an archived routine that held the slug before
-    it is another routine (fleet/incarnations.py), and its runs would read as this one's
-    past in every bucket, the regression and the trend.
+    """This routine's depth-0 runs, legs folded, in chronological order of their first leg — the
+    routine's OWN: an archived routine that held the slug before it is another routine.
     """
     return live_runs(server.routines_home,
                      [rec for rec in usage_runs(server.routines_home) if not rec.get("depth")],
                      slug)
 
 
-def _empty_bucket(version: dict, *, current: bool) -> dict:
-    return {**version, "current": current, "runs": 0, "ok": 0, "partial": 0, "failed": 0,
-            "aborted": 0, "fail_rate": None, "turns_median": 0, "volume_median": 0,
-            "asks_deferred": 0, "inferred_runs": 0, "first_ts": "", "last_ts": "",
-            # `overhead_median` is None, never 0: a bucket whose runs were unmeasured or too
-            # short to judge has NO reading, and 0 would read as a version that spent nothing
-            # on its own process — the best possible figure — instead of as silence.
-            "overhead_median": None, "overhead_runs": 0,
-            "_turns": [], "_volume": [], "_overhead": []}
+@dataclass
+class _Bucket:
+    """The runs one recipe version produced, gathered and then read as one row."""
+
+    version: dict
+    current: bool = False
+    tally: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_STATUSES, 0))
+    turns: list[float] = field(default_factory=list)
+    volume: list[float] = field(default_factory=list)
+    overhead: list[float] = field(default_factory=list)
+    asks_deferred: int = 0
+    inferred_runs: int = 0
+    first_ts: str = ""
+    last_ts: str = ""
+
+    @property
+    def runs(self) -> int:
+        return sum(self.tally.values())
+
+    def add(self, rec: dict, *, inferred: bool) -> None:
+        """Count one run; `inferred` marks a run attributed to this version by date."""
+        status = str(rec.get("status") or "")
+        self.tally[status if status in _STATUSES else "failed"] += 1
+        self.turns.append(reading(rec.get("turns")) or 0)
+        self.volume.extend(readings([rec], "volume"))
+        # admitted by the invariant's OWN rule, so "did this version spend its runs on the
+        # task?" is the question the fleet bar asks, read per version
+        if (share := overhead_reading.measured_share(rec)) is not None:
+            self.overhead.append(share)
+        self.asks_deferred += int(rec.get("asks_deferred") or 0)
+        self.inferred_runs += 1 if inferred else 0
+        ts = str(rec.get("ts") or "")
+        self.first_ts = self.first_ts or ts
+        self.last_ts = ts
+
+    def row(self) -> dict:
+        """The bucket as served. `overhead_median` is None, never 0, for a version whose runs
+        were unmeasured or too short to judge: 0 would read as the best possible figure.
+        """
+        runs = self.runs
+        return {**self.version, "current": self.current, "runs": runs, **self.tally,
+                "fail_rate": round(1 - self.tally["ok"] / runs, 3) if runs else None,
+                "turns_median": median(self.turns), "volume_median": median(self.volume),
+                "asks_deferred": self.asks_deferred, "inferred_runs": self.inferred_runs,
+                "first_ts": self.first_ts, "last_ts": self.last_ts,
+                "overhead_median": round(median(self.overhead), 3) if self.overhead else None,
+                "overhead_runs": len(self.overhead)}
 
 
 def _assign(rec: dict, dated: list[tuple[datetime | None, str]]) -> tuple[str | None, bool]:
-    """(version commit, inferred?) for one record. Exact when the record carries the
-    engine's recipe_commit stamp; date-mapped (newest version not after the run) for
-    pre-stamp records; None = unattributable (no versions at all). `dated` is the version
-    series newest first, each commit beside its date read once as an instant.
+    """(version commit, inferred?) for one record. Exact when the record carries the engine's
+    `recipe_commit` stamp; date-mapped (newest version not after the run) otherwise; None when
+    there are no versions at all. `dated` is the version series newest first, each commit beside
+    its date as an instant.
     """
     stamped = rec.get("recipe_commit")
     if stamped:
@@ -157,87 +107,15 @@ def _assign(rec: dict, dated: list[tuple[datetime | None, str]]) -> tuple[str | 
     return dated[-1][1], True   # predates every known version → the oldest
 
 
-def regression_flag(before: list[dict], after: list[dict], *,
-                    window: int = REGRESSION_WINDOW) -> dict:
-    """The deterministic heuristic: are the (≤window) runs after a recipe change clearly
-    worse than the (≤window) runs before it? Pure over usage records; every threshold is
-    a module constant with a stated reason. Returns {evaluated, flagged, reasons,
-    before, after} — `reasons` name the numbers so the flag is auditable.
-    """
-    before, after = fold_legs(before)[-window:], fold_legs(after)[:window]
-
-    def profile(recs: list[dict]) -> dict:
-        ok = sum(1 for r in recs if r.get("status") == "ok")
-        return {"runs": len(recs),
-                "fail_rate": round(1 - ok / len(recs), 3) if recs else None,
-                "turns_median": _median([reading(r.get("turns")) or 0 for r in recs]),
-                "volume_median": _median(_readings(recs, "volume"))}
-
-    b, a = profile(before), profile(after)
-    if len(before) < MIN_RUNS or len(after) < MIN_RUNS:
-        return {"evaluated": False, "flagged": False, "reasons": [], "before": b, "after": a}
-    reasons = []
-    if (a["fail_rate"] or 0) - (b["fail_rate"] or 0) >= FAIL_RATE_JUMP:
-        reasons.append(f"fail rate jumped {b['fail_rate']:.0%} → {a['fail_rate']:.0%} "
-                       f"(threshold: +{FAIL_RATE_JUMP:.0%})")
-    if (a["turns_median"] >= BALLOON_RATIO * b["turns_median"]
-            and a["turns_median"] - b["turns_median"] >= TURNS_FLOOR):
-        reasons.append(f"median turns ballooned {b['turns_median']:g} → "
-                       f"{a['turns_median']:g} (≥{BALLOON_RATIO}× and +{TURNS_FLOOR})")
-    if (a["volume_median"] >= BALLOON_RATIO * b["volume_median"]
-            and a["volume_median"] - b["volume_median"] >= VOLUME_FLOOR):
-        reasons.append(f"median volume ballooned {b['volume_median']:,.0f} → "
-                       f"{a['volume_median']:,.0f} (≥{BALLOON_RATIO}× and "
-                       f"+{VOLUME_FLOOR:,})")
-    return {"evaluated": True, "flagged": bool(reasons), "reasons": reasons,
-            "before": b, "after": a}
-
-
-def recent_trend(records: list[dict], *, window: int = REGRESSION_WINDOW) -> dict:
-    """The same heuristic keyed on TIME instead of on recipe version: the last `window`
-    depth-0 runs against the `window` before them, whatever recipe produced either side.
-
-    The version-keyed flag above cannot see the most expensive kind of regression there is.
-    Its buckets key on `recipe_commit`, so it moves only when THIS routine's recipe moves —
-    and a library RULE revision reaches every holder at once without touching a single
-    recipe (error-recovery hit 30 routines on 2026-09-16, web-research 136 on 09-18). The
-    measured case: self-audit's weekly medians went 49,409 tokens / 87% ok to 338,024 / 43%
-    and back to 95,782, with no recipe change of any kind under them, so `versions` held one
-    bucket, `regression` never evaluated, and nothing on the instance said a word.
-
-    Same thresholds as `regression_flag` deliberately — one heuristic, two keys — so a reader
-    comparing the two reads a difference in WHAT changed, never in how it was judged.
-
-    The legs are folded BEFORE the tail is sliced, because `window` is a count of RUNS — that is
-    what every constant above states its reason in ("a single flaky run is only 20% of the
-    sample", "2 extra failures in a 5-run window"). Slicing first and letting `regression_flag`
-    fold inside the cut window silently halves the sample: 2,543 depth-0 records on this
-    instance covered 1,256 runs, and the error compounds with cost, because a heavy run finishes
-    more often and so eats more of its own window. Measured 2026-09-25, before this was fixed:
-    46 of 53 actors' "5-run" windows were not 5 runs, `weightloss` (173 legs / 67 runs) was
-    compared 2-against-1 and therefore never judged at all, while three routines were flagged on
-    samples smaller than MIN_RUNS.
-    """
-    folded = fold_legs(records)
-    return {**regression_flag(folded[:-window], folded[-window:], window=window),
-            "window": window}
-
-
 def routine_health(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
-    """The health payload of a routine's development view (Changes → the routine): one bucket
-    per recipe version that has runs (plus the current version even when unproven), newest
-    first; `regression`, the evaluation of the newest recipe change; `trend`, the same
-    evaluation keyed on time instead (what a library revision moves and a recipe commit does
-    not); and `endings`, how this routine's partial finishes actually ended — including
-    `corrected`, the legs whose run was resumed and finished ok (F637/F703). Conversations and
-    other unversioned dirs degrade to a single `untracked` bucket — and still get a `trend`,
-    which needs no versions at all.
+    """The health payload of a routine's development view: one bucket per recipe version that
+    has runs (plus the current version even when unproven), newest first; `regression`, the
+    newest recipe change judged; `trend`, the same judgement keyed on time; `endings`, how its
+    partial finishes ended; and `cautions`, what the between-turn feed has been doing.
 
-    Each bucket also carries `overhead_median` and `overhead_runs` — the PROCESS-OVERHEAD share
-    of that version's runs, admitted and folded by `overhead_reading`'s own rule — with
-    `overhead_threshold`, the fleet bar they are read against. The other two medians say what a
-    version cost; this one says whether it went to the task, which is the question a recipe
-    revision is meant to move, and the measure existed with no console surface at all.
+    A conversation or other unversioned dir degrades to a single `untracked` bucket and still
+    gets a `trend`, which needs no versions. `overhead_threshold` is the fleet bar each bucket's
+    `overhead_median` is read against, SERVED so the view holds no second copy of it.
     """
     by_version = _by_version(server, routine_dir, slug)
     return {"slug": slug,
@@ -247,16 +125,13 @@ def routine_health(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
             "trend": recent_trend(by_version["records"]),
             "endings": budget_endings(server, slug),
             "cautions": health_cautions.cautions(server, routine_dir),
-            # The fleet bar the per-version `overhead_median` is read against, SERVED rather
-            # than copied into the view: a threshold spelt twice is a threshold that moves once.
-            "overhead_threshold": overhead.THRESHOLD,
+            "overhead_threshold": overhead_reading.THRESHOLD,
             "tracked": by_version["tracked"]}
 
 
 def recipe_regression(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
-    """The version-keyed evaluation of the newest recipe change, alone — what the production
-    routine page's one development line reads (api_changes.routine_summary) without paying for
-    the cautions and the health stream the full payload carries.
+    """The version-keyed evaluation of the newest recipe change, alone — for a reader that wants
+    the one flag without paying for the cautions and the health stream.
     """
     return _by_version(server, routine_dir, slug)["regression"]
 
@@ -265,64 +140,27 @@ def _by_version(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
     """The runs bucketed by the recipe version that produced them, and the regression of the
     newest version against the runs just before it.
     """
-    # One `git log` subprocess, and this is read on every development-view open and by the
-    # routine page's development line — cached against the repo's reflog, which every commit
-    # appends to.
+    # one `git log` subprocess, cached against the repo's reflog, which every commit appends to
     versions = memo.memoized(f"recipe-log:{routine_dir}",
                              [routine_dir / ".git" / "logs" / "HEAD"],
                              lambda: recipe_log(routine_dir, limit=_LOG_LIMIT))
-    # RUNS, not legs, because every consumer below counts runs: the per-version buckets
-    # (`runs`, the status tallies, both medians), the version-keyed regression, and the
-    # time-keyed trend. A continued run appends a further record under the same run_id, so
-    # tallying raw legs inflated every bucket's `runs` by the leg ratio — 2.02 legs per run
-    # on this instance, measured 2026-09-25 — and a run that finished `partial` and was then
-    # continued to `ok` was tallied into BOTH columns of its own bucket.
     records = _stream_runs(server, slug)
 
-    buckets: dict[str, dict] = {}
-    for i, v in enumerate(versions):
-        buckets[v["commit"]] = _empty_bucket(v, current=i == 0)
-    untracked = _empty_bucket({"commit": None, "short": "", "date": "", "subject": ""},
-                              current=False)
-
+    buckets = {v["commit"]: _Bucket(v, current=i == 0) for i, v in enumerate(versions)}
+    untracked = _Bucket({"commit": None, "short": "", "date": "", "subject": ""})
     ordered: list[tuple[dict, str | None]] = []   # (record, bucket key) in run order
     dated = [(instant(v["date"]), v["commit"]) for v in versions]
     for rec in records:
         commit, inferred = _assign(rec, dated)
         if commit is not None and commit not in buckets:
-            # stamped with a commit outside the log window (or rewritten history):
-            # still a real version — give it its own bucket so nothing is silently lost
-            buckets[commit] = _empty_bucket(
-                {"commit": commit, "short": commit[:9], "date": "",
-                 "subject": "(not in the recipe log)"}, current=False)
-        b = buckets[commit] if commit is not None else untracked
-        b["runs"] += 1
-        status = str(rec.get("status") or "")
-        b[status if status in ("ok", "partial", "failed", "aborted") else "failed"] += 1
-        b["_turns"].append(reading(rec.get("turns")) or 0)
-        b["_volume"].extend(_readings([rec], "volume"))   # unmeasured OR malformed: no reading
-        # The PROCESS-OVERHEAD share of this run, admitted by the invariant's OWN rule
-        # (`overhead_reading.measured_share`) rather than by a second one of this module's: the
-        # question "did this recipe version spend its runs on the task?" is the same question
-        # the fleet bar asks, read per version instead of per routine.
-        if (share := overhead_reading.measured_share(rec)) is not None:
-            b["_overhead"].append(share)
-        b["asks_deferred"] += int(rec.get("asks_deferred") or 0)
-        b["inferred_runs"] += 1 if inferred else 0
-        ts = str(rec.get("ts") or "")
-        b["first_ts"] = b["first_ts"] or ts
-        b["last_ts"] = ts
+            # stamped with a commit outside the log window (or rewritten history): still a real
+            # version, so it gets its own bucket and nothing is silently lost
+            buckets[commit] = _Bucket({"commit": commit, "short": commit[:9], "date": "",
+                                       "subject": "(not in the recipe log)"})
+        (buckets[commit] if commit is not None else untracked).add(rec, inferred=inferred)
         ordered.append((rec, commit))
 
-    for b in [*buckets.values(), untracked]:
-        b["fail_rate"] = round(1 - b["ok"] / b["runs"], 3) if b["runs"] else None
-        b["turns_median"] = _median(b.pop("_turns"))
-        b["volume_median"] = _median(b.pop("_volume"))
-        shares = b.pop("_overhead")
-        b["overhead_runs"] = len(shares)
-        b["overhead_median"] = round(_median(shares), 3) if shares else None
-
-    # regression: runs under the newest version vs the runs immediately before them
+    # the runs under the newest version against the runs immediately before them
     regression: dict = {"evaluated": False, "flagged": False, "reasons": []}
     if versions:
         newest = versions[0]["commit"]
@@ -334,9 +172,6 @@ def _by_version(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
                           "commit": newest, "short": versions[0]["short"],
                           "subject": versions[0]["subject"]}
 
-    return {"versions": [b for b in buckets.values() if b["runs"] or b["current"]],
-            "untracked": untracked if untracked["runs"] else None,
+    return {"versions": [b.row() for b in buckets.values() if b.runs or b.current],
+            "untracked": untracked.row() if untracked.runs else None,
             "regression": regression, "records": records, "tracked": bool(versions)}
-
-
-

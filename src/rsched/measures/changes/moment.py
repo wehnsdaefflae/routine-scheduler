@@ -1,31 +1,11 @@
-"""Did a change remove the failure it met? — the MOMENT TEST beside the rate verdict.
+"""The MOMENT TEST beside the rate verdict: did a change remove the failure it met? A failure that
+REPEATED across the runs before a change is a property of the harness, and whether it came back
+is a yes/no two runs a side can answer — where a rate needs `MIN_RUNS` a side of one key.
 
-`change_effects` judges a change on rates (measures/change_signals.py), which need `MIN_RUNS`
-on each side of ONE behaviour key, and a routine whose recipe changes every second run never
-gets there: 96% of this instance's changes read `too few runs`. Harness² (arXiv 2610.14224)
-judges an edit on its MECHANISM instead — a failure that repeated across the runs before it is
-a real property of the harness, one seen once is noise, and the edit is kept when that failure
-does not come back. This module asks exactly that, over the FRICTION signatures every run
-records (measures/frictions.py):
-
-- a signature is CHRONIC before the change when at least `CHRONIC` of the runs before it carry
-  it; one run's slip is never a target;
-- after the change it is `fixed` (in none of the runs after) or `persists` (in some);
-- a signature in no run before and in at least `CHRONIC` after was `introduced`.
-
-A side needs `SIDE` runs, not `MIN_RUNS` — the question is a yes/no about one failure, not a
-rate. Where the change's own segment is too short, the window reaches across the next change
-(or the previous one) until it has them, and every change it crossed is named in `confounded`:
-the verdict then belongs to those changes TOGETHER, which is what Harness²'s reflector is told
-to say ("prefer `confounded` whenever several components changed at once") and what a reader
-must see before crediting one of them.
-
-A change may also say what it was AIMED at: a recipe commit carrying an `Addresses:` line
-(`Addresses: edit_miss, script:sync`) names the signatures it meant to remove. Each aim gets
-its own verdict — `fixed`, `persists`, or `unfounded` when the runs before the change did not
-repeat it ("an edit that cannot name the moment is speculation"). A run with no recorded
-frictions (before the record existed, or no transcript to read) is UNKNOWN and is not counted
-on either side — never read as a clean run.
+A signature (`measures/frictions.py`) is CHRONIC when at least `CHRONIC` runs before the change
+carry it; afterwards it is `fixed` or `persists`, and one absent before and chronic after was
+`introduced`. A window short of `SIDE` runs reaches across the neighbouring change and names it
+in `confounded`. A run with no recorded frictions is UNKNOWN: counted on neither side.
 """
 
 from __future__ import annotations
@@ -36,24 +16,22 @@ from pathlib import Path
 
 from rsched.git import libgit
 from rsched.library.recipes import RECIPE_PATHSPECS
+from rsched.measures.frictions import SIGNATURE
 
-from .change_keys import FullKey
+from .keys import Segment
+from .signals import WINDOW
 
 #: Runs before a change that must carry a signature for it to be the harness's, not chance.
 CHRONIC = 2
 #: Runs each side needs before anything is said.
 SIDE = 2
-#: The most runs one side reads (change_fleet.WINDOW).
-REACH = 5
 
-SIGNATURE = re.compile(r"(schema|edit_miss|read_miss|memory_cap"
-                       r"|(script|util|refused|deferral|budget):[\w.\-]+|unmet:d\d+)")
+#: The line a recipe commit names its aims on: `Addresses: edit_miss, script:sync`.
 ADDRESSES = re.compile(r"^addresses:\s*(.+)$", re.IGNORECASE | re.MULTILINE)
-
-Segment = tuple[FullKey, list[dict]]
 
 
 def frictions_of(rec: dict) -> dict | None:
+    """The signatures a run recorded, or None when its record carries none — unknown."""
     q = rec.get("quality")
     found = q.get("frictions") if isinstance(q, dict) else None
     return found if isinstance(found, dict) else None
@@ -61,7 +39,7 @@ def frictions_of(rec: dict) -> dict | None:
 
 def _gather(segs: list[Segment], first: int, step: int) -> tuple[list[dict], list[str]]:
     """Known runs from segment `first` outward (`step` -1 = back in time, +1 = forward), up to
-    `REACH`, crossing into the next segment only while fewer than `SIDE` are known — and the
+    `WINDOW`, crossing into the next segment only while fewer than `SIDE` are known — and the
     changes crossed, by the run that opened each.
     """
     runs: list[dict] = []
@@ -69,10 +47,10 @@ def _gather(segs: list[Segment], first: int, step: int) -> tuple[list[dict], lis
     j = first
     while 0 <= j < len(segs) and len(runs) < SIDE:
         if j != first:
-            crossed.append(str(segs[j if step > 0 else j + 1][1][0].get("run_id") or ""))
-        seg = segs[j][1] if step > 0 else segs[j][1][::-1]
+            crossed.append(str(segs[j if step > 0 else j + 1].runs[0].get("run_id") or ""))
+        seg = segs[j].runs if step > 0 else segs[j].runs[::-1]
         for rec in seg:
-            if len(runs) >= REACH:
+            if len(runs) >= WINDOW:
                 break
             if frictions_of(rec) is not None:
                 runs.append(rec)
@@ -108,7 +86,11 @@ def aims(routine_dir: Path | None, what: list[dict]) -> list[str] | None:
 
 def judge(segs: list[Segment], i: int, what: list[dict],
           routine_dir: Path | None) -> dict:
-    """The moment test for the change opening segment `i` (module docstring)."""
+    """The moment test for the change opening segment `i`: `{status, runs_before, runs_after,
+    confounded, chronic, aims}`, plus `fixed`, `persists` and `introduced` once both sides have
+    `SIDE` known runs. Each aim the recipe commits declared gets its own verdict — `unfounded`
+    when the runs before the change did not repeat it.
+    """
     before, back = _gather(segs, i - 1, -1)
     after, ahead = _gather(segs, i, +1)
     b, a = _present(before), _present(after)

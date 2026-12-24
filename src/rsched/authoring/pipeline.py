@@ -210,7 +210,7 @@ def _pipeline(resolve, raw: str, instruction: str, *, pins: list[str],
         _hold_contract(main, [(ln["id"], ln["text"]) for ln in donewhen.parse(main)])
         if never and not re.search(r"^## Never\s*$", main, re.MULTILINE):
             raise ValueError("main.md has no `## Never` section for what the user prohibited")
-        from rsched.setup.surface_outcome import names_a_measure
+        from rsched.setup.routine import names_a_measure
 
         if outcome and not any(names_a_measure(line.get("text", ""),
                                                [m.id for m in outcome.measures])

@@ -1,4 +1,4 @@
-// The MOMENT TEST on a change (measures/change_frictions.py), beside its rate verdict: did
+// The MOMENT TEST on a change (measures/changes/moment.py), beside its rate verdict: did
 // the failures that repeated before it come back after it? One compact cell for the change's
 // row, and one table for its opened detail.
 //

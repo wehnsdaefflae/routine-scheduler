@@ -60,7 +60,7 @@ def test_the_setup_surface_no_longer_calls_a_newborn_routine_unmeasured(tmp_path
     """The row that reported the defect. `recipe:outcome` has three gaps; this closes the
     SECOND (no script to measure the declared contract) and must not fake the third.
     """
-    from rsched.setup import surface_outcome
+    from rsched.setup.routine import outcome_nodes
 
     server = _server(tmp_path)
     d = scaffold(server, slug="surfaced", name="Surfaced", instruction="x",
@@ -68,7 +68,7 @@ def test_the_setup_surface_no_longer_calls_a_newborn_routine_unmeasured(tmp_path
     cfg, problems = load_routine(d)
     assert problems == [], problems
 
-    nodes = surface_outcome._outcome_nodes(server, cfg)
+    nodes = outcome_nodes(server, cfg)
 
     assert not [n for n in nodes if n["state"] == "unmeasured"], nodes
 

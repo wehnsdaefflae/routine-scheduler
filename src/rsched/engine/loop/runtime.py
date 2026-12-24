@@ -106,7 +106,7 @@ def _log_cost_trend(ctx: RunContext, slug: str) -> None:
     """
     from rsched.fleet.incarnations import live_runs, resolver
     from rsched.health.log import log_health_event
-    from rsched.measures.run_health import recent_trend
+    from rsched.measures.regression import recent_trend
     from rsched.measures.trend_attribution import attribute, event_payload
     from rsched.runs.usage_stream import usage_records
 

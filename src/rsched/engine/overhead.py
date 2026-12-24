@@ -61,42 +61,26 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-from rsched.measures.frictions import _lines, in_task
+from rsched.measures.frictions import in_task
+from rsched.measures.overhead_reading import (
+    BY_RULE,
+    FRICTION,
+    MIN_ACTIONS,
+    MIN_RUNS,
+    PROCESS,
+    TASK,
+    THRESHOLD,
+    WINDOW,
+)
+from rsched.runs.transcript import stream_events
 
 from .loop import hold
 
-TASK, PROCESS, FRICTION = "task", "process", "friction"
-#: The FOURTH bucket (D331): an action the run took BY RULE — a fixed cost per run that no
-#: recipe revision can remove. Counted, so it stays in the share's DENOMINATOR and the metric
-#: still reads the run's whole length; NOT in the numerator, because the event asks the reader
-#: to "revise the recipe so its runs stop keeping records the task does not need" and these are
-#: records the task cannot stop keeping.
-#: Measured over five sweeps (R3992/D331): llmsectest-weekday read 39.3% against a ~4.5% real
-#: residue, of which 24 finishes and ~33 recipe-ORDERED stage reads; library-sync, median 10.5
-#: turns, flagged at 30% where the outcome script and the finish alone are a fifth of the run
-#: before any work happens. So the share had a floor that ROSE as a routine got shorter, and in
-#: both itemised cases acting on the event as worded would have deleted load-bearing prose.
-BY_RULE = "by_rule"
-
-#: The fleet invariant: a routine whose MEDIAN `process_share` over its last `WINDOW` depth-0
-#: runs UNDER ITS CURRENT RECIPE reaches this is dominated by its own process (calibration in the
-#: module docstring; the recipe window is measures/overhead_reading.py's).
-THRESHOLD = 0.27
-#: Newest measured depth-0 runs read, and how many to judge at all — one long run is no habit.
-#: PINNED to run_health's window/floor (test_overhead_window_pin): one stream, one remedy.
-WINDOW = 5
-MIN_RUNS = 3
-#: How many LANDED ACTIONS a run needs before its share is evidence of anything. It was DERIVED
-#: from three unavoidable process actions — the outcome script, the finish, and one orienting
-#: read of the run's own `state/plan.md` — giving a floor of 3/total, with the bar unreachable
-#: from below only once total ≥ 12 (3/12 = 0.25 < 0.27 ≤ 3/11 = 0.273).
-#:
-#: D331 took TWO of those three out of the numerator (`BY_RULE`), so the floor is now 1/total and
-#: this number is no longer the smallest that works — it is CONSERVATIVE, and deliberately kept:
-#: lowering it would start judging short runs that nothing has authorized judging, and the
-#: floor's purpose (never flag a run that did everything right) is served either way. The one
-#: unavoidable process action left is that orienting read, which a recipe genuinely could drop.
-MIN_ACTIONS = 12
+#: The bucket names and the fleet bar are the invariant's (measures/overhead_reading.py); they
+#: stay importable from here, the module a routine's own scripts read them from.
+__all__ = ["BY_RULE", "CALL_KINDS", "FILE_KINDS", "FRICTION", "MIN_ACTIONS", "MIN_RUNS",
+           "PROCESS", "PROCESS_KINDS", "TASK", "THRESHOLD", "WINDOW", "classify", "from_events",
+           "is_process_path", "is_record_name", "of_run"]
 
 #: Kinds that ARE the run working on its own process, whatever they name: its notebook, the
 #: general rules that bind it, the goals it keeps, the jobs it opens and checkpoints.
@@ -335,8 +319,8 @@ def from_events(events: Iterable[dict], routine_dir: str | Path) -> dict | None:
     total = sum(counts.values())
     if not total:
         return None
-    # D331: `by_rule` is counted (denominator) and not charged (numerator) — the numerator is
-    # what a recipe revision could remove. See BY_RULE for the measurement.
+    # `by_rule` is counted (denominator) and not charged (numerator) — the numerator is what a
+    # recipe revision could remove.
     return {**counts,
             "process_share": round((counts[PROCESS] + counts[FRICTION]) / total, 3)}
 
@@ -348,4 +332,4 @@ def of_run(run_dir: Path, routine_dir: str | Path) -> dict | None:
     path = Path(run_dir) / "transcript.jsonl"
     if not path.exists() and not path.with_suffix(".jsonl.gz").exists():
         return None
-    return from_events(_lines(path), routine_dir)
+    return from_events(stream_events(path), routine_dir)

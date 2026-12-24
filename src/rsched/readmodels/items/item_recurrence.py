@@ -1,7 +1,7 @@
 """Which closed items CAME BACK — the `recurred` status (D262, docs/items.md).
 
 A change contract may name the ledger items its change closes (`changecontracts`, `items`).
-Once the contract is scored (`readmodels/change_contracts.score`) its targeted signature has a
+Once the contract is scored (`measures/changes/contracts.score`) its targeted signature has a
 reading after the change: when that reading says the fix did not hold, every item the contract
 names has recurred. That is a measurement about the signature the change's own proposer chose,
 never a reading of the item's prose (which docs/items.md forbids).
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from rsched.changecontracts import contract_path
 from rsched.core.paths import read_jsonl
-from rsched.measures import change_contracts
+from rsched.measures.changes import contracts
 from rsched.runs.usage_stream import stream_path
 
 #: The status a closed item takes when its fix's own contract says the signature came back.
@@ -66,7 +66,7 @@ def recurrences(routines_home: Path) -> dict[str, dict]:
     home = Path(routines_home)
     out: dict[str, dict] = {}
     for routine_dir in _naming(home):
-        for contract in change_contracts.score(home, routine_dir.name)["contracts"]:
+        for contract in contracts.score(home, routine_dir.name)["contracts"]:
             back = [t["target"] for t in contract.get("targets_scored") or [] if came_back(t)]
             for item_id in contract.get("items") or [] if back else []:
                 out.setdefault(str(item_id), {"routine": routine_dir.name,

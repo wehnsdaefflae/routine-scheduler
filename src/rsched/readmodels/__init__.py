@@ -13,8 +13,8 @@ own run end, so each run paid for a fleet-wide view no engine reads. The FTS ind
 `rsched.runs.registry` is the catalog/run-index sibling.
 
 Members: `surface` (the setup surface — what a routine still needs, joined from
-`surface_nodes`' row vocabulary plus `surface_needs`, `surface_schedule` and
-`surface_caps`), `remedies` (the same rows in words), `stats` (usage rollups),
+`setup/nodes`' row vocabulary plus its `needs`, `routine` and
+`capabilities` emitters), `remedies` (the same rows in words), `stats` (usage rollups),
 `run_health` (recipe-version and time-window regression flags, each version's medians —
 turns, volume and its PROCESS-OVERHEAD share, folded through `overhead_reading`'s own
 admission so one stream is not read two ways), `health_cautions` (the same payload's other
@@ -39,7 +39,7 @@ reader of the library's parsed docs, util headers and whole-library lint), `usag
 discipline from the web package.
 
 The change family is the clearest case of the writer/reader split this package is about:
-`change_contracts` SCORES the `expect` contracts a change declared, and the WRITER of those
-contracts is `rsched/changecontracts.py` — outside this package, beside `health.log` and
+`measures/changes/contracts` SCORES the `expect` contracts a change declared, and the WRITER of
+those contracts is `rsched/changecontracts.py` — outside this package, beside `health.log` and
 `usage_stream`, because a read model may never be the thing that writes the record it reads.
 """

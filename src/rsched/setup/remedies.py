@@ -1,31 +1,18 @@
-"""The setup surface said in WORDS — one `fix` turned into the sentence that settles it.
+"""The setup surface said in WORDS — a row's `fix` turned into the sentence that settles it, for
+the two readers with no panel to click: `rsched validate` on a terminal and the boot note in
+front of a run. The console maps the same kinds to panels.
 
-`surface.py` answers "what does this routine still need?" and stops one step short on purpose:
-a node's `fix` names WHAT has to happen (`{"kind": "add_secret", "name": "FOO_TOKEN"}`) and
-never where a reader goes to do it, because that half depends entirely on who is reading. The
-console maps one kind to one panel and renders a link. The two callers with no panels — `rsched
-validate` on a terminal, the engine's boot note in front of a run — need the same map in prose,
-which is this module: the kind vocabulary plus the flat lines a surface renders to.
-
-It is not part of the read model because it reads nothing. No config is joined against the
-library here and no verdict is decided; a wording change in this file changes what an operator
-is TOLD and never what is true. Keeping the join and the phrasing apart is what lets each be
-edited without re-reading the other. It is also why the vocabulary is a table rather than a
-branch per caller: adding a node type is adding its words, in one place, or the CLI renders a
-gap with no remedy while the console offers one.
-
-Terseness is a hard constraint, not a style. `surface_lines` is what the boot note carries, so
-every line here is PROMPT TEXT a run pays for on the turn it boots and on every turn after that
-survives compaction. A remedy is therefore one clause naming the action and its subject — "add
-FOO_TOKEN to the secrets store" — with no narration of why it matters: the row's own `why` and
-`effect` already said that, so a diagnostic that costs tokens earns every one of them.
+Nothing is joined or decided here: a wording change alters what an operator is TOLD, never what
+is true. Terseness is a hard constraint — `surface_lines` is PROMPT TEXT a run pays for on every
+turn, so a remedy is one clause naming the action and its subject; the row's `why` and `effect`
+already said why it matters.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 
-from .surface_nodes import BLOCKS, INTERRUPTS, NOTE, OK
+from .nodes import BLOCKS, INTERRUPTS, NOTE, OK
 
 #: Every `fix` kind and how it READS with no screen to click. This is the whole vocabulary in
 #: one place: a kind absent from here renders no remedy, so adding a node type and adding its
@@ -40,8 +27,7 @@ REMEDIES: dict[str, str] = {
     "switch_on": "switch on {missing} in this routine's capabilities",
     "cover_or_drop": "hold a conduct doc that requires it, or drop it from this routine's "
                      "capabilities",
-    # No `clear_grant` (F609): a refusal the operator RECORDED is a settled decision, not a gap,
-    # so its row carries no fix at all — the only act it could name is undoing his own answer.
+    # no kind clears a recorded refusal: that is a settled decision, and its row carries no fix
     "grant": "record an exposure decision in this routine's grants",
     "add_secret": "add {name} to the secrets store",
     "add_root": "grant a {mode} root covering {path}",
@@ -68,25 +54,18 @@ REMEDIES: dict[str, str] = {
 #: Which param decides between a kind's named and `:any` wording.
 _ANY_PARAM = {"add_root": "path", "bind_machine": "name", "bind_connection": "provider"}
 
-#: Every `fix` param a template may name, which is the second half of the vocabulary the table
-#: above is the first half of. It is what `_remedy` fills the placeholders FROM, so a template
-#: naming anything else renders an empty gap where a subject belongs —
-#: `tests/test_surface.py` scans the `{…}` of every template against this tuple, in both
-#: directions, so neither the words nor the params can grow past the other unnoticed.
-#:
-#: A list param joins with commas (`missing`); everything else is said as it stands.
+#: Every `fix` param a template may name — the second half of the vocabulary, and what `_remedy`
+#: fills the placeholders FROM. tests/test_surface.py holds it equal to the `{…}` of every
+#: template, so neither half grows past the other. A list param joins with commas (`missing`);
+#: everything else is said as it stands.
 _PARAMS = ("missing", "name", "mode", "path", "provider", "expected", "doc", "share", "check")
 
 
 def _params(fix: dict) -> defaultdict[str, str]:
-    """One fix's params as the mapping a template formats against — DEFAULTING, never raising.
-
-    Two things are absent for entirely different reasons and both have to yield a thin sentence
-    rather than an exception: a half-filled fix (the param exists, this payload has no value
-    for it) and a template naming a param nobody put in `_PARAMS`. A remedy is rendered inside
-    a diagnostic — `rsched validate` on a terminal, or the boot note in front of a run — where
-    neither `engine/loop/boot.py` nor `cli.py` guards against a KeyError raised in here, so a
-    wording edit that misspells one placeholder would end the runs it was meant to inform.
+    """One fix's params as the mapping a template formats against — DEFAULTING, never raising:
+    a half-filled fix and a template naming a param outside `_PARAMS` both yield a thinner
+    sentence. A remedy is rendered inside a diagnostic in front of a run, where an exception
+    from a misspelt placeholder would end the run it was meant to inform.
     """
     out: defaultdict[str, str] = defaultdict(str)
     for param in _PARAMS:
@@ -97,11 +76,9 @@ def _params(fix: dict) -> defaultdict[str, str]:
 
 
 def _wording(fix: dict) -> str:
-    """Which REMEDIES entry this payload selects — the kind, or one of its variants.
-
-    A payload naming a covering DOC selects the kind's `:doc` wording where it has one: the
-    obvious act undoes itself there and the remedy is a different one. Anything else falls to
-    the kind's base sentence, which is also what a `doc` with no wording of its own does.
+    """Which REMEDIES entry this payload selects: the kind, its `:any` variant when the param
+    that would name the subject is `"*"` or absent, and its `:doc` variant — where it has one —
+    when the payload names a covering doc.
     """
     kind = str(fix.get("kind") or "")
     vague = _ANY_PARAM.get(kind)
@@ -113,13 +90,8 @@ def _wording(fix: dict) -> str:
 
 
 def _remedy(fix: dict) -> str:
-    """One fix in WORDS. `rsched validate` and the boot note ask the same "where do I fix
-    this?" and have no panel to click, so each kind spells its remedy here as well.
-
-    A kind absent from the table renders nothing, which is what a caller with no remedy to
-    offer shows. No absent param raises, whether the payload lacks it or the vocabulary never
-    had it (`_params`); a malformed template is caught at the gate, by the same test that binds
-    the placeholders (`tests/test_surface.py`).
+    """One fix in WORDS, or `""` for a kind the table does not hold — a row with no remedy to
+    offer ends at its effect.
     """
     template = REMEDIES.get(_wording(fix))
     return template.format_map(_params(fix)) if template else ""
@@ -127,12 +99,9 @@ def _remedy(fix: dict) -> str:
 
 def surface_lines(surface: dict, severities: tuple[str, ...] | None = None) -> list[str]:
     """The surface as flat text — what `rsched validate` prints and what the engine files as a
-    boot note. One line per unmet node, each ending in the remedy its `fix` names; a ready
-    routine yields nothing at all. `severities` narrows it (the engine passes
-    `surface.BOOT_SEVERITIES`); the default shows every unmet node.
-
-    A row with no `fix` ends at its effect, which is the whole reading of an absent one: the
-    row states something true that nothing has to be done about.
+    boot note. One line per row that is not OK, each ending in the remedy its `fix` names; a
+    ready routine yields nothing. `severities` narrows it (the engine passes
+    `surface.BOOT_SEVERITIES`); the default shows every such row.
     """
     label = {BLOCKS: "FAIL ", INTERRUPTS: "WARN ", NOTE: "NOTE "}
     out = []

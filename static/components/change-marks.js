@@ -14,7 +14,7 @@
 import { fmtNum } from "/static/format.js";
 import { el } from "/static/util.js";
 
-/** verdict → [chip class, glyph, what it means]. The words are change_effects.py's. */
+/** verdict → [chip class, glyph, what it means]. The words are measures/changes/effects.py's. */
 export const VERDICTS = {
   improved: ["ok", "▲", "some dimension got better and none got worse"],
   regressed: ["failed", "▼", "some dimension got worse and none got better"],
@@ -67,7 +67,7 @@ export function whatChanged(what = []) {
 }
 
 // How each signal's value reads: a share as a percentage, a median as its unit, a per-run mean
-// as a short decimal. The names are change_signals.py's.
+// as a short decimal. The names are measures/changes/signals.py's.
 const SHARES = new Set(["failed", "partial", "met_rate", "cache_share", "util_failures"]);
 
 export function fmtSignal(name, v) {

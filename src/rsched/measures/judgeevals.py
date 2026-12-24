@@ -1,15 +1,8 @@
-"""The JUDGE EVAL SET — past claim-judge calls, a person's label on each, and what a judge model
-scored on them (D259 item 2). Under `.control/judge-evals/`, because a case holds transcript
-text and never belongs in the repo.
-
-- `cases.jsonl` — one row per objection the claim judge made (`engine/finish/judgecases.py`), added
-by
-  `collect` and never rewritten: a case is a fact about a past run.
-- `labels.jsonl` — who was RIGHT, as a person reads the case: `judge` (the claim was not met),
-  `run` (it was, and the objection was wrong) or `unclear`. Append-only; the newest label of a
-  case is its label, so a change of mind is a later row.
-- `scores.jsonl` — one row per scoring of a model over the labelled cases (`cli_judgeevals`),
-  so `rsched validate` can say whether the model a routine judges with has passed.
+"""The JUDGE EVAL SET — past claim-judge objections, a person's label on each, and what a judge
+model scored on them. Three append-only files under `.control/judge-evals/` (a case holds
+transcript text, so never the repo): `cases.jsonl`, one row per objection, never rewritten;
+`labels.jsonl`, who was RIGHT as a person reads it — the newest row of a case is its label;
+`scores.jsonl`, one row per scoring of a model over the labelled cases.
 
 A model PASSES when it agrees with the person on at least `PASS_AGREEMENT` of the cases they
 labelled `judge` or `run`, over at least `MIN_LABELLED` of them — fewer is no measurement.
@@ -23,6 +16,8 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import append_jsonl, read_jsonl
 
 HOME = Path(".control") / "judge-evals"
+#: Who was right: `judge` (the claim was not met), `run` (it was, and the objection was wrong),
+#: or `unclear`, which counts nowhere.
 LABELS = ("judge", "run", "unclear")
 PASS_AGREEMENT = 0.8
 MIN_LABELLED = 10
@@ -33,6 +28,7 @@ def _path(routines_home: Path, name: str) -> Path:
 
 
 def read_cases(routines_home: Path) -> list[dict]:
+    """Every case in the set, oldest first."""
     return read_jsonl(_path(routines_home, "cases.jsonl"))
 
 
@@ -79,12 +75,14 @@ def score(answers: dict[str, bool], labelled: dict[str, dict]) -> dict:
 
 
 def record_score(routines_home: Path, model: str, result: dict) -> dict:
+    """Append one scoring of `model` (a `score` result) and return the row as written."""
     row = {"model": model, "ts": now_iso(), **result}
     append_jsonl(_path(routines_home, "scores.jsonl"), row)
     return row
 
 
 def read_scores(routines_home: Path) -> list[dict]:
+    """Every scoring ever recorded, oldest first."""
     return read_jsonl(_path(routines_home, "scores.jsonl"))
 
 

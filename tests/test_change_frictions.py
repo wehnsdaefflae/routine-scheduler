@@ -1,4 +1,4 @@
-"""The MOMENT TEST (measures/change_frictions.py): a change is judged by whether the failures
+"""The MOMENT TEST (measures/changes/moment.py): a change is judged by whether the failures
 that REPEATED before it came back after it — two runs a side, the neighbouring changes a short
 window had to reach across named, and what a recipe commit says it `Addresses:` judged on its
 own."""
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from helpers import measured_run, write_usage_stream
 from rsched.core import memo
-from rsched.measures import change_effects
+from rsched.measures.changes import effects
 from run_builders import git_in
 
 
@@ -21,7 +21,7 @@ def _home(tmp_path, records):
 
 
 def _changes(tmp_path, runs):
-    return change_effects.changes(_home(tmp_path, runs))["routines"]["digest"]
+    return effects.changes(_home(tmp_path, runs))["routines"]["digest"]
 
 
 def test_a_repeated_failure_gone_after_the_change_is_fixed_on_two_runs_a_side(tmp_path):
@@ -82,7 +82,7 @@ def test_an_addresses_line_is_judged_as_the_changes_aim(tmp_path):
             measured_run(4, recipe=c2, frictions={})]
     write_usage_stream(home, runs)
     memo.reset()
-    (change,) = change_effects.changes(home)["routines"]["digest"]
+    (change,) = effects.changes(home)["routines"]["digest"]
     assert change["frictions"]["aims"] == [
         {"signature": "edit_miss", "before": 2, "after": 1, "verdict": "persists"},
         {"signature": "unmet:d4", "before": 0, "after": 0, "verdict": "unfounded"}]

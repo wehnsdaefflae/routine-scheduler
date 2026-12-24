@@ -1,25 +1,19 @@
 """How each MODEL did on a routine — its runs grouped by what served them: the main model by
-catalog name and by provider id (`model_id`), its effort, the deliberation level. A run rebuilt
-from history knows the provider id it ran on but rarely the catalog name, so its group shows the
-id and counts it `rebuilt`.
+catalog name and by provider id (`model_id`), its effort, the deliberation level. One routine's
+runs on one model say how THAT model did, so the groups are comparable only once a routine has
+run on more than one.
 
-The question it answers is the operator's (2026-10-08): is this routine's model overkill, or not
-enough? One routine's runs on one model say how THAT model did and nothing about another, so the
-groups are only comparable once a routine has run on more than one (a `models:` change the
-config-optimizer proposes and a person accepts). Read by the config-optimizer through the API
-and shown beside the routine's changes.
-
-Every number is the same per-run signal the change verdicts use (measures/change_signals.py),
-so a group's "met 0.92" and a change's "met_rate before 0.92" mean one thing.
+Every number is the same per-run signal the change verdicts use (`signals.py`), so a group's
+"met 0.92" and a change's "met_rate 0.92 → 0.95" mean one thing.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from .change_effects import routine_runs
-from .change_keys import components
-from .change_signals import SIGNALS, aggregate, run_signals
+from .effects import routine_runs
+from .keys import components
+from .signals import BY_NAME, aggregate, run_signals
 
 #: The signals a model's fit is read on — correctness and completeness first, then cost.
 FIT_SIGNALS = ("failed", "met_rate", "unmet", "disputed", "interventions", "volume", "turns",
@@ -29,14 +23,14 @@ FIT_SIGNALS = ("failed", "met_rate", "unmet", "disputed", "interventions", "volu
 def model_fit(routines_home: Path, slug: str) -> list[dict]:
     """`[{model, model_id, effort, deliberation, runs, rebuilt, last, <signal>: value,
     …}]`, most runs first. A component a rebuilt run could not recover is None (unknown) — its
-    runs group apart from the runs that know it, never into the "" a real value is.
+    runs group apart from the runs that know it, never into the "" a real value is — and
+    `rebuilt` counts the group's runs that came from history.
     """
     groups: dict[tuple, list[dict]] = {}
     for rec in routine_runs(routines_home).get(slug, []):
-        scalars, _rules = components(rec)
+        scalars = components(rec).scalars
         key = tuple(scalars[k] for k in ("model", "model_id", "effort", "deliberation"))
         groups.setdefault(key, []).append(rec)
-    sigs = {s.name: s for s in SIGNALS}
     out = []
     for (model, model_id, effort, deliberation), recs in groups.items():
         values = [run_signals(r) for r in recs]
@@ -45,5 +39,5 @@ def model_fit(routines_home: Path, slug: str) -> list[dict]:
                     "rebuilt": sum(1 for r in recs
                                    if r["fingerprint"].get("source") == "reconstructed"),
                     "last": str(recs[-1].get("ts") or ""),
-                    **{name: aggregate(values, sigs[name]) for name in FIT_SIGNALS}})
+                    **{name: aggregate(values, BY_NAME[name]) for name in FIT_SIGNALS}})
     return sorted(out, key=lambda g: (-g["runs"], str(g["model"] or g["model_id"] or "")))

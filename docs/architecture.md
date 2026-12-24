@@ -471,8 +471,8 @@ the limits (single-writer status.json preserved).
   again. `guard` is the mechanism's name in `points.MECHANISMS`. What it removed: five
   hand-written copies of `ctx.depth == 0 and not loop._finish_reserved`, one per rung, where a
   copy that dropped the reserved half would silently lose a budget-exhausted run the authored
-  summary the reserve exists for — plus a second vocabulary, `engine/frictions.RUNGS`, which
-  was a hand-copied eight-key list beside a nine-rung ladder and now reads the declaration. The
+  summary the reserve exists for — plus a second vocabulary, a hand-copied eight-key list of rungs in the friction counter
+  beside a nine-rung ladder; `measures/frictions.py` is now handed the declaration. The
   two declared exceptions are readable for the first time rather than inferable from which `if`
   a check sits outside of: `jobs_owed` is asked at any depth and on the reserved turn (a child
   can hold jobs and one action settles it), and `unbacked_claims` is asked on the reserved turn

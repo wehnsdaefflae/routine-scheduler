@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from helpers import write_usage_stream
 from rsched.config import ServerConfig
-from rsched.measures.run_health import (
+from rsched.measures.regression import (
     BALLOON_RATIO,
     FAIL_RATE_JUMP,
     MIN_RUNS,
@@ -17,8 +17,8 @@ from rsched.measures.run_health import (
     VOLUME_FLOOR,
     recent_trend,
     regression_flag,
-    routine_health,
 )
+from rsched.measures.run_health import routine_health
 from run_builders import git_in
 
 
@@ -305,7 +305,7 @@ def test_the_leg_fold_never_raises_on_a_malformed_number():
 def test_folding_legs_is_what_stops_a_steady_routine_flagging():
     """The live shape that cried wolf: a routine whose real cost never moved, but whose
     window held a short continuation leg."""
-    from rsched.measures.run_health import recent_trend
+    from rsched.measures.regression import recent_trend
 
     def run(rid, turns, volume, legs=1):
         out = [{"run_id": rid, "turns": turns, "volume": volume, "status": "ok", "depth": 0}]

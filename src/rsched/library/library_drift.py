@@ -77,7 +77,7 @@ def of_record(rec: dict) -> str:
 def describe(node: dict) -> str:
     """The library things this gap is about, in words — "the zulip util", "the status-page doc".
 
-    Read off the row's machine-readable `source` (`readmodels/surface_nodes._node`), never
+    Read off the row's machine-readable `source` (`setup/nodes.node`), never
     parsed out of its prose: joining on prose is what invariant 5 forbids. Empty when the row
     names no library thing at all, which is a real case the wording has to handle rather than
     paper over.

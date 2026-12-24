@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.measures.run_health import REGRESSION_WINDOW
+from rsched.measures.regression import REGRESSION_WINDOW
 from rsched.readmodels.costs.cost_profile import UNDERSTATEMENT_SLACK, cost_profile
 
 CHEAP = 1_000_000

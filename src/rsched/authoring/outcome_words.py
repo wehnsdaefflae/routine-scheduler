@@ -65,7 +65,7 @@ def refusal(slug: str, why: str) -> dict:
 
 def done_when_line(cfg: OutcomeConfig) -> str:
     """The recipe's Done-when line for the contract: it names every measure as a word, which
-    is what the setup surface checks (readmodels/surface_outcome.names_a_measure).
+    is what the setup surface checks (setup/routine.names_a_measure).
 
     It names `**Work:**` because that is where the action schema's two-part summary puts the
     outcome (`engine/actions/actionschema.py`), which `static/md.js`'s `outcomeLine` reads back as

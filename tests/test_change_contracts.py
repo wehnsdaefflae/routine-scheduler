@@ -1,5 +1,5 @@
 """The `expect` CONTRACT a change declares about itself (rsched/changecontracts.py) and the
-TARGETED verdict it is scored with (measures/change_contracts.py) — beside the general one.
+TARGETED verdict it is scored with (measures/changes/contracts.py) — beside the general one.
 The back-test at the bottom runs the real writer and the real scorer over contracts built from
 REAL rows of scheduler-builder's `state/shipped.jsonl`, copied verbatim into this file: a test
 may not open the live homes (tests/production_guard.py), so the bytes come along instead of the
@@ -15,7 +15,7 @@ import pytest
 from helpers import measured_run, write_usage_stream
 from rsched import changecontracts
 from rsched.core import memo
-from rsched.measures import change_contracts
+from rsched.measures.changes import contracts
 
 SLUG = "scheduler-builder"
 
@@ -120,7 +120,7 @@ MIDNIGHT = "2026-10-02T12:00:00+02:00"      # after run 2, before run 3
 
 
 def _scored(home, target="friction:edit_miss"):
-    reading = change_contracts.score(home, SLUG)
+    reading = contracts.score(home, SLUG)
     (contract,) = reading["contracts"]
     (row,) = [t for t in contract["targets_scored"] if t["target"] == target]
     return contract, row
@@ -218,7 +218,7 @@ def test_a_signal_whose_move_is_under_its_noise_threshold_reads_no_effect(tmp_pa
 def test_a_cost_signals_own_floor_decides_and_not_the_share_rule(tmp_path):
     """The case that tells the two rulers APART, and the reason this test exists: a million
     tokens a run more is a real difference of raw numbers, and `volume`'s calibrated reading
-    (median, ratio 1.3, floor 2 000 000) still says nothing moved. Only `change_signals.compare`
+    (median, ratio 1.3, floor 2 000 000) still says nothing moved. Only `signals.compare`
     gives that answer — the share rule a friction target uses would read it as moved, and a
     first version of this suite proved nothing about which of the two was in force.
     """
@@ -248,6 +248,23 @@ def test_a_health_event_target_is_read_from_the_health_stream(tmp_path):
     assert (row["before"], row["after"]) == (1.0, 0.0)
 
 
+def test_a_health_event_filed_after_a_reading_reaches_the_next_one(tmp_path):
+    """The reading is memoized on every file it reads: a health event that lands after the
+    contract was first scored must move the score, with no other input changing."""
+    home = _home(tmp_path, _runs_around({}, {}))
+    _file_contract(home, MIDNIGHT, targets=["health:run_failed"])
+    _contract, row = _scored(home, "health:run_failed")
+    assert (row["before"], row["after"]) == (0.0, 0.0)
+    control = home / ".control"
+    control.mkdir(parents=True, exist_ok=True)
+    (control / "health-events.jsonl").write_text(json.dumps(
+        {"ts": "2026-10-01T07:05:00+02:00", "event": "run_failed", "routine": SLUG,
+         "run_id": f"{SLUG}:20261001-050000", "detail": ""}) + "\n", encoding="utf-8")
+    contract, row = _scored(home, "health:run_failed")
+    assert (row["before"], row["after"]) == (0.5, 0.0)
+    assert contract["verdict"] == "confirmed"
+
+
 def test_the_general_verdict_rides_beside_the_targeted_one(tmp_path):
     home = _home(tmp_path, _runs_around({"edit_miss": 1}, {}))
     _file_contract(home, MIDNIGHT)
@@ -260,7 +277,7 @@ def test_the_general_verdict_rides_beside_the_targeted_one(tmp_path):
 def test_the_worst_target_decides_the_contracts_verdict(tmp_path):
     home = _home(tmp_path, _runs_around({"edit_miss": 1}, {"read_miss": 1}))
     _file_contract(home, MIDNIGHT, targets=["friction:edit_miss", "friction:read_miss"])
-    reading = change_contracts.score(home, SLUG)
+    reading = contracts.score(home, SLUG)
     (contract,) = reading["contracts"]
     assert [t["verdict"] for t in contract["targets_scored"]] == ["confirmed", "regressed"]
     assert contract["verdict"] == "regressed"
@@ -274,13 +291,13 @@ def test_a_row_that_is_no_contract_is_skipped_and_counted(tmp_path):
     with path.open("a", encoding="utf-8") as fh:
         fh.write("not json at all\n")
     memo.reset()
-    reading = change_contracts.score(home, SLUG)
+    reading = contracts.score(home, SLUG)
     assert len(reading["contracts"]) == 1 and reading["malformed"] == 1
     assert reading["routine"] == SLUG
 
 
 def test_a_routine_that_declared_nothing_reads_empty(tmp_path):
-    assert change_contracts.score(_home(tmp_path, _runs_around({}, {})), SLUG) == {
+    assert contracts.score(_home(tmp_path, _runs_around({}, {})), SLUG) == {
         "routine": SLUG, "contracts": [], "malformed": 0}
 
 
@@ -318,7 +335,7 @@ def test_the_scorer_judges_contracts_built_from_real_shipped_releases(tmp_path, 
             targets=[row["target"]], direction="down", runs=2,
             rollback=SHIPPED[0]["commit"])
     memo.reset()
-    reading = change_contracts.score(home, SLUG)
+    reading = contracts.score(home, SLUG)
     assert reading["malformed"] == 0
     verdicts = {c["component"]: c["verdict"] for c in reading["contracts"]}
     assert verdicts == {"rsched 0.374.1": "no_effect", "rsched 0.374.5": "confirmed",

@@ -4,7 +4,7 @@ surface that says what `cost_trend_degraded` is actually comparing when it fires
 Three cost readings already exist and none of them answer "what does a run of this cost":
 `stats.monthly_spend` rolls spend up per CALENDAR MONTH (a month of a daily routine is 30
 runs averaged into one cell), `stats.aggregate` slices the fleet for the Stats tab, and
-`run_health.recent_trend` reduces two 5-run windows to a BOOLEAN flag plus medians buried in
+`regression.recent_trend` reduces two 5-run windows to a BOOLEAN flag plus medians buried in
 a `reasons` string. So the routine page could tell the operator a routine had ballooned
 without ever telling him what it costs per run, which is the figure a budget is set in.
 
@@ -13,7 +13,7 @@ cost quantity of its own. `volume` (fresh + output + cache reads + cache writes 
 context the model processed) and `notional_cost` are the two figures every ranking on this
 instance already uses (`usage_stream.spend`), the runs are the legs folded once by
 `usage_stream.usage_runs`, the incarnation filter is `incarnations.live_runs`, and the trend
-verdict is `run_health.recent_trend` called and reported VERBATIM — not re-derived, so a
+verdict is `regression.recent_trend` called and reported VERBATIM — not re-derived, so a
 reader can never see this module and the routine page disagree about whether a routine is
 flagged.
 
@@ -52,7 +52,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.fleet.incarnations import live_runs
-from rsched.measures.run_health import REGRESSION_WINDOW, recent_trend
+from rsched.measures.regression import REGRESSION_WINDOW, recent_trend
 from rsched.runs.usage_stream import usage_runs
 
 #: A child's row and its parent's fold are written from the same usage dicts, so the parent
@@ -65,7 +65,7 @@ UNDERSTATEMENT_SLACK = 0.02
 
 
 def _median(vals: list[float]) -> float:
-    """Deliberately the SAME definition `run_health._median` uses — the median this module
+    """Deliberately the SAME definition `regression.median` uses — the median this module
     reports and the median the flag fires on must never be two statistics.
     tests/test_cost_profile.py::test_median_agrees_with_the_flags_median pins them together.
     """
@@ -134,7 +134,7 @@ def _run_row(rec: dict, children: dict[str, float]) -> dict:
 
 def _sanitized(records: list[dict], rows: list[dict]) -> list[dict]:
     """Copies of `records` whose unusable `volume` fields are None, for handing to
-    `run_health.recent_trend`.
+    `regression.recent_trend`.
 
     Not defensiveness for its own sake: `regression_flag` does `float(r["volume"])` behind an
     `is not None` guard, so ONE malformed row (a volume written as a dict or a stray string)
@@ -142,7 +142,7 @@ def _sanitized(records: list[dict], rows: list[dict]) -> list[dict]:
     refusing ("one malformed record is skipped whole … never a 500 on the dashboard"). That
     fragility is reachable today from the routine page's own development line
     (`recipe_regression`), not only from here, and it is NOT fixed in this module: it is
-    reported against `measures/run_health.py` to be fixed where the four readers of that
+    reported against `measures/regression.py` to be fixed where the four readers of that
     stream share it. Until then this reader refuses to crash on data it has already parsed
     once, and the records are COPIED because the stream's lists are shared and immutable
     by contract (`usage_stream`).

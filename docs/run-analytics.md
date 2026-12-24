@@ -94,7 +94,7 @@ not exact.
 
 A deterministic heuristic — plain thresholds, no statistics libraries — compares the runs
 just after the newest recipe change with the runs just before it
-(`run_health.regression_flag`):
+(`measures/regression.py`, `regression_flag`):
 
 | constant | value | reason |
 |---|---|---|
@@ -109,7 +109,7 @@ the instance changes: re-run the measurement when the fleet's size changes mater
 on 2026-11-07, 210 when D181 first measured), when the engine changes what a run COSTS (the
 tokens → volume move of 2026-10-17 shifted the whole band and forced a re-measurement), or
 annually, whichever comes first. The harness is `scheduler-builder`'s `scripts/regression_constants`,
-which builds the window pairs with `run_health`'s OWN helpers inside the tree being measured, so a
+which builds the window pairs with `measures/regression.py`'s OWN helpers inside the tree being measured, so a
 figure can never disagree with the code it is about; it prints the distribution, the threshold
 sweep and the false-flag rate of the live constants, and it decides nothing. Which percentile a
 constant should sit at is the operator's call — he chose the p95 for `BALLOON_RATIO` on 2026-10-15.
@@ -130,7 +130,7 @@ read through `GET /api/changes/{slug}/summary`). **Flag-first**: nothing reverts
 
 The same thresholds, applied a second way: the last `REGRESSION_WINDOW` depth-0 runs against
 the `REGRESSION_WINDOW` before them, whatever recipe produced either side
-(`run_health.recent_trend`, payload key `trend`).
+(`measures/regression.py`, `recent_trend`; payload key `trend`).
 
 The version-keyed flag above cannot see the most expensive kind of regression there is. Its
 buckets key on `recipe_commit`, so it moves only when THIS routine's recipe moves — and a
@@ -319,14 +319,14 @@ measured, from the runs themselves, with nothing declared:
 
 A routine's input differs from run to run, so no run's OUTPUT is scored. What stays comparable is
 the process: the same routine answering for the same Done when should be about as correct, as
-complete and as cheap from one run to the next. `measures/change_signals.py` reads fifteen
+complete and as cheap from one run to the next. `measures/changes/signals.py` reads fifteen
 signals per run in three dimensions — CORRECTNESS (failed or aborted, claims challenged and
 disputed, holds, failed util calls), COMPLETENESS (owed lines met, lines unmet, partial finishes,
 stages skipped) and EFFECTIVENESS (median volume, turns and minutes, interventions, schema
 retries, cache read share) — each with a direction and a noise threshold (a median also needs an
 absolute floor, so a 2→3-turn routine never reads as 50% worse).
 
-A signal compares only runs it was COUNTED the same way in (`change_signals.COUNTED_SINCE`):
+A signal compares only runs it was COUNTED the same way in (`signals.COUNTED_SINCE`):
 when a release changes what a signal counts — the ruler, not the routine — its entry moves, and
 runs before it have no reading for that signal. 0.369.0 had the claim verifier check every
 Done-when `met`, 0.370.2 on every endpoint, 0.366.10 counted a stage the run wrote into its
@@ -334,8 +334,8 @@ phase cursor as entered (`stages_skipped`), and 0.371.1 stopped a resumed run re
 assist or a challenge — the fleet's challenged claims went from 0.03 a run to 1.2 overnight on
 2026-09-30, which read as every change of that day making the fleet less correct.
 
-`measures/change_keys.py` reads each run's behaviour key (recipe, config, model, `model_id`,
-effort, deliberation, a rule's text) and `measures/change_effects.py` finds the
+`measures/changes/keys.py` reads each run's behaviour key (recipe, config, model, `model_id`,
+effort, deliberation, a rule's text) and `measures/changes/effects.py` finds the
 CHANGES (a fleet-wide fold, recomputed by the daemon in a thread after every burst of run
 events — `readmodels/readmodel_warm.py` — so a routine page's development line finds it warm instead
 of paying for it): boundaries between consecutive runs whose keys differ. The up to five runs before and
@@ -351,7 +351,7 @@ The rate verdict needs three runs of ONE key on each side, and most changes neve
 change therefore also carries a second reading that needs far fewer, taken from Harness²
 (arXiv 2610.14224): a failure that REPEATED before an edit is a real property of the harness, and
 the edit is judged by whether THAT failure came back, not by whether an average moved
-(`measures/change_frictions.py`, the `frictions` field of every change).
+(`measures/changes/moment.py`, the `frictions` field of every change).
 
 - **Signatures** (`measures/frictions.py`) name a failure the same way in every run of every
   routine, read from events the engine already writes: `schema`, `script:<name>` and
@@ -376,9 +376,9 @@ the edit is judged by whether THAT failure came back, not by whether an average 
   backfilled, or no transcript to read) is left out of both sides. A one-shot boot backfill
   counted every run whose transcript retention kept, on its newest leg.
 
-What reaches MANY routines at once is judged across them, POOLED (`measures/change_fleet.py`):
+What reaches MANY routines at once is judged across them, POOLED (`measures/changes/fleet.py`):
 each routine adds the runs on either side of its boundary that carry its own key unchanged, its
-cost signals divided by its own median (`change_signals.normalized` — a routine of a million
+cost signals divided by its own median (`signals.normalized` — a routine of a million
 tokens and one of ten thousand weigh alike), and the pool is judged like one routine's windows on
 the `POOLED` signals (no absolute floors: they mean nothing on a ratio).
 
@@ -393,11 +393,11 @@ the `POOLED` signals (no absolute floors: they mean nothing on a ratio).
   (`alone`) — a library migration that rewrote thirty rules at once otherwise handed each of them
   the whole batch's verdict. Where it also changed together with other things, `together` is the
   batch's pooled reading, labelled as the batch.
-- **The fleet week by week** (`timeline`, `measures/change_timeline.py`) reads the stretch a
+- **The fleet week by week** (`timeline`, `measures/changes/timeline.py`) reads the stretch a
   release verdict smears over: per ISO week, every routine counted once, cost signals against the
   routine's own median, rates as they are; the week's releases, its models by `model_id`, and how
   many of its runs were rebuilt or carry no quality. A routine's own weeks
-  (`change_effects.routine_timeline`) ride `GET /api/changes/{slug}`.
+  (`effects.routine_timeline`) ride `GET /api/changes/{slug}`.
 - **May this recipe be edited again yet?** (`evaluable`, on `GET /api/changes/{slug}`) — the
   question a proposer has to answer before it edits, and until now nothing answered it. The
   median recipe version gets two runs, and only 14% of recipe changes had `MIN_RUNS` on both
@@ -432,7 +432,7 @@ on the changed key it wants before anyone judges the claim, and the commit to go
   judged signals). `changecontracts.problem` is the ONE validator and REFUSES rather than
   guesses — a mistyped target would otherwise score `underexposed` for ever, which is
   indistinguishable from an honest claim still waiting for its runs.
-- **The scoring** (`measures/change_contracts.py`, `score(routines_home, slug)`) reads each
+- **The scoring** (`measures/changes/contracts.py`, `score(routines_home, slug)`) reads each
   target per run — did the run carry that friction, did the health stream file that event for it,
   what was its value for that signal — over the runs BEFORE the contract's stamp and the runs of
   the CHANGED KEY after it (the behaviour-key segment the first run after it falls in: "N runs on
@@ -442,7 +442,7 @@ on the changed key it wants before anyone judges the claim, and the commit to go
   a side with no reading). The contract's own verdict is its worst target, and `general` carries
   the rate verdict of the change it sits on, so the targeted reading is never read alone.
 - **What "moved" means is not re-invented**: a signal target goes through
-  `change_signals.compare` and is folded by `change_signals.aggregate`, the same calibrated
+  `signals.compare` and is folded by `signals.aggregate`, the same calibrated
   thresholds and medians the general verdict runs on, so the two cannot disagree about whether a
   number moved at all. A friction or health target is a share of its side's runs, and half of
   them is the floor — with the two runs a side these claims are written for, one run's worth of
@@ -459,7 +459,7 @@ on the changed key it wants before anyone judges the claim, and the commit to go
   contract is the rejected-edit record the next visit sees. An item a contract names whose
   signature came back reads `recurred` on the Items page (docs/items.md).
 
-`measures/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
+`measures/changes/model_fit.py` groups one routine's runs by what served them (model, `model_id`, effort,
 deliberation) on the same signals — the table the config-optimizer reads to judge whether a model
 is overkill or not enough: one routine's runs on one model say nothing about another.
 
@@ -536,7 +536,7 @@ an iris `development` kicker over their title and iris section ticks.
   multiples (`components/sparkline.js`: runs, failed, lines met, tokens× against each routine's
   own median on a log scale clamped ×0.25–×4 with a dashed ×1.00, interventions and challenges per
   run, recipes judged — the share of the week's settled recipe changes whose both sides reached
-  `MIN_RUNS`, `measures/change_evaluability.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
+  `MIN_RUNS`, `measures/changes/timeline.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
   ticks, each week's column is its own readout); **Releases**, the newest 12 then "show all"
   (version · first seen · routines pooled · the pooled verdict · token ratio · met change in
   percentage points; "+N releases in window" and "N left out" only when non-zero; a `too few

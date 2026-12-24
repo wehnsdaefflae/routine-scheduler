@@ -268,7 +268,7 @@ gate costs its seconds and saves nothing. `measures/gate_yield.py` reads the las
 fires' `gate.json` and counts, per ROUTINE check, how often it was asked and how often it found
 work (a written check's ids are that run's own, so written gates get a skip count instead). A
 routine check asked at least 5 times that answered work every time is a NOTE on the setup surface
-(`gate:<id>`, `setup/surface_gate.py`, remedy `edit_gate`: narrow or drop it, landing on its
+(`gate:<id>`, `setup/routine.py`, remedy `edit_gate`: narrow or drop it, landing on its
 row in the Run gate section) with its newest reason, which is usually the diagnosis — and the
 same reading heads the run's NEXT FIRE'S GATE block, so the run writing the next gate sees which
 of the routine's checks it should not copy. The `max_quiet` backstop is never named: "no work" is

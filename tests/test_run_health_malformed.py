@@ -2,7 +2,7 @@
 read model, and never a silent 0 (R3138, raised by scheduler-builder).
 """
 
-from rsched.measures.run_health import recent_trend, regression_flag
+from rsched.measures.regression import recent_trend, regression_flag
 from rsched.runs.usage_stream import reading
 
 

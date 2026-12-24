@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from rsched.health.log import log_health_event
-from rsched.measures.run_health import REGRESSION_WINDOW
+from rsched.measures.regression import REGRESSION_WINDOW
 from rsched.measures.trend_attribution import (
     HOST_MIN_PEERS,
     HOST_SHARE,
@@ -213,7 +213,7 @@ def test_two_routines_own_regressions_still_file_two_rows(tmp_path):
 
 
 def _trend_verdict() -> dict:
-    """What `run_health.recent_trend` hands the emitter for the subject above."""
+    """What `regression.recent_trend` hands the emitter for the subject above."""
     return {"evaluated": True, "flagged": True, "window": REGRESSION_WINDOW,
             "reasons": [(f"median volume ballooned {CHEAP:,.0f} → {DEAR:,.0f} "
                          "(≥2.7× and +2,000,000)")],

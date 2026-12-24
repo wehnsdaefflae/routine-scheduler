@@ -30,7 +30,7 @@ def test_floor_keeps_first_seen_order_while_deduping(tmp_path):
 
 def test_a_duplicated_grant_yields_one_panel_note(tmp_path):
     """The harm, at the surface it was measured on: one util, one uncovered note, one button."""
-    from rsched.setup.surface_caps import _uncovered_nodes
+    from rsched.setup.capabilities import uncovered_nodes
 
     routine = tmp_path / "dupes"
     routine.mkdir()
@@ -45,6 +45,6 @@ def test_a_duplicated_grant_yields_one_panel_note(tmp_path):
         "  - browser-session\n"
         "  - browser-session\n")
     cfg, _ = load_routine(routine)
-    nodes = _uncovered_nodes(cfg, {})
+    nodes = uncovered_nodes(cfg, {})
     entities = [n["id"] for n in nodes]
     assert entities == ["util:browser-session"], entities

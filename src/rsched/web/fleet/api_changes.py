@@ -1,5 +1,5 @@
 """The Changes endpoints — the DEVELOPMENT view's data: what changed in each routine and whether
-it helped (measures/change_effects.py), and how each model served it (measures/model_fit.py).
+it helped, and how each model served it (measures/changes: effects.py, model_fit.py).
 
 Read-only and open to the routine token: the config-optimizer reads these to propose a pending
 change, the way every maintenance routine reads the console's read models.
@@ -17,8 +17,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from rsched.core.ids import is_slug
-from rsched.measures import change_contracts, change_effects
-from rsched.measures.model_fit import model_fit
+from rsched.measures.changes import contracts, effects
+from rsched.measures.changes.model_fit import model_fit
 from rsched.measures.outcome_series import DEFAULT_WEEKS, review
 from rsched.measures.run_health import recipe_regression
 from rsched.readmodels.costs.cost_profile import cost_profile
@@ -44,9 +44,9 @@ def fleet_changes(request: Request) -> dict:
     readings still count (fleet/incarnations.py).
     """
     home = request.app.state.server.routines_home
-    data = change_effects.changes(home)
+    data = effects.changes(home)
     return {"releases": data["releases"], "fleet": data["fleet"], "timeline": data["timeline"],
-            "archived": data["archived"], "routines": change_effects.summary(home),
+            "archived": data["archived"], "routines": effects.routine_summaries(home),
             "measured_runs": data["measured_runs"]}
 
 
@@ -65,17 +65,17 @@ def routine_changes(request: Request, slug: str) -> dict:
     own reading beside it, since a model or rule change opens a window the recipe did not.
     """
     home = _routine_home(request, slug)
-    return {"routine": slug, "changes": change_effects.changes(home)["routines"].get(slug, []),
-            "timeline": change_effects.routine_timeline(home, slug),
-            "evaluable": change_effects.evaluable(home, slug),
+    return {"routine": slug, "changes": effects.changes(home)["routines"].get(slug, []),
+            "timeline": effects.routine_timeline(home, slug),
+            "evaluable": effects.evaluable(home, slug),
             # the CONTRACTS this routine declared, each scored against the signature it named
-            # rather than against the general signals (measures/change_contracts.py). They
+            # rather than against the general signals (measures/changes/contracts.py). They
             # ride HERE rather than on a route of their own because a contract's verdict is only
             # readable beside the general one: a change can move everything it aimed at and
             # still cost more per run, and the two readings disagreeing is the finding. A
             # routine that has declared none reads as an empty list, which is the ordinary case
             # until a proposer writes them.
-            "contracts": change_contracts.score(home, slug),
+            "contracts": contracts.score(home, slug),
             "model_fit": model_fit(home, slug)}
 
 
@@ -117,7 +117,7 @@ def routine_summary(request: Request, slug: str) -> dict:
     flagged, else null). Everything behind those numbers lives at #/changes/<slug>.
     """
     home = _routine_home(request, slug)
-    chs = change_effects.changes(home)["routines"].get(slug, [])
+    chs = effects.changes(home)["routines"].get(slug, [])
     reg = recipe_regression(request.app.state.server, home / slug, slug)
     return {"routine": slug, "changes": len(chs),
             "latest": chs[0]["verdict"] if chs else None,

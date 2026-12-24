@@ -122,14 +122,13 @@ reserved util the routine holds, then reports what is still unmet and what an un
 COST — `blocks` (the call is rejected or fails), `interrupts` (the run stops mid-way to ask you)
 or `note`.
 
-`surface.py` is the JOIN only. The row vocabulary — the severities, `_node`, the one-row-per-
-entity merge — is `setup/surface_nodes.py`, and the rows themselves come from four
-emitters speaking it: `surface_needs.py` (util secrets, util filesystem stores, `expects:`),
-`surface_schedule.py` (the suppressed cron, the started-by-nothing check, the phase key),
-`surface_caps.py` (capability coverage and the act that settles it), `surface_outcome.py` (the
-OUTCOME row, below), `surface_overhead.py` (the PROCESS-OVERHEAD row, below) and
-`surface_gate.py` (the GATE rows, below). "Where a `fix` kind is emitted" is therefore one of
-those seven modules, never `surface.py` alone.
+`surface.py` is the JOIN only. The row vocabulary — the severities, `node`, the one-row-per-
+entity merge — is `setup/nodes.py`, and the rows themselves come from three emitters speaking
+it: `needs.py` (util secrets, util filesystem stores, `expects:`), `capabilities.py` (capability
+coverage and the act that settles it) and `routine.py`, the rows read from the routine's own
+files and runs (the suppressed cron, the started-by-nothing check, the phase key, and the
+OUTCOME, PROCESS-OVERHEAD and GATE rows, below). "Where a `fix` kind is emitted" is therefore
+one of those three modules, never `surface.py`.
 
 **The outcome row** (`recipe:outcome`, remedy `declare_outcome`) asks whether the routine says,
 and measures, what it exists to produce for its principal — three halves, each a `blocks` row
@@ -250,7 +249,7 @@ by the order the two appends happen to sit in.
 
 #### Adding a `fix` kind — the four registrations
 
-A kind is emitted once — in the `_node` call that names it — then consumed in four places. None
+A kind is emitted once — in the `node` call that names it — then consumed in four places. None
 of them infers itself from that call; three of the four are held to the emission by an EQUALITY,
 so the vocabulary cannot grow at one end alone:
 

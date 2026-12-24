@@ -1,5 +1,5 @@
 """Two read models fold ONE usage stream into per-recipe-version medians — pinned to agree.
-`engine/overhead.WINDOW`/`MIN_RUNS` and `readmodels/run_health.REGRESSION_WINDOW`/`MIN_RUNS` are
+`engine/overhead.WINDOW`/`MIN_RUNS` and `measures/regression.REGRESSION_WINDOW`/`MIN_RUNS` are
 the same two numbers, derived from the same measurement of the same stream, and they feed one
 remedy: run_health's regression banner with its roll-back, and the `recipe:overhead` row with its
 `revise_recipe`. Two windows over one stream pointed at one remedy is how a routine is told to
@@ -22,15 +22,15 @@ from helpers import write_usage_stream
 from rsched.core import memo
 from rsched.engine import overhead
 from rsched.library.recipes import recipe_log
-from rsched.measures import overhead_reading, run_health
+from rsched.measures import overhead_reading, regression, run_health
 from run_builders import git_in
 
 
 def test_the_two_readers_fold_the_same_stream_over_the_same_window():
-    assert run_health.REGRESSION_WINDOW == overhead.WINDOW, (
+    assert regression.REGRESSION_WINDOW == overhead.WINDOW, (
         "the regression heuristic and the overhead invariant read different numbers of runs "
         "off one stream — pin them, or change this test and say which reader needs its own")
-    assert run_health.MIN_RUNS == overhead.MIN_RUNS, (
+    assert regression.MIN_RUNS == overhead.MIN_RUNS, (
         "the two readers disagree about how few runs judge nothing")
 
 

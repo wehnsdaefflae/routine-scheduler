@@ -111,7 +111,7 @@ def _fast(monkeypatch, *, settle: float = 0.3) -> None:
 
 def _record_steps(monkeypatch, *, boom: bool = False) -> list[str]:
     """Stand in for both computes; records each step as `<model>@<loop|thread>`, in order."""
-    from rsched.measures import change_effects
+    from rsched.measures.changes import effects as effects_mod
     from rsched.readmodels.decisions import decisions_read
 
     steps: list[str] = []
@@ -129,7 +129,7 @@ def _record_steps(monkeypatch, *, boom: bool = False) -> list[str]:
         steps.append(f"decisions@{where()}")
         return []
 
-    monkeypatch.setattr(change_effects, "changes", effects)
+    monkeypatch.setattr(effects_mod, "changes", effects)
     monkeypatch.setattr(decisions_read, "open_decisions", decisions)
     return steps
 

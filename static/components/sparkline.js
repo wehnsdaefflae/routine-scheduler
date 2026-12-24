@@ -1,5 +1,5 @@
 // Week-by-week SPARKLINES for the DEVELOPMENT views (views/changes.js, views/changes-routine.js):
-// one reading of the change timeline (measures/change_timeline.py) per small multiple, the
+// one reading of the change timeline (measures/changes/timeline.py) per small multiple, the
 // weeks oldest left, all multiples on one shared x so a column reads across the strip.
 //
 // A sparkline shows SHAPE, not values: no axes, the numbers in the head (the newest reading) and

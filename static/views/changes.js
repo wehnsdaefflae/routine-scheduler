@@ -1,6 +1,6 @@
 // Changes — the DEVELOPMENT view of the fleet (#/changes, rail group Develop). Did a change
 // help? Every change is found from the runs' own fingerprints and judged on the runs before
-// against the runs after it (measures/change_effects.py, served by GET /api/changes). The
+// against the runs after it (measures/changes/effects.py, served by GET /api/changes). The
 // history reaches back months — runs from before fingerprints were REBUILT from git — so every
 // list here shows its newest rows and folds the rest behind one "show all":
 //

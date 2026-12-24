@@ -4,10 +4,10 @@ Both are memoized on their sources (`readmodels/memo`), so a request pays only a
 check while nothing moved — and the WHOLE recompute when something did. Timed cold against
 the live store:
 
-- `change_effects.changes` — 4.4 s. A fleet-wide fold over every run's signals, invalidated
-  whenever any run lands in the usage stream; `/api/changes/{slug}/summary` (the production
-  routine page's one development line) computes all of it to report one routine, so the first
-  routine page opened after a run finished took 4.3 s for a 131-byte answer.
+- `measures.changes.effects.changes` — 4.4 s. A fleet-wide fold over every run's signals,
+  invalidated whenever any run lands in the usage stream; `/api/changes/{slug}/summary` (the
+  production routine page's one development line) computes all of it to report one routine, so
+  the first routine page opened after a run finished took 4.3 s for a 131-byte answer.
 - `decisions_read.open_decisions` — 1.1 s. The Decisions catalog every open tab polls every 3 s
   (`static/questions-store.js`), invalidated by every question, answer and run change.
 
@@ -64,7 +64,7 @@ def warm(server, *, decisions: bool = True, effects: bool = True) -> None:
     """One pass, Decisions first: recompute what moved, in the caller's thread. A model that
     raises is skipped — the request path will compute it itself, and report what it raises there.
     """
-    from rsched.measures import change_effects
+    from rsched.measures.changes import effects as effects_read
 
     from .decisions import decisions_read
 
@@ -72,7 +72,7 @@ def warm(server, *, decisions: bool = True, effects: bool = True) -> None:
     if decisions:
         steps.append(("decisions", lambda: decisions_read.open_decisions(server)))
     if effects:
-        steps.append(("change effects", lambda: change_effects.changes(server.routines_home)))
+        steps.append(("change effects", lambda: effects_read.changes(server.routines_home)))
     for name, compute in steps:
         try:
             compute()

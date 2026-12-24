@@ -1,29 +1,11 @@
 """Changes that reach MANY routines at once — an engine release, a rule's revision, a model
-switch — judged on the runs of every routine they reached, POOLED.
+switch — judged on the runs of every routine they reached, POOLED. One routine meets its next
+change before it has `MIN_RUNS` on this one, but the same change reached every holder at once.
 
-One routine's runs around such a change are few. Releases land several a day and the library's
-rules are revised often, so a routine that runs daily meets its next change before it has run
-three times on this one, and its own verdict is `too few runs` — on this instance, rebuilt back
-to July, for 96% of all routine changes. The same change reached every holder at once, though,
-so the holders' windows are POOLED: each routine adds the runs on either side of its boundary
-that carry its own key unchanged (at most `WINDOW` a side), its cost signals divided by its own
-median (change_signals.normalized) so a routine of a hundred million volume and one of a million
-weigh alike, and the pool is judged like one routine's windows — `MIN_RUNS` a side, on the
-POOLED signals.
-
-What a pooled verdict rests on is said beside it:
-
-- a RELEASE — the `routines` that met it while nothing else of theirs changed at that run (one
-  whose recipe, config or rules changed at the same run is counted `confounded` and left out),
-  and `smeared`: the median number of OTHER releases inside their windows, counting those a
-  routine skipped between two of its runs — 0 judges this release alone, 7 a stretch of eight,
-  which the weekly timeline (change_timeline.py) reads directly;
-- a rule revision or a model switch — every routine it reached with that routine's own verdict,
-  and `alone`: at how many of those runs it was the ONLY change.
-
-A row carries its verdict, its dimensions and the two numbers a reader scans for (the cost ratio,
-the change in lines met) — not every signal: the fleet has hundreds of rows, and a routine's own
-change list is where a single change is read signal by signal.
+Each routine adds the runs either side of its boundary that carry its own key unchanged (at most
+`WINDOW` a side), its cost signals divided by its own median so routines of any size weigh alike,
+and the pool is judged like one routine's windows. A row says what its verdict rests on: for a
+release the routines that met it with nothing else changing, for a rule or model `alone`.
 """
 
 from __future__ import annotations
@@ -32,11 +14,9 @@ from collections import Counter, defaultdict
 from itertools import pairwise
 from statistics import median
 
-from .change_keys import diff, engine, engines, reconstructed, segments, version_key
-from .change_signals import POOLED, judge, normalized, overall, run_signals
+from .keys import diff, engine, engines, reconstructed, segments, version_key
+from .signals import MIN_RUNS, POOLED, WINDOW, judge, normalized, overall, run_signals
 
-WINDOW = 5
-MIN_RUNS = 3
 #: The components a fleet row is kept for: those that mean the same thing in every routine (a
 #: recipe or a config hash is one routine's own).
 FLEET_KINDS = ("rule", "model", "model_id", "effort", "deliberation")
@@ -51,6 +31,8 @@ def _family(w: dict) -> tuple:
 
 
 class _Pool:
+    """The normalized runs before and after one change, gathered across the routines it reached."""
+
     def __init__(self) -> None:
         self.before: list[dict] = []
         self.after: list[dict] = []
@@ -58,12 +40,16 @@ class _Pool:
         self.boundaries = 0
 
     def add(self, before: list[dict], after: list[dict], base: dict) -> None:
+        """One routine's windows either side of its boundary, normalized by its own `base`."""
         self.boundaries += 1
         self.before += [normalized(run_signals(r), base) for r in before]
         self.after += [normalized(run_signals(r), base) for r in after]
         self.runs += [*before, *after]
 
     def evaluate(self) -> dict:
+        """The pool's verdict and dimensions, with the two numbers a reader scans for — the cost
+        ratio and the change in lines met — rather than every signal.
+        """
         judged = judge(self.before, self.after, POOLED)
         enough = len(self.before) >= MIN_RUNS and len(self.after) >= MIN_RUNS
         sig = {s["name"]: s for s in judged["signals"]}
@@ -79,8 +65,12 @@ class _Pool:
 
 
 def releases(by_name: dict[str, list[dict]], bases: dict[str, dict]) -> list[dict]:
-    """Every release a measured run first ran, newest first, judged on the pool (module
-    docstring).
+    """Every release a measured run first ran, newest first, judged on the pool.
+
+    `routines` met it while nothing else of theirs changed at that run; one whose recipe, config
+    or rules changed at the same run is counted `confounded` and left out. `smeared` is the
+    median number of OTHER releases inside their windows, counting those a routine skipped
+    between two of its runs — 0 judges this release alone.
     """
     pools: dict[str, _Pool] = defaultdict(_Pool)
     reached: dict[str, list[str]] = defaultdict(list)
@@ -105,8 +95,8 @@ def releases(by_name: dict[str, list[dict]], bases: dict[str, dict]) -> list[dic
                 hi += 1
             pools[new].add(runs[lo:i], runs[i:hi], bases[name])
             reached[new].append(name)
-            # a routine that skipped releases met them all at this run: 0.380 → 0.385 also
-            # carries 0.381-0.384, which no run of its own ever ran
+            # a routine that skipped releases met them all at this run, though no run of its own
+            # ever ran the ones in between
             skipped = {v for v, k in order.items() if order[old] < k < order[new]}
             smear[new].append(len((skipped | set(engines(runs[lo:hi]))) - {old, new}))
     return [{"release": release, "first_seen": first_seen[release],

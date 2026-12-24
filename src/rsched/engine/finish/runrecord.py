@@ -1,5 +1,5 @@
 """What a finished run's durable record says about HOW it was made and HOW it went — the two
-halves every conclusion about a change is drawn from (measures/change_effects.py).
+halves every conclusion about a change is drawn from (measures/changes/effects.py).
 
 A routine's input changes from run to run, so no single run's output can be scored against a
 ground truth. What stays comparable is the PROCESS: the same routine answering for the same
@@ -18,7 +18,7 @@ and as cheap from one run to the next. So every run records two things beside it
   stages skipped; EFFECTIVENESS — the person's mid-run interventions, wall time, cache reads and
   writes (turns, tokens, cost, status and util outcomes are top-level fields already) — and
   the run's FRICTIONS, each thing that went wrong by its signature (measures/frictions.py), which
-  the moment test reads (measures/change_frictions.py), `prompt_chars`, the always-on
+  the moment test reads (measures/changes/moment.py), `prompt_chars`, the always-on
   system prompt's size per section (harness, schema, workflow, capabilities, digest, …), and
   `overhead` — its landed actions as task, process and friction counts plus `process_share`
   (engine/overhead.py), which the process-overhead invariant reads
@@ -38,7 +38,7 @@ from rsched import __version__
 from rsched.config import RoutineConfig
 from rsched.measures import frictions
 
-from . import accounting
+from . import accounting, finish_rungs
 
 #: Every RoutineConfig field is in exactly one of these two sets (tests/test_runrecord.py fails
 #: on a field in neither, so a new field is DECIDED, never hashed by default). BEHAVIOUR is what
@@ -88,7 +88,7 @@ def rule_hashes(rules_home: Path, slugs: list[str]) -> dict[str, str]:
 
     `rules_home` is required and is a real `Path`: a missing home is not a missing rule. It used
     to be optional and defaulted (`Path(rules_home or "")`), which read `./<slug>.md`, failed,
-    and returned "" for EVERY held rule — the exact value `measures/change_keys.py` reads as
+    and returned "" for EVERY held rule — the exact value `measures/changes/keys.py` reads as
     "this rule was revised", so the one state the default handled wrote a believable wrong record
     instead of raising. Now it raises where the home went missing.
     """
@@ -130,7 +130,7 @@ def accounting_counts(entries: object) -> dict[str, int]:
 
 def quality(ctx) -> dict:
     usage = ctx.usage_total()
-    found = frictions.of_run(ctx.run_dir)
+    found = frictions.of_run(ctx.run_dir, finish_rungs.RUNG_KEYS)
     return {
         **accounting_counts(ctx.accounting),
         "stages_skipped": len(ctx.stage_coverage().get("skipped") or []),

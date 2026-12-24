@@ -677,7 +677,7 @@ by a test, by the engine, or by a past incident.
   judge reads the routine's own account — run `ok`, Done-when met, self-checks green — which is
   how freelance-radar read healthy through 89 applications and no interview. The setup surface's
   `recipe:outcome` row BLOCKS until the contract, the script and a Done-when line naming a
-  measure all exist (setup/surface_outcome.py); it is the routine's own row, so it is never
+  measure all exist (setup/routine.py); it is the routine's own row, so it is never
   library drift and never in a boot note. Not the FINISH LINE: that says when a routine is done
   for good; this is what a routine that never finishes keeps producing.
 - **What a run PRODUCED is collected by the engine, never declared by the model** (D259 item 1).
@@ -899,8 +899,8 @@ by a test, by the engine, or by a past incident.
   timeout ends it SIGTERM-first.
 - **The setup surface answers "what does this routine still need?" — including WHEN it runs.**
   `setup/surface.py` JOINS the effective config against the library's `requires:`/`expects:`,
-  the util headers, the live stores and the lane store; the ROWS come from `surface_needs`,
-  `surface_schedule` and `surface_caps`, all speaking `surface_nodes`' vocabulary. Three checks
+  the util headers, the live stores and the lane store; the ROWS come from `needs`,
+  `capabilities` and `routine`, all speaking `setup/nodes.py`'s vocabulary. Three checks
   are easy to break and hard to notice: a member cron a lane's schedule suppresses (D71) names a
   time the routine will never fire at, a routine in no scheduled lane with no cron of its own is
   started by nothing on a clock, and `state/phase.json` must record its phase under the key

@@ -1,42 +1,11 @@
-"""WHOSE regression is it — this routine's, or the host's? (F568)
+"""WHOSE regression is it — this routine's, or the host's? Before a flagged trend names a
+routine, the SAME window is read across the fleet: every other routine with comparable runs
+inside the subject's window is judged by `regression_flag` against its own runs before it — one
+heuristic, the same thresholds, two subjects.
 
-`run_health.recent_trend` answers "are this routine's last runs worse than the ones before
-them". It cannot answer the next question, and the alarm built on it asserted an answer
-anyway: every flagged window was reported as THAT ROUTINE's regression. On 2026-09-27/28 a
-host-wide condition degraded everything that ran, and the stream carried three findings
-naming three routines (`llmsectest-weekday:20260927-060004`,
-`library-sync:20260928-000003`, F574) for one problem with the box. An operator reading them
-had three accusations and no mention of the host.
-
-So before a finding names a routine, the SAME window is read across the fleet: every other
-routine that had comparable runs inside the subject's window is judged by `regression_flag`
-against its own runs before it — one heuristic, the same thresholds, two subjects. D181 tuned
-the SENSITIVITY of the alarm (`BALLOON_RATIO`, pinned by tests/test_balloon_ratio.py); this is
-the ATTRIBUTION half, and it changes no threshold.
-
-Three verdicts, never two, because the third is what honesty costs: `host` (shared), `routine`
-(isolated) and `unattributable` — too few comparable routines ran the window to tell the cases
-apart. The 2026-09-27/28 firings are themselves that third case: exactly ONE other routine had
-comparable runs in those windows, so the degradation was real and its cause was not
-establishable from the stream. "Cannot attribute, 1 other routine in the window" is a true
-sentence; "library-sync regressed" was not.
-
-MEASURED on this instance's own stream (2026-10-21: 1,738 folded depth-0 runs, 217 actors,
-134 moments where the time-keyed trend flagged). For each flagging moment, the share of
-comparable routines that degraded over the same calendar span:
-
-    median 0.11 · p75 0.29 · p90 0.36 · p95 0.40 · max 0.50
-
-Half the comparable fleet has degraded together (once); MORE than half never has. That is why
-HOST_SHARE is a STRICT majority: it reclassifies none of this instance's real history as a
-host condition, so a `host` verdict means something the stream has never produced by chance.
-7 of those 134 moments (5.2%) had fewer than HOST_MIN_PEERS comparable routines — the
-unattributable case, the 09-27/28 night among them. The measurement script is
-`scheduler-builder` run 20261021-130003/sub/6, `scripts/measure_fleet_share.py`.
-
-Pure over usage records: no config, no filesystem, no clock. `engine/runtime._log_cost_trend`
-is the one caller, and `event_payload` below is where the wording the operator reads is built,
-because the complaint F568 records was a misleading SENTENCE as much as a wrong judgement.
+Three verdicts, never two: `host` (a strict majority degraded together), `routine` (isolated)
+and `unattributable` — too few comparable routines ran the window to tell the cases apart, so
+the degradation is reported and its cause is not. Pure over usage records.
 """
 
 from __future__ import annotations
@@ -45,20 +14,18 @@ from collections.abc import Callable
 from datetime import datetime
 
 from rsched.core.stamps import instant
+from rsched.health.log import DETAIL_MAX_CHARS
 from rsched.runs.usage_stream import fold_legs
 
-from .run_health import MIN_RUNS, REGRESSION_WINDOW, regression_flag
+from .regression import MIN_RUNS, REGRESSION_WINDOW, regression_flag
 
-#: Comparable routines needed before either verdict is available. Below three, a "majority"
-#: is one or two routines on a quiet night — which is how a two-routine coincidence would
-#: become a host outage, and a single busy neighbour would acquit a real regression. Three is
-#: the floor `MIN_RUNS` uses for the same reason ("below 3 a comparison is a coin flip"), and
-#: it leaves 127 of this instance's 134 flagging moments attributable.
+#: Comparable routines needed before either verdict is available. Below three, a "majority" is
+#: one or two routines on a quiet night: a two-routine coincidence would become a host outage,
+#: and one busy neighbour would acquit a real regression.
 HOST_MIN_PEERS = 3
 #: The share of comparable routines that must degrade WITH the subject for the finding to be
-#: about the host. Compared STRICTLY (`share > HOST_SHARE`): the measured maximum over 134
-#: real moments is exactly 0.50, so a strict majority rewrites none of them (the docstring
-#: above carries the distribution).
+#: about the host — compared STRICTLY. Half the comparable fleet degrading together is within
+#: what unrelated regressions produce; more than half is not.
 HOST_SHARE = 0.5
 
 HOST = "host"
@@ -67,10 +34,9 @@ UNATTRIBUTABLE = "unattributable"
 
 
 def _span(runs: list[dict], window: int) -> tuple[datetime | None, datetime | None]:
-    """The calendar span of the subject's flagged window — the first and last stamp of its
-    last `window` runs, read as INSTANTS (`ids.now_iso` writes local time with an offset, so
-    string compares move the edge by that offset). A window whose rows carry no readable
-    stamp places nothing, and places it honestly: (None, None).
+    """The calendar span of the subject's flagged window — the first and last stamp of its last
+    `window` runs, read as INSTANTS (stamps carry a local offset, so a string compare moves the
+    edge by it). A window whose rows carry no readable stamp is (None, None).
     """
     stamps = [instant(r.get("ts")) for r in runs[-window:]]
     known = sorted(s for s in stamps if s is not None)
@@ -162,12 +128,10 @@ def _verdict(scope: str, compared: list[str], degraded: list[str], slug: str,
 def event_payload(slug: str, trend: dict, att: dict) -> tuple[str, str, dict]:
     """(routine, detail, fields) for one `cost_trend_degraded` filing.
 
-    The WORDING is the fix as much as the logic is: what F568 records is an operator reading
-    an accusation. So a `host` row carries NO routine — `backup_stale`'s idiom for an instance
-    fact — and leads with what it is about. That empty key is also what collapses the three
-    rows into one: `health.log` keys its 12-hour window on (event, routine), and every
-    host row shares the empty key whichever routine's run detected it, so one condition of the
-    box files one finding. `detected_on` keeps where it was read, as a field.
+    A `host` row carries NO routine — an instance fact accuses nobody — and leads with what it
+    is about. The empty key is also what makes one condition of the box ONE finding: the health
+    log's repeat window is keyed on (event, routine), and every host row shares the empty key
+    whichever routine's run detected it. `detected_on` keeps where it was read, as a field.
 
     A `routine` or `unattributable` row keeps the routine and the reading's original wording,
     with the fleet's own numbers appended: the degradation is reported either way — what an
@@ -189,5 +153,5 @@ def event_payload(slug: str, trend: dict, att: dict) -> tuple[str, str, dict]:
         "fail_rate_before": before["fail_rate"], "fail_rate_after": after["fail_rate"]}
     detail = (f"{att['sentence']} · {reading}" if host
               else f"{reading} · {att['sentence']}")
-    # Clipped where the writer clips, so nothing is silently cut off there instead.
-    return ("" if host else slug), detail[:500], fields
+    # clipped where the writer clips, so nothing is silently cut off there instead
+    return ("" if host else slug), detail[:DETAIL_MAX_CHARS], fields

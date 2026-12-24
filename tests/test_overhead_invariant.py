@@ -16,7 +16,7 @@ from rsched.core import memo
 from rsched.engine import overhead
 from rsched.engine.prompt import finish_digest
 from rsched.measures import overhead_alarm, overhead_reading
-from rsched.setup.surface_overhead import _overhead_nodes
+from rsched.setup.routine import overhead_nodes
 
 
 def _row(i: int, share: float | None, *, slug: str = "r", depth: int = 0,
@@ -91,12 +91,12 @@ def test_the_surface_row_names_the_figure_and_the_recipe_remedy(tmp_path):
     home = tmp_path / "routines"
     _stream(home, [0.5, 0.6, 0.4])
     server = SimpleNamespace(routines_home=home)
-    [node] = _overhead_nodes(server, _cfg(tmp_path))
+    [node] = overhead_nodes(server, _cfg(tmp_path))
     assert (node["id"], node["severity"], node["source"]) == (
         "recipe:overhead", "note", {"recipe": "overhead"})
     assert node["fix"] == {"kind": "revise_recipe", "share": "50%"}
     assert "50%" in node["why"] and "27%" in node["why"]
-    assert _overhead_nodes(server, _cfg(tmp_path, enabled=False)) == []
+    assert overhead_nodes(server, _cfg(tmp_path, enabled=False)) == []
 
 
 def test_validate_prints_a_note_and_stays_green(cli_server, make_routine, capsys):
@@ -198,7 +198,7 @@ def test_a_run_too_short_to_be_evidence_is_set_aside_not_judged(tmp_path):
     assert overhead_alarm.file_if_high(home, "r", "r:1") is False
     assert health_events(home, event="process_overhead_high") == []
     server = SimpleNamespace(routines_home=home)
-    assert _overhead_nodes(server, _cfg(tmp_path)) == []
+    assert overhead_nodes(server, _cfg(tmp_path)) == []
 
 
 def test_short_runs_leave_the_window_and_the_long_ones_still_judge(tmp_path):

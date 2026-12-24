@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from statistics import mean
 
-from rsched.measures import change_signals as cs
+from rsched.measures.changes import signals as cs
 
 
 def _numbers(seed: int) -> Iterator[float]:

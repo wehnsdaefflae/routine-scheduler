@@ -16,7 +16,7 @@ from rsched.config.outcome import OutcomeConfig
 from rsched.engine.finish import outcome as outcome_mod
 from rsched.engine.loop.runtime import run_routine
 from rsched.measures.outcome_series import review
-from rsched.setup.surface_outcome import _outcome_nodes, names_a_measure
+from rsched.setup.routine import names_a_measure, outcome_nodes
 from scripted_endpoint import finish
 from servers import authed_client, make_test_server
 
@@ -66,7 +66,7 @@ def test_each_missing_half_is_a_blocking_row_naming_what_is_missing(tmp_path, ma
 
     def row():
         cfg, _ = load_routine(d)
-        return _outcome_nodes(server, cfg)
+        return outcome_nodes(server, cfg)
 
     first = row()
     assert [(n["id"], n["state"], n["severity"]) for n in first] == \
@@ -89,11 +89,11 @@ def test_a_routine_that_starts_no_run_or_is_a_conversation_owes_no_outcome(tmp_p
     d = make_routine(slug="off")
     cfg, _ = load_routine(d)
     cfg.enabled = False
-    assert _outcome_nodes(_server(tmp_path), cfg) == []
+    assert outcome_nodes(_server(tmp_path), cfg) == []
     conv = SimpleNamespace(slug="c-1", dir=tmp_path / "conversations" / "c-1", enabled=True)
     (conv.dir).mkdir(parents=True)
     (conv.dir / "main.md").write_text("x")
-    assert _outcome_nodes(_server(tmp_path), conv) == []
+    assert outcome_nodes(_server(tmp_path), conv) == []
 
 
 def test_a_done_when_line_names_a_measure_only_as_a_word():

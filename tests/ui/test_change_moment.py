@@ -1,5 +1,5 @@
 """The MOMENT TEST on the Changes page (components/change-moment.js over
-measures/change_frictions.py): a change whose rates could not be judged still says which
+measures/changes/moment.py): a change whose rates could not be judged still says which
 repeated failure it removed and which it brought in — and is therefore not folded away among
 the changes that "came faster than it ran"."""
 

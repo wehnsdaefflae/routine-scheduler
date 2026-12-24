@@ -11,12 +11,8 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import write_util
+from rsched.setup import capabilities, needs, nodes, routine
 from rsched.setup import remedies as remedies_mod
-from rsched.setup import surface as surface_mod
-from rsched.setup import surface_caps, surface_needs, surface_nodes, surface_schedule
-from rsched.setup import surface_gate as gate_mod
-from rsched.setup import surface_outcome as outcome_mod
-from rsched.setup import surface_overhead as overhead_mod
 from rsched.setup.remedies import REMEDIES, surface_lines
 from rsched.setup.surface import (
     BLOCKS,
@@ -398,14 +394,14 @@ def test_the_deliberate_reading_of_an_entity_wins_whichever_check_ran_first():
     uncovered = {"id": "action:write_recipe", "severity": NOTE, "state": "uncovered",
                  "fix": {"kind": "cover_or_drop", "entity": "action:write_recipe"}}
     for order in ([deliberate, uncovered], [uncovered, deliberate]):
-        kept = surface_nodes._one_row_per_entity(list(order))
+        kept = nodes.one_row_per_entity(list(order))
         assert [n["state"] for n in kept] == ["on"]
 
     absent = {"id": "util:ghost", "severity": BLOCKS, "state": "absent",
               "fix": {"kind": "install_util", "name": "ghost"}}
     mild = {"id": "util:ghost", "severity": NOTE, "state": "uncovered", "fix": {}}
     for order in ([absent, mild], [mild, absent]):
-        assert surface_nodes._one_row_per_entity(list(order))[0]["state"] == "absent"
+        assert nodes.one_row_per_entity(list(order))[0]["state"] == "absent"
 
 
 # --- the schedule join: does the file say when this routine runs? ---------------------------
@@ -619,24 +615,23 @@ def test_a_gap_fixed_off_this_page_still_says_what_settles_it(tmp_path):
 
 
 #: Every surface-row emitter: the scans read SOURCE, so a join moved to its own file joins this.
-_EMITTERS = (surface_mod, surface_needs, surface_schedule, surface_caps, outcome_mod, overhead_mod,
-             gate_mod)
+_EMITTERS = (needs, capabilities, routine)
 
 
 def _node_calls() -> list[ast.Call]:
     return [c for mod in _EMITTERS
             for c in ast.walk(ast.parse(inspect.getsource(mod)))
-            if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "_node"]
+            if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "node"]
 
 
 def _fix_args(call: ast.Call) -> list[ast.expr]:
-    """The `fix` argument of one `_node` call — sixth positionally, or by keyword."""
+    """The `fix` argument of one `node` call — sixth positionally, or by keyword."""
     return list(call.args[5:6]) + [k.value for k in call.keywords if k.arg == "fix"]
 
 
 def test_every_row_that_blocks_or_interrupts_carries_a_remedy():
     """The binding — and the reason it is written over the SOURCE rather than over one fixture:
-    `fix` sat on `_node` from the day it was written with three call sites filling it in and
+    `fix` sat on `node` from the day it was written with three call sites filling it in and
     every other passing nothing, which is how a diagnosis that names its remedy shipped for
     secrets alone. A row that costs the run something says what settles it, or this fails — and
     a node type added tomorrow lands here on its own."""

@@ -1333,7 +1333,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
    Held abilities are CARDS with their whole requirement stack; everything else is a compact
    catalogue row. An ability that is off has nothing outstanding, so it gets no stack and no
    status dots — painting its requirements red said the opposite of the truth.
-   A card's states are the surface's own (setup/surface_nodes.py), read in the setup
+   A card's states are the surface's own (setup/nodes.py), read in the setup
    strip's palette: `blocks` is err, `interrupts` — the run will stop and ask a person — is
    SUMMONS. The strip moved interrupts from amber to coral in 0.365.0; the cards here had not. */
 .ability-panel .lbl { margin: 16px 0 8px; }

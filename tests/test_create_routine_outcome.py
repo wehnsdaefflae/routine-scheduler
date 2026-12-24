@@ -16,7 +16,7 @@ from rsched.endpoints.base import Completion
 from rsched.engine.actions.create_routine import create_confirm, create_routine
 from rsched.engine.actions.create_routine.create_routine import DRAFT_RELPATH
 from rsched.library import donewhen
-from rsched.setup.surface_outcome import names_a_measure
+from rsched.setup.routine import names_a_measure
 
 
 def _confirmed(ctx, action: dict) -> dict:
@@ -85,7 +85,7 @@ def test_a_scheduled_run_queues_nothing_without_it(tmp_path):
 
 def test_the_created_routine_declares_it_and_its_recipe_names_it(tmp_path):
     from rsched.config import load_routine
-    from rsched.setup.surface_outcome import _outcome_nodes
+    from rsched.setup.routine import outcome_nodes
 
     server = _server(tmp_path)
     obs = _confirmed(_ctx(server, home="conversations_home"), dict(ACTION))
@@ -101,7 +101,7 @@ def test_the_created_routine_declares_it_and_its_recipe_names_it(tmp_path):
     # reading (`drawerrr-irreversible-actions`, created 2026-11-10, flagged itself at once).
     cfg, _ = load_routine(made)
     assert (made / "scripts" / "outcome.py").is_file()
-    assert [r.get("state") for r in _outcome_nodes(server, cfg)] == []
+    assert [r.get("state") for r in outcome_nodes(server, cfg)] == []
 
 
 def test_the_generator_is_told_the_measures_and_the_line_to_write():

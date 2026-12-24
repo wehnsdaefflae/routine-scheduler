@@ -109,7 +109,7 @@ def test_a_rule_revision_moves_only_that_rules_hash(tmp_path):
 def test_a_missing_rules_home_raises_instead_of_hashing_every_rule_empty(tmp_path):
     """S4. `rule_hashes` used to take `Path | None` and fall back to `Path(rules_home or "")`,
     which read `./<slug>.md`, failed, and returned "" for EVERY held rule — and "" is exactly
-    what `measures/change_keys.py` reads as "this rule was revised", so the one state the
+    what `measures/changes/keys.py` reads as "this rule was revised", so the one state the
     default handled wrote a believable WRONG record on the Changes page instead of failing. The
     home is now a required `Path`: absent it, the call raises where the wiring broke, and ""
     keeps its one real meaning, a rule file that is missing."""

@@ -198,8 +198,8 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 
 ## Recipe changes cannot be judged while rules are revised daily
 
-- **Not covered:** the evidence bar routine-improver reads (`change_effects.evaluable`) keeps one editor from re-editing an unmeasured recipe; nothing keeps the BEHAVIOUR KEY still long enough for any change to reach `MIN_RUNS` on both sides. A library rule revision opens a new window for every routine that holds the rule.
-- **Evidence:** the Changes page's `recipes judged` series (`measures/change_evaluability.py`): 0 of 271 recipe changes in the 30 days before the bar (2026-11-04 → 2026-12-03) and 0 of 55 since, against the 14% the D263 order recorded; 270 of the 286 recipe changes since 2026-11-09 had ONE run before them, and a rule revision rode along in 230 of them. routine-improver wrote 54 of those changes; self-revising routines and rules-review wrote most of the rest.
+- **Not covered:** the evidence bar routine-improver reads (`measures.changes.effects.evaluable`) keeps one editor from re-editing an unmeasured recipe; nothing keeps the BEHAVIOUR KEY still long enough for any change to reach `MIN_RUNS` on both sides. A library rule revision opens a new window for every routine that holds the rule.
+- **Evidence:** the Changes page's `recipes judged` series (`measures/changes/timeline.py`): 0 of 271 recipe changes in the 30 days before the bar (2026-11-04 → 2026-12-03) and 0 of 55 since, against the 14% the D263 order recorded; 270 of the 286 recipe changes since 2026-11-09 had ONE run before them, and a rule revision rode along in 230 of them. routine-improver wrote 54 of those changes; self-revising routines and rules-review wrote most of the rest.
 - **Declared:** 0.702.0 (2026-12-09)
 - **Clause:** "recipe changes still cannot be judged while library rules are revised daily"
 - **Would matter when:** the order's own target is read (judged share > 60% with volume per run no worse) — the two-week reading falls on 2026-12-18 on the same series, and nothing one editor does can reach it.

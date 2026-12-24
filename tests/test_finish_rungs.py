@@ -137,12 +137,16 @@ def test_a_context_missing_its_attributes_disables_no_guard_silently():
 
 
 def test_the_friction_counter_reads_the_declaration_instead_of_a_copy():
-    """`engine/frictions.RUNGS` was a hand-copied eight-key list beside a nine-rung ladder, so
-    a new rung's deferrals fell into the `no_action` bucket until someone noticed. It reads the
-    declaration now, which is what makes a tenth rung counted the day it is declared.
+    """A deferral falls into the `no_action` bucket unless the counter knows its rung, so the
+    counter keeps no ladder of its own: it is HANDED the declaration, which is
+    what makes a new rung counted the day it is declared.
     """
-    assert frictions.RUNGS is finish_rungs.RUNG_KEYS
-    assert "pending_user_input" in frictions.RUNGS
+    deferral = {"type": "observation", "payload": {"kind": "finish", "rejected": True,
+                                                   "pending_user_input": True}}
+    assert not hasattr(frictions, "RUNGS")
+    assert frictions.from_events([deferral], finish_rungs.RUNG_KEYS) == {
+        "deferral:pending_user_input": 1}
+    assert frictions.from_events([deferral], ()) == {"deferral:no_action": 1}
 
 
 def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them():

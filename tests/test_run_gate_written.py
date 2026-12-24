@@ -13,7 +13,7 @@ from rsched.daemon import runner_state
 from rsched.engine.prompt import gate_digest
 from rsched.measures import gate_yield
 from rsched.scheduling.gates import builtin, next_gate
-from rsched.setup.surface_gate import _gate_nodes
+from rsched.setup.routine import gate_nodes
 
 FLOOR = {"kind": "max_quiet", "days": 14, "id": "heartbeat"}
 
@@ -202,10 +202,10 @@ def test_fewer_asks_than_the_minimum_are_an_anecdote(tmp_path):
 def test_the_setup_surface_names_a_check_that_never_let_a_fire_skip(tmp_path):
     _always(gate_yield.MIN_ASKS, tmp_path)
     server = SimpleNamespace(routines_home=tmp_path.parent, conversations_home=None)
-    [node] = _gate_nodes(server, _cfg(tmp_path, FLOOR))
+    [node] = gate_nodes(server, _cfg(tmp_path, FLOOR))
     assert node["id"] == "gate:queue" and node["severity"] == "note"
     assert node["fix"] == {"kind": "edit_gate", "check": "queue"}
-    assert _gate_nodes(server, _cfg(tmp_path, FLOOR, enabled=False)) == []
+    assert gate_nodes(server, _cfg(tmp_path, FLOOR, enabled=False)) == []
 
 
 def _unreadable(n, d):
@@ -256,7 +256,7 @@ def test_the_surface_names_an_unreadable_check_with_its_own_remedy(tmp_path):
     not be READ, because "answered work on all its asks" is the sentence that hid it."""
     _unreadable(gate_yield.MIN_ASKS, tmp_path)
     server = SimpleNamespace(routines_home=tmp_path.parent, conversations_home=None)
-    [node] = _gate_nodes(server, _cfg(tmp_path, FLOOR))
+    [node] = gate_nodes(server, _cfg(tmp_path, FLOOR))
     assert node["id"] == "gate-unknown:issues" and node["severity"] == "note"
     assert "could not be READ" in node["why"]
     assert node["fix"] == {"kind": "edit_gate", "check": "issues"}

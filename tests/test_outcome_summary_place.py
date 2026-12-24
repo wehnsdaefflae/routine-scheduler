@@ -9,7 +9,7 @@ from rsched.authoring import outcome_words
 from rsched.config.outcome import OutcomeConfig
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.finish import verifier
-from rsched.setup.surface_outcome import names_a_measure
+from rsched.setup.routine import names_a_measure
 
 ROOT = Path(__file__).resolve().parents[1]
 

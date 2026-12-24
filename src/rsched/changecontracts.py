@@ -1,47 +1,11 @@
-"""The `expect` CONTRACT a change declares about ITSELF — what its proposer says will move.
+"""The `expect` CONTRACT a change declares about ITSELF — its proposer's falsifiable claim, written
+beside the change and BEFORE the evidence exists: `{change, component, targets, direction, runs,
+rollback}`, appended to the changed routine's own `state/changes.jsonl`. This module writes and
+validates; `measures/changes/contracts.py` scores.
 
-Every change to a routine is already judged from its own runs (measures/change_effects.py),
-but only on the GENERAL signals. A change made to fix ONE thing — a Done-when line left unmet,
-a health event that kept firing, an error class, one cost signal — is never checked against that
-thing: its verdict reads `improved` because the run got cheaper, or `too few runs` because the
-recipe moved again, and nobody learns whether the defect it was aimed at went away.
-
-A contract is the proposer's own falsifiable claim, written BESIDE the change and BEFORE the
-evidence exists: `{change, component, targets, direction, runs, rollback}` — which change, which
-part of the routine it touched, the signature it expects to move, which way, how many runs on
-the changed key it wants before anyone judges it, and the commit to go back to.
-`measures/change_contracts.py` scores it. Writing the claim first is the whole mechanism: a
-proposer that names its evidence afterwards can always find some, and
-`change_frictions.aims` — the nearest thing that existed before — has to INFER the aim from an
-`Addresses:` line in a commit message, which only a proposer with a git commit can leave and
-which says nothing about how many runs the claim needs.
-
-A TARGET names a signature from a vocabulary that ALREADY exists, so no contract can aim at
-something no run records:
-
-- `friction:<signature>` — a per-run failure signature (measures/frictions.py): `edit_miss`,
-  `script:<name>`, `refused:<kind>`, and `unmet:d<n>` for a Done-when line. Spelled by the ONE
-  regex that already reads them out of an `Addresses:` line
-  (`readmodels/change_frictions.SIGNATURE`), so a contract and the moment test can never
-  disagree about what counts as a signature;
-- `health:<event>` — a health-event kind (health.vocab.EVENTS);
-- `signal:<name>` — one of the judged signals (measures/change_signals.py `SIGNALS`).
-
-A contract may also name the ledger ITEMS its change closes (`items: ["F123", …]`), so a
-finding's signature is a stored fact rather than a join through a release row: a closed item
-whose contract later reads the signature still present is `recurred`
-(`readmodels/items/item_recurrence.py`, docs/items.md).
-
-`problem` is the one validator, and it REFUSES rather than guesses. A target outside those three
-vocabularies is a typo its writer must see at the moment of writing, because a contract nothing
-can read scores `underexposed` for ever — indistinguishable from an honest claim still waiting
-for its runs, which is the one failure mode that would quietly empty this whole layer.
-
-This module WRITES; nothing here reads a verdict. The file is the routine's own
-`state/changes.jsonl`, appended through the single JSONL writer (`paths.append_jsonl`): a
-contract predicts the behaviour of ONE routine and belongs in that routine's state, not with the
-proposer that wrote it — several proposers change the same routine, and a reader asking "what was
-promised about this routine?" must not have to know which of them to ask.
+A TARGET names a signature from a vocabulary that already exists, so no contract can aim at
+something no run records: `friction:<signature>` (`measures.frictions.SIGNATURE`),
+`health:<event>` (`health.vocab.EVENTS`) or `signal:<name>` (`measures.changes.signals.SIGNALS`).
 """
 
 from __future__ import annotations
@@ -51,8 +15,8 @@ from pathlib import Path
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import append_jsonl
-from rsched.measures.change_frictions import SIGNATURE
-from rsched.measures.change_signals import SIGNALS
+from rsched.measures.changes.signals import BY_NAME
+from rsched.measures.frictions import SIGNATURE
 
 from .health import vocab
 
@@ -62,15 +26,17 @@ CONTRACT_FILE = "changes.jsonl"
 #: runs at it, so the moment the claim was made is part of the record rather than of its prose.
 FIELDS = ("change", "component", "targets", "direction", "runs", "rollback")
 #: Which way the TARGETED reading is expected to move — of the raw reading, never of "better":
-#: a signal already carries its own direction of good (`change_signals.Signal.better`), and a
-#: proposer claiming a rise in `cache_share` and one claiming a fall in `unmet` are both saying
-#: "the number I aimed at moved the way I said".
+#: a signal already carries its own direction of good (`Signal.better`), and a proposer claiming
+#: a rise in `cache_share` and one claiming a fall in `unmet` are both saying "the number I aimed
+#: at moved the way I said".
 DIRECTIONS = ("down", "up")
 TARGET_KINDS = ("friction", "health", "signal")
-#: A ledger item id a contract may say it closes: a finding, a decision or a report row.
+#: A ledger item id a contract may say it closes (`items:`): a finding, a decision or a report
+#: row. Stored with the contract so a closed item whose signature is later read still present
+#: is `recurred` without a join through a release row.
 ITEM_ID = re.compile(r"[FDR][0-9]+")
 #: The run counts a contract may ask for. Below two there is no before/after to read at all; the
-#: ceiling is the fleet's own reading window (`change_fleet.WINDOW`) times four — a claim that
+#: ceiling is the change family's reading window (`signals.WINDOW`) times four — a claim that
 #: needs more runs than a routine gets in a month is a claim nobody will ever score.
 MIN_WAIT = 2
 MAX_WAIT = 20
@@ -93,8 +59,8 @@ def target_problem(target: object) -> str:
         return f"target {raw!r}: {name!r} is no friction signature (measures/frictions.py)"
     if kind == "health" and name not in vocab.EVENTS:
         return f"target {raw!r}: {name!r} is no health event (health.vocab.EVENTS)"
-    if kind == "signal" and name not in {s.name for s in SIGNALS}:
-        return f"target {raw!r}: {name!r} is no judged signal (measures/change_signals.py)"
+    if kind == "signal" and name not in BY_NAME:
+        return f"target {raw!r}: {name!r} is no judged signal (measures/changes/signals.py)"
     return ""
 
 
@@ -111,9 +77,8 @@ def problem(record: object) -> str:
     """Why `record` is no contract, or `""` when it is one — the ONE validator, read by the
     writer before it appends and by the scorer before it scores.
 
-    Nothing is coerced. A run count that arrived as `"3"` and a target that arrived as a bare
-    string instead of a list are both a caller bug, and a writer that quietly fixed them would
-    make the stored shape depend on which caller wrote the row.
+    It refuses rather than guesses, and coerces nothing: a contract nothing can read would score
+    `underexposed` for ever, indistinguishable from an honest claim still waiting for its runs.
     """
     if not isinstance(record, dict):
         return "a contract is a JSON object"
@@ -142,11 +107,10 @@ def write_contract(routine_dir: str | Path, *, change: str, component: str,
                    items: list[str] | None = None) -> dict:
     """Append one contract to the routine's `state/changes.jsonl` and return the row written.
 
-    Raises ValueError with `problem`'s sentence when the shape is wrong — the refusal is loud
-    because the caller is a proposer in the middle of making a change, which is the only moment
-    at which a mistyped target can still be corrected by whoever meant something by it.
-    OSError propagates like any write: this record is the evidence the change will be judged on,
-    so a proposer that could not write it must not carry on believing it did.
+    Raises ValueError with `problem`'s sentence when the shape is wrong: the moment of writing
+    is the only one at which a mistyped target can still be corrected by whoever meant it.
+    OSError propagates: this record is the evidence the change will be judged on, so a proposer
+    that could not write it must not carry on believing it did.
     """
     record = {"ts": now_iso(), "change": change, "component": component, "targets": targets,
               "direction": direction, "runs": runs, "rollback": rollback,

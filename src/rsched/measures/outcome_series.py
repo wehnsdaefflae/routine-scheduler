@@ -1,21 +1,11 @@
 """A routine's OUTCOME against its COST, run by run — the evidence an outcome review starts from.
+Each run of a routine that declares an outcome records what its `scripts/outcome.py` measured
+beside what the run cost; this reads that back as one series and says, over a window of weeks,
+what moved and what it cost to move it.
 
-Every run of a routine that declares an outcome (config/outcome.py) records what its
-`scripts/outcome.py` measured (`outcome_measures`) beside what the run cost (`volume`, the whole
-context processed, and `notional_cost`) in the durable usage stream. This module reads that
-stream back as one series per routine and says, over a window of weeks, what moved and what it
-cost to move it.
-
-It deliberately reads nothing the routine says about itself — no status, no Done-when verdict, no
-self-check: those are what told the instance freelance-radar was healthy through 89 applications
-and zero interviews. A run whose outcome could not be measured is shown as such (`error`), never
-as a zero; a measure with fewer than two readings in the window has no change, not a change of 0.
-
-Per measure, over the window: a `count` (a running total) moved by `last - first`; a `level` (a
-current reading) went from `first` to `last`; `better` says which direction is progress. Cost over
-the same window: the runs, their summed volume, and their notional dollars where measured
-(`notional_runs` says how many carried one). `per_unit` is volume per unit of a count's progress —
-`null` when it made none, which is the reading an outcome review exists to surface.
+It reads nothing the routine says about itself — no status, no Done-when verdict. A run whose
+outcome could not be measured is shown as such (`error`), never as a zero, and a measure with
+fewer than two readings in the window has no change, not a change of 0.
 """
 
 from __future__ import annotations
@@ -23,6 +13,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from rsched.config import RoutineConfig
 from rsched.fleet.incarnations import live_runs
 from rsched.runs.usage_stream import usage_runs
 
@@ -31,7 +22,12 @@ from rsched.runs.usage_stream import usage_runs
 DEFAULT_WEEKS = 4
 
 
+#: How many of the newest runs the review carries as its `series`.
+_SERIES_TAIL = 60
+
+
 def _when(ts: object) -> datetime | None:
+    """`ts` as an instant; a stamp without an offset is read as UTC."""
     try:
         when = datetime.fromisoformat(str(ts))
     except ValueError:
@@ -55,6 +51,7 @@ def series(routines_home: Path, slug: str) -> list[dict]:
 
 
 def _measure_change(rows: list[dict], measure: dict) -> dict:
+    """One declared measure over the window: its first and last reading and their difference."""
     readings = [(row["ts"], row["values"][measure["id"]]) for row in rows
                 if measure["id"] in row["values"]]
     out: dict = {**measure, "readings": len(readings), "first": None, "last": None,
@@ -66,12 +63,18 @@ def _measure_change(rows: list[dict], measure: dict) -> dict:
     return out
 
 
-def review(routines_home: Path, cfg, *, weeks: int = DEFAULT_WEEKS,
+def review(routines_home: Path, cfg: RoutineConfig, *, weeks: int = DEFAULT_WEEKS,
            now: datetime | None = None) -> dict:
-    """The routine's outcome and cost over the last `weeks`: per measure what moved, and what the
-    window's runs cost. `declared: false` when the routine declares no outcome contract.
+    """The routine's outcome and cost over the last `weeks`; `declared: false` when it declares
+    no outcome contract.
+
+    Per measure: a `count` (a running total) moved by `change = last - first`, a `level` went
+    from `first` to `last`, and `better` says which direction is progress. `per_unit` is the
+    window's volume per unit of a count's progress — None when it made none, the reading a
+    review exists to surface. `cost` sums the window's runs, their volume and their notional
+    dollars where measured (`notional_runs` says how many carried one).
     """
-    contract = getattr(cfg, "outcome", None)
+    contract = cfg.outcome
     rows = series(routines_home, cfg.slug)
     since = (now or datetime.now(UTC)) - timedelta(weeks=weeks)
     window = [r for r in rows if (w := _when(r["ts"])) is not None and w >= since]
@@ -91,4 +94,4 @@ def review(routines_home: Path, cfg, *, weeks: int = DEFAULT_WEEKS,
                      "unmeasured_runs": sum(1 for r in window if r["volume"] is None),
                      "notional": round(sum(priced), 2), "notional_runs": len(priced)},
             "unreadable_runs": sum(1 for r in window if r["error"]),
-            "series": rows[-60:]}
+            "series": rows[-_SERIES_TAIL:]}
