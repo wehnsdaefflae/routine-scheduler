@@ -56,7 +56,7 @@ def test_a_record_no_reader_would_consume_is_refused(tmp_path):
 
 def test_a_defer_marker_is_a_valid_record_without_text(tmp_path):
     """The Decisions page's defer releases a parked run without deciding — the one record
-    shape that legitimately carries no text (`engine.questions.take_answer` returns it like an
+    shape that legitimately carries no text (`messages.questions.take_answer` returns it like an
     answer, and the caller unblocks on its stated default)."""
     rd = tmp_path / "r"
     answerfile.write(rd, "q-1", {"defer": True, "source": "web"})

@@ -9,7 +9,7 @@ and did not want it could type prose, snooze in circles, or leave it open.
 The decline writes the ORDINARY answer payload (`inbox/answer-<qid>.json`, built by
 `rsched/messages/decline.py`), so three things follow for free and nothing new consumes anything:
 the item leaves the open set exactly as an answer does (`decisions_read._mark_answered`),
-`engine.questions.collect_deferred_answers` drains it unchanged, and the archived
+`messages.questions.collect_deferred_answers` drains it unchanged, and the archived
 receipt the Decisions page reads afterwards is the same file. What the decline adds is the
 VALUE `decision: "declined"` — carried onto the answer pair, so the asking routine matches a
 token instead of parsing a sentence.

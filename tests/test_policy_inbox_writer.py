@@ -57,7 +57,7 @@ SANCTIONED_WRITERS: dict[str, str] = {
 #: An expression naming a FILE inside an inbox: `… / "inbox" / f"answer-{qid}.json"`,
 #: `inbox / f"{msg_id}.json"`, `inbox_dir / f"msg-rep-{id}.json"`. The directory alone
 #: (`… / "inbox"`, the receiver every scanner globs) is deliberately not a hit: this check is
-#: about the files written into it, and `reports.py` and `readmodels/items/orphans.py` build that
+#: about the files written into it, and `ledger.py` and `readmodels/items/orphans.py` build that
 #: directory to ask whether a delivery is still queued.
 _INBOX_FILE = re.compile(r"""(?:["']inbox["']|\binbox\w*)\s*/\s*f?["'][^"']+["']""")
 
@@ -69,7 +69,7 @@ _BINDING = re.compile(r"""^\s*(?:for\s+(?P<loop>\w+)\s+in|(?P<name>\w+)\s*=(?!=)
 #: expression that built it (`api_question_decline` has a 409 guard, the payload and three
 #: lines of comment in between), so a fixed window would miss it — the name is tracked
 #: instead, and reset at every `def`, because `path` is bound to something else entirely in
-#: the next function of the very same module (`engine/questions._archive_answer`).
+#: the next function of the very same module (`messages/questions._archive_answer`).
 _WRITE_OF = re.compile(r"""\b(?:atomic_write_json|atomic_write)\s*\(\s*(\w+)\s*[,)]"""
                        r"""|\b(\w+)\.(?:write_text|write_bytes)\s*\(""")
 

@@ -219,7 +219,7 @@ def test_a_hand_trimmed_fold_stamp_reads_as_no_fold_rather_than_a_500(audit_home
 
 
 def test_an_id_past_four_digits_is_still_an_id(audit_home):
-    """`reports.next_id` mints `R<highest+1>` with no ceiling and the ledger is past R2000. The
+    """`ledger.next_id` mints `R<highest+1>` with no ceiling and the ledger is past R2000. The
     id patterns capped the number at four digits, and `\\b` cannot close before a fifth, so from
     R10000 on an id in prose matched NOTHING: no reflink, no changelog link."""
     seed_reports(audit_home, [{"id": "R12345", "ts": "2026-07-26T00:00:00+00:00",
