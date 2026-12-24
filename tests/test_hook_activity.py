@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.hooks import store
+from rsched.hooks import mirror
 from rsched.messages.reports import reportproj
 from rsched.readmodels import hook_activity
 from rsched.scheduling import scheduleproj
@@ -34,16 +34,16 @@ def _end(server, hook_id, event) -> None:
 
 def _inject(server, *, via, text="look at the gate", run_id="alpha:20261122-090000",
             turn=4) -> None:
-    store.record_injection(server.routines_home, run_id=run_id, turn=turn, via=via, text=text,
-                           routine="alpha")
+    mirror.record_injection(server.routines_home, run_id=run_id, turn=turn, via=via, text=text,
+                            routine="alpha")
     memo.reset()
 
 
 def _runtree(server, *, delivered, addressee="parent", title="the fold is green",
              run_id="alpha:20261122-090000", turn=7) -> None:
-    store.record_runtree(server.routines_home, hook_id=f"rt-{turn}", routine="alpha",
-                         run_id=run_id, turn=turn, addressee=addressee, title=title,
-                         delivered=delivered)
+    mirror.record_runtree(server.routines_home, hook_id=f"rt-{turn}", routine="alpha",
+                          run_id=run_id, turn=turn, addressee=addressee, title=title,
+                          delivered=delivered)
     memo.reset()
 
 
@@ -223,7 +223,7 @@ def test_an_unknown_channel_still_reads_rather_than_rendering_blank(tmp_path):
 
 
 def test_a_run_tree_row_with_an_open_disposition_reads_as_undelivered(tmp_path):
-    """`store.record_runtree` writes `open` when the inbox write RAISED: the freight never
+    """`mirror.record_runtree` writes `open` when the inbox write RAISED: the freight never
     arrived, and this row is the only record of that anywhere, since a run-tree hook gets no
     `R<n>` to carry it."""
     server = tmp_server(tmp_path)

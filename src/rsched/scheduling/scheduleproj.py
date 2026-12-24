@@ -1,6 +1,6 @@
 """A one-shot AS a hook — the `schedule` trigger's first and only user (D152 gap 5).
 
-`hooks/__init__.TRIGGERS` has named four things that make a hook fire since step 1, and three
+`hooks/model.TRIGGERS` has named four things that make a hook fire since step 1, and three
 of them had users: `send` (a report, an injection, a hand-back), `match` (a reminder over what
 a run produced), `moment` (a special turn). The fourth, `schedule` — "a time" — carried this
 note instead of a user:
@@ -53,7 +53,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from rsched.core.ids import now_iso
-from rsched.hooks import Hook, addressee, split_addressee
+from rsched.hooks.model import Hook, addressee, split_addressee
 
 #: The lifecycle events a one-shot row can carry, spelled as the existing surfaces spell them:
 #: `fired` is what the daemon's own ledger counts (`state.json`'s `fires`), `skipped` is the

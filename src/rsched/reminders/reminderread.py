@@ -4,7 +4,7 @@ The reminder twin of `hooks/reportread`, and deliberately not a copy of it. The 
 could repoint its read wholesale because a report row is entirely derivable from its hooks. A
 reminder is not: `state/reminders.json` carries a per-reminder `stats` block (`fires`,
 `could_not`, `would_have`, `did`, `didnt`) and a top-level `global_stats` tally about GLOBAL
-reminders, and `hooks/store.record_reminder` deliberately does not mirror either — its own
+reminders, and `hooks/mirror.record_reminder` deliberately does not mirror either — its own
 docstring says mirroring a counter would give one number two writers. Measured on the live
 instance 2026-11-15: **150 of 196 reminders carry a non-zero tally**, 12 global ids carry one.
 A read that merely folded the stream would silently zero all of it, and that tally IS the

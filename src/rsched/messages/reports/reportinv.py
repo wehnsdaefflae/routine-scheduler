@@ -27,7 +27,7 @@ that files a report row the way the one writer does.
 
 from __future__ import annotations
 
-from rsched.hooks import Hook, addressee
+from rsched.hooks.model import Hook, addressee
 
 from .reportproj import TERMINAL_EVENTS
 

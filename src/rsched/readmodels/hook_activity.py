@@ -1,7 +1,7 @@
 """HOOK ACTIVITY — the two questions the hook stream exists to answer for the INSTANCE.
 
 `.control/hooks.jsonl` is written for every one-shot (`hooks/scheduleproj`), every mid-run
-injection (`hooks/store.record_injection`) and every run-tree hook (`hooks/store.record_runtree`),
+injection (`hooks/mirror.record_injection`) and every run-tree hook (`hooks/mirror.record_runtree`),
 and no surface read any of those rows: `scheduleproj`'s own docstring said its reader was
 "exercised by tests, not yet by a page". This module is that page's read model, and it answers
 three things:
@@ -38,7 +38,7 @@ from pathlib import Path
 from rsched.config import ServerConfig
 from rsched.core import memo
 from rsched.core.stamps import instant
-from rsched.hooks import Hook, split_addressee
+from rsched.hooks.model import Hook, split_addressee
 from rsched.hooks.store import hooks_path, read_hooks
 from rsched.messages.channels import user_authored
 from rsched.scheduling.scheduleproj import TERMINAL_EVENTS, due_before, fires_at
@@ -83,7 +83,7 @@ VIA_WORDS = {
     "hook": "another run of the run tree",
 }
 
-#: What `disposition: open` MEANS on a run-tree row, in the words the panel shows. `store
+#: What `disposition: open` MEANS on a run-tree row, in the words the panel shows. `mirror
 #: .record_runtree` writes it when `inbox.file_message` raised: the freight never arrived, and
 #: this is the only record of it anywhere — a run-tree hook deliberately gets no `R<n>` row.
 UNDELIVERED_NOTE = "not delivered — the write failed"

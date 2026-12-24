@@ -8,7 +8,8 @@ import json
 import os
 from pathlib import Path
 
-from rsched.hooks import Hook, store
+from rsched.hooks import store
+from rsched.hooks.model import Hook
 
 
 def _home(tmp_path: Path) -> Path:

@@ -5,11 +5,13 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched import hooks
 from rsched.engine.loop.runtime import run_routine
+from rsched.hooks import mirror as hookmirror
+from rsched.hooks import model as hooks
 from rsched.hooks import store as hookstore
 from rsched.messages.reports import reports
 from rsched.reminders import reminders as remstore
+from rsched.scheduling import scheduleproj
 from scripted_endpoint import finish
 
 TS = "20260919-090000"
@@ -93,6 +95,34 @@ def test_no_mechanism_invents_a_vocabulary_value(tmp_path, make_routine, scripte
         assert row.delivery in hooks.DELIVERIES, row
         if row.trigger.get("kind") == "match":
             assert row.trigger.get("match") in hooks.TRIGGER_KINDS, row
+
+
+def test_every_other_writer_stays_inside_the_vocabulary_too(tmp_path):
+    """The writers the run above does not reach: a one-shot armed and fired (source
+    `schedule_once`, delivery `fire`), a curator retiring a row in another routine's store
+    (disposition `dead`), a run-tree message and an injection. A value a writer puts on the
+    stream is a declared one, disposition included.
+    """
+    home = tmp_path / "routines"
+    scheduleproj.record_armed(home, {"id": "once-1", "fire_at": "2030-01-01T00:00:00+00:00",
+                                     "requested_by": "alpha"}, "alpha")
+    scheduleproj.record_event(home, hook_id="once-1", event="fired")
+    hookmirror.record_reminder(home, record={"id": "rem-1", "regex": "^shell: rm "},
+                               routine="curator", run_id="curator:1", target="alpha",
+                               disposition="dead")
+    hookmirror.record_runtree(home, hook_id="rt-1", routine="alpha", run_id="alpha:1", turn=2,
+                              addressee="parent", title="t", delivered=False)
+    hookmirror.record_injection(home, run_id="alpha:1", turn=3, via="web", text="stop")
+
+    rows = hookstore.read_hooks(home)
+
+    assert [row.source for row in rows] == ["schedule_once", "schedule_once", "reminder",
+                                            "runtree", "injection"]
+    for row in rows:
+        assert row.source in hooks.SOURCES, row
+        assert row.trigger.get("kind") in hooks.TRIGGERS, row
+        assert row.delivery in hooks.DELIVERIES, row
+        assert row.disposition in hooks.DISPOSITIONS, row
 
 
 def test_the_declared_trigger_kinds_are_the_reminder_store_s_own(tmp_path):

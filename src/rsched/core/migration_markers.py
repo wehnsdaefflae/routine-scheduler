@@ -1,41 +1,11 @@
-"""A one-shot migration's own deadline: who may declare one, and who is told before it bites.
+"""The grammar and the ONE reader of a one-shot migration's `MIGRATION(expires=YYYY-MM-DD)`
+marker, shared by the suite's hard check and 21-day warning and by the daemon's marker watch.
 
-The delete-after-convergence policy (CLAUDE.md) asks every one-shot migration to carry a
-`MIGRATION(expires=YYYY-MM-DD)` marker beside its code, and the suite FAILS once that date
-passes — so a "temporary" migration can never quietly become permanent. This module is the
-GRAMMAR and the one READER behind that policy, because three readers have to agree about what is
-declared: the hard check and the 21-day warning (`tests/test_policy.py`), and the daemon watch
-that files the warning where a person actually looks (`daemon/marker_watch`).
-
-**Narration is not declaration** (R2596, the operator's ruling of 2026-10-16). 0.423.1 deleted
-the `trigger_*` appliers and left a tombstone comment that SPELLED the marker it was describing —
-"their MIGRATION(expires=…) came due" — and on the morning after that date the check read the
-sentence as a live declaration. `main` itself went red and every release on the host was blocked
-by a comment about a migration that no longer existed.
-
-A declaration is INTRODUCED, never referred to: the marker opens its own sentence. So what
-precedes it on its line may be comment or docstring punctuation (`#`, `\"\"\"`, an em dash, an
-opening bracket) or nothing at all, and a marker that follows a WORD is prose about one. One
-rule, no second spelling to remember, and deliberately conservative in the safe direction: a
-sentence that happens to introduce a marker mid-prose still reads as a declaration and reds the
-gate — visible, and one edit away — while the opposite error is the silent permanence the policy
-exists to prevent.
-
-A sentence WRAPS across comment lines, and the rule follows it (2026-11-19): a marker opening a
-`#` line is narration when the comment line above ends on a word, because that line is the
-same sentence. Two tombstones in `cli_daemon.py` wrapped exactly there and were filed as
-due-soon for a migration deleted weeks before.
-
-It cannot excuse a real migration either, because the second half of the check mirrors the
-first: a file holding migration-shaped code with no DECLARED marker is flagged for missing one.
-A migration whose marker is written as narration is therefore still reported.
-
-**Compatibility shims are policed too** (F699). A shim's code is not migrate-named, so nothing
-in `SHAPED` matches it. The policed shape is the one a back-compat layer actually has here — an
-ALIAS TABLE, module constants that keep an old spelling readable (`*_ALIAS`, and the `LEGACY_*`
-names a store rename leaves) — and not the filename, which is a worse signal than it looks:
-`endpoints/wire/openai_compat.py` is a protocol adapter that deprecates nothing and would be flagged
-forever.
+A marker DECLARES only when it opens its sentence: after comment or docstring punctuation, or
+nothing. One that follows a word — on its line, or across a wrapped `#` comment — is prose
+about a marker. The rule errs toward declaring: a false declaration reds the gate, visibly,
+while a real one read as prose would let a migration quietly become permanent. A file holding
+migration-shaped code or a back-compat alias table with no declared marker is reported.
 """
 
 from __future__ import annotations
@@ -45,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
-#: The marker as it is WRITTEN. Two things decide whether an occurrence counts: this text, and
+#: The marker as it is WRITTEN. Whether an occurrence counts is decided by this text and by
 #: where on its line it sits (`declares`).
 MARKER = re.compile(r"MIGRATION\(expires=(\d{4}-\d{2}-\d{2})\)")
 
@@ -54,21 +24,21 @@ _PROSE_LEAD = re.compile(r"[0-9A-Za-z][ \t]*$")
 
 #: Code that LOOKS like a one-shot migration: a migrate-named def/class, a `migrate-` CLI
 #: command, or a migrate-named shell function in a deploy script.
-SHAPED = re.compile(r"def \w*migrat\w*|class \w*[Mm]igrat\w*|[\"']migrate-"
-                    r"|^\s*\w*migrat\w*\s*\(\)\s*\{", re.MULTILINE)
+_SHAPED = re.compile(r"def \w*migrat\w*|class \w*[Mm]igrat\w*|[\"']migrate-"
+                     r"|^\s*\w*migrat\w*\s*\(\)\s*\{", re.MULTILINE)
 
-#: The NAME an alias constant carries in this repo: `LEGACY_FILE`, `SETTING_ALIAS`.
-ALIAS_NAME = re.compile(r"\b(?:LEGACY_[A-Z0-9_]+|[A-Z0-9_]+_ALIAS)\b")
+#: The NAME a back-compat alias constant carries in this repo: `LEGACY_FILE`, `SETTING_ALIAS`.
+#: A shim's code is not migrate-named, so this is the shape that polices it; a filename would
+#: flag a protocol adapter that deprecates nothing.
+_ALIAS = re.compile(r"\b(?:LEGACY_[A-Z0-9_]+|[A-Z0-9_]+_ALIAS)\b")
 
-#: A module-level constant assigned a STRING — an alias table holds the old spelling itself, so
-#: the value's shape is part of the rule: this module's own `ALIAS_NAME = re.compile(…)` carries
-#: an alias-shaped name and is a tool, not a deprecation, and policing names alone flags it.
+#: A module-level constant assigned a STRING. An alias table holds the old spelling itself, so
+#: the value's shape is part of the rule: a compiled pattern under an alias-shaped name is a
+#: tool, not a deprecation.
 _CONST_STR = re.compile(r"^(?P<targets>[A-Z0-9_][A-Z0-9_, \t]*?)=[ \t]*[\"']", re.MULTILINE)
 
-#: How much notice a declaration gives before its hard expiry (F628). The hard fail is unchanged
-#: and still the enforcement; this is LEAD TIME. The signal used to be binary and arrived the
-#: morning it was already too late, on the gate every release must pass — and for whoever
-#: happened to ship that day rather than whoever wrote the migration.
+#: How much notice a declaration gives before its hard expiry, so the warning reaches whoever
+#: wrote the migration rather than whoever ships on the day it fails.
 WARN_DAYS = 21
 
 
@@ -79,8 +49,8 @@ class Declared(NamedTuple):
     expires: str
 
     def days_left(self, today: date) -> int | None:
-        """Days until the deadline — None when the date is malformed (the hard check's business,
-        so a typo can never be read here as "not due").
+        """Days until the deadline — None when the date is malformed, so a typo is the hard
+        check's to report and never reads as "not due".
         """
         try:
             return (date.fromisoformat(self.expires) - today).days
@@ -89,41 +59,30 @@ class Declared(NamedTuple):
 
 
 def declares(text: str, at: int) -> bool:
-    """True when the marker found at offset `at` DECLARES an expiry rather than narrating one.
-
-    The whole grammar, in one place: see the module note for why this is the rule and why it
-    errs toward reading an occurrence as a declaration.
+    """True when the marker found at offset `at` DECLARES an expiry rather than narrating one
+    — the whole grammar of the module docstring.
     """
     line_start = text.rfind("\n", 0, at) + 1
     lead = text[line_start:at]
     if _PROSE_LEAD.search(lead):
         return False
-    # A WRAPPED sentence (2026-11-19): `cli_daemon.py`'s two tombstones wrapped "…until its" onto a
-    # line opening with the marker, so it opened its LINE while sitting mid-sentence, and the watch
-    # filed both as due-soon. (This comment once spelled that marker out with a date and was itself
-    # read as a declaration — prose about a marker never writes the date.) When the lead is a bare
-    # comment opener, the sentence it continues is the previous comment line's — prose when that
-    # line ends on a word, exactly as `_PROSE_LEAD` reads a lead on the marker's own line.
+    # A sentence wraps across comment lines: a marker opening a `#` line continues the previous
+    # comment line's sentence, and is prose when that line ends on a word.
     if lead.strip() != "#" or line_start == 0:
         return True
     prev = text[text.rfind("\n", 0, line_start - 1) + 1:line_start - 1]
     return not (prev.lstrip().startswith("#") and _PROSE_LEAD.search(prev.rstrip()))
 
 
-def has_alias_table(text: str) -> bool:
-    """True when the module keeps a pre-rename SPELLING alive in a constant — the shape a
-    back-compat layer has here, and the one `SHAPED` cannot see (F699).
-    """
-    return any(ALIAS_NAME.search(m.group("targets")) for m in _CONST_STR.finditer(text))
+def _has_alias_table(text: str) -> bool:
+    """True when the module keeps a pre-rename SPELLING alive in a constant."""
+    return any(_ALIAS.search(m.group("targets")) for m in _CONST_STR.finditer(text))
 
 
 def policed_paths(repo: Path | None = None, package: Path | None = None) -> list[Path]:
     """Every file the policy reads: the package's Python, and the deploy scripts, which migrate
-    the state they keep (`backup.sh`'s snapshot layout).
-
-    `tests/` is deliberately NOT read. A test's prose about a migration is not a declaration —
-    which the grammar above now says on its own merits — and widening the scan would only
-    double-count the deadlines the `src/` modules already declare.
+    the state they keep. `tests/` is not read — its prose about a migration declares nothing,
+    and reading it would double-count the deadlines `src/` already declares.
     """
     pkg = Path(package) if package else Path(__file__).resolve().parents[1]
     root = Path(repo) if repo else pkg.parent.parent
@@ -138,9 +97,7 @@ def _read(path: Path) -> str:
 
 
 def declarations(paths: list[Path] | None = None) -> list[Declared]:
-    """Every DECLARED expiry in the policed tree. One reader for the hard check, the warning and
-    the daemon watch, so the three can never disagree about what is declared.
-    """
+    """Every DECLARED expiry in the policed tree."""
     found: list[Declared] = []
     for path in paths if paths is not None else policed_paths():
         text = _read(path)
@@ -150,15 +107,15 @@ def declarations(paths: list[Path] | None = None) -> list[Declared]:
 
 
 def undeclared(paths: list[Path] | None = None) -> list[Path]:
-    """Files that must declare an expiry and do not — migration-shaped code (`SHAPED`) and the
-    back-compat alias tables that code shape cannot see (`has_alias_table`).
+    """Files that must declare an expiry and do not: migration-shaped code, and the back-compat
+    alias tables that code shape cannot see.
     """
     missing: list[Path] = []
     for path in paths if paths is not None else policed_paths():
         text = _read(path)
         if not text:
             continue
-        if not (SHAPED.search(text) or has_alias_table(text)):
+        if not (_SHAPED.search(text) or _has_alias_table(text)):
             continue
         if not any(declares(text, m.start()) for m in MARKER.finditer(text)):
             missing.append(path)

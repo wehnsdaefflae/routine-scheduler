@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.hooks import SOURCES, from_record
 from rsched.hooks import store as hookstore
+from rsched.hooks.model import SOURCES, from_record
 from rsched.items import item_records
 from rsched.items.iteminv import hook_of_record, seed_hooks
 from rsched.items.itemproj import SOURCE, rebuild, record_of

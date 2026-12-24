@@ -9,7 +9,7 @@ a mirror must never fail the write or delivery itself.
 
 from __future__ import annotations
 
-from rsched.hooks import store as hookstore
+from rsched.hooks import mirror
 
 
 def reminder_written(loop, reminder, target: str = "") -> None:
@@ -21,7 +21,7 @@ def reminder_written(loop, reminder, target: str = "") -> None:
     """
     ctx = loop.ctx
     try:
-        hookstore.record_reminder(
+        mirror.record_reminder(
             ctx.server.routines_home, record=reminder.as_record(),
             routine=ctx.routine.slug, run_id=ctx.run_id, target=target)
     except (AttributeError, OSError, TypeError, ValueError):
@@ -39,7 +39,7 @@ def reminder_removed(loop, reminder) -> None:
     """
     ctx = loop.ctx
     try:
-        hookstore.record_reminder(
+        mirror.record_reminder(
             ctx.server.routines_home, record=reminder.as_record(),
             routine=ctx.routine.slug, run_id=ctx.run_id, disposition="remove")
     except (AttributeError, OSError, TypeError, ValueError):
@@ -55,7 +55,7 @@ def reminder_disposed(loop, reminder, disposition: str) -> None:
     """
     ctx = loop.ctx
     try:
-        hookstore.record_reminder(
+        mirror.record_reminder(
             ctx.server.routines_home, record=reminder.as_record(),
             routine=ctx.routine.slug, run_id=ctx.run_id, target=ctx.routine.slug,
             disposition=str(disposition or "keep"))
@@ -72,7 +72,7 @@ def reminder_curated(loop, record: dict, holder: str, disposition: str) -> None:
     """
     ctx = loop.ctx
     try:
-        hookstore.record_reminder(
+        mirror.record_reminder(
             ctx.server.routines_home, record=record, routine=ctx.routine.slug,
             run_id=ctx.run_id, target=holder, disposition=str(disposition or "dead"))
     except (AttributeError, OSError, TypeError, ValueError):
@@ -87,7 +87,7 @@ def injection_delivered(loop, m: dict) -> None:
     """
     ctx = loop.ctx
     try:
-        hookstore.record_injection(
+        mirror.record_injection(
             ctx.server.routines_home, run_id=ctx.run_id, turn=ctx.turn,
             via=str(m.get("via") or ""), text=str(m.get("text") or ""),
             routine=ctx.routine.slug)

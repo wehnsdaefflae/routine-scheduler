@@ -279,7 +279,7 @@ def delete_local_reminder(request: Request, slug: str, rid: str) -> dict:
     keep holding actions. A reminder decides whether an action is HELD, so that is a change to
     what binds a run, not a stale row.
 
-    `hooks.store.record_reminder` is used DIRECTLY rather than through `engine/hookmirror`,
+    `hooks.mirror.record_reminder` is used DIRECTLY rather than through `engine/hookmirror`,
     whose writers all take a run `loop` for its routine/run id — the web layer has no loop.
     The origin is therefore the routine whose store it is, with no run id: the honest record of
     "the console deleted this", and `reminderproj` subtracts on `remove` whatever the origin.
@@ -288,7 +288,7 @@ def delete_local_reminder(request: Request, slug: str, rid: str) -> dict:
     does fail leaves the stream still naming the reminder, so the next read serves it again
     (`hooks/reminderread`) — the one cost of best-effort here.
     """
-    from rsched.hooks import store as hookstore
+    from rsched.hooks import mirror as hookmirror
     from rsched.reminders import reminders
 
     info = _info(request, slug)
@@ -301,6 +301,6 @@ def delete_local_reminder(request: Request, slug: str, rid: str) -> dict:
         raise HTTPException(404, f"{slug} has no local reminder {rid!r}")
     gone = next(r for r in local if r.id == rid)
     reminders.save_local(info.cfg.dir, kept, gstats)
-    hookstore.record_reminder(_state(request).server.routines_home, record=gone.as_record(),
-                              routine=slug, run_id="", disposition="remove")
+    hookmirror.record_reminder(_state(request).server.routines_home, record=gone.as_record(),
+                               routine=slug, run_id="", disposition="remove")
     return {"ok": True, "remaining": len(kept)}

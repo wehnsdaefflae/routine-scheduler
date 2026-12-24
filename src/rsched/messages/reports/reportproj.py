@@ -24,8 +24,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core.ids import now_iso
-from rsched.hooks import Hook, addressee, split_addressee
 from rsched.hooks import store as hookstore
+from rsched.hooks.model import Hook, addressee, split_addressee
 
 from .report_disposal import Disposal
 

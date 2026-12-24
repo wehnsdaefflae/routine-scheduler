@@ -60,7 +60,7 @@ from pathlib import Path
 from typing import Any
 
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.hooks import DEFAULT_TRIGGER_KIND, HOLDING_KINDS, TRIGGER_KINDS
+from rsched.hooks.model import DEFAULT_TRIGGER_KIND, HOLDING_KINDS, TRIGGER_KINDS
 
 from . import remind_dead, remind_match, remind_mute
 
@@ -69,7 +69,7 @@ GLOBAL_DIR = "reminders"            # under libraries_home
 SCOPES = ("local", "global")
 #: What a reminder WATCHES — its trigger — and which of those can HOLD. The vocabulary is a
 #: hook concept the store uses, so it is the hook package's tuples under the names this store's
-#: callers know (`hooks.TRIGGER_KINDS`' docstring says what each kind tests).
+#: callers know (`hooks.model.TRIGGER_KINDS`' comment says what each kind tests).
 KINDS = TRIGGER_KINDS
 DEFAULT_KIND = DEFAULT_TRIGGER_KIND
 

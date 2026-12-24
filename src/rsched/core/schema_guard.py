@@ -1,14 +1,15 @@
-"""Tolerant JSON extraction + validation + retry-message construction.
+"""From a model's reply to a schema-valid object: tolerant JSON extraction, JSON-Schema
+validation, and the correction the model reads when either fails.
 
-Shared by all endpoint adapters: whatever native schema mode an endpoint offers, the reply
-still passes through here so the engine gets either a validated object or a precise,
-model-readable error to retry with.
+Whatever native schema mode an endpoint offers, the reply still passes through here, so a
+caller gets either a validated object or problem lines a model can act on.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from typing import Any
 
 import jsonschema
 
@@ -16,8 +17,8 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*\n(.*?)```", re.DOTALL)
 
 
 class SchemaViolation(Exception):  # noqa: N818 — schema-retry control signal, not an error
-    """Raised when a reply cannot be turned into a schema-valid object.
-    .problems holds model-readable error lines for the retry prompt.
+    """A reply could not be turned into a schema-valid object. `problems` holds the
+    model-readable lines for the retry prompt.
     """
 
     def __init__(self, problems: list[str]):
@@ -25,16 +26,16 @@ class SchemaViolation(Exception):  # noqa: N818 — schema-retry control signal,
         self.problems = problems
 
 
-def loads_tolerant(text: str):
-    """json.loads for LLM-authored JSON: strict=False accepts raw control characters
-    (unescaped newlines/tabs) inside strings — a common weak-model slip.
+def loads_tolerant(text: str) -> Any:
+    """`json.loads` for model-authored JSON: `strict=False` accepts raw control characters
+    (unescaped newlines and tabs) inside strings, a common weak-model slip.
     """
     return json.loads(text, strict=False)
 
 
 def extract_json(text: str) -> dict:
-    """Pull one JSON object out of a model reply, tolerating code fences and
-    surrounding prose. Raises SchemaViolation if nothing parses.
+    """The one JSON object in a model reply, tolerating code fences and surrounding prose.
+    Raises SchemaViolation if nothing parses.
     """
     text = text.strip()
     candidates: list[str] = []
@@ -61,7 +62,7 @@ def extract_json(text: str) -> dict:
 
 
 def validate(obj: dict, schema: dict) -> list[str]:
-    """Validate against a JSON Schema; returns model-readable problem lines."""
+    """Model-readable problem lines for `obj` against a JSON Schema — empty when valid."""
     validator = jsonschema.Draft202012Validator(schema)
     problems = []
     for err in sorted(validator.iter_errors(obj), key=lambda e: list(e.absolute_path)):
@@ -71,9 +72,7 @@ def validate(obj: dict, schema: dict) -> list[str]:
 
 
 def parse_reply(text: str, schema: dict) -> dict:
-    """Full pipeline: extract → JSON-Schema validate. Returns the object or raises
-    SchemaViolation with everything that is wrong.
-    """
+    """Extract, then validate: the object, or SchemaViolation carrying everything wrong."""
     obj = extract_json(text)
     problems = validate(obj, schema)
     if problems:
@@ -86,21 +85,12 @@ def retry_message(problems: list[str], *, example: dict | None = None,
                   help_text: str = "", recalled: str = "") -> str:
     """The correction the model reads after an invalid action.
 
-    `diagnosis` names what is wrong with the OBJECT when the schema's own problem lines
-    cannot. A degraded model's characteristic failure is a whole-object FIELD SHIFT — values
-    sliding one key over — and most of a shifted action is still schema-valid, so the listed
-    problems describe whichever field happened to carry a constraint. weightloss:20260923-220004
-    spent eight rejections being told `timeout_s: 0 is less than the minimum of 1` while the
-    real fault was `kind='util'` with `name='300'` and a URL in `args` (F547/D146-C). A
-    correction that names the symptom four times teaches nothing.
-
-    `help_text` says what the named FIELD is, in the contract's own words, and `recalled` says
-    this run has earned this identical rejection before and at which turn — both composed by
-    `engine/actions/schemamemo.py`, which holds F736's measurement: `(root): 'say' is a required
-    property` was sent to one run at eleven separate turns without ever telling it what `say`
-    is. Keyword-only with empty defaults, so a caller that has neither (every caller outside
-    the schema-retry cycle) gets the message byte for byte as before. They go BEFORE the
-    closing contract line, which is quoted as the last line by tests/test_prompt_anatomy.py.
+    `diagnosis` names what is wrong with the OBJECT when the schema's problem lines cannot: a
+    whole-object field shift leaves most of an action schema-valid, so the listed problems
+    describe whichever field happened to carry a constraint. `help_text` says what the named
+    field is, in the contract's own words; `recalled` says this run earned the identical
+    rejection before, and at which turn. All three go BEFORE the closing contract line, which
+    stays the message's last line.
     """
     lines = "\n".join(f"- {p}" for p in problems)
     parts = ["Your previous reply was not a valid action:", lines]

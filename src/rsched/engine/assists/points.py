@@ -29,7 +29,7 @@ say what is missing.
 
 ## What a point is NOT
 
-A point is a MOMENT, not a trigger and not a delivery. `rsched/hooks/__init__.py` owns those:
+A point is a MOMENT, not a trigger and not a delivery. `rsched/hooks/model.py` owns those:
 a hook's `trigger` says what makes it fire (`send`/`match`/`moment`/`schedule`), its `delivery`
 says when it arrives. A point is WHERE in the turn loop the engine stops to ask "does anything
 fire here", and the two are orthogonal on purpose — `match` triggers fire at `pre-action` and

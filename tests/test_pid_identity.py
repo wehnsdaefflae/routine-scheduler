@@ -23,13 +23,22 @@ import pytest
 from rsched.core import pidident
 
 
+def _start_from_proc(pid: int) -> float:
+    """A process's start time from `/proc` alone: boot time plus field 22 of its stat line, in
+    clock ticks — the kernel's own figure, read without the library under test."""
+    fields = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1]
+    starttime_ticks = int(fields.split()[19])
+    with Path("/proc/stat").open(encoding="utf-8") as fh:
+        btime = next(int(ln.split()[1]) for ln in fh if ln.startswith("btime "))
+    return btime + starttime_ticks / float(os.sysconf("SC_CLK_TCK"))
+
+
 def test_a_processs_start_time_is_read_as_the_kernel_keeps_it():
     """The stamp has to be the KERNEL's, not an artefact of the library — the whole reuse guard
     rests on it being unforgeable, so psutil's answer is compared with /proc's own arithmetic."""
     mine = pidident.started_at(os.getpid())
     assert mine is not None
-    from_proc = pidident.start_from_proc(os.getpid())
-    assert from_proc is not None
+    from_proc = _start_from_proc(os.getpid())
     assert abs(mine - from_proc) <= pidident.CREATE_TIME_TOLERANCE_S
     assert mine < time.time() + 1, "a start time is never in the future"
 

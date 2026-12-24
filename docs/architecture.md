@@ -21,9 +21,9 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 
 | package | holds |
 |---|---|
-| `core` | paths and atomic file IO, ids, memoization, process groups, spools, stamps |
+| `core` | paths and atomic file IO, ids, stamps, memoization, processes, spools, schema guard |
 | `health` | the health stream: its vocabulary, its one writer, its one parser, its folds |
-| `hooks` | the hook stream: its points, its store and its fold |
+| `hooks` | the hook record and its vocabularies, the instance-wide stream, the mirror rows |
 | `git` | every git call, commits under a lock, stale-lock removal |
 | `secrets` | the central and per-routine credential stores |
 | `config` | `ServerConfig`, `RoutineConfig`, model roles, schedules, the config loaders |
@@ -2215,7 +2215,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   items — the maintenance index of findings/decisions/bug reports, docs/items.md — summaries —
   each routine's latest finish message, shaped as a fourth item type and merged into the same
   page — and messages — a routine's four message folders, docs/messages.md) on the
-  same discipline: `readmodels/memo` fingerprint-caches per input file and makes every miss
+  same discipline: `core/memo` fingerprint-caches per input file and makes every miss
   SINGLE-FLIGHT per key (0.340.0: a burst of identical requests — every open tab refetching one
   endpoint on a bus event — computes once while the rest wait and re-read), `readmodels/usage_stream`
   is the ONE parser of workflow-usage.jsonl and `health/stream` the ONE parser of

@@ -44,7 +44,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 
-from rsched.hooks import Hook, split_addressee
+from rsched.hooks.model import Hook, split_addressee
 
 #: What `concerns` returns for a row nobody was addressed: the triage queue's own name, in the
 #: spelling the addressee uses, so a caller grouping by this value needs no special case.

@@ -1,4 +1,4 @@
-"""`readmodels.stamps.instant` — the one way a read model compares two moments."""
+"""`core.stamps.instant` — the one way two recorded moments are compared."""
 
 from datetime import datetime, timedelta
 

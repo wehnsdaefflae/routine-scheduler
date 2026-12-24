@@ -154,14 +154,14 @@ def seed_local_reminders(routine_dir: Path, rows: list[Reminder], gstats: dict |
     definition is READ from (`hooks/reminderread`). A row carrying an `owner` is a foreign hook
     that owner set on this routine; the rest are the routine's own. The hook home is
     `routine_dir.parent`, where `reminders.active` looks by default."""
-    from rsched.hooks import store as hookstore
+    from rsched.hooks import mirror as hookmirror
 
     reminder_store.save_local(routine_dir, rows, gstats or {}, refused)
     for r in rows:
         if r.scope == "local":
-            hookstore.record_reminder(routine_dir.parent, record=r.as_record(),
-                                      routine=r.owner or routine_dir.name, run_id=r.created_run,
-                                      target=routine_dir.name if r.owner else "")
+            hookmirror.record_reminder(routine_dir.parent, record=r.as_record(),
+                                       routine=r.owner or routine_dir.name, run_id=r.created_run,
+                                       target=routine_dir.name if r.owner else "")
 
 
 def seed_reports(routines_home: Path, rows: list[dict]) -> None:

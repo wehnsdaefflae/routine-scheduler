@@ -4,8 +4,8 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
-from rsched.hooks import TRIGGERS
 from rsched.hooks import store as hookstore
+from rsched.hooks.model import TRIGGERS
 from rsched.scheduling import schedule_once, scheduleproj
 
 

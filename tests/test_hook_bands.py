@@ -8,15 +8,15 @@ written through the REAL writers so the fold meets the shapes the system appends
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.hooks import store
+from rsched.hooks import mirror
 from rsched.messages.reports import reportproj
 from rsched.readmodels import hook_activity, hookwho
 from servers import authed_client, make_test_server
 
 
 def _inject(server, *, run_id="alpha:20261122-090000", turn=4, routine="alpha") -> None:
-    store.record_injection(server.routines_home, run_id=run_id, turn=turn, via="web",
-                           text="look at the gate", routine=routine)
+    mirror.record_injection(server.routines_home, run_id=run_id, turn=turn, via="web",
+                            text="look at the gate", routine=routine)
     memo.reset()
 
 

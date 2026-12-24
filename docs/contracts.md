@@ -1045,7 +1045,7 @@ by a test, by the engine, or by a past incident.
   those rows names the self-sample taken WHILE it was still waiting
   (`.control/slow-samples/`, `web/diagnostics/slowsample.py`), which says who held the pool. The
   server-side half of the rule: a read model on a bus-event path is MEMOIZED on a stat
-  fingerprint of its sources with SINGLE-FLIGHT misses (`readmodels/memo`) — `/api/items`
+  fingerprint of its sources with SINGLE-FLIGHT misses (`core/memo`) — `/api/items`
   (0.312.1) and `/api/questions` (0.340.0, three catalog walks per call at 10-20 in flight)
   both starved the daemon before they were; a new read model joins them before it is fetched
   on an event. Memoizing the compute does not bound the BYTES: `/api/questions` sent every

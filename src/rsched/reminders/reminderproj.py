@@ -25,8 +25,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.hooks import split_addressee
 from rsched.hooks import store as hookstore
+from rsched.hooks.model import split_addressee
 
 #: What a `remove` disposition means for the derivation: the hook is GONE from the store, not
 #: present-and-silent. `mute` is the opposite — still a definition, kept for its owner to see —

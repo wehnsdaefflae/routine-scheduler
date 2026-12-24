@@ -1,24 +1,11 @@
-"""The ONE durable request-spool mechanic (F286): a `.control/<family>/<slug>/` directory
-of small JSON files — producers write atomically, the daemon consumes and unlinks. Three
-spools ride it: trigger events (`evt-`), one-shot requests (`req-`), pending recipe/config
-edits (`pe-`).
+"""The ONE durable request-spool mechanic: a `.control/<family>/<slug>/` directory of small
+JSON files that producers write atomically and the daemon consumes and unlinks.
 
-A rider's own module keeps only its VOCABULARY — its family name, its prefix and what its
-records mean. Everything mechanical about the spool is here: writing an entry, listing one
-slug's entries, listing the slugs that have any, reading and writing the daemon's fire ledger,
-and dropping entries it can never act on. The two riders that have a ledger had `read_state` /
-`write_state` byte-identical and `slugs_with_*` identical but for the prefix, so a fix to how a
-spool is listed landed in one of them.
-
-Consumption is the daemon's: it fires the entry and unlinks it, or — when it can never act on
-one, because the routine is gone, off or retired and the trigger was deleted — DROPS it with a
-line saying so (`drop`). An entry that vanishes silently reads exactly like one that was handled.
-
-Queue-ordered names carry the F298 contract: a second-resolution stamp + a zero-padded
-nanosecond sample + random hex. The nanosecond sample makes a same-second burst sort
-strictly in queue order; the hex only de-collides parallel writers. Id-addressed spools
-(schedule-once's `req-<id>`) pass their own `name` instead — their consumption order is
-semantic (`fire_at`), not positional.
+A rider's own module keeps only its vocabulary — family name, prefix, what its records mean;
+everything mechanical is here. Consumption is the daemon's: it fires an entry and unlinks it,
+or DROPS one it can never act on with a log line saying so, because an entry that vanishes
+silently reads exactly like one that was handled. A chrono-named spool sorts in queue order;
+an id-addressed one passes its own `name`, its consumption order being semantic.
 """
 
 from __future__ import annotations
@@ -39,7 +26,10 @@ def spool_dir(routines_home: Path, family: str, slug: str) -> Path:
 
 
 def chrono_name(prefix: str) -> str:
-    """A filename that sorts in QUEUE order (F298)."""
+    """A filename that sorts in QUEUE order: a second-resolution stamp, then a zero-padded
+    nanosecond sample that orders a same-second burst, then random hex that only de-collides
+    parallel writers.
+    """
     return f"{prefix}-{run_ts()}-{time.time_ns():020d}-{uuid.uuid4().hex[:6]}.json"
 
 
@@ -73,9 +63,8 @@ def slugs_with(routines_home: Path, family: str, prefix: str) -> list[str]:
 
 def read_state(routines_home: Path, family: str, slug: str) -> dict:
     """The daemon-maintained fire ledger beside one slug's entries ({} when there is none).
-
-    Derived state, never config: the daemon writes it, the routine page renders it, and a
-    hand-broken or missing file reads as "nothing has fired yet" rather than failing a tick.
+    Derived state, never config: a hand-broken or missing file reads as "nothing has fired
+    yet" rather than failing a tick.
     """
     st = read_json(spool_dir(routines_home, family, slug) / "state.json")
     return st if isinstance(st, dict) else {}
@@ -86,10 +75,8 @@ def write_state(routines_home: Path, family: str, slug: str, state: dict) -> Non
 
 
 def drop(paths: list[Path], *, what: str, slug: str, reason: str) -> None:
-    """Consume entries UNFIRED, and say so in the daemon log.
-
-    `what` names the family in the operator's own words ("trigger events", "schedule-once
-    requests") — the one thing that differed between the two copies this replaces.
+    """Consume entries UNFIRED, and say so in the daemon log. `what` names the family in the
+    operator's own words ("trigger events", "schedule-once requests").
     """
     for p in paths:
         p.unlink(missing_ok=True)

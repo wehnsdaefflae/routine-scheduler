@@ -5,7 +5,7 @@ import json
 import pytest
 
 from helpers import seed_local_reminders
-from rsched.hooks import store as hookstore
+from rsched.hooks import mirror as hookmirror
 from rsched.reminders import reminders as store
 from rsched.reminders.reminders import Reminder
 
@@ -22,9 +22,9 @@ def _dispose(routine_dir, rid, disposition, run_id=""):
     (`hookmirror.reminder_disposed`): the disposition a run holds is read from the stream."""
     held = next(r for r in store.load_local(routine_dir)[0] if r.id == rid)
     out = store.dispose(routine_dir, rid, disposition, run_id=run_id)
-    hookstore.record_reminder(routine_dir.parent, record=held.as_record(),
-                              routine=routine_dir.name, run_id=run_id,
-                              target=routine_dir.name, disposition=disposition)
+    hookmirror.record_reminder(routine_dir.parent, record=held.as_record(),
+                               routine=routine_dir.name, run_id=run_id,
+                               target=routine_dir.name, disposition=disposition)
     return out
 
 

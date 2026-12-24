@@ -19,7 +19,7 @@ ledger; it only has to be able to hand it back unchanged.
 
 from __future__ import annotations
 
-from rsched.hooks import Hook
+from rsched.hooks.model import Hook
 
 from .itemproj import entry_hook
 

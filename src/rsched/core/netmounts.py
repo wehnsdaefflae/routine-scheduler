@@ -1,19 +1,11 @@
 """Which paths live on a NETWORK filesystem — decided from the mount table, never by a stat.
 
-The files card (`api_runs.run_files`) asks of every row whether the console could serve it, and
-answering that means resolving the path and statting it. On a local disk that costs microseconds;
-on an sshfs share every path component is a network round trip, and a conversation
-run whose card listed 307 rows on the NAS share took 73.7 s to answer it once, 4 s for a single
-row. So the card has to know WHICH rows are behind such a mount before it touches them, and the
-only way to know that without touching them is lexical: the path lies under a mount point whose
-filesystem type is a network or FUSE one (`/proc/self/mounts`).
-
-`autofs` counts: the NAS share is an automount (`timeout=600`), and while it is unmounted only
-the autofs entry is listed — the next access is the one that pays the SSH connect. `fuseblk` does
-not: it is a local block device read through FUSE (NTFS, exFAT).
-
-A local path that is a SYMLINK into a share is not caught: telling it apart needs the very
-resolution this module exists to avoid. It is checked as local, which is correct and only slower.
+On a network share every path component is a round trip, so a caller that must know which
+paths are behind one BEFORE touching them can only ask lexically: the path lies under a mount
+point whose filesystem type is a network or FUSE one. `autofs` counts — it is what an
+automounted share lists while unmounted, and the next access pays the connect; `fuseblk` does
+not, being a local block device. A local SYMLINK into a share is not caught: telling it apart
+needs the resolution this avoids, so it is checked as local — correct, only slower.
 """
 
 from __future__ import annotations
@@ -21,8 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-#: Filesystem types whose metadata calls cross a network. `fuse.*` is any FUSE filesystem except
-#: the local `fuseblk`; `autofs` is the placeholder an automounted share leaves while unmounted.
+#: Filesystem types whose metadata calls cross a network, beside every `fuse.*` one.
 _NETWORK_TYPES = frozenset({"nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "ceph", "autofs"})
 
 MOUNTS = Path("/proc/self/mounts")
@@ -33,9 +24,8 @@ def _is_network(fstype: str) -> bool:
 
 
 def network_mounts(mounts: Path = MOUNTS) -> tuple[Path, ...]:
-    """Every mount point whose filesystem is a network or FUSE one, deepest first. Read once per
-    files-card request: the table is a few dozen lines of procfs, never a network call. A table
-    that cannot be read yields none, so every row is checked as local — slower, never wrong.
+    """Every mount point whose filesystem is a network or FUSE one, deepest first. A table
+    that cannot be read yields none, so every path is checked as local — slower, never wrong.
     """
     try:
         lines = mounts.read_text(encoding="utf-8", errors="replace").splitlines()

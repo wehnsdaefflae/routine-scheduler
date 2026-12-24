@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from helpers import prompt_text, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
+from rsched.hooks import mirror as hookmirror
 from rsched.hooks import store as hookstore
 from rsched.reminders import reminderproj
 from rsched.reminders import reminders as store
@@ -74,10 +75,10 @@ def test_the_consoles_delete_reaches_the_stream_too(api_client, make_routine):
                             created_run="r:1", stats=store.blank_stats())
     store.save_local(d, [doomed, kept], {})
     # the write's own row, as the run that set it would have left on the stream
-    hookstore.record_reminder(d.parent, record=doomed.as_record(), routine="consoledel",
-                              run_id="consoledel:20260101-010101")
-    hookstore.record_reminder(d.parent, record=kept.as_record(), routine="consoledel",
-                              run_id="consoledel:20260101-010101")
+    hookmirror.record_reminder(d.parent, record=doomed.as_record(), routine="consoledel",
+                               run_id="consoledel:20260101-010101")
+    hookmirror.record_reminder(d.parent, record=kept.as_record(), routine="consoledel",
+                               run_id="consoledel:20260101-010101")
 
     assert c.delete(f"/api/routines/consoledel/reminders/{doomed.id}").json() == {
         "ok": True, "remaining": 1}
@@ -105,7 +106,7 @@ def test_the_live_set_a_run_holds_is_served_from_the_stream(make_routine):
                            stats={"fires": 4, "could_not": 0, "would_have": 3, "did": 0,
                                   "didnt": 0})
     store.save_local(d, [stale], {})
-    hookstore.record_reminder(
+    hookmirror.record_reminder(
         d.parent, record={**stale.as_record(), "regex": "^shell: rm -rf",
                           "description": "the stream's wording"},
         routine="holds", run_id="holds:20260101-010101")
@@ -113,8 +114,8 @@ def test_the_live_set_a_run_holds_is_served_from_the_stream(make_routine):
     only = store.Reminder(id="rem-20260101-010101-10", regex="^util:fresh",
                           description="stream only", scope="local", kind="action",
                           created_run="r:2", stats=store.blank_stats())
-    hookstore.record_reminder(d.parent, record=only.as_record(), routine="holds",
-                              run_id="holds:20260101-010101")
+    hookmirror.record_reminder(d.parent, record=only.as_record(), routine="holds",
+                               run_id="holds:20260101-010101")
 
     # the POSITIONAL signature every existing caller uses, deliberately: this must fail on an
     # uncut tree because of WHERE the definitions came from, not because a keyword is unknown
@@ -149,8 +150,8 @@ def test_the_health_view_serves_the_streams_definition_with_the_stored_tally(mak
     store.save_local(d, [stale], {})
     current = store.Reminder(**{**stale.as_record(), "regex": "^util:CURRENT",
                                 "description": "the stream's wording"})
-    hookstore.record_reminder(d.parent, record=current.as_record(), routine="served",
-                              run_id="served:20260101-010101")
+    hookmirror.record_reminder(d.parent, record=current.as_record(), routine="served",
+                               run_id="served:20260101-010101")
 
     payload = health_cautions.cautions(ServerConfig(routines_home=d.parent), d)
 
@@ -172,15 +173,15 @@ def test_a_holders_disposition_does_not_take_over_a_foreign_hooks_ownership(make
                              owner="sibling", kind="action", created_run="sibling:1",
                              stats=store.blank_stats())
     # the sibling SETS the hook on `holder` — addressed to the holder, origin the sibling
-    hookstore.record_reminder(d.parent, record=foreign.as_record(), routine="sibling",
-                              run_id="sibling:20260101-010101", target="holder")
+    hookmirror.record_reminder(d.parent, record=foreign.as_record(), routine="sibling",
+                               run_id="sibling:20260101-010101", target="holder")
     first = reminderproj.definitions(d.parent, routine="holder")[foreign.id]
     assert first["owner"] == "sibling", first
 
     # the HOLDER then mutes it for the rest of its run — its own say, not a transfer of title
-    hookstore.record_reminder(d.parent, record=foreign.as_record(), routine="holder",
-                              run_id="holder:20260101-020202", target="holder",
-                              disposition="mute")
+    hookmirror.record_reminder(d.parent, record=foreign.as_record(), routine="holder",
+                               run_id="holder:20260101-020202", target="holder",
+                               disposition="mute")
 
     after = reminderproj.definitions(d.parent, routine="holder")[foreign.id]
     assert after["disposition"] == "mute", after

@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import expect
 
-from rsched.hooks import store
+from rsched.hooks import mirror
 from rsched.messages.reports import reportproj
 from rsched.scheduling import scheduleproj
 
@@ -30,14 +30,14 @@ def _end(ui, hook_id, event) -> None:
 
 
 def _inject(ui, *, via, text, run_id="uir:20260715-100000", turn=3) -> None:
-    store.record_injection(ui.routines, run_id=run_id, turn=turn, via=via, text=text,
-                           routine="uir")
+    mirror.record_injection(ui.routines, run_id=run_id, turn=turn, via=via, text=text,
+                            routine="uir")
 
 
 def _runtree(ui, *, delivered, title, addressee="parent", turn=5,
              run_id="uir:20260715-100000") -> None:
-    store.record_runtree(ui.routines, hook_id=f"rt-{turn}", routine="uir", run_id=run_id,
-                         turn=turn, addressee=addressee, title=title, delivered=delivered)
+    mirror.record_runtree(ui.routines, hook_id=f"rt-{turn}", routine="uir", run_id=run_id,
+                          turn=turn, addressee=addressee, title=title, delivered=delivered)
 
 
 def test_the_panel_lists_what_fires_next_and_who_spoke_into_which_run(ui, ui_page):
@@ -114,10 +114,10 @@ def test_the_panel_reads_the_whole_stream_by_recipient_not_only_the_two_windows(
     that seeded an injection."""
     _inject(ui, via="web-converse", text="stop and read the gate")
     _runtree(ui, delivered=True, title="the fold is green")
-    store.record_reminder(ui.routines, record={"id": "rem-1", "regex": "^shell: rm ",
+    mirror.record_reminder(ui.routines, record={"id": "rem-1", "regex": "^shell: rm ",
                                                "description": "that deletes the tree",
                                                "kind": "action", "scope": "local"},
-                          routine="uir", run_id="uir:20260715-100000")
+                           routine="uir", run_id="uir:20260715-100000")
     reportproj.filed(ui.routines, report_id="R90", routine="uir",
                      run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")
 
@@ -151,8 +151,8 @@ def test_the_stream_list_is_banded_rather_than_one_flat_list(ui, ui_page):
     _inject(ui, via="web-converse", text="stop and read the gate")
     # a run of a routine this instance does NOT have: a finished conversation or a retired
     # routine, whose rows nothing will ever read
-    store.record_injection(ui.routines, run_id="c-20260101-000000:20260101-000000", turn=2,
-                           via="web", text="an old conversation", routine="c-20260101-000000")
+    mirror.record_injection(ui.routines, run_id="c-20260101-000000:20260101-000000", turn=2,
+                            via="web", text="an old conversation", routine="c-20260101-000000")
     reportproj.filed(ui.routines, report_id="R90", routine="uir",
                      run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")
 

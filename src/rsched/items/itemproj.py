@@ -32,8 +32,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core.ids import now_iso
-from rsched.hooks import Hook, addressee
 from rsched.hooks import store as hookstore
+from rsched.hooks.model import Hook, addressee
 
 #: The stream rows this module writes and reads. `item` is the hook SOURCE; `observed` is the
 #: one event an item row can carry, and it is about a REPORT rather than about one id.

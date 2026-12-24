@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from helpers import reminder, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
+from rsched.hooks import mirror as hookmirror
 from rsched.hooks import store as hookstore
 from rsched.messages.reports import reports
 from rsched.reminders import reminders as remstore
@@ -147,7 +148,7 @@ def test_a_failing_mirror_cannot_break_the_write_it_records(make_routine, script
     def boom(*_a, **_k):
         raise OSError("the control directory is read-only")
 
-    monkeypatch.setattr(hookstore, "record_reminder", boom)
+    monkeypatch.setattr(hookmirror, "record_reminder", boom)
     d = make_routine(slug="remr")
     set_capabilities(d, reminders="local")
     scripted([{"say": "Noting.", "kind": "read_file", "path": "LEDGER.md",

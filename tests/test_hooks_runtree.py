@@ -9,6 +9,7 @@ from helpers import run_context
 from rsched.config import ServerConfig
 from rsched.engine.children import runtree
 from rsched.engine.loop import control
+from rsched.hooks import model as hooks_model
 from rsched.hooks import store
 from rsched.messages import channels, inbox
 from runtree_builders import TS, _child_ctx, _loop, _sub
@@ -230,8 +231,7 @@ def test_the_hook_is_one_configuration_of_the_same_record(make_routine, tmp_path
     assert hook.payload["title"] == "brief is wrong"
     assert hook.origin["run_id"] == child.run_id
     assert not hook.holds(), "rule 2: only hold_before_action can change control flow"
-    import rsched.hooks as hooks_pkg
-    assert "runtree" in hooks_pkg.SOURCES
+    assert "runtree" in hooks_model.SOURCES
 
 
 def test_the_report_action_routes_a_runtree_target_without_making_an_item(make_routine,

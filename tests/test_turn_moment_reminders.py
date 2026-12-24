@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.reminders import remind
-from rsched.hooks import TURN_MOMENTS
+from rsched.hooks.model import TURN_MOMENTS
 from rsched.readmodels import gatereplay
 from rsched.reminders import reminders as store
 from scripted_endpoint import finish, write_file

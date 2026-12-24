@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from rsched.hooks import addressee as hook_addressee
+from rsched.hooks.model import addressee as hook_addressee
 from rsched.messages import inbox
 
 #: The delivery channel. On `inbox.MACHINE_VIAS`, so a hook from another run is never counted
@@ -173,7 +173,7 @@ def send(loop, *, target: str, title: str, detail: str, disposal: dict | None = 
     Ledger-disposal fields in `disposal` are NAMED back (`ignored_disposal`). Best-effort on the
     WRITE: a failed delivery reports `delivered: False` and never aborts the sending run.
     """
-    from rsched.hooks import store
+    from rsched.hooks import mirror
 
     ctx = loop.ctx
     directory, address, refusal = resolve(loop, target)
@@ -189,9 +189,9 @@ def send(loop, *, target: str, title: str, detail: str, disposal: dict | None = 
                            extra={"hook": hid, "from": ctx.run_id, "addressee": address})
     except OSError:
         delivered = False
-    store.record_runtree(ctx.server.routines_home, hook_id=hid, routine=ctx.routine.slug,
-                         run_id=ctx.run_id, turn=ctx.turn, addressee=address,
-                         title=title, delivered=delivered)
+    mirror.record_runtree(ctx.server.routines_home, hook_id=hid, routine=ctx.routine.slug,
+                          run_id=ctx.run_id, turn=ctx.turn, addressee=address,
+                          title=title, delivered=delivered)
     note = ("delivered at that run's next turn boundary; it is a hook, not an item, so "
             "it has no R id and nothing is owed to the ledger")
     # The warning rides the EXISTING note, which `obs_admin` renders verbatim — no new key.
