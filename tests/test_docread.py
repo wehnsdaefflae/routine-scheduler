@@ -18,7 +18,8 @@ from helpers import needs_uv, run_context, server_config
 from rsched.engine.files import docread, fileops
 from rsched.engine.loop.history import seen_paths
 from rsched.engine.observations.obs_files import format_files
-from rsched.execution import utils_run
+from rsched.execution import process, utils_run
+from rsched.redaction.captured_output import CapturedOutput
 from rsched.sandbox import sandbox
 from rsched.utils import calltree, library
 
@@ -292,8 +293,8 @@ def test_offline_narrows_a_tree_the_engine_will_not_take_online(tmp_path, monkey
                         lambda script, policy, _home, **_kw: prewarmed.append(script))
     monkeypatch.setattr(utils_run.sandbox, "wrap",
                         lambda cmd, **kw: wrapped.append(kw["net"]) or cmd)
-    monkeypatch.setattr(utils_run, "run_jailed", lambda *a, **k: utils_run.Jailed(
-        0, utils_run.CapturedOutput(""), utils_run.CapturedOutput(""), False))
+    monkeypatch.setattr(process, "run_jailed", lambda *a, **k: process.Jailed(
+        0, CapturedOutput(""), CapturedOutput(""), False))
     off = sandbox.SandboxPolicy(mode="off")
     utils_run.run_util(home, "caller", [], policy=off)
     assert wrapped == [True] and prewarmed == []          # the tree is outbound…

@@ -113,7 +113,7 @@ def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,  # no
                           if allowed_tools is not None else None)
     loop.abort_event = abort_event or threading.Event()
     # The same check, where the jailed runner can ask it: a util, script or shell command in
-    # flight ends with this run (RunContext.aborted, utils_run.run_jailed).
+    # flight ends with this run (RunContext.aborted, process.run_jailed).
     ctx.aborted = loop._aborted
     loop.subruns = SubrunManager(loop)
     loop.messages = []

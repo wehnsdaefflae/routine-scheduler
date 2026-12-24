@@ -29,7 +29,7 @@ from rsched.engine.memory.memops import do_memory_read, do_memory_write, do_read
 from rsched.engine.models.llmaction import do_list_models
 from rsched.engine.observations.observations import truncate
 from rsched.engine.observations.output_compression import command_output
-from rsched.execution import utils_run
+from rsched.execution import process, utils_run
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes as _jail_notes
 from rsched.utils import catalog, library
@@ -81,7 +81,7 @@ def _note_if_killed(ctx: RunContext, kind: str, name: str, code: int) -> dict:
     — an upper bound on the one that died.
 
     Negative must mean a SIGNAL and nothing else, which is why the deadline exits
-    `utils_run.TIMEOUT_EXIT` (124, positive) for all three kinds.
+    `process.TIMEOUT_EXIT` (124, positive) for all three kinds.
     """
     if code >= 0:
         return {}
@@ -112,11 +112,11 @@ def _note_if_killed(ctx: RunContext, kind: str, name: str, code: int) -> dict:
 
 
 def _ended_by_abort(ctx: RunContext, code: int) -> bool:
-    """Whether the run's abort ended this util or script call (`utils_run.run_jailed`). A
+    """Whether the run's abort ended this util or script call (`process.run_jailed`). A
     command that exited `ABORT_EXIT` by itself just as its run was aborted counts as ended by
     the abort — it would have been, a moment later.
     """
-    return code == utils_run.ABORT_EXIT and ctx.aborted()
+    return code == process.ABORT_EXIT and ctx.aborted()
 
 
 def _ended_by_cancel(code: int) -> bool:
@@ -124,7 +124,7 @@ def _ended_by_cancel(code: int) -> bool:
     only when its own `cancelled` callback said so, so the code alone is the evidence. Deadline,
     abort and cancel call for three different next moves, so the observation names which.
     """
-    return code == utils_run.CANCEL_EXIT
+    return code == process.CANCEL_EXIT
 
 
 def _ended_by_a_person(ctx: RunContext, code: int) -> str | None:

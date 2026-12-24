@@ -13,7 +13,7 @@ from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.observations.observations import format_observation
-from rsched.execution import utils_run
+from rsched.execution import process
 from rsched.permissions.capabilities import GATED_KINDS
 from rsched.permissions.grantpolicy import GrantPolicy
 
@@ -184,7 +184,7 @@ def test_an_ordinary_exit_carries_no_kill_fields(shell_ctx):
 
 def test_timeout_ends_the_process_group_and_reports_124(shell_ctx):
     obs = dispatch({"kind": "shell", "command": "sleep 30", "timeout_s": 1}, shell_ctx)
-    assert obs["exit"] == utils_run.TIMEOUT_EXIT == 124
+    assert obs["exit"] == process.TIMEOUT_EXIT == 124
     assert obs["timed_out"] is True
     assert "timed out after 1s (process group terminated)" in obs["stderr"]
 
@@ -211,11 +211,11 @@ def test_no_store_secret_reaches_the_command(shell_ctx, monkeypatch):
 
 
 def test_output_is_capped_per_stream_and_spilled_in_full(shell_ctx):
-    """ONE capture envelope for all three callable kinds (`utils_run.OUTPUT_CAP`, read through
+    """ONE capture envelope for all three callable kinds (`process.OUTPUT_CAP`, read through
     `captured_output.read_capped`), and the band between that and the (much smaller)
     observation cap is saved to `.util_outputs/` like a util's."""
     from rsched.engine.observations.observations import OBS_CAP_CHARS
-    from rsched.execution.utils_run import OUTPUT_CAP
+    from rsched.execution.process import OUTPUT_CAP
 
     shell_ctx.turn = 7
     obs = dispatch({"kind": "shell",
@@ -273,7 +273,7 @@ def test_the_deadline_is_not_a_signal_and_raises_no_kernel_kill_event(shell_ctx,
     """The complement of the test above, and the reason `TIMEOUT_EXIT` is positive."""
     shell_ctx.server.routines_home = tmp_path / "rhome"
     obs = dispatch({"kind": "shell", "command": "sleep 30", "timeout_s": 1}, shell_ctx)
-    assert obs["exit"] == utils_run.TIMEOUT_EXIT  # positive, so it is not read as a signal
+    assert obs["exit"] == process.TIMEOUT_EXIT  # positive, so it is not read as a signal
     assert not health_events(tmp_path / "rhome", event="util_killed")   # no KERNEL-KILL event
 
 
@@ -285,7 +285,7 @@ def test_the_runs_abort_is_not_a_signal_either(shell_ctx, tmp_path):
     shell_ctx.aborted = (shell_ctx.routine.dir / "started").exists
     obs = dispatch({"kind": "shell", "command": "touch started; sleep 30", "timeout_s": 60},
                    shell_ctx)
-    assert obs["exit"] == utils_run.ABORT_EXIT == 130
+    assert obs["exit"] == process.ABORT_EXIT == 130
     assert obs["aborted"] is True
     assert "timed_out" not in obs
     assert "the command was ended by the run's abort after" in obs["stderr"]
@@ -307,7 +307,7 @@ def test_each_ending_has_its_code_defined_in_exactly_one_place(name):
                 if any(isinstance(n, ast.Name) and n.id == name
                        and isinstance(n.ctx, ast.Store)
                        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))))]
-    assert definers == ["execution/utils_run.py"], definers
+    assert definers == ["execution/process.py"], definers
 
 
 # --- D158-C: a shell write is an UNGATED write, and the transcript must say so ----------------

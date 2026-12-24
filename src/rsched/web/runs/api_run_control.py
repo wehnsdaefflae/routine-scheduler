@@ -11,7 +11,7 @@ from out here, because the engine is the single writer of everything under `runs
 `cancel-action` is the one intent read MID-turn, and for a reason the others do not have: the
 engine is blocked inside the running call, so a boundary-applied cancel would arrive only after
 the thing it was meant to stop had ended. It is still only recorded here; the engine polls it
-(`engine.control.cancelled_for_turn`, inside `utils_run.run_jailed`'s existing abort poll).
+(`engine.control.cancelled_for_turn`, inside `process.run_jailed`'s existing abort poll).
 """
 
 from __future__ import annotations
@@ -247,7 +247,7 @@ class ActionCancel(BaseModel):
 def cancel_action(request: Request, run_id: str, body: ActionCancel) -> dict:
     """Stop the util, script or shell command RUNNING RIGHT NOW, without ending the run (F586,
     decided as D160-C). Writes control.json; the call itself is polled out of it by
-    `engine.control.cancelled_for_turn` inside `utils_run.run_jailed`'s existing wait, so the
+    `engine.control.cancelled_for_turn` inside `process.run_jailed`'s existing wait, so the
     cancel is read mid-turn rather than at a boundary the blocked engine has not reached.
 
     THE TURN IS REQUIRED, and it is the whole correctness of this endpoint. A bare "cancel the

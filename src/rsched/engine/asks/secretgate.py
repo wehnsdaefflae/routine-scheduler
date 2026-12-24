@@ -106,7 +106,7 @@ class Withheld(NamedTuple):
 
     @property
     def names(self) -> set[str]:
-        """Every name to scrub from the child env — `utils_run.scoped_env`'s `withhold`."""
+        """Every name to scrub from the child env — `childenv.scoped_env`'s `withhold`."""
         return {*self.optional, *self.declined}
 
     def note(self, ctx) -> dict:

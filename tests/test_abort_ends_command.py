@@ -17,7 +17,7 @@ from rsched.engine.budgets.budgets_config import Budgets
 from rsched.engine.loop.control import request_abort
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.runtime import run_routine
-from rsched.execution import scripts, shellrun, utils_run
+from rsched.execution import process, scripts, shellrun
 from rsched.readmodels import util_stats
 from rsched.runs.transcript import Transcript, read_events
 from rsched.sandbox import sandbox
@@ -45,13 +45,13 @@ def _gone(pid: int, limit: float = 10.0) -> bool:
 def test_the_runs_abort_ends_the_command_and_its_whole_group(tmp_path):
     member = tmp_path / "member"
     started = time.monotonic()
-    res = utils_run.run_jailed(["bash", "-c", f"echo started; {GROUP}"], env=PATH_ENV,
+    res = process.run_jailed(["bash", "-c", f"echo started; {GROUP}"], env=PATH_ENV,
                                cwd=tmp_path, timeout=30, label="the command",
                                aborted=member.exists)
     assert time.monotonic() - started < 15          # the abort ended it, not the deadline
     assert res.aborted is True
     assert res.timed_out is False
-    assert res.exit_code == utils_run.ABORT_EXIT == 130
+    assert res.exit_code == process.ABORT_EXIT == 130
     assert "started" in res.stdout                  # what it printed before the end survives
     assert ENDED.search(res.stderr)
     assert "the command was ended by the run's abort" in res.stderr
@@ -59,11 +59,11 @@ def test_the_runs_abort_ends_the_command_and_its_whole_group(tmp_path):
 
 
 def test_a_run_already_stopping_starts_nothing(tmp_path):
-    res = utils_run.run_jailed(["bash", "-c", "touch ran"], env=PATH_ENV, cwd=tmp_path,
+    res = process.run_jailed(["bash", "-c", "touch ran"], env=PATH_ENV, cwd=tmp_path,
                                timeout=30, label="util 'x'", aborted=lambda: True)
     assert not (tmp_path / "ran").exists()
     assert res.aborted is True
-    assert res.exit_code == utils_run.ABORT_EXIT
+    assert res.exit_code == process.ABORT_EXIT
     assert res.stderr == "util 'x' was not started: the run was aborted"
 
 
@@ -80,14 +80,14 @@ def test_an_exception_out_of_the_wait_ends_the_group_before_it_propagates(tmp_pa
         return False
 
     with pytest.raises(KeyboardInterrupt):
-        utils_run.run_jailed(["bash", "-c", GROUP], env=PATH_ENV, cwd=tmp_path, timeout=30,
+        process.run_jailed(["bash", "-c", GROUP], env=PATH_ENV, cwd=tmp_path, timeout=30,
                              aborted=interrupted)
     assert _gone(int(member.read_text(encoding="utf-8")))
 
 
 def test_without_an_abort_check_the_command_runs_to_its_end(tmp_path):
     """Callers outside any run (the CLI, a selftest from the web, notify) pass none."""
-    res = utils_run.run_jailed(["bash", "-c", "sleep 0.3; echo done"], env=PATH_ENV,
+    res = process.run_jailed(["bash", "-c", "sleep 0.3; echo done"], env=PATH_ENV,
                                cwd=tmp_path, timeout=30)
     assert res.aborted is False
     assert res.exit_code == 0
@@ -118,7 +118,7 @@ def test_both_riders_report_an_abort_with_what_was_printed(tmp_path, make_routin
         code, out, err = scripts.run_script(routine, "slow", [], policy=policy,
                                             libraries_home=tmp_path / "lib", timeout=30,
                                             aborted=printed.exists)
-    assert code == utils_run.ABORT_EXIT
+    assert code == process.ABORT_EXIT
     assert "early" in out
     assert ENDED.search(err)
 
@@ -135,7 +135,7 @@ def test_a_venv_build_the_abort_ended_reports_the_abort(tmp_path, make_routine):
     code, out, err = scripts.run_script(routine, "fresh", [],
                                         policy=sandbox.SandboxPolicy(mode="off", own_dir=routine),
                                         libraries_home=tmp_path / "lib", aborted=lambda: True)
-    assert code == utils_run.ABORT_EXIT
+    assert code == process.ABORT_EXIT
     assert out == ""
     assert err == "venv setup (venv) was not started: the run was aborted"
 
@@ -177,7 +177,7 @@ def test_an_abort_ends_the_shell_command_in_flight(make_routine, scripted):
     obs = next(e["payload"] for e in events if e["type"] == "observation")
     assert obs["kind"] == "shell"
     assert obs["aborted"] is True
-    assert obs["exit"] == utils_run.ABORT_EXIT
+    assert obs["exit"] == process.ABORT_EXIT
     assert ENDED.search(obs["stderr"])
     assert events[-1]["type"] == "finish"
     assert events[-1]["payload"]["status"] == "aborted"
@@ -248,7 +248,7 @@ def test_an_aborted_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     library.write_util_file(tmp_path, "slowpoke", SLOW_UTIL)
     ticks: list = []
     obs = do_util({"kind": "util", "name": "slowpoke", "args": []}, _util_ctx(tmp_path, ticks))
-    assert obs["exit"] == utils_run.ABORT_EXIT
+    assert obs["exit"] == process.ABORT_EXIT
     assert obs["aborted"] is True
     assert "hint" not in obs
     assert "usage" not in obs

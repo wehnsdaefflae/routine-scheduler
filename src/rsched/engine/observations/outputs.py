@@ -1,7 +1,7 @@
 """The command-output spill store — `.util_outputs/`, the engine's copy of output too large
 for the observation that carried it (`util`, `script`, `shell`, and any other kind that spills).
 
-Output is captured up to `utils_run.OUTPUT_CAP` and cut to `OBS_CAP_CHARS` for the observation;
+Output is captured up to `process.OUTPUT_CAP` and cut to `OBS_CAP_CHARS` for the observation;
 the transcript records only the truncated text, and re-running is no recovery for anything
 non-deterministic, paid or time-bound. This store keeps exactly the band between the two caps
 and NOTHING else — an output the observation carried whole is already in the transcript.
@@ -21,11 +21,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rsched.core.paths import atomic_write, ensure_gitignored
+from rsched.sandbox.sealednames import OUTPUTS_DIR
 
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
-OUTPUTS_DIR = ".util_outputs"
 KEEP_RUNS = 5
 
 

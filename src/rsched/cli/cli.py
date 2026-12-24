@@ -61,7 +61,7 @@ def cmd_run_once(args) -> int:
         return 2
 
     # Ctrl-C is the abort, never a KeyboardInterrupt: the flag ends a util, script or shell
-    # command in flight through `procgroup.terminate` (utils_run.run_jailed) — the terminal's
+    # command in flight through `procgroup.terminate` (process.run_jailed) — the terminal's
     # SIGINT itself never reaches one, since it runs in a session of its own — and the run then
     # writes its own `aborted` close-out.
     # F751: each handler records WHO it is before raising the flag — a signal carries no
@@ -131,7 +131,7 @@ def cmd_engine_run(args) -> int:
     if args.run_ts:
         set_sink(FileSink(routine_dir / "runs" / args.run_ts / "llm-tasks.jsonl"))
     # The daemon's abort (runner_state.abort_process): the flag ends the run at its next turn
-    # boundary and a util, script or shell command in flight at once (utils_run.run_jailed).
+    # boundary and a util, script or shell command in flight at once (process.run_jailed).
     # Neither of the daemon's signals reaches that command — it leads a group of its own.
     # F751: the handler records what it KNOWS — that a signal arrived — and a door that wrote
     # a breadcrumb into the run dir first (a console cancel, `rsched abort`) outranks it, since

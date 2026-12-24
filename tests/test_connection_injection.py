@@ -1,4 +1,4 @@
-"""Engine-side OAuth token injection: `_child_env` gives a util an engine-provided access token
+"""Engine-side OAuth token injection: `util_env` gives a util an engine-provided access token
 ONLY if the util declares the var (the declared-only invariant, extended to non-store secrets), and
 `exec_env._connection_env` resolves a routine's `connections:` bindings to those env vars."""
 
@@ -10,7 +10,7 @@ from helpers import util_library
 from rsched.connections import store
 from rsched.connections.store import Connection
 from rsched.engine.actions.exec_env import _connection_env
-from rsched.execution import utils_run
+from rsched.execution import childenv
 
 DECLARING = '''"""notionish — declares the OAuth token var.
 
@@ -34,13 +34,13 @@ print("hi")
 
 def test_declared_extra_is_injected(tmp_path):
     home = util_library(tmp_path, "notionish", DECLARING)
-    env = utils_run._child_env(home, "notionish", {"NOTION_ACCESS_TOKEN": "AT"})
+    env = childenv.util_env(home, "notionish", {"NOTION_ACCESS_TOKEN": "AT"})
     assert env["NOTION_ACCESS_TOKEN"] == "AT"
 
 
 def test_undeclared_extra_is_absent(tmp_path):
     home = util_library(tmp_path, "plainish", PLAIN)
-    env = utils_run._child_env(home, "plainish", {"NOTION_ACCESS_TOKEN": "AT"})
+    env = childenv.util_env(home, "plainish", {"NOTION_ACCESS_TOKEN": "AT"})
     assert "NOTION_ACCESS_TOKEN" not in env
 
 
@@ -48,7 +48,7 @@ def test_undeclared_extra_scrubbed_even_if_inherited(tmp_path, monkeypatch):
     # the invariant: an undeclared secret must not reach the child by ANY route, incl. inherited env
     monkeypatch.setenv("NOTION_ACCESS_TOKEN", "leaked-from-daemon-env")
     home = util_library(tmp_path, "plainish", PLAIN)
-    env = utils_run._child_env(home, "plainish", {"NOTION_ACCESS_TOKEN": "AT"})
+    env = childenv.util_env(home, "plainish", {"NOTION_ACCESS_TOKEN": "AT"})
     assert "NOTION_ACCESS_TOKEN" not in env
 
 

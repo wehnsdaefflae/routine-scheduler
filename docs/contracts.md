@@ -244,7 +244,7 @@ entry for what you are about to touch.
   `offline` and with no secret, which streams Markdown into a private DROP DIRECTORY under
   `tempfile.gettempdir()` (`docread.DROP_PREFIX`) that the ENGINE then moves into the
   content-hash cache `.doc_cache/<sha256>.md` (engine-owned, gitignored, pruned). The two steps
-  are not a nicety: `.doc_cache/` is one of `ownseal.SEALED_DIRS`, so the util has no right to
+  are not a nicety: `.doc_cache/` is one of `ownseal.sealed_names`, so the util has no right to
   create a name in the engine's own cache, Landlock has no deny rule to except it with, and
   pre-creating the file does not help because the util atomic-writes BESIDE its `--out` target.
   Handing it the cache path killed every FIRST conversion in a routine dir with `[Errno 13]
@@ -845,7 +845,7 @@ by a test, by the engine, or by a past incident.
   the routine's own directory, every callable kind must have that directory read-write, and a
   narrower Landlock rule beneath an allowed directory subtracts nothing. So a `shell` heredoc, a
   script, or any `fs: roots` util handed a payload CAN write it, and the change lands at the next
-  run's boot. `utils_run.run_jailed` reads the file either side of every jailed call and names a
+  run's boot. `process.run_jailed` reads the file either side of every jailed call and names a
   change on the call's stderr — detection, not prevention, because the operator's own PATCH is a
   legitimate concurrent writer (F337).
 - **The engine subprocess INHERITS NOTHING — the spawn names its config and its homes.**
@@ -873,7 +873,7 @@ by a test, by the engine, or by a past incident.
   "Git writes"). Git deletes its `index.lock` in its SIGTERM handler only, so `libgit.git`
   runs it in its own process group and ends a timed-out call with SIGTERM first — the
   `subprocess.run` timeout's SIGKILL is what left empty locks in two routine repos on
-  2026-09-30, after which every write there failed while reads worked. `utils_run.run_jailed`
+  2026-09-30, after which every write there failed while reads worked. `process.run_jailed`
   ends a timed-out util, script or `shell` command — or one whose run is aborted — through the
   same `procgroup.terminate`, because git runs inside those too. It waits for EVERY member of
   the group, never its leader alone: in a util git is a grandchild (`uv run` → python → git) and

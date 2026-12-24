@@ -310,7 +310,7 @@ def snapshot_path() -> Path:
     `util-stats` global util) read, so the two never diverge.
 
     Lives under XDG_STATE_HOME (default ~/.local/state) on purpose: a Landlock-jailed util
-    subprocess can read ~/.local/state (sandbox._HOME_RW) but NOT the routines_home/.control
+    subprocess can read ~/.local/state (sandbox.HOME_RW) but NOT the routines_home/.control
     daemon-state area, so a routine's `util-stats` call could never reach a snapshot kept
     under .control/. This same resolution is mirrored by the `util-stats` util.
     """

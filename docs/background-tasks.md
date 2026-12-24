@@ -292,7 +292,7 @@ load, where its spend lands, and who gets it.
   interrupted". The operator read that field and said it described a detach rather than a kill, and
   he was right: the claim holds for the kinds that run inside the interpreter and is FALSE for the
   three that are actually slow. `util`, `script` and `shell` all reach the host through
-  `utils_run.run_jailed`, which has polled a `cancelled` callable inside the wait it performs anyway
+  `process.run_jailed`, which has polled a `cancelled` callable inside the wait it performs anyway
   and ended the command's whole process group through `procgroup.terminate` since F586 (decided
   D160-C; 0.370.2 added the SIGKILL backstop for a group that ignores SIGTERM) — and a backgrounded
   call goes through the ordinary dispatch, so it already received that callable. What stranded the

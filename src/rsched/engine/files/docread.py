@@ -14,7 +14,7 @@ and `offline`. The util writes Markdown to a file and prints only a summary, so 
 holds the document or its conversion as one string.
 
 The util writes into a private DROP DIRECTORY in the system temp dir, not the cache: `.doc_cache/`
-is sealed against jailed subprocesses (`ownseal.SEALED_DIRS`, D179), and the util atomic-writes
+is sealed against jailed subprocesses (`ownseal.sealed_names`, D179), and the util atomic-writes
 BESIDE its `--out` target, so it needs CREATE in the parent. The engine moves the result into
 the cache afterwards (`_store`).
 
@@ -43,16 +43,16 @@ from typing import TYPE_CHECKING
 from rsched.core.paths import atomic_write_json, ensure_gitignored, read_json
 from rsched.engine.loop.run_context import work_dir
 from rsched.execution import utils_run
-from rsched.sandbox import sandbox
+from rsched.sandbox import sandbox, sealednames
 from rsched.utils import calltree, library
 
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
 DOC_UTIL = "doc-read"
-CACHE_DIR = ".doc_cache"
+CACHE_DIR = sealednames.DOC_CACHE_DIR
 #: Prefix of the per-conversion DROP DIRECTORY in the system temp dir (which
-#: `sandbox._toolchain` mounts read-write for every util); named so `_prune` can remove one a
+#: `sandbox.toolchain` mounts read-write for every util); named so `_prune` can remove one a
 #: killed conversion left behind.
 DROP_PREFIX = "rsched-docread-"
 MAX_PAGES = 200

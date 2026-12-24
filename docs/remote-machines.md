@@ -37,7 +37,7 @@ sandboxed:
   - `RSCHED_MACHINES` — non-secret connection metadata (host/user/port/host_key/workdir/…).
   - `RSCHED_MACHINE_KEYS` — `{name: private-key PEM}` (a credential; its name ends in `KEYS`, so
     the util-authoring gate forces its declaration).
-  Both obey the SAME declared-var rule store secrets obey (`utils_run._child_env`): a value reaches
+  Both obey the SAME declared-var rule store secrets obey (`childenv.util_env`): a value reaches
   a util iff the routine binds the machine AND the util declares the var. A run may request an
   unbound catalog machine (`ask_user` with `request: "machine:<name>"`,
   docs/rules-permissions.md): allow-forever adds the binding; allow-now covers EXEC for the

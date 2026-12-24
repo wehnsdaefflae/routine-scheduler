@@ -31,10 +31,10 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | `fleet` | lanes, standing jobs, shared stores, slug incarnations |
 | `endpoints` | model transports, the route catalog, limits, prices, failover |
 | `redaction` | credential needles and the screens that keep them out of records |
-| `utils` | the global util library: header contract, catalog, verbs |
+| `utils` | the global util library: header contract, catalog, verbs, call-tree needs |
 | `permissions` | capabilities, grants, the grant policy, read depth |
 | `sandbox` | the Landlock jail, sealed paths, toolchain roots, the micro-VM |
-| `execution` | the one jailed-process seam, `shell`, routine scripts, util staging |
+| `execution` | the one jailed-process seam and its environment, `shell`, routine scripts, util staging |
 | `machines` | remote machines: access, mounts, privilege, the compute queue |
 | `library` | rules, permissions docs, patterns, playbooks, workflow patterns, seeds |
 | `reminders` | reminder stores, matching, tallies |
@@ -746,7 +746,7 @@ routines at turn 0 inside two minutes. Without it that failure mode is visible a
 failing, not as a warning beforehand.
 **Engine injection**:
 `executor.do_util` resolves the routine's bound connections to `{<PROVIDER>_ACCESS_TOKEN: token}`
-and passes them to `utils_run.run_util` as `extra_secrets`; `_child_env` injects each ONLY if the
+and passes them to `utils_run.run_util` as `extra_secrets`; `childenv.util_env` injects each ONLY if the
 util declares the var — so a token reaches a util iff the routine binds the connection AND the util
 declares the var (the `notion` util declares `NOTION_ACCESS_TOKEN`). See docs/oauth-connections.md.
 
@@ -758,7 +758,7 @@ a routine's OWN store (D103, operator decision 2026-08-26 — R497): `SFTP_USER`
 something different to every routine that has one, and one flat namespace forced them either
 to collide or to be spelled by convention. A scoped secret is owned by its routine —
 implicitly exposed to its runs, invisible to every other routine, and SHADOWING a central
-value of the same name (it rides `exec_env._extra_secrets`, which wins the `_child_env`
+value of the same name (it rides `exec_env._extra_secrets`, which wins the `childenv.util_env`
 merge). The exposure gate therefore subtracts a routine's own names before deciding anything
 (`secretgate._own_secrets`), and CAPABILITIES lists the two sets apart so a run never spends a
 turn requesting what it already holds. Both scopes stay under the declared-only rule. Write
@@ -1009,7 +1009,7 @@ and the capabilities digest's catalog listing):
   to call.
 - `.util_outputs/<run-ts>/t<turn>-<util>.out|.err` (`engine/observations/outputs.py`) — util output too large for
   the observation that carried it, saved in full instead of destroyed. A util's stdout is captured up
-  to 1 MB (`utils_run.OUTPUT_CAP`) and then cut to its 8k head for the observation (stderr keeps
+  to 1 MB (`process.OUTPUT_CAP`) and then cut to its 8k head for the observation (stderr keeps
   head and tail), and the
   transcript records the TRUNCATED payload — so that band had no survivor, and re-running is not the
   same data for a fetch, a paid call, or a mailbox read. ONLY truncated output is kept: an output the
@@ -1033,13 +1033,13 @@ and the capabilities digest's catalog listing):
   vision` makes the tree outbound) and with no secret — which writes layout-aware Markdown
   (pymupdf4llm for a PDF, one `<!-- page N of M -->` line per page; markitdown for Office), and
   `read_file` pages that file exactly like a text file. The util does NOT write into this cache
-  and cannot: the cache is inside the routine dir and `ownseal.SEALED_DIRS` withholds
+  and cannot: the cache is inside the routine dir and `ownseal.sealed_names` withholds
   `.doc_cache/` from every jailed subprocess (D179), so the engine's own cache directory is
   invisible to the process it asks to fill it — and Landlock has no deny rule to make an
   exception with, nor does creating the file engine-side first help, because the util
   atomic-writes a temp file BESIDE its `--out` target and so needs CREATE in the target's
   PARENT. The util is therefore handed a private drop directory in the system temp dir (the one
-  tree `sandbox._toolchain` mounts read-write for every util on every run,
+  tree `sandbox.toolchain` mounts read-write for every util on every run,
   `docread.DROP_PREFIX`) and the ENGINE moves the result into the cache, where its own write
   was always legal; the drop dir goes in the call's `finally`, and one a killed conversion left
   behind is swept by the same `_prune` that sweeps a half-written cache dotfile. Until 0.462.0
@@ -1073,7 +1073,7 @@ and the capabilities digest's catalog listing):
   shown in the digest, whose ledger section is the earlier ENTRIES less the last run's own (its
   result is printed just above). SEALED in both layers like `.memory/INDEX.md`: the file-action
   gate refuses a write, edit, delete or move of either (its `rsched/sandbox/sealtable.py` rows, the
-  observation `runledger.REFUSAL`), `ownseal.SEALED_FILES`/`SEALED_DIRS` withhold both from every
+  observation `sealtable.LEDGER_REFUSAL`), `ownseal.sealed_names` withholds both from every
   jailed subprocess, and the operator's file endpoint refuses them by name.
 - `state/`, `inbox/` (daemon/web drop messages + answers here; a message's **`via`**
   is a CLOSED set, `engine/inbox.VIAS`, validated by the one writer `inbox.file_message`, and it
@@ -1250,7 +1250,7 @@ and the capabilities digest's catalog listing):
   SUBPROCESS — it is a real kill: `Pending.stop` is set before the cancel records, the thread
   dispatches against `_cancellable_ctx` (a shallow `__getattr__` proxy carrying `background_stop`,
   which `control.cancelled_for_turn` prefers over its turn-keyed file channel), and
-  `utils_run.run_jailed` ends the command's whole process group through `procgroup.terminate`
+  `process.run_jailed` ends the command's whole process group through `procgroup.terminate`
   (F586/D160-C). A proxy and not a mutated context because the real one is shared with the live
   turn; a delegate and not a copy because transcript/meter/usage-lock IDENTITY carries the
   parked-spend booking (D167). For the reads — inside the interpreter, where
@@ -2873,7 +2873,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   in one waits for the call or for the SIGKILL. A util, script or `shell` command in flight is
   the one thing the flag must reach mid-turn: it leads a process group in a session of its own,
   which neither of the daemon's signals touches — the engine's wait on it was its only clock.
-  `utils_run.run_jailed` therefore asks the run's abort check (`RunContext.aborted` — the flag,
+  `process.run_jailed` therefore asks the run's abort check (`RunContext.aborted` — the flag,
   or a child run's own kill event) every quarter second and ends the group through
   `procgroup.terminate` the moment it says yes. The observation carries `aborted`, exit 130 and
   the note `… was ended by the run's abort after Ns`; the run writes its own `aborted`
@@ -2960,7 +2960,7 @@ silent way. Three rules close that, each where it happened:
   USB-attached SSD whose bridge aborts a stalled command at the 30 s SCSI timeout. A git blocked
   in that I/O runs its handler only once the I/O returns. The wait ends as soon as the group is
   empty, so it costs nothing unless a member outlives SIGTERM. It covers EVERY member of the
-  group, not its leader alone, because `utils_run.run_jailed` ends a timed-out util, script or
+  group, not its leader alone, because `process.run_jailed` ends a timed-out util, script or
   `shell` command — and one whose run is aborted — through the same helper. There git is rarely
   the leader: under `uv run` → python → git the leader exits within milliseconds of SIGTERM, so
   a wait for it alone SIGKILLed git mid-cleanup (measured on the host: leader gone in 0.01 s, the

@@ -304,7 +304,7 @@ A parent controls its running children with two actions and one invariant:
 - **Abort** — `kill n=N` terminates child run *N* immediately (its partial state is marked in
   the transcript). A util or script call the child has in flight ends with it: the jailed
   runner asks the child's abort check — its own kill event as well as the run-wide abort flag —
-  while the command runs (`utils_run.run_jailed`). This is how a parent stops a child run it no
+  while the command runs (`process.run_jailed`). This is how a parent stops a child run it no
   longer needs; there is nothing else to add for "abort".
 - **Gather** — `wait n=N` / `wait all=true` blocks until a child (or all) finishes; a finished
   child is also announced at the next turn boundary whether or not you are waiting.

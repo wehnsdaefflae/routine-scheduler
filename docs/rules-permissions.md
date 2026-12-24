@@ -894,7 +894,7 @@ docs (they ride the cascade; they grant nothing).
 - **`routine.yaml` writes** — the action path, three times (`grantpolicy`,
   `fileops._write_gate`, `grants`). NOT in the kernel, and it cannot be: the file sits in a
   directory every callable kind must have read-write. A `shell` command, a script or an
-  `fs: roots` util can write it, and `utils_run.run_jailed` reports the change rather than
+  `fs: roots` util can write it, and `process.run_jailed` reports the change rather than
   preventing it (docs/sandboxing.md § `routine.yaml` is sealed at the action layer).
 - **`.memory/` via file actions** — refused twice, and it needs both: `engine/actions/actions.py`
   tests the model's own string inside the schema-retry cycle (no turn spent), and

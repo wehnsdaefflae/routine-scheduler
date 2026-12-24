@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from helpers import seed_report
 from rsched.config import ServerConfig, load_server_config
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.execution import utils_run
+from rsched.execution import childenv
 from rsched.items import records
 from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
 from run_builders import mk_run
@@ -143,13 +143,13 @@ def test_bootstrap_generates_and_backfills_the_routine_token(tmp_path, monkeypat
 
 def test_engine_injects_the_routine_token_for_the_reserved_name(monkeypatch):
     """The util-side override: RSCHED_API_TOKEN resolves to the server's routine_token
-    (beating any secrets-store value in the _child_env merge), so utils talk to the API
+    (beating any secrets-store value in the util_env merge), so utils talk to the API
     on the read-only tier.
     """
     from types import SimpleNamespace
 
     from rsched.engine.actions.exec_env import _extra_secrets
-    from rsched.execution.utils_run import scoped_env
+    from rsched.execution.childenv import scoped_env
     # A REAL ServerConfig: the injection reads are unhedged, and it has every field by birth.
     srv = ServerConfig(routine_token="routine-tok")
     rt = SimpleNamespace(slug="apir", connections={}, machines=[], models={})
@@ -1784,7 +1784,7 @@ def test_secrets_injected_into_utils_and_endpoints(tmp_path, monkeypatch):
     library.write_util_file(home, "declarer", (
         "# /// script\n# ///\n"
         '"""declarer — d.\n\nusage: gu declarer\nsecrets: FOO_TOKEN\ntags: t\nnet: none\nfs: roots\n"""\n'))
-    env = utils_run._child_env(home, "declarer")
+    env = childenv.util_env(home, "declarer")
     assert env["FOO_TOKEN"] == "tok"                 # the declared credential flows through
     assert "BAR_TOKEN" not in env                    # …an UNdeclared store key does not
     assert "OPENROUTER_KEY" not in env               # …and LLM keys never reach utils

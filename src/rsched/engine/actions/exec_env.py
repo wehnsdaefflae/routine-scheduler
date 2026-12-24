@@ -119,7 +119,7 @@ def _extra_secrets(ctx: RunContext, util: str = "") -> dict[str, str]:
     """Engine-resolved, per-run secrets a util may receive (still under the declared-only gate):
     the routine's OWN scoped secrets, OAuth connection access tokens, bound remote-machine
     details/keys, the routine's own inference endpoints and its DECISION catalog. The var names
-    are disjoint, so a plain merge is safe. extra_secrets WIN the `_child_env` merge.
+    are disjoint, so a plain merge is safe. extra_secrets WIN the `childenv.util_env` merge.
 
     ROUTINE-SCOPED SECRETS (D103): a routine's own `secrets.d/<slug>.env` value shadows a
     central one of the same name, for its runs only; no grant is checked.

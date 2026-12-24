@@ -96,7 +96,7 @@ def _notable_stderr(stderr: bytes, *, max_lines: int = 12, max_chars: int = 800)
 #: How long an aborted engine gets between the daemon's SIGTERM and SIGKILL: enough for the
 #: close-out it writes itself — deliberately less than `procgroup.TERM_GRACE_S` (30 s), the
 #: grace a util, script or shell command the run was running gets when the abort ends it
-#: (`utils_run.run_jailed`). An engine killed inside that grace leaves the group's SIGKILL to the
+#: (`process.run_jailed`). An engine killed inside that grace leaves the group's SIGKILL to the
 #: backstop `procgroup.terminate` armed, so the two need no order — and an abort that lands during
 #: a model call, which no signal interrupts, stays a ten-second wait (procgroup's docstring).
 KILL_GRACE_S = 10
@@ -228,7 +228,7 @@ async def abort_process(pid: int | None, started: float | None = None) -> bool:
 
     That group is the engine alone. Every util, script, shell command and git it starts leads
     a group of its own, which neither signal reaches. The abort flag the SIGTERM raises is what
-    ends a util, script or shell command, through the engine's own `utils_run.run_jailed`; a git
+    ends a util, script or shell command, through the engine's own `process.run_jailed`; a git
     is left to finish (`libgit.git`). An engine SIGKILLed while one of those groups is still
     ending leaves the group's SIGKILL to `procgroup.terminate`'s backstop
     (`procgroup.TERM_GRACE_S + 1`, 31 s — NOT this module's `KILL_GRACE_S`, which is only the

@@ -1,30 +1,11 @@
-"""Which children of a routine's OWN directory the engine refuses to let it write (D179, F571).
+"""How a routine's OWN directory is mounted in the jail: list-only, with each child a command may
+read or write enumerated beneath it.
 
-Every write protection the engine has lives in the FILE-action gate
-(`engine/fileops._write_gate`): the `.memory/` seal, the engine-ownership of `runs/`,
-`.util_outputs/` and `.doc_cache/`, the `routine.yaml` config refusal, and — when
-`recipe_unlocked` is false — the recipe boundary. A `bash -c` redirect calls none of them, so
-every one of them was bypassable by any routine holding `shell`: that is how a run applied an
-operator-authorized config change to twelve `routine.yaml` files, and an UNauthorized one would
-have been equally unblocked. The recipe half is the serious one — recipe-authoring is a
-permission the USER grants, and a routine holding `shell` could rewrite its own `main.md`
-without it. It is also invisible rather than merely permissive: a refused `edit_file` leaves an
-error in the transcript, a shell write leaves nothing.
-
-The operator decided (D179, 2026-10-12): *"Enumerate own_dir's writable children from the same
-predicate the engine's write gate uses — closes the bypass completely; cost is that a routine
-writing an unlisted path inside its own directory breaks with a bare kernel error."* That cost
-is on the record and accepted.
-
-WHY ENUMERATION, and not a deny rule: Landlock has no deny. A ruleset is an ALLOW-list of path
-hierarchies, and a nested rule can only ADD rights — it cannot carve a read-only hole out of a
-writable parent. So the only way to seal `.memory/` inside a writable own_dir is to stop
-mounting own_dir writable and mount its writable children instead.
-
-ONE source for both enforcers: `rsched/sandbox/sealtable.py`, the table the file gate reads too.
-Every TOP-LEVEL row there is withheld here (a nested one, `state/jobs.json`, would take its whole
-parent with it, so the file gate alone holds those). A second list kept in step by hand is how two
-gates drift, which is the defect this closes.
+Landlock is an allow-list and a nested rule only ADDS rights, so a sealed child cannot be carved
+out of a writable or readable parent: the parent is withheld and the permitted children are
+mounted instead. What is sealed against writes is the top-level rows of `sealtable`, the table
+the file-action gate reads too; which run directories stay readable is `rundepth`'s, the
+predicate the read gate asks. One source per enforcer pair, so the two cannot drift.
 """
 
 from __future__ import annotations
@@ -38,100 +19,65 @@ from . import sealtable
 if TYPE_CHECKING:
     from pathlib import Path
 
-#: The engine-owned or sealed DIRECTORIES directly under a routine dir — `.memory/`, `runs/`,
-#: `.util_outputs/`, `.doc_cache/`, `.ledger/` (each row's reason is in `sealtable`).
-SEALED_DIRS = sealtable.jail_names(recipe_unlocked=True, kind="dir")
-
-#: The sealed FILES directly under the routine dir — `routine.yaml` and `LEDGER.md`.
-SEALED_FILES = sealtable.jail_names(recipe_unlocked=True, kind="file")
+    from .sandbox import SandboxPolicy
 
 
 def sealed_names(*, recipe_unlocked: bool) -> tuple[str, ...]:
-    """Every top-level name under a routine dir that the engine's write gate refuses.
-
-    `recipe_unlocked` is the routine's recipe-authoring permission as `GrantPolicy` resolves
-    it: the recipe seal is the one entry here that a permission can lift, exactly as in
-    `_write_gate`, so a routine that MAY edit its own recipe can still do it through `shell`.
+    """Every top-level name under a routine dir that the write gate refuses, sorted.
+    `recipe_unlocked` is the routine's recipe-authoring permission, the one seal a permission
+    lifts — so a routine that may edit its own recipe can do it through `shell` too.
     """
     return tuple(sorted(sealtable.jail_names(recipe_unlocked=recipe_unlocked)))
 
 
 def recipe_unlocked_for(ctx) -> bool:
-    """Does this run hold recipe-authoring? The recipe seal is the ONE part of the own-dir
-    narrowing a permission lifts, exactly as in `fileops._write_gate`: a routine the user
-    granted recipe-authoring may edit its `main.md`/`stages/`/`tuning.yaml` through `shell`
-    too. Total about a context without GRANTS — the run-less and synthetic policies leave the
-    field None — because a jail composition that raises costs the run every util (R2260).
+    """Does this run hold recipe-authoring? False for a context without grants (a run-less or
+    synthetic one): a missing policy seals the recipe, and composing a jail never raises.
     """
     return ctx.grants is not None and ctx.grants.recipe_unlocked
 
 
-def mount_own_dir(policy, ro: list[str], rw: list[str], ls: list[str]) -> None:
-    """Add `policy.own_dir`'s jail rules to `ro`/`rw`/`ls`, in place — the sandbox's one call
-    site, and therefore the one place BOTH doors into `sandbox.wrap` pass through (the util /
-    script / shell path via `sandbox.policy_for_ctx`, and the daemon's admission path, which
-    builds its own `SandboxPolicy` in `scheduling/gates/gate_prepare.py`).
+def mount_own_dir(policy: SandboxPolicy, ro: list[str], rw: list[str], ls: list[str]) -> None:
+    """Add `policy.own_dir`'s jail rules to `ro`/`rw`/`ls`, in place.
 
-    WITHOUT a run-history depth the dir itself is READ-ONLY so a command can cd into it, list
-    it and read its recipe, config and notes; its UNSEALED children are read-write.
-
-    WITH one (D207) that single read-only rule is the hole the depth has to close: it grants
-    read beneath the whole routine dir, `runs/` included, so a util handed an old
-    `runs/<ts>/gate.json` opens it while `read_file` of the same path is refused. Landlock has
-    no deny rule, so the dir is mounted LIST-ONLY instead and everything the run may actually
-    read is enumerated — every child except `runs/`, plus exactly the run directories
-    `rundepth` permits. Same shape, same reason, as the write seal below it.
-
-    It is here rather than in `sandbox.wrap` so the reason the mount is split lives with the
-    predicate that splits it, and so `sandbox.py` (at its size ceiling) carries the call and
-    not the rationale.
+    The dir itself is LIST-ONLY, so a command can cd into it and list it. Readable beneath it:
+    every child except `runs/`, the run directories the policy's depth permits, and the current
+    run's own. Writable: every existing child the write gate does not seal. A policy with no run
+    behind it (the daemon's admission jail) has no depth to read and takes the closed default.
     """
     own = policy.own_dir
     if own is None:
         return
-    # EVERY policy carrying a routine dir is carved, which is what makes BOTH doors into
-    # `sandbox.wrap` covered by one change. A policy built without a run behind it (the
-    # daemon's admission jails) has no depth to read, so it falls to the closed `last` floor
-    # rather than to the old mount-everything shape: a door nobody tests is exactly where a
-    # half-fix survives (`rundepth.default_scope`).
-    scope = getattr(policy, "run_depth", None) or rundepth.default_scope(own)
+    scope = policy.run_depth or rundepth.default_scope(own)
     ls.append(str(own))
     ro += [str(c) for c in readable_children(own)]
     ro += [str(d) for d in rundepth.readable(scope)]
     if (current := rundepth.current_dir(scope)) is not None:
         ro.append(str(current))
-    rw += [str(c) for c in writable_children(
-        own, recipe_unlocked=bool(getattr(policy, "recipe_unlocked", False)))]
+    rw += [str(c) for c in writable_children(own, recipe_unlocked=policy.recipe_unlocked)]
+
+
+def _children(own_dir: Path) -> list[Path]:
+    """The existing entries of `own_dir`, sorted — [] for a dir that cannot be listed. Only an
+    existing child can be mounted (a rule needs an inode), so a command creating a NEW top-level
+    entry meets a bare kernel error; the file actions are where a new store is made.
+    """
+    try:
+        return sorted(own_dir.iterdir())
+    except OSError:
+        return []
 
 
 def readable_children(own_dir: Path) -> list[Path]:
-    """`own_dir`'s children that stay wholly readable when the dir is mounted list-only —
-    everything except `runs/`, whose depth `rundepth` decides directory by directory.
-
-    `.memory/`, `routine.yaml` and the recipe are all HERE: the run-history depth is about
-    previous runs, and nothing else about what a jailed command may READ changes with D207.
-    Only existing children can be mounted (a Landlock rule needs an inode), the accepted cost
-    `writable_children` already carries.
+    """`own_dir`'s children that stay wholly readable: everything except `runs/`, whose depth
+    `rundepth` decides directory by directory.
     """
-    try:
-        children = sorted(own_dir.iterdir())
-    except OSError:
-        return []
-    return [c for c in children if c.name != rundepth.RUNS_DIR]
+    return [c for c in _children(own_dir) if c.name != rundepth.RUNS_DIR]
 
 
 def writable_children(own_dir: Path, *, recipe_unlocked: bool) -> list[Path]:
-    """`own_dir`'s children that a subprocess may write: everything that exists minus what
-    `sealed_names` withholds. `own_dir` itself is NOT included — that is the whole point.
-
-    Only EXISTING children can be mounted (a Landlock rule needs an inode), which is the
-    accepted cost: a command creating a NEW top-level entry inside the routine dir meets a
-    bare kernel error instead of a readable refusal. Creating one through the file actions
-    works as it always did, and that is where a new store belongs.
+    """`own_dir`'s children a subprocess may write: everything that exists minus what
+    `sealed_names` withholds. `own_dir` itself is never among them.
     """
     sealed = set(sealed_names(recipe_unlocked=recipe_unlocked))
-    try:
-        children = sorted(own_dir.iterdir())
-    except OSError:
-        return []
-    return [c for c in children if c.name not in sealed]
+    return [c for c in _children(own_dir) if c.name not in sealed]

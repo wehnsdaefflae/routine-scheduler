@@ -1,43 +1,10 @@
-"""Per-routine SCRIPTS — the routine's own persistent helper tooling.
+"""A routine's own SCRIPTS — `scripts/<name>.py` inside its directory: tooling for the steps of
+its recipe that need no judgment, never a second interpreter of the task.
 
-A script is ONE PEP 723 file `scripts/<name>.py` inside the routine's own dir — private
-to the routine, versioned by its repo's autocommit, authored by the run itself
-(`write_file`) or by the user — executed on the daemon's own interpreter when it declares no
-dependencies, and otherwise in a persistent venv at `<routine>/scripts/.venv` (deps installed
-on first use, gitignored). WHERE that interpreter comes from, and why the venv is inside
-`scripts/` rather than beside it, is `scriptenv.py`'s subject (F764). It is the recipe's TOOLING,
-never its peer: the recipe stays the single interpreter of the task and delegates to a
-script only sub-steps that need no judgment (polling, parsing, calculations, assembling a
-fixed artifact). A repeating deterministic sub-step is written into `scripts/` once and
-called thereafter — reproducible, no model work.
-
-The envelope is deliberately NARROWER than a util call's:
-
-- FILESYSTEM: the jail is the run's own fs roots (`sandbox.wrap`, the same policy the
-  recipe's file actions honor) — recipe and script read and write the SAME files.
-- SECRETS: declared-only, exactly the util model. The header `secrets:` line names every
-  credential env var the script reads; only DECLARED **and granted** names are injected
-  (`NAME?` marks an optional one, withheld rather than prompted when not granted), and a
-  declared, present, still-undecided secret files the same blocking exposure ask a util
-  call would (engine/secretgate.gate_script_secrets). Everything else in the store is scrubbed.
-- UTILS: declared-only, exactly the sibling rule utils themselves follow. A `calls:`
-  header line puts the `gu` dispatcher on PATH and folds every named util's `secrets:`
-  and `net:` into THIS script's env and jail (`calltree.util_needs` — one call tree, one
-  jail, one env). A script declaring no calls gets no library handle at all; one that
-  execs an undeclared sibling is refused, not silently under-granted.
-- NO MODEL ACCESS: there is no LLM channel — a judgment call belongs in the recipe.
-- ASKS: mid-run escalation (`ask_user`, blocking approvals) is the recipe's channel — a
-  script gets its declared grants; anything more is requested recipe-side.
-
-The `script` action is a BASE kind every routine holds (the capability vocabulary): no capability,
-no permission doc, no approval dial — a script's blast radius is a subset of the routine's own
-permissions, and the sandbox enforces those regardless of the code.
-Header contract: first line `<name> — <summary>`, optional `usage:`, `net: outbound|none`
-(undeclared = none → no TCP at exec; the dependency install is a net-open build step,
-R40), `secrets:` for the exposure gate above, `calls:` for the utils it shells out to, and
-`informational-exits: 2` for a documented non-zero exit that is an ANSWER rather than a
-failure — a status poll of a detached gate, say (F711, `engine/observations/exitgate.py`): the
-declared codes stop counting toward the repeat-failure detector, every other non-zero still counts.
+A script runs in the run's own jail (the roots its file actions honour) and is handed only what
+its docstring header declares: `secrets:` (the exposure gate applies as for a util), `net:`, and
+`calls:` — the library utils it may exec, whose own declarations fold into its one jail and one
+env. It has no model channel and cannot ask the user; both belong to the recipe.
 """
 
 from __future__ import annotations
@@ -50,9 +17,13 @@ from rsched.sandbox import sandbox
 from rsched.utils import calltree, library
 from rsched.utils.header import GU_CALL_RE, parse_header
 
-from . import scriptenv, utils_run
+from . import childenv, process, scriptenv
 
 SCRIPT_TIMEOUT_S = 300
+
+#: A script's name: kebab-case like a util, or the snake_case a Python author writes. Dots and
+#: path separators are refused because the name is interpolated into `scripts/<name>.py`.
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 def scripts_dir(routine_dir: Path) -> Path:
@@ -63,24 +34,13 @@ def script_path(routine_dir: Path, name: str) -> Path:
     return scripts_dir(routine_dir) / f"{name}.py"
 
 
-# A script's name is the ROUTINE'S own choice: kebab-case like a util, or the snake_case a
-# Python author writes reflexively. The old kebab-only (ids.is_slug) check made
-# `scripts/gen_random_strings.py` unreachable while list_scripts still ADVERTISED its stem —
-# "does not exist. Available: gen_random_strings" — and the miss message then taught
-# re-writing that very filename: an infinite loop two conversations actually ran
-# (R336/R337). Dots and path separators stay rejected — the name is interpolated into
-# `scripts/<name>.py`.
-NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-
-
 def exists(routine_dir: Path, name: str) -> bool:
     return bool(NAME_RE.match(name)) and script_path(routine_dir, name).is_file()
 
 
 def list_scripts(routine_dir: Path) -> list[dict]:
-    """The routine's own script catalog: {name, summary, usage} per script, from the
-    docstring header. A script whose header cannot be parsed still lists (empty summary)
-    — discoverability must not depend on hygiene.
+    """The routine's script catalog: `{name, summary, usage}` per script, from its header. A
+    script whose header cannot be read still lists, with both empty.
     """
     d = scripts_dir(routine_dir)
     out: list[dict] = []
@@ -94,20 +54,17 @@ def list_scripts(routine_dir: Path) -> list[dict]:
     return out
 
 
-def usage(routine_dir: Path, name: str) -> str:
-    """The script's declared `usage:` block — what a failed call is shown, so a wrong call form
-    is corrected from the observation instead of a `--help` turn (the util model: a failed util
-    carries its catalog usage). "" when the header declares none.
-    """
-    return str((_header(routine_dir, name) or {}).get("usage") or "")
-
-
 def _header(routine_dir: Path, name: str) -> dict | None:
     try:
         return parse_header(
             script_path(routine_dir, name).read_text(encoding="utf-8"))
     except OSError:
         return None
+
+
+def usage(routine_dir: Path, name: str) -> str:
+    """The script's declared `usage:` block — what a failed call is shown; "" when none."""
+    return str((_header(routine_dir, name) or {}).get("usage") or "")
 
 
 def declared_calls(routine_dir: Path, name: str) -> list[str]:
@@ -118,48 +75,43 @@ def declared_calls(routine_dir: Path, name: str) -> list[str]:
 
 def needs(routine_dir: Path, name: str,
           libraries_home: Path) -> tuple[set[str], bool, set[str]]:
-    """(declared secret env vars, net-outbound?, the OPTIONAL subset) for one script,
-    resolved TRANSITIVELY across the `calls:` utils its header declares — the script and
-    every util it shells out to share ONE jail and ONE env, the same rule a util's own
-    siblings obey (`calltree.util_needs`, which walks each callee's subtree). So a script
-    calling a `net: outbound` util needs the network open too, and inherits that util's
-    credentials without redeclaring them. Optionality follows the same precedence as a util's:
-    a `?` on THIS script's own `secrets:` line wins (it knows which of its code paths run),
-    while among the utils it calls one required declaration makes the name required.
+    """`(declared secrets, net outbound?, the optional subset)` for one script, resolved over
+    the `calls:` utils its header names and each one's own call tree.
+
+    Optionality follows a util's rule (`calltree.util_needs`): a `?` on the script's own line
+    wins, while among the utils it calls one required declaration makes the name required.
     """
     header = _header(routine_dir, name)
-    if header is None:
-        return set(), False, set()
+    return (set(), False, set()) if header is None else _needs(header, libraries_home)
+
+
+def _needs(header: dict, libraries_home: Path) -> tuple[set[str], bool, set[str]]:
     declared = {s.upper() for s in header["secrets"]}
     own_optional = {s.upper() for s in header["optional_secrets"]}
     required = declared - own_optional
     net = header["net"] == "outbound"
     for callee in header["calls"]:
         callee_needs = calltree.util_needs(libraries_home, callee)
-        c_secrets, c_net, c_optional = (callee_needs.secrets, callee_needs.net,
-                                        callee_needs.optional)
-        declared |= c_secrets
-        required |= c_secrets - c_optional
-        net = net or c_net
+        declared |= callee_needs.secrets
+        required |= callee_needs.secrets - callee_needs.optional
+        net = net or callee_needs.net
     return declared, net, declared - (required - own_optional)
 
 
 def callee_fs_paths(routine_dir: Path, name: str,
                     libraries_home: Path) -> tuple[tuple[str, str], ...]:
-    """The PRIVATE STORES the utils on this script's `calls:` line declare (`fs: … rw $X`),
-    resolved over each callee's own call tree — the third thing a script inherits from its
-    callees, beside their secrets and their network (`needs`). A script's jail is the run's
-    granted roots wholesale (`fs_roots=True`, by design: recipe and script read and write the
-    SAME files), and `sandbox.wrap` subtracts EVERY library util's private store from that
-    wholesale mount so a store granted for one util is not handed to all of them. A util
-    invoked directly gets its own store back through its `fs_paths` term; a script that
-    execs the same util through `gu` passed none, so the store was subtracted and never
-    re-admitted — the messenger session directory a script's `gu whatsapp` needed was
-    exactly the path missing from its jail (R1354/F465). Returned in the shape `wrap` takes.
+    """The private stores the utils on this script's `calls:` line declare, in the shape
+    `sandbox.wrap` takes.
+
+    A script's jail takes the run's granted roots wholesale, and `wrap` subtracts every util's
+    private store from that mount; a util called directly gets its own store back by name, so a
+    script that execs the same util through `gu` must name it too.
     """
     header = _header(routine_dir, name)
-    if header is None:
-        return ()
+    return () if header is None else _callee_fs_paths(header, libraries_home)
+
+
+def _callee_fs_paths(header: dict, libraries_home: Path) -> tuple[tuple[str, str], ...]:
     out: list[tuple[str, str]] = []
     for callee in header["calls"]:
         for pair in calltree.util_needs(libraries_home, callee).fs_paths:
@@ -169,12 +121,9 @@ def callee_fs_paths(routine_dir: Path, name: str,
 
 
 def call_problems(routine_dir: Path, name: str, libraries_home: Path) -> list[str]:
-    """The two ways a script's util access is declared wrong, both leaving it to run
-    WITHOUT the access it needs: it execs `gu <util>` the `calls:` line never names (so
-    that util's secrets and net never reach the shared jail), or it declares a util this
-    library does not have (so the declaration resolves to nothing). Refused at the
-    declaration — the same bargain `misdeclared` strikes, since failing loudly here beats
-    failing obscurely at the first env read or blocked socket.
+    """The two ways a script's util access is declared wrong, each leaving it to run WITHOUT the
+    access it needs: it execs `gu <util>` its `calls:` line never names, or it declares a util
+    the library does not have. Refused at the declaration, where the cause is still visible.
     """
     header = _header(routine_dir, name)
     if header is None:
@@ -197,13 +146,9 @@ _ENGINE_KEYS_IN_BLOCK = re.compile(
 
 
 def misdeclared(routine_dir: Path, name: str) -> list[str]:
-    """Engine-header keys an author wrote INSIDE the PEP 723 metadata block (`# secrets =
-    [...]`, `# net = "outbound"`), where the engine never reads them. `needs()` parses the
-    DOCSTRING header only, so such a declaration silently yields no secrets and no network —
-    the script then fails on a missing env var or a blocked socket with no hint at the real
-    cause (R444/R419: sprind's publish helper lost FTP_SOURCES *and* HTTPS to exactly this).
-    The script action refuses to run such a script and teaches the docstring form instead:
-    failing loudly at the declaration beats failing obscurely at the first env read.
+    """Engine-header keys written INSIDE the PEP 723 metadata block (`# secrets = [...]`), where
+    the engine never reads them: the declaration would silently yield no secret and no network,
+    so the script action refuses such a script and teaches the docstring form.
     """
     try:
         text = script_path(routine_dir, name).read_text(encoding="utf-8")
@@ -222,46 +167,37 @@ def run_script(routine_dir: Path, name: str, args: list[str], *,
                aborted: Callable[[], bool] | None = None,
                cancelled: Callable[[], bool] | None = None,
                seal_dir: Path | None = None) -> tuple[int, str, str]:
-    """Controlled runner: the interpreter `scriptenv` picks (the daemon's own for a script
-    declaring no dependencies, the routine's venv python for one that does), ONLY the caller's
-    `env_secrets` injected (the caller filters to declared+granted names; every other
-    store key is scrubbed — `utils_run.scoped_env`), the shared jail (`sandbox.wrap` —
-    run fs roots), working directory = the routine dir so relative paths resolve like
-    read_file/write_file. `gu` is on PATH only for a script that DECLARES the utils it
-    calls. `aborted` is the run's abort check: the script and the venv build before it end
-    with the run (`utils_run.run_jailed`). `cancelled` is the per-call one (F586/D160) and
-    reaches the SCRIPT only, not the venv build before it: a cancel is aimed at the call the
-    operator is watching, and killing the build instead would leave the same action to be
-    cancelled again. `seal_dir` is the routine whose `routine.yaml` the run is watched for
-    changing, when the script lives elsewhere — a TASK's workspace (engine/jobs/jobops.py) holds
-    scripts of its own but no config. Returns (exit, out, err).
+    """Run script `name` of the routine at `routine_dir`, in that directory; returns
+    `(exit, out, err)`.
+
+    `env_secrets` are injected whole — the caller filters to the declared and granted names.
+    `aborted` ends the script, and the venv build before it, with the run; `cancelled` reaches
+    the script only, since a cancelled build would leave the same action to cancel again.
+    `seal_dir` is the routine whose `routine.yaml` is watched when the script lives elsewhere
+    (a job's workspace holds scripts of its own but no config).
     """
     if not exists(routine_dir, name):
         have = ", ".join(p["name"] for p in list_scripts(routine_dir)) or "(none yet)"
         return 2, "", f"no script {name!r} (available: {have})"
-    _declared, net, _opt = needs(routine_dir, name, libraries_home)
-    stores = callee_fs_paths(routine_dir, name, libraries_home)
+    header = _header(routine_dir, name)
+    calls = header is not None and bool(header["calls"])
+    net = header is not None and _needs(header, libraries_home)[1]
+    stores = () if header is None else _callee_fs_paths(header, libraries_home)
     if problem := scriptenv.ensure_env(routine_dir, name, policy=policy,
                                        libraries_home=libraries_home, fs_paths=stores,
                                        aborted=aborted):
         # A build the run's abort ended reports the abort's code, as the script itself would.
         stopped = aborted is not None and aborted()
-        return (utils_run.ABORT_EXIT if stopped else 2), "", problem
+        return (process.ABORT_EXIT if stopped else 2), "", problem
     env_secrets = dict(env_secrets or {})
-    env = utils_run.scoped_env(set(env_secrets), env_secrets)
-    # The `calls:` line is what folded the named utils' secrets and net into the env and
-    # jail above, so it is also what earns the library handle: declare siblings and `gu`
-    # resolves them here (against THIS library, like a util's own sibling calls), declare
-    # none and no handle reaches the child at all.
-    if declared_calls(routine_dir, name):
-        env["PATH"] = f"{libraries_home}:{env.get('PATH', '')}"
-        env["GLOBAL_UTILS_HOME"] = str(libraries_home)
+    env = childenv.scoped_env(set(env_secrets), env_secrets)
+    # The `calls:` line folded the named utils' secrets and network into the env and the jail,
+    # so it is also what earns the library handle; a script declaring none gets no handle.
+    if calls:
+        childenv.add_library_handle(env, libraries_home)
     else:
-        env.pop("GLOBAL_UTILS_HOME", None)
-    # The deadline this child has, exported by BOTH runners (utils_run.run_util) so a util or
-    # script that waits on something slow sets its own timeout INSIDE it and reports what it
-    # captured, instead of being killed at the same instant by the clock above (R1813).
-    env["RSCHED_UTIL_TIMEOUT_S"] = str(timeout)
+        env.pop(childenv.LIBRARY_VAR, None)
+    env[childenv.DEADLINE_VAR] = str(timeout)
     try:
         cmd = sandbox.wrap(
             [str(scriptenv.interpreter(routine_dir, name)), str(script_path(routine_dir, name)),
@@ -269,48 +205,30 @@ def run_script(routine_dir: Path, name: str, args: list[str], *,
             net=net, fs_roots=True, fs_paths=stores)
     except sandbox.SandboxRefusal as exc:
         return 2, "", str(exc)
-    # The SHARED runner (utils_run.run_jailed), not a plain `subprocess.run`: a script with a
-    # `calls:` line execs `gu <util>`, i.e. the `uv run` GRANDCHILD a plain timeout never kills
-    # — it would hold the pipes open past the deadline and block the engine turn forever — and
-    # a script that dumps a large file must not be buffered whole in the daemon's memory.
-    res = utils_run.run_jailed(cmd, env=env, cwd=routine_dir, timeout=timeout,
-                               label=f"script {name!r}", config_seal=seal_dir or routine_dir,
-                               aborted=aborted, cancelled=cancelled, secrets=env_secrets)
-    err = res.stderr + _gu_note(routine_dir, name, res.exit_code, res.stderr)
-    return res.exit_code, res.stdout, err
+    res = process.run_jailed(cmd, env=env, cwd=routine_dir, timeout=timeout,
+                             label=f"script {name!r}", config_seal=seal_dir or routine_dir,
+                             aborted=aborted, cancelled=cancelled, secrets=env_secrets)
+    note = "" if calls else _gu_note(script_path(routine_dir, name), res.exit_code, res.stderr)
+    return res.exit_code, res.stdout, res.stderr + note
 
 
-#: The TWO ways a script without the library handle fails on `gu`, neither of which says why.
-#: Which one a caller meets depends on the host, and the second is the one this host produces —
-#: found by the test that was supposed to merely confirm the first:
-#:   1. `gu` is not on PATH at all: a bare OSError naming the handle (what R3052 reported).
-#:   2. `gu` IS on some inherited PATH but no `GLOBAL_UTILS_HOME` was folded in, so the
-#:      dispatcher itself exits 2 with "library home <default> does not exist — run deploy.sh",
-#:      which reads as a broken INSTALL rather than an undeclared call.
+#: The two ways a script without the library handle fails on `gu`, neither of which says why:
+#: `gu` is not on PATH at all, or an inherited PATH finds it and the dispatcher, with no library
+#: home folded in, reports a missing default home — which reads as a broken install.
 _GU_ABSENT = re.compile(r"(FileNotFoundError|No such file or directory|command not found)"
                         r"[^\n]*\bgu\b|\bgu\b: (command )?not found"
                         r"|\bgu: library home\b[^\n]*does not exist")
 
 
-def _gu_note(routine_dir: Path, name: str, code: int, err: str) -> str:
-    """Why `gu` was not on PATH, appended to a failure that hit its absence.
-
-    A script that declares no `calls:` gets no library handle at all — deliberately, since the
-    declaration is what folds each util's secrets and network into the jail. What the AUTHOR saw
-    was a bare `FileNotFoundError: 'gu'`, and one reader concluded from it that this host has no
-    util front end whatsoever (R3052, `llmsectest-weekday`): the helper really had declared
-    `calls: tts`, but the engine reads the header of the script it RUNS, and that was a bridge
-    which declared nothing.
-
-    So the note names THE FILE WHOSE HEADER WAS READ. "this script declares no callees" would
-    send the author back to the file they are already looking at, which in a bridge topology is
-    the wrong one — both files are plausible and only one is consulted, and that is the entire
-    failure mode.
+def _gu_note(script: Path, code: int, err: str) -> str:
+    """Why `gu` was unreachable, for a script without a `calls:` line whose failure hit its
+    absence; "" otherwise. It names THE FILE WHOSE HEADER WAS READ: when one script execs
+    another, the header that counts is the one the engine ran, not the one that calls the util.
     """
-    if code == 0 or declared_calls(routine_dir, name) or not _GU_ABSENT.search(err or ""):
+    if code == 0 or not _GU_ABSENT.search(err or ""):
         return ""
     return (f"\n[engine] This script has no util-library handle because the header the engine "
-            f"read — the docstring of {script_path(routine_dir, name)} — carries no `calls:` "
+            f"read — the docstring of {script} — carries no `calls:` "
             "line. That declaration is what earns the handle (and folds each named util's "
             "secrets and network into the jail), so `gu` is either absent from PATH or resolves "
             "with no library home — the message above is NOT a broken install. If the util call "

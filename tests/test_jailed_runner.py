@@ -1,4 +1,4 @@
-"""ONE jailed subprocess runner for the three callable kinds (`utils_run.run_jailed`)."""
+"""ONE jailed subprocess runner for the three callable kinds (`process.run_jailed`)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from rsched.core import procgroup
-from rsched.execution import scripts, shellrun, utils_run
-from rsched.execution.utils_run import OUTPUT_CAP
+from rsched.execution import childenv, process, scripts, shellrun, utils_run
+from rsched.execution.process import OUTPUT_CAP
 from rsched.sandbox import sandbox
 from run_builders import git_in
 
@@ -42,7 +42,7 @@ def test_exactly_one_module_opens_a_capture_tempfile():
     """
     owners = sorted(p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py")
                     if "tempfile.TemporaryFile" in p.read_text(encoding="utf-8"))
-    assert owners == ["execution/utils_run.py"]
+    assert owners == ["execution/process.py"]
 
 
 def test_no_call_site_reads_a_capture_tempfile_whole():
@@ -79,7 +79,7 @@ PATH_ENV = {"PATH": "/usr/bin:/bin"}
 
 
 def test_a_grandchild_that_outlives_the_deadline_is_ended_with_its_group(tmp_path):
-    res = utils_run.run_jailed(["bash", "-c", "echo started; sleep 30 & wait"],
+    res = process.run_jailed(["bash", "-c", "echo started; sleep 30 & wait"],
                                env=PATH_ENV, cwd=tmp_path, timeout=1, label="the command")
     assert res.timed_out is True
     assert "started" in res.stdout                  # what was printed BEFORE the end survives
@@ -102,7 +102,7 @@ def test_a_git_inside_the_command_deletes_its_own_lock_at_the_deadline(tmp_path)
     hook.write_text(f"#!/bin/sh\ntouch {tmp_path / 'hook-ran'}\nsleep 60\n", encoding="utf-8")
     hook.chmod(0o755)
     (repo / "a.txt").write_text("2\n", encoding="utf-8")
-    res = utils_run.run_jailed(
+    res = process.run_jailed(
         ["bash", "-c", "git -c user.name=t -c user.email=t@t commit -a -qm x; echo after"],
         env={**PATH_ENV, "HOME": str(tmp_path)}, cwd=repo, timeout=3, label="the command")
     assert res.timed_out is True
@@ -118,7 +118,7 @@ def test_a_command_that_ignores_sigterm_is_killed_when_the_grace_runs_out(tmp_pa
     """
     monkeypatch.setattr(procgroup, "TERM_GRACE_S", 1)
     started = time.monotonic()
-    res = utils_run.run_jailed(["bash", "-c", "trap '' TERM; echo started; sleep 30"],
+    res = process.run_jailed(["bash", "-c", "trap '' TERM; echo started; sleep 30"],
                                env=PATH_ENV, cwd=tmp_path, timeout=1, label="the command")
     assert time.monotonic() - started < 15
     assert res.timed_out is True
@@ -127,7 +127,7 @@ def test_a_command_that_ignores_sigterm_is_killed_when_the_grace_runs_out(tmp_pa
 
 
 def test_a_runaway_printer_is_bounded_and_says_so(tmp_path):
-    res = utils_run.run_jailed(["bash", "-c", 'printf "F%.0s" {1..400}'],
+    res = process.run_jailed(["bash", "-c", 'printf "F%.0s" {1..400}'],
                                env=PATH_ENV, cwd=tmp_path, timeout=30, cap=200)
     assert len(res.stdout) <= 200
     assert res.stdout.capture_truncated is True
@@ -135,7 +135,7 @@ def test_a_runaway_printer_is_bounded_and_says_so(tmp_path):
 
 
 def test_ordinary_output_is_returned_unchanged(tmp_path):
-    res = utils_run.run_jailed(["bash", "-c", "echo hello; echo oops >&2; exit 3"],
+    res = process.run_jailed(["bash", "-c", "echo hello; echo oops >&2; exit 3"],
                                env=PATH_ENV, cwd=tmp_path, timeout=30)
     assert res.returncode == 3
     assert res.stdout.strip() == "hello"
@@ -144,7 +144,7 @@ def test_ordinary_output_is_returned_unchanged(tmp_path):
 
 
 def test_a_command_that_cannot_be_spawned_names_the_callable(tmp_path):
-    res = utils_run.run_jailed(["/nonexistent/binary"], env={}, cwd=tmp_path, timeout=5,
+    res = process.run_jailed(["/nonexistent/binary"], env={}, cwd=tmp_path, timeout=5,
                                label="script 'poll'")
     assert res.returncode == 2
     assert "could not run script 'poll'" in res.stderr
@@ -168,8 +168,8 @@ def test_a_jailed_command_that_rewrites_routine_yaml_is_named(tmp_path, caplog):
     heredoc is not on that path, so the runner reads the file either side of the call.
     """
     (tmp_path / "routine.yaml").write_text("slug: x\n", encoding="utf-8")
-    with caplog.at_level("WARNING", logger="rsched.execution.utils_run"):
-        res = utils_run.run_jailed(
+    with caplog.at_level("WARNING", logger="rsched.execution.process"):
+        res = process.run_jailed(
             ["bash", "-c", "printf 'slug: x\\ncapabilities: {}\\n' > routine.yaml"],
             env=PATH_ENV, cwd=tmp_path, timeout=30, label="the command", config_seal=tmp_path)
     assert "routine.yaml changed while the command ran" in res.stderr
@@ -179,7 +179,7 @@ def test_a_jailed_command_that_rewrites_routine_yaml_is_named(tmp_path, caplog):
 
 def test_an_untouched_routine_yaml_says_nothing(tmp_path):
     (tmp_path / "routine.yaml").write_text("slug: x\n", encoding="utf-8")
-    res = utils_run.run_jailed(["bash", "-c", "echo fine"], env=PATH_ENV,
+    res = process.run_jailed(["bash", "-c", "echo fine"], env=PATH_ENV,
                                cwd=tmp_path, timeout=30, config_seal=tmp_path)
     assert res.stderr == ""
     assert res.stdout.strip() == "fine"
@@ -229,7 +229,7 @@ def test_both_riders_report_a_timeout_with_what_was_printed(tmp_path, make_routi
 def test_a_secret_the_command_prints_is_redacted_from_both_streams(tmp_path):
     """The env injects the credential; the capture must not hand its value back."""
     token = "sk-test-0123456789abcdef"
-    res = utils_run.run_jailed(["bash", "-c", 'echo "key=$API_KEY"; echo "$API_KEY" >&2'],
+    res = process.run_jailed(["bash", "-c", 'echo "key=$API_KEY"; echo "$API_KEY" >&2'],
                                env={**PATH_ENV, "API_KEY": token}, cwd=tmp_path, timeout=30,
                                secrets={"API_KEY": token})
     assert token not in res.stdout and token not in res.stderr
@@ -258,5 +258,5 @@ def test_injected_secrets_names_only_what_the_env_carries(monkeypatch):
     monkeypatch.setattr(secrets_mod, "load_secrets",
                         lambda: {"A": "a-value-1", "B": "b-value-2"})
     env = {"PATH": "/bin", "A": "a-value-1", "CONN_TOKEN": "conn-value"}
-    assert utils_run.injected_secrets(env, {"CONN_TOKEN": "conn-value"}) == {
+    assert childenv.injected_secrets(env, {"CONN_TOKEN": "conn-value"}) == {
         "A": "a-value-1", "CONN_TOKEN": "conn-value"}

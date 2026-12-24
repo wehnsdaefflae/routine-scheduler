@@ -31,8 +31,9 @@ import re
 from pathlib import Path
 
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.sandbox import sealednames
 
-FILE = Path("state") / "finish-line.json"
+FILE = Path(sealednames.FINISH_LINE_FILE)
 JUDGES = ("run", "you", "date")
 STATUSES = ("open", "met")
 _ID_RE = re.compile(r"^g\d+$")

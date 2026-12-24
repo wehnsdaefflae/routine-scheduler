@@ -16,7 +16,7 @@ from rsched.endpoints.base import Completion
 from rsched.engine.actions.exec_env import _decision_env, _extra_secrets, _llm_env
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.models.llmaction import do_list_models
-from rsched.execution import utils_run
+from rsched.execution import childenv
 from rsched.secrets import store as secrets
 
 DECLARING = '''"""llmish — declares the endpoint vars.
@@ -215,7 +215,7 @@ def test_a_real_config_carries_both_catalogs_so_no_guard_is_owed(monkeypatch):
 # ------------------------------------------------------------------ the declared-only gate ---
 def test_a_declaring_util_receives_the_endpoint_vars(tmp_path):
     home = util_library(tmp_path, "llmish", DECLARING)
-    env = utils_run._child_env(home, "llmish",
+    env = childenv.util_env(home, "llmish",
                                {"RSCHED_LLM": "{}", "RSCHED_LLM_KEYS": '{"otari":"sk"}'})
     assert env["RSCHED_LLM"] == "{}" and env["RSCHED_LLM_KEYS"] == '{"otari":"sk"}'
 
@@ -225,7 +225,7 @@ def test_an_undeclaring_util_receives_neither(tmp_path, monkeypatch):
     # value is scrubbed too, so the key cannot reach the wrong util by any route
     monkeypatch.setenv("RSCHED_LLM_KEYS", "leaked")
     home = util_library(tmp_path, "plainish", PLAIN)
-    env = utils_run._child_env(home, "plainish",
+    env = childenv.util_env(home, "plainish",
                                {"RSCHED_LLM": "{}", "RSCHED_LLM_KEYS": '{"otari":"sk"}'})
     assert "RSCHED_LLM" not in env and "RSCHED_LLM_KEYS" not in env
 

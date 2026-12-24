@@ -46,11 +46,11 @@ def granted_roots(server, routine_dir: Path) -> list[Path]:
     """
     try:
         from rsched.runs.registry import load_config
-        from rsched.sandbox.sandbox import _shared_read_roots
+        from rsched.sandbox.sandbox import shared_read_roots
 
         cfg, _problems = load_config(routine_dir)
         granted = list(cfg.fs_read_roots) if cfg is not None else []
-        granted += list(_shared_read_roots(server))
+        granted += list(shared_read_roots(server))
     except Exception:                        # a config we cannot read grants nothing
         return []
     return [Path(root) for root in granted]

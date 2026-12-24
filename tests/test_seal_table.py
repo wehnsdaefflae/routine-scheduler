@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from helpers import run_context, server_config
@@ -15,7 +18,7 @@ from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.permissions.rundepth import RUNS_DIR
 from rsched.runs import finishline, runledger
-from rsched.sandbox import ownseal, sealtable
+from rsched.sandbox import ownseal, sealednames, sealtable
 
 TS = "20261121-060000"
 SEALS = sealtable.SEALS
@@ -33,8 +36,8 @@ def _target(d, seal):
 
 
 def test_the_names_are_their_owners_constants():
-    """The table imports each name from the module that owns it; the one it must spell (the
-    document cache — `docread` imports the sandbox, which imports this table) is pinned here.
+    """Every entry an engine module owns is a row under the name that module writes: the table
+    and the owner read one constant (`sealednames`), so neither can be renamed alone.
     """
     names = {s.name for s in SEALS}
     assert sealtable.DOC_CACHE_DIR == docread.CACHE_DIR
@@ -81,7 +84,6 @@ def test_the_jail_withholds_exactly_the_tables_top_level_rows():
     unlocked = set(ownseal.sealed_names(recipe_unlocked=True))
     assert locked == {s.name for s in SEALS if s.jailed}
     assert unlocked == {s.name for s in SEALS if s.jailed and not s.recipe}
-    assert set(ownseal.SEALED_DIRS) | set(ownseal.SEALED_FILES) == unlocked
     assert not any("/" in n for n in locked)
 
 
@@ -108,3 +110,13 @@ def test_the_lexical_gates_say_what_the_resolved_gate_says(make_routine, tmp_pat
 
     problems = validate_action({"say": "x", "kind": "read_file", "path": ".memory/a.md"})
     assert sealtable.MEMORY.worded(kind="read_file", lexical=True) in problems
+
+
+def test_the_sealed_names_module_imports_nothing_of_this_project():
+    """The modules that write the sealed entries read their name from `sealednames`, and the
+    table's own imports reach those modules — so one project import there closes a cycle.
+    """
+    tree = ast.parse(Path(sealednames.__file__).read_text(encoding="utf-8"))
+    imported = {node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
+                for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))}
+    assert imported == {"__future__"}

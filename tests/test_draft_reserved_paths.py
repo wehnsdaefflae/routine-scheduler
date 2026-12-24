@@ -5,6 +5,7 @@ from __future__ import annotations
 from rsched.engine.actions.create_routine import draftlint
 from rsched.engine.goals import obligations
 from rsched.runs import runledger
+from rsched.sandbox import sealtable
 
 
 def test_a_draft_naming_the_obligations_store_is_warned_about():
@@ -24,7 +25,7 @@ def test_the_warning_says_what_owns_the_path_and_that_nothing_is_blocked():
     keys = draftlint.preview_keys({"instruction": "write state/obligations.json each run"})
     warning = keys["reserved_warning"]
     assert "Nothing is blocked here" in warning
-    assert obligations.REFUSAL.split(" — ")[0][:20] in warning or "obligation" in warning
+    assert sealtable.OBLIGATIONS_REFUSAL.split(" — ")[0][:20] in warning or "obligation" in warning
     assert "FIRST run" in warning, "the cost this check exists to prevent"
 
 

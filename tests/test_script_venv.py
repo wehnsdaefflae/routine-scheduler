@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from rsched.execution import scripts, utils_run
+from rsched.execution import process, scripts
 from rsched.sandbox import ownseal, sandbox
 
 NO_DEPS = '''# /// script
@@ -93,7 +93,7 @@ def test_the_kernel_refuses_the_old_placement_and_allows_the_new(tmp_path, monke
 
     if not sandbox.available():
         pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")
-    real_toolchain = sandbox._toolchain
+    real_toolchain = sandbox.toolchain
     scratch = Path(tempfile.gettempdir()).resolve()
 
     def _tmp_read_only():
@@ -102,7 +102,7 @@ def test_the_kernel_refuses_the_old_placement_and_allows_the_new(tmp_path, monke
                  or scratch.is_relative_to(Path(r).resolve())]
         return [*ro, *moved], [r for r in rw if r not in moved]
 
-    monkeypatch.setattr(sandbox, "_toolchain", _tmp_read_only)
+    monkeypatch.setattr(sandbox, "toolchain", _tmp_read_only)
     d = _home(tmp_path, WITH_DEPS, "fetcher")
     policy = sandbox.SandboxPolicy(mode="strict", own_dir=d)
 
@@ -110,7 +110,7 @@ def test_the_kernel_refuses_the_old_placement_and_allows_the_new(tmp_path, monke
         cmd = sandbox.wrap([sys.executable, "-c", f"import os; os.mkdir({str(target)!r})"],
                            policy=policy, libraries_home=tmp_path / "lib",
                            net=True, fs_roots=False, fs_paths=())
-        return utils_run.run_jailed(cmd, env=dict(os.environ), cwd=d, timeout=60).exit_code
+        return process.run_jailed(cmd, env=dict(os.environ), cwd=d, timeout=60).exit_code
 
     assert _jailed_mkdir(d / ".venv") != 0, "the jail allowed the write R2892 measured as 13"
     assert not (d / ".venv").exists()

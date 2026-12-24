@@ -797,7 +797,7 @@ def test_cancelling_frees_the_slot_without_settle_having_to_mop_up(
 
 def test_the_stoppable_kinds_are_exactly_the_subprocess_ones():
     """The asymmetry has one source of truth, and it is not a guess: `util`, `script` and `shell`
-    are the kinds `utils_run.run_jailed` runs, and it is the only place in the engine that polls a
+    are the kinds `process.run_jailed` runs, and it is the only place in the engine that polls a
     cancel check inside a wait and ends a process group. Every other backgroundable kind runs
     inside the interpreter, where Python offers no interruption point."""
     from rsched.engine.background.background import STOPPABLE_KINDS

@@ -1,15 +1,11 @@
-"""The HOST side of one micro-VM util call: start its filesystem daemons, claim its network link,
-boot its guest, wait, relay what the guest wrote. Run as a script (`python microvm_launch.py <ctl>`)
-by `utils_run.run_jailed`, so the call's deadline, its run's abort and a person's cancel end this
-process GROUP — the launcher, the hypervisor and every daemon it started — with no clock of its
-own beyond the one wait.
+"""The HOST side of one micro-VM util call: start its filesystem daemons, claim its network
+link, boot its guest, wait, relay what the guest wrote. Run as a script (`python launch.py
+<ctl>`) by the process runner, so the call's deadline, abort and cancel end this process GROUP.
+Standard library only: it starts in the call's scoped environment.
 
-Standard library only, as `landlock.py` is: it starts in the util's scoped environment, where
-this package is not importable.
-
-THE EXIT CODE IS THE PROTOCOL. The guest's own code once it wrote `done`; `LAUNCH_FAILED` when
-the guest never wrote `started` — the call did not begin, so the caller may run it in the jail
-instead; 1 when it began and the guest stopped mid-call, which nobody may simply re-run.
+THE EXIT CODE IS THE PROTOCOL: the guest's own code once it wrote `done`; `LAUNCH_FAILED` when
+it never wrote `started`, so the caller may run the call in the jail instead; 1 when the call
+began and the guest stopped mid-call, which nobody may simply re-run.
 """
 
 import fcntl

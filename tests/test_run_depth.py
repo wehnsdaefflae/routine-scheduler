@@ -224,7 +224,7 @@ def test_a_jailed_command_handed_an_older_runs_path_is_refused_by_the_kernel(
 
     if not sandbox.available():
         pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")
-    real_toolchain = sandbox._toolchain
+    real_toolchain = sandbox.toolchain
     scratch = Path(tempfile.gettempdir()).resolve()
 
     def _is_scratch(root: str) -> bool:
@@ -235,7 +235,7 @@ def test_a_jailed_command_handed_an_older_runs_path_is_refused_by_the_kernel(
         ro, rw = real_toolchain()
         return [r for r in ro if not _is_scratch(r)], [r for r in rw if not _is_scratch(r)]
 
-    monkeypatch.setattr(sandbox, "_toolchain", _no_tmp)
+    monkeypatch.setattr(sandbox, "toolchain", _no_tmp)
     server = server_config(libraries_home=tmp_path / "libraries", sandbox="permissive")
     (server.libraries_home / "utils").mkdir(parents=True)
     ctx = run_context(make_routine(slug="capped"), CURRENT, server=server,

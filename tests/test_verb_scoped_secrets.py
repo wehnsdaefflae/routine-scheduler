@@ -3,7 +3,7 @@ decision named: a verb-dispatched util's credential surface stops being the unio
 verbs' needs.
 """
 
-from rsched.execution import utils_run
+from rsched.execution import childenv
 from rsched.utils import library, verbs
 from rsched.utils.header import parse_header, parse_secret_entries
 from rsched.utils.headercheck import header_problems, widening
@@ -74,16 +74,16 @@ def test_the_credentials_verb_sees_the_secret_and_exec_does_not(tmp_path, monkey
     """THE ACCEPTANCE TEST (R2621): the two calls that are the demonstration. The unsuffixed
     secret is injected for every verb, as before — the change is additive."""
     home = _library(tmp_path, monkeypatch)
-    cred = utils_run._child_env(home, "remoteish", args=["credentials", "m", "--service", "deepl"])
+    cred = childenv.util_env(home, "remoteish", args=["credentials", "m", "--service", "deepl"])
     assert cred["DEEPL_API"] == "d-1" and cred["MACHINES_JSON"] == "m-1"
-    execd = utils_run._child_env(home, "remoteish", args=["exec", "m", "--command", "ls"])
+    execd = childenv.util_env(home, "remoteish", args=["exec", "m", "--command", "ls"])
     assert "DEEPL_API" not in execd, "exec must not see the credentials verb's secret"
     assert execd["MACHINES_JSON"] == "m-1", "an unsuffixed secret is unchanged"
     # FAIL CLOSED: a call that names no verb withholds every bound name
     for argv in ([], ["--selftest"], ["https://example.org"]):
-        assert "DEEPL_API" not in utils_run._child_env(home, "remoteish", args=argv), argv
+        assert "DEEPL_API" not in childenv.util_env(home, "remoteish", args=argv), argv
     # and the pre-R2622 call shape (no args at all) still works — purely additive
-    assert "MACHINES_JSON" in utils_run._child_env(home, "remoteish")
+    assert "MACHINES_JSON" in childenv.util_env(home, "remoteish")
 
 
 def test_an_unscoped_library_is_untouched(tmp_path, monkeypatch):
@@ -94,7 +94,7 @@ def test_an_unscoped_library_is_untouched(tmp_path, monkeypatch):
     home = _library(tmp_path, monkeypatch, plain)
     assert verbs.verb_scope(home, "remoteish") == {}
     assert verbs.withheld_for_verb(home, "remoteish", ["exec"]) == ([], None)
-    env = utils_run._child_env(home, "remoteish", args=["exec", "m"])
+    env = childenv.util_env(home, "remoteish", args=["exec", "m"])
     assert env["DEEPL_API"] == "d-1" and env["MACHINES_JSON"] == "m-1"
 
 
@@ -113,8 +113,8 @@ def test_a_calls_edge_cannot_walk_around_the_scope(tmp_path, monkeypatch):
     library.write_util_file(home, "callerish", caller)
     assert verbs.verb_scope(home, "callerish") == {"DEEPL_API": {"credentials"}}
     # callerish declares NO verbs of its own, so no argv of its can name `credentials`
-    assert "DEEPL_API" not in utils_run._child_env(home, "callerish", args=["credentials"])
-    assert utils_run._child_env(home, "callerish")["MACHINES_JSON"] == "m-1"
+    assert "DEEPL_API" not in childenv.util_env(home, "callerish", args=["credentials"])
+    assert childenv.util_env(home, "callerish")["MACHINES_JSON"] == "m-1"
 
 
 def test_binding_to_a_verb_the_usage_block_never_lists_is_a_header_problem():

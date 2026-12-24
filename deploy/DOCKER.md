@@ -796,7 +796,7 @@ services:
 The device keeps the HOST's group id, which names nothing in the image, so a bare map is not
 enough: `deploy/docker-entrypoint.sh` gives that gid a name and adds `mark` to it before dropping
 root (the desktop entrypoint's own fix), and the daemon and every run it spawns inherit the group.
-`/dev` is read-write inside the Landlock jail (`sandbox._SYSTEM_RW`), so a util, script or `shell`
+`/dev` is read-write inside the Landlock jail (`sandbox.SYSTEM_RW`), so a util, script or `shell`
 command can open it. The change needs the container RECREATED (`docker compose build rsched`,
 then `docker compose up -d rsched`), which kills live runs — `rsched drain` first. Check it from
 a process with the daemon's groups: `docker exec rsched gosu mark sh -c 'id; test -r /dev/kvm -a

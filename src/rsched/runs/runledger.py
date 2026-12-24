@@ -15,10 +15,10 @@ this run did, chose and rejected — is exactly the finish summary's `**Process:
 every run already writes once.
 
 It is SEALED like `.memory/INDEX.md`: the file-action write gate refuses a model's write, edit,
-delete or move of it (its rows in `rsched/sandbox/sealtable.py`, with `REFUSAL` below as the
-observation) and the Landlock own-dir seal withholds it and the archive from every jailed
-subprocess (`ownseal.SEALED_FILES` / `SEALED_DIRS`, derived from those rows), so a shell heredoc
-cannot write it either. The operator's file endpoint refuses it by name
+delete or move of it (its rows in `rsched/sandbox/sealtable.py`, which also hold its name and
+the refusal's wording) and the Landlock own-dir seal withholds it and the archive from every
+jailed subprocess (`ownseal.sealed_names`, derived from those rows), so a shell heredoc cannot
+write it either. The operator's file endpoint refuses it by name
 (`web/api_routine_files`). The engine writes it in-process, outside any jail.
 
 ## Entry shape
@@ -70,22 +70,16 @@ from pathlib import Path
 
 from rsched.core.paths import atomic_write
 from rsched.engine.prompt import digesttail
+from rsched.sandbox import sealednames
 
-FILE = "LEDGER.md"
+FILE = sealednames.LEDGER_FILE
 #: The engine-owned archive, one Markdown file per month (`.ledger/2026-11.md`).
-ARCHIVE_DIR = ".ledger"
+ARCHIVE_DIR = sealednames.LEDGER_ARCHIVE_DIR
 #: What the ledger may hold before rotation, and what rotation shortens it to (module docstring).
 MAX_BYTES = 32 * 1024
 KEEP_BYTES = 16 * 1024
 #: An entry's heading — and therefore its boundary. Group 1 is the run stamp (`ids.run_ts`).
 HEADING = re.compile(r"^### (\d{8}-\d{6}) · ")
-
-REFUSAL = ("LEDGER.md is the engine's: it writes one entry per finished run from your finish "
-           "summary, with your accounting and RECIPE REVISION lines. Put what you would record "
-           "there in your finish summary (its **Process:** part), or in a `note` on any action. "
-           "Nothing was written.")
-ARCHIVE_REFUSAL = (f"{ARCHIVE_DIR}/ is the engine's archive of older LEDGER.md entries — "
-                   "read_file it; the engine moves entries there itself. Nothing was written.")
 
 
 def split(text: str) -> tuple[str, list[str]]:

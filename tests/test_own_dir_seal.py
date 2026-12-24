@@ -115,7 +115,7 @@ def test_the_kernel_actually_refuses_the_write_a_shell_redirect_used_to_make(
 
     if not sandbox.available():
         pytest.skip("Landlock unavailable on this kernel — the jail cannot engage")
-    real_toolchain = sandbox._toolchain
+    real_toolchain = sandbox.toolchain
     # the tmp roots as the toolchain itself names them, so this cannot drift from _SYSTEM_RW
     scratch = Path(tempfile.gettempdir()).resolve()
 
@@ -128,7 +128,7 @@ def test_the_kernel_actually_refuses_the_write_a_shell_redirect_used_to_make(
         moved = [r for r in rw if _is_scratch(r)]
         return [*ro, *moved], [r for r in rw if not _is_scratch(r)]
 
-    monkeypatch.setattr(sandbox, "_toolchain", _tmp_read_only)
+    monkeypatch.setattr(sandbox, "toolchain", _tmp_read_only)
     server = server_config(libraries_home=tmp_path / "libraries", sandbox="permissive")
     (server.libraries_home / "utils").mkdir(parents=True)
     ctx = run_context(make_routine(slug="sealed"), "20260903-120000", server=server,

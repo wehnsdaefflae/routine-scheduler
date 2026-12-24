@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from rsched.execution.utils_run import Jailed
+from rsched.execution.process import Jailed
 from rsched.redaction.captured_output import CapturedOutput
 from rsched.sandbox import landlock, sandboxprofile
-from rsched.sandbox.microvm import microvm, microvm_guest, microvm_launch
+from rsched.sandbox.microvm import guest, launch, microvm
 from rsched.sandbox.sandbox import SandboxRefusal
 
 
@@ -71,9 +71,9 @@ def test_prepare_writes_a_private_control_dir_and_runs_the_jail_inside(home, tmp
     call = json.loads((ctl / "call.json").read_text())
     assert call["cmd"][1:3] == ["/.vm/ctl/landlock.py", json.dumps(spec)]
     assert call["cmd"][-2:] == ["uv", "run"] and call["env"] == {"K": "v"}
-    launch = json.loads((ctl / "launch.json").read_text())
-    assert launch["net"] is True and launch["shares"][0] == {"tag": "ctl", "dir": str(ctl),
-                                                              "ro": False}
+    spec_out = json.loads((ctl / "launch.json").read_text())
+    assert spec_out["net"] is True
+    assert spec_out["shares"][0] == {"tag": "ctl", "dir": str(ctl), "ro": False}
     assert (ctl / "guest.py").is_file() and (ctl / "landlock.py").is_file()
     assert prepared.cmd[-1] == str(ctl)
     assert "not engaged" in microvm.prepare(["uv", "run"], env={}, cwd=home, own_dir=None)
@@ -112,11 +112,11 @@ def test_a_guest_that_never_started_the_call_falls_back_and_one_that_did_never_r
 
     def go(cmd, *, started=False):
         seen.append(cmd)
-        if not cmd[1].endswith("microvm_launch.py"):
+        if not cmd[1].endswith("launch.py"):
             return _ok(0)
         if started:
             (Path(cmd[-1]) / "started").write_text("1")
-        return _ok(microvm_launch.LAUNCH_FAILED, "micro-VM: the guest never started the call")
+        return _ok(launch.LAUNCH_FAILED, "micro-VM: the guest never started the call")
 
     res = microvm.run(_jailed(spec, "uv"), go, mode="permissive",
                       profile=sandboxprofile.UNTRUSTED_INPUT, own_dir=home / "own", env={},
@@ -127,13 +127,13 @@ def test_a_guest_that_never_started_the_call_falls_back_and_one_that_did_never_r
     res = microvm.run(_jailed(spec, "uv"), lambda c: go(c, started=True), mode="permissive",
                       profile=sandboxprofile.UNTRUSTED_INPUT, own_dir=home / "own", env={},
                       cwd=home / "own")
-    assert len(seen) == 1 and res.exit_code == microvm_launch.LAUNCH_FAILED
+    assert len(seen) == 1 and res.exit_code == launch.LAUNCH_FAILED
 
 
 def _started(out: Jailed):
     """A `go` whose launcher marks the guest as having STARTED the call, then returns `out`."""
     def go(cmd):
-        if not cmd[1].endswith("microvm_launch.py"):
+        if not cmd[1].endswith("launch.py"):
             raise AssertionError("a started guest's call is never run a second time")
         (Path(cmd[-1]) / "started").write_text("1")
         return out
@@ -181,7 +181,7 @@ def test_the_guest_runner_writes_started_rc_and_done_around_the_call(tmp_path):
     (tmp_path / "call.json").write_text(json.dumps({
         "cmd": [sys.executable, "-c", "import sys; print('hi'); sys.exit(3)"],
         "env": {}, "cwd": str(tmp_path), "uid": 0, "gid": 0}))
-    assert microvm_guest.main(tmp_path) == 0
+    assert guest.main(tmp_path) == 0
     assert (tmp_path / "stdout").read_text() == "hi\n"
     assert (tmp_path / "rc").read_text() == "3"
     assert (tmp_path / "started").is_file() and (tmp_path / "done").is_file()
@@ -190,21 +190,21 @@ def test_the_guest_runner_writes_started_rc_and_done_around_the_call(tmp_path):
 def test_the_launcher_relays_the_guests_result_and_names_how_it_ended(tmp_path, capfd):
     (tmp_path / "stdout").write_text("payload")
     (tmp_path / "serial.log").write_text("kernel says why")
-    assert microvm_launch._relay(tmp_path, "hypervisor exit 1") == microvm_launch.LAUNCH_FAILED
+    assert launch._relay(tmp_path, "hypervisor exit 1") == launch.LAUNCH_FAILED
     assert "kernel says why" in capfd.readouterr().err
     (tmp_path / "started").write_text("1")
-    assert microvm_launch._relay(tmp_path, "hypervisor exit 1") == 1
+    assert launch._relay(tmp_path, "hypervisor exit 1") == 1
     assert "do not simply run it again" in capfd.readouterr().err
     (tmp_path / "rc").write_text("4")
     (tmp_path / "done").write_text("1")
-    assert microvm_launch._relay(tmp_path, "") == 4
+    assert launch._relay(tmp_path, "") == 4
     assert capfd.readouterr().out == "payload"
 
 
 def test_a_tap_is_held_by_one_launcher_at_a_time(tmp_path, monkeypatch):
-    monkeypatch.setattr(microvm_launch, "_HELD", [])
+    monkeypatch.setattr(launch, "_HELD", [])
     spec = {"taps": ["rsvm0", "rsvm1"], "tap_locks": str(tmp_path / "locks")}
-    assert [microvm_launch._claim_tap(spec) for _ in range(3)] == ["rsvm0", "rsvm1", None]
+    assert [launch._claim_tap(spec) for _ in range(3)] == ["rsvm0", "rsvm1", None]
 
 
 def test_the_container_entrypoint_makes_the_work_root_the_launcher_uses():

@@ -14,7 +14,7 @@ TRANSPORTS only (docs/architecture.md).
 - Routines run code through a global util, plus — for the ONE-OFF only — the `shell` action behind
   the `shell` capability. Every util, script and `shell` command runs in a Landlock jail scoped to
   the run's permissions (intersected with a util's own `fs:` declaration), through ONE process
-  seam, `utils_run.run_jailed` (docs/sandboxing.md); a call `sandboxprofile` selects runs that
+  seam, `process.run_jailed` (docs/sandboxing.md); a call `sandboxprofile` selects runs that
   jailed command in a per-call micro-VM (`microvm.py`, `vm_isolation:`) or falls back, saying so; a guest call that exits non-zero says so too, naming the credential stores it withheld.
 - A run never writes `routine.yaml`: blocked at the action gate AND in the jail (`ownseal`, D179),
   both reading ONE table of sealed paths, `rsched/sandbox/sealtable.py`. Where the jail does not engage

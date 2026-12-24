@@ -2,7 +2,7 @@
 # The micro-VM guests' network links (docs/sandboxing.md § Micro-VM isolation), made as ROOT at
 # container start so the engine, running as `mark`, opens one without any privilege: N taps owned
 # by mark, one /30 each in 192.168.250.0/24 (slot i: guest .4i+2 behind gateway .4i+1, the
-# addresses microvm_launch.py computes), NAT out, DNS forwarded through each gateway.
+# addresses launch.py computes), NAT out, DNS forwarded through each gateway.
 # A guest reaches what a jailed util reaches — the internet and this host's other containers —
 # and nothing on THIS container but DNS, and no other guest. Rules live in chains of their own,
 # emptied and refilled on every start, so a restart never stacks a second copy.

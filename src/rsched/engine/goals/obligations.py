@@ -18,16 +18,14 @@ from typing import TYPE_CHECKING
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.sandbox import sealednames
 
 from . import goals
 
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
-FILE = Path("state") / "obligations.json"
-REFUSAL = ("state/obligations.json is the engine's record of what a person asked of this "
-           "routine and no run has finished — meet one through your finish `accounting`, or "
-           "drop it with `goal` verb=drop quoting the person's own later words")
+FILE = Path(sealednames.OBLIGATIONS_FILE)
 #: How long an obligation may stay open before the daemon names it as owed work.
 OVERDUE_DAYS = 7
 #: How many settled rows the file keeps — enough to cover any run in flight, not a history.

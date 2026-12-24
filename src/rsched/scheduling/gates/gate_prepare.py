@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.core.paths import read_json
-from rsched.execution import scriptenv, scripts, utils_run
+from rsched.execution import childenv, scriptenv, scripts
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.sandbox import sandbox
 from rsched.secrets import store as secrets
@@ -155,7 +155,7 @@ def _injectable(cfg: RoutineConfig, declared: set[str], optional: set[str]) -> d
 
 
 def _scrubbed_env(injected: dict[str, str], declared: set[str]) -> dict[str, str]:
-    env = utils_run.scoped_env(set(injected), injected, declared - set(injected))
+    env = childenv.scoped_env(set(injected), injected, declared - set(injected))
     # Do not inherit credentials, Python injection, or a util dispatcher from daemon PATH.
     env = {k: v for k, v in env.items()
            if k in {"HOME", "LANG", "LC_ALL", "TZ", "TMPDIR", "SSL_CERT_FILE", "SSL_CERT_DIR"}
@@ -206,7 +206,7 @@ def prepare_script(cfg: RoutineConfig, server: ServerConfig) -> tuple[list[str],
     # Admission must never degrade silently, even on a permissive/off server.
     policy = sandbox.SandboxPolicy(
         mode="strict", own_dir=root,
-        read_roots=(*cfg.fs_read_roots, *sandbox._shared_read_roots(server)),
+        read_roots=(*cfg.fs_read_roots, *sandbox.shared_read_roots(server)),
         write_roots=tuple(cfg.fs_write_roots))
     # `-E -s`, NOT `-I`: the same environment and user-site isolation, without `-I`'s implied
     # `-P`, which keeps the script's OWN directory off sys.path. A routine's admit.py lives in

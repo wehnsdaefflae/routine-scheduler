@@ -1,17 +1,10 @@
 """What the JAIL decided about a call's paths, as the fields its observation carries.
 
 Three jail decisions are invisible from inside the command: an unstat-able granted root is
-DROPPED, run dirs beyond the run-history depth are never mounted (D207), and a path OUTSIDE
-every mounted root fails with a bare `Permission denied` that names nothing. Without being
-told, a run misreads "no such file" or EACCES; so the same `sandbox.SandboxPolicy` is asked
-here and its answer rides the call's observation.
-
-The third is why `blocked_paths` exists. Landlock has no deny rule and no diagnostics: a read
-it refuses raises EACCES, and the message carries the path but not the reason, so "the jail
-does not contain this" is indistinguishable from "the file's permissions forbid it" — and a
-run that has just written the file concludes neither, and doubts the path instead. The answer
-is cheap and exact: the paths the failed call NAMED, that exist on the host, and that no
-mounted root covers.
+dropped, run dirs beyond the run-history depth are never mounted, and a path outside every
+mounted root fails with a bare `Permission denied`. Landlock gives no diagnostics, so a jail
+denial reads exactly like a file-permission error; the same `SandboxPolicy` the jail was
+composed from is asked here, and its answer rides the call's observation.
 """
 
 from __future__ import annotations
@@ -24,12 +17,11 @@ from rsched.permissions import rundepth
 from . import sandbox
 
 #: An absolute path as a command's own diagnostics print one — quoted, bare, or trailing a
-#: colon. Deliberately crude: a candidate is only kept when it exists on disk, so a
-#: mis-captured fragment names no file and drops out on its own.
+#: colon. Deliberately crude: a candidate is kept only when it exists on disk, so a
+#: mis-captured fragment drops out on its own.
 _PATH = re.compile(r"/[^\s'\"<>:,)]+")
 
-#: How many to name. A failing command can print the same path hundreds of times; the first
-#: few distinct ones are the diagnosis, and the cap keeps a diagnostic out of the budget.
+#: How many to name: the first few distinct paths are the diagnosis.
 MAX_BLOCKED = 4
 
 BLOCKED_NOTE = (
@@ -47,17 +39,13 @@ DEAD_ROOTS_NOTE = (
     "routine's config.")
 
 
-def blocked_paths(policy, output: str) -> list[str]:
-    """The absolute paths `output` names that EXIST on the host and no mounted root covers.
+def blocked_paths(policy: sandbox.SandboxPolicy, output: str) -> list[str]:
+    """The absolute paths `output` names that EXIST on the host and no mounted root covers, at
+    most `MAX_BLOCKED`. Existence is what separates a jail denial from a typo: a path that is
+    not there is a missing file whatever the jail says.
 
-    Asked only of a FAILED call, and only of what the command itself printed: a path it never
-    mentioned is not what it tripped on, and guessing would turn a diagnostic into noise.
-    Existence is what separates a jail denial from a typo — a path that is not there is a
-    missing file whatever the jail says, and saying "outside the jail" about it would send the
-    reader after the wrong repair.
-
-    Total: any trouble composing the jail's root list answers `[]`, because a diagnostic may
-    never be the reason a call's observation fails to render.
+    Total: any trouble composing the root list answers `[]`, because a diagnostic may never be
+    the reason a call's observation fails to render.
     """
     try:
         roots = [Path(p).resolve() for p in sandbox.mounted_roots(policy)]
@@ -79,15 +67,14 @@ def blocked_paths(policy, output: str) -> list[str]:
     return out
 
 
-def jail_notes(policy, out: str = "", err: str = "", code: int = 0) -> dict:
+def jail_notes(policy: sandbox.SandboxPolicy, out: str = "", err: str = "",
+               code: int = 0) -> dict:
     """The observation fields for one jailed call — `{}` when the jail withheld nothing.
     `run_depth` names the refused run dirs and the depth; `dead_fs_roots` the unstat-able
     roots; `blocked_paths` the paths a FAILED call named that the jail does not contain.
 
-    The call's own streams and exit code go in, not a prepared string: whether a call FAILED
-    is the condition for asking at all, so it is decided here rather than at each of the three
-    call sites — one of which would otherwise be the one that forgets, and a successful call
-    naming an unreachable path in passing is not a diagnosis of anything.
+    The call's streams and exit code go in, so that whether it FAILED — the condition for
+    asking about blocked paths at all — is decided here once and not at each call site.
     """
     notes = rundepth.note(policy.run_depth, policy.read_roots)
     if dead := sandbox.unreadable_roots(policy):

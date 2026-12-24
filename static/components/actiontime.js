@@ -9,7 +9,7 @@ import { known, limitFor, onLimits } from "/static/action-limits.js";
 import { el } from "/static/util.js";
 
 //: The kinds a cancel can reach: the three that run a jailed child process the engine polls
-//: while it waits (`utils_run.run_jailed`). Everything else is engine work inside the turn
+//: while it waits (`process.run_jailed`). Everything else is engine work inside the turn
 //: itself — there is no process to stop, and offering the control would promise one.
 const CANCELLABLE = ["util", "script", "shell"];
 

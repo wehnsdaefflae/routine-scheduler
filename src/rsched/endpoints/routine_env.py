@@ -2,7 +2,7 @@
 send a completion?", injected per run.
 
 Two env vars carry it to a util subprocess, both under the declared-only injection gate
-(`utils_run._child_env`): `RSCHED_LLM` — non-secret endpoint metadata (base_url/kind/whether a
+(`childenv.util_env`): `RSCHED_LLM` — non-secret endpoint metadata (base_url/kind/whether a
 key exists, plus which endpoint each of the routine's model ROLES resolves to) — and
 `RSCHED_LLM_KEYS` — {endpoint name: api key}, a credential (its name ends in KEYS, so the
 util-authoring gate forces its declaration). Same shape as `machines/bindings.py`.
@@ -15,7 +15,7 @@ Metadata covers EVERY configured endpoint, but `RSCHED_LLM_KEYS` carries keys ON
 endpoints this routine's own roles resolve to; any other key stays behind its own
 `secret:<NAME>` grant row, which an injected blob of every key would route around.
 
-Not what `utils_run.STRIP_VARS` forbids: that rule stops a util INHERITING the daemon's keys
+Not what `childenv.STRIP_VARS` forbids: that rule stops a util INHERITING the daemon's keys
 under a provider's well-known name, invisibly. These vars are engine-named, must be DECLARED to
 arrive, and carry the key of the routine's own configured endpoint. The provider names stay
 stripped.

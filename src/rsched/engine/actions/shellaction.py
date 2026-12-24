@@ -23,7 +23,7 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
     """Run ONE ad-hoc command through `bash -c` inside the run's Landlock jail — the escape
     hatch, gated by the `shell` capability. No call-time secret gate: the command is handed NO
     store secret. The jail and empty secret env are `shellrun`'s; capture, timeout and abort
-    are the shared runner's (`utils_run.run_jailed`); truncation and the `.util_outputs/`
+    are the shared runner's (`process.run_jailed`); truncation and the `.util_outputs/`
     spill are the same a util call gets.
 
     No advisory tail, unlike `util`'s: a non-zero exit here is usually the ANSWER (`grep -q`,

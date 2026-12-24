@@ -37,7 +37,7 @@ def _converter(routine_dir: Path, monkeypatch):
     def fake(home, name, args, **kw):
         out = Path(args[args.index("--out") + 1])
         state.outs.append(out)
-        for sealed in (routine_dir / n for n in ownseal.SEALED_DIRS):
+        for sealed in (routine_dir / n for n in ownseal.sealed_names(recipe_unlocked=True)):
             if within(sealed, out):
                 return 1, "", (f"error: could not convert {args[0]}: [Errno 13] Permission "
                                f"denied: '{out}'")
@@ -71,10 +71,10 @@ def test_the_conversion_destination_is_outside_every_sealed_dir(tmp_path, monkey
     docread.converted(_run_ctx(tmp_path), tmp_path / "fresh.pdf", "pdf")
     assert len(state.outs) == 1
     out = state.outs[0]
-    for name in ownseal.SEALED_DIRS:
-        assert not within(tmp_path / name, out), f"--out lands in the sealed {name}/"
+    for name in ownseal.sealed_names(recipe_unlocked=True):
+        assert not within(tmp_path / name, out), f"--out lands in the sealed {name}"
     assert not within(tmp_path, out), "--out lands inside the routine dir, which is not writable"
-    rw = sandbox._toolchain()[1]
+    rw = sandbox.toolchain()[1]
     assert any(within(Path(root), out) for root in rw), (
         f"{out} is under none of the jail's read-write roots {rw}")
 

@@ -1,31 +1,16 @@
-"""Minimal Landlock LSM binding (stdlib ctypes) — the util sandbox's kernel layer.
+"""A minimal Landlock binding (stdlib ctypes), in two roles that share one set of constants.
 
-Two roles in one file so the daemon and the child share a single source of constants:
-
-- IMPORTED by sandbox.py (the policy layer): `abi_version()` probes kernel support.
-- EXECUTED as the child wrapper: ``python landlock.py '<spec-json>' -- CMD ARGS…``
-  applies no_new_privs + the Landlock ruleset described by the spec to the current
-  process (inherited by every descendant), then execs CMD in place. The child is
-  STRICT by design: if any part of the spec cannot be applied it prints the reason
-  to stderr and exits 97 — never runs the command unsandboxed. Degradation decisions
-  (permissive/off) are the daemon's, taken BEFORE launching (sandbox.py), so the
-  wrapper stays a pure mechanism. It runs standalone (no rsched imports) because the
-  interpreter must read only this one file before the jail closes.
-
-The spec is one JSON object:
-``{"ro": [path, …], "rw": [path, …], "ls": [path, …], "net": bool}`` — ro paths get
-read+execute, rw paths the full filesystem mask for the kernel's ABI, ls paths LIST-ONLY
-(entries enumerable, file contents not readable — the shape a depth boundary needs, since
-Landlock has no deny rule: `rundepth.py`), and net=false additionally denies ALL TCP
-bind/connect (Landlock ABI ≥ 4). UDP/ICMP are not restrictable by Landlock today — the
-network boundary is TCP-only.
-
-Hand-rolled on purpose: the PyPI `landlock` package is permanently dev-status and
-lacks the ABI-4 network rules this sandbox needs (evaluated 2026-07-17).
+IMPORTED by `sandbox.py`, where `abi_version()` probes kernel support. EXECUTED as the child
+wrapper — `python landlock.py '<spec-json>' -- CMD ARGS…` — which applies no_new_privs and the
+spec's ruleset (`{"ro": [...], "rw": [...], "ls": [...], "net": bool}`) to itself, then execs
+CMD in place. The wrapper is STRICT: a spec it cannot apply prints the reason and exits 97,
+never running the command bare. It imports nothing from this project, because it starts before
+the jail closes and is copied into a micro-VM guest. Only TCP is restrictable (`net: false`).
 """
 
 from __future__ import annotations
 
+# Hand-rolled: the PyPI `landlock` package lacks the ABI-4 network rules this jail needs.
 import ctypes
 import json
 import os
@@ -50,12 +35,10 @@ FS_IOCTL_DEV = 1 << 15             # ABI ≥ 5
 _FS_MASK_BY_ABI = {1: (1 << 13) - 1, 2: (1 << 14) - 1, 3: (1 << 15) - 1,
                    4: (1 << 15) - 1, 5: (1 << 16) - 1}
 ACCESS_RO = FS_EXECUTE | FS_READ_FILE | FS_READ_DIR
-# LIST-ONLY: a directory's ENTRIES are readable, its files' CONTENTS are not. The third rights
-# class exists because Landlock has no deny rule — a nested rule only ADDS rights — so a tree
-# with a hole in it (a routine dir whose older `runs/<ts>/` must stay shut: rundepth.py, D207)
-# cannot be expressed by subtracting from ACCESS_RO. It is expressed by granting the parent
-# this and the permitted children ACCESS_RO. FS_READ_DIR is inherited downward, so names stay
-# enumerable at any depth while an open of a file beneath gets EACCES — loud, not silent.
+# LIST-ONLY: a directory's ENTRIES are readable, its files' CONTENTS are not. Landlock has no
+# deny rule — a nested rule only ADDS rights — so a tree with a hole in it cannot be expressed
+# by subtracting from ACCESS_RO: the parent is granted this and the permitted children
+# ACCESS_RO. Names stay enumerable at any depth while an open of a file beneath gets EACCES.
 ACCESS_LS = FS_READ_DIR
 # Rights that may appear in a rule whose target is a regular FILE (dir-only rights on a
 # file rule are EINVAL).
@@ -78,20 +61,17 @@ class _RulesetAttr(ctypes.Structure):
 
 class _PathBeneathAttr(ctypes.Structure):
     # The kernel declares landlock_path_beneath_attr `__attribute__((packed))`: a u64 then an
-    # s32, twelve bytes with no tail padding. `_pack_ = 1` is what reproduces that, and from
-    # Python 3.14 ctypes refuses to infer which packed layout is meant — it warns, this project
-    # turns warnings into errors, and the whole suite then fails to COLLECT on this import.
-    # "ms" is the layout `_pack_` has always selected and the only one ctypes accepts with it;
-    # for these two fields it is byte-identical to the GCC packing the header asks for, which
-    # the sizeof assertion below pins. Ignored by 3.12, which has no `_layout_`.
+    # s32, twelve bytes with no tail padding, which `_pack_ = 1` reproduces. `_layout_` names
+    # the packed layout explicitly because newer ctypes warns instead of inferring it; "ms" is
+    # byte-identical to the GCC packing for these two fields, which the size check below pins.
     _pack_ = 1
     _layout_ = "ms"
     _fields_ = (("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32))
 
 
 # Twelve is the ABI's own number, checked at import because the alternative is silent: a layout
-# that grew tail padding would hand the kernel a 16-byte struct for a 12-byte call, every rule
-# would be refused, and the jail would read as applied. Not an `assert` — this must survive -O.
+# with tail padding would hand the kernel a 16-byte struct for a 12-byte call. Not an `assert`:
+# this must survive -O.
 if ctypes.sizeof(_PathBeneathAttr) != 12:
     raise RuntimeError(
         f"landlock_path_beneath_attr must be 12 bytes, this interpreter lays it out as "
@@ -107,7 +87,7 @@ def _libc() -> ctypes.CDLL:
 
 
 def abi_version() -> int:
-    """The kernel's Landlock ABI version (cached); 0 = unavailable (non-Linux kernel,
+    """The kernel's Landlock ABI version, probed once; 0 when unavailable (a non-Linux kernel,
     Landlock not in the LSM list, or a seccomp filter blocking the syscall).
     """
     global _abi  # noqa: PLW0603 — one-probe cache: kernel support cannot change mid-process
@@ -137,7 +117,7 @@ def _add_path_rule(libc: ctypes.CDLL, ruleset_fd: int, path: str, access: int) -
     try:
         parent_fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
     except OSError:
-        return   # a listed path that doesn't exist grants nothing — skip, don't fail
+        return   # a listed path that does not exist grants nothing
     try:
         if not os.path.isdir(path):  # noqa: PTH112 — stdlib-only file: no pathlib by design
             access &= _FILE_RIGHTS
@@ -151,16 +131,12 @@ def _add_path_rule(libc: ctypes.CDLL, ruleset_fd: int, path: str, access: int) -
 
 
 def apply(ro: list[str], rw: list[str], *, net: bool, ls: list[str] | None = None) -> None:
-    """Restrict the CURRENT process (and all descendants) to the given filesystem view:
-    read+execute beneath each `ro` path, full access beneath each `rw` path, LIST-ONLY
-    beneath each `ls` path (its entries are enumerable, its files are not readable —
-    `ACCESS_LS`), everything else denied. net=False additionally denies all TCP
-    bind/connect. Raises SandboxApplyError when the kernel can't enforce the spec —
-    callers never get a silently weaker jail.
+    """Restrict the CURRENT process and every descendant: read and execute beneath each `ro`
+    path, full access beneath each `rw` path, LIST-ONLY beneath each `ls` path (`ACCESS_LS`),
+    everything else denied; `net=False` also denies all TCP bind and connect. Raises
+    `SandboxApplyError` when the kernel cannot enforce the spec — never a weaker jail.
 
-    Rights are ADDITIVE down the hierarchy, so the order rules are added does not matter:
-    an `ls` parent with `ro` children is a readable hole in a listable tree, which is the
-    only way Landlock can express a depth boundary (rundepth.py).
+    Rights are additive down the hierarchy, so rule order does not matter.
     """
     abi = abi_version()
     if abi < 1:
@@ -169,7 +145,6 @@ def apply(ro: list[str], rw: list[str], *, net: bool, ls: list[str] | None = Non
         raise SandboxApplyError(
             0, f"net restriction needs Landlock ABI {NET_ABI}, kernel has {abi}")
     handled_fs = fs_mask(abi)
-    ls = ls or []
     attr = _RulesetAttr(handled_fs, 0 if net else NET_BIND_TCP | NET_CONNECT_TCP)
     size = ctypes.sizeof(_RulesetAttr) if abi >= NET_ABI else ctypes.sizeof(ctypes.c_uint64)
     libc = _libc()
@@ -189,7 +164,7 @@ def apply(ro: list[str], rw: list[str], *, net: bool, ls: list[str] | None = Non
 
 
 def main(argv: list[str]) -> int:
-    """Child-wrapper entry: ``landlock.py '<spec-json>' -- CMD ARGS…`` — jail, then exec."""
+    """The child wrapper: `landlock.py '<spec-json>' -- CMD ARGS…` — jail, then exec."""
     min_argv = 3   # spec, "--", cmd…
     if len(argv) < min_argv or argv[1] != "--":
         sys.stderr.write("usage: landlock.py '<spec-json>' -- CMD [ARGS…]\n")

@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from rsched.execution import utils_run
-from rsched.execution.utils_run import ABORT_EXIT, CANCEL_EXIT, TIMEOUT_EXIT, Jailed, run_jailed
+from rsched.execution import process
+from rsched.execution.process import ABORT_EXIT, CANCEL_EXIT, TIMEOUT_EXIT, Jailed, run_jailed
 from rsched.redaction.captured_output import CapturedOutput
 
 
@@ -150,7 +150,7 @@ def test_the_poll_is_the_same_one_look_for_both_questions(monkeypatch, tmp_path)
                aborted=lambda: False, cancelled=lambda: False)
     polled = [w for w in waits if w is not None]
     assert polled, "the wait must poll rather than block for the whole deadline"
-    assert max(polled) <= utils_run.ABORT_POLL_S
+    assert max(polled) <= process.ABORT_POLL_S
 
 
 def test_an_unwatched_call_still_blocks_for_its_whole_deadline(monkeypatch, tmp_path):

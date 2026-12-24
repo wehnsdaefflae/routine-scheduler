@@ -6,7 +6,7 @@ import shutil
 import pytest
 
 from helpers import needs_uv
-from rsched.execution import utils_run
+from rsched.execution import childenv, process, utils_run
 from rsched.git import libgit
 from rsched.sandbox import sandbox
 from rsched.utils import calltree, catalog, header, headercheck, library
@@ -484,7 +484,7 @@ def test_parse_header_net_and_calls():
     ho = header.parse_header(opt)
     assert ho["secrets"] == ["DEMO_API_KEY", "EXTRA_TOKEN"]
     assert ho["optional_secrets"] == ["EXTRA_TOKEN"]
-    # an optional-marked secret is still caught and injected (the child_env/header_problems
+    # an optional-marked secret is still caught and injected (the util_env/header_problems
     # suites prove both); here only the parse split is asserted.
     assert header.parse_header(GOOD_UTIL)["optional_secrets"] == []
 
@@ -570,7 +570,7 @@ def test_child_env_scopes_secrets(tmp_path, monkeypatch):
     monkeypatch.setenv("OTHER_KEY", "leaked-via-daemon-env")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "never")
     monkeypatch.setenv("UNRELATED", "stays")
-    env = utils_run._child_env(tmp_path, "scoped")
+    env = childenv.util_env(tmp_path, "scoped")
     assert env["MY_TOKEN"] == "t-1"
     assert "OTHER_KEY" not in env
     assert "ANTHROPIC_API_KEY" not in env
@@ -585,17 +585,17 @@ def test_optional_secret_injected_when_present_absent_otherwise(tmp_path, monkey
     # store has both → both injected
     monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"REQ_KEY": "r-1", "OPT_KEY": "o-1"})
-    env = utils_run._child_env(tmp_path, "optu")
+    env = childenv.util_env(tmp_path, "optu")
     assert env["REQ_KEY"] == "r-1" and env["OPT_KEY"] == "o-1"
     # store lacks the optional one → it is absent, the required one still injected, no error
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda: {"REQ_KEY": "r-2"})
-    env = utils_run._child_env(tmp_path, "optu")
+    env = childenv.util_env(tmp_path, "optu")
     assert env["REQ_KEY"] == "r-2" and "OPT_KEY" not in env
     # F290: a withheld declared secret is scrubbed even when the store has it — the
     # engine's not-granted OPTIONAL secrets ride this; grant-free callers pass nothing
     monkeypatch.setattr("rsched.secrets.store.load_secrets",
                         lambda: {"REQ_KEY": "r-3", "OPT_KEY": "o-3"})
-    env = utils_run._child_env(tmp_path, "optu", withhold={"OPT_KEY"})
+    env = childenv.util_env(tmp_path, "optu", withhold={"OPT_KEY"})
     assert env["REQ_KEY"] == "r-3" and "OPT_KEY" not in env
 
 
@@ -692,7 +692,7 @@ time.sleep(120)
     elapsed = _time.monotonic() - start
     # POSITIVE, and the same code the script and shell kinds use: a negative status is
     # "killed by signal N", which is what `util_killed` in the health stream reports.
-    assert code == utils_run.TIMEOUT_EXIT == 124 and "timed out" in err
+    assert code == process.TIMEOUT_EXIT == 124 and "timed out" in err
     # F226: stdout captured BEFORE the process-group kill is kept, not discarded — it is
     # the material that explains why a util hung.
     assert "diagnostic-before-hang" in _out

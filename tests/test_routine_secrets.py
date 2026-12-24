@@ -94,7 +94,7 @@ def test_a_routine_without_a_scoped_store_contributes_nothing(make_routine):
 def test_a_scoped_value_shadows_the_central_one_in_the_child_env():
     """The shadowing rule, end to end through the real injection function: extra_secrets win
     the merge, so the routine's own value is what the util subprocess is handed."""
-    from rsched.execution.utils_run import scoped_env
+    from rsched.execution.childenv import scoped_env
 
     secrets.set_secret("SFTP_USER", "shared")
     env = scoped_env({"SFTP_USER"}, {"SFTP_USER": "mine"})
@@ -104,7 +104,7 @@ def test_a_scoped_value_shadows_the_central_one_in_the_child_env():
 def test_declared_only_still_governs_a_scoped_secret():
     """Ownership removes the exposure DECISION, never the declared-only rule: a util that
     does not name the var on its `secrets:` header still never sees it."""
-    from rsched.execution.utils_run import scoped_env
+    from rsched.execution.childenv import scoped_env
 
     env = scoped_env({"SFTP_USER"}, {"SFTP_USER": "mine", "SFTP_PASS": "undeclared"})
     assert env["SFTP_USER"] == "mine"

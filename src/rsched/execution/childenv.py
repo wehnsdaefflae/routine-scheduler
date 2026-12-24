@@ -1,0 +1,121 @@
+"""The ENVIRONMENT a jailed subprocess starts with — a util, a script, a `shell` command, an
+admission check.
+
+Declared-only: a secret reaches a child only when its callable declares it. Every other key of
+the secrets store is scrubbed, even one the daemon's own environment carries, and `STRIP_VARS`
+go unconditionally. A VERB-bound secret is further withheld from every call that does not run
+that verb (`utils/verbs.py`). This scoping is independent of the jail and applies in every
+`sandbox:` mode.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+
+from rsched.secrets import store
+from rsched.utils import calltree, verbs
+
+#: Scrubbed from every jailed subprocess, declared or not. The model keys: a util that needs a
+#: model resolves its own credentials and must never bill the orchestrator's account. The SSH
+#: agent: a forwarded socket would let any networked util reach hosts outside the machine
+#: catalog, around the per-routine binding.
+STRIP_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_KEY", "ANTHROPIC_AUTH_TOKEN",
+              "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
+              "OPENROUTER_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY",
+              "SSH_AUTH_SOCK", "SSH_AGENT_PID")
+
+#: The variable Playwright reads to skip its browser garbage collection.
+BROWSER_GC_SWITCH = "PLAYWRIGHT_SKIP_BROWSER_GC"
+#: The variable uv reads for the directory it installs managed Pythons into.
+UV_PYTHON_DIR_VAR = "UV_PYTHON_INSTALL_DIR"
+#: Where the `gu` dispatcher looks for sibling utils.
+LIBRARY_VAR = "GLOBAL_UTILS_HOME"
+#: The call's own deadline in seconds, exported so a util or script that waits on something slow
+#: can set its timeout INSIDE it and report what it captured, instead of losing the race.
+DEADLINE_VAR = "RSCHED_UTIL_TIMEOUT_S"
+
+
+def with_browser_gc_off(env: dict[str, str]) -> dict[str, str]:
+    """`env` with Playwright's browser collection switched off — FORCED, never a default.
+
+    The collection deletes every build no readable installation links to, and inside a jail the
+    other environments' installations are not mounted: one jailed install would delete the
+    builds every other browser util launches. So no value of the caller's is allowed to win.
+    """
+    return {**env, BROWSER_GC_SWITCH: "1"}
+
+
+def uv_python_dir(home: Path) -> str:
+    """Where a uv-managed interpreter goes: under `<home>/.cache/uv`, beside uv's own cache — a
+    toolchain root every jail mounts read-write and the daemon user can always create, which
+    uv's XDG default is not on every host.
+    """
+    return str(home / ".cache" / "uv" / "python")
+
+
+def with_uv_default(env: dict[str, str]) -> dict[str, str]:
+    """`env` with uv's managed-Python directory defaulted under the env's own HOME. A default,
+    never an override: a non-empty value already there wins.
+    """
+    out = dict(env)
+    if not out.get(UV_PYTHON_DIR_VAR):
+        out[UV_PYTHON_DIR_VAR] = uv_python_dir(Path(out.get("HOME") or Path.home()))
+    return out
+
+
+def build_environ() -> dict[str, str]:
+    """This process's environment with the uv default — for a BUILD step, which injects no
+    secret and starts from `os.environ` (the per-routine scripts venv).
+    """
+    return with_uv_default(dict(os.environ))
+
+
+def scoped_env(declared: set[str], extra_secrets: Mapping[str, str] | None = None,
+               withhold: set[str] | None = None) -> dict[str, str]:
+    """A jailed subprocess's environment: this process's, with ONLY the `declared` secrets in it.
+
+    `extra_secrets` are secrets the engine resolved for this run outside the store (a routine's
+    OAuth access tokens, its machine keys); they obey the same rule — injected if declared,
+    scrubbed otherwise — and win over a store value of the same name. `withhold` names declared
+    vars to scrub anyway: a run's not-granted optional secrets.
+    """
+    inject = {d.upper() for d in declared} - {w.upper() for w in (withhold or set())}
+    env = {**os.environ}
+    for key, value in {**store.load_secrets(), **(extra_secrets or {})}.items():
+        if key.upper() in inject:
+            env[key] = value
+        else:
+            env.pop(key, None)
+    for key in STRIP_VARS:
+        env.pop(key, None)
+    return with_browser_gc_off(env)
+
+
+def injected_secrets(env: Mapping[str, str],
+                     extra_secrets: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The credentials `scoped_env` actually put into `env`, name → value — what `run_jailed`
+    redacts from the command's output.
+    """
+    keys = set(store.load_secrets()) | set(extra_secrets or {})
+    return {k: v for k, v in env.items() if k in keys}
+
+
+def util_env(home: Path, name: str, extra_secrets: Mapping[str, str] | None = None,
+             withhold: set[str] | None = None, args: Sequence[str] = ()) -> dict[str, str]:
+    """The environment of one call of util `name` with argv `args`: `scoped_env` over what its
+    whole call tree declares, minus the verb-bound secrets this argv may not see.
+    """
+    verb_withheld, _verb = verbs.withheld_for_verb(home, name, args)
+    return with_uv_default(
+        scoped_env(calltree.util_needs(home, name).secrets, extra_secrets,
+                   set(withhold or set()) | set(verb_withheld)))
+
+
+def add_library_handle(env: dict[str, str], home: Path) -> None:
+    """Put the util library on `env`'s PATH and point the `gu` dispatcher at it, so the child
+    resolves sibling utils from THIS library.
+    """
+    env["PATH"] = f"{home}:{env.get('PATH', '')}"
+    env[LIBRARY_VAR] = str(home)

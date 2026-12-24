@@ -13,7 +13,7 @@ from pathlib import Path
 
 from helpers import pid_alive
 from rsched.core import procgroup
-from rsched.execution import utils_run
+from rsched.execution import process
 from rsched.git import libgit
 
 
@@ -149,7 +149,7 @@ def test_both_runners_end_a_group_through_the_one_helper():
     """Two copies of this drifted once already: `libgit` waited for its group's leader and
     `run_jailed` sent SIGKILL at once. Neither runner signals a group itself any more.
     """
-    for module in (libgit, utils_run):
+    for module in (libgit, process):
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
         names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
         assert {"killpg", "SIGKILL", "SIGTERM"}.isdisjoint(names), module.__name__

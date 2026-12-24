@@ -8,7 +8,7 @@ import time
 from helpers import server_for, transcript_events
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.loop.runtime import run_routine
-from rsched.execution import utils_run
+from rsched.execution import childenv, utils_run
 from rsched.utils import calltree, library
 from scripted_endpoint import finish
 
@@ -93,7 +93,7 @@ def test_the_declined_value_cannot_reach_the_child_env(make_routine, scripted, m
     run_routine(d, server_for(d), run_ts=TS)
     assert calls, "the call must run for this invariant to be about anything"
     monkeypatch.setattr(secrets_mod, "load_secrets", lambda: dict(STORE))
-    env = utils_run.scoped_env({GRANTED, DECLINED}, withhold=calls[0]["withhold"])
+    env = childenv.scoped_env({GRANTED, DECLINED}, withhold=calls[0]["withhold"])
     assert DECLINED not in env, "the declined NAME must not be in the child env"
     assert STORE[DECLINED] not in env.values(), "nor its VALUE, under any name"
     assert env[GRANTED] == STORE[GRANTED], "the granted credential is still injected"

@@ -1,7 +1,7 @@
 """The PER-CALL cancel: one call stopped, the run carrying on (F586, decided as D160-C).
 
 Apart from `engine/loop/control.py`, whose work runs BETWEEN turns: this is read MID-turn by a call
-in flight (`utils_run.run_jailed` polls it; `engine/executor` hands it to every jailed call).
+in flight (`process.run_jailed` polls it; `engine/executor` hands it to every jailed call).
 `control` re-exports the name.
 """
 

@@ -40,7 +40,7 @@ _ABORT = {"flag": False}
 def request_abort() -> None:
     """The process-wide abort: what `rsched engine-run`'s SIGTERM handler (the daemon's abort)
     and `run-once`'s SIGINT/SIGTERM handlers call. Read at turn boundaries by every loop in the
-    process and, while a jailed command runs, by `utils_run.run_jailed`.
+    process and, while a jailed command runs, by `process.run_jailed`.
     """
     _ABORT["flag"] = True
 

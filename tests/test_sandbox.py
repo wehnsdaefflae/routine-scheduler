@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import needs_uv
-from rsched.execution import utils_run
+from rsched.execution import process, utils_run
 from rsched.redaction.captured_output import CapturedOutput
 from rsched.sandbox import landlock, sandbox
 
@@ -94,9 +94,9 @@ def test_prewarm_opens_network_for_build_time_dep_install(tmp_path, monkeypatch)
     def fake_jailed(cmd, **kwargs):
         captured["cmd"] = cmd
         # a failed install: the prewarm is best-effort and reports nothing to the caller
-        return utils_run.Jailed(1, CapturedOutput(""), CapturedOutput("offline"), False)
+        return process.Jailed(1, CapturedOutput(""), CapturedOutput("offline"), False)
 
-    monkeypatch.setattr(utils_run, "run_jailed", fake_jailed)
+    monkeypatch.setattr(process, "run_jailed", fake_jailed)
     policy = sandbox.SandboxPolicy(mode="permissive")
     # A prewarm failure must NOT raise — the real run reports the genuine error.
     utils_run.prewarm_script_deps("/x/utils/demo/main.py", policy, tmp_path)

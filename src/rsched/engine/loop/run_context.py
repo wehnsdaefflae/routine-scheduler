@@ -96,7 +96,7 @@ class RunContext(RunMetering):
     # (+ the library's requires: index for denial wording). None (constructed directly) = open.
     grants: GrantPolicy | None = None
     # Whether this run is being stopped (installed by loopsetup.configure). The jailed runner
-    # polls it so a util/script/shell command ends with the run (utils_run.run_jailed).
+    # polls it so a util/script/shell command ends with the run (process.run_jailed).
     aborted: Callable[[], bool] = _never_aborted
 
     turn: int = 0

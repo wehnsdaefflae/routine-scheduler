@@ -13,7 +13,7 @@ import pytest
 from helpers import server_for
 from rsched.engine.actions.executor import _ended_by_cancel, do_shell, do_util
 from rsched.engine.loop.control import cancelled_for_turn
-from rsched.execution import utils_run
+from rsched.execution import process, utils_run
 from rsched.utils import library
 
 PATH_ENV = {"PATH": "/usr/bin:/bin"}
@@ -109,13 +109,13 @@ def test_a_cancel_written_mid_call_stops_that_call(tmp_path):
 
     threading.Thread(target=write_soon, daemon=True).start()
     started = time.monotonic()
-    res = utils_run.run_jailed([sys.executable, "-c", "import time; time.sleep(30)"],
+    res = process.run_jailed([sys.executable, "-c", "import time; time.sleep(30)"],
                                env=PATH_ENV, cwd=tmp_path, timeout=30, label="the command",
                                cancelled=cancelled_for_turn(_ctx(tmp_path, 4)))
     assert time.monotonic() - started < 15        # the cancel ended it, not the 30 s deadline
     assert res.cancelled is True
     assert res.timed_out is False
-    assert res.exit_code == utils_run.CANCEL_EXIT
+    assert res.exit_code == process.CANCEL_EXIT
 
 
 def test_a_cancel_naming_another_turn_leaves_the_call_alone(tmp_path):
@@ -123,7 +123,7 @@ def test_a_cancel_naming_another_turn_leaves_the_call_alone(tmp_path):
     This is the test that would fail if the reader ignored the turn.
     """
     _write_control(tmp_path, {"cancel_action": 99})
-    res = utils_run.run_jailed(["bash", "-c", "echo done"], env=PATH_ENV, cwd=tmp_path,
+    res = process.run_jailed(["bash", "-c", "echo done"], env=PATH_ENV, cwd=tmp_path,
                                timeout=30, label="the command",
                                cancelled=cancelled_for_turn(_ctx(tmp_path, 4)))
     assert res.cancelled is False
@@ -176,7 +176,7 @@ def test_a_cancelled_util_call_is_neither_a_failure_nor_a_tick(tmp_path):
     ticks: list = []
     obs = do_util({"kind": "util", "name": "slowpoke", "args": []},
                   _util_ctx(tmp_path, run_dir, 6, ticks))
-    assert obs["exit"] == utils_run.CANCEL_EXIT
+    assert obs["exit"] == process.CANCEL_EXIT
     assert obs["cancelled"] is True
     assert "aborted" not in obs
     assert "hint" not in obs
@@ -203,7 +203,7 @@ def test_a_shell_command_carries_the_cancel_flag_through(tmp_path):
                           note_compression=lambda metrics: None,
                           aborted=lambda: False, root_run_dir=run_dir, turn=2)
     obs = do_shell({"kind": "shell", "command": "sleep 30"}, ctx)
-    assert obs["exit"] == utils_run.CANCEL_EXIT
+    assert obs["exit"] == process.CANCEL_EXIT
     assert obs["cancelled"] is True
     assert "timed_out" not in obs
 
@@ -217,7 +217,7 @@ def test_every_runner_accepts_the_cancel_parameter(tmp_path):
 
     from rsched.execution import scripts, shellrun
 
-    for fn in (utils_run.run_util, utils_run.run_jailed, scripts.run_script,
+    for fn in (utils_run.run_util, process.run_jailed, scripts.run_script,
                shellrun.run_shell):
         assert "cancelled" in inspect.signature(fn).parameters, fn.__qualname__
 
@@ -226,9 +226,9 @@ def test_the_cancel_outcome_is_read_from_the_code_alone():
     """`_ended_by_cancel` needs no second look at run state, unlike `_ended_by_abort`:
     `run_jailed` reports CANCEL_EXIT only when its own callback said so.
     """
-    assert _ended_by_cancel(utils_run.CANCEL_EXIT) is True
-    assert _ended_by_cancel(utils_run.ABORT_EXIT) is False
-    assert _ended_by_cancel(utils_run.TIMEOUT_EXIT) is False
+    assert _ended_by_cancel(process.CANCEL_EXIT) is True
+    assert _ended_by_cancel(process.ABORT_EXIT) is False
+    assert _ended_by_cancel(process.TIMEOUT_EXIT) is False
     assert _ended_by_cancel(0) is False
 
 

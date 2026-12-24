@@ -14,7 +14,7 @@ import pytest
 from helpers import action_ctx
 from rsched.engine.actions import pathecho
 from rsched.engine.actions.actionroute import dispatch_action
-from rsched.sandbox import jailnotes, toolchainroots
+from rsched.sandbox import jailnotes, sandbox
 from rsched.sandbox.sandbox import SandboxPolicy
 
 
@@ -122,7 +122,7 @@ def narrow_toolchain(monkeypatch):
     """Every test path lives under `/tmp`, which IS a jail-RW toolchain root — so with the real
     table no temp path is ever outside the jail (correctly: a command CAN read /tmp). The
     toolchain is narrowed here so the subject under test is the GRANTED roots alone."""
-    monkeypatch.setattr(toolchainroots, "toolchain", lambda: ([], []))
+    monkeypatch.setattr(sandbox, "toolchain", lambda: ([], []))
 
 
 @pytest.mark.usefixtures("narrow_toolchain")

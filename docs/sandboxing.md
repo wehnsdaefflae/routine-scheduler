@@ -25,7 +25,7 @@ jailed) plus **scoped secrets injection**. Three cooperating layers:
   and lacks the ABI-4 network rules; evaluated 2026-07-17.)
 - `rsched/sandbox/sandbox.py` — the policy layer: derives the visible filesystem from the run,
   decides strict/permissive/off, assembles the spec, wraps the command.
-- `rsched/sandbox/toolchainroots.py` — the HOST paths every jailed command gets whatever the routine
+- `sandbox.toolchain` (same file) — the HOST paths every jailed command gets whatever the routine
   was granted (the system trees it needs to execute, temp space, the HOME-scoped toolchain),
   plus `mounted_roots`, the ONE reading of "can a command under this policy reach that path
   at all?". It is deliberately wider than the real ruleset and never narrower, because its
@@ -54,13 +54,13 @@ jailed) plus **scoped secrets injection**. Three cooperating layers:
 - `rsched/execution/utils_run.py` — the dispatch seam: every `run_util` call (the `util` action,
   the vision fallback, `write_util` selftests, the web Library editor's selftest, the
   machine-queue reader and the Settings → Machines probe) takes a `SandboxPolicy` and
-  builds the scoped environment. Its two
+  builds the scoped environment (`rsched/execution/childenv.py`). Its two
   siblings pass the SAME policy through the same `sandbox.wrap`: `rsched/execution/scripts.py`
   (`fs_roots=True`, the script's declared `net:`, its declared secrets) and
   `rsched/execution/shellrun.py` (`fs_roots=True`, network open, **no secret at all** — a shell
   command declares nothing, so `scoped_env(set())` scrubs the whole store out of its
   environment). `scoped_env` also forces `PLAYWRIGHT_SKIP_BROWSER_GC=1`
-  (`rsched/sandbox/browsercache.py`): the jail hides the other environments' `.links` targets, so a
+  (`childenv.with_browser_gc_off`): the jail hides the other environments' `.links` targets, so a
   jailed `playwright install` would read every other build as unused and delete it.
   The `shell` action was a reserved util until 0.287.0 and that util
   declared `fs: roots` + `net: outbound`, the widest terms available — so its
@@ -69,7 +69,7 @@ jailed) plus **scoped secrets injection**. Three cooperating layers:
   gated kind is projected out of the schema, where `capabilities.utils` was an exception
   list that gated 6 of 114 utils.
 
-  The three kinds compose three different jails and run ONE process: `utils_run.run_jailed`
+  The three kinds compose three different jails and run ONE process: `process.run_jailed`
   — own process group, ended SIGTERM-first at the deadline (`procgroup.terminate`: every
   member gets up to 30 s to exit before SIGKILL, so a `uv run` grandchild dies with its
   deadline instead of holding the engine turn open forever and a git inside a util still
@@ -284,7 +284,7 @@ must never silently ENABLE an escalation. The Stats reading reports the EFFECTIV
 the selected set (`isolation.effective`): the mode, whether the escalation is in force, and the
 fallback phrase when it is not.
 
-#### The launch path (`microvm.py`, `microvm_launch.py`, `microvm_guest.py`)
+#### The launch path (`microvm.py`, `launch.py`, `guest.py`)
 
 `utils_run.run_util` composes the call's jail exactly as always and hands the JAILED command to
 `microvm.run`, which runs it through the same `run_jailed` — directly when the call is not
@@ -542,7 +542,7 @@ already authorizes everything; the routine bearer reads no wider than its own sa
 
 ## Secrets — declared-only injection (every mode)
 
-`_child_env` injects from the stores ONLY the vars the util (or a `calls:`
+`childenv.util_env` injects from the stores ONLY the vars the util (or a `calls:`
 sibling, transitively) declares on `secrets:`; every other store key is scrubbed even
 when the daemon's own environment carries it. A declared name may narrow further to ONE
 VERB — `secrets: DEEPL_API@credentials` (R2622, `utils/verbs.py`) — and is then injected only
@@ -611,8 +611,8 @@ declaration makes the name required. The same rule applies to a per-routine scri
 own declared secrets, not the store.
 
 A secret a call was HANDED does not come back through its output either. The capture seam
-every util and script passes (`utils_run.run_jailed` → `captured_output.read_capped`) is
-given the injected name → value pairs (`utils_run.injected_secrets`; a script's are its
+every util and script passes (`process.run_jailed` → `captured_output.read_capped`) is
+given the injected name → value pairs (`childenv.injected_secrets`; a script's are its
 `env_secrets`) and replaces each value of at least `REDACT_MIN_CHARS` (8) by
 `[secret NAME redacted]` in both streams — before the observation, the transcript, the
 `.util_outputs/` spill and full-text search each make their copy. A util that echoes its

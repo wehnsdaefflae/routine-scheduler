@@ -1,12 +1,10 @@
-"""Runs INSIDE a micro-VM guest: the one util call `call.json` describes, and its result as files.
+"""Runs INSIDE a micro-VM guest: the one util call `call.json` describes, its result as files.
 
 Copied into the call's control share by `microvm.prepare` and started by the guest init
-(`deploy/microvm/init`) with the image's own interpreter, `-I -S`: nothing outside the standard
-library, and nothing this package would import. The order of the files IS the protocol the host
-launcher (`microvm_launch.py`) reads — `started` before the command runs (its absence after the
-guest stops means the call never began, so the host may run it in the jail instead), `rc` once it
-ended, `done` last, after a sync, because a guest that died mid-write and one that finished look
-alike from the share without it.
+(`deploy/microvm/init`) with the image's own interpreter, `-I -S`: standard library only. The
+ORDER of the files is the protocol the host launcher (`launch.py`) reads — `started` before the
+command runs (absent after the guest stops, the call never began), `rc` once it ended, `done`
+last and after a sync, so a guest that died mid-write cannot look finished.
 """
 
 import json

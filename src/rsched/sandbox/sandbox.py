@@ -1,29 +1,11 @@
-"""Util-subprocess sandbox POLICY — what a util may see, decided daemon-side.
+"""The jail a command runs in: one caller's `SandboxPolicy`, and `wrap`, which composes it.
 
-Every util subprocess (the `util` action, the vision fallback, write_util selftests, the
-notify channel) runs inside a Landlock jail (landlock.py) whose visible filesystem derives
-from the RUN's permissions: the routine's working dir + its fs_read_roots/fs_write_roots,
-plus the fixed toolchain a util needs to execute at all (interpreter, uv + its cache, the
-util library, system trees). Network is a per-util declaration (docstring `net:` line —
-calltree.util_needs): `none` (or undeclared) denies all TCP. FILESYSTEM is a per-util
-declaration on the same terms (docstring `fs:` line): `roots` takes the run's granted roots,
-`rw`/`ro <path>` names a private store, and either way the declaration is INTERSECTED with what
-the run was granted — it narrows, never widens. Secrets scoping (declared-only env injection,
-utils_run._child_env) is independent of this module and applies in every mode.
-
-The server-config `sandbox:` mode is the escape hatch (docs/sandboxing.md):
-- strict     — refuse to run utils when the jail can't engage as specified,
-- permissive — engage when the kernel allows; warn once and proceed unsandboxed when not
-               (the DEFAULT: a host without Landlock keeps working, a capable one is jailed),
-- off        — never wrap (pre-0.61 behavior).
-
-The child wrapper itself is always strict (landlock.py exits 97 rather than run unjailed);
-every degradation decision is taken HERE, before launch, so it is loggable and testable.
-
-A granted ROOT can also be broken rather than the kernel: a dead or flaky mount whose stat
-raises. Composition is total about that (R2260) — a read root that cannot be stat'd is dropped
-with its path named, a write root refuses the call naming it — because one `EIO` root used to
-abort the launch of every util in the run, `sandbox-inspect` included.
+A jailed command sees the fixed toolchain it needs to execute at all, the util library
+read-only, the routine's own directory as `ownseal` carves it, and those of the run's granted
+roots the callable declares it needs. A declaration narrows what the run holds and never widens
+it. The server's `sandbox:` mode decides what happens when the kernel cannot enforce that:
+`strict` refuses the call, `permissive` warns once and runs it bare, `off` never wraps. Every
+such decision is taken HERE, before launch; the child wrapper (`landlock.py`) is always strict.
 """
 
 from __future__ import annotations
@@ -31,39 +13,57 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import sys
+import tempfile
 from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rsched.core.paths import expand, within
 from rsched.permissions import fsroots, rundepth
+from rsched.utils import catalog
 
-from . import landlock, ownseal, privatestores, toolchainroots
+from . import landlock, ownseal
+
+if TYPE_CHECKING:
+    from rsched.config.server import ServerConfig
 
 log = logging.getLogger("rsched.sandbox.sandbox")
 
-# The HOST paths every jailed command gets whatever the run was granted — the system trees it
-# needs to execute, temp space, and the HOME-scoped toolchain — live in `toolchainroots`, with
-# the one reading of "is this path inside the jail at all?" that the engine's diagnostic asks.
-# They are not about a run's grants, which is all this module composes.
-mounted_roots = toolchainroots.mounted_roots
+#: System trees every command needs to execute at all: interpreters, libraries, certificates and
+#: DNS, `/proc` and `/sys`, host service logs. The daemon user's HOME is deliberately absent, so
+#: the secrets store, `~/.credentials` and `~/.ssh` stay invisible.
+SYSTEM_RO = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt",
+             "/run", "/sys", "/proc", "/var/log")
+SYSTEM_RW = ("/tmp", "/var/tmp", "/dev")  # noqa: S108 — jail roots, not temp-file handling
+#: HOME-scoped toolchain, read-only: launchers, the git and gh identity a util pushes with, and
+#: the host `claude` CLI install.
+HOME_RO = (".local/bin", ".local/share/claude", ".gitconfig", ".config/git", ".config/gh")
+#: HOME-scoped tool state, read-write: uv's environments and managed Pythons, the XDG cache and
+#: state dirs, the `claude` CLI's session state.
+HOME_RW = (".cache", ".local/share/uv", ".local/state", ".claude", ".claude.json")
+
+#: Operator-staged asset dirs under the routines home that every run may READ whatever the
+#: routine was granted — host resources no single routine owns.
+_SHARED_RO_UNDER_ROUTINES = (".control/nopecha-extension",)
 
 
 class SandboxRefusal(Exception):  # noqa: N818 — a refusal decision, not an error condition
-    """Mode=strict and the sandbox cannot engage as specified — the util must not run."""
+    """The jail cannot be composed as specified and the call must not run — the caller turns
+    this into the call's error observation.
+    """
 
 
 @dataclass(frozen=True)
 class SandboxPolicy:
-    """One caller's sandbox inputs: the server mode + the RUN-derived filesystem roots.
-    Per-util facts (declared net, declared secrets, declared fs) are resolved inside
-    `rsched.utils` at dispatch — this carries only what the run/permission layer knows.
+    """One caller's jail inputs: the server's modes and the RUN-derived filesystem roots.
 
-    `own_dir` is not a grant but is still NARROWED — `ownseal` withholds the children the
-    engine's write gate refuses (D179), which is what `recipe_unlocked` is for, and withholds
-    the previous RUN dirs the run-history depth refuses (D207), which is what `run_depth` is
-    for. Everything in `read_roots`/`write_roots` IS a grant, seen only when a util's `fs:`
-    line declares it.
+    `read_roots` and `write_roots` are grants, seen only by a callable that declares them.
+    `own_dir` is no grant and is still narrowed: `recipe_unlocked` lifts the recipe's write seal,
+    and `run_depth` says which previous run directories stay readable — None for a policy with
+    no run behind it, which falls to the closed default (`ownseal.mount_own_dir`).
     """
 
     mode: str = "permissive"
@@ -71,25 +71,15 @@ class SandboxPolicy:
     write_roots: tuple[Path, ...] = ()
     own_dir: Path | None = None
     recipe_unlocked: bool = False
-    #: The run's run-history scope (`rundepth.Scope`), or None for a policy with no run behind
-    #: it — a `base_policy`, or the daemon's admission jail, neither of which mounts a routine
-    #: dir a previous run could be read from. None means the own dir mounts read-only whole,
-    #: which is the pre-D207 shape.
-    run_depth: object | None = None
+    run_depth: rundepth.Scope | None = None
     #: The server's `vm_isolation:` — whether a call `sandboxprofile` selects boots a guest.
     vm_isolation: str = "off"
 
 
-# Read-only asset dirs the util sandbox may see on EVERY run regardless of the calling
-# routine — operator-staged host resources that no single routine owns. Currently the
-# unpacked NopeCHA browser extension `launch-captcha-browser` loads with --load-extension
-# (staged under the routines home's .control/; the free tier solves < ~100 CAPTCHAs/day with
-# no key). Existence-guarded, so a deploy that has not staged it is unaffected. Read-only:
-# a util may LOAD the extension, never write it.
-_SHARED_RO_UNDER_ROUTINES = (".control/nopecha-extension",)
-
-
-def _shared_read_roots(server) -> tuple[Path, ...]:
+def shared_read_roots(server) -> tuple[Path, ...]:
+    """The operator-staged asset dirs that exist under `server`'s routines home — none for a
+    server object that carries no routines home.
+    """
     home = getattr(server, "routines_home", None)
     if home is None:
         return ()
@@ -98,17 +88,12 @@ def _shared_read_roots(server) -> tuple[Path, ...]:
 
 
 def policy_for_ctx(ctx) -> SandboxPolicy:
-    """The sandbox view of one LIVE run: its routine dir writable, its EFFECTIVE fs roots
-    visible (config roots plus the run's one-time fs grants — RunContext.read_roots /
-    write_roots, the same set the engine's own file actions honor), plus any
-    operator-staged shared read-only asset dirs (e.g. the captcha-solver browser
-    extension). One policy source, two enforcers: these roots and the engine path gates
-    are compiled from the same grants — including the run-history depth (D207), which the
-    action gate reads from `ctx.grants.run_history` and the jail now reads from the same
-    place through `rundepth.scope_for_ctx`.
+    """The policy of one LIVE run: its effective fs roots (config roots plus the run's one-time
+    grants — the set its own file actions honour), the shared asset dirs, its routine dir and
+    its run-history depth. One source, two enforcers: the action gates read the same grants.
     """
     return SandboxPolicy(mode=ctx.server.sandbox,
-                         read_roots=(*ctx.read_roots(), *_shared_read_roots(ctx.server)),
+                         read_roots=(*ctx.read_roots(), *shared_read_roots(ctx.server)),
                          write_roots=tuple(ctx.write_roots()),
                          own_dir=ctx.routine.dir,
                          recipe_unlocked=ownseal.recipe_unlocked_for(ctx),
@@ -116,9 +101,9 @@ def policy_for_ctx(ctx) -> SandboxPolicy:
                          vm_isolation=ctx.server.vm_isolation)
 
 
-def base_policy(server) -> SandboxPolicy:
-    """The run-less sandbox view (write_util selftests, the web Library editor's selftest,
-    the notify channel): toolchain + tmp + the util library only — no routine roots.
+def base_policy(server: ServerConfig) -> SandboxPolicy:
+    """The run-less policy (a util selftest, a daemon-side util call): the toolchain and the
+    util library only — no routine roots.
     """
     return SandboxPolicy(mode=server.sandbox, vm_isolation=server.vm_isolation)
 
@@ -126,6 +111,61 @@ def base_policy(server) -> SandboxPolicy:
 def available() -> bool:
     """Can the jail engage at all on this kernel (filesystem rules, ABI ≥ 1)?"""
     return landlock.abi_version() >= 1
+
+
+def toolchain() -> tuple[list[str], list[str]]:
+    """`(read-only, read-write)` host paths every jailed command gets, this interpreter's own
+    prefixes and `uv`'s directory among them.
+    """
+    home = Path.home()
+    ro = [*SYSTEM_RO, sys.prefix, sys.base_prefix,
+          *(str(home / rel) for rel in HOME_RO)]
+    if uv := shutil.which("uv"):
+        ro.append(str(Path(uv).resolve().parent))
+    rw = [*SYSTEM_RW, tempfile.gettempdir(), *(str(home / rel) for rel in HOME_RW)]
+    return ro, rw
+
+
+def mounted_roots(policy: SandboxPolicy) -> list[str]:
+    """Every host path a command under `policy` can reach: the toolchain, the routine's own dir
+    and the granted roots.
+
+    Deliberately WIDER than the real ruleset and never narrower (the own dir is carved child by
+    child, a private store admitted per util): its one consumer is a diagnostic that says "this
+    path is outside your jail", which may stay silent about a path but must never wrongly accuse
+    the jail of blocking one.
+    """
+    ro, rw = toolchain()
+    roots = [*ro, *rw]
+    if policy.own_dir is not None:
+        roots.append(str(policy.own_dir))
+    return [*roots, *(str(p) for p in (*policy.read_roots, *policy.write_roots))]
+
+
+@lru_cache(maxsize=8)
+def _private_stores(libraries_home: str, stamp: float) -> frozenset[Path]:  # noqa: ARG001 — `stamp` is the cache key: a util revision changes it and the scan reruns
+    out: set[Path] = set()
+    try:
+        for util in catalog.list_utils(Path(libraries_home)):
+            for _mode, declared in util.get("fs_paths") or ():
+                expanded = os.path.expandvars(declared)
+                if "$" not in expanded:      # an unset variable names no path to subtract
+                    out.add(expand(expanded))
+    except OSError:
+        return frozenset()
+    return frozenset(out)
+
+
+def private_store_paths(libraries_home: Path) -> frozenset[Path]:
+    """Every path some util's `fs:` line claims as a PRIVATE store, across the whole library —
+    the same answer for every run, cached on the newest util directory's mtime.
+    """
+    root = Path(libraries_home) / "utils"
+    try:
+        stamp = max((d.stat().st_mtime for d in root.iterdir() if d.is_dir()), default=0.0)
+    except OSError:
+        return frozenset()
+    return _private_stores(str(libraries_home), stamp)
 
 
 _warned: set[str] = set()
@@ -137,57 +177,32 @@ def _warn_once(key: str, message: str) -> None:
         log.warning("%s", message)
 
 
-_toolchain = toolchainroots.toolchain
-
-
 def _unreadable(root: Path | str) -> bool:
-    """True when the kernel cannot stat this granted root at all — a half-dead mount.
-
-    THE ONE PROBE every granted-root touch point in `wrap` asks (R2260). It exists because
-    the composition used to touch each root in five separate places (the planted-link guard,
-    the write-root mkdir, the read-root existence warning and the two mount comprehensions),
-    every one of which propagated the `OSError` out of `wrap`: a single `EIO` root cost the
-    run EVERY util, including `sandbox-inspect`, which takes no path argument and opens
-    nothing under it. The failure was in composing the jail, never in the util's work.
-
-    A path that merely DOES NOT EXIST is not unreadable: that case is already handled (write
-    roots are created, read roots warned about once), and conflating them would start
-    dropping the typo'd roots whose visibility is the point of that warning.
+    """True when the kernel cannot stat this granted root at all — a half-dead mount. THE ONE
+    probe every root touch in `wrap` asks. A path that merely does not exist is not unreadable:
+    a missing write root is created and a missing read root warned about.
     """
     try:
         Path(root).stat()
     except FileNotFoundError:
-        return False          # missing, not unreadable — the existing handling owns it
+        return False
     except OSError:
         return True
     return False
 
 
 def unreadable_roots(policy: SandboxPolicy) -> tuple[str, ...]:
-    """The granted roots of `policy` the kernel cannot stat, for the OBSERVATION the run reads.
-
-    The warning `wrap` logs reaches the operator's daemon log; it does not reach the run, and a
-    run that is not told a grant was dropped reasons from a jail it believes it has — exactly
-    the silent-omission failure R2260's fix must not trade the loud one for. So the engine asks
-    this of the same policy it passes to `wrap` and names the dropped roots in the call's
-    observation (`engine/actions/executor.py`, the `_withheld_note` precedent).
-
-    Read AND write roots are reported, because a run wants to know either is dead; what differs
-    is what the JAIL does with them (read: dropped, write: the call is refused).
+    """The granted roots of `policy` the kernel cannot stat, read and write alike — for the
+    observation the RUN reads, which `wrap`'s log line never reaches.
     """
     return tuple(str(root) for root in (*policy.read_roots, *policy.write_roots)
                  if _unreadable(root))
 
 
 def _drop_unreadable_read_roots(policy: SandboxPolicy) -> SandboxPolicy:
-    """The policy with every READ root the kernel cannot stat dropped, each one NAMED.
-
-    Degrade, do not abort: a util that genuinely needed the dead root then fails on its own
-    merits — a true statement about that util — instead of every util failing with an `EIO`
-    traceback that blames the whole tool surface. Loudly, because a silently omitted grant
-    would be worse than the old failure: the run would reason from a jail it believes it has.
-
-    A WRITE root is deliberately NOT degraded here (see `_refuse_unreadable_write_roots`).
+    """The policy without the READ roots the kernel cannot stat, each one named in the log.
+    Degrade, do not abort: a util that needed the dead root then fails on its own merits,
+    instead of every util in the run failing on a root it never opens.
     """
     kept, dropped = [], []
     for root in policy.read_roots:
@@ -205,12 +220,9 @@ def _drop_unreadable_read_roots(policy: SandboxPolicy) -> SandboxPolicy:
 
 
 def _refuse_unreadable_write_roots(policy: SandboxPolicy) -> None:
-    """Raise `SandboxRefusal` naming any WRITE root the kernel cannot stat.
-
-    Asymmetric with the read side on purpose (R2271/R2298): dropping a dead READ root costs
-    the run a read it can discover it lost, while dropping a dead WRITE root means a write
-    silently lands nowhere it was meant to. So the call is refused — but it is refused NAMING
-    that root, instead of an `EIO` traceback that implicates every util in the run.
+    """Raise `SandboxRefusal` naming any WRITE root the kernel cannot stat. Asymmetric with the
+    read side on purpose: a dropped read is a loss the run can discover, a dropped write lands
+    nowhere it was meant to.
     """
     dead = [str(root) for root in policy.write_roots if _unreadable(root)]
     if dead:
@@ -223,13 +235,10 @@ def _refuse_unreadable_write_roots(policy: SandboxPolicy) -> None:
 
 
 def _ensure_write_roots(policy: SandboxPolicy) -> None:
-    """A GRANTED write root that does not exist yet is SILENTLY dropped from the jail — the
-    child wrapper attaches each Landlock rule to a live fd and skips paths it cannot open —
-    so the very grant the user approved surfaces as a PermissionError on the util's first
-    mkdir under it (R244/F293: a fresh WhatsApp session store broke every first pairing).
-    The grant implies the directory: create missing write roots daemon-side, before the
-    jail is assembled. Read roots are NOT created (reading a directory into existence would
-    mask a config typo) — a missing one is warned about instead, once per path.
+    """Create the granted write roots that do not exist yet. The child wrapper skips a path it
+    cannot open, so a missing root would be dropped silently and the grant surface as a
+    permission error on first use: the grant implies the directory. Read roots are NOT created
+    (that would mask a config typo) — a missing one is warned about, once per path.
     """
     for root in [*policy.write_roots, *([policy.own_dir] if policy.own_dir else [])]:
         try:
@@ -242,25 +251,11 @@ def _ensure_write_roots(policy: SandboxPolicy) -> None:
                                      f"it grants nothing until created")
 
 
-#: Every privately-claimed util store path in the library — `privatestores.paths`, re-exported
-#: because that scan is a question about the LIBRARY, not about one run's policy (and this
-#: module is over the house line budget, so it may only shrink). Callers and tests keep the
-#: name they had.
-private_store_paths = privatestores.paths
-
-
 def _without_planted_links(policy: SandboxPolicy) -> SandboxPolicy:
-    """The policy with every granted root that reaches a credential store only THROUGH A
-    SYMLINK dropped (`fsroots.reaches_store_only_through_a_link`).
-
-    The grant paths check a root as it is when it is granted; the jail opens it as it is NOW.
-    A root that was an ordinary directory at approval and is a symlink into `~/.ssh` or the
-    config dir by the time a util runs — planted by any run that can write the root's parent
-    — would hand the store to the jail, because Landlock follows the link when it opens the
-    root. So the check runs again here, at the last moment a path becomes a rule, and the drop
-    is logged. A root that names a store OPENLY is not dropped: the loader reports it and keeps
-    it on purpose (config/routine.py), and vanishing it here would fail the routines that hold
-    one with nothing naming the cause.
+    """The policy without the granted roots that reach a credential store only THROUGH A
+    SYMLINK. A grant is checked as the root is when granted; the jail opens it as it is NOW, and
+    Landlock follows a link planted since. A root naming a store OPENLY is kept: the config
+    loader reports it and keeps it on purpose.
     """
     def keep(roots: tuple[Path, ...]) -> tuple[Path, ...]:
         kept = []
@@ -278,19 +273,12 @@ def _without_planted_links(policy: SandboxPolicy) -> SandboxPolicy:
 
 
 def _admit(declared: str, granted: tuple[Path, ...]) -> Path | None:
-    """A declared private path, resolved and checked against the grants the run holds.
+    """A declared private path, resolved, when a granted root equals or contains it; else None.
 
-    `$VAR` is expanded from the DAEMON's environment, never the run's — a run that could set
-    the variable could aim the mount. The path is admitted only when a granted root equals it
-    or contains it: a declaration narrows what the run holds, it can never widen it, which is
-    what keeps a routine holding `write_util` from authoring itself a wider jail.
-
-    Containment is checked on the RESOLVED path (`paths.within`: both sides resolved, symlinks
-    followed and `..` collapsed), never lexically, because Landlock resolves symlinks and `..`
-    at mount time — a declaration like `rw <granted>/../secret`, or an `rw <link>` where `link`
-    is a symlink out of the granted root, is lexically "under" the grant but opens a path that
-    is not, so a lexical parent check mounted exactly the escape this axis exists to forbid.
-    The resolved path is what is returned, so the jail rule attaches to the real inode.
+    `$VAR` expands from the DAEMON's environment, never the run's — a run that could set the
+    variable could aim the mount. Containment is judged on the RESOLVED path, as Landlock
+    mounts it: `<granted>/../secret` and a symlink out of the root are lexically under the
+    grant and open a path that is not.
     """
     expanded = os.path.expandvars(declared)
     if "$" in expanded:
@@ -304,26 +292,19 @@ def _admit(declared: str, granted: tuple[Path, ...]) -> Path | None:
 
 def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
          net: bool, fs_roots: bool, fs_paths: tuple[tuple[str, str], ...]) -> list[str]:
-    """The command that actually runs: `cmd` wrapped in the landlock.py child wrapper when
-    the sandbox engages, `cmd` itself when the mode says (or allows) running bare. Raises
-    SandboxRefusal when mode=strict and the jail can't close as specified — the caller
-    turns that into the call's error observation. ONE jail composition for both callable
-    kinds: utils AND per-routine scripts get the shared library read-only + the exec
-    toolchain + the routine's own dir.
+    """The command that actually runs: `cmd` behind the `landlock.py` child wrapper when the
+    jail engages, `cmd` itself when the mode says (or allows) running bare. Raises
+    `SandboxRefusal` when it must not run at all.
 
-    What varies per callable is the GRANTED roots, and `fs_roots` / `fs_paths` are the
-    caller's declaration of which of them it needs (calltree.util_needs, resolved over the
-    `calls:` tree). `fs_roots` takes the run's granted roots wholesale — right for a util
-    acting on caller-supplied paths, and what every util got before this axis existed.
-    `fs_paths` names private stores (a messenger's session directory) that are mounted only
-    for the declarer, so granting one no longer hands it to every util in the run.
+    `fs_roots` and `fs_paths` are the callable's declaration of which granted roots it needs:
+    `fs_roots` takes them wholesale (a util acting on caller-supplied paths, every script and
+    shell command); `fs_paths` names `(mode, path)` private stores mounted for the declarer
+    alone. `net=False` denies all TCP.
     """
-    # R2260 — FIRST: an unstat-able root is decided once, here (read roots dropped and named,
-    # write roots refused by name), so no later site propagates its `OSError` or misreads it as
-    # a planted link.
+    # An unstat-able root is decided first, so no later step raises on it or misreads it as a
+    # planted link; links go before anything creates a directory through one.
     _refuse_unreadable_write_roots(policy)
     policy = _drop_unreadable_read_roots(policy)
-    # before anything else touches a root — `_ensure_write_roots` would mkdir inside a store
     policy = _without_planted_links(policy)
     _ensure_write_roots(policy)   # mode-independent: the grant implies the directory
     if policy.mode == "off":
@@ -345,41 +326,28 @@ def wrap(cmd: list[str], *, policy: SandboxPolicy, libraries_home: Path,
             raise SandboxRefusal(f"{msg} — sandbox mode is 'strict', so the util will not run")
         _warn_once("net", f"{msg} — sandbox mode 'permissive': filesystem jail only")
         net = True
-    ro, rw = _toolchain()
+    ro, rw = toolchain()
     ro.append(str(libraries_home))
-    # D179: visible, writable only where the gate is — and D207: when the policy carries a
-    # run-history depth, READABLE only where that depth allows, which needs the third rights
-    # class (`ls`, list-only) because Landlock cannot carve a hole out of a readable tree.
     ls: list[str] = []
     ownseal.mount_own_dir(policy, ro, rw, ls)
     if fs_roots:
-        # The run's granted roots wholesale — MINUS every path some util claims as a private
-        # store. Without that subtraction the narrowing would be worthless for the case it
-        # exists for: granting a routine its Signal session directory would still hand that
-        # credential to every `fs: roots` util in the same run. Claiming a path private is a
-        # statement about the PATH, so it binds every util in the library that did not claim it.
-        # Compared RESOLVED on both sides, as `_admit` and Landlock do: a granted root that is
-        # a symlink to a store (or a store declared through one) is the store, and a lexical
-        # compare mounted it for every `roots` util.
+        # The granted roots wholesale, MINUS every path some util claims as a private store:
+        # a claim is a statement about the PATH, so it binds every util that did not make it.
+        # Compared resolved on both sides, as `_admit` and Landlock do.
         private = {q.resolve() for q in private_store_paths(libraries_home)}
         ro += [str(p) for p in policy.read_roots if Path(p).resolve() not in private]
         rw += [str(p) for p in policy.write_roots if Path(p).resolve() not in private]
-    # A util's OWN declared private stores are re-admitted even when it also takes `roots`,
-    # whose subtraction above strips every store (R1136) — each against the grant that covers
-    # it; a write grant carries read. `spec` dedups, so nothing double-mounts.
+    # The declarer's own stores are re-admitted, each against the grant that covers it; a write
+    # grant carries read.
     for mode, declared in fs_paths:
         if (p := _admit(declared, policy.write_roots)) is not None:
             (rw if mode == "rw" else ro).append(str(p))
         elif mode == "ro" and (p := _admit(declared, policy.read_roots)) is not None:
             ro.append(str(p))
-    # A granted root that CONTAINS the routine dir (`~/routines`, or the routine dir itself,
-    # which every child run holds as a root — F185/childrun.py) is mounted as one hierarchy,
-    # and rights are additive DOWNWARD: mounting it `ro` would re-grant read beneath the whole
-    # routine dir and undo the carve. The routine's OWN dir is dropped from the wholesale
-    # mount for that reason — `mount_own_dir` has already enumerated what may be read inside
-    # it. A root ABOVE the routine dir is reported to the run instead (`rundepth.uncarvable`,
-    # the `not_enforced_under` field): enumerating a whole routines home is not a mount, and a
-    # routine granted that root reads every other routine's runs/ by the grant anyway.
+    # Rights are additive downward, so a granted root that IS the routine dir would re-grant
+    # read beneath everything `mount_own_dir` just carved: it is dropped from the wholesale
+    # mount. A root ABOVE the routine dir cannot be carved and is reported to the run instead
+    # (`rundepth.uncarvable`).
     if policy.own_dir is not None:
         own = Path(policy.own_dir).resolve()
         ro = [p for p in ro if Path(p).resolve() != own]

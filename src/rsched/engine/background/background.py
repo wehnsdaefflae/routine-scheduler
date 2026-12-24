@@ -38,7 +38,7 @@ from . import background_booking, background_summary
 BACKGROUND_PURPOSE = "background action"
 
 #: The backgroundable kinds whose WORK a cancel can stop: they run through
-#: `utils_run.run_jailed`, which polls a cancel check inside its wait and terminates the
+#: `process.run_jailed`, which polls a cancel check inside its wait and terminates the
 #: command's process group. Every other kind runs inside the interpreter, which has no
 #: interruption point, so a cancel there stops only the delivery.
 STOPPABLE_KINDS = ("util", "script", "shell")

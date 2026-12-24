@@ -1,44 +1,30 @@
 """THE ONE TABLE of what a run may not touch inside a routine dir, and what it is told when it
-tries.
+tries. Every layer that enforces a seal reads its names, flags and wording here: the RESOLVED
+file gate (`engine/files/fileops.py`, matched in `engine/files/storeseal.py`), which judges the
+resolved path; the Landlock jail (`ownseal`), which withholds every TOP-LEVEL row from a
+subprocess; and the LEXICAL action gates (`GrantPolicy.deny`, `engine/actions/actions.py`) — an
+early correction on the path as written, never the seal itself.
 
-Every layer that enforces a seal reads its names, its flags and its wording HERE:
-
-- the RESOLVED file gate (`engine/fileops._write_gate` / `_memory_gate`, its matching in
-  `engine/files/storeseal.py`), which judges the resolved path against every routine dir the run can
-  reach, and its removal half (`storeseal.removal_refusal`);
-- the Landlock jail (`ownseal.sealed_names`), which withholds every TOP-LEVEL entry here from a
-  subprocess — a nested one (`state/jobs.json`) cannot be withheld without sealing its whole
-  parent, so the jail derives from the table and the gate covers the rest;
-- the LEXICAL action gates — `GrantPolicy.deny` for `runs/`, `routine.yaml` and the recipe,
-  `engine/actions/actions.py` for `.memory/` — a cheap early correction on the relative path as the
-  run wrote it, never the seal itself (a traversal walks past a lexical test).
-
-The layers stay separate on purpose: each catches what the others cannot. What merged is their
-source of truth — before this table the same seals were spelled in five modules, and the
-`runs/` and recipe refusals were each worded twice. Those two now say ONE thing in both layers
-(the more specific wording of each pair was kept). Two wordings remain per-layer, each pinned by
-a test on its own layer: `routine.yaml`'s lexical refusal names the action's path while the
-resolved one opens "routine.yaml is config", and `.memory/`'s lexical one is a validator problem
-naming the action kind. Both live on their row (`lexical`), so even those have one home.
-
-ORDER IS PRECEDENCE: the resolved gate refuses with the first row that matches, the rows
-flagged `precedes_removal` before a shared-store note or a removal is judged, the rest after.
+ORDER IS PRECEDENCE: the resolved gate refuses with the first row that matches.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from rsched.engine.goals import obligations
-from rsched.engine.observations.outputs import OUTPUTS_DIR
 from rsched.fleet.jobs import JOBS_FILE
 from rsched.permissions.capabilities import CONFIG_FILE, RECIPE_PREFIXES
 from rsched.permissions.rundepth import RUNS_DIR
-from rsched.runs import finishline, runledger
 
-#: `docread.CACHE_DIR`, spelled here because `docread` imports the sandbox, which imports this
-#: table through `ownseal`; `tests/test_seal_table.py` pins the two equal.
-DOC_CACHE_DIR = ".doc_cache"
+from .sealednames import (
+    DOC_CACHE_DIR,
+    FINISH_LINE_FILE,
+    LEDGER_ARCHIVE_DIR,
+    LEDGER_FILE,
+    OBLIGATIONS_FILE,
+    OUTPUTS_DIR,
+)
+
 #: The entity a recipe refusal routes an access request to.
 RECIPE_ENTITY = "action:write_recipe"
 
@@ -53,7 +39,7 @@ class Seal:
     kind: str                       # "dir" | "file"
     refusal: str
     lexical: str = ""
-    precedes_removal: bool = False  # judged before a note / removal is (see the docstring)
+    precedes_removal: bool = False  # judged before a shared-store note or a removal is
     reads: bool = False             # a READ is refused too (`.memory/`)
     nested: bool = False            # any same-named entry deeper under a routine dir as well
     exact: bool = False             # the path itself only, nothing beneath it
@@ -81,6 +67,17 @@ MEMORY_REFUSAL = (".memory/ is reachable only through memory_read / memory_write
 FINISH_LINE_REFUSAL = ("the finish line is the operator's — a run reports against it in its "
                        "finish `accounting` (a distance, or met for an outcome the run proves) "
                        "and never edits it; if you believe it is wrong, file a report saying why")
+OBLIGATIONS_REFUSAL = ("state/obligations.json is the engine's record of what a person asked of "
+                       "this routine and no run has finished — meet one through your finish "
+                       "`accounting`, or drop it with `goal` verb=drop quoting the person's own "
+                       "later words")
+LEDGER_REFUSAL = ("LEDGER.md is the engine's: it writes one entry per finished run from your "
+                  "finish summary, with your accounting and RECIPE REVISION lines. Put what you "
+                  "would record there in your finish summary (its **Process:** part), or in a "
+                  "`note` on any action. Nothing was written.")
+LEDGER_ARCHIVE_REFUSAL = (f"{LEDGER_ARCHIVE_DIR}/ is the engine's archive of older LEDGER.md "
+                          "entries — read_file it; the engine moves entries there itself. "
+                          "Nothing was written.")
 JOBS_REFUSAL = ("state/jobs.json is the engine's job store — change a job with the `job` "
                 "action (create / update / checkpoint / delete), which keeps the run's ledger "
                 "and the gate that holds your finish in step with it")
@@ -113,12 +110,11 @@ RECIPE = tuple(Seal(p.strip("/"), "dir" if p.endswith("/") else "file", RECIPE_R
 
 SEALS: tuple[Seal, ...] = (
     MEMORY,
-    Seal(str(finishline.FILE), "file", FINISH_LINE_REFUSAL, precedes_removal=True, exact=True,
+    Seal(FINISH_LINE_FILE, "file", FINISH_LINE_REFUSAL, precedes_removal=True, exact=True,
          removal=True),
-    Seal(str(obligations.FILE), "file", obligations.REFUSAL, precedes_removal=True,
-         removal=True),
-    Seal(runledger.FILE, "file", runledger.REFUSAL, precedes_removal=True, removal=True),
-    Seal(runledger.ARCHIVE_DIR, "dir", runledger.ARCHIVE_REFUSAL, precedes_removal=True,
+    Seal(OBLIGATIONS_FILE, "file", OBLIGATIONS_REFUSAL, precedes_removal=True, removal=True),
+    Seal(LEDGER_FILE, "file", LEDGER_REFUSAL, precedes_removal=True, removal=True),
+    Seal(LEDGER_ARCHIVE_DIR, "dir", LEDGER_ARCHIVE_REFUSAL, precedes_removal=True,
          removal=True),
     Seal(JOBS_FILE, "file", JOBS_REFUSAL, precedes_removal=True, removal=True, jobs_dial=True),
     RUNS,
@@ -140,9 +136,8 @@ def recipe_refusal(path: str, route: str) -> str:
     return RECIPE_REFUSAL.format(path=path, route=route)
 
 
-def jail_names(*, recipe_unlocked: bool, kind: str = "") -> tuple[str, ...]:
-    """The top-level names the jail withholds — every jailable row, the recipe's only while it
-    is locked — optionally of one `kind`, in table order.
+def jail_names(*, recipe_unlocked: bool) -> tuple[str, ...]:
+    """The top-level names the jail withholds, in table order: every jailable row, the recipe's
+    only while it is locked.
     """
-    return tuple(s.name for s in SEALS if s.jailed and (not kind or s.kind == kind)
-                 and not (s.recipe and recipe_unlocked))
+    return tuple(s.name for s in SEALS if s.jailed and not (s.recipe and recipe_unlocked))

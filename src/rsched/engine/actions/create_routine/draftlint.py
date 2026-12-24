@@ -8,8 +8,9 @@ still be reworded for free.
 the seal another way (the seal is on the exact path). The warning reaches the drafting run and
 the user; the write-time refusal is unchanged — this is an earlier reading, not a second gate.
 
-**One list, from the module that owns it** (`rsched/sealtable`'s constants; `storeseal.stores`
-needs a run). The jobs file is included unconditionally, since a draft cannot know the dial.
+**One list, from the table that owns it** (`rsched/sandbox/sealtable.py`'s constants;
+`storeseal.stores` needs a run). The jobs file is included unconditionally, since a draft
+cannot know the dial.
 """
 
 from __future__ import annotations
@@ -28,17 +29,15 @@ _OTHER_RESERVED: dict[str, str] = {
 def _reserved() -> dict[str, str]:
     """Every path a generic file action may not write, each with what owns it instead.
 
-    Composed from the owning modules' constants, never restated.
+    Composed from the seal table's constants, never restated.
     """
-    from rsched.engine.goals import obligations
     from rsched.fleet.jobs import JOBS_FILE
-    from rsched.runs import runledger
-    from rsched.sandbox.sealtable import JOBS_REFUSAL
+    from rsched.sandbox import sealednames, sealtable
 
-    return {str(obligations.FILE): obligations.REFUSAL,
-            runledger.FILE: runledger.REFUSAL,
-            runledger.ARCHIVE_DIR: runledger.ARCHIVE_REFUSAL,
-            JOBS_FILE: JOBS_REFUSAL,
+    return {sealednames.OBLIGATIONS_FILE: sealtable.OBLIGATIONS_REFUSAL,
+            sealednames.LEDGER_FILE: sealtable.LEDGER_REFUSAL,
+            sealednames.LEDGER_ARCHIVE_DIR: sealtable.LEDGER_ARCHIVE_REFUSAL,
+            JOBS_FILE: sealtable.JOBS_REFUSAL,
             **_OTHER_RESERVED}
 
 
