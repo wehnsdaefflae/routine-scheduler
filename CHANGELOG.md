@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.777.0] — 2026-12-24
+
+### Changed
+
+- **Eight more packages are reworked**, with no behaviour change beyond the fixes below:
+  `scheduling`, `messages`, `runs`, `measures`, `setup`, `endpoints`, `settings` and `playground`.
+  The run-gate modules are named for what each does (admission, the preparation child, baseline,
+  built-in checks, the next fire's gate); a report's ledger, threads, claims and delivery are one
+  module each; `runs` imports nothing above it. 30 upward imports between packages remain, of 64.
+
+### Fixed
+
+- **A rewind to turn 10 restored turn 9's files.** Artifact snapshots were ordered by name, so
+  `-t10` sorted before `-t9`, and pruning dropped the newest; they are ordered by turn number.
+- **A wrongly typed run-gate check crashed config load and the fire that read it** (a non-list
+  `weekdays.days`, an unhashable kind); it is a named problem now.
+- **An `answered` event naming no filed report became a phantom report row.**
+- **An endpoint declaring a zero context window gave the engine a zero window**, where the model
+  pickers already applied the floor; the engine resolves the window the picker shows.
+- **A routine directory that cannot be resolved crashed the setup surface**, and a change
+  contract's score ignored a health event filed after its last reading.
+
 ## [0.776.0] — 2026-12-24
 
 ### Changed
