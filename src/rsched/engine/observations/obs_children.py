@@ -94,7 +94,7 @@ def format_children(obs: dict, kind: str) -> str | None:  # noqa: PLR0911 — on
         parts = []
         for f in obs.get("finished", []):
             # The WAIT and the turn-boundary announcement both report a child's exit (which
-            # wins is a timing race), so both use `child`'s ONE headline and hand-back wording.
+            # wins is a timing race), so both use `child`'s ONE headline and `handback`'s wording.
             got = handback.paths_line(tuple(f.get("collected") or ()))
             parts.append(child.finished_headline(
                 mode=str(f.get("mode") or ""), n=f["n"], label=f["label"],

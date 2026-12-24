@@ -264,7 +264,7 @@ entry for what you are about to touch.
   own budget, its own recipe, and a declared relationship to its parent. `child` in its two
   modes (`parallel`, `sequential`) and a conversation `branch` are three scheduling MODES of it, never three
   concepts and never a fourth action kind; `engine/children/child.py` owns the mode vocabulary the prompt
-  renders and the hand-back path, so the kind copy, the observations and the docs cannot drift
+  renders and `runs/handback.py` the hand-back path, so the kind copy, the observations and the docs cannot drift
   apart (that drift once had the prompt claim children share the parent's working directory).
   A child's seals are the ROUTINE's, not its workspace's: the write gates cover every routine dir
   a run can reach, compared resolved (`reach.routine_dirs`) — anchored on `ctx.routine.dir`,

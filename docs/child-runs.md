@@ -160,7 +160,7 @@ no children pays nothing for it.
 **Three landing places, one implementation.** `from-sub-<n>` is the in-engine modes';
 `from-branch-<slug>` is a branch's (`branches.hand_back`) and `from-bg-<taskid>` a detached
 task's delivery (`daemon/detached_delivery`). A detached task is not a MODE — its budget never
-folds back (§ Process model) — so the three nouns are their own table in `engine/children/child.py`
+folds back (§ Process model) — so the three nouns are their own table in `runs/handback.py`
 rather than keys of the mode vocabulary; what they share is the copy, the namespacing and the
 wording. Every one of them tells the parent the landed PATHS: the branch and the background
 delivery used to report a count, so a parent that was handed three files had to list a

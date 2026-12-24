@@ -1,11 +1,12 @@
 """LEDGER.md — a routine's process record: one entry per finished top-level run leg, appended
 and rotated by the ENGINE, never written by a run.
 
-An entry is a heading `### <run_ts> · <status> · <turns> turns` and the blocks under it;
-`HEADING` alone marks its boundary. Everything above the first heading is the PREAMBLE and is
-never moved, edited or counted. When the entries pass `MAX_BYTES`, the oldest whole entries
-move to `.ledger/<YYYY-MM>.md` until at most `KEEP_BYTES` stay — never fewer than the newest,
-and archive first, so a crash duplicates an entry rather than losing one.
+An entry is a heading `### <run_ts> · <status> · <turns> turns` (a resumed leg has `leg <n> · `
+after the stamp) and the blocks under it; `HEADING` alone marks its boundary. Everything above the
+first heading is the PREAMBLE and is never moved, edited or counted. When the entries pass
+`MAX_BYTES`, the oldest whole entries move to `.ledger/<YYYY-MM>.md` until at most `KEEP_BYTES`
+stay — never fewer than the newest, and archive first, so a crash duplicates an entry rather than
+losing one.
 """
 
 from __future__ import annotations
@@ -98,8 +99,8 @@ def append(routine_dir: Path, entry: str, *, title: str) -> list[str]:
 
 
 def _mode(path: Path) -> int:
-    """The file's own permission bits, kept across the rewrite; a new file gets 0644, like
-    every other file of a routine dir its readers' umask decides.
+    """The file's own permission bits, kept across the rewrite; a new file gets 0644, so it
+    is as readable as the rest of the routine dir (`atomic_write` alone would make it 0600).
     """
     try:
         return path.stat().st_mode & 0o777

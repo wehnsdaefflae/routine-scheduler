@@ -18,7 +18,7 @@ from rsched.engine.finish import recipeproposal
 from rsched.engine.loop.runtime import run_routine
 from rsched.messages import pending
 from rsched.messages.inbox import file_message
-from rsched.runs import revise, transcript
+from rsched.runs import revise
 from rsched.runs.revise import NARROW, write_revise_marker
 from run_builders import mk_run
 from scripted_endpoint import finish
@@ -128,7 +128,7 @@ def test_a_card_below_the_cap_never_reads_the_transcript(make_routine, monkeypat
     def refuse(_path):
         raise AssertionError("the transcript was read below the cap")
 
-    monkeypatch.setattr(transcript, "stream_events", refuse)
+    monkeypatch.setattr(revise, "stream_events", refuse)
     assert revise.arm_blocker(run_dir) == ""
 
 

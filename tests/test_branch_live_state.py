@@ -104,7 +104,7 @@ def test_live_fields_come_from_the_catalog_the_page_already_has():
     again would undo that. A slug the catalog does not carry (a deleted branch) reads as `new`."""
     rows = {"kid": {"state": "running", "updated": "20261124-150000"}}
     assert branches.live_fields(rows, "kid") == {"state": "running",
-                                                       "updated": "20261124-150000"}
+                                                 "updated": "20261124-150000"}
     assert branches.live_fields(rows, "gone") == {"state": "new", "updated": ""}
 
 
