@@ -177,40 +177,45 @@ def _attempt_reporter(sink: Sink, common: dict[str, Any]) -> Reporter:
     return report
 
 
-def _observed[A: _Answer](call: Callable[[], A], *, endpoint: str, model: str, purpose: str,
-                          kind: str | None, routines_home: Path | None,
-                          on_endpoint_error: Callable[[EndpointError], None] | None = None) -> A:
-    """Run `call` under the lifecycle: recorded when a sink is set, its usage priced either way,
-    its exception re-raised. `on_endpoint_error` sees a transport failure before it propagates.
+def _recorded[A: _Answer](call: Callable[[], A], sink: Sink, common: dict[str, Any],
+                          price: Callable[[A], None]) -> A:
+    """Run `call` with its lifecycle written to `sink`; `price` stamps the answer before the
+    `finished` record carries its usage.
     """
-    sink = _sink
-    # No `process_id`: the daemon stamps it on the way into the task centre.
-    common: dict[str, Any] = {"id": uuid.uuid4().hex[:12], "endpoint": endpoint, "model": model,
-                              "purpose": purpose, "kind": kind}
-    if sink is not None:
-        started = make_record("started", **common)
-        note_started(started)
-        _emit(sink, started)
+    started = make_record("started", **common)
+    note_started(started)
+    _emit(sink, started)
     try:
-        if sink is None:
+        with reporting_attempts(_attempt_reporter(sink, common)):
             answer = call()
-        else:
-            with reporting_attempts(_attempt_reporter(sink, common)):
-                answer = call()
     except BaseException as exc:
-        if on_endpoint_error is not None and isinstance(exc, EndpointError):
-            on_endpoint_error(exc)
-        if sink is not None:
-            _note_terminal(common["id"])
-            _emit(sink, make_record("failed", **common, error=str(exc)[:300]))
-        raise
-    if sink is not None:
         _note_terminal(common["id"])
-    prices.price_usage(routines_home, endpoint, model, answer.usage)
-    if sink is not None:
-        _emit(sink, make_record("finished", **common, usage=answer.usage,
-                                provider=answer.provider or None))
+        _emit(sink, make_record("failed", **common, error=str(exc)[:300]))
+        raise
+    _note_terminal(common["id"])
+    price(answer)
+    _emit(sink, make_record("finished", **common, usage=answer.usage,
+                            provider=answer.provider or None))
     return answer
+
+
+def _observed[A: _Answer](call: Callable[[], A], *, endpoint: str, model: str, purpose: str,
+                          kind: str | None, routines_home: Path | None) -> A:
+    """Run `call`: its usage priced, its exception re-raised, its lifecycle recorded when a sink
+    is set. With none set nothing is built for a record, so an unobserved call costs nothing.
+    """
+    def price(answer: A) -> None:
+        prices.price_usage(routines_home, endpoint, model, answer.usage)
+
+    sink = _sink
+    if sink is None:
+        answer = call()
+        price(answer)
+        return answer
+    # No `process_id`: the daemon stamps it on the way into the task centre.
+    common = {"id": uuid.uuid4().hex[:12], "endpoint": endpoint, "model": model,
+              "purpose": purpose, "kind": kind}
+    return _recorded(call, sink, common, price)
 
 
 class InstrumentedEndpoint:
@@ -243,14 +248,18 @@ class InstrumentedEndpoint:
         """The adapter's completion. `purpose` and `kind` describe the call in its records and
         never reach the adapter; `kind` decides whether the prompt is cacheable.
         """
-        return _observed(
-            lambda: self._inner.complete(messages, model=model, schema=schema, effort=effort,
-                                         max_tokens=max_tokens, timeout=timeout,
-                                         temperature=temperature,
-                                         cacheable=kind in CACHEABLE_KINDS),
-            endpoint=self._inner.name, model=model, purpose=purpose or "LLM call", kind=kind,
-            routines_home=self._home,
-            on_endpoint_error=lambda exc: self._mark_health(exc, model))
+        def call() -> Completion:
+            try:
+                return self._inner.complete(messages, model=model, schema=schema, effort=effort,
+                                            max_tokens=max_tokens, timeout=timeout,
+                                            temperature=temperature,
+                                            cacheable=kind in CACHEABLE_KINDS)
+            except EndpointError as exc:
+                self._mark_health(exc, model)
+                raise
+
+        return _observed(call, endpoint=self._inner.name, model=model,
+                         purpose=purpose or "LLM call", kind=kind, routines_home=self._home)
 
     def _mark_health(self, exc: EndpointError, model: str) -> None:
         """Cool the provider when the adapter's own retries were exhausted on a retryable-class

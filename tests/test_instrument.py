@@ -65,6 +65,15 @@ def test_passthrough_when_no_sink():
                            "timeout": 90, "temperature": None, "cacheable": False}]
 
 
+def test_an_unobserved_call_builds_no_record(monkeypatch):
+    """With no sink the wrapper mints no call id: that is a syscall ahead of the request, enough
+    to reorder a background call behind the turn that started it."""
+    def refuse():
+        raise AssertionError("an unobserved call minted an id")
+    monkeypatch.setattr("rsched.endpoints.instrument.uuid.uuid4", refuse)
+    assert InstrumentedEndpoint(StubEndpoint()).complete([], model="m").text == "ok"
+
+
 def test_proxies_name_context_and_adapter_attrs():
     ep = InstrumentedEndpoint(StubEndpoint())
     assert ep.name == "stub"
