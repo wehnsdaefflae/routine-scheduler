@@ -146,8 +146,14 @@ def from_config(cfg) -> dict:
         # working directory its own proposal half honours. Derived exactly as
         # `web/api_conversation_config.py` derives it for the settings surface.
         "workdir": str(next(iter(getattr(cfg, "fs_write_roots", None) or []), "") or ""),
-        "fs_write_roots": sorted(getattr(cfg, "fs_write_roots", None) or []),
-        "fs_read_roots": sorted(getattr(cfg, "fs_read_roots", None) or []),
+        # ...and STRINGS, for the same reason the workdir above is one. Both root fields are
+        # `HomePath` = `Annotated[Path, ...]`, so a real `RoutineConfig` hands over PosixPath
+        # objects; this block becomes YAML front matter, and `yaml.safe_dump` cannot represent
+        # a Path. Every conversation declaring folder access therefore failed to save as a
+        # playbook — after its whole distillation had already been paid for — on a
+        # RepresenterError raised out of `playbooks.compose_main`.
+        "fs_write_roots": sorted(str(p) for p in getattr(cfg, "fs_write_roots", None) or []),
+        "fs_read_roots": sorted(str(p) for p in getattr(cfg, "fs_read_roots", None) or []),
         "connections": dict.fromkeys(sorted(conns), "") if isinstance(conns, dict) else {},
     }
     return {k: v for k, v in setup.items() if v}

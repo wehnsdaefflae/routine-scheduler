@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.772.1] — 2026-12-24
+
+### Fixed
+
+- **"+ Save as playbook" returned a bare `500` toast for every conversation that declared
+  folder access — after its whole distillation had already been paid for.** The operator hit it
+  himself and reported it (R4325): 84 seconds of inference, then nothing saved and a toast
+  reading only `500 `. The captured `setup:` block (`playbook_setup.from_config`, D313) copied
+  `fs_write_roots`/`fs_read_roots` straight off the config, where both are `HomePath` —
+  `Annotated[Path, ...]` — so they arrived as `PosixPath` objects; minutes later that block is
+  YAML front matter, and `yaml.safe_dump` represents no `Path`. The `RepresenterError` came out
+  of `playbooks.compose_main`, outside the route's `try`, which guards only the distillation, so
+  it reached the client as an unhandled 500 and the save died at the last step before the write.
+  A conversation with NO roots saved fine, which is why it survived since 2026-11-26: the fix
+  that gave the block its `workdir` stringified that one line and left the two lists beside it.
+  Both lists are now strings at the capture, and two tests carry a real `RoutineConfig` through
+  `from_config` → `materialize` → front matter — the step the existing test stopped one short of.
+  The PUT (update-playbook) path shared the same shape and is fixed with it.
+
 ## [0.772.0] — 2026-12-23
 
 ### Fixed

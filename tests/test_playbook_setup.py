@@ -10,11 +10,13 @@ playbook changes nothing until the confirmation is the browser's half
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
-from rsched import playbook_setup, playbooks
+from rsched import playbook_distill, playbook_setup, playbooks
 from rsched.config.routine import RoutineConfig
 from servers import authed_client, seeded_server
 
@@ -124,6 +126,37 @@ def test_from_config_takes_the_workdir_off_the_real_config_shape(tmp_path):
     assert not hasattr(cfg, "workdir"), "a `workdir` field would make this test vacuous"
     out = playbook_setup.from_config(cfg)
     assert out["workdir"] == str(tmp_path / "w")
+
+
+def test_a_captured_setup_survives_being_written_as_front_matter(tmp_path):
+    """The captured block is YAML front matter minutes later, and `yaml.safe_dump` represents
+    no `Path`. `fs_write_roots`/`fs_read_roots` are `HomePath` fields, so a real `RoutineConfig`
+    hands over PosixPath objects: every conversation declaring folder access raised
+    RepresenterError out of `compose_main` and returned 500 — AFTER the whole distillation had
+    been paid for (84 s of inference, thrown away, on an operator's own save). The test the
+    sibling above stops one step short of: capture, then actually write it.
+    """
+    cfg = RoutineConfig(slug="x", dir=tmp_path, fs_write_roots=[str(tmp_path / "w")],
+                        fs_read_roots=[str(tmp_path / "r")])
+    assert all(isinstance(p, Path) for p in cfg.fs_write_roots), \
+        "string roots here would make this test vacuous — the bug is the Path"
+    out = playbook_setup.from_config(cfg)
+    assert out["fs_write_roots"] == [str(tmp_path / "w")]
+    assert out["fs_read_roots"] == [str(tmp_path / "r")]
+    text = playbooks.compose_main({"slug": "s", "title": "T", "setup": out}, "body")
+    assert f"- {tmp_path / 'w'}" in text
+
+
+def test_materialize_writes_a_real_conversations_setup_block(tmp_path):
+    """End to end over the shape the route passes: the save path is
+    `from_config` → `materialize` → `compose_main`, and nothing between them stringifies.
+    """
+    cfg = RoutineConfig(slug="c-x", dir=tmp_path, fs_write_roots=[str(tmp_path / "w")])
+    pb = {"slug": "s", "title": "T", "when": "W", "axis": "A", "tags": ["a"],
+          "main_body": "body", "details": {}}
+    main_text, _details = playbook_distill.materialize(
+        pb, setup=playbook_setup.from_config(cfg))
+    assert yaml.safe_load(main_text.split("---")[1])["setup"]["workdir"] == str(tmp_path / "w")
 
 
 # ---- the API surface the console reads ---------------------------------------------------------
