@@ -19,7 +19,7 @@ mechanism:
 2. **A predicate that raises never fails the turn.** The caller's `fires` is wrapped; an
    exception means "did not fire". This is `assist._fire`'s own discipline, promoted to the
    seam: a hook layer live in every run must not be able to break one.
-3. **A point this build does not know fires nothing.** Lenient, like `hooks.from_record` and
+3. **A point this build does not know fires nothing.** Lenient, like `hooks.model.from_record` and
    for the same reason: the hook store is shared by mechanisms being migrated one at a time,
    so a row or a caller from a newer build must be inert rather than fatal.
 

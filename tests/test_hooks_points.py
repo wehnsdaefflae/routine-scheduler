@@ -130,7 +130,7 @@ def test_a_predicate_that_raises_does_not_fire_and_does_not_fail_the_turn():
 
 
 def test_an_unknown_point_fires_nothing_rather_than_raising():
-    """Lenient like `hooks.from_record`, and for the same reason: the store is shared by
+    """Lenient like `hooks.model.from_record`, and for the same reason: the store is shared by
     mechanisms being migrated one at a time, so a caller from a newer build must be inert.
     """
     assert dispatch.at("no-such-point", ["a"], lambda _c: True) == []

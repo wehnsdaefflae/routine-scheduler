@@ -115,8 +115,8 @@ def test_the_panel_reads_the_whole_stream_by_recipient_not_only_the_two_windows(
     _inject(ui, via="web-converse", text="stop and read the gate")
     _runtree(ui, delivered=True, title="the fold is green")
     mirror.record_reminder(ui.routines, record={"id": "rem-1", "regex": "^shell: rm ",
-                                               "description": "that deletes the tree",
-                                               "kind": "action", "scope": "local"},
+                                                "description": "that deletes the tree",
+                                                "kind": "action", "scope": "local"},
                            routine="uir", run_id="uir:20260715-100000")
     reportproj.filed(ui.routines, report_id="R90", routine="uir",
                      run_id="uir:20260715-100000", title="nobody owns this yet", detail="d")

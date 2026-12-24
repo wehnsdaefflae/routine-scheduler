@@ -218,7 +218,7 @@ ACTION_POINTS = tuple(n for n, p in POINTS.items() if "action" in p.payloads)
 
 
 def point(name: str) -> Point | None:
-    """One point by name, or None. Lenient like `hooks.from_record`: a caller naming a point
+    """One point by name, or None. Lenient like `hooks.model.from_record`: a caller naming a point
     this build does not have gets nothing to fire rather than an exception, because a hook
     store shared by migrating mechanisms must survive a row written by a newer build.
     """
