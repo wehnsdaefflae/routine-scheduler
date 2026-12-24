@@ -850,7 +850,7 @@ by a test, by the engine, or by a past incident.
   legitimate concurrent writer (F337).
 - **The engine subprocess INHERITS NOTHING — the spawn names its config and its homes.**
   `engine-run` is a fresh interpreter, so it defaults NEITHER `--config` nor `--homes`
-  (`daemon/runner_state.py` `engine_cmd` → `cli.cmd_engine_run`, F394): it loads exactly the
+  (`daemon/runner_state.py` `engine_cmd` → `cli/run.cmd_engine_run`, F394): it loads exactly the
   config it was handed and refuses when that config resolves to different run homes than the
   spawner is using. A spawner whose config was never loaded from a file is refused before a
   process exists. Never give either flag a default — the fallback is `~`, i.e. production,
