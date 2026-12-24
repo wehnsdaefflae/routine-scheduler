@@ -61,7 +61,7 @@ import shlex
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
-from rsched.measures.frictions import in_task
+from rsched.measures.frictions import in_task, recorded_events
 from rsched.measures.overhead_reading import (
     BY_RULE,
     FRICTION,
@@ -72,7 +72,6 @@ from rsched.measures.overhead_reading import (
     THRESHOLD,
     WINDOW,
 )
-from rsched.runs.transcript import stream_events
 
 from .loop import hold
 
@@ -329,7 +328,5 @@ def of_run(run_dir: Path, routine_dir: str | Path) -> dict | None:
     """One run's overhead from its transcript (plain or rotated `.gz`), or None when there is
     no transcript or no action in it — UNKNOWN, never a zero share.
     """
-    path = Path(run_dir) / "transcript.jsonl"
-    if not path.exists() and not path.with_suffix(".jsonl.gz").exists():
-        return None
-    return from_events(stream_events(path), routine_dir)
+    events = recorded_events(run_dir)
+    return None if events is None else from_events(events, routine_dir)

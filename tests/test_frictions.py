@@ -5,7 +5,13 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 
+import pytest
+
+from ctx_builders import make_ctx
+from rsched.engine import overhead
+from rsched.engine.finish import runrecord
 from rsched.engine.finish.finish_rungs import RUNG_KEYS
 from rsched.measures import frictions
 
@@ -63,3 +69,26 @@ def test_no_transcript_is_unknown_and_a_rotated_one_reads_the_same(tmp_path):
     assert frictions.of_run(tmp_path, RUNG_KEYS) == {"schema": 1}
     (tmp_path / "transcript.jsonl").write_bytes(b"")
     assert frictions.of_run(tmp_path, RUNG_KEYS) == {}               # read, and nothing went wrong
+
+
+def test_a_transcript_that_cannot_be_read_is_unknown_not_a_clean_run(tmp_path):
+    """The file is there and refuses to open: recording `{}` would count as a run without
+    failures on one side of a change, and an overhead record would be a share nobody took."""
+    path = tmp_path / "transcript.jsonl"
+    path.write_text(json.dumps({"type": "error", "payload": {"where": "schema"}}) + "\n",
+                    encoding="utf-8")
+    path.chmod(0)
+    if os.access(path, os.R_OK):
+        pytest.skip("this user reads every file")
+    assert frictions.of_run(tmp_path, RUNG_KEYS) is None
+    assert overhead.of_run(tmp_path, tmp_path) is None
+
+
+def test_a_recorded_deferral_is_named_by_the_gates_own_ladder(tmp_path):
+    """The run record HANDS the ladder to the counter: every rung the gate declares must come
+    out under its own name, or a deferral silently lands in `no_action`."""
+    lines = [json.dumps(_obs(kind="finish", rejected=True, **{key: True})) for key in RUNG_KEYS]
+    (tmp_path / "transcript.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ctx = make_ctx(tmp_path)
+    ctx.run_dir = tmp_path
+    assert runrecord.quality(ctx)["frictions"] == {f"deferral:{key}": 1 for key in RUNG_KEYS}

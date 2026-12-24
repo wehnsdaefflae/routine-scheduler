@@ -9,6 +9,7 @@ refusal (the transport failing), and a goal `b<n>` (one person's request to one 
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
@@ -105,11 +106,18 @@ def from_events(events: Iterable[dict], rungs: Sequence[str]) -> dict[str, int]:
     return dict(sorted(found.items()))
 
 
+def recorded_events(run_dir: Path) -> Iterator[dict] | None:
+    """One run's transcript events, streamed from the plain file or its rotated `.gz` — or None
+    when there is none that can be read: a run nobody can read is UNKNOWN, never an empty run.
+    """
+    path = Path(run_dir) / "transcript.jsonl"
+    on_disk = path if path.exists() else path.with_suffix(".jsonl.gz")
+    return stream_events(path) if os.access(on_disk, os.R_OK) else None
+
+
 def of_run(run_dir: Path, rungs: Sequence[str]) -> dict[str, int] | None:
     """One run's signatures from its transcript, or None when there is no transcript to read —
     UNKNOWN, never an empty dict: a run with no record of what happened did not run cleanly.
     """
-    path = Path(run_dir) / "transcript.jsonl"
-    if not path.exists() and not path.with_suffix(".jsonl.gz").exists():
-        return None
-    return from_events(stream_events(path), rungs)
+    events = recorded_events(run_dir)
+    return None if events is None else from_events(events, rungs)
