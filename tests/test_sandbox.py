@@ -296,7 +296,8 @@ def test_a_declaration_cannot_escape_the_grant_with_dotdot(tmp_path, monkeypatch
     spec = json.loads(sandbox.wrap(CMD, policy=policy, libraries_home=lib, net=False,
                                    fs_roots=False,
                                    fs_paths=(("rw", f"{tmp_path / 'w'}/../secret"),))[2])
-    assert not any("secret" in p for p in spec["rw"] + spec["ro"])
+    outside = tmp_path / "secret"
+    assert not any(Path(p).resolve().is_relative_to(outside) for p in spec["rw"] + spec["ro"])
 
 
 def test_a_declaration_cannot_escape_the_grant_through_a_symlink(tmp_path, monkeypatch):

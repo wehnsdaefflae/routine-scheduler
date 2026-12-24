@@ -11,10 +11,9 @@ HOW IT TRAVELS: the engine hands the util a SINK PATH in the environment — thr
 `extra_secrets` channel `RSCHED_API_TOKEN` and `RSCHED_ROUTINE` already ride
 (`exec_env._extra_secrets`), so the util RUNNER needs no parameter of its own. A util that made
 model calls appends one JSON object per call to that file. The engine reads it after the call and
-folds what
-it finds through `ctx.add_usage`, which is the single writer of a run's usage and already handles
-the background-thread parking D167 requires. A util that makes no model call writes nothing and
-the file never exists, which is the overwhelming majority of calls.
+folds what it finds through `ctx.add_usage`, which is the single writer of a run's usage and
+already handles the background-thread parking D167 requires. A util that makes no model call
+writes nothing and the file never exists, which is the overwhelming majority of calls.
 
 WHY A FILE AND NOT STDOUT: stdout is the util's ANSWER, and only some invocations are `--json`.
 Parsing spend out of prose would make a util's output format part of the accounting contract —

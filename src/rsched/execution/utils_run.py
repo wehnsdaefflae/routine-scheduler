@@ -61,16 +61,16 @@ CANCEL_EXIT = 125
 #: process runner in the system, which is what made F586 a decision instead of a button.
 ABORT_POLL_S = 0.25
 
+#: Cap on captured stdout/stderr per jailed call. Observations truncate far below it; the cap
+#: only stops a runaway printer from ballooning engine memory.
+OUTPUT_CAP = 1_000_000
+
 # Vars scrubbed from every jailed subprocess UNCONDITIONALLY (declared or not). LLM-auth: a
 # util that needs an LLM (e.g. a `gu claude` equivalent) resolves its own credentials; it must
 # never inherit the orchestrator's keys and silently mis-bill or use the wrong account.
 # SSH agent: a forwarded agent in the daemon's env would let ANY net-capable util authenticate
 # to hosts outside the machine catalog, routing around the per-routine binding — so the agent
 # socket never reaches a util (remote machines carry their own scoped keys).
-#: Cap on captured stdout/stderr per jailed call. Observations truncate far below it; the cap
-#: only stops a runaway printer from ballooning engine memory.
-OUTPUT_CAP = 1_000_000
-
 STRIP_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_KEY", "ANTHROPIC_AUTH_TOKEN",
               "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
               "OPENROUTER_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY",

@@ -1,9 +1,9 @@
 """First-boot bootstrap for a fresh deploy, and the top-ups every boot runs. There is no install
 step, so the daemon's boot (rsched.cli.cli_daemon) does it: generate a config with fresh
 tokens if none exists (a fresh deploy must never serve an OPEN API), create the library repo
-(library.ensure_library), then install every seed util and doc it lacks (`sync_seed_utils`,
-`sync_seed_library_docs`) — add-only, which is also how a seed added later reaches an existing
-instance.
+(`rsched.utils.library.ensure_library`), then install every seed util and doc it lacks
+(`sync_seed_utils`, `sync_seed_library_docs`) — add-only, which is also how a seed added later
+reaches an existing instance.
 """
 from __future__ import annotations
 
