@@ -14,7 +14,7 @@ import pytest
 from helpers import tmp_server
 from rsched.core import memo
 from rsched.core.paths import read_jsonl
-from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.health.stream import HEALTH_EVENTS_FILE
 from rsched.readmodels import scheduleparity
 from rsched.scheduling import schedule_once, scheduleproj
 
@@ -221,7 +221,7 @@ def test_a_routine_with_no_one_shot_at_all_still_has_a_key(server):
 
 def test_a_standing_disagreement_is_one_row_not_one_per_read(server):
     """The week strip is polled — the operator opens the dashboard as often as he likes — so a
-    condition that simply stands must be repeat-governed (`health_cooldown`)."""
+    condition that simply stands must be repeat-governed (`health.vocab.REPEAT_COOLDOWN_HOURS`)."""
     _arm_spool_only(server, "alpha")
 
     for _ in range(4):

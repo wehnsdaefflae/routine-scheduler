@@ -144,7 +144,7 @@ def test_an_abort_is_not_a_guard_failure(monkeypatch):
 def test_the_event_is_not_cooled_down_as_a_standing_condition():
     """F653 governs STANDING CONDITIONS only. Two broken finishes are two facts — the second
     must never be dropped as a repeat of the first."""
-    from rsched.health.health_cooldown import REPEAT_COOLDOWN_HOURS
+    from rsched.health.vocab import REPEAT_COOLDOWN_HOURS
 
     assert finishstands.EVENT not in REPEAT_COOLDOWN_HOURS
 

@@ -1,4 +1,4 @@
-"""Git index locks against REAL repos (libgit + gitlock, docs/architecture.md "Git writes")."""
+"""Git index locks against REAL repos (libgit + indexlock, docs/architecture.md "Git writes")."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 from helpers import health_events
 from rsched.core import procgroup
-from rsched.git import gitlock, libgit
+from rsched.git import indexlock, libgit
 from run_builders import git_in
 
 
@@ -180,22 +180,22 @@ def test_the_option_reader_follows_git_to_where_it_works():
     skipped, and nothing after the subcommand is git's to read."""
     args = ["-c", "user.name=t", "-C", "sub", "-C", "deeper", "--git-dir=/g", "--work-tree",
             "/w", "--no-pager", "commit", "-C", "HEAD"]
-    assert gitlock._option_places(Path("/cwd"), args) == [
+    assert indexlock._option_places(Path("/cwd"), args) == [
         Path("/cwd/sub"), Path("/cwd/sub/deeper"), Path("/g"), Path("/w")]
 
 
 def test_a_worktree_lock_is_found_where_its_git_file_points(tmp_path):
     repo = _repo(tmp_path / "main")
     git_in(repo, "worktree", "add", "-q", str(tmp_path / "wt"))
-    root, gitdir = gitlock.locate(tmp_path / "wt")
+    root, gitdir = indexlock.locate(tmp_path / "wt")
     assert root == (tmp_path / "wt").resolve()
     assert gitdir == (repo / ".git" / "worktrees" / "wt").resolve()
     (gitdir / "index.lock").write_bytes(b"")
-    found = gitlock.inspect(tmp_path / "wt")
+    found = indexlock.inspect(tmp_path / "wt")
     assert found is not None and found.path == gitdir / "index.lock"
 
 
 @pytest.mark.parametrize(("seconds", "words"), [
     (45, "45 s"), (720, "12 min"), (7380, "2 h 3 min"), (3 * 86400, "3 d")])
 def test_a_lock_age_reads_in_words(seconds, words):
-    assert gitlock.age_words(seconds) == words
+    assert indexlock.age_words(seconds) == words

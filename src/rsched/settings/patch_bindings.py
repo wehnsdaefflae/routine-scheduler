@@ -7,13 +7,13 @@ generic merge that follows never sees it.
 
 A wholesale replace is what makes "clear a role" expressible, and this module is the one place
 that holds BOTH the stored `models` map and the incoming one — so it is where a role the edit
-DROPS can be named. It files `model_role_cleared` per dropped role (`health_vocab.py` documents
+DROPS can be named. It files `model_role_cleared` per dropped role (`health/vocab.py` documents
 the row) and changes nothing about the clear itself.
 """
 
 from __future__ import annotations
 
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 from .config_fields import (
     validate_connections,

@@ -12,7 +12,7 @@ WHO DECIDES A ROW'S CLASS — the sub-question handed over with the decision, an
 MEASURED on this instance (2026-11-14) rather than chosen:
 
   (a) 529 of 623 question records carry explicit `options`             → DERIVED
-  (b) 2,618 health rows across 36 `health_vocab.EVENTS` types          → DERIVED
+  (b) 2,618 health rows across 36 `health.vocab.EVENTS` types          → DERIVED
   (c) a reserved outward util is gated and `unknownoutcome` knows an outward act, but no
       stream records that one HAPPENED                                 → MARKED
   (d) 146 `status.json` files carry goals with `met` and `evidence`    → DERIVED
@@ -43,7 +43,7 @@ ORDER IS HIS ORDER, (a) through (g). He wrote the list in that order and will re
 it; sorting by severity would be a second judgement nobody asked for.
 
 This module is the CLASSIFICATION only, the way `operator_blocks` holds "who can clear it" and
-`blocked_kinds` holds "in what unit": one judgement per module, no rendering. The marked half's
+`health.vocab.kind` holds "in what unit": one judgement per module, no rendering. The marked half's
 writer is the finish's `attention` field (`engine/actions/finishfields.py`), judged by this module's
 `MARKED`.
 """
@@ -62,7 +62,7 @@ CLASSES: tuple[dict, ...] = (
     {"id": "a", "label": "context for something to decide",
      "source": "questions/pending (an ask this run filed, with its options)"},
     {"id": "b", "label": "an unexpected event",
-     "source": "health_vocab.EVENTS via .control/health-events.jsonl"},
+     "source": "health.vocab.EVENTS via .control/health-events.jsonl"},
     {"id": "c", "label": "outgoing or incoming communication",
      "source": "marked by the run — no stream records that a message went out"},
     {"id": "d", "label": "a reached goal",
@@ -233,7 +233,7 @@ def _events(status: dict, home: Path | None,
         # these rows were the same event filed again inside one run, and one run produced 30
         # rows. A labelled block that led with thirty lines, nine of them the same word, would
         # be LONGER and less actionable than the narrative it leads — the opposite of what he
-        # asked for. The count keeps the magnitude (`blocked_kinds` makes the same distinction
+        # asked for. The count keeps the magnitude (`health.vocab.kind` makes the same distinction
         # between a count and a span).
         if event in seen:
             seen[event]["occurrences"] += 1

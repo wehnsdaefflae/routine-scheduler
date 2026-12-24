@@ -165,7 +165,7 @@ def event_payload(slug: str, trend: dict, att: dict) -> tuple[str, str, dict]:
     The WORDING is the fix as much as the logic is: what F568 records is an operator reading
     an accusation. So a `host` row carries NO routine — `backup_stale`'s idiom for an instance
     fact — and leads with what it is about. That empty key is also what collapses the three
-    rows into one: `health_cooldown` keys its 12-hour window on (event, routine), and every
+    rows into one: `health.log` keys its 12-hour window on (event, routine), and every
     host row shares the empty key whichever routine's run detected it, so one condition of the
     box files one finding. `detected_on` keeps where it was read, as a field.
 

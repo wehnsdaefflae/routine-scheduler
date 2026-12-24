@@ -215,7 +215,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
   hashed by default made every cron edit read as a behaviour change)
 - **Git is never SIGKILLed**: every git call goes through `libgit.git`; `libgit.commit` returns a
   `Commit` and is called directly, never through a pass-through; a lock is removed only when
-  `gitlock` proves it stale
+  `indexlock` proves it stale
 - **The setup surface** answers what a routine still needs, including WHEN it runs; a new remedy
   kind is FOUR registrations (`setup/remedies.py`, the client `FIX` map, its anchor, its `CASES` row)
 - **A missed fire is SKIPPED — there is no catch-up** (D237). Do not rebuild any make-up mechanism

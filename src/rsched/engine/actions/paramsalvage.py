@@ -17,7 +17,7 @@ THREE CONDITIONS, all required, because a false repair eats text the model meant
 Any failure abandons the WHOLE repair and returns the action untouched, by identity.
 
 Each repair files `tool_param_salvaged`, one row per run. It is NOT blocked work
-(`health_stream.BLOCKED_EVENTS`) nor a `wrong_turn_detected` reason: the action ran.
+(`health.vocab.BLOCKED_EVENTS`) nor a `wrong_turn_detected` reason: the action ran.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from .actionschema import ACTION_SCHEMA
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
     from rsched.engine.loop.run_context import RunContext
 
-#: The health event this module files. In the machine-checked `health_vocab.EVENTS`.
+#: The health event this module files. In the machine-checked `health.vocab.EVENTS`.
 EVENT = "tool_param_salvaged"
 
 #: Every real action field name — condition 2. A name outside this set is prose, not a field.
@@ -125,7 +125,7 @@ def _already_filed(ctx: RunContext) -> bool:
     from pathlib import Path
 
     try:
-        from rsched.health.health_stream import health_records
+        from rsched.health.stream import health_records
 
         return any(rec.get("event") == EVENT and rec.get("run_id") == ctx.run_id
                    for rec in reversed(health_records(Path(ctx.server.routines_home))))
@@ -146,7 +146,7 @@ def record(ctx: RunContext, before: dict, fields: list[str]) -> None:
     try:
         if _already_filed(ctx):
             return
-        from rsched.health.health_events import log_health_event
+        from rsched.health.log import log_health_event
 
         named = ", ".join(fields)
         log_health_event(

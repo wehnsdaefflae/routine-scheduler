@@ -177,8 +177,8 @@ def test_a_row_with_no_readable_instant_is_left_out_rather_than_read_as_due(tmp_
 
 def test_the_instant_is_compared_as_an_instant_whatever_offset_wrote_it(tmp_path):
     """`ids.now_iso` writes the host's LOCAL time with its offset, so a string compare against
-    a UTC cutoff moves the window's edge by that offset — the defect `health_stream`'s header
-    records, not to be repeated here.
+    a UTC cutoff moves the window's edge by that offset — the defect `health.stream` compares
+    instants to avoid, not to be repeated here.
     """
     server = tmp_server(tmp_path)
     base = datetime.now(UTC) + timedelta(hours=2)

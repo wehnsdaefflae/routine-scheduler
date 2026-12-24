@@ -16,7 +16,7 @@ from rsched.endpoints.base import EndpointError
 from rsched.engine.context.compaction import estimate_input_tokens
 from rsched.engine.files.mediafallback import apply_media_fallback
 from rsched.engine.loop import turndebris
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 from . import refusal, substitution
 from .overflow import _recover_oversize_prompt, _shrink_window_to_provider

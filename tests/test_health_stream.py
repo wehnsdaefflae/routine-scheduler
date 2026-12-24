@@ -1,4 +1,4 @@
-"""The health stream's read side (readmodels.health_stream) and `/api/health/blocked`."""
+"""The health stream's read side (`health.stream`, `health.reads`) and `/api/health/blocked`."""
 
 import json
 from datetime import UTC, datetime, timedelta, timezone
@@ -7,14 +7,10 @@ import pytest
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.health.health_events import log_health_event
-from rsched.health.health_reads import budget_endings
-from rsched.health.health_stream import (
-    BLOCKED_EVENTS,
-    MAX_WINDOW_DAYS,
-    blocked_fleet,
-    health_records,
-)
+from rsched.health.log import log_health_event
+from rsched.health.reads import blocked_fleet, budget_endings
+from rsched.health.stream import MAX_WINDOW_DAYS, health_records
+from rsched.health.vocab import BLOCKED_EVENTS, EVENTS
 
 
 def _ago(hours):
@@ -30,14 +26,11 @@ def _write(server, rows):
 
 
 def test_every_blocked_event_is_in_the_writers_vocabulary():
-    """The set is a SUBSET of health_events.py's enum — a name that drifts out of the header
-    docstring would make the console blind to that event exactly the way it was blind to all
-    six.
+    """The set is a SUBSET of `vocab.EVENTS` — a name that drifts out of the vocabulary would
+    make the console blind to that event exactly the way it was blind to all six.
     """
-    from rsched.health import health_vocab
-
     for name in BLOCKED_EVENTS:
-        assert name in health_vocab.EVENTS, name
+        assert name in EVENTS, name
 
 
 def test_a_finish_gate_that_did_not_run_reaches_the_blocked_fold(tmp_path):
@@ -153,7 +146,7 @@ def test_the_newest_detail_is_the_newest_instant_not_the_largest_string(tmp_path
 def test_the_window_moves_with_the_clock_while_the_file_stands_still(tmp_path, monkeypatch):
     """A fold memoized on the file's fingerprint alone answered for the moment it was first
     computed until the next append — on a quiet instance, for days."""
-    from rsched.health import health_stream
+    from rsched.health import stream
 
     server = tmp_server(tmp_path, create=False)
     _write(server, [{"event": "lane_chain_stopped", "routine": "beta", "run_id": "",
@@ -168,7 +161,7 @@ def test_the_window_moves_with_the_clock_while_the_file_stands_still(tmp_path, m
         def now(cls, tz=None):
             return datetime.now(tz) + timedelta(days=2)
 
-    monkeypatch.setattr(health_stream, "datetime", TwoDaysLater)
+    monkeypatch.setattr(stream, "datetime", TwoDaysLater)
     assert blocked_fleet(server)["incident_total"] == 0
     assert budget_endings(server, "beta")["budget_exhausted"] == 0
 

@@ -35,7 +35,7 @@ from rsched.core import spool
 from rsched.core.ids import now_iso
 from rsched.daemon.runner import Runner
 from rsched.daemon.tickguard import ItemGuard, PassGuard
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.messages import inbox as inbox_mod
 from rsched.runs import registry
 from rsched.scheduling import schedule_once, scheduleproj

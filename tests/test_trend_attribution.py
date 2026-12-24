@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.measures.run_health import REGRESSION_WINDOW
 from rsched.measures.trend_attribution import (
     HOST_MIN_PEERS,
@@ -83,7 +83,7 @@ def test_a_degradation_shared_by_the_fleet_is_a_host_condition():
 
 
 def test_a_host_finding_names_no_routine_at_all():
-    """`backup_stale`'s idiom (health_events.py): an instance fact carries no `routine`."""
+    """`backup_stale`'s idiom (`health.vocab`): an instance fact carries no `routine`."""
     att = _attribute(degrading=3, steady=1)
     routine, detail, fields = event_payload("subject", _trend_verdict(), att)
     assert routine == ""

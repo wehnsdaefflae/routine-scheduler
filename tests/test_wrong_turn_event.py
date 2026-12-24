@@ -121,9 +121,9 @@ def test_an_identical_action_repeated_is_filed(make_routine, scripted):
 
 
 def test_one_row_per_reason_and_turn(make_routine, scripted):
-    """Two rejections inside ONE turn are one row, not two. `health_cooldown`'s docstring holds
-    what per-occurrence filing did to this stream once (26 rows of 1,289 from a single run);
-    the corpus this event feeds is keyed on (turn, effort), so the turn is the unit."""
+    """Two rejections inside ONE turn are one row, not two. Per-occurrence filing once put 26
+    rows of a 1,289-row stream there from a single run; the corpus this event feeds is keyed on
+    (turn, effort), so the turn is the unit."""
     home, _ep, status, _events = _run(make_routine, scripted, [
         "prose, attempt one",
         "different prose, attempt two",         # rejected again, NOT a repeat of the raw text
@@ -151,13 +151,13 @@ def test_a_clean_run_files_nothing(make_routine, scripted):
 
 
 def test_the_event_is_in_the_documented_vocabulary():
-    """`health_vocab.EVENTS` IS the vocabulary and is machine-checked both ways
+    """`health.vocab.EVENTS` IS the vocabulary and is machine-checked both ways
     (tests/test_health_events.py). An event missing from it is read by nobody — the
     `prompt_oversize_shrunk` failure, written for weeks past every documented filter."""
-    from rsched.health import health_vocab
+    from rsched.health.vocab import EVENTS
 
-    assert wrongturn.EVENT in health_vocab.EVENTS, "the event is not in the vocabulary"
-    assert f"{wrongturn.EVENT}:" in (health_vocab.__doc__ or ""), (
+    assert wrongturn.EVENT in EVENTS, "the event is not in the vocabulary"
+    assert EVENTS[wrongturn.EVENT].doc.strip(), (
         "the vocabulary carries no paragraph saying what it means")
 
 
@@ -166,7 +166,7 @@ def test_the_event_is_read_by_cause_and_is_not_blocked_work():
     goes on, and ~230 a week buried the blocked-work rows that do mean something. Its reader is
     the by-cause fold on Stats (`readmodels/wrong_turns`); an event read by nobody is the
     failure this registration exists to prevent, so the reader is pinned too."""
-    from rsched.health.health_stream import BLOCKED_EVENTS
+    from rsched.health.vocab import BLOCKED_EVENTS
     from rsched.readmodels.health import wrong_turns
 
     assert wrongturn.EVENT not in BLOCKED_EVENTS
@@ -176,7 +176,7 @@ def test_the_event_is_read_by_cause_and_is_not_blocked_work():
 def test_the_event_is_not_repeat_suppressed_by_the_cooldown_table():
     """`REPEAT_COOLDOWN_HOURS` may not name it: the by-cause fold COUNTS rows, and a rate
     suppressed by the hour is not a rate. The (reason, turn) latch is the bound instead."""
-    from rsched.health.health_cooldown import REPEAT_COOLDOWN_HOURS
+    from rsched.health.vocab import REPEAT_COOLDOWN_HOURS
 
     assert wrongturn.EVENT not in REPEAT_COOLDOWN_HOURS
 

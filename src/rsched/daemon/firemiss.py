@@ -19,7 +19,7 @@ from pathlib import Path
 
 from rsched.config import ServerConfig
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.firemiss")
 

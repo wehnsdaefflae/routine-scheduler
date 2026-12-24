@@ -1,37 +1,11 @@
-"""Git for every repo the instance versions: the ONE shared library repo and each routine's own.
+"""Git for every repo the instance versions: the shared library repo and each routine's own.
 
-Every writer funnels through `commit()`, or `writing()` for a multi-step write: engine
-`write_util`/`remove_util` runs, the run-end autocommit, the recipe snapshot, web edits of the
-library and of routines, on-demand workflow generation, the boot seed syncs and migrations. Two
-things make concurrent writes safe (a run may `write_util` while another run, or a Library-tab
-edit, commits the same repo):
-
-- a per-repo file lock (`paths.repo_lock_path`), so two writers never collide on git's
-  `index.lock`; and
-- a SCOPED stage (`git add -A -- <paths>`), so one writer's `git add` can never sweep a
-  sibling's not-yet-committed file into the wrong commit. Callers that changed known paths
-  MUST pass them; the unscoped `git add -A` fallback stays only for whole-tree operations.
-
-A commit that does not land is never silent. `commit()` returns a `Commit` — committed, clean,
-unversioned, or failed with the step, git's own words and the index lock in the way — and files
-a failure as a `commit_failed` health event. It used to answer False for "nothing to commit" and
-for every error alike. No caller read it — on 2026-09-30 the settings-patterns migration
-recorded 0 failed while two routines' edits sat staged under a lock a killed git had left.
-
-Two causes of that lock are closed here and a third source is recovered from
-(docs/architecture.md, "Git writes"):
-
-- A git call that runs out of time is TERMINATED, never killed outright: SIGTERM to its process
-  group first (git answers it by deleting the lockfiles it holds) and SIGKILL only for what is
-  left `procgroup.TERM_GRACE_S` later. `subprocess.run` sent SIGKILL at the timeout, which git
-  cannot clean up after — and the disk under `/home` stalls single I/O commands for up to thirty
-  seconds. `procgroup.terminate` is the one way to do it: `utils_run.run_jailed` ends a
-  timed-out util, script or `shell` command through it too, since git runs inside those.
-- Every call runs with `GIT_OPTIONAL_LOCKS=0`, so a READ (`status`) never takes the index lock
-  to write a refreshed index back: a reader can neither leave one behind nor make a concurrent
-  writer fail on a live one.
-- A lock left by anything else — an OOM kill, a container stop, a person's git — is removed
-  before the write when `gitlock` can prove it stale; the removal is filed as `git_lock_cleared`.
+Every git call is `git()`; every write is `commit()`, or `writing()` for a multi-step one.
+Writers take a per-repo file lock and stage only their own paths, so one writer's `add` never
+sweeps a sibling's uncommitted file into its commit. A git out of time is TERMINATED by
+process group, never killed outright — git deletes its lockfiles on SIGTERM and cannot after
+SIGKILL. A commit that does not land is never silent: it answers `Commit` and files a health
+event, and an index lock `indexlock` proves stale is removed before the write.
 """
 
 from __future__ import annotations
@@ -47,19 +21,21 @@ from typing import Literal
 
 from rsched.core import procgroup
 from rsched.core.paths import file_lock, repo_lock_path, repo_root
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
-from . import gitlock
+from . import indexlock
 
 log = logging.getLogger("rsched.git.libgit")
 
+#: Seconds one git call may run unless its caller passes a `timeout` of its own.
 _TIMEOUT = 30
-#: Added to every call's environment: reads never take the index lock (module docstring).
+#: Added to every call's environment, so a READ (`status`) never takes the index lock to write
+#: a refreshed index back: it can neither leave a lock behind nor fail a concurrent writer.
 _ENV = {"GIT_OPTIONAL_LOCKS": "0"}
 
-# The neutral identity for every managed repo — the user's real name never authors a
-# commit. Two shapes for the two idioms: persisted `git config` pairs (repo init) and
-# per-invocation `-c` flags (commits in repos that may lack the persisted config).
+#: The neutral identity for every managed repo — the user's real name never authors a commit.
+#: Two shapes for the two idioms: persisted `git config` pairs (repo init) and per-invocation
+#: `-c` flags (commits in repos that may lack the persisted config).
 GIT_USER = "routine-scheduler"
 GIT_EMAIL = "noreply@routine-scheduler.local"
 IDENTITY_PAIRS = (("user.name", GIT_USER), ("user.email", GIT_EMAIL))
@@ -68,19 +44,13 @@ IDENTITY_FLAGS = ("-c", f"user.name={GIT_USER}", "-c", f"user.email={GIT_EMAIL}"
 
 def git(home: Path, *args: str, check: bool = False,
         timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-    """The one git invoker every module uses (F285) — five per-module `_git` copies once
-    drifted on timeout/check semantics; this is the only one.
+    """Run `git -C home <args>` — the ONE git invoker, so timeout and check semantics cannot
+    drift between modules. A network call passes its own `timeout`.
 
-    Two callers spell `subprocess.run(["git", ...])` themselves, each for a reason this
-    signature has no room for: `ls-remote` (web/settings/source) tests a URL outside any repo
-    under its own credential env; the run gate's jail-side kit (`gatekit/`) cannot import
-    the package at all. Every other git call in the package is this function — a network call
-    passes its own `timeout`.
-
-    Git runs in its own process group with no stdin and `GIT_OPTIONAL_LOCKS=0`; a call that
-    outlives `timeout` (default `_TIMEOUT`) is ended the way git can clean up after — its group,
-    a hook and the hook's children included, through `procgroup.terminate` — and raises
-    `subprocess.TimeoutExpired`, exactly as `subprocess.run` did.
+    Git runs in its own process group with no stdin; a call that outlives `timeout` is ended
+    the way git can clean up after — the whole group, a hook and its children included,
+    through `procgroup.terminate` — and raises `subprocess.TimeoutExpired`, as `subprocess.run`
+    would. `check` raises `CalledProcessError` on a non-zero exit.
     """
     cmd = ["git", "-C", str(home), *args]
     limit = _TIMEOUT if timeout is None else timeout
@@ -110,9 +80,9 @@ class Commit:
     """
 
     status: Literal["committed", "clean", "unversioned", "failed"]
-    step: str = ""
+    step: Literal["", "add", "commit"] = ""
     error: str = ""
-    lock: gitlock.IndexLock | None = None
+    lock: indexlock.IndexLock | None = None
     kept: str = ""
 
     @property
@@ -143,7 +113,7 @@ class Writer:
     held: bool
     routines_home: Path | None
     run_id: str
-    blocking: gitlock.IndexLock | None = None
+    blocking: indexlock.IndexLock | None = None
     kept: str = ""
 
     def commit(self, message: str, *, paths: Sequence[str] | None = None,
@@ -154,7 +124,7 @@ class Writer:
         """
         result = _stage_and_commit(self.home, message, paths, exclude, only=only, stage=stage)
         if result.failed:
-            lock = gitlock.inspect(self.home)
+            lock = indexlock.inspect(self.home)
             if lock is not None:
                 result = replace(result, lock=lock, kept=lock.kept_because(held=self.held))
             log.warning("commit in %s did not land: %s", self.home, result.describe())
@@ -170,7 +140,7 @@ class Writer:
 @contextlib.contextmanager
 def writing(home: Path, *, routines_home: Path | None, run_id: str = "") -> Iterator[Writer]:
     """Hold `home`'s repo for a write: its commit lock and a clear way through git's index
-    lock — a provably stale one (`gitlock`) is removed first and filed as `git_lock_cleared`;
+    lock — a provably stale one (`indexlock`) is removed first and filed as `git_lock_cleared`;
     one that must stay is left on the writer as `blocking`. `commit()` is this plus one
     `Writer.commit`. `routines_home` is the instance whose health stream hears about it —
     None only where no instance exists yet (install-time seeding, a repo created this instant).
@@ -178,17 +148,18 @@ def writing(home: Path, *, routines_home: Path | None, run_id: str = "") -> Iter
     home = Path(home)
     with file_lock(repo_lock_path(home)) as held:
         writer = Writer(home, held, routines_home, run_id)
-        lock = gitlock.inspect(home)
+        lock = indexlock.inspect(home)
         if lock is not None:
             kept = lock.kept_because(held=held)
-            if not kept and gitlock.remove(lock):
+            if not kept and indexlock.remove(lock):
                 _cleared(writer, lock)
             else:
                 writer.blocking, writer.kept = lock, kept or "it changed while being removed"
         yield writer
 
 
-def _cleared(writer: Writer, lock: gitlock.IndexLock) -> None:
+def _cleared(writer: Writer, lock: indexlock.IndexLock) -> None:
+    """Put the removal of a stale index lock on record: the log and the health stream."""
     detail = (f"removed the stale index lock {lock.describe()}: the commit lock was ours, no git "
               "process worked in the repo and the lock held no index, so a git killed mid-write "
               "left it")
@@ -201,8 +172,8 @@ def _cleared(writer: Writer, lock: gitlock.IndexLock) -> None:
 
 def _subject(home: Path) -> str:
     """The name a health event files a repo under: its root directory's — a routine's slug."""
-    found = gitlock.locate(home)
-    return (found[0] if found else home).name
+    repo = indexlock.locate(home)
+    return (repo.root if repo else home).name
 
 
 def commit(home: Path, message: str, *, routines_home: Path | None,
@@ -211,15 +182,15 @@ def commit(home: Path, message: str, *, routines_home: Path | None,
     """Stage (scoped to `paths` when given) and commit under the repo lock, then say what
     happened (`Commit`); a failure is logged and filed in `routines_home`'s health stream.
 
-    `exclude` names repo-relative paths the stage must LEAVE ALONE (git's `:(exclude)`
-    pathspec magic): an untracked one stays untracked, a tracked one keeps its committed
-    version. The engine autocommit uses it for files over its size ceiling. `only` commits
-    exactly `paths` (`git commit -- <paths>`), leaving anything else already staged out of
-    this commit — the recipe snapshot's recipe-only promise; each path must then be known to
-    the worktree, the index or HEAD. `run_id` names the run a failure belongs to.
+    A caller that changed known paths MUST pass them: the unscoped stage is for whole-tree
+    operations only. `exclude` names repo-relative paths the stage must LEAVE ALONE (git's
+    `:(exclude)` pathspec magic): an untracked one stays untracked, a tracked one keeps its
+    committed version. `only` commits exactly `paths` (`git commit -- <paths>`), leaving
+    anything else already staged out of this commit; each path must then be known to the
+    worktree, the index or HEAD. `run_id` names the run a failure belongs to.
     """
     home = Path(home)
-    if gitlock.locate(home) is None:
+    if indexlock.locate(home) is None:
         return Commit("unversioned")
     with writing(home, routines_home=routines_home, run_id=run_id) as writer:
         return writer.commit(message, paths=paths, exclude=exclude, only=only)
@@ -227,8 +198,12 @@ def commit(home: Path, message: str, *, routines_home: Path | None,
 
 def _stage_and_commit(home: Path, message: str, paths: Sequence[str] | None,
                       exclude: Sequence[str], *, only: bool, stage: bool) -> Commit:
+    """The two git calls of one commit, and what they did — without the lock, the health
+    event or the index-lock diagnosis, which are the `Writer`'s.
+    """
     scope = [*(paths or ["."]), *(f":(exclude){p}" for p in exclude)]
-    step, error, timed_out = "add", "", False
+    step: Literal["add", "commit"] = "add"
+    error, timed_out = "", False
     try:
         added = git(home, "add", "-A", "--", *scope) if stage else None
         if added is not None and added.returncode != 0:
@@ -267,10 +242,9 @@ def _first_lines(text: str) -> str:
 
 
 def install_push_hook(home: Path, *, overwrite: bool = False) -> None:
-    """Install the auto-push-on-commit hook from `deploy/post-commit` — the ONE hook
-    source (deploy/DOCKER.md installs the same file by hand). Never overwrites an existing hook
-    unless asked (a library may carry its own richer one). Best-effort: no repo or no
-    source file is a silent no-op.
+    """Install the auto-push-on-commit hook from `deploy/post-commit`, the ONE hook source.
+    An existing hook is kept unless `overwrite` (a library may carry its own richer one), and
+    a home with no repo or a checkout with no hook source is a silent no-op.
     """
     src = repo_root() / "deploy" / "post-commit"
     hook = home / ".git" / "hooks" / "post-commit"
@@ -285,13 +259,12 @@ def install_push_hook(home: Path, *, overwrite: bool = False) -> None:
 
 def init_repo(home: Path, *, remote: str = "", first_commit: str = "",
               push_hook: bool = True) -> None:
-    """Initialize a managed repo the ONE way (F285): `init -b main`, the neutral identity,
-    an optional origin remote, the shared push hook, an optional first commit. Best-effort
-    like every helper here — a dir without git still works, callers proceed regardless.
+    """Initialize a managed repo the ONE way: `init -b main`, the neutral identity, an
+    optional origin remote, the shared push hook, an optional first commit. Best-effort — a
+    directory without git still works, so callers proceed regardless.
 
     The first commit files no health event: a repo created this instant holds no stale lock,
-    its failure is logged, and the next commit into it — the run-end autocommit, the next
-    library write — takes whatever it missed.
+    its failure is logged, and the next commit into it takes whatever it missed.
     """
     try:
         git(home, "init", "-q", "-b", "main")
@@ -307,10 +280,9 @@ def init_repo(home: Path, *, remote: str = "", first_commit: str = "",
         pass
 
 
-def git_log(home: Path, rel_path: str | None = None, limit: int = 20) -> list[dict]:
-    """Recent commits ({hash, date, subject}) for the repo (or one path) — the Library
-    tab's history strip. Two byte-identical copies of this once lived in library_docs and
-    workflows.library; this is the only one.
+def git_log(home: Path, rel_path: str | None = None, limit: int = 20) -> list[dict[str, str]]:
+    """The newest `limit` commits of the repo, or of one path in it, as `{hash, date, subject}`
+    — newest first, and empty when git cannot answer.
     """
     args = ["log", f"-{limit}", "--format=%h%x09%ad%x09%s", "--date=short"]
     if rel_path:
@@ -328,17 +300,12 @@ def git_log(home: Path, rel_path: str | None = None, limit: int = 20) -> list[di
 
 
 def path_was_deleted(home: Path, rel_path: str) -> bool:
-    """Was `rel_path` ever DELETED from this repo's history? The never-resurrect rule keys off
-    this: the boot seed-syncs re-install anything the seed carries and the live library lacks,
-    which would otherwise undo an operator's deliberate deletion at the next restart — and then
-    push it, since every library commit is pushed.
+    """Was `rel_path` ever DELETED in this repo's history? What keeps a boot seed sync from
+    re-installing a document the operator deleted on purpose.
 
-    Any prior deletion counts as intent. The web UI is the only deliberate delete path, and
-    treating a historical deletion as intent is the safe reading in both directions: the cost of
-    a false positive is one doc the operator re-adds by hand, the cost of a false negative is a
-    deletion that silently comes back forever.
-
-    Fails open to False (no repo, git error = nothing to guard).
+    Any prior deletion counts as intent: a false positive costs one doc re-added by hand, a
+    false negative a deletion that comes back at every restart. No repo or a git error answers
+    False — nothing to guard.
     """
     try:
         r = git(home, "log", "--diff-filter=D", "--format=%h", "--", rel_path)

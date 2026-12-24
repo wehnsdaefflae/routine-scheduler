@@ -36,7 +36,7 @@ from rsched.core import memo
 from rsched.core.stamps import instant
 from rsched.engine import overhead
 from rsched.fleet.incarnations import live_runs
-from rsched.health import health_reads
+from rsched.health.reads import budget_endings
 from rsched.library.recipes import recipe_log
 from rsched.runs.usage_stream import fold_legs, reading, usage_runs
 
@@ -245,7 +245,7 @@ def routine_health(server: ServerConfig, routine_dir: Path, slug: str) -> dict:
             "untracked": by_version["untracked"],
             "regression": by_version["regression"],
             "trend": recent_trend(by_version["records"]),
-            "endings": health_reads.budget_endings(server, slug),
+            "endings": budget_endings(server, slug),
             "cautions": health_cautions.cautions(server, routine_dir),
             # The fleet bar the per-version `overhead_median` is read against, SERVED rather
             # than copied into the view: a threshold spelt twice is a threshold that moves once.

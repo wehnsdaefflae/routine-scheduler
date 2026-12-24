@@ -10,9 +10,9 @@ The write itself deliberately stays in `slowsample`, beside the pointer bookkeep
 be separated from: the victims are pointed at a file BEFORE it exists, and a failed write takes
 those pointers back, so write-and-point is one step that cannot be split across two modules.
 
-WHY A FILE AND NOT A HEALTH EVENT: `health_vocab.EVENTS` is the registry, and its file is AT the
+WHY A FILE AND NOT A HEALTH EVENT: `health.vocab.EVENTS` is the registry, and its file is AT the
 350-line bar — a new event's mandatory paragraph has nowhere to go, four surfaces would have to
-move together, and `readmodels/health_stream.BLOCKED_EVENTS` carries a written-out count pinned
+move together, and `health.vocab.BLOCKED_EVENTS` carries a written-out count pinned
 in two docs. None of that buys anything here: a snapshot is not blocked work and no fold counts
 it. So it is written as a FILE under `.control/slow-samples/` and the EXISTING slow row points at
 it by name (`api_traces.record_slow_request`), because that row's `detail` is capped at 200

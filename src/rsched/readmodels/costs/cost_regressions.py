@@ -8,7 +8,7 @@ SURFACE it — on Stats, in the Develop group, because a cost regression is how 
 changing, not work that was due and did not happen (it is not blocked work).
 
 One row per SUBJECT, the newest filing only: a routine re-flags at most every 12 hours
-(`health_cooldown`), and the question the panel answers is "which routines regressed, and is it
+(its repeat cooldown), and the question the panel answers is "which routines regressed, and is it
 theirs", not a history. The subject is the event's `routine` field as written — a slug for a
 `routine` or `unattributable` verdict, and EMPTY for a `host` verdict, which carries no routine by
 design (`trend_attribution.event_payload`: one condition of the box is one finding) and names the
@@ -17,7 +17,7 @@ numbers and the event's detail, which leads with the attribution sentence — an
 development view (`#/changes/<slug>`) holds the per-run cost profile that says what was compared.
 
 The fold over the file is memoized on the stream's stat fingerprint (`readmodels/memo`, like
-`health_stream._stamped`); the window is cut at every call, because it moves while the file
+`health.stream.stamped`); the window is cut at every call, because it moves while the file
 stands still.
 """
 
@@ -29,7 +29,7 @@ from pathlib import Path
 from rsched.config import ServerConfig
 from rsched.core import memo
 from rsched.core.stamps import instant
-from rsched.health.health_stream import health_records, stream_path
+from rsched.health.stream import health_records, stream_path
 
 EVENT = "cost_trend_degraded"
 DEFAULT_WINDOW_DAYS = 30

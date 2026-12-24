@@ -49,7 +49,7 @@ from rsched.config import ServerConfig
 from rsched.core.ids import now_iso
 from rsched.core.paths import append_jsonl
 from rsched.daemon.postdeploy import FAIL, exit_code, record_row, summary_line
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.daemon.postdeploy-watch")
 

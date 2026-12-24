@@ -9,7 +9,6 @@
  "rsched.config.server -> rsched.reminders.reminders",
  "rsched.endpoints.model_fit -> rsched.engine.context.compaction",
  "rsched.engine.actions.finishfields -> rsched.readmodels.attention",
- "rsched.git.libgit -> rsched.health.health_events",
  "rsched.library.assists -> rsched.engine.assists.assist_predicates",
  "rsched.library.assists -> rsched.reminders.assist_stats",
  "rsched.library.library_reads -> rsched.lint.lint",

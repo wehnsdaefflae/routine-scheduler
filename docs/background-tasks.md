@@ -109,7 +109,7 @@ calls `detached.reconcile()` (`daemon/scheduler.py`) before the tick loop's paus
 so a guard at the tick's call site would still have let a restart under a pause fire every
 undelivered task — which is what F721 found. `reconcile()` is a `tick()`, so one gate covers both.
 
-**Neither hold files a health event**, deliberately. `health_stream.BLOCKED_EVENTS` means WORK
+**Neither hold files a health event**, deliberately. `health.vocab.BLOCKED_EVENTS` means WORK
 THAT WAS DUE DID NOT HAPPEN; these are deferrals with their own durable record on disk (the
 request file, the delivered marker + the pending message), exactly like trigger and one-shot
 intake, which file nothing either. They log at DEBUG: the tick runs every 5 s, so an INFO line

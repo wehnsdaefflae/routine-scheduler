@@ -136,7 +136,7 @@ def already_filed(routines_home: Path, run_id: str) -> bool:
     if not run_id:
         return False
     try:
-        from rsched.health.health_stream import health_records
+        from rsched.health.stream import health_records
 
         return any(rec.get("event") == "ungated_write" and rec.get("run_id") == run_id
                    for rec in reversed(health_records(Path(routines_home))))
@@ -154,7 +154,7 @@ def record_ungated_write(ctx: RunContext, command: str) -> None:
     run_id = ctx.run_id
     if already_filed(home, run_id):
         return
-    from rsched.health.health_events import log_health_event
+    from rsched.health.log import log_health_event
 
     log_health_event(
         home, "ungated_write",

@@ -43,7 +43,7 @@ Firing is untouched and stays untouched: the daemon consumes the request file, a
 consumption is the non-repeating guarantee.
 
 The event is filed under the name the design order gives it, `hook_stream_diverged`, and it is
-repeat-governed (`health_cooldown`) because this check runs on a POLLED surface — the dashboard
+repeat-governed (`health.vocab`) because this check runs on a POLLED surface — the dashboard
 opens as often as the operator opens it, and a standing disagreement is one fact, not one fact
 per page load.
 """
@@ -55,7 +55,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from rsched.core.stamps import instant
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.scheduling import schedule_once
 
 log = logging.getLogger(__name__)

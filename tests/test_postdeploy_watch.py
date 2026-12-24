@@ -153,12 +153,11 @@ def test_the_event_is_on_the_blocked_work_fold_and_in_the_vocabulary():
     """A health event the console is not compiled for is read by nobody — `trigger_capped` went
     unread for weeks that way.
     """
-    from rsched.health import health_vocab
-    from rsched.health.health_stream import BLOCKED_EVENTS
+    from rsched.health.vocab import BLOCKED_EVENTS, EVENTS
 
     assert "postdeploy_failed" in BLOCKED_EVENTS
     assert BLOCKED_EVENTS["postdeploy_failed"].strip()
-    assert "postdeploy_failed" in health_vocab.EVENTS
+    assert "postdeploy_failed" in EVENTS
 
 
 def test_a_record_that_cannot_be_written_does_not_take_the_instance_down(tmp_path, monkeypatch):

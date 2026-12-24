@@ -29,8 +29,8 @@ from rsched.config.routine import TOP_KEYS
 from rsched.core.paths import read_jsonl, read_yaml
 from rsched.engine.actions.actions import SIDE_FIELDS
 from rsched.engine.actions.actionschema import KINDS
-from rsched.health.health_events import HEALTH_EVENTS_FILE
-from rsched.health.health_vocab import EVENTS
+from rsched.health.stream import HEALTH_EVENTS_FILE
+from rsched.health.vocab import EVENTS
 
 
 class _Tally:
@@ -142,7 +142,7 @@ def census(server, days: int) -> dict:
             "unreadable": sorted(set(unreadable)),
             "action_kinds": kinds.section(KINDS), "side_fields": sides.section(SIDE_FIELDS),
             "config_keys": keys.section(TOP_KEYS), "capabilities": caps.section(None),
-            "health_events": events.section(EVENTS)}
+            "health_events": events.section(frozenset(EVENTS))}
 
 
 def cmd_census(args) -> int:

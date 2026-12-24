@@ -1,7 +1,7 @@
 // What the fleet OWED and did not deliver — the health stream's blocked-work events, rendered
 // (R2653).
 //
-// `health/health_stream.py` + `GET /api/health/blocked` shipped in 0.3xx and no console ever
+// `health/reads.py` + `GET /api/health/blocked` shipped in 0.3xx and no console ever
 // read them: measured at 0.432.0, `health/blocked` had no hit anywhere in static/. The endpoint
 // says so about itself — its handler docstring explains that it ships a `vocabulary` payload "so
 // the console renders a label it was not compiled with", a piece of UI design for a consumer
@@ -25,7 +25,7 @@
 //
 // TWO UNITS of magnitude, which the server decides per row (`kind`) and this renders without
 // being compiled with any event name, exactly as `means` and `waiting_on_you` already are
-// (R3418 · `health/blocked_kinds.py`): incidents are counted, standing conditions are
+// (R3418 · `health/vocab.py`): incidents are counted, standing conditions are
 // measured by how long they have stood. The panel's own summary therefore carries two figures
 // and never adds them.
 
@@ -39,7 +39,7 @@ const WINDOW_DAYS = 7;          // the fold's own default: a week covers every r
 // A stamp as a reader wants it in a table cell: the day and the minute, nothing else.
 const when = (ts) => (ts || "").replace("T", " ").slice(0, 16) || "—";
 
-// TWO UNITS, and the server says which per row (`kind`, R3418 · `readmodels/blocked_kinds`).
+// TWO UNITS, and the server says which per row (`kind`, R3418 · `health.vocab.kind`).
 // An INCIDENT happened a number of times — a fire refused twice is two refusals. A STANDING
 // CONDITION is one fact that stayed true, filed by its watcher once a day while it held, so a
 // row count there measures how long the daemon was up: a nineteen-night backup gap rendered as

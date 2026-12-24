@@ -229,9 +229,8 @@ def test_the_event_is_in_the_documented_vocabulary():
     `prompt_oversize_shrunk` failure, which tests/test_health_events.py exists to catch. Pinned
     here too, next to the thing that emits it, so the registration is not a separate chore.
     """
-    from rsched.health import health_vocab
+    from rsched.health.vocab import EVENTS
 
-    assert "prompt_floor_over_window" in health_vocab.EVENTS
-    assert "prompt_floor_over_window:" in (health_vocab.__doc__ or "")
+    assert "prompt_floor_over_window" in EVENTS
     # the vocabulary must state the CURRENT decision, not the superseded recording-only one
-    assert "hard compaction" in (health_vocab.__doc__ or "")
+    assert "hard compaction" in EVENTS["prompt_floor_over_window"].doc

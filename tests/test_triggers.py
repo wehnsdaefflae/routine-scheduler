@@ -301,7 +301,7 @@ async def test_one_routine_that_raises_never_starves_the_rest_of_the_pass(tmp_pa
     """The whole pass sat in one try/except, so a routine whose servicing raised on every tick
     silenced every routine after it. It is contained per item, and filed in the health stream
     once — not once per five-second tick — until it next succeeds."""
-    from rsched.health.health_events import HEALTH_EVENTS_FILE
+    from rsched.health.stream import HEALTH_EVENTS_FILE
 
     server = tmp_server(tmp_path)
     for slug in ("aaa-broken", "zzz-fine"):

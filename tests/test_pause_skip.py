@@ -56,9 +56,9 @@ async def test_a_paused_routine_skip_says_so_in_the_health_stream(make_routine, 
 def test_the_blocked_fleet_fold_can_see_a_paused_routine_skip():
     """The reader half: a `fire_paused` row means WORK THAT WAS DUE DID NOT HAPPEN, so it
     belongs in the blocked-fleet fold. This fails if the event is added to the writer's
-    vocabulary but not to the reader's — the asymmetry that kept the console blind to all six
-    events `health/health_stream.py`'s docstring describes."""
-    from rsched.health.health_stream import BLOCKED_EVENTS
+    vocabulary but not to the reader's — the asymmetry that once kept the console blind to
+    every event of this kind."""
+    from rsched.health.vocab import BLOCKED_EVENTS
 
     assert "fire_paused" in BLOCKED_EVENTS
     assert BLOCKED_EVENTS["fire_paused"].strip()

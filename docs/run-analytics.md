@@ -256,14 +256,14 @@ a resumed run finishes once per resume, so one `llmsectest-weekday` run filed 26
 runs had produced. Deduping the payload cannot collapse them: each finish appends its own usage
 row, which shifts the 5-run window the trend is read over, so those 22 rows carried six
 distinct `detail` strings. The suppression is on the clock instead, in `log_health_event`
-itself (`health_events.REPEAT_COOLDOWN_HOURS`, which also governs `cache_read_degraded`), so no
+itself (`health.vocab.REPEAT_COOLDOWN_HOURS`, which also governs `cache_read_degraded`), so no
 call site can forget it; it is the `backup_watch`/`tickguard` idiom, read back from the stream
 rather than latched in memory because a run-end writer has no long-lived object. 12 hours was
 measured against the real stream: it collapses that worst run from 26 rows to 1 and reaches the
 same 80 rows a per-run latch would, while swallowing the first row of only 2 of 80 runs (24
 hours swallows 19 — a routine firing twice a day would lose its second reading). Only a
 STANDING CONDITION is governed this way: an incident, a refusal or a cap that happened twice is
-two facts, and nothing in `health_stream.BLOCKED_EVENTS` may ever be cooled down, since the
+two facts, and nothing in `health.vocab.BLOCKED_EVENTS` may ever be cooled down, since the
 console's blocked-fleet fold counts those rows.
 
 ### How a partial finish ended
@@ -274,7 +274,7 @@ outgrew its ceiling and one that keeps finding a source down read identically th
 only the health stream says which budget forced a finish, and `last_detail` names it.
 
 A third count, `corrected`, is the legs that ended in one of those two and whose RUN was then
-resumed and finished `ok` (`rsched/health/runcorrection.py`, F637/F703). The health stream is
+resumed and finished `ok` (`rsched/health/correction.py`, F637/F703). The health stream is
 append-only, so before this a resumed-to-ok run said "failed" there forever while its own
 status.json, its result.md and the usage stream's newest-leg fold all said `ok` — two surfaces
 permanently disagreeing about the same run. An `ok` finish now files a `run_corrected` event
@@ -428,7 +428,7 @@ on the changed key it wants before anyone judges the claim, and the commit to go
 
 - **A target names a signature that already exists**, so no contract can aim at something no run
   records: `friction:<signature>` (the moment test's own vocabulary, by the one regex that reads
-  an `Addresses:` line), `health:<event>` (`health_vocab.EVENTS`) or `signal:<name>` (the fifteen
+  an `Addresses:` line), `health:<event>` (`health.vocab.EVENTS`) or `signal:<name>` (the fifteen
   judged signals). `changecontracts.problem` is the ONE validator and REFUSES rather than
   guesses — a mistyped target would otherwise score `underexposed` for ever, which is
   indistinguishable from an honest claim still waiting for its runs.
@@ -768,7 +768,7 @@ Where the reading goes, over the bar:
 - **the blocked-work surface** — `process_overhead_high` (routine, `median`, `threshold`, the
   `runs`), filed at a run's end by `measures/overhead_alarm.py`, at most once a day per routine.
   The latch is the health stream itself, so a restart cannot re-file it, and it is not a
-  `health_cooldown` row because nothing the blocked fold counts may be;
+  `REPEAT_COOLDOWN_HOURS` row because nothing the blocked fold counts may be;
 - **the setup surface** — the `recipe:overhead` NOTE with its `revise_recipe` remedy
   (docs/rules-permissions.md), which is also the `NOTE` line `rsched validate` prints;
 - **the run itself** — one `PROCESS OVERHEAD:` line in the boot digest's FINISH block, right
@@ -868,7 +868,7 @@ the run's prompt tokens actually FELL 4x over the window.
   `cache_read_tokens` and `cache_write_tokens` as structured fields so a health sweep can
   filter on them, and self-audit reads the same log. Like the cost-trend flag it is a STANDING
   CONDITION, so it is filed at most once per routine per 12 hours
-  (`health_events.REPEAT_COOLDOWN_HOURS`): a resumed run reaches run end once per resume, and a
+  (`health.vocab.REPEAT_COOLDOWN_HOURS`): a resumed run reaches run end once per resume, and a
   degraded prefix is one fact however many times the run finishes.
 
 Per-turn detail lives in each run's `llm-tasks.jsonl` sidecar: a healthy run's `cached_in`
@@ -1024,7 +1024,7 @@ no reader inside the product: the nightly audit opened `.control/health-events.j
 ssh and the console showed none of it, which is how F316's week of missed lane fires
 passed with zero signal.
 
-`health/health_stream.py` is the ONE parser of that file and the fold behind
+`health/stream.py` is the ONE parser of that file and `health/reads.py` the fold behind
 `GET /api/health/blocked?days=<1..90>`: one row per (event, subject) with `count`,
 `first_ts`, `last_ts` and the NEWEST `detail`, newest first, plus `vocabulary` — what each
 event name means — so a console renders a label it was not compiled with. `subject` is the
@@ -1070,7 +1070,7 @@ one module decides it and the console renders what it was not compiled with, so 
 to the set lights the badge with no console change.
 
 **A corrected run leaves this fold** (F637/F703). A run that ended not-ok, was resumed and
-finished `ok` files `run_corrected` (`rsched/health/runcorrection.py`), and the fold resolves it: the
+finished `ok` files `run_corrected` (`rsched/health/correction.py`), and the fold resolves it: the
 superseded row — the `attempts_exhausted` turn that ended the run, say — stops being counted,
 because the work it owed was done after all. Two rows deliberately do NOT disappear. A
 `lane_chain_stopped` whose `stopped_by` member run was corrected KEEPS its row with
@@ -1239,7 +1239,7 @@ routines', conversations' and detached background tasks', since `kind` and `play
 a conversation's and `owner` only in a task's — and reports per name a count and the number of
 distinct subjects: action kinds landed, side fields used, top-level config keys, `capabilities`
 values, health events written. Each known vocabulary — `actionschema.KINDS`,
-`actions.SIDE_FIELDS`, `config.routine.TOP_KEYS`, `health_vocab.EVENTS` — also gets its explicit
+`actions.SIDE_FIELDS`, `config.routine.TOP_KEYS`, `health.vocab.EVENTS` — also gets its explicit
 **never used** list for the window.
 
 Two vocabularies need care to be measurable at all. An ALIAS kind (`websearch`, `code_search`,

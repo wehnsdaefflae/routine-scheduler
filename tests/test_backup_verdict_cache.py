@@ -12,7 +12,7 @@ from helpers import tmp_server
 from rsched.core import memo
 from rsched.core.paths import append_jsonl
 from rsched.daemon.watches import backup_watch
-from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.health.stream import HEALTH_EVENTS_FILE
 from rsched.readmodels.operator_conditions import checker
 from servers import authed_client, make_test_server
 

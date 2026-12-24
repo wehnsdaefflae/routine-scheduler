@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from helpers import tmp_server
-from rsched.health import health_vocab
+from rsched.health.vocab import EVENTS
 from scripted_endpoint import finish, subtask, wait_
 from scripted_run import PARENT, _run
 
@@ -69,7 +69,7 @@ def test_a_pattern_that_materializes_files_nothing(tmp_path, monkeypatch):
 
 
 def test_the_event_is_in_the_documented_vocabulary():
-    """Every reader filters on `health_vocab.EVENTS`; an undocumented event is written and read
+    """Every reader filters on `health.vocab.EVENTS`; an undocumented event is written and read
     by nobody."""
-    assert EVENT in health_vocab.EVENTS
-    assert EVENT in (health_vocab.__doc__ or ""), "the vocabulary entry says what the row means"
+    assert EVENT in EVENTS
+    assert EVENTS[EVENT].doc.strip(), "the vocabulary entry says what the row means"

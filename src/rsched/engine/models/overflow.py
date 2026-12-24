@@ -17,7 +17,7 @@ from rsched.endpoints import errorsignal
 from rsched.endpoints.base import EndpointError
 from rsched.engine.context.compaction import clamp_to_cap, estimate_input_tokens
 from rsched.engine.prompt.window import _reserved_tokens, compact_if_needed
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 #: How many times one turn may shrink-and-retry an oversize prompt ON ONE MODEL before the
 #: turn dies naming its size. Two: the first shrink uses the provider's stated maximum, the

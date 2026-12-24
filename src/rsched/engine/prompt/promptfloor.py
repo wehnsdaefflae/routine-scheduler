@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import Any
 
-#: The event name; must also be registered in `health_vocab.EVENTS` or no filter sees it.
+#: The event name; must also be registered in `health.vocab.EVENTS` or no filter sees it.
 EVENT = "prompt_floor_over_window"
 
 
@@ -146,7 +146,7 @@ def _state_the_loss(loop, info: dict) -> None:
 
 def _file_event(ctx, info: dict) -> None:
     """The count, with fields saying what was DONE about it."""
-    from rsched.health.health_events import log_health_event
+    from rsched.health.log import log_health_event
 
     verdict = (f"compacted to ~{info['after_tokens']:,} estimated tokens" if info["fits"]
                else "still over the window afterwards — head, tail and system prompt are "

@@ -812,12 +812,11 @@ async def test_a_paused_lane_skip_says_so_in_the_health_stream(make_routine, tmp
 
 
 def test_the_blocked_fleet_fold_can_see_a_paused_lane_skip():
-    """A health event nobody reads is the failure mode `health_stream.py`'s own docstring
-    describes ("six of those events say the same thing … and nothing a person clicks showed a
-    line of it"). A paused skip means WORK THAT WAS DUE DID NOT HAPPEN, so it belongs in the
+    """A health event nobody reads is the failure mode the blocked-work fold exists to end:
+    nothing a person clicks showed a line of the stream. A paused skip means WORK THAT WAS DUE DID NOT HAPPEN, so it belongs in the
     blocked-fleet fold; this fails if the event is added to the writer's vocabulary but not to
     the reader's."""
-    from rsched.health.health_stream import BLOCKED_EVENTS
+    from rsched.health.vocab import BLOCKED_EVENTS
 
     assert "lane_fire_paused" in BLOCKED_EVENTS
     assert BLOCKED_EVENTS["lane_fire_paused"].strip()

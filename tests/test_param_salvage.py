@@ -142,15 +142,15 @@ def test_each_salvage_is_filed_so_the_rate_is_readable(make_routine, scripted):
 def test_the_event_is_not_counted_as_blocked_work():
     """The turn HAPPENED and its action ran — the opposite of work that was due and did not.
     `git_lock_cleared` is the precedent this follows."""
-    from rsched.health.health_stream import BLOCKED_EVENTS
+    from rsched.health.vocab import BLOCKED_EVENTS
 
     assert paramsalvage.EVENT not in BLOCKED_EVENTS
 
 
 def test_the_event_is_in_the_documented_vocabulary():
-    from rsched.health import health_vocab
+    from rsched.health.vocab import EVENTS
 
-    assert paramsalvage.EVENT in health_vocab.EVENTS
+    assert paramsalvage.EVENT in EVENTS
 def test_the_carrier_name_and_the_repair_agree_on_every_action():
     """`carrier()` names the field for the health event and `repair()` cuts the carrier at the
     swallow, and both have to mean the same field: the name alone cannot say WHERE the swallow

@@ -1,35 +1,11 @@
-"""A git INDEX LOCK in a repo this instance commits to: whose it is and whether it is
+"""A git INDEX LOCK in a repo this instance commits to: whose it is, and whether it is
 provably stale.
 
-Git writes the index by creating `<gitdir>/index.lock` exclusively, writing the new index into
-it and renaming it over `index`. A process that dies holding it leaves the file behind. From
-then on EVERY write in that repo — `add`, `commit`, `rm`, `checkout` — fails with "Unable to
-create '…/index.lock': File exists" while every read keeps working. That asymmetry is why
-nothing noticed: on 2026-09-30 two routines' migration edits sat staged under an empty lock a
-killed boot-time commit had left. Each routine's run-end autocommit would have failed the
-same way until a person looked.
-
-`libgit` removes a lock only when it is PROVABLY stale, which takes all four of:
-
-- the caller holds the repo's commit lock (`paths.repo_lock_path`), so no cooperative writer —
-  the daemon, an engine run, the web layer, the `git` util's `sync` — is between its `add` and its
-  `commit`;
-- no git process this process can see works in the repo: none has its working directory, a
-  `-C`, a `--git-dir`, a `--work-tree` or a `GIT_DIR` inside it. A git that hides its working
-  directory (another uid's) cannot be ruled out, so it counts;
-- the lock is EMPTY. An interactive `git commit -a` writes the new index into the lock and
-  keeps it while its editor is open — the one legitimate long hold — so a lock with content is
-  a person's to judge, never this module's;
-- it is older than `STALE_AFTER_S`.
-
-The age is the margin for the holder the process scan cannot see: git run on the host outside
-the container, or over the sshfs mount from another machine. Each git call of an rsched commit
-ends within its timeout plus its termination grace (`procgroup`), a minute; ten cover a person's
-git on a disk that stalls single commands for thirty seconds.
-
-Everything here is lexical about OTHER processes' paths — nothing is resolved through the
-filesystem — because a git whose working directory sits on a hung share would otherwise hang
-the scan that was looking for it.
+A git that dies holding `<gitdir>/index.lock` leaves it behind, and from then on every WRITE in
+that repo fails while every read keeps working — so nothing notices. `libgit` removes one only
+when all of `IndexLock.kept_because`'s conditions clear. Everything here is LEXICAL about other
+processes' paths: resolving one through the filesystem would hang this scan on the very git
+whose working directory sits on a hung share.
 """
 
 from __future__ import annotations
@@ -38,8 +14,11 @@ import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
-#: How old an empty, unheld, unworked lock must be before it is removed (module docstring).
+#: How old an empty, unheld, unworked lock must be before it is removed — the margin for a
+#: holder the process scan cannot see: git run outside the container, or over a network mount.
+#: An rsched git call ends within its timeout plus its termination grace, about a minute.
 STALE_AFTER_S = 600
 
 _PROC = Path("/proc")
@@ -66,8 +45,9 @@ class IndexLock:
 
     def kept_because(self, *, held: bool) -> str:
         """Why this lock must stay — '' when it is provably stale. `held` is whether the caller
-        holds the repo's commit lock. The four conditions, in the module docstring's order.
+        holds the repo's commit lock (`paths.repo_lock_path`).
         """
+        # Without the commit lock a cooperative writer may be between its `add` and `commit`.
         if not held:
             return "another writer holds this repo's commit lock"
         if self.blind:
@@ -75,6 +55,8 @@ class IndexLock:
         if self.holders:
             pids = ", ".join(str(p) for p in self.holders)
             return f"a git process works in this repo (pid {pids})"
+        # An interactive `git commit -a` writes the new index into the lock and keeps it while
+        # its editor is open — the one legitimate long hold, and a person's to judge.
         if self.size:
             return (f"it holds {self.size} bytes of index, which is what an interactive `git "
                     "commit` keeps while its editor is open; once no git is running, remove it "
@@ -85,6 +67,7 @@ class IndexLock:
         return ""
 
     def describe(self) -> str:
+        """The lock as a report names it: its path, age and whether it holds an index."""
         content = f"{self.size} bytes" if self.size else "empty"
         return f"{self.path} ({age_words(self.age_s)} old, {content})"
 
@@ -101,16 +84,23 @@ def age_words(seconds: float) -> str:
     return f"{s // 86400} d"
 
 
-def locate(home: Path) -> tuple[Path, Path] | None:
-    """(work-tree root, git dir) of the repo containing `home`, or None outside any repo. A
-    `.git` FILE (a linked worktree) is followed to the git dir it names — that is where the
-    worktree's own index and its lock live.
+class Repo(NamedTuple):
+    """Where a repo is: its work-tree root and the git dir holding its index."""
+
+    root: Path
+    gitdir: Path
+
+
+def locate(home: Path) -> Repo | None:
+    """The repo containing `home`, or None outside any repo. A `.git` FILE (a linked worktree)
+    is followed to the git dir it names — that is where the worktree's own index and its lock
+    live.
     """
     cur = Path(home).resolve()
     for d in (cur, *cur.parents):
         dot = d / ".git"
         if dot.is_dir():
-            return d, dot
+            return Repo(d, dot)
         if dot.is_file():
             try:
                 text = dot.read_text(encoding="utf-8").strip()
@@ -118,22 +108,21 @@ def locate(home: Path) -> tuple[Path, Path] | None:
                 return None
             if not text.startswith("gitdir:"):
                 return None
-            return d, (d / text.removeprefix("gitdir:").strip()).resolve()
+            return Repo(d, (d / text.removeprefix("gitdir:").strip()).resolve())
     return None
 
 
 def inspect(home: Path) -> IndexLock | None:
     """The repo's index lock as it stands now, or None when there is none (or no repo)."""
-    found = locate(home)
-    if found is None:
+    repo = locate(home)
+    if repo is None:
         return None
-    root, gitdir = found
-    path = gitdir / "index.lock"
+    path = repo.gitdir / "index.lock"
     try:
         st = path.lstat()
     except OSError:
         return None
-    holders, blind = _holders((root, gitdir))
+    holders, blind = _holders(repo)
     return IndexLock(path=path, age_s=max(0.0, time.time() - st.st_mtime), size=st.st_size,
                      holders=holders, blind=blind, ino=st.st_ino, mtime_ns=st.st_mtime_ns)
 
@@ -154,7 +143,8 @@ def remove(lock: IndexLock) -> bool:
 
 def _holders(bases: tuple[Path, ...]) -> tuple[tuple[int, ...], bool]:
     """Pids of the visible git processes working under any of `bases` — and whether the
-    process table could not be read at all.
+    process table could not be read at all. A git works in a repo when its working directory,
+    a `-C`, a `--git-dir`, a `--work-tree` or a `GIT_DIR` lies inside it.
     """
     try:
         entries = [p for p in _PROC.iterdir() if p.name.isdigit()]
@@ -173,6 +163,9 @@ def _holders(bases: tuple[Path, ...]) -> tuple[tuple[int, ...], bool]:
 
 
 def _works_in(entry: Path, bases: tuple[Path, ...]) -> bool:
+    """Whether the process at `/proc` `entry` works under one of `bases`: by its working
+    directory, or by where its options or environment point git.
+    """
     try:
         cwd = (entry / "cwd").readlink()
     except FileNotFoundError:
@@ -211,6 +204,7 @@ def _option_places(cwd: Path, args: list[str]) -> list[Path]:
 
 
 def _env_places(entry: Path, cwd: Path) -> list[Path]:
+    """The directories `GIT_DIR` and `GIT_WORK_TREE` point this process at."""
     try:
         env = (entry / "environ").read_bytes().split(b"\0")
     except OSError:
@@ -220,5 +214,6 @@ def _env_places(entry: Path, cwd: Path) -> list[Path]:
 
 
 def _under(path: Path, base: Path) -> bool:
+    """Whether `path` is `base` or below it, by spelling alone — nothing is resolved."""
     p, b = os.path.normpath(path), os.path.normpath(base)
     return p == b or p.startswith(b.rstrip(os.sep) + os.sep)

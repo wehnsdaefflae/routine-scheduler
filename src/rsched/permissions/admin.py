@@ -79,7 +79,7 @@ def clear_admin_marker(run_dir: Path) -> None:
 def log_admin_action(routines_home: Path, *, run_id: str, kind: str, brief: str = "") -> None:
     """Append one line per action taken under admin to <routines_home>/.control/admin-audit.jsonl
     so the capability bypass is never silent. Best-effort — an I/O error never blocks the run
-    (mirrors health_events.log_health_event).
+    (mirrors health.log.log_health_event).
     """
     try:
         append_jsonl(Path(routines_home) / ".control" / ADMIN_AUDIT_FILE,

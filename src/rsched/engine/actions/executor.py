@@ -88,7 +88,7 @@ def _note_if_killed(ctx: RunContext, kind: str, name: str, code: int) -> dict:
     import resource
     import signal as signalmod
 
-    from rsched.health.health_events import log_health_event
+    from rsched.health.log import log_health_event
     from rsched.runs.deathcause import classify_cause
 
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss or None

@@ -162,7 +162,7 @@ def test_a_live_defect_is_recorded_once_and_a_replay_records_nothing(make_routin
 
 
 def test_the_event_is_an_incident_not_a_standing_condition():
-    from rsched.health.health_events import REPEAT_COOLDOWN_HOURS
+    from rsched.health.vocab import REPEAT_COOLDOWN_HOURS
     assert obs_floor.EVENT not in REPEAT_COOLDOWN_HOURS
 
 

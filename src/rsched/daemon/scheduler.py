@@ -28,7 +28,7 @@ from rsched.daemon.watches.marker_watch import MarkerWatch
 from rsched.daemon.watches.owed_watch import OwedWatch
 from rsched.fleet import lane_runs as lane_runs_store
 from rsched.fleet import lanes
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.runs import registry
 from rsched.scheduling import firetimes, pause
 

@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 from helpers import server_for
 from rsched.core.paths import read_jsonl
 from rsched.daemon import firemiss
-from rsched.health import health_vocab
-from rsched.health.health_events import HEALTH_EVENTS_FILE
+from rsched.health.stream import HEALTH_EVENTS_FILE
+from rsched.health.vocab import EVENTS
 
 
 def test_a_fire_due_during_downtime_is_recorded_and_one_ahead_is_not(tmp_path):
@@ -24,7 +24,7 @@ def test_a_fire_due_during_downtime_is_recorded_and_one_ahead_is_not(tmp_path):
     assert sorted((r["event"], r["routine"]) for r in rows) == [
         ("fire_missed", "alpha"), ("lane_fire_missed", "grp-1")]
     assert all(r["due"] == (now - timedelta(minutes=5)).isoformat() for r in rows)
-    assert {"fire_missed", "lane_fire_missed"} <= set(health_vocab.EVENTS)
+    assert {"fire_missed", "lane_fire_missed"} <= set(EVENTS)
 
 
 def test_no_table_means_nothing_to_report(tmp_path):

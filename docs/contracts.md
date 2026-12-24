@@ -121,7 +121,7 @@ entry for what you are about to touch.
   `resource`/`limit` fields on the `budget_exhausted` health event and in status.json's
   `budgets.spent`, so which budget ended a run is answerable by a filter rather than by
   reconstruction. **A resumed run that finishes `ok` SUPERSEDES its own earlier not-ok record**
-  (`run_corrected`, `rsched/health/runcorrection.py`, F637/F703): a resume reuses the run_id, so
+  (`run_corrected`, `rsched/health/correction.py`, F637/F703): a resume reuses the run_id, so
   status.json, result.md and the usage stream's newest-leg fold all read `ok`, while the
   append-only health stream said "failed" forever — two surfaces permanently disagreeing about
   one run. The correction carries `superseded` and the readers resolve it; the ORIGINAL ROW IS
@@ -893,7 +893,7 @@ by a test, by the engine, or by a past incident.
   sites), and `tests/test_libgit.py::test_no_pass_through_forwarder_stands_in_front_of_libgit_commit`
   is now a plain prohibition — its held-back set is empty and shrink-only, so a re-introduced
   forwarder reds the gate.
-  A lock is removed only when `gitlock` proves it stale — never widen
+  A lock is removed only when `indexlock` proves it stale — never widen
   those four conditions to clear a lock faster. The library's `git` util cannot import
   `procgroup`, so it carries the same rule in its own runner: git leads its own group and a
   timeout ends it SIGTERM-first.

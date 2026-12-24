@@ -32,7 +32,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.daemon")
 

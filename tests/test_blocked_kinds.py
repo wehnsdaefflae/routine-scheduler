@@ -1,8 +1,6 @@
 """Which blocked-work events are STANDING CONDITIONS, and which are INCIDENTS (R3418)."""
 
-from rsched.health import blocked_kinds
-from rsched.health.blocked_kinds import INCIDENT, STANDING, STANDING_EVENTS, kind
-from rsched.health.health_stream import BLOCKED_EVENTS
+from rsched.health.vocab import BLOCKED_EVENTS, INCIDENT, STANDING, STANDING_EVENTS, kind
 
 #: The writers that latch to one row a day (or one per latch window) while one fact holds, with
 #: where the latch lives. A `count` over these rows measures daemon uptime, not severity.
@@ -29,10 +27,10 @@ COUNTABLE_INCIDENTS = (
 
 def test_every_standing_name_is_a_blocked_event():
     """The fold keeps only `BLOCKED_EVENTS`, so a name that drifted out of that set could never
-    reach a row — this module would then classify nothing, silently, exactly the way
+    reach a row — the classification would then classify nothing, silently, exactly the way
     `operator_blocks.unknown_names` guards against.
     """
-    assert blocked_kinds.unknown_names() == set()
+    assert set(STANDING_EVENTS) - set(BLOCKED_EVENTS) == set()
     for name in STANDING_EVENTS:
         assert name in BLOCKED_EVENTS, name
 

@@ -22,11 +22,11 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 | package | holds |
 |---|---|
 | `core` | paths and atomic file IO, ids, memoization, process groups, spools, stamps |
+| `health` | the health stream: its vocabulary, its one writer, its one parser, its folds |
 | `hooks` | the hook stream: its points, its store and its fold |
 | `git` | every git call, commits under a lock, stale-lock removal |
 | `secrets` | the central and per-routine credential stores |
 | `config` | `ServerConfig`, `RoutineConfig`, model roles, schedules, the config loaders |
-| `health` | the health-event vocabulary, the one writer of the stream, its folds |
 | `connections` | OAuth providers, token store, scopes |
 | `fleet` | lanes, standing jobs, shared stores, slug incarnations |
 | `endpoints` | model transports, the route catalog, limits, prices, failover |
@@ -2218,7 +2218,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   same discipline: `readmodels/memo` fingerprint-caches per input file and makes every miss
   SINGLE-FLIGHT per key (0.340.0: a burst of identical requests — every open tab refetching one
   endpoint on a bus event — computes once while the rest wait and re-read), `readmodels/usage_stream`
-  is the ONE parser of workflow-usage.jsonl and `readmodels/health_stream` the ONE parser of
+  is the ONE parser of workflow-usage.jsonl and `health/stream` the ONE parser of
   health-events.jsonl (plus the blocked-fleet fold behind `GET /api/health/blocked`: the 21
   events that mean WORK THAT WAS DUE DID NOT HAPPEN — `postdeploy_failed`, `fire_refused`, `lane_fire_refused`,
   `fire_paused`, `lane_fire_paused`, `fire_missed`, `lane_fire_missed`, `oneshot_skipped`, `lane_chain_stopped`, `lane_chain_member_skipped`, `scheduler_tick_error`,
@@ -2940,7 +2940,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   itself away the moment the observation lands, since its turn is then in the past and the
   endpoint keys by turn.
 
-## Git writes (libgit.py, gitlock.py)
+## Git writes (libgit.py, indexlock.py)
 
 Every repo the instance versions — the library and each routine's own — is written through
 `libgit`: `commit()` for one stage-and-commit, `writing()` for a multi-step write (the recipe
@@ -2978,7 +2978,7 @@ silent way. Three rules close that, each where it happened:
   argument, so every call site decides; only install-time seeding and a repo's first commit pass
   None.
 
-**A stale lock is removed automatically — only when PROVABLY stale** (`gitlock`). The other
+**A stale lock is removed automatically — only when PROVABLY stale** (`indexlock`). The other
 choice was to leave every lock to a person behind a one-click remedy. It was rejected because
 the person would judge with less than the code knows. Inside the container the code sees every
 process that could hold the lock except a git run outside it, which the person clicking cannot
@@ -2993,7 +2993,7 @@ proof is four conditions, all required, checked while `writing()` holds the repo
 3. the lock is EMPTY. An interactive `git commit -a` writes the new index into its lock and
    keeps it while its editor is open, the one legitimate long hold; a lock with content is a
    person's to judge and is never removed here;
-4. it is older than `gitlock.STALE_AFTER_S`, ten minutes: the margin for the holder no scan can
+4. it is older than `indexlock.STALE_AFTER_S`, ten minutes: the margin for the holder no scan can
    see, a git on the host outside the container or over the sshfs mount from another machine.
    Each git call of an rsched commit ends within its timeout plus its grace, one minute.
 

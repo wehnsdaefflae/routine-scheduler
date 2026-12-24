@@ -7,7 +7,7 @@ that nothing on the instance would ever bring back:
   that", 2026-07-30). Obligations now carry from run to run (engine/goals/obligations.py), and every
   run answers for them — but a routine that keeps leaving one unmet says so only in its own
   accounting. So once an obligation is open longer than `obligations.OVERDUE_DAYS`, this files
-  `obligation_overdue` on the blocked-work surface (readmodels/health_stream.BLOCKED_EVENTS): one
+  `obligation_overdue` on the blocked-work surface (health.vocab.BLOCKED_EVENTS): one
   row per routine per day, naming each owed item, how long, and what the last run left unmet.
 - an ANSWER the operator gave that no run will ever read (2026-11-09: two sat seven weeks,
   filed during their conversation's last turn). Past `UNDELIVERED_DAYS` this files
@@ -26,7 +26,7 @@ are measured in days, and the reads — every routine's obligations, the report 
 on a 5 s tick. Never raises into the tick.
 
 So BOTH blocked-work events here are STANDING CONDITIONS, and the fold is told so rather than
-inferring it (`readmodels/blocked_kinds`, R3418): one row a day while one item stays unmet means
+inferring it (`health.vocab.kind`, R3418): one row a day while one item stays unmet means
 the row count measures how many days the daemon was up, not how much is owed — an obligation open
 eleven weeks on an instance that restarts often would read SMALLER than one open a fortnight on
 one that does not. The fold reports these rows' SPAN and no count. The cadence here is unchanged;
@@ -46,8 +46,7 @@ from rsched.core.paths import read_json
 from rsched.engine.finish import accounting
 from rsched.engine.goals import obligations
 from rsched.fleet import lanes
-from rsched.health import health_cooldown
-from rsched.health.health_events import log_health_event
+from rsched.health.log import filed_within, log_health_event
 from rsched.messages import proofcheck
 from rsched.runs import finishline
 from rsched.scheduling import answer_pickup
@@ -187,9 +186,9 @@ class OwedWatch:
             # The day latch above lives on this object, so every daemon restart re-filed the
             # whole sweep — thirteen restarts in one day turned four standing obligations into
             # 56 rows. One row per routine per day is what this event MEANS (its magnitude is
-            # the condition's span, `readmodels/blocked_kinds`), so the latch is read back off
+            # the condition's span, `health.vocab.kind`), so the latch is read back off
             # the stream, which a restart cannot forget.
-            if health_cooldown.filed_within(home, "obligation_overdue", slug, 24):
+            if filed_within(home, "obligation_overdue", slug, 24):
                 continue
             detail = "; ".join(f"{o['id']} open {o['days']} days: {o.get('text', '')}"
                                + (f" (last left: {o['remains']})" if o.get("remains") else "")
@@ -254,7 +253,7 @@ class OwedWatch:
         for slug, qids in stuck.items():
             # Same durable day latch as the obligations above: this event reads 1.0x on the
             # live stream only because it is rare, not because anything protects it.
-            if health_cooldown.filed_within(home, "answer_undelivered", slug, 24):
+            if filed_within(home, "answer_undelivered", slug, 24):
                 continue
             log_health_event(home, "answer_undelivered", routine=slug, run_id="",
                              detail="no run will read: " + "; ".join(qids)

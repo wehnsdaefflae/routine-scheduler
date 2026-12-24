@@ -1,6 +1,6 @@
 """Which blocked-work events are blocks ONLY THE OPERATOR CAN CLEAR (F796).
 
-`health_stream.BLOCKED_EVENTS` answers "what did the fleet owe and not deliver". It does not
+`health.vocab.BLOCKED_EVENTS` answers "what did the fleet owe and not deliver". It does not
 say WHO can do something about it, and that distinction decides which surface a row belongs
 on: a block a run will clear by itself belongs on a panel someone reads when they wonder how
 the fleet is doing, and a block that waits for a person belongs where that person cannot miss
@@ -50,7 +50,7 @@ The count is DISTINCT ROWS, never occurrences: a row is one (event, subject) pai
 thing to go and fix — so a pause that ate eight fires of one routine reads as one block, and
 two routines' dropped fires read as two. That is the number a badge can carry.
 
-This module holds no fold of its own: `health_stream.blocked_fleet` already parses, windows
+This module holds no fold of its own: `health.reads.blocked_fleet` already parses, windows
 and folds the stream (memoized on its fingerprint), and a second parser of the same file is
 how two readers of one source drift. `annotate` takes that payload and marks it, the way
 `vocabulary` lets the console render a label it was not compiled with — so the JUDGEMENT above
@@ -61,7 +61,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from rsched.health.health_stream import BLOCKED_EVENTS
+from rsched.health.vocab import BLOCKED_EVENTS
 
 #: event -> what only the operator can do about it, in the imperative, for the row's own
 #: "waiting on you" line. Every key is a `BLOCKED_EVENTS` name (pinned by a test): a name that
@@ -109,7 +109,7 @@ def annotate(payload: dict,
     Each row gains `operator` (bool) and, when true, `waiting_on_you` — the sentence naming
     what only he can do. The payload gains `operator_total`: how many DISTINCT rows those
     are, which is the badge's number. A corrected row is already gone from `rows` by the time
-    this sees them (`health_stream._resolve`), so nothing here re-judges a correction.
+    this sees them (`health.correction.resolve`), so nothing here re-judges a correction.
     """
     rows = []
     for row in payload.get("rows") or []:

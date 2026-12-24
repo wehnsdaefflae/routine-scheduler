@@ -6,8 +6,8 @@ import json
 
 from helpers import health_events
 from rsched.engine.loop.runtime import run_routine
-from rsched.health.health_events import REPEAT_COOLDOWN_HOURS, log_health_event
-from rsched.health.health_stream import BLOCKED_EVENTS
+from rsched.health.log import log_health_event
+from rsched.health.vocab import BLOCKED_EVENTS, REPEAT_COOLDOWN_HOURS
 from scripted_endpoint import finish
 from scripted_run import TS, _server, probe
 
@@ -138,7 +138,7 @@ def test_a_standing_writers_day_latch_survives_a_restart(tmp_path):
     stream that read as obligation_overdue 424 rows for 101 routine-days (4.2x),
     migration_due_soon 97 for 24 (4.0x) and backup_stale 38 for 15 (2.5x) — 419 rows, 12.5% of
     the whole stream, measuring daemon restarts rather than owed work."""
-    from rsched.health.health_cooldown import filed_within
+    from rsched.health.log import filed_within
 
     home = _home(tmp_path)
     assert not filed_within(home, "obligation_overdue", "owes", 24)   # nothing filed yet
@@ -181,9 +181,9 @@ def test_the_owed_watch_files_one_row_per_routine_per_day_across_restarts(tmp_pa
 
 def test_the_durable_latch_fails_open(tmp_path, monkeypatch):
     """A latch that cannot read its own history must not become the thing that silences the
-    log — the same rule `blocks` follows."""
-    import rsched.health.health_stream as hs
-    from rsched.health.health_cooldown import filed_within
+    log — the same rule the writer's own cooldown follows."""
+    import rsched.health.stream as hs
+    from rsched.health.log import filed_within
 
     home = _home(tmp_path)
     log_health_event(home, "obligation_overdue", routine="owes", run_id="", detail="x")

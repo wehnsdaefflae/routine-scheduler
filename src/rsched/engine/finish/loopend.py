@@ -22,7 +22,7 @@ from rsched.engine.jobs import jobops
 from rsched.engine.loop import archival
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notereads
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.messages import inbox
 from rsched.runs import abortmark, artsnap, revisearm, runkind
 
@@ -238,7 +238,7 @@ def _log_ending(loop, status: str, summary: str,
     `budget_exhausted` too.
 
     An `ok` ending also files the CORRECTION for any not-ok ending an earlier leg of this run
-    left (`rsched/health/runcorrection.py`); the originals stay.
+    left (`rsched/health/correction.py`); the originals stay.
     """
     ctx = loop.ctx
     if loop._finish_reserved:
@@ -270,7 +270,7 @@ def _correct_earlier_endings(loop, summary: str) -> None:
     A resume reuses the run_id, so the run's other records self-correct; the append-only health
     stream needs this explicit row.
     """
-    from rsched.health.runcorrection import record
+    from rsched.health.correction import record
 
     ctx = loop.ctx
     record(ctx.server.routines_home, routine=ctx.routine.slug, run_id=ctx.run_id,

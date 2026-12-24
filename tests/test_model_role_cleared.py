@@ -3,16 +3,20 @@ role silently — the loss the only shipped detector (`config/routine_scrub.py`'
 check) saw only when a vestigial `efforts.<role>` key happened to survive the same edit; this
 pins the `model_role_cleared` row the patch writer now files per dropped role, that the clear
 still SUCCEEDS (clearing a role must stay expressible), that a refused payload files nothing,
-and the vocabulary split the new name was paid for with — the LANE family moved to
-`health_vocab_lanes.py` and is joined back, so `health_vocab.EVENTS` still holds every name."""
+and that the name is in `health.vocab.EVENTS` beside the fire and lane families."""
 
 from __future__ import annotations
 
 import yaml
 
 from helpers import health_events
-from rsched.health import health_vocab, health_vocab_fires, health_vocab_lanes
+from rsched.health import vocab
 from rsched.settings.patch_bindings import cleared_roles
+
+LANE_EVENTS = ("lane_chain_done", "lane_chain_stopped", "lane_chain_member_skipped",
+               "lane_fire_refused", "lane_fire_paused", "lane_fire_missed")
+FIRE_EVENTS = ("fire_refused", "fire_paused", "fire_missed", "oneshot_skipped",
+               "fire_gate_failed")
 
 
 def _store_models(routines, slug: str, models: dict) -> None:
@@ -97,53 +101,34 @@ def make_routine_client(api_client, make_routine):
     return api_client
 
 
-# ---- the vocabulary, and the split that made room for the name -----------------------------
+# ---- the vocabulary ------------------------------------------------------------------------
 
 def test_the_event_is_registered_and_documented():
-    """Every reader filters on `health_vocab.EVENTS`, and an entry nobody can read the meaning
+    """Every reader filters on `health.vocab.EVENTS`, and an entry nobody can read the meaning
     of is read by nobody — `tests/test_health_events.py` checks the first half fleet-wide."""
-    assert "model_role_cleared" in health_vocab.EVENTS
-    assert "model_role_cleared:" in (health_vocab.__doc__ or "")
-    assert "role" in (health_vocab.__doc__ or "")
+    assert "model_role_cleared" in vocab.EVENTS
+    assert vocab.EVENTS["model_role_cleared"].doc.strip()
+    assert "role" in vocab.EVENTS["model_role_cleared"].fields
 
 
-def test_the_joined_vocabulary_still_holds_every_lane_name():
-    """The split's own guard: the LANE family lives in its own module now, and a join that
-    dropped it would take five documented names out of the one list every reader filters on —
-    invisibly, because nothing else imports them."""
-    assert health_vocab_lanes.EVENTS
-    for name in health_vocab_lanes.EVENTS:
-        assert name in health_vocab.EVENTS, name
-    assert len(set(health_vocab.EVENTS)) == len(health_vocab.EVENTS), "a name is joined twice"
+def test_the_vocabulary_holds_every_lane_name():
+    """The LANE family is written through an f-string and by two other modules, so its names
+    reach the one list every reader filters on only by being spelled there."""
+    for name in LANE_EVENTS:
+        assert name in vocab.EVENTS, name
+        assert vocab.EVENTS[name].doc.strip(), name
 
 
-def test_the_joined_vocabulary_still_holds_every_fire_name():
-    """The FIRE family's own guard: what became of a due fire is documented in its own module,
-    and its newest name `fire_gate_failed` reaches the one list every reader filters on only
-    through the join — a dropped unpack would take five names out of it invisibly."""
-    fires_doc = health_vocab_fires.__doc__ or ""
-    assert health_vocab_fires.EVENTS
-    for name in health_vocab_fires.EVENTS:
-        assert name in health_vocab.EVENTS, name
-        # `oneshot_skipped` is explained inside `fire_paused`'s paragraph — one rule stated
-        # once for a routine's fire and a one-shot — so the prose is what must be in the
-        # module, not a heading of its own.
-        assert name in fires_doc, name
-        assert f"{name}:" not in (health_vocab.__doc__ or ""), f"{name} documented twice"
-    assert "fire_gate_failed:" in fires_doc
+def test_the_vocabulary_holds_every_fire_name():
+    """What became of a due fire is decided before any run exists, so nothing but this list
+    tells a reader those names can arrive — `fire_gate_failed` the newest of them."""
+    for name in FIRE_EVENTS:
+        assert name in vocab.EVENTS, name
+        assert vocab.EVENTS[name].doc.strip(), name
 
 
-def test_the_moved_paragraphs_moved_with_their_names():
-    """A name whose prose stayed behind, or prose whose name left, is the half-split that makes
-    the vocabulary unreadable: each lane name is documented in the module that exports it, and
-    `fire_paused` — a routine's own fire, not a lane's — stayed in the main vocabulary."""
-    lanes_doc = health_vocab_lanes.__doc__ or ""
-    main_doc = health_vocab.__doc__ or ""
-    for name in health_vocab_lanes.EVENTS:
-        assert f"{name}:" in lanes_doc or f"{name} /" in lanes_doc, name
-        assert f"{name}:" not in main_doc, f"{name} is documented in two places"
-    # `fire_paused` — a ROUTINE's own fire, not a lane's — is documented apart from
-    # `lane_fire_paused`, and since the FIRE family split it lives in its own module. What this
-    # pins is the separation, not which file: the pair must never be documented together.
-    assert "fire_paused:" in (health_vocab_fires.__doc__ or "")
-    assert "fire_paused" in health_vocab.EVENTS
+def test_a_routines_fire_and_a_lanes_are_documented_apart():
+    """`fire_paused` is a ROUTINE's own fire and `lane_fire_paused` a lane's: two entries, each
+    saying what its own `routine` field holds, never one paragraph for the pair."""
+    assert "slug" in vocab.EVENTS["fire_paused"].doc
+    assert "lane id" in vocab.EVENTS["lane_fire_paused"].doc

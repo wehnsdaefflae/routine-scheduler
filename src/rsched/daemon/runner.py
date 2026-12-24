@@ -20,7 +20,7 @@ from rsched.config import RoutineConfig, ServerConfig, rolecatalog
 from rsched.core.ids import now_iso
 from rsched.core.ids import run_ts as make_run_ts
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.runs import registry
 from rsched.scheduling.gates import run_gate
 

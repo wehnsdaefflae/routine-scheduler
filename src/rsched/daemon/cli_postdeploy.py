@@ -68,7 +68,7 @@ RETRY_S = 5.0
 RETRYABLE = frozenset({"timeout", "refused", "server-error"})
 
 #: The record every session appends one row to, beside the health and usage streams this instance
-#: already keeps (`health_events`, `usage_log`): `<routines_home>/.control/postdeploy.jsonl`.
+#: already keeps (`health.log`, `usage_log`): `<routines_home>/.control/postdeploy.jsonl`.
 #: Instance-local state, under the convention that is already there — a deploy record in a new
 #: directory of its own is a directory nothing else knows to read, back up or rotate.
 RECORD_FILE = ".control/postdeploy.jsonl"

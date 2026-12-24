@@ -5,14 +5,16 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from rsched.health import health_events, health_vocab
+from rsched.health import vocab
 
-SRC = Path(health_events.__file__).parents[1]
+SRC = Path(vocab.__file__).parents[1]
+#: The keys every row carries; what an event declares in `fields` is what rides beside them.
+COMMON = {"routine", "run_id", "detail"}
 
 
 def _documented() -> set[str]:
-    """`health_vocab.EVENTS` — the list a reader builds a filter from."""
-    return set(health_vocab.EVENTS)
+    """`vocab.EVENTS` — the list a reader builds a filter from."""
+    return set(vocab.EVENTS)
 
 
 def _literal_strings(node: ast.AST) -> set[str]:
@@ -63,7 +65,7 @@ def test_every_emitted_event_is_in_the_documented_vocabulary():
     unknown = {n for n in _emitted()
                if n not in documented and not any(d.startswith(n) for d in documented)}
     assert not unknown, (
-        f"health events emitted but absent from health_vocab.EVENTS: "
+        f"health events emitted but absent from vocab.EVENTS: "
         f"{sorted(unknown)} — every reader filters on that list, so an undocumented event "
         f"is written and read by nobody")
 
@@ -76,3 +78,58 @@ def test_the_documented_vocabulary_is_not_a_wish_list():
     orphaned = {d for d in _documented()
                 if d not in emitted and not any(d.startswith(e) for e in emitted)}
     assert not orphaned, f"documented health events nothing emits: {sorted(orphaned)}"
+
+
+def test_every_event_says_what_a_row_of_it_means():
+    """A name with no meaning beside it is a filter nobody can decide to build."""
+    undocumented = sorted(name for name, event in vocab.EVENTS.items() if not event.doc.strip())
+    assert not undocumented, f"vocab.EVENTS entries with no `doc`: {undocumented}"
+
+
+def _candidates(arg: ast.AST, assigned: dict[str, set[str]]) -> set[str]:
+    """The vocabulary names one call's event argument can be: its literals, a name ASSIGNED in
+    the same file, or every name an f-string's constant prefix covers. Empty when the argument
+    is a parameter, which this walk cannot follow to its callers."""
+    if isinstance(arg, ast.Name):
+        found = assigned.get(arg.id, set())
+    elif isinstance(arg, ast.JoinedStr):
+        heads = [v.value for v in arg.values
+                 if isinstance(v, ast.Constant) and isinstance(v.value, str)]
+        found = {name for name in vocab.EVENTS if any(name.startswith(h) for h in heads)}
+    else:
+        found = _literal_strings(arg)
+    return found & set(vocab.EVENTS)
+
+
+def test_every_payload_key_a_call_site_passes_is_declared_for_its_event():
+    """The structured keys are part of the vocabulary: a key written under a name whose entry
+    does not declare it is read by nobody, exactly like an undeclared event. A call whose event
+    cannot be resolved is held to the keys the vocabulary declares anywhere, and a `**payload`
+    built elsewhere is out of this walk's sight."""
+    anywhere = {key for event in vocab.EVENTS.values() for key in event.fields}
+    undeclared: list[str] = []
+    for path in sorted(SRC.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        assigned: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name):
+                        assigned.setdefault(target.id, set()).update(_literal_strings(node.value))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or len(node.args) < 2:
+                continue
+            func = node.func
+            called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+            if called != "log_health_event":
+                continue
+            names = _candidates(node.args[1], assigned)
+            declared = ({key for name in names for key in vocab.EVENTS[name].fields}
+                        if names else anywhere)
+            undeclared += [
+                f"{path.relative_to(SRC)}:{node.lineno}: `{kw.arg}` on {sorted(names) or 'an event'}"
+                for kw in node.keywords
+                if kw.arg is not None and kw.arg not in COMMON and kw.arg not in declared]
+    assert not undeclared, (
+        "payload keys no `vocab.EVENTS` entry declares for the event they ride on:\n  "
+        + "\n  ".join(undeclared))

@@ -11,7 +11,7 @@ an audit's orientation three days out, not by any signal (F702).
 
 The warning needed a surface someone looks at without running a gate, and the instance already
 has exactly one for "something due did not happen": the health stream, whose `BLOCKED_EVENTS` the
-console renders without being recompiled (`readmodels/health_stream`). That is what this files —
+console renders without being recompiled (`health/reads`). That is what this files —
 the same remedy `backup_stale` is, for the same reason, and it reads the SAME declarations the
 policy test does (`migration_markers`), so a surface can never claim a deadline the gate does
 not enforce or miss one it does.
@@ -28,13 +28,13 @@ delete rather than that something is wrong.
 
 Both are also standing conditions, so the cadence is ONE row a day while the condition holds —
 a deadline a month out would otherwise write a row every 5 s tick. It is latched HERE, on this
-object, and deliberately not in `health_cooldown.REPEAT_COOLDOWN_HOURS`: nothing in
+object, and deliberately not in `health.vocab.REPEAT_COOLDOWN_HOURS`: nothing in
 `BLOCKED_EVENTS` may be named in that table (a test pins it), because the blocked-fleet fold
 reads its magnitude off those rows and a suppressed one would make the fleet look less stuck
 than it is. The day latch is `daemon/backup_watch`'s, for a condition of exactly the same shape.
 
 That latch is also why the fold does not COUNT these rows: both events are classified STANDING
-(`readmodels/blocked_kinds`, R3418), so the console reports how long the deadline has stood
+(`health.vocab.kind`, R3418), so the console reports how long the deadline has stood
 rather than how many days this daemon happened to be up to say so. A `migration_due_soon` row
 means there is still room to act, which is precisely not something to tally.
 
@@ -51,7 +51,7 @@ from datetime import UTC, date, datetime
 
 from rsched.config import ServerConfig
 from rsched.core.migration_markers import Declared, due_soon, expired
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.daemon")
 

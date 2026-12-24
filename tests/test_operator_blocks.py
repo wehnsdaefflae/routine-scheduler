@@ -5,7 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.health.health_stream import BLOCKED_EVENTS, blocked_fleet
+from rsched.health.reads import blocked_fleet
+from rsched.health.vocab import BLOCKED_EVENTS
 from rsched.readmodels.health import operator_blocks
 from rsched.readmodels.health.operator_blocks import OPERATOR_CLEARABLE, annotate
 from rsched.scheduling import pause
@@ -66,7 +67,7 @@ def test_the_count_is_distinct_rows_not_occurrences(tmp_path):
     carries rows, so eight occurrences of one (event, subject) count once and two subjects
     count twice — while `incident_total` keeps counting occurrences for the panel. Both
     subjects here are `fire_paused`, an INCIDENT: each dropped fire is a fire that did not
-    happen, so counting them is counting facts (R3418 · `readmodels/blocked_kinds`).
+    happen, so counting them is counting facts (R3418 · `health.vocab.kind`).
     """
     server = tmp_server(tmp_path, create=False)
     rows = [{"event": "fire_paused", "routine": "scheduler-builder", "run_id": "",

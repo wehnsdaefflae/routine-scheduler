@@ -22,7 +22,7 @@ from rsched.config import RoutineConfig, ServerConfig
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write, atomic_write_json, read_json
 from rsched.daemon.runner_state import ActiveRun
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 from .gate_prepare import GateError
 
@@ -335,7 +335,7 @@ async def admit(
         # A gate that could not ESTABLISH an answer has not answered "do not run" — the gate
         # doctrine's own rule is that an unestablished answer counts as WORK, so the fire is
         # ADMITTED and `fire_gate_failed` records that nothing judged it (that event's
-        # paragraph in `health_vocab_fires.py` carries the whole reasoning; `decision: error`
+        # paragraph in `health/vocab.py` carries the whole reasoning; `decision: error`
         # still stands in gate.json, so `readmodels/gate_yield` counts it as judging nothing).
         # An ABORT is handled above: a fire somebody cancelled is not an unanswered question.
         # The name is a KEYWORD because the vocabulary's checker reads event names from the

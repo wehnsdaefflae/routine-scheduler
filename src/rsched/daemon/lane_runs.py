@@ -58,7 +58,7 @@ from rsched.core.ids import now_iso
 from rsched.core.paths import read_json
 from rsched.fleet import lane_runs
 from rsched.fleet.lanes import member_slugs
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.runs import registry
 
 from . import restart
@@ -114,7 +114,7 @@ class LaneRunManager:
         # F637/F703: the row named a SLUG, and a slug is not a run — so when the member that
         # closed this chain was resumed and finished ok, no reader could tell. `stopped_by`
         # carries that member's run id (the last not-ok entry's, the one `on_failure: stop`
-        # acted on), which is what `readmodels/health_stream` resolves a correction against.
+        # acted on), which is what `health.correction` resolves a correction against.
         # The chain is never reopened: its remaining members really did not run.
         stopped_by = next((str(e.get("run_id")) for e in reversed(entries)
                            if e.get("outcome") not in ("ok", "skipped") and e.get("run_id")), "")

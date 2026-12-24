@@ -17,7 +17,7 @@ only one of them is ours:
   backup failure matters most (`deploy/rsched-backup-failed.service`);
 - a backup that has not COMPLETED for days is a standing state, and it belongs where every other
   "something due did not happen" fact already lives: the health stream, whose `BLOCKED_EVENTS` the
-  console renders without being recompiled (`readmodels/health_stream`). A silence of three weeks
+  console renders without being recompiled (`health/reads`). A silence of three weeks
   must not be reachable again by either path failing alone.
 
 `staleness` has a SECOND reader since R2428: `rsched postdeploy`'s `backup-freshness` check, which
@@ -61,7 +61,7 @@ last `ok`, so a share that stopped answering cannot keep a backup looking fresh.
 judgement read up to `VERDICT_MAX_AGE_S` late changes nothing an operator could act on.
 
 THAT LATCH MAKES THIS A STANDING CONDITION, and the blocked-work fold is told so rather than
-inferring it (`readmodels/blocked_kinds`, R3418): its rows are one fact that stayed true, so
+inferring it (`health.vocab.kind`, R3418): its rows are one fact that stayed true, so
 their COUNT would measure how long the daemon happened to be up — a nineteen-night gap read as
 `19`, the same magnitude as nineteen distinct refused fires, and an instance that restarts often
 would report a smaller problem. The fold therefore reports this row's SPAN and no count. Nothing
@@ -80,7 +80,7 @@ from time import monotonic
 
 from rsched.config import ServerConfig
 from rsched.core.stamps import instant
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 from .backup_attempts import ATTEMPTS_FILE, attempt_detail
 

@@ -52,15 +52,14 @@ import logging
 from pathlib import Path
 
 from rsched.core.paths import repo_root
-from rsched.health import health_cooldown
+from rsched.health.log import filed_within
 
 from .bootstrap import SEED_DOC_KINDS
 from .library_docs import parse_lenient
 
 log = logging.getLogger("rsched.library.seed_declarations")
 
-#: The health event this module files. In the machine-checked `health_vocab.EVENTS`, documented
-#: with the rest of the LIBRARY family in `health_vocab_library.py`.
+#: The health event this module files. In the machine-checked `health.vocab.EVENTS`.
 EVENT = "seed_declarations_stale"
 
 #: The frontmatter keys the ENGINE reads by name, per library doc kind — the only ones compared.
@@ -157,16 +156,16 @@ def report(libraries_home: Path, *, routines_home: Path, seed_root: Path | None 
 
     A stale declaration is a STANDING condition, not an incident: it is simply true until
     somebody changes a file, so the row is latched to one per instance per day
-    (`health_cooldown.filed_within`). Without that latch the row would count daemon restarts —
+    (`health.log.filed_within`). Without that latch the row would count daemon restarts —
     measured elsewhere on this stream at four copies of the same day's fact.
     """
     try:
         rows = divergences(libraries_home, seed_root=seed_root)
         if not rows:
             return 0
-        if health_cooldown.filed_within(routines_home, EVENT, "", 24):
+        if filed_within(routines_home, EVENT, "", 24):
             return len(rows)
-        from rsched.health.health_events import log_health_event
+        from rsched.health.log import log_health_event
 
         log_health_event(routines_home, EVENT, routine="", run_id="", detail=detail(rows),
                          docs=len(rows), keys=sorted({str(row["key"]) for row in rows}))

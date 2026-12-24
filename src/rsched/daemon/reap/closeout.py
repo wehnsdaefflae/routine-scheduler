@@ -14,7 +14,7 @@ from pathlib import Path
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import append_jsonl, atomic_write, atomic_write_json, read_json
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.runs.deathcause import classify_cause
 
 

@@ -23,7 +23,7 @@ THE TRIGGERS are failures the engine ALREADY DETECTS:
 
 ONE ROW PER (reason, turn): a turn rejected three times is one wrong turn; per-attempt detail is
 on the transcript. No COOLDOWN — a rate suppressed by the hour is not a rate, and
-`health_stream.BLOCKED_EVENTS` folds count rows. The latch is read back from the stream (the
+`health.vocab.BLOCKED_EVENTS` folds count rows. The latch is read back from the stream (the
 one memoized reader), since a resumed leg is a new process.
 """
 
@@ -35,8 +35,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
     from .run_context import RunContext
 
-#: The health event this module files. In the machine-checked `health_vocab.EVENTS` and
-#: in `readmodels/health_stream.BLOCKED_EVENTS`; deliberately NOT in `REPEAT_COOLDOWN_HOURS`.
+#: The health event this module files. In the machine-checked `health.vocab.EVENTS` and
+#: in `health.vocab.BLOCKED_EVENTS`; deliberately NOT in `REPEAT_COOLDOWN_HOURS`.
 EVENT = "wrong_turn_detected"
 
 #: The `reason` vocabulary, as the module docstring defines each; kept distinguishable.
@@ -56,7 +56,7 @@ def _already_filed(routines_home: Path, run_id: str, reason: str, turn: int) -> 
     if not run_id:
         return False
     try:
-        from rsched.health.health_stream import health_records
+        from rsched.health.stream import health_records
 
         return any(rec.get("event") == EVENT and rec.get("run_id") == run_id
                    and rec.get("reason") == reason and rec.get("turn") == turn
@@ -69,7 +69,7 @@ def specimen(action: object) -> str | None:
     """The bounded `action_line` for a row — the rejected action's canonical one-line rendering,
     or None when the turn produced no action object at all.
 
-    None is what `health_events.log_health_event` DROPS, so a turn that came back as prose
+    None is what `health.log.log_health_event` DROPS, so a turn that came back as prose
     carries no field rather than a null every reader has to handle. The rendering itself is
     `engine/commandscreen.screened_canon`, which screens stored credentials and then caps —
     this row outlives the specimen it describes, so it may not carry an unbounded one.
@@ -95,7 +95,7 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
     `specimen`). The row is durable and the action is not: the rejected action lives only on
     the run's transcript, which retention deletes with the run directory, so a study of this
     corpus could recover a specimen for a fifth of the rows it counted. The rendering is
-    bounded HERE rather than at each call site, the way `health_events` applies the repeat
+    bounded HERE rather than at each call site, the way `health.log` applies the repeat
     cooldown, so no caller can forget either half.
 
     `wire_schema` is whether the attempt was served under a provider-enforced grammar. A
@@ -110,7 +110,7 @@ def record(ctx: RunContext, reason: str, *, turn: int, detail: str = "",
         run_id = ctx.run_id
         if _already_filed(home, run_id, reason, turn):
             return
-        from rsched.health.health_events import log_health_event
+        from rsched.health.log import log_health_event
 
         log_health_event(
             home, EVENT,

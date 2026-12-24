@@ -9,7 +9,7 @@ from helpers import health_events, server_for
 from rsched.engine.actions.actionschema import canon
 from rsched.engine.loop import wrongturn
 from rsched.engine.loop.runtime import run_routine
-from rsched.health import health_events as health_events_module
+from rsched.health.vocab import EVENTS
 from rsched.redaction import commandscreen
 from rsched.redaction.captured_output import redaction
 from rsched.secrets import secrets
@@ -75,12 +75,13 @@ def test_a_reply_that_is_no_action_at_all_carries_no_specimen(make_routine, scri
 def test_every_structured_key_the_row_carries_is_documented(make_routine, scripted):
     """A reader keyed on the documented list sees nothing of an undocumented key — the
     `prompt_oversize_shrunk` failure, one layer down. So every event-specific key a real row
-    carries must be named where `health_events` documents the vocabulary's structured keys."""
+    carries must be named among the fields the vocabulary declares for the event."""
     home, status = _run(make_routine, scripted,
                         [HALF_EDIT, READ, finish(summary="documented")])
     assert status == "ok"
-    doc = health_events_module.__doc__ or ""
-    undocumented = [key for key in _rows(home)[0] if key not in COMMON_KEYS and key not in doc]
+    declared = EVENTS["wrong_turn_detected"].fields
+    undocumented = [key for key in _rows(home)[0]
+                    if key not in COMMON_KEYS and key not in declared]
     assert not undocumented, (
         f"wrong_turn_detected writes {sorted(undocumented)}, which the health-events "
         f"vocabulary documents nowhere")

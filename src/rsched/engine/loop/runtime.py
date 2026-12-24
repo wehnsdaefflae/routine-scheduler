@@ -73,7 +73,7 @@ def _log_cache_health(ctx: RunContext, slug: str) -> None:
     nothing else in the record reads as wrong. Best-effort like every telemetry write here.
     """
     from rsched.endpoints import cache_read_share
-    from rsched.health.health_events import log_health_event
+    from rsched.health.log import log_health_event
 
     usage = ctx.usage_total()      # the reported figure: this leg plus any earlier ones
     share = cache_read_share(usage)
@@ -104,7 +104,7 @@ def _log_cost_trend(ctx: RunContext, slug: str) -> None:
     Called after this run's own usage record is written, so the flag includes it.
     """
     from rsched.fleet.incarnations import live_runs, resolver
-    from rsched.health.health_events import log_health_event
+    from rsched.health.log import log_health_event
     from rsched.measures.run_health import recent_trend
     from rsched.measures.trend_attribution import attribute, event_payload
     from rsched.runs.usage_stream import usage_records

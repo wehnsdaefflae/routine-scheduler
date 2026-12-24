@@ -24,7 +24,7 @@ something no run records:
   regex that already reads them out of an `Addresses:` line
   (`readmodels/change_frictions.SIGNATURE`), so a contract and the moment test can never
   disagree about what counts as a signature;
-- `health:<event>` — a health-event kind (health_vocab.EVENTS);
+- `health:<event>` — a health-event kind (health.vocab.EVENTS);
 - `signal:<name>` — one of the judged signals (measures/change_signals.py `SIGNALS`).
 
 A contract may also name the ledger ITEMS its change closes (`items: ["F123", …]`), so a
@@ -54,7 +54,7 @@ from rsched.core.paths import append_jsonl
 from rsched.measures.change_frictions import SIGNATURE
 from rsched.measures.change_signals import SIGNALS
 
-from .health import health_vocab
+from .health import vocab
 
 #: The routine-level file, under its own `state/` dir.
 CONTRACT_FILE = "changes.jsonl"
@@ -91,8 +91,8 @@ def target_problem(target: object) -> str:
         return f"target {raw!r}: nothing named after {kind!r}"
     if kind == "friction" and not SIGNATURE.fullmatch(name):
         return f"target {raw!r}: {name!r} is no friction signature (measures/frictions.py)"
-    if kind == "health" and name not in health_vocab.EVENTS:
-        return f"target {raw!r}: {name!r} is no health event (health_vocab.EVENTS)"
+    if kind == "health" and name not in vocab.EVENTS:
+        return f"target {raw!r}: {name!r} is no health event (health.vocab.EVENTS)"
     if kind == "signal" and name not in {s.name for s in SIGNALS}:
         return f"target {raw!r}: {name!r} is no judged signal (measures/change_signals.py)"
     return ""

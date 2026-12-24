@@ -6,8 +6,7 @@ from datetime import UTC, datetime, timedelta
 from helpers import health_events, server_for, tmp_server
 from rsched.core import memo
 from rsched.engine.loop.runtime import run_routine
-from rsched.health.health_reads import budget_endings
-from rsched.health.health_stream import blocked_fleet
+from rsched.health.reads import blocked_fleet, budget_endings
 from rsched.readmodels.health.wrong_turns import fold as wrong_turn_fold
 from scripted_endpoint import finish, write_file
 
@@ -192,9 +191,9 @@ def test_a_run_that_fails_again_after_a_correction_is_counted_again(tmp_path):
 
 
 def test_a_second_correction_names_only_what_the_first_did_not(tmp_path):
-    """`runcorrection._pending` stops at the run's own last correction, so a run resumed twice
+    """`correction._pending` stops at the run's own last correction, so a run resumed twice
     files a second row for the SECOND ending alone — not for everything it ever did."""
-    from rsched.health import runcorrection
+    from rsched.health import correction
 
     records = [
         {"event": "run_failed", "routine": "a", "run_id": "a:r1", "ts": _ago(9)},
@@ -203,7 +202,7 @@ def test_a_second_correction_names_only_what_the_first_did_not(tmp_path):
         {"event": "budget_exhausted", "routine": "a", "run_id": "a:r1", "ts": _ago(3),
          "status": "partial", "resource": "turns"},
     ]
-    assert runcorrection._pending(records, "a:r1") == (
+    assert correction._pending(records, "a:r1") == (
         ["budget_exhausted"], ["budget_exhausted (turns)"])
 
 
@@ -242,28 +241,28 @@ def test_an_uncorrected_lane_close_is_unchanged(tmp_path):
 
 def test_the_event_is_in_the_documented_vocabulary():
     """The vocabulary is machine-checked (tests/test_health_events.py) and a reader keyed on
-    `health_vocab.EVENTS` sees nothing of an event missing from it."""
-    from rsched.health import health_vocab, runcorrection
+    `health.vocab.EVENTS` sees nothing of an event missing from it."""
+    from rsched.health import correction, vocab
 
-    assert runcorrection.EVENT in health_vocab.EVENTS
+    assert correction.EVENT in vocab.EVENTS
 
 
 def test_the_correction_is_never_cooled_down():
     """A correction is an incident, not a standing condition — and a suppressed correction
     leaves the original ending standing on every surface that resolves it."""
-    from rsched.health import runcorrection
-    from rsched.health.health_cooldown import REPEAT_COOLDOWN_HOURS
+    from rsched.health import correction
+    from rsched.health.vocab import REPEAT_COOLDOWN_HOURS
 
-    assert runcorrection.EVENT not in REPEAT_COOLDOWN_HOURS
+    assert correction.EVENT not in REPEAT_COOLDOWN_HOURS
 
 
 def test_the_correction_is_not_itself_blocked_work():
     """`BLOCKED_EVENTS` means work that was DUE and did not happen. A corrected run did its
     work — the row belongs nowhere near that fold."""
-    from rsched.health import runcorrection
-    from rsched.health.health_stream import BLOCKED_EVENTS
+    from rsched.health import correction
+    from rsched.health.vocab import BLOCKED_EVENTS
 
-    assert runcorrection.EVENT not in BLOCKED_EVENTS
+    assert correction.EVENT not in BLOCKED_EVENTS
 
 
 def test_the_lane_close_names_the_member_run_that_stopped_it():

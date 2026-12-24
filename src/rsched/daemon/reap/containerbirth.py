@@ -171,7 +171,7 @@ def log_boot_reap(routines_home: Path, orphans: int, resumed: int,
 
     A BOOT THAT REAPED NOTHING FILES NOTHING. Almost every boot reaps nothing — the daemon
     restarts when it is idle, by design — so an event per boot would be a row per restart saying
-    "all quiet", and `health_cooldown` would then suppress the interesting ones behind the quiet
+    "all quiet", and a repeat cooldown would then suppress the interesting ones behind the quiet
     ones inside its window.
 
     `why` defaults to READING the mark here rather than being passed, so the caller stays one
@@ -183,7 +183,7 @@ def log_boot_reap(routines_home: Path, orphans: int, resumed: int,
         return
     try:
         from rsched.daemon import restart
-        from rsched.health.health_events import log_health_event
+        from rsched.health.log import log_health_event
         if why is None:
             mark = restart.read_shutdown_mark(routines_home)
             why = (f"daemon restart ({mark.get('reason') or 'requested'} at {mark.get('ts')})"

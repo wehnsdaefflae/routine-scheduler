@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from helpers import health_events
-from rsched.health import health_vocab, health_vocab_library
+from rsched.health import vocab
 from rsched.library import seed_declarations as sd
 
 _RULE = """---
@@ -188,28 +188,19 @@ def test_the_row_is_latched_to_one_a_day_because_the_condition_stands(tmp_path):
     assert len(health_events(routines, event=sd.EVENT)) == 1              # but filed once
 
 
-# ---- the vocabulary, and the split that made room for the name -----------------------------
+# ---- the vocabulary ------------------------------------------------------------------------
+
+LIBRARY_EVENTS = ("library_doc_unreadable", "child_recipe_unavailable", "seed_declarations_stale")
+
 
 def test_the_event_is_registered_and_documented():
-    assert sd.EVENT in health_vocab.EVENTS
-    assert f"{sd.EVENT}:" in (health_vocab_library.__doc__ or "")
+    assert sd.EVENT in vocab.EVENTS
+    assert vocab.EVENTS[sd.EVENT].doc.strip()
 
 
-def test_the_joined_vocabulary_still_holds_every_library_name():
-    """The split's own guard: a join that dropped the family would take its documented names out
-    of the one list every reader filters on — invisibly, since nothing else imports them."""
-    assert health_vocab_library.EVENTS
-    for name in health_vocab_library.EVENTS:
-        assert name in health_vocab.EVENTS, name
-    assert len(set(health_vocab.EVENTS)) == len(health_vocab.EVENTS), "a name is joined twice"
-
-
-def test_the_moved_paragraphs_moved_with_their_names():
-    """Prose and name must not part company: each moved name is documented where it is exported
-    and nowhere else, or the vocabulary becomes unreadable in two directions at once."""
-    family_doc = health_vocab_library.__doc__ or ""
-    main_doc = health_vocab.__doc__ or ""
-    for name in health_vocab_library.EVENTS:
-        assert f"{name}:" in family_doc, name
-        assert f"{name}:" not in main_doc, f"{name} is documented in two places"
-    assert "health_vocab_library.py" in main_doc        # the pointer the reader follows
+def test_the_vocabulary_holds_every_library_name():
+    """What goes wrong with the live library is filed by three different modules, so its names
+    reach the one list every reader filters on only by being spelled there."""
+    for name in LIBRARY_EVENTS:
+        assert name in vocab.EVENTS, name
+        assert vocab.EVENTS[name].doc.strip(), name

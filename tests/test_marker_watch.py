@@ -11,7 +11,8 @@ import pytest
 
 from rsched.core import migration_markers
 from rsched.daemon.watches import marker_watch
-from rsched.health import health_events, health_stream, health_vocab
+from rsched.health import vocab
+from rsched.health.stream import HEALTH_EVENTS_FILE
 
 EVENTS = ("migration_due_soon", "migration_expired")
 
@@ -22,7 +23,7 @@ def _server(tmp_path: Path) -> SimpleNamespace:
 
 
 def _rows(tmp_path: Path) -> list[dict]:
-    stream = tmp_path / ".control" / health_events.HEALTH_EVENTS_FILE
+    stream = tmp_path / ".control" / HEALTH_EVENTS_FILE
     if not stream.exists():
         return []
     return [json.loads(line) for line in stream.read_text(encoding="utf-8").splitlines() if line]
@@ -36,18 +37,18 @@ def _marker_file(tmp_path: Path, expires: str) -> Path:
 
 
 def test_both_events_are_in_the_documented_vocabulary():
-    """`health_vocab.EVENTS` IS the vocabulary and is machine-checked both ways; an event
+    """`health.vocab.EVENTS` IS the vocabulary and is machine-checked both ways; an event
     missing from it is read by nobody — the `prompt_oversize_shrunk` failure."""
     for event in EVENTS:
-        assert event in health_vocab.EVENTS, f"{event} is emitted and not in the vocabulary"
+        assert event in vocab.EVENTS, f"{event} is emitted and not in the vocabulary"
 
 
 def test_both_events_reach_the_blocked_work_surface():
     """`GET /api/health/blocked` folds exactly `BLOCKED_EVENTS`, and that fold is the only
     in-product reader. An unlisted event is written and read by nobody (the F678 shape)."""
     for event in EVENTS:
-        assert event in health_stream.BLOCKED_EVENTS, f"{event} is invisible to the console"
-        assert health_stream.BLOCKED_EVENTS[event].strip(), "a label a reader can act on"
+        assert event in vocab.BLOCKED_EVENTS, f"{event} is invisible to the console"
+        assert vocab.BLOCKED_EVENTS[event].strip(), "a label a reader can act on"
 
 
 def test_neither_event_is_repeat_suppressed_by_the_cooldown_table():
@@ -55,7 +56,7 @@ def test_neither_event_is_repeat_suppressed_by_the_cooldown_table():
     fold COUNTS those rows, so a suppressed one makes the fleet look less stuck than it is. The
     daily cadence is the watch's own latch instead."""
     for event in EVENTS:
-        assert event not in health_events.REPEAT_COOLDOWN_HOURS
+        assert event not in vocab.REPEAT_COOLDOWN_HOURS
 
 
 @pytest.mark.asyncio

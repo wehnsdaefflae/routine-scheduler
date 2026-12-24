@@ -24,7 +24,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from rsched.config import ServerConfig
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 
 def routine_fire_dropped(server: ServerConfig, slug: str, cron: str, due: datetime,

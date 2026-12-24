@@ -33,13 +33,13 @@ nested child dirs that every run-scoped model and the search index read), `stamp
 one way two moments are compared — never as text), `library_reads` (the ONE memoized
 reader of the library's parsed docs, util headers and whole-library lint), `usage_stream`
 (the ONE parser of workflow-usage.jsonl, and its one fold from legs to runs) and
-`health_stream` (the ONE parser of health-events.jsonl, plus the blocked-fleet fold behind
+`health.stream` (the ONE parser of health-events.jsonl; `health.reads` is the fold behind
 `/api/health/blocked`).
 `web/decisions_read` (the open-decisions list behind `/api/questions`) follows the same
 discipline from the web package.
 
 The change family is the clearest case of the writer/reader split this package is about:
 `change_contracts` SCORES the `expect` contracts a change declared, and the WRITER of those
-contracts is `rsched/changecontracts.py` — outside this package, beside `health_events` and
+contracts is `rsched/changecontracts.py` — outside this package, beside `health.log` and
 `usage_log`, because a read model may never be the thing that writes the record it reads.
 """

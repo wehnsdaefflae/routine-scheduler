@@ -4,14 +4,14 @@ A run's own record lands in the usage stream at its end (engine/loop/runtime.py)
 one moment the routine's median can move — so that is when it is read
 (`measures/overhead_reading.py`). Over the bar, the routine's runs are dominated by its own
 process, and the event says so on the blocked-work surface
-(`readmodels/health_stream.BLOCKED_EVENTS`), naming the median, the runs it was taken over and
+(`health.vocab.BLOCKED_EVENTS`), naming the median, the runs it was taken over and
 the bar. Only runs of the routine's CURRENT recipe count, so a recipe revision silences it until
 three runs under the new recipe say otherwise (`overhead_reading`'s docstring says why).
 
 AT MOST ONCE PER DAY per routine, and the latch is the STREAM itself (an earlier row inside
 `LATCH_HOURS` keeps the next quiet): a run end has no long-lived object to latch on, and an
 in-memory latch would re-file the fleet after every restart. Because a row count then means
-"days up", the event is STANDING on the fold (`readmodels/blocked_kinds`): the console shows how
+"days up", the event is STANDING on the fold (`health.vocab.kind`): the console shows how
 long the overhead has been over the bar, and counts nothing.
 
 Best-effort like every run-end telemetry write: it never raises into a finished run.
@@ -36,7 +36,7 @@ def filed_recently(routines_home: Path, slug: str, now: datetime | None = None) 
     daily while the condition holds, so a missed row costs a day, never the signal.
     """
     from rsched.core.stamps import instant
-    from rsched.health.health_stream import health_records
+    from rsched.health.stream import health_records
 
     cutoff = (now or datetime.now(UTC)) - timedelta(hours=LATCH_HOURS)
     for rec in reversed(health_records(Path(routines_home))):
@@ -53,7 +53,7 @@ def file_if_high(routines_home: Path, slug: str, run_id: str,
     """File `EVENT` when `slug`'s reading — over its runs of the CURRENT recipe — is over the bar
     and nothing was filed today. Returns whether a row was filed.
     """
-    from rsched.health.health_events import log_health_event
+    from rsched.health.log import log_health_event
 
     from . import overhead_reading
 

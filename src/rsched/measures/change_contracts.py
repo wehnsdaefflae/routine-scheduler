@@ -59,7 +59,7 @@ from rsched.changecontracts import contract_path, problem
 from rsched.core import memo
 from rsched.core.paths import read_jsonl
 from rsched.core.stamps import at_or_after, instant
-from rsched.health.health_stream import health_records
+from rsched.health.stream import health_records
 from rsched.runs.usage_stream import stream_path
 
 from . import change_effects, change_frictions

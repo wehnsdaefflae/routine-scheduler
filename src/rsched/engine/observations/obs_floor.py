@@ -31,7 +31,7 @@ import json
 import logging
 import traceback
 
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 log = logging.getLogger(__name__)
 

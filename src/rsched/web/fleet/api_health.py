@@ -1,12 +1,12 @@
 """The fleet's blocked-work endpoint: the health stream's "this did not happen" events
-(`health_stream.BLOCKED_EVENTS`), served to the console.
+(`health.vocab.BLOCKED_EVENTS`), served to the console.
 
 Separate from `/api/stats` on purpose. Stats answers "what did the fleet spend"; this answers
 "what did the fleet owe and not deliver", and those have different sources (the health stream,
 not the usage stream), different windows and different readers. A refused fire, a stopped
 chain and a capped trigger produce NO run, so nothing on the Runs, Items or Stats surfaces can
 carry them — before this endpoint the only reader was a nightly recipe reading the file over
-ssh (readmodels/health_stream).
+ssh (health/reads).
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
-from rsched.health.health_reads import DEFAULT_LIMIT, MAX_LIMIT, recent_events
-from rsched.health.health_stream import DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS, blocked_fleet
+from rsched.health.reads import DEFAULT_LIMIT, MAX_LIMIT, blocked_fleet, recent_events
+from rsched.health.stream import DEFAULT_WINDOW_DAYS, MAX_WINDOW_DAYS
 from rsched.readmodels.costs import cost_regressions
 from rsched.readmodels.health.operator_blocks import annotate
 from rsched.readmodels.health.wrong_turns import fold as fold_wrong_turns
@@ -34,7 +34,7 @@ def blocked(request: Request,
     `vocabulary` is what each event name means, so the console renders a label it was not
     compiled with.
 
-    A row's magnitude is in the unit its `kind` names (`readmodels/blocked_kinds`, R3418): an
+    A row's magnitude is in the unit its `kind` names (`health.vocab.kind`, R3418): an
     INCIDENT carries `count` (how many times it happened — that many facts), a STANDING
     condition carries `standing_hours` and NO count, because its writer files one row a day
     while one fact holds and counting those rows would measure daemon uptime. So the payload

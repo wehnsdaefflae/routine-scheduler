@@ -19,7 +19,7 @@ from rsched.config.base import _known_tz
 from rsched.core.ids import is_slug, now_iso
 from rsched.core.paths import atomic_write_yaml
 from rsched.git import libgit
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 from . import uncensored_default
 

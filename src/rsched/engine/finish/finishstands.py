@@ -16,8 +16,8 @@ the failure becomes its own `finish_gate_failed` health event — distinct from 
 caught: those are the engine being stopped on purpose.
 
 `finish_gate_failed` is an INCIDENT, so it is deliberately absent from
-`health_events.REPEAT_COOLDOWN_HOURS` (two broken finishes are two facts), and it is in
-`readmodels/health_stream.BLOCKED_EVENTS`: the run reads as finished everywhere, and what did not
+`health.vocab.REPEAT_COOLDOWN_HOURS` (two broken finishes are two facts), and it is in
+`health.vocab.BLOCKED_EVENTS`: the run reads as finished everywhere, and what did not
 happen — the judging — no run page can show.
 """
 
@@ -28,7 +28,7 @@ from types import ModuleType
 
 from rsched.engine.loop import buildskew
 from rsched.engine.loop.control import RunAborted
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 #: The health event this guard files. Deliberately not in `REPEAT_COOLDOWN_HOURS`.
 EVENT = "finish_gate_failed"

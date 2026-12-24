@@ -18,7 +18,7 @@ import logging
 
 from rsched.config import ServerConfig
 from rsched.core.paths import read_json
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 from rsched.items import item_records
 from rsched.items.item_records import SELF_AUDIT_SLUG
 

@@ -152,7 +152,7 @@ def materialize_to_disk(server, slug: str, sub_dir, prompt: str, *,
         # generic one and nothing fails. A broken library pattern can therefore degrade every
         # spawn on the instance in silence. Same shape as `wizard_build_degraded`: a degraded
         # build that still produced something.
-        from rsched.health.health_events import log_health_event
+        from rsched.health.log import log_health_event
         log_health_event(server.routines_home, "child_recipe_unavailable",
                          routine=parent_slug, run_id=parent_run_id,
                          detail=f"{slug}: {exc}", recipe=slug)

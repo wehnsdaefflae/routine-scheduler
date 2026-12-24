@@ -15,7 +15,7 @@ and quoted values masked (`cause`), so `start_line: -40 is less than the minimum
 routine and `start_line: -5 …` from another are ONE row — one fix — with the routines, models
 and count beside it. The run-ending reason (`attempts_exhausted`) stays a wrong turn here, and a
 resumed run that finished ok supersedes it exactly as the blocked fold does
-(`runcorrection`). The cost of a wrong turn is already counted where a routine's own health is
+(`health.correction`). The cost of a wrong turn is already counted where a routine's own health is
 judged: it is FRICTION in `engine/overhead.py`'s process share.
 """
 
@@ -26,14 +26,8 @@ from collections import Counter
 from datetime import datetime
 
 from rsched.config import ServerConfig
-from rsched.health.health_stream import (
-    DEFAULT_WINDOW_DAYS,
-    MAX_WINDOW_DAYS,
-    _corrections,
-    _resolve,
-    _since,
-    _window,
-)
+from rsched.health import correction, stream
+from rsched.health.stream import DEFAULT_WINDOW_DAYS
 
 EVENT = "wrong_turn_detected"
 #: How many rows the fold hands back: the head of the distribution is the actionable part.
@@ -77,14 +71,14 @@ def fold(server: ServerConfig, *, days: int = DEFAULT_WINDOW_DAYS) -> dict:
     stamp. `total` counts every wrong turn in the window, `causes` the distinct rows before
     the `MAX_ROWS` cut, so a bounded answer says what it left out.
     """
-    days = max(1, min(int(days), MAX_WINDOW_DAYS))
-    since = _since(days)
-    corrections = _corrections(server.routines_home)
+    days = stream.clamp_days(days)
+    since = stream.since(days)
+    corrections = correction.corrections(server.routines_home)
     rows: dict[str, dict] = {}
     newest: dict[str, datetime] = {}
     total = 0
-    for when, raw in _window(server.routines_home, {EVENT}, since):
-        rec = _resolve(raw, when, corrections)
+    for when, raw in stream.window(server.routines_home, {EVENT}, since):
+        rec = correction.resolve(raw, when, corrections)
         if rec is None:
             continue
         total += 1

@@ -7,9 +7,8 @@ from pathlib import Path
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.health import health_events as health_events_mod
-from rsched.health import health_vocab
-from rsched.health.health_stream import BLOCKED_EVENTS, blocked_fleet
+from rsched.health.reads import blocked_fleet
+from rsched.health.vocab import BLOCKED_EVENTS, EVENTS, REPEAT_COOLDOWN_HOURS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,7 +70,7 @@ def test_a_resumed_run_does_not_erase_a_chain_outage(tmp_path):
     """A correction excuses an ENDING the run later disproved by finishing ok. A chain that was
     unusable is not that: the turn it blocked was still paid for and the provider was still
     down, so the row stands (`model_chain_exhausted` is deliberately not in
-    `runcorrection.CORRECTED_ENDINGS`).
+    `correction.CORRECTED_ENDINGS`).
     """
     server = tmp_server(tmp_path, create=False)
     _write(server, [
@@ -86,9 +85,9 @@ def test_a_resumed_run_does_not_erase_a_chain_outage(tmp_path):
 
 
 def test_the_event_is_in_the_writers_vocabulary():
-    """The set is a subset of `health_events.py`'s enum — the header docstring is what every
-    other reader of the stream is compiled against."""
-    assert "model_chain_exhausted" in health_vocab.EVENTS
+    """The blocked set is a subset of `vocab.EVENTS`, the list every other reader of the
+    stream is compiled against."""
+    assert "model_chain_exhausted" in EVENTS
 
 
 def test_it_is_not_repeat_suppressed(tmp_path):
@@ -96,7 +95,7 @@ def test_it_is_not_repeat_suppressed(tmp_path):
     suppressed one makes the fleet look less stuck than it is. Eight events in a day is the
     signal — one is a hiccup."""
     for event in BLOCKED_EVENTS:
-        assert event not in health_events_mod.REPEAT_COOLDOWN_HOURS, event
+        assert event not in REPEAT_COOLDOWN_HOURS, event
 
 
 def test_the_prose_counts_follow_the_set():

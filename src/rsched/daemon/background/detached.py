@@ -98,7 +98,7 @@ class DetachedManager:
         than at the scheduler's call site.
 
         Neither hold files a health event: nothing is DROPPED, so neither is "work that was due
-        did not happen" (`readmodels.health_stream.BLOCKED_EVENTS`) — it is deferred exactly as
+        did not happen" (`health.vocab.BLOCKED_EVENTS`) — it is deferred exactly as
         trigger and one-shot intake are, and each deferral has its own durable record on disk
         (a held fire keeps its `.requests/<taskid>.json`, a held wake its `delivered.json` plus
         the owner's pending inbox message). They log at DEBUG and not INFO because this tick

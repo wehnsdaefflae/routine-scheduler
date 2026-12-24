@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 from helpers import tmp_server
 from rsched.core import memo
-from rsched.health.blocked_kinds import STANDING_EVENTS
-from rsched.health.health_stream import blocked_fleet
+from rsched.health.reads import blocked_fleet
+from rsched.health.vocab import STANDING_EVENTS
 from rsched.readmodels.health.operator_blocks import RESOLVED, annotate
 from rsched.readmodels.operator_conditions import checker
 

@@ -21,7 +21,7 @@ ever fired as overdue. `_pending` folds the lifecycle away and `due_before` orde
 For the same reason a pending row whose instant is already PAST is kept and marked, never
 dropped: it is a one-shot the daemon has not consumed yet, which is a thing to see.
 
-The stream is read ONCE per fingerprint (`readmodels/memo`, like `health_stream`): both folds and
+The stream is read ONCE per fingerprint (`readmodels/memo`, like `health.stream`): both folds and
 every request share that one parse, and the windows are cut at every call because they move while
 the file stands still. The lists are memoized SHARED — treat them and their rows as immutable.
 
@@ -209,7 +209,7 @@ def deliveries(server: ServerConfig, *, since_h: int = DEFAULT_SINCE_H) -> list[
     """Everything spoken into a run in the last `since_h` hours, newest first.
 
     A row whose stamp names no instant cannot sit inside a window and is left out — the same
-    rule `health_stream` applies, for the same reason: a stamp that says nothing must not sort
+    rule `health.stream` applies, for the same reason: a stamp that says nothing must not sort
     as imminent (`readmodels/stamps`).
 
     The stream's own ORDER breaks a tie, which is load-bearing rather than tidy: `ids.now_iso`

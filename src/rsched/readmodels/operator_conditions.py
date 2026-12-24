@@ -18,7 +18,7 @@ So each row is asked about NOW, by the one reader that already decides that cond
   read (`readmodels/answer_pickup`)?
 - `lane_chain_member_skipped` — does a lane still name that slug while no routine has it?
 
-And since 2026-11-19 every STANDING condition (`readmodels/blocked_kinds`), not only the
+And since 2026-11-19 every STANDING condition (`health.vocab.kind`), not only the
 operator's: the same week-long linger made the blocked-work list read like history — an
 overhead alarm for a recipe already revised, a due-soon marker already deleted, an obligation
 already met. Each is asked of the reader that decides it:

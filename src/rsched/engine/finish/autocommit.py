@@ -13,7 +13,7 @@ from pathlib import Path
 
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.git.libgit import commit, git
-from rsched.health.health_events import log_health_event
+from rsched.health.log import log_health_event
 
 #: Where the last REPORTED size bucket of each oversize file lives — derived state beside the
 #: other `.control` markers, never config.
