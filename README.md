@@ -266,11 +266,9 @@ adds live endpoint smoke tests). Quality gates are strict and enforced:
   never-executed ast-parsed depictions and utils are PEP 723 scripts — each has its own gate
   (`workflows/lint.py`; util header checks + `--selftest`).
 - `uv run mypy` — type check of `src/rsched`.
-- `uv run pytest tests/test_file_size.py` — the ≤350-line file bar from CLAUDE.md's Standards,
-  as a ratchet: no file at or under the bar may cross it, and the 107 already over it (frozen in
-  `tests/size_ratchet.json`) may only shrink. After splitting one, `python
-  tests/test_file_size.py --update` lowers the ceilings — it refuses to raise one, so the
-  baseline can only ever get stricter.
+- `uv run pytest tests/test_file_size.py` — the 500-line cap on `src/` and `static/` files from
+  CLAUDE.md's Standards. The few files still over it are listed in `tests/size_ratchet.json` and
+  may only shrink.
 - `uv run pytest tests/test_prose_history.py` — the same ratchet over HISTORY in `src/` prose
   (dates, run ids, version narration in docstrings and comments; `tests/prose_history.json`):
   history belongs in the commit message and CHANGELOG, so a file's count may only go down.

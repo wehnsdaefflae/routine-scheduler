@@ -1,4 +1,7 @@
-"""The ≤350-line house bar, enforced as a RATCHET — prose that nothing checked becomes a gate."""
+"""The 500-line cap on source and console files: a backstop against a module that grew a second
+job, never the tool that decides where a module boundary goes. The few files still over it are
+held shrink-only in `size_ratchet.json` until they are reworked, and that list only ever empties.
+"""
 
 import json
 import sys
@@ -6,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-BAR = 350
+BAR = 500
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_PATH = Path(__file__).with_name("size_ratchet.json")
 UPDATE_COMMAND = "python tests/test_file_size.py --update"
@@ -14,7 +17,6 @@ UPDATE_COMMAND = "python tests/test_file_size.py --update"
 #: (directory, glob) pairs the bar governs — see the module docstring for what is outside it.
 COVERED: tuple[tuple[str, str], ...] = (
     ("src", "*.py"),
-    ("tests", "*.py"),
     ("static", "*.js"),
     ("static", "*.css"),
 )
@@ -110,7 +112,7 @@ def tightened(measured: dict[str, int], baseline: dict[str, int]) -> dict[str, i
 def test_the_tree_is_within_the_size_ratchet():
     found = violations(measure(), load_baseline())
     assert not found, (
-        f"the ≤{BAR}-line house bar (CLAUDE.md Standards), {len(found)} breach(es):\n  "
+        f"the {BAR}-line cap (CLAUDE.md Standards), {len(found)} breach(es):\n  "
         + "\n  ".join(found))
 
 
@@ -140,26 +142,26 @@ def test_a_file_crossing_the_bar_is_a_breach():
 
 
 def test_an_over_bar_file_may_not_grow():
-    found = violations({"src/big.py": 501}, {"src/big.py": 500})
+    found = violations({"src/big.py": BAR + 101}, {"src/big.py": BAR + 100})
     assert len(found) == 1
     assert "GREW" in found[0] and "+1" in found[0]
-    assert violations({"src/big.py": 500}, {"src/big.py": 500}) == []
+    assert violations({"src/big.py": BAR + 100}, {"src/big.py": BAR + 100}) == []
 
 
 def test_a_shrunk_file_must_tighten_its_ceiling():
-    found = violations({"src/big.py": 499}, {"src/big.py": 500})
+    found = violations({"src/big.py": BAR + 99}, {"src/big.py": BAR + 100})
     assert len(found) == 1
     assert "SHRANK" in found[0] and UPDATE_COMMAND in found[0]
 
 
 def test_a_file_back_under_the_bar_must_lose_its_entry():
-    found = violations({"src/big.py": BAR}, {"src/big.py": 500})
+    found = violations({"src/big.py": BAR}, {"src/big.py": BAR + 100})
     assert len(found) == 1
     assert "back UNDER" in found[0]
 
 
 def test_a_ceiling_for_a_vanished_file_is_a_breach():
-    found = violations({}, {"src/gone.py": 500})
+    found = violations({}, {"src/gone.py": BAR + 100})
     assert len(found) == 1
     assert "no longer exists" in found[0]
 
@@ -173,13 +175,13 @@ def test_update_refuses_to_baseline_a_file_that_crossed_the_bar():
 
 def test_update_refuses_to_raise_a_ceiling():
     with pytest.raises(RatchetRefusedError, match="never baselined"):
-        tightened({"src/big.py": 501}, {"src/big.py": 500})
+        tightened({"src/big.py": BAR + 101}, {"src/big.py": BAR + 100})
 
 
 def test_update_lowers_ceilings_drops_what_came_under_and_forgets_what_is_gone():
-    out = tightened({"src/a.py": 400, "src/b.py": BAR, "src/c.py": 10},
-                    {"src/a.py": 500, "src/b.py": 500, "src/gone.py": 500})
-    assert out == {"src/a.py": 400}
+    out = tightened({"src/a.py": BAR + 50, "src/b.py": BAR, "src/c.py": 10},
+                    {"src/a.py": BAR + 100, "src/b.py": BAR + 100, "src/gone.py": BAR + 100})
+    assert out == {"src/a.py": BAR + 50}
 
 
 if __name__ == "__main__":

@@ -189,7 +189,7 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 - **Documentation is swept, not patched**: CLAUDE.md, `docs/`, `static/views/help.js`, README and
   docstrings
 - **Quality gates run on the FULL repo**: ruff, mypy, vulture (`tests/test_quality.py`) and the
-  ≤350-line ratchet (`tests/test_file_size.py`; `--update` after a shrink, never to raise)
+  500-line cap on `src/` and `static/` (`tests/test_file_size.py`)
 - **A recipe says WHAT, never which tool**; **a contract names only the task**
   (`workflows/taskcontract.py`: no step, Done-when line or prose about recording the run)
 - **Fix the cause, not the symptom** — for LLM-written artefacts, fix the generation prompt
@@ -250,8 +250,8 @@ Each is enforced somewhere — a test, the engine, or a past incident. Long form
 
 ## Standards
 
-- One responsibility per file, ≤ 350 lines, enforced as a shrink-only ratchet
-  (`tests/size_ratchet.json`)
+- One responsibility per file. A module boundary follows the responsibility, never a line
+  count; 500 lines is the backstop for `src/` and `static/` (`tests/test_file_size.py`)
 - Prefer a fitting, maintained package over hand-rolled plumbing; `paths.atomic_write` and
   `schema_guard` stay bespoke on purpose
 - Cross-process files: `paths.atomic_write(_json|_yaml)` / `read_json` / `read_yaml` (which does NOT

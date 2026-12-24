@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.774.0] — 2026-12-24
+
+### Changed
+
+- **The file-size rule is a 500-line backstop instead of a 350-line ratchet.** One responsibility
+  per file stays the standard, but a module boundary now follows the responsibility rather than a
+  line count: the old bar split single concepts across several small modules whenever one of
+  them ran out of room. `tests/test_file_size.py` holds the cap over `src/` and `static/`; test
+  modules are no longer governed by it. Seven files are still over the cap and are listed
+  shrink-only in `tests/size_ratchet.json`. This is the first step of the 1.0 rework.
+
 ## [0.773.0] — 2026-12-24
 
 ### Fixed

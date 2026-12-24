@@ -772,8 +772,8 @@ while saying nothing had blocked it, citing that clause. The honesty half is unt
 status advice changed. It sits in the harness contract rather than in the `summary`
 field's description for three reasons: message 0 is the one body `window.clamp_to_cap` never
 evicts, so it is still in context on the turn the summary is written; it is unconditional, where a
-schema field description is projected per run; and `engine/actionschema.py` is over the 350-line
-bar and may only shrink. `tests/test_finish_honesty.py` pins all of it, and F715 (0.433.0) is its
+schema field description is projected per run; and `engine/actionschema.py` is over the size cap
+and may only shrink. `tests/test_finish_honesty.py` pins all of it, and F715 (0.433.0) is its
 mechanism half — an instruction cannot surface a flaw the surface itself drops.
 
 D204 said what `partial` is FOR; it did not say what an `ok` finish may be made to WAIT for, and
