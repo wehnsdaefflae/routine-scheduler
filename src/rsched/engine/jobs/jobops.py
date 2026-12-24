@@ -94,7 +94,7 @@ def boot(ctx: RunContext) -> str:
             due, resting = jobs.due_for_run(
                 doc, gate=gate if isinstance(gate, dict) else None,
                 checks=next_gate.checks_in_force(list(ctx.routine.run_gate.checks),
-                                                   gate if isinstance(gate, dict) else None),
+                                                 gate if isinstance(gate, dict) else None),
                 today=today, now=now)
             ledger = {"run_id": ctx.run_id, "started": now_iso(), "due": due,
                       "resting": resting, "done": {}, "open": ""}

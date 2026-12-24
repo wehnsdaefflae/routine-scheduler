@@ -105,7 +105,7 @@ EVENTS: dict[str, Event] = {
         blocked="a one-shot came due while scheduling was paused or the daemon was down — it "
                 "was consumed unfired, never made up (D237)"),
     "fire_gate_failed": Event(
-        "The ADMISSION gate raised and the fire ran anyway (`scheduling/gates/run_gate`): a "
+        "The ADMISSION gate raised and the fire ran anyway (`scheduling/gates/admission`): a "
         "gate that cannot establish its answer has not answered `no work`, so the fire is "
         "admitted and this row says nothing judged it. detail carries the exception. A user "
         "abort of the gate is `run_canceled`, not this."),

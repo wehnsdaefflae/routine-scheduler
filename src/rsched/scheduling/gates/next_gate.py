@@ -1,5 +1,5 @@
 """The NEXT FIRE'S GATE: the checks a run writes for the fire after it, and which checks a
-fire therefore asks (docs/run-gates.md "Run-written gates").
+fire therefore asks (docs/run-gates.md "Checks a run writes for the next fire").
 
 The run that just did the work knows what would make the next fire worth having, so it may
 write `state/next-gate.json` — `{"why": ..., "checks": [...]}` in the `checks` vocabulary — and
