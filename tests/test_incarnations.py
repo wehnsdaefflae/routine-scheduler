@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from helpers import measured_run, server_for, write_usage_stream
 from rsched.core import memo
-from rsched.fleet.incarnations import live_runs, resolver
+from rsched.fleet.incarnations import incarnations, live_runs, resolver
 from rsched.measures import run_health
 from rsched.readmodels.costs.compression_stats import compression_stats
 from rsched.readmodels.stats.stats import monthly_spend
@@ -49,3 +49,12 @@ def test_the_readers_of_one_routines_runs_see_only_its_own(tmp_path):
     assert spend[f"digest-{STAMP}"]["2026-10"]["runs"] == 2
     rows = {r["routine"]: r["runs"] for r in compression_stats(server)["rows"]}
     assert rows == {"digest": 2, f"digest-{STAMP}": 2, "gone": 1}
+
+
+def test_an_archive_without_a_stamp_is_never_the_live_routine(tmp_path):
+    """An unstamped archive has no end to the runs it claims, exactly like a live routine —
+    and is still an archive: a reader asking which routines are LIVE must not get it back."""
+    home, _runs = _home(tmp_path)
+    assert [(i.name, i.live) for i in incarnations(home, "gone")] == [("gone", False)]
+    assert [(i.name, i.live) for i in incarnations(home, "digest")] == [
+        (f"digest-{STAMP}", False), ("digest", True)]

@@ -1,4 +1,4 @@
-"""The one writer of the item records (`rsched/items/item_records.py`): observe self-audit's
+"""The one writer of the item records (`rsched/items/records.py`): observe self-audit's
 `report.json` every time it changes, so no finding or decision it ever carried can vanish.
 
 A stat per tick (the file's mtime and size), and a read only when that changed — self-audit
@@ -19,8 +19,7 @@ import logging
 from rsched.config import ServerConfig
 from rsched.core.paths import read_json
 from rsched.health.log import log_health_event
-from rsched.items import item_records
-from rsched.items.item_records import SELF_AUDIT_SLUG
+from rsched.items.records import SELF_AUDIT_SLUG, observe
 
 log = logging.getLogger("rsched.daemon")
 
@@ -52,7 +51,7 @@ class ItemRecordWatch:
         if not isinstance(report, dict):
             return []       # mid-write or hand-broken: try again when it changes
         self._stat = stat
-        dropped = item_records.observe(home, report)
+        dropped = observe(home, report)
         if dropped:
             log_health_event(home, "item_dropped_live", routine=SELF_AUDIT_SLUG,
                              run_id=str(report.get("run_id") or ""), items=",".join(dropped),

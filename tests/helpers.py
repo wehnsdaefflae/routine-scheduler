@@ -189,12 +189,12 @@ def seed_report(routine_dir: Path, report: dict) -> None:
     the ABSENCE of one here is why every fixture hand-rolled the file write.
     """
     from rsched.core.paths import atomic_write_json
-    from rsched.items import item_records
+    from rsched.items.records import observe
 
     audit = routine_dir / "audit"
     audit.mkdir(parents=True, exist_ok=True)
     atomic_write_json(audit / "report.json", report)
-    item_records.observe(routine_dir.parent, report)
+    observe(routine_dir.parent, report)
 
 
 def routine_yaml(routine_dir: Path) -> dict:

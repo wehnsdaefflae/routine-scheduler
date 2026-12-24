@@ -772,7 +772,7 @@ write surface, each home resolving its slug through its own registry rather than
 `git add -A` autocommitted and auto-pushed; archiving a routine drops its store, so a
 credential never outlives its owner or is inherited by a slug's reuse.
 
-## Remote machines (machines.py)
+## Remote machines (rsched/machines/)
 
 A **machine** lets a routine run commands and move files on an SSH host (a GPU box, a build
 server) — hardware the daemon box lacks. Like connections, it is a RESOURCE binding, not a
@@ -782,7 +782,7 @@ operator-only, the routine.yaml `machines: [names]` list IS the grant, and no ru
 changes either. **No secret lives in the catalog**: `key_var` names a Secrets-store key holding
 the private key (the one credential); `host_key` is the server's PUBLIC key, verified STRICTLY at
 connect (paramiko `RejectPolicy` — no TOFU in a headless run). Pieces:
-- **`machines.py`** — `machines_for_routine(names, catalog)` resolves a routine's bindings + the
+- **`machines/bindings.py`** — `machines_for_routine(names, catalog)` resolves a routine's bindings + the
   Secrets store into two env vars: `RSCHED_MACHINES` (non-secret connection metadata) and
   `RSCHED_MACHINE_KEYS` (`{name: PEM}`, a credential — its name ends in KEYS so the util-authoring
   gate forces its declaration). `machine_env_vars()` keeps both out of the Settings "needed
@@ -802,7 +802,7 @@ connect (paramiko `RejectPolicy` — no TOFU in a headless run). Pieces:
 - **Filesystem shares** (`MachineConfig.share`): compute crosses via `remote exec`, the FILESYSTEM
   via an sshfs mount. A bound machine whose catalog entry sets `share` gets that remote dir mounted
   at `<routine>/mnt/<name>/` for the run — so ordinary filesystem utils act on remote files with no
-  transfer (`machine_mounts.mount_routine_shares` / `unmount_routine_shares`, hooked in a try/finally in
+  transfer (`machines/mounts.py` `mount_routine_shares` / `unmount_routine_shares`, hooked in a try/finally in
   `runtime.run_routine`). The **engine** mounts (unsandboxed, like OAuth consent) so the key never
   enters a util; key + pinned `known_hosts` go to a daemon-private `<config>/.mounts/` dir the
   sandbox keeps invisible. The routine dir is already a sandbox write root and a Landlock rule on it
@@ -820,9 +820,9 @@ connect (paramiko `RejectPolicy` — no TOFU in a headless run). Pieces:
 - **`web/settings/machines.py`** — Settings → Machines CRUD + `scan-host` + `test` (the last two
   run the real `remote` util server-side with `base_policy`, so what Settings proves is what a run
   gets); the setup WIZARD's routes are `web/settings/machine_access.py` — `key` (the daemon
-  generates the login key into Secrets, `machine_access.py`), `install-command` (the one line to
+  generates the login key into Secrets, `machines/access.py`), `install-command` (the one line to
   paste) and `install` (that line over a one-time password login with the pinned host key,
-  `machine_bootstrap.py`, system `ssh` + askpass); routine-page binding via `api_routines` PATCH `machines` (catalog-validated). `STRIP_VARS`
+  `access.run_with_password`, system `ssh` + askpass); routine-page binding via `api_routines` PATCH `machines` (catalog-validated). `STRIP_VARS`
   now also scrubs `SSH_AUTH_SOCK`/`SSH_AGENT_PID` so a forwarded agent can't bypass the binding;
   `~/.ssh` stays sandbox-invisible (keys come from Secrets, not disk). The operator helper
   `deploy/setup-remote-agent-user.sh` provisions a hardened login on the remote host (no sudo,
@@ -1449,8 +1449,8 @@ and the capabilities digest's catalog listing):
   equal.) `reports.jsonl` stays WRITTEN for its readers outside the engine (the operator's own
   eye, routine scripts that fold it); its bytes are unchanged.
   An ITEM — a finding or a decision — is a source on both sides the same way (F945,
-  `rsched/hooks/itemproj`): the daemon's watch over self-audit's `report.json` writes the hook
-  first and `.control/item-records.json` is folded from the stream, with `hooks/iteminv` the
+  `rsched/items/records.py`): the daemon's watch over self-audit's `report.json` writes the hook
+  first and `.control/item-records.json` is folded from the stream, with `hook_of_record` the
   exact inverse that carried the pre-stream history over and keeps the round trip a checked
   claim. Two row shapes keep the stream readable whole: an `entry` row only for a row that is
   NEW or CHANGED, plus one compact `observed` row per read naming the ids the report held —

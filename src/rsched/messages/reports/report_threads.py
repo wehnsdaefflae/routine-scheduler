@@ -171,7 +171,7 @@ def _chain(by_id: dict[str, dict], rid: str) -> list[str]:
     """`rid`, then every carrier it was folded into, to the END of the chain — LIVE row last.
 
     One hop is not the answer: a carrier can itself be taken over later, and an intermediate is
-    a thread nobody is working (`readmodels/item_reports.resolved_carriers` reads it the same
+    a thread nobody is working (`items.reports.resolved_carriers` reads it the same
     way). The last id may be one the ledger does not have; the stamp names it, a cycle ends it.
     """
     walked: list[str] = []
@@ -189,7 +189,7 @@ def owner_of(rows: list[dict], rid: str) -> str | None:
 
     A FOLDED row's owner is its carrier's target, following the chain to its end (`_chain`, the
     one walk `supersedable`'s refusal reads too, so an owner and a live thread can never
-    disagree) — the reading `item_reports.report_row_item` renders as "folded into R<n> →
+    disagree) — the reading `items.reports.report_row_item` renders as "folded into R<n> →
     <owner>". Without it the ordinary consolidate-then-reply pass, handing rows to their owner
     and then answering as that owner, would refuse itself.
     """

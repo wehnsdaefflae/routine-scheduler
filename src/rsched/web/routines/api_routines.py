@@ -15,7 +15,7 @@ from rsched.config import ROUTINE_MODEL_ROLES, rolecatalog, schedule
 from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL
 from rsched.engine.oversight.ladder import oversight_turns_for
 from rsched.fleet import lanes
-from rsched.machines import machine_privilege
+from rsched.machines import privilege
 from rsched.readmodels.stats.stats import monthly_spend
 from rsched.runs.gate_history import gate_run_row
 from rsched.scheduling import triggers as triggers_mod
@@ -121,7 +121,7 @@ def routine_detail(request: Request, slug: str) -> dict:
         # come from GET /api/settings/machines. A binding to a machine no longer in the catalog
         # is kept as-is (resolves to nothing at run time) — the UI flags it.
         "machines": list(info.cfg.machines),
-        "machine_catalog": machine_privilege.catalog_rows(server),
+        "machine_catalog": privilege.catalog_rows(server),
         "root_check": info.cfg.root_check,
         "deliberation": info.cfg.deliberation,
         # The ESCALATION LADDER, split across its two authority classes (docs/architecture.md):

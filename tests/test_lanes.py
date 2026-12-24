@@ -464,7 +464,7 @@ def test_deleting_a_lane_removes_its_arm_lock(tmp_path):
     rec = lanes.create(tmp_path, name="Gone", members=[{"slug": "a"}], cron="0 7 * * *",
                        tz="UTC")
     assert lane_runs.arm(tmp_path, rec, default_on_failure="stop") is not None
-    lock = lane_runs.arm_lock_path(tmp_path, rec["id"])
+    lock = lanes.arm_lock_path(tmp_path, rec["id"])
     assert lock.exists()
     assert lanes.delete(tmp_path, rec["id"]) is True
     assert not lock.exists()

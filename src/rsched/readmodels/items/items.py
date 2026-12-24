@@ -31,7 +31,7 @@ a change to either is a change to what this index reports — but the bytes this
 the stream's.
 
 The REPORT HEADER the Messages page shows beside these rows comes from the stream too, since
-F945 step 4 (`item_records.read_header`): it is the provenance of the newest observation, so the
+F945 step 4 (`items.records.read_header`): it is the provenance of the newest observation, so the
 header and the rows can no longer come from two different versions of a file that is rewritten
 whole. `report.json` stays the status AUTHORITY in the sense that matters here — what self-audit
 wrote is what the stream carries, verbatim — and the engine no longer opens it to find out.
@@ -61,8 +61,8 @@ from typing import Any
 from rsched.core import memo
 from rsched.core.paths import read_json
 from rsched.hooks.store import hooks_path
-from rsched.items.item_records import read_records, records_path
-from rsched.items.item_reports import event_stamp, report_row_item, resolved_carriers
+from rsched.items.records import read_records, records_path
+from rsched.items.reports import event_stamp, report_row_item, resolved_carriers
 from rsched.messages import decision_answers
 from rsched.messages.reports.reports import read_reports, reports_path
 
@@ -71,7 +71,7 @@ from .item_counts import owner_of
 from .item_rows import TYPE_BY_PREFIX, archive_item, recorded_item, report_item
 
 #: Item ids in HISTORICAL prose — findings and decisions only (see `_row_ids`), with no digit
-#: ceiling for the same reason as `item_reports.REF_RE`.
+#: ceiling for the same reason as `items.reports.REF_RE`.
 ID_RE = re.compile(r"\b([FD]\d+)\b")
 
 

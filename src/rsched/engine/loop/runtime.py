@@ -198,15 +198,15 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
                           brief=ctx.brief)
     # Mount every bound machine's `share` (sshfs) at <routine>/mnt/<name>/ for the run's
     # lifetime. Best-effort; unmounted in the finally on EVERY exit path.
-    from rsched.machines import machine_mounts as machines_mod
+    from rsched.machines import mounts as share_mounts
 
-    mounts, unavailable = machines_mod.mount_routine_shares(cfg, server)
+    mounts, unavailable = share_mounts.mount_routine_shares(cfg, server)
     # A share that did not come up is named as unavailable, not left as an empty dir (R514).
     ctx.mounted_shares = {m.name for m in mounts}
     ctx.unavailable_shares = unavailable
     # who each bound machine's login is, asked of the box once
-    # (rsched/machines/machine_privilege.py)
-    from rsched.machines.machine_privilege import ensure_probed
+    # (rsched/machines/privilege.py)
+    from rsched.machines.privilege import ensure_probed
 
     ensure_probed(server, list(cfg.machines or []))
     try:
@@ -258,4 +258,4 @@ def run_routine(routine_dir: Path, server: ServerConfig, *, run_ts: str | None =
             log.warning("run-end telemetry failed (cost trend)", exc_info=True)
         return status, run_dir
     finally:
-        machines_mod.unmount_routine_shares(mounts)
+        share_mounts.unmount_routine_shares(mounts)

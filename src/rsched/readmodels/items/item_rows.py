@@ -2,7 +2,7 @@
 after the report dropped it, and from the changelog alone — split out of `items.py`, which
 merges them (docs/items.md is the spec).
 
-The middle shape is the one that keeps an item from vanishing (`rsched/items/item_records.py`): a
+The middle shape is the one that keeps an item from vanishing (`rsched/items/records.py`): a
 row self-audit's rewrite left out is built from its last recorded entry, with its last recorded
 status, so a row dropped while live stays live. It is ended only by a recorded status, or by a
 changelog row that addressed it AFTER it left — a release naming it is a fact newer than the
@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from rsched.items.item_records import SELF_AUDIT_SLUG
-from rsched.items.item_reports import refs
+from rsched.items.records import SELF_AUDIT_SLUG
+from rsched.items.reports import refs
 
 #: The status vocabulary. `unknown` is the absence of a recorded status, not a state an
 #: item is put into.
@@ -139,7 +139,7 @@ def _instant(raw: object) -> datetime | None:
 
 def recorded_item(record: dict, addressed: list[dict], answered: dict,
                   answer_words: dict | None = None) -> dict:
-    """An item the current report no longer holds, from its LAST RECORDED row (item_records).
+    """An item the current report no longer holds, from its LAST RECORDED row (items/records).
 
     Its status is the recorded one — a row dropped while live stays live — unless a changelog
     row addressed it after it left. A record with NO status (rows written before self-audit

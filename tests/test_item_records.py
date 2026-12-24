@@ -1,4 +1,4 @@
-"""No finding or decision self-audit's report.json ever carried can vanish (rsched/item_records)."""
+"""No finding or decision self-audit's report.json ever carried can vanish (rsched/items/records.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from rsched.daemon.watches.item_record_watch import ItemRecordWatch
-from rsched.items import item_records
+from rsched.items import records
 from rsched.readmodels.items import items as items_model
 
 
@@ -34,11 +34,11 @@ def _items(routine_dir: Path, home: Path) -> dict[str, dict]:
 
 def test_a_row_dropped_while_live_stays_live_in_the_index(tmp_path):
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report(rd, [
+    records.observe(home, _report(rd, [
         {"id": "F216", "status": "open", "owner": "scheduler-builder",
          "title": "multiline run input", "detail": "the run page's message field…"},
         {"id": "F217", "status": "settled", "title": "copy buttons", "detail": "done"}]))
-    dropped = item_records.observe(home, _report(rd, [
+    dropped = records.observe(home, _report(rd, [
         {"id": "F900", "status": "open", "title": "a new one", "detail": ""}]))
     assert dropped == ["F216"], "only the LIVE departure is a loss"
     got = _items(rd, home)
@@ -51,11 +51,11 @@ def test_a_row_dropped_while_live_stays_live_in_the_index(tmp_path):
 
 def test_a_release_after_it_left_addresses_it_and_one_before_does_not(tmp_path):
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report(rd, [{"id": "F1", "status": "in_progress"},
-                                            {"id": "F2", "status": "in_progress"}]),
+    records.observe(home, _report(rd, [{"id": "F1", "status": "in_progress"},
+                                       {"id": "F2", "status": "in_progress"}]),
                          at="2026-11-01T00:00:00+00:00")
-    item_records.observe(home, _report(rd, [{"id": "F3", "status": "open"}]),
-                         at="2026-11-02T00:00:00+00:00")
+    records.observe(home, _report(rd, [{"id": "F3", "status": "open"}]),
+                    at="2026-11-02T00:00:00+00:00")
     rows = [{"ts": "2026-11-03T00:00:00+00:00", "commit": "c1", "summary": "x",
              "items": ["F1"]},
             {"ts": "2026-10-30T00:00:00+00:00", "commit": "c0", "summary": "y",
@@ -68,18 +68,18 @@ def test_a_release_after_it_left_addresses_it_and_one_before_does_not(tmp_path):
 
 def test_an_empty_or_rowless_report_records_no_departures(tmp_path):
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report(rd, [{"id": "F1", "status": "open"}]))
-    assert item_records.observe(home, _report(rd, [])) == []
-    assert item_records.read_file_records(home)["F1"]["left"] == ""
+    records.observe(home, _report(rd, [{"id": "F1", "status": "open"}]))
+    assert records.observe(home, _report(rd, [])) == []
+    assert records.read_file_records(home)["F1"]["left"] == ""
 
 
 def test_a_row_that_returns_clears_its_departure(tmp_path):
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report(rd, [{"id": "D7", "status": "open"}]))
-    item_records.observe(home, _report(rd, [{"id": "D8", "status": "open"}]))
-    item_records.observe(home, _report(rd, [], [{"id": "D7", "status": "settled",
-                                                 "options": ["a", "b"]}]))
-    rec = item_records.read_file_records(home)["D7"]
+    records.observe(home, _report(rd, [{"id": "D7", "status": "open"}]))
+    records.observe(home, _report(rd, [{"id": "D8", "status": "open"}]))
+    records.observe(home, _report(rd, [], [{"id": "D7", "status": "settled",
+                                            "options": ["a", "b"]}]))
+    rec = records.read_file_records(home)["D7"]
     assert rec["left"] == "" and rec["kind"] == "decision"
     assert rec["entry"]["status"] == "settled"
 
@@ -102,16 +102,16 @@ def test_the_watch_observes_on_change_and_files_the_live_loss(tmp_path, monkeypa
 
 def test_the_records_store_invalidates_the_index_memo(tmp_path):
     home, rd = _home(tmp_path)
-    assert item_records.records_path(home) in items_model.source_paths(rd, home)
+    assert records.records_path(home) in items_model.source_paths(rd, home)
 
 
 def test_a_record_with_no_status_falls_back_to_the_changelog(tmp_path):
     """July rows carried no `status`; before the records existed such a row was `addressed` by
     its changelog row, and the record must not demote it to `unknown`."""
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report(rd, [{"id": "F125", "title": "old"},
-                                            {"id": "F126", "title": "older"}]))
-    item_records.observe(home, _report(rd, [{"id": "F900", "status": "open"}]))
+    records.observe(home, _report(rd, [{"id": "F125", "title": "old"},
+                                       {"id": "F126", "title": "older"}]))
+    records.observe(home, _report(rd, [{"id": "F900", "status": "open"}]))
     row = {"ts": "2026-07-20T00:00:00+00:00", "commit": "c", "summary": "s", "items": ["F125"]}
     (rd / "audit" / "changelog.jsonl").write_text(json.dumps(row))
     got = _items(rd, home)

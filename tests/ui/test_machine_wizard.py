@@ -21,7 +21,7 @@ def _stub(ui, monkeypatch, *, reachable):
         (0, json.dumps(replies[args[0]]), "") if args[0] == "scan-host" or reachable()
         else (1, "", "Authentication failed")))
     logins = []
-    monkeypatch.setattr("rsched.machines.machine_bootstrap.run_with_password",
+    monkeypatch.setattr("rsched.machines.access.run_with_password",
                         lambda *a, **kw: logins.append((a[3], a[4], kw)) or {"ok": True})
     return logins
 

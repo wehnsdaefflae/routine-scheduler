@@ -16,9 +16,8 @@ from pydantic import BaseModel
 from rsched.config import MachineConfig
 from rsched.config.common import rewrite_block, server_of
 from rsched.execution import utils_run
-from rsched.machines import machine_privilege
-from rsched.machines import machines as machines_mod
-from rsched.machines.machine_queue import REMOTE_UTIL
+from rsched.machines import bindings, privilege
+from rsched.machines.remote import REMOTE_UTIL
 from rsched.sandbox import sandbox
 from rsched.secrets.secrets import load_secrets
 
@@ -31,9 +30,9 @@ def _machine_view(server, mac: MachineConfig, have_keys: set[str]) -> dict:
     """The row: public metadata plus what the box last said about its login's rights —
     `privileged` is None until a test probed it, which counts as root.
     """
-    view = machines_mod.machine_public(
+    view = bindings.machine_public(
         mac, name=mac.name, key_set=bool(mac.key_var and mac.key_var in have_keys))
-    probed = machine_privilege.load(server.routines_home, mac.name, mac)
+    probed = privilege.load(server.routines_home, mac.name, mac)
     return {**view, "privileged": None if probed is None else probed["privileged"],
             "privilege_why": "" if probed is None else str(probed.get("why") or "")}
 
@@ -144,19 +143,19 @@ async def scan_host(request: Request, body: ScanBody) -> dict:
 async def test_machine(request: Request, name: str) -> dict:
     """Connect to a catalog machine and run `true` — the exact host-key-pinned, keyed path a run
     uses. Surfaces resolution warnings (unset key_var, missing host_key) alongside the result.
-    A reachable box is then asked who its login is (`machine_privilege.probe`): a root login
+    A reachable box is then asked who its login is (`privilege.probe`): a root login
     puts every routine bound to it under the root command check.
     """
     server = server_of(request)
     if name not in server.machines:
         raise HTTPException(404, f"no machine {name!r}")
-    env, warnings = machines_mod.machines_for_routine([name], server.machines)
+    env, warnings = bindings.machines_for_routine([name], server.machines)
 
     def call() -> dict:
         result = _parse_util_json(*_run_remote(server, ["test", name, "--json"], env))
         result["warnings"] = warnings
         if result.get("ok"):
-            probed = machine_privilege.probe(server, name)
+            probed = privilege.probe(server, name)
             result |= {"privileged": probed["privileged"], "privilege_why": probed["why"]}
         return result
 

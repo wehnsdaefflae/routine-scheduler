@@ -14,8 +14,8 @@ import logging
 from rsched.connections import store as oauth_store
 from rsched.engine.loop.run_context import RunContext
 from rsched.execution import utils_run
-from rsched.machines import machines
-from rsched.machines.machine_queue import REMOTE_UTIL
+from rsched.machines import bindings
+from rsched.machines.remote import REMOTE_UTIL
 
 log = logging.getLogger("rsched.engine.actions.exec_env")
 
@@ -59,19 +59,19 @@ def _machine_env(ctx: RunContext, util: str) -> dict[str, str]:
     `calls: remote` gets the machine's metadata without it.
     """
     from rsched.engine.asks.rootcheck import run_mode
-    from rsched.machines.machine_privilege import is_root
+    from rsched.machines.privilege import is_root
 
     bound = list(ctx.routine.machines or [])
     bound += [eid.partition(":")[2] for eid in sorted(ctx.granted_now)
               if eid.startswith("machine:") and eid.partition(":")[2] not in bound]
     if not bound:
         return {}
-    env, warnings = machines.machines_for_routine(bound, ctx.server.machines)
+    env, warnings = bindings.machines_for_routine(bound, ctx.server.machines)
     for w in warnings:                       # a broken binding must not fail SILENTLY
         log.warning("machines: %s", w)
     if util != REMOTE_UTIL and run_mode(ctx) != "off":
-        keys = json.loads(env[machines.MACHINE_KEYS_VAR])
-        env[machines.MACHINE_KEYS_VAR] = json.dumps(
+        keys = json.loads(env[bindings.MACHINE_KEYS_VAR])
+        env[bindings.MACHINE_KEYS_VAR] = json.dumps(
             {name: pem for name, pem in keys.items() if not is_root(ctx.server, name)},
             separators=(",", ":"))
     return env

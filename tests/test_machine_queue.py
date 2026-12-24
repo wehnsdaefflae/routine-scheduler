@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from rsched.machines import machine_queue as mq
+from rsched.machines import jobqueue as mq
 
 
 def _t(holder: str, job: str, submitted: str, **extra) -> dict:
@@ -137,7 +137,7 @@ def test_a_util_that_cannot_answer_records_why(tmp_path, monkeypatch):
                              machines={"predator": mac})
     # `resolve_machines` owns BOTH env-var shapes the util reads — the metadata list and
     # `{machine NAME: PEM}`. `refresh` must go through it rather than assembling either by hand.
-    monkeypatch.setattr("rsched.machines.machines.resolve_machines",
+    monkeypatch.setattr("rsched.machines.bindings.resolve_machines",
                         lambda names, catalog, secrets: ([{"name": n} for n in names], {}, []))
     monkeypatch.setattr("rsched.sandbox.sandbox.base_policy", lambda s: None)
     monkeypatch.setattr("rsched.execution.utils_run.run_util",
@@ -151,7 +151,7 @@ def test_a_util_that_cannot_answer_records_why(tmp_path, monkeypatch):
 def test_refresh_hands_the_util_the_shapes_the_resolver_defines(tmp_path, monkeypatch):
     """Regression, found live: the PEM dict was keyed by `key_var` instead of by MACHINE NAME, so
     the util answered "no private key available" and every mirror recorded UNKNOWN forever. The
-    contract has one owner — `machines.resolve_machines` — and refresh must use it."""
+    contract has one owner — `bindings.resolve_machines` — and refresh must use it."""
     import json
     from types import SimpleNamespace
 
@@ -160,7 +160,7 @@ def test_refresh_hands_the_util_the_shapes_the_resolver_defines(tmp_path, monkey
                           description="", tags=[])
     server = SimpleNamespace(routines_home=tmp_path, libraries_home=tmp_path / "lib",
                              machines={"predator": mac})
-    monkeypatch.setattr("rsched.machines.machines.resolve_machines",
+    monkeypatch.setattr("rsched.machines.bindings.resolve_machines",
                         lambda names, catalog, secrets: ([{"name": "predator"}],
                                                          {"predator": "PEM"}, []))
     monkeypatch.setattr("rsched.sandbox.sandbox.base_policy", lambda s: None)
@@ -184,7 +184,7 @@ def _exclusive_server(tmp_path, monkeypatch, run_util):
                           port=22, host_key="", workdir="", share="", description="", tags=[])
     server = SimpleNamespace(routines_home=tmp_path, libraries_home=tmp_path / "lib",
                              machines={"predator": mac})
-    monkeypatch.setattr("rsched.machines.machines.resolve_machines",
+    monkeypatch.setattr("rsched.machines.bindings.resolve_machines",
                         lambda names, catalog, secrets: ([{"name": n} for n in names], {}, []))
     monkeypatch.setattr("rsched.sandbox.sandbox.base_policy", lambda s: None)
     monkeypatch.setattr("rsched.execution.utils_run.run_util", run_util)
@@ -234,7 +234,7 @@ def test_an_unreachable_box_is_logged_once_not_once_a_minute(tmp_path, monkeypat
     the mirror itself carries the current reason for every reader."""
     server = _exclusive_server(tmp_path, monkeypatch,
                               lambda *a, **k: (1, "", "connect: timed out"))
-    with caplog.at_level("WARNING", logger="rsched.machines.machine_queue"):
+    with caplog.at_level("WARNING", logger="rsched.machines.jobqueue"):
         mq.refresh(server)
         _age_the_mirror(tmp_path, "predator", mq.REFRESH_AFTER_S + 5)
         mq.refresh(server)

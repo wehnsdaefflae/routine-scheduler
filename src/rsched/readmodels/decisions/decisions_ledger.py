@@ -41,7 +41,7 @@ def _audit_decisions(server) -> list[dict]:
     report, the durable answered-markers and the inbox (the queued answers) are unchanged.
     """
     from rsched.hooks.store import hooks_path
-    from rsched.items.item_records import SELF_AUDIT_SLUG
+    from rsched.items.records import SELF_AUDIT_SLUG
 
     rdir = server.routines_home / SELF_AUDIT_SLUG
     # The STREAM is what the rows are read from now, so it is what the cache has to watch: a
@@ -97,7 +97,7 @@ def _audit_decisions_fresh(rdir: Path) -> list[dict]:
     ask, which the answer POST accepts. Nothing is hidden by this: every decision, at every
     status, is still listed on the Messages page (`readmodels.items`) with its status.
     """
-    from rsched.items.item_records import SELF_AUDIT_SLUG, read_report
+    from rsched.items.records import SELF_AUDIT_SLUG, read_report
     from rsched.messages.api_audit import queued_messages
 
     # FROM THE HOOK STREAM, not from `audit/report.json` (F945 step 5): the rows this ledger

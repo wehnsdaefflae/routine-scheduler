@@ -1,4 +1,4 @@
-"""The setup wizard's key and install commands (machine_access.py): a generated key reads back
+"""The setup wizard's key and install commands (machines/access.py): a generated key reads back
 to the same public half, the pasted account line is idempotent when actually run, and the
 agent line carries the shipped setup script and refuses a name it would splice unquoted."""
 
@@ -11,7 +11,7 @@ import subprocess
 import pytest
 
 from rsched.core.paths import repo_root
-from rsched.machines import machine_access as access
+from rsched.machines import access
 
 
 def test_a_generated_key_reads_back_to_its_public_half():

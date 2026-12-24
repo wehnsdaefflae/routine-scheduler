@@ -24,7 +24,7 @@ request" — deliberately, because the backlog is a producer's view and the summ
 reader's.
 
 Items are a READ MODEL: five files on disk are merged into one shape on demand
-(`rsched/readmodels/items/items.py` for the four maintenance sources, `rsched/items/item_reports.py`
+(`rsched/readmodels/items/items.py` for the four maintenance sources, `rsched/items/reports.py`
 for an `R<n>`'s own shape and derived status, `rsched/readmodels/items/summaries.py` for the fifth).
 The report half sits apart because it answers a different question: a finding's status is READ
 from what self-audit wrote, a report's is DERIVED from the event rows the engine stamped. Both
@@ -40,13 +40,13 @@ the engine's own finish ever touches.
 
 | file | owner | contributes |
 | --- | --- | --- |
-| `<self-audit>/audit/report.json` | the self-audit routine — and since F945 step 5 a source NO engine read opens: the daemon observes it onto the stream below and every item surface reads it from there, with one deliberate exception (the backfill that carries the pre-stream history, `item_records.read_file_records`). Step 5 cut over the item index; the two readings that still opened the file — the deferral-orphan banner and the Decisions page's answerable cards — were cut over after it, through `item_records.read_report`, which is the CURRENT report folded from the stream in this file's own shape | findings + decisions, and their CURRENT status — as the stream carries them, verbatim |
+| `<self-audit>/audit/report.json` | the self-audit routine — and since F945 step 5 a source NO engine read opens: the daemon observes it onto the stream below and every item surface reads it from there, with one deliberate exception (the backfill that carries the pre-stream history, `items.records.read_file_records`). Step 5 cut over the item index; the two readings that still opened the file — the deferral-orphan banner and the Decisions page's answerable cards — were cut over after it, through `items.records.read_report`, which is the CURRENT report folded from the stream in this file's own shape | findings + decisions, and their CURRENT status — as the stream carries them, verbatim |
 | `<self-audit>/audit/changelog.jsonl` | the self-audit routine | the archive: which commit addressed which item, when (`commit` empty for a builder completion without a release, whose items self-audit settles) |
 | `<self-audit>/audit/decisions-answered.json` | the web layer (`api_audit`) | durable "the user answered this decision" markers |
-| `<routines>/.control/hooks.jsonl` | the engine (`rsched/hooks/reportproj`, D152) — the SOURCE, written first, and since step 9 also what every report surface READS (`rsched/hooks/reportread`) | every report a run filed, and how far an addressed one got; since F945 also every finding and decision the engine has observed (`rsched/hooks/itemproj`), so one stream carries all of it — and the Messages page reads it WHOLE: `readmodels/hook_activity.whole_stream` folds every row by whom it concerns (`rsched/hooks/hookwho`) and reports how many of them it attributed, so a source no reading places is visible as a gap rather than absent |
+| `<routines>/.control/hooks.jsonl` | the engine (`rsched/hooks/reportproj`, D152) — the SOURCE, written first, and since step 9 also what every report surface READS (`rsched/hooks/reportread`) | every report a run filed, and how far an addressed one got; since F945 also every finding and decision the engine has observed (`rsched/items/records.py`), so one stream carries all of it — and the Messages page reads it WHOLE: `readmodels/hook_activity.whole_stream` folds every row by whom it concerns (`rsched/hooks/hookwho`) and reports how many of them it attributed, so a source no reading places is visible as a gap rather than absent |
 | `<routines>/.control/reports.jsonl` | the engine, as a PROJECTION of the stream above — kept for its readers OUTSIDE the engine (the operator reads it by eye, routine scripts fold it); no engine read opens it | the same reports, in the same bytes it has always had |
 | `<routines>/.control/config-changes.jsonl` | the web layer, at every door that writes a routine's `routine.yaml` (`rsched/configlog`, F1020): the shared choreography `web/routines_common.write_routine_config`, the grant apply, and the grant-decision rows. Append-only, written AFTER the config write has landed and unable to refuse one, so it is a LOWER BOUND on what happened — a line that is there happened | one row per change: the routine, the fields, each field's before/after, the authority it ran under (every config-mutating route refuses the routine token, so a write that reached one was the operator's) and the door it came in by. `configlog.provenance` answers "who authorized this field", so a bleed check can say "granted by the operator on the routine page at 14:02" instead of "changed", and "nothing recorded it" is a DIFFERENT answer from drift |
-| `<routines>/.control/item-records.json` | the daemon (`daemon/item_record_watch` → `rsched/items/item_records.py`), as a PROJECTION of the stream above — the hook is written first and this file is folded from it (`rsched/hooks/itemproj`, F945), in the same bytes and for the same readers it has always had | the LAST RECORDED row of every finding and decision `report.json` ever carried, and when it left |
+| `<routines>/.control/item-records.json` | the daemon (`daemon/item_record_watch` → `rsched/items/records.py`), as a PROJECTION of the stream above — the hook is written first and this file is folded from it (F945), in the same bytes and for the same readers it has always had | the LAST RECORDED row of every finding and decision `report.json` ever carried, and when it left |
 
 `report.json` carries only the CURRENT window (schema 1: `run_id`, `generated`,
 `since{commit,window}`, `summary`, `findings[]`, `decisions[]`) — a report lists the items
@@ -337,7 +337,7 @@ that still read "no target" would be re-routed by the very triage query the fold
 satisfy, which is F492 again one level down. How it got there is not lost: `superseded` names
 the carrier, and the card renders `folded into R<n> → <owner>` in place of the sender→target
 line. The fold is a CHAIN — a carrier can
-itself be taken over later — and `readmodels/item_reports.resolved_carriers` follows it to the
+itself be taken over later — and `items.reports.resolved_carriers` follows it to the
 live thread, so a row never reads the status of an intermediate nobody is working. First fold
 wins: a row belongs to exactly one thread, and a second carrier cannot steal one another is
 already answering for. A `supersedes` naming such a row is REFUSED, and the refusal answers per

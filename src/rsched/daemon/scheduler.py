@@ -207,7 +207,7 @@ class Scheduler:
         containerbirth.log_boot_reap(self.server.routines_home, fixed, woke)   # F799
         restart.clear_shutdown_mark(self.server.routines_home)   # a mark is ONE exit's evidence
         await self.detached.reconcile()
-        from rsched.machines.machine_mounts import (
+        from rsched.machines.mounts import (
             sweep_stale_mount_keys,  # crashed runs leave key dirs
         )
         sweep_stale_mount_keys()
@@ -327,19 +327,19 @@ class Scheduler:
         self._off_tick_tasks[key] = asyncio.create_task(work())
 
     def _refresh_machine_queues(self) -> None:
-        """Mirror every EXCLUSIVE machine's job queue (rsched/machines/machine_queue.py) so the
+        """Mirror every EXCLUSIVE machine's job queue (rsched/machines/jobqueue.py) so the
         prompt and the console can read it without an SSH round-trip per reader. Off the tick in a
         thread and never fatal: a GPU box being down must not stop the scheduler, and a stale mirror
         reads as UNKNOWN rather than as a free machine — which is the one failure mode that would
         cause the collision this mechanism exists to prevent.
 
         Noticing every 5s is not the same as READING every 5s, and the two were once the same
-        call: the TTL is machine_queue's (REFRESH_AFTER_S), and ONE refresh runs at a time
+        call: the TTL is jobqueue's (REFRESH_AFTER_S), and ONE refresh runs at a time
         (`_off_tick`). An unreachable box holds each attempt for its connect timeout (20-60s), so
         a fresh attempt per tick stacked up to a dozen threads on the loop's default executor (8
         workers on the 4-core host) — the pool LibraryWatch, OAuth and every llm tailer draw from.
         """
-        from rsched.machines.machine_queue import refresh as refresh_queues
+        from rsched.machines.jobqueue import refresh as refresh_queues
 
         if not any(m.exclusive for m in (self.server.machines or {}).values()):
             return

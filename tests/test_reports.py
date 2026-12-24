@@ -17,7 +17,7 @@ from rsched.engine.actions.admin_handlers import handle_report
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
 from rsched.engine.observations.observations import format_observation
 from rsched.fleet import jobs
-from rsched.items import item_reports
+from rsched.items.reports import REF_RE
 from rsched.messages.inbox import drain_messages
 from rsched.messages.reports.reports import (
     Disposal,
@@ -544,7 +544,7 @@ def test_report_ids_stay_out_of_historical_changelog_prose():
     """
     assert items.TYPE_BY_PREFIX["R"] == "report"
     assert items.ID_RE.findall("R7 and F3") == ["F3"]
-    assert set(item_reports.REF_RE.findall("R7 and F3")) == {"R7", "F3"}
+    assert set(REF_RE.findall("R7 and F3")) == {"R7", "F3"}
 
 
 def test_observation_renders_the_filed_id(tmp_path):

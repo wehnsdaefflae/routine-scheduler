@@ -1,16 +1,11 @@
 """Which ROUTINE a run belonged to — a slug names one only for a while.
 
-Archiving moves a routine's dir to `.archive/<slug>-<run_ts>` (UTC, `ids.run_ts`, the moment it
-was archived) and frees the slug, which a new routine may take: on this instance `do-my-taxes`
-and `steward-hub-maintainer` were each archived and created again. The usage stream keys runs by
-slug alone, so two different routines' runs sit in one series under one name, and every reading
-that compares a routine's runs with each other — a change found at the boundary between them, a
-release judged on its runs before and after — would compare two routines.
-
-Every slug therefore has INCARNATIONS: its archived dirs, oldest first, then the live dir. A run
-belongs to the first one archived AFTER it started, else to the live one. An archive whose name
-carries no stamp (archived before archives were stamped) was archived at an unknown time, so it
-claims a slug's runs only where no live routine does.
+Archiving moves a routine's dir to `.archive/<slug>-<run_ts>` (the moment it was archived) and
+frees the slug, which a new routine may take. The usage stream keys runs by slug alone, so a
+reader comparing one routine's runs with each other would compare two routines. Every slug
+therefore has INCARNATIONS: its archived dirs, oldest first, then the live dir. A run belongs to
+the first one archived AFTER it started, else to the live one. An archive whose name carries no
+stamp was archived at an unknown time, so it claims a slug's runs only where no live routine does.
 """
 
 from __future__ import annotations
@@ -26,13 +21,18 @@ _STAMPED = re.compile(r"^(?P<slug>[a-z0-9][a-z0-9-]*)-(?P<ts>\d{8}-\d{6})$")
 
 @dataclass(frozen=True)
 class Incarnation:
+    """One routine that held a slug."""
+
     name: str              # the slug for the live routine, the archive's dir name otherwise
     dir: Path
-    archived: str | None   # the archive's run_ts; None for the live routine
+    #: The archive's run_ts — the upper bound of the runs it claims. None is no bound: the
+    #: live routine, or an archive that carries no stamp.
+    archived: str | None
 
     @property
     def live(self) -> bool:
-        return self.archived is None
+        """Whether this is the routine the slug names today — never an archive, stamped or not."""
+        return self.dir.parent.name != ARCHIVE
 
 
 def _is_routine(d: Path) -> bool:
@@ -40,6 +40,7 @@ def _is_routine(d: Path) -> bool:
 
 
 def archived_dirs(routines_home: Path) -> list[Path]:
+    """Every entry of the archive, sorted by name."""
     archive = routines_home / ARCHIVE
     return sorted(archive.iterdir()) if archive.is_dir() else []
 
@@ -71,8 +72,7 @@ def resolver(routines_home: Path) -> Callable[[dict], str]:
     """`name_of(record)`: the name of the routine a usage record's run belonged to — the live
     slug or an archived dir's name — or the record's own `routine` where no routine dir claims
     it (a conversation, a background task, a routine deleted outright). Every reader that
-    compares or sums ONE routine's runs keys them by this, never by the bare slug: a slug that
-    was archived and created again would otherwise hand the new routine the old one's history.
+    compares or sums ONE routine's runs keys them by this, never by the bare slug.
     """
     archived = archived_dirs(routines_home)
     cache: dict[str, list[Incarnation]] = {}

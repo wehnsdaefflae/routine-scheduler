@@ -17,7 +17,8 @@ from rsched.engine.actions.exec_env import _extra_secrets, _machine_env
 from rsched.engine.loop import runtime
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
-from rsched.machines import machine_mounts, machines
+from rsched.machines import bindings, mounts
+from rsched.machines.hostkeys import known_hosts_lines
 from rsched.secrets import secrets
 from scripted_endpoint import finish, write_file
 
@@ -51,7 +52,7 @@ def _mac(name, **kw):
 def test_resolve_builds_metadata_and_keys():
     cat = {"gpu": _mac("gpu", key_var="GPU_KEY", host_key="ssh-ed25519 AAor", tags=["gpu"],
                        description="RTX 4090")}
-    meta, keys, warnings = machines.resolve_machines(["gpu"], cat, {"GPU_KEY": "PEM"})
+    meta, keys, warnings = bindings.resolve_machines(["gpu"], cat, {"GPU_KEY": "PEM"})
     assert warnings == []
     assert keys == {"gpu": "PEM"}
     assert meta[0]["name"] == "gpu" and meta[0]["has_key"] is True
@@ -60,7 +61,7 @@ def test_resolve_builds_metadata_and_keys():
 
 def test_resolve_warns_on_missing_catalog_and_unset_key():
     cat = {"gpu": _mac("gpu", key_var="GPU_KEY")}          # key_var set but secret absent
-    meta, keys, warnings = machines.resolve_machines(["gpu", "ghost"], cat, {})
+    meta, keys, warnings = bindings.resolve_machines(["gpu", "ghost"], cat, {})
     assert keys == {}                                      # no PEM available
     assert any("ghost" in w and "not in the catalog" in w for w in warnings)
     assert any("GPU_KEY" in w and "not set" in w for w in warnings)
@@ -69,30 +70,30 @@ def test_resolve_warns_on_missing_catalog_and_unset_key():
 
 
 def test_resolve_warns_when_no_key_var():
-    _meta, keys, warnings = machines.resolve_machines(["gpu"], {"gpu": _mac("gpu")}, {})
+    _meta, keys, warnings = bindings.resolve_machines(["gpu"], {"gpu": _mac("gpu")}, {})
     assert keys == {} and any("no key_var" in w for w in warnings)
 
 
 def test_machines_for_routine_env_shape():
     cat = {"gpu": _mac("gpu", key_var="GPU_KEY")}
-    env, warnings = machines.machines_for_routine(["gpu"], cat, secrets={"GPU_KEY": "PEM"})
-    assert set(env) == {machines.MACHINES_VAR, machines.MACHINE_KEYS_VAR}
-    assert json.loads(env[machines.MACHINE_KEYS_VAR]) == {"gpu": "PEM"}
-    assert json.loads(env[machines.MACHINES_VAR])[0]["host"] == "10.0.0.9"
+    env, warnings = bindings.machines_for_routine(["gpu"], cat, secrets={"GPU_KEY": "PEM"})
+    assert set(env) == {bindings.MACHINES_VAR, bindings.MACHINE_KEYS_VAR}
+    assert json.loads(env[bindings.MACHINE_KEYS_VAR]) == {"gpu": "PEM"}
+    assert json.loads(env[bindings.MACHINES_VAR])[0]["host"] == "10.0.0.9"
     assert warnings == []
 
 
 def test_machines_for_routine_no_bindings():
-    assert machines.machines_for_routine([], {}) == ({}, [])
+    assert bindings.machines_for_routine([], {}) == ({}, [])
 
 
 def test_machine_env_vars():
-    assert machines.machine_env_vars() == {"RSCHED_MACHINES", "RSCHED_MACHINE_KEYS"}
+    assert bindings.machine_env_vars() == {"RSCHED_MACHINES", "RSCHED_MACHINE_KEYS"}
 
 
 def test_dedupes_bindings():
     cat = {"gpu": _mac("gpu", key_var="K")}
-    _meta, keys, warnings = machines.resolve_machines(["gpu", "gpu"], cat, {"K": "P"})
+    _meta, keys, warnings = bindings.resolve_machines(["gpu", "gpu"], cat, {"K": "P"})
     assert keys == {"gpu": "P"} and warnings == []
 
 
@@ -142,7 +143,7 @@ def _ctx(home: Path, bound: list[str], catalog: dict):
 def test_machine_env_resolves_bindings(monkeypatch, tmp_path):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"GPU_KEY": "PEM"})
     env = _machine_env(_ctx(tmp_path, ["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}), "remote")
-    assert json.loads(env[machines.MACHINE_KEYS_VAR]) == {"gpu": "PEM"}
+    assert json.loads(env[bindings.MACHINE_KEYS_VAR]) == {"gpu": "PEM"}
 
 
 def test_machine_env_no_bindings(tmp_path):
@@ -152,7 +153,7 @@ def test_machine_env_no_bindings(tmp_path):
 def test_extra_secrets_merges_connections_and_machines(monkeypatch, tmp_path):
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"GPU_KEY": "PEM"})
     env = _extra_secrets(_ctx(tmp_path, ["gpu"], {"gpu": _mac("gpu", key_var="GPU_KEY")}))
-    assert machines.MACHINE_KEYS_VAR in env
+    assert bindings.MACHINE_KEYS_VAR in env
 
 
 # --------------------------------------------------------------------------- config ----------
@@ -187,7 +188,7 @@ def test_unknown_machine_key_surfaced(tmp_path):
 # ---------------------------------------------------------------------- share mounts ---------
 def test_sshfs_argv_shape():
     mac = _mac("gpu", port=2222, share="/srv/data")
-    argv = machine_mounts.sshfs_argv(mac, Path("/r/mnt/gpu"), Path("/k/key"), Path("/k/known"))
+    argv = mounts.sshfs_argv(mac, Path("/r/mnt/gpu"), Path("/k/key"), Path("/k/known"))
     assert argv[0] == "sshfs"
     assert f"{mac.user}@{mac.host}:/srv/data" in argv and "/r/mnt/gpu" in argv
     assert "-p" in argv and "2222" in argv and "StrictHostKeyChecking=yes" in argv
@@ -196,12 +197,12 @@ def test_sshfs_argv_shape():
 
 
 def test_known_hosts_lines_by_port():
-    assert machine_mounts.known_hosts_lines("h", 22, "ssh-ed25519 AAA") == ["h ssh-ed25519 AAA"]
-    assert machine_mounts.known_hosts_lines("h", 2222, "x ssh-rsa BBB") == ["[h]:2222 ssh-rsa BBB"]
+    assert known_hosts_lines("h", 22, "ssh-ed25519 AAA") == ["h ssh-ed25519 AAA"]
+    assert known_hosts_lines("h", 2222, "x ssh-rsa BBB") == ["[h]:2222 ssh-rsa BBB"]
 
 
 def test_routine_mount_dir(tmp_path):
-    assert machine_mounts.routine_mount_dir(tmp_path) == tmp_path / "mnt"
+    assert mounts.routine_mount_dir(tmp_path) == tmp_path / "mnt"
 
 
 def test_a_hung_unmount_is_given_up_on_and_the_next_helper_tried(tmp_path, monkeypatch):
@@ -218,21 +219,21 @@ def test_a_hung_unmount_is_given_up_on_and_the_next_helper_tried(tmp_path, monke
             raise subprocess.TimeoutExpired(argv, kw.get("timeout") or 0)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr(machine_mounts.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(machine_mounts.subprocess, "run", fake_run)
-    machine_mounts._unmount_path(tmp_path / "mnt" / "gpu")
+    monkeypatch.setattr(mounts.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(mounts.subprocess, "run", fake_run)
+    mounts._unmount_path(tmp_path / "mnt" / "gpu")
     assert [name for name, _t in calls] == ["fusermount3", "fusermount"]
-    assert all(t == machine_mounts.UNMOUNT_TIMEOUT_S for _n, t in calls)
+    assert all(t == mounts.UNMOUNT_TIMEOUT_S for _n, t in calls)
 
 
 def test_ensure_gitignore_idempotent(tmp_path):
     from rsched.core.paths import ensure_gitignored
 
     (tmp_path / ".gitignore").write_text("runs/\n", encoding="utf-8")
-    ensure_gitignored(tmp_path, machine_mounts.MOUNT_SUBDIR, "remote-machine share mounts")
+    ensure_gitignored(tmp_path, mounts.MOUNT_SUBDIR, "remote-machine share mounts")
     gi = (tmp_path / ".gitignore").read_text(encoding="utf-8")
     assert "mnt/" in gi and "runs/" in gi and "# remote-machine share mounts" in gi
-    ensure_gitignored(tmp_path, machine_mounts.MOUNT_SUBDIR, "again")     # idempotent
+    ensure_gitignored(tmp_path, mounts.MOUNT_SUBDIR, "again")     # idempotent
     assert (tmp_path / ".gitignore").read_text(encoding="utf-8").count("mnt/") == 1
     (tmp_path / ".gitignore").write_text(".venv\n", encoding="utf-8")      # no slash: enough
     ensure_gitignored(tmp_path, ".venv", "the scripts venv")
@@ -240,16 +241,16 @@ def test_ensure_gitignore_idempotent(tmp_path):
 
 
 def _share_setup(tmp_path, monkeypatch, *, sshfs=True, run_rc=0, live=True):
-    monkeypatch.setattr(machine_mounts.shutil, "which",
+    monkeypatch.setattr(mounts.shutil, "which",
                         lambda b: "/usr/bin/sshfs" if (sshfs and b == "sshfs") else None)
     # No real sshfs runs in the suite, so nothing is ever a real mount: steer the liveness
     # probe directly. `live=False` is the R514 case — sshfs exits 0, the mount never comes up.
-    monkeypatch.setattr(machine_mounts, "mount_is_live", lambda mp: live)
-    monkeypatch.setattr(machine_mounts, "MOUNT_LIVE_TIMEOUT_S", 0.0)
-    monkeypatch.setattr(machine_mounts, "_mount_base", lambda: tmp_path / ".mounts")
+    monkeypatch.setattr(mounts, "mount_is_live", lambda mp: live)
+    monkeypatch.setattr(mounts, "MOUNT_LIVE_TIMEOUT_S", 0.0)
+    monkeypatch.setattr(mounts, "_mount_base", lambda: tmp_path / ".mounts")
     (tmp_path / ".mounts").mkdir(exist_ok=True)
     if run_rc is not None:
-        monkeypatch.setattr(machine_mounts.subprocess, "run",
+        monkeypatch.setattr(mounts.subprocess, "run",
                             lambda *a, **k: SimpleNamespace(returncode=run_rc, stdout="", stderr="x"))
     mac = _mac("gpu", key_var="K", host_key="ssh-ed25519 AAA", share="/srv")
     routine = SimpleNamespace(dir=tmp_path / "routine", machines=["gpu"])
@@ -260,24 +261,24 @@ def _share_setup(tmp_path, monkeypatch, *, sshfs=True, run_rc=0, live=True):
 def test_mount_skips_when_no_share(tmp_path):
     routine = SimpleNamespace(dir=tmp_path, machines=["gpu"])
     server = SimpleNamespace(machines={"gpu": _mac("gpu", key_var="K")})   # no share
-    assert machine_mounts.mount_routine_shares(routine, server, secrets={"K": "P"}) == ([], {})
+    assert mounts.mount_routine_shares(routine, server, secrets={"K": "P"}) == ([], {})
 
 
 def test_mount_skips_when_sshfs_missing(tmp_path, monkeypatch):
     routine, server = _share_setup(tmp_path, monkeypatch, sshfs=False, run_rc=None)
-    mounted, unavailable = machine_mounts.mount_routine_shares(routine, server, secrets={"K": "P"})
+    mounted, unavailable = mounts.mount_routine_shares(routine, server, secrets={"K": "P"})
     assert mounted == [] and "sshfs" in unavailable["gpu"]
 
 
 def test_mount_skips_when_key_unset(tmp_path, monkeypatch):
     routine, server = _share_setup(tmp_path, monkeypatch, run_rc=None)
-    mounted, unavailable = machine_mounts.mount_routine_shares(routine, server, secrets={})
+    mounted, unavailable = mounts.mount_routine_shares(routine, server, secrets={})
     assert mounted == [] and unavailable == {"gpu": "no private key"}
 
 
 def test_mount_nonfatal_on_sshfs_failure(tmp_path, monkeypatch):
     routine, server = _share_setup(tmp_path, monkeypatch, run_rc=1)       # sshfs exits nonzero
-    mounted, unavailable = machine_mounts.mount_routine_shares(routine, server, secrets={"K": "PEM"})
+    mounted, unavailable = mounts.mount_routine_shares(routine, server, secrets={"K": "PEM"})
     assert mounted == [] and "sshfs failed" in unavailable["gpu"]
 
 
@@ -289,9 +290,9 @@ def test_mount_is_live_distinguishes_plain_dir_from_mount(tmp_path, monkeypatch)
     """
     d = tmp_path / "mp"
     d.mkdir()
-    assert machine_mounts.mount_is_live(d) is False              # exists, readable, but not a mount
-    monkeypatch.setattr(machine_mounts.Path, "is_mount", lambda self: True)
-    assert machine_mounts.mount_is_live(d) is True
+    assert mounts.mount_is_live(d) is False              # exists, readable, but not a mount
+    monkeypatch.setattr(mounts.Path, "is_mount", lambda self: True)
+    assert mounts.mount_is_live(d) is True
 
 
 def test_mount_is_live_reports_stale_endpoint_as_dead(tmp_path, monkeypatch):
@@ -299,13 +300,13 @@ def test_mount_is_live_reports_stale_endpoint_as_dead(tmp_path, monkeypatch):
     propagate, and never be mistaken for an empty share."""
     d = tmp_path / "mp"
     d.mkdir()
-    monkeypatch.setattr(machine_mounts.Path, "is_mount", lambda self: True)
+    monkeypatch.setattr(mounts.Path, "is_mount", lambda self: True)
 
     def boom(_p):
         raise OSError(107, "Transport endpoint is not connected")
 
-    monkeypatch.setattr(machine_mounts.os, "scandir", boom)
-    assert machine_mounts.mount_is_live(d) is False
+    monkeypatch.setattr(mounts.os, "scandir", boom)
+    assert mounts.mount_is_live(d) is False
 
 
 def test_mount_removes_lookalike_dir_when_never_live(tmp_path, monkeypatch):
@@ -315,7 +316,7 @@ def test_mount_removes_lookalike_dir_when_never_live(tmp_path, monkeypatch):
     silently land on local disk.
     """
     routine, server = _share_setup(tmp_path, monkeypatch, run_rc=0, live=False)
-    mounted, unavailable = machine_mounts.mount_routine_shares(routine, server, secrets={"K": "PEM"})
+    mounted, unavailable = mounts.mount_routine_shares(routine, server, secrets={"K": "PEM"})
     assert mounted == []
     assert "never became a readable mount" in unavailable["gpu"]
     assert not (tmp_path / "routine" / "mnt" / "gpu").exists()
@@ -326,7 +327,7 @@ def test_remove_lookalike_never_deletes_data(tmp_path):
     mp = tmp_path / "mp"
     mp.mkdir()
     (mp / "keep.txt").write_text("data", encoding="utf-8")
-    machine_mounts._remove_lookalike_mountpoint(mp)
+    mounts._remove_lookalike_mountpoint(mp)
     assert (mp / "keep.txt").read_text(encoding="utf-8") == "data"
 
 
@@ -338,10 +339,10 @@ SENTINEL_SHARE = SimpleNamespace(name="gpu")
 
 def test_run_routine_mounts_then_unmounts(make_routine, scripted, monkeypatch):
     calls: list = []
-    monkeypatch.setattr(machine_mounts, "mount_routine_shares",
+    monkeypatch.setattr(mounts, "mount_routine_shares",
                         lambda routine, server, **k: (calls.append("mount"),
                                                       ([SENTINEL_SHARE], {}))[1])
-    monkeypatch.setattr(machine_mounts, "unmount_routine_shares",
+    monkeypatch.setattr(mounts, "unmount_routine_shares",
                         lambda mounted: calls.append(("unmount", mounted)))
     d = make_routine(slug="mountr")
     scripted([write_file("state/out.txt", content="x"), finish(summary="done")])
@@ -353,9 +354,9 @@ def test_run_routine_mounts_then_unmounts(make_routine, scripted, monkeypatch):
 
 def test_run_routine_unmounts_even_when_loop_raises(make_routine, scripted, monkeypatch):
     unmounted: list = []
-    monkeypatch.setattr(machine_mounts, "mount_routine_shares",
+    monkeypatch.setattr(mounts, "mount_routine_shares",
                         lambda routine, server, **k: ([SENTINEL_SHARE], {}))
-    monkeypatch.setattr(machine_mounts, "unmount_routine_shares", unmounted.append)
+    monkeypatch.setattr(mounts, "unmount_routine_shares", unmounted.append)
 
     class BoomLoop:
         def __init__(self, *a, **k):
@@ -378,7 +379,7 @@ def test_mount_success_returns_share_and_scopes_key(tmp_path, monkeypatch):
     mountpoint, the PEM written 0600 into a daemon-private keydir beside a pinned
     known_hosts, and mnt/ gitignored; unmount removes the keydir again."""
     routine, server = _share_setup(tmp_path, monkeypatch, run_rc=0)
-    got, unavailable = machine_mounts.mount_routine_shares(routine, server, secrets={"K": "PEM-KEY"})
+    got, unavailable = mounts.mount_routine_shares(routine, server, secrets={"K": "PEM-KEY"})
     assert len(got) == 1 and unavailable == {}
     ms = got[0]
     assert ms.name == "gpu"
@@ -389,7 +390,7 @@ def test_mount_success_returns_share_and_scopes_key(tmp_path, monkeypatch):
     assert "ssh-ed25519 AAA" in (ms.keydir / "known_hosts").read_text(encoding="utf-8")
     assert "mnt/" in (tmp_path / "routine" / ".gitignore").read_text(encoding="utf-8")
 
-    machine_mounts.unmount_routine_shares(got)
+    mounts.unmount_routine_shares(got)
     assert not ms.keydir.exists()              # the PEM never outlives the run
 
 
@@ -400,9 +401,9 @@ def test_sweep_survives_unreadable_mounts(tmp_path, monkeypatch):
     base = tmp_path / ".mounts"
     base.mkdir()
     (base / "stale").mkdir()
-    monkeypatch.setattr(machine_mounts, "config_file", lambda: tmp_path / "config.yaml")
+    monkeypatch.setattr(mounts, "config_file", lambda: tmp_path / "config.yaml")
     base.chmod(0o000)
     try:
-        assert machine_mounts.sweep_stale_mount_keys() == 0
+        assert mounts.sweep_stale_mount_keys() == 0
     finally:
         base.chmod(0o755)

@@ -19,7 +19,7 @@ Judged against the LIVE vocabulary, never a copy of one — the discipline
 * a workflow slug — `workflows.library.list_workflows`, the library on disk;
 * a lane member — `registry.scan`, the routines that exist;
 * `on_failure` — `lanes.ON_FAILURE`, the store's own tuple;
-* a cron — `lanes._check_cron`, the same croniter call `lanes.create` makes;
+* a cron — `lanes.check_cron`, the same croniter call `lanes.create` makes;
 * a routine slug's shape — `ids.is_slug`, the function `workflows.scaffold` raises on.
 
 A second hardcoded list here would be the defect in a new place, so there is none.
@@ -162,7 +162,7 @@ def _lane_problem(server, fields: dict) -> str:
                 "the accept click.")
     if "cron" in fields:
         try:
-            lanes._check_cron(str(fields.get("cron") or ""))
+            lanes.check_cron(str(fields.get("cron") or ""))
         except ValueError as exc:
             return (f"cron: {exc}. A lane schedule is a five-field cron expression in the "
                     "server's zone, e.g. '0 10 * * *'; '' clears one.")

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from rsched.core import memo
-from rsched.items import item_records
+from rsched.items import records
 from rsched.readmodels.items import items as items_model
 
 
@@ -28,8 +28,8 @@ def test_the_index_serves_the_current_rows_with_the_report_file_gone(tmp_path):
     has its findings and decisions, with the prose and the fields it shows for each.
     """
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report([{"id": "F2", "status": "open", "title": "a finding",
-                                         "detail": "d", "severity": "problem"}],
+    records.observe(home, _report([{"id": "F2", "status": "open", "title": "a finding",
+                                    "detail": "d", "severity": "problem"}],
                                        [{"id": "D2", "status": "open", "title": "a decision",
                                          "detail": "d", "options": ["a", "b"]}]))
     assert not (rd / "audit" / "report.json").exists()      # never written in this fixture
@@ -53,7 +53,7 @@ def test_the_deferral_orphans_come_from_the_stream_with_the_file_gone(tmp_path):
     home, rd = _home(tmp_path)
     # The shape `find` looks for: a row that DEFERS to a carrier, and a carrier that CLOSED
     # without its closure naming the deferred row.
-    item_records.observe(home, _report(
+    records.observe(home, _report(
         [{"id": "F324", "status": "addressed", "title": "the panel",
           "detail": "the live rendering is deferred to F900"},
          {"id": "F900", "status": "addressed", "title": "the carrier",
@@ -73,8 +73,8 @@ def test_the_decisions_ledger_comes_from_the_stream_with_the_file_gone(tmp_path)
 
     home, rd = _home(tmp_path)
     (rd / "inbox").mkdir(exist_ok=True)
-    item_records.observe(home, _report([], [{"id": "D7", "title": "Pick a path",
-                                             "detail": "context", "status": "open",
+    records.observe(home, _report([], [{"id": "D7", "title": "Pick a path",
+                                        "detail": "context", "status": "open",
                                              "options": ["A", "B"]}]))
     assert not (rd / "audit" / "report.json").exists()
     memo.reset()
@@ -95,8 +95,8 @@ def test_a_row_that_left_the_report_reaches_neither_new_reader(tmp_path):
              "options": ["A", "B"]},
             {"id": "D8", "title": "retired", "detail": "c", "status": "open",
              "options": ["A", "B"]}]
-    item_records.observe(home, _report([], both))
-    item_records.observe(home, _report([], both[:1]))   # the next report omits D8
+    records.observe(home, _report([], both))
+    records.observe(home, _report([], both[:1]))   # the next report omits D8
     memo.reset()
     assert [d["qid"] for d in _audit_decisions_fresh(rd)] == ["audit:D7"]
 
@@ -116,8 +116,8 @@ def test_neither_of_the_last_two_readers_opens_the_report_file(tmp_path, monkeyp
                              "detail": "deferred the rest to F900"}],
                            [{"id": "D99", "title": "file only", "detail": "c",
                              "status": "open", "options": ["A", "B"]}])), encoding="utf-8")
-    item_records.observe(home, _report([], [{"id": "D7", "title": "on the stream",
-                                             "detail": "c", "status": "open",
+    records.observe(home, _report([], [{"id": "D7", "title": "on the stream",
+                                        "detail": "c", "status": "open",
                                              "options": ["A", "B"]}]))
     (rd / "audit" / "changelog.jsonl").write_text(
         json.dumps({"ts": "t", "commit": "c", "items": ["F99"],
@@ -142,8 +142,8 @@ def test_the_index_never_opens_the_report_file(tmp_path, monkeypatch):
     """
     home, rd = _home(tmp_path)
     (rd / "audit" / "report.json").write_text(json.dumps(_report([])), encoding="utf-8")
-    item_records.observe(home, _report([{"id": "F4", "status": "open", "title": "t",
-                                         "detail": "d"}]))
+    records.observe(home, _report([{"id": "F4", "status": "open", "title": "t",
+                                    "detail": "d"}]))
     opened: list[str] = []
     real = Path.read_text
 
@@ -162,8 +162,8 @@ def test_a_row_only_the_report_file_holds_is_not_served(tmp_path):
     the file with no observation behind it is not an item any surface has.
     """
     home, rd = _home(tmp_path)
-    item_records.observe(home, _report([{"id": "F5", "status": "open",
-                                         "title": "on the stream", "detail": "d"}]))
+    records.observe(home, _report([{"id": "F5", "status": "open",
+                                    "title": "on the stream", "detail": "d"}]))
     (rd / "audit" / "report.json").write_text(
         json.dumps(_report([{"id": "F5", "status": "open", "title": "on the stream",
                              "detail": "d"},

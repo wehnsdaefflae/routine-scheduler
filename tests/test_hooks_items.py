@@ -9,9 +9,8 @@ import pytest
 
 from rsched.hooks import store as hookstore
 from rsched.hooks.model import SOURCES, from_record
-from rsched.items import item_records
-from rsched.items.iteminv import hook_of_record, seed_hooks
-from rsched.items.itemproj import SOURCE, rebuild, record_of
+from rsched.items import records
+from rsched.items.records import SOURCE, hook_of_record, rebuild, record_of, seed_hooks
 
 #: One record per shape the live store holds, measured over all 1,308 of them: `evidence` as a
 #: list and as a bare string, `proof` as a dict, `handed` as None, `addressed` as a list, an id
@@ -120,18 +119,18 @@ def test_the_record_store_is_the_stream_folded(tmp_path):
     the fold of the hook stream alone. While that holds, the store is a derived view and the
     engine has one place that knows what an item is, even though the file's bytes are unchanged.
     The left side reads the FILE deliberately: since step 3 `read_records` IS the fold
-    (`hooks/itemread`), writing it here would compare the fold with itself and pass however
+    (`items/records`), writing it here would compare the fold with itself and pass however
     wrong the projection had gone — the one assertion this whole step rests on, turned vacuous.
     """
     home, _rd = _home(tmp_path)
-    item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
+    records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
                                          "detail": "d", "owner": "scheduler-builder"}],
                                        [{"id": "D1", "status": "settled", "title": "b",
                                          "detail": "d", "options": ["x"]}]))
-    item_records.observe(home, _report([{"id": "F1", "status": "in_progress", "title": "a",
+    records.observe(home, _report([{"id": "F1", "status": "in_progress", "title": "a",
                                          "detail": "d", "owner": "scheduler-builder"}]))
 
-    assert item_records.read_file_records(home) == rebuild(home)
+    assert records.read_file_records(home) == rebuild(home)
     assert [h.id for h in _item_hooks(home) if h.id] == ["F1", "D1", "F1"]
 
 
@@ -144,10 +143,10 @@ def test_only_a_changed_row_is_written_whole(tmp_path):
     home, _rd = _home(tmp_path)
     rows = [{"id": "F1", "status": "open", "title": "a", "detail": "d"},
             {"id": "F2", "status": "open", "title": "b", "detail": "d"}]
-    item_records.observe(home, _report(rows))
+    records.observe(home, _report(rows))
     after_first = len(_item_hooks(home))
-    item_records.observe(home, _report(rows))
-    item_records.observe(home, _report([{**rows[0], "status": "addressed"}, rows[1]]))
+    records.observe(home, _report(rows))
+    records.observe(home, _report([{**rows[0], "status": "addressed"}, rows[1]]))
 
     entries = [h for h in _item_hooks(home) if h.id]
     observations = [h for h in _item_hooks(home) if not h.id]
@@ -163,17 +162,17 @@ def test_a_row_dropped_while_live_is_a_loss_the_stream_reports(tmp_path):
     omitted it.
     """
     home, _rd = _home(tmp_path)
-    item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
+    records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
                                          "detail": "d"},
                                         {"id": "F2", "status": "settled", "title": "b",
                                          "detail": "d"}]))
-    dropped = item_records.observe(home, _report([{"id": "F3", "status": "open", "title": "c",
+    dropped = records.observe(home, _report([{"id": "F3", "status": "open", "title": "c",
                                                    "detail": "d"}]))
 
     assert dropped == ["F1"], "only the LIVE departure is a loss"
-    records = item_records.read_file_records(home)
-    assert records["F1"]["left"] and records["F2"]["left"]
-    assert records == rebuild(home)
+    on_file = records.read_file_records(home)
+    assert on_file["F1"]["left"] and on_file["F2"]["left"]
+    assert on_file == rebuild(home)
 
 
 def test_the_pre_stream_history_is_carried_over_once(tmp_path):
@@ -184,17 +183,17 @@ def test_the_pre_stream_history_is_carried_over_once(tmp_path):
     home, _rd = _home(tmp_path)
     (home / ".control" / "item-records.json").write_text(json.dumps(RECORDS))
 
-    item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
+    records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
                                          "detail": "d"}]))
     seeded = [h.id for h in _item_hooks(home) if h.id]
-    item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
+    records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
                                          "detail": "d"}]))
 
     assert set(seeded) >= set(RECORDS), "every pre-stream record reached the stream"
     assert [h.id for h in _item_hooks(home) if h.id] == seeded, "no second seeding"
-    records = item_records.read_file_records(home)
-    assert records["F557B"] == RECORDS["F557B"], "a departed row keeps its departure stamp"
-    assert records == rebuild(home)
+    on_file = records.read_file_records(home)
+    assert on_file["F557B"] == RECORDS["F557B"], "a departed row keeps its departure stamp"
+    assert on_file == rebuild(home)
 
 
 def test_a_hook_write_failure_leaves_no_record_behind_it(tmp_path, monkeypatch):
@@ -209,9 +208,9 @@ def test_a_hook_write_failure_leaves_no_record_behind_it(tmp_path, monkeypatch):
     monkeypatch.setattr(hookstore, "write", boom)
 
     with pytest.raises(OSError):
-        item_records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
+        records.observe(home, _report([{"id": "F1", "status": "open", "title": "a",
                                              "detail": "d"}]))
-    assert item_records.read_file_records(home) == {}
+    assert records.read_file_records(home) == {}
 
 
 def test_seeding_orders_the_history_by_when_it_was_seen(tmp_path):
@@ -221,3 +220,17 @@ def test_seeding_orders_the_history_by_when_it_was_seen(tmp_path):
     hooks = seed_hooks(RECORDS)
     assert [h.id for h in hooks] == ["F557B", "F994", "D328"]
     assert [h.ts for h in hooks] == sorted(h.ts for h in hooks)
+
+
+def test_the_record_file_is_read_back_only_while_the_stream_holds_no_item(tmp_path, monkeypatch):
+    """The seed is the one read of the record file, and it is taken only by an observation
+    that finds no item row on the stream — never again once the stream carries the history."""
+    home, _rd = _home(tmp_path)
+    reads: list[int] = []
+    real = records.read_file_records
+    monkeypatch.setattr(records, "read_file_records",
+                        lambda h: (reads.append(1), real(h))[1])
+    row = {"id": "F1", "status": "open", "title": "a", "detail": "d"}
+    records.observe(home, _report([row]))
+    records.observe(home, _report([row]))
+    assert len(reads) == 1

@@ -1,4 +1,4 @@
-"""The wizard's password install (machine_bootstrap.py), against a fake `ssh` on PATH: the
+"""The wizard's password install (machines/access.py), against a fake `ssh` on PATH: the
 password reaches ssh only through the askpass helper (and sudo's stdin when asked), never argv,
 the pinned host key is the only one trusted, and a refusal is named as one."""
 
@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.machines import machine_bootstrap as boot
+from rsched.machines import access as boot
+from rsched.machines.hostkeys import known_hosts_lines
 
 HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPinnedKey"
 
@@ -31,10 +32,10 @@ def fake_ssh(tmp_path, monkeypatch):
 
 
 def test_known_hosts_lines_pin_the_catalog_key_for_host_and_port():
-    assert boot.known_hosts_lines("h", 22, HOST_KEY) == [f"h {HOST_KEY}"]
-    assert boot.known_hosts_lines("h", 2222, f"h {HOST_KEY}") == [f"[h]:2222 {HOST_KEY}"]
-    assert boot.known_hosts_lines("h", 22, f"{HOST_KEY} me@laptop") == [f"h {HOST_KEY}"]
-    assert boot.known_hosts_lines("h", 22, "garbage") == []
+    assert known_hosts_lines("h", 22, HOST_KEY) == [f"h {HOST_KEY}"]
+    assert known_hosts_lines("h", 2222, f"h {HOST_KEY}") == [f"[h]:2222 {HOST_KEY}"]
+    assert known_hosts_lines("h", 22, f"{HOST_KEY} me@laptop") == [f"h {HOST_KEY}"]
+    assert known_hosts_lines("h", 22, "garbage") == []
 
 
 def test_the_password_travels_by_askpass_and_sudo_stdin_never_argv(fake_ssh):

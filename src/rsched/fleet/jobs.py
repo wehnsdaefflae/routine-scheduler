@@ -1,42 +1,11 @@
-"""JOBS — the standing units of work a routine with the `jobs` setting keeps, and the one store
-that holds them (`state/jobs.json`, engine-owned).
+"""JOBS — the standing units of work a routine with the `jobs` setting keeps: the one
+engine-owned store that holds them (`state/jobs.json`), and which of them a run owes.
 
-A routine whose job is several pieces of ongoing work — five projects stewarded side by side,
-say — used to be five routines: five configs to keep in step, five pages, five lane members, and
-nothing that saw the whole. With `capabilities.jobs: on` it is ONE routine whose regular duties
-are its JOBS: the run creates, revises, opens, checkpoints and deletes them with the `job`
-action as work comes up, and the engine enforces that every job due this run is PROCESSED —
-opened, worked, and closed with a checkpoint — before the run may finish (docs/jobs.md).
-
-A job is a record, not a process:
-
-    {id, title, brief, state: active|paused|done, workspace, quiet_days, wake, carry, origin,
-     created, updated, by, last: {run, at, outcome, summary, accounting}, history: [...]}
-
-`origin` is the routine this job WAS, when a routine was merged into this one as a job (docs/
-jobs.md, "Merging routines"). The run never writes it — the operator records it (the routine
-page's job PATCH) — and it is what lets a report or a shared-store note addressed to that
-switched-off routine be refused WITH the way here: `recipients.suggest` names this routine and
-this job first.
-
-Its WORKSPACE (default `jobs/<id>/`) is a directory inside the routine. While a job is OPEN the
-run works in it: relative paths, scripts, shell and util calls and the memory notebook resolve
-there (`RunContext.work_dir`). That is what lets a routine's whole working tree — its recipe
-(`main.md` + `stages/`), its state files, its scripts, its notes — become a job unchanged.
-
-WHICH jobs are due this run is decided ONCE, at a fresh boot, from three sources, and FAIL-OPEN
-like every gate read (a wrong "due" costs a few turns, a wrong "not due" silently loses work):
-
-1. the run gate's own answers (`runs/<ts>/gate.json`): a check carrying `job: <id>` that found
-   work makes that job due; a check carrying no job that found work makes every job due; a
-   fire whose checks were never asked (a manual run, a resume, no gate) makes every job due;
-2. the job's own CLOCK (`clock_reasons`): work an earlier run left unprocessed (`carry`), a
-   wake date that has come, a quiet limit passed, or no gate check watching it at all;
-3. the run itself, which may open any active job it finds work for.
-
-This module is the STORE and the due computation — read by the engine (engine/jobs/jobops.py), the
-daemon's admission gate (a job due by its clock admits a fire) and the web layer (the routine
-page lists the jobs). It imports nothing from the engine.
+A job is a record, never a process: `{id, title, brief, state, workspace, quiet_days, wake,
+carry, origin, created, updated, by, last, history}`. The run changes it only through the `job`
+action; `origin` (the routine a job WAS before a merge) only the operator writes. WHICH jobs are
+due is decided once per fresh run from the run gate's answers and each job's own clock, and
+FAILS OPEN: a wrong "due" costs a few turns, a wrong "not due" silently loses work.
 """
 
 from __future__ import annotations
@@ -56,12 +25,13 @@ STATES = ("active", "paused", "done")
 #: What a checkpoint says became of the job THIS run. `deferred` is the one that leaves it
 #: owed: work exists and the run set it aside, so the next run carries it.
 OUTCOMES = ("advanced", "no-work", "blocked", "deferred")
-#: The capability setting's two values (grants.SETTING_DEFAULTS) — the user's words, on or off.
+#: The capability setting's two values, and the `capabilities:` key it is spelled with.
 LEVELS = ("off", "on")
-#: The `capabilities:` key the setting is spelled with.
 SETTING_KEY = "jobs"
+#: How many checkpoints a job keeps, and how many deleted jobs the store remembers.
 HISTORY_KEEP = 12
 DELETED_KEEP = 20
+#: Length caps on the prose a run writes into a record.
 SUMMARY_MAX = 4000
 TITLE_MAX = 160
 BRIEF_MAX = 6000
@@ -69,8 +39,7 @@ BRIEF_MAX = 6000
 
 def normalize_setting(raw: object, levels: tuple[str, ...], label: str,
                       out: dict) -> list[str]:
-    """Fold the job-layer setting of a `capabilities:` mapping into `out`, and return its
-    problems (grants.normalize_capabilities).
+    """Fold the jobs setting of a `capabilities:` mapping into `out` and return its problems.
 
     YAML 1.1 reads a bare `on`/`off` as a boolean: that is the parser's spelling of the same
     word, not a second convention, so it lands on the one canonical string.
@@ -82,8 +51,7 @@ def normalize_setting(raw: object, levels: tuple[str, ...], label: str,
     if value in levels:
         out[SETTING_KEY] = value
         return []
-    # …naming what it GOT, which is the half the operator needed: he met this message on a
-    # draft carrying `all`, the run-history dial's own word, and it said only what is accepted.
+    # Names what it GOT as well as what is accepted: the operator has to find the word to fix.
     return [f"{label}.{SETTING_KEY} must be {' or '.join(levels)}, not {given!r}"]
 
 
@@ -93,12 +61,13 @@ def store_path(routine_dir: Path) -> Path:
 
 
 def _lock_path(routine_dir: Path) -> Path:
-    # beside the repo's commit lock, inside the git dir — never a file in the tree an
-    # autocommit would sweep up (paths.repo_lock_path explains the placement)
+    # Beside the repo's commit lock, inside the git dir: never a file in the tree an
+    # autocommit would sweep up.
     return repo_lock_path(Path(routine_dir)).with_name("rsched-jobs.lock")
 
 
 def empty() -> dict:
+    """A store holding nothing: the jobs, the deleted ones, and the current run's ledger."""
     return {"version": 1, "jobs": [], "deleted": [], "run": {}}
 
 
@@ -145,6 +114,7 @@ def problems(routine_dir: Path) -> list[str]:
 
 
 def save(routine_dir: Path, doc: dict) -> None:
+    """Write the store whole. Callers changing a live store go through `editing`."""
     atomic_write_json(store_path(routine_dir), doc)
 
 
@@ -160,14 +130,17 @@ def editing(routine_dir: Path) -> Iterator[dict]:
 
 
 def find(doc: dict, tid: str) -> dict | None:
+    """The job with this id, or None."""
     return next((t for t in doc.get("jobs") or [] if t.get("id") == tid), None)
 
 
 def workspace_rel(job: dict) -> str:
+    """The job's workspace relative to the routine: its own, else `jobs/<id>`."""
     return str(job.get("workspace") or f"{JOBS_DIR}/{job['id']}").strip("/")
 
 
 def workspace(routine_dir: Path, job: dict) -> Path:
+    """The directory an OPEN job's relative paths, scripts and memory resolve in."""
     return Path(routine_dir) / workspace_rel(job)
 
 
@@ -185,9 +158,10 @@ def workspace_problem(rel: str) -> str:
 
 
 def new_job(tid: str, title: str, brief: str, *, by: str, workspace: str = "",
-             quiet_days: int | None = None, wake: str = "", state: str = "active") -> dict:
+            quiet_days: int | None = None, wake: str = "", state: str = "active") -> dict:
+    """A fresh job record, title and brief clipped; optional fields are absent, never empty."""
     job: dict = {"id": tid, "title": title[:TITLE_MAX], "brief": brief[:BRIEF_MAX],
-                  "state": state, "created": now_iso(), "updated": now_iso(), "by": by}
+                 "state": state, "created": now_iso(), "updated": now_iso(), "by": by}
     if workspace:
         job["workspace"] = workspace.strip("/")
     if quiet_days:
@@ -198,6 +172,7 @@ def new_job(tid: str, title: str, brief: str, *, by: str, workspace: str = "",
 
 
 def parse_day(raw: object) -> date | None:
+    """The calendar day an ISO date or datetime string names, or None."""
     try:
         return date.fromisoformat(str(raw or "")[:10])
     except ValueError:

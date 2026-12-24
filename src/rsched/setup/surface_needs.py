@@ -50,7 +50,7 @@ def _secret_nodes(cfg: RoutineConfig, needed: dict[str, list[str]],
     real dependency is the binding, which the expects: join already covers.
     """
     from rsched.endpoints.routine_env import llm_env_vars
-    from rsched.machines.machines import machine_env_vars
+    from rsched.machines.bindings import machine_env_vars
 
     out = []
     # Names the ENGINE supplies per run, not the store: reporting them as missing would send

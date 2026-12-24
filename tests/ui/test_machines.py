@@ -154,14 +154,14 @@ def test_a_root_login_is_marked_and_the_routine_picks_what_is_checked(ui, ui_pag
     """A machine never probed counts as root: Settings says so, the routine's machine list
     marks it, and the routine's root command check — `remote` commands by default — is one
     draft field the accept writes (docs/remote-machines.md § Root command check)."""
-    from rsched.machines import machine_privilege
+    from rsched.machines import privilege
 
     _seed_exclusive_box(ui)
     ui_page.goto(f"{ui.url}/#/settings?section=machines")
     row = ui_page.locator('[data-mach="gpu-box"]')
     expect(row.locator('[data-mach-privilege="unknown"]')).to_contain_text("treated as root")
-    machine_privilege.record(ui.server_cfg.routines_home, "gpu-box",
-                             ui.server_cfg.machines["gpu-box"], privileged=False, why="uid 1000")
+    privilege.record(ui.server_cfg.routines_home, "gpu-box",
+                     ui.server_cfg.machines["gpu-box"], privileged=False, why="uid 1000")
     ui_page.reload()
     expect(row.locator('[data-mach-privilege="user"]')).to_contain_text("unprivileged login")
     (ui.server_cfg.routines_home / ".control" / "machine-privilege" / "gpu-box.json").unlink()

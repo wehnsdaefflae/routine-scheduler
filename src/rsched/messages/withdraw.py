@@ -11,7 +11,7 @@ Reports have had both dispositions all along (`rsched/messages/reports/reports.p
 report the recipient has not consumed can be RETRACTED, and a later report can SUPERSEDE existing
 rows, each folded row stamped with the carrier that took it over. This is that pair for questions,
 and deliberately the same two field shapes, so the Decisions page renders a withdrawn card the way
-`items/item_reports.py` already renders a dropped or folded report:
+`items/reports.py` already renders a dropped or folded report:
 
     retracted      {"ts": …, "reason": …}          the premise is gone; nothing replaces it
     superseded_by  {"ts": …, "by": "<qid>", "reason": …}   that card is the live one now

@@ -22,7 +22,7 @@ router = APIRouter()
 def list_secrets(request: Request) -> dict:
     from rsched.connections.providers import connection_token_vars
     from rsched.library import library_reads
-    from rsched.machines.machines import machine_env_vars
+    from rsched.machines.bindings import machine_env_vars
     store_vals = secret_store.load_secrets()
     have = set(store_vals)
     # F209: a declared secret can be provisioned via the DAEMON ENVIRONMENT (os.environ) rather

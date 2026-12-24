@@ -1,6 +1,6 @@
 """The ROOT COMMAND CHECK — a run holding a root login has its calls risk-rated before they run.
 
-A machine whose login has root rights (probed on the box, rsched/machines/machine_privilege.py)
+A machine whose login has root rights (probed on the box, rsched/machines/privilege.py)
 turns what a run sends it into work done as root. While a run holds one — bound in config or granted
 mid-run — its routine's `root_check` (rsched/permissions/rootmodes.py) picks what is rated first:
 `remote`, the `remote` util's exec/submit/push/pull to such a machine (the default); `any`, every
@@ -27,8 +27,8 @@ from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import DecisionQuestion, decide, pick_decision_model
 from rsched.engine.loop.hold import is_hold
 from rsched.engine.loop.loopconst import POLL_S
-from rsched.machines.machine_privilege import ensure_probed, is_root
-from rsched.machines.machine_queue import REMOTE_UTIL
+from rsched.machines.privilege import ensure_probed, is_root
+from rsched.machines.remote import REMOTE_UTIL
 from rsched.permissions import rootmodes
 from rsched.runs.runkind import is_detached_run
 from rsched.runs.transcript import read_events

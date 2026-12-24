@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from rsched.core import stamps
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, file_lock, read_json
-from rsched.items.item_records import SELF_AUDIT_SLUG
+from rsched.items.records import SELF_AUDIT_SLUG
 from rsched.web.routines.routines_common import rewrite_queued_message
 
 from . import inbox

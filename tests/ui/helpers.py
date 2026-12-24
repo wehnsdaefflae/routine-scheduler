@@ -27,12 +27,12 @@ def seed_report(routines: Path, report: dict, *, slug: str = "self-audit") -> No
     the page cannot see. Three suites learned that as a red (two in tests/test_api.py, one
     browser test here); seeding through one helper is what keeps the fourth from doing it.
     """
-    from rsched.items import item_records
+    from rsched.items.records import observe
 
     audit = Path(routines) / slug / "audit"
     audit.mkdir(parents=True, exist_ok=True)
     atomic_write_json(audit / "report.json", report)
-    item_records.observe(Path(routines), report)
+    observe(Path(routines), report)
 
 
 def unfold(page) -> None:

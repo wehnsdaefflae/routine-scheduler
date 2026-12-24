@@ -147,7 +147,7 @@ def _machine_notes(ctx: RunContext) -> str:
         queue = ""
         # getattr: a machine stub without the field is simply not exclusive
         if getattr(mac, "exclusive", False):
-            from rsched.machines.machine_queue import capability_note
+            from rsched.machines.jobqueue import capability_note
             queue = capability_note(ctx.server.routines_home, name, ctx.routine.slug)
         rows.append(f"- {name} — {desc}{tags}{share}{queue}")
     return ("Remote machines this routine is bound to (run commands with the `remote` util — "

@@ -380,7 +380,7 @@ def test_filter_items_accepts_a_comma_status_list(audit_home):
 
 def test_a_row_that_was_folded_belongs_to_the_carriers_target(audit_home):
     """A triage row routed to its owner is the CARRIER target's now — the Messages card says so
-    (`to`, readmodels/item_reports). Read as untargeted, it would sit back in front of triage:
+    (`to`, items/reports). Read as untargeted, it would sit back in front of triage:
     the re-routing F492's fold exists to stop."""
     seed_reports(audit_home, [
         {"id": "R3", "ts": "2026-08-05T10:00:00+02:00", "routine": "self-audit",

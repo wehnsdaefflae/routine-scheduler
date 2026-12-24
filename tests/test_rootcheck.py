@@ -18,7 +18,7 @@ from rsched.endpoints.decisions import Decision, DecisionAnswer
 from rsched.engine.actions.exec_env import _extra_secrets
 from rsched.engine.asks import rootcheck
 from rsched.engine.observations.observations import format_observation
-from rsched.machines import machine_privilege
+from rsched.machines import privilege
 from rsched.permissions import rootmodes
 from rsched.secrets import secrets
 from rsched.web.questions.root_check_answer import apply_general
@@ -39,8 +39,8 @@ def _run(make_routine, monkeypatch, *, mode="remote", p_risky=0.1, error="", dep
     server = server_for(d, machines={"root-box": mac}, decision_endpoints={
         "ep": DecisionEndpointConfig(name="ep", protocol="systemone", api_key="k", timeout_s=5)})
     if privileged is not None:
-        machine_privilege.record(server.routines_home, "root-box", mac, privileged=privileged,
-                                 why="probed")
+        privilege.record(server.routines_home, "root-box", mac, privileged=privileged,
+                         why="probed")
     ctx = run_context(d, TS, server=server, depth=depth)
     ctx.routine.root_check = mode
     ctx.granted_now.add("machine:root-box")
@@ -203,8 +203,8 @@ def test_a_root_machines_key_reaches_only_the_call_the_check_sees(make_routine, 
     ctx = loop.ctx
     ctx.server.machines["agent-box"] = MachineConfig(name="agent-box", host="10.0.0.8",
                                                      user="agent", key_var="K2")
-    machine_privilege.record(ctx.server.routines_home, "agent-box",
-                             ctx.server.machines["agent-box"], privileged=False, why="uid 1001")
+    privilege.record(ctx.server.routines_home, "agent-box",
+                     ctx.server.machines["agent-box"], privileged=False, why="uid 1001")
     ctx.granted_now.add("machine:agent-box")
     monkeypatch.setattr(secrets, "load_secrets", lambda: {"K": "PEM-ROOT", "K2": "PEM-AGENT"})
 

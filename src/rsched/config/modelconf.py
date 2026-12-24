@@ -189,7 +189,7 @@ class MachineConfig(_Config):
     # — it takes a QUEUE TICKET and the box runs the jobs in fair-share order (round-robin across
     # routines, FIFO within one), each under a mandatory deadline. The submitting run is never
     # blocked: it gets a job id and a queue position back at once. See
-    # rsched/machines/machine_queue.py and docs/remote-machines.md. Cooperative, like every other
+    # rsched/machines/jobqueue.py and docs/remote-machines.md. Cooperative, like every other
     # machine guard: a human on the box, or a `shell` action, still bypasses it.
     exclusive: bool = False
     description: BlankableStr = ""   # one-line human summary, surfaced to the model in CAPABILITIES

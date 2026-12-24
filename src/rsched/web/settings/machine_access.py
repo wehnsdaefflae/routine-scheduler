@@ -6,7 +6,7 @@ Three steps after the machine is saved (host, user, pinned host key), each its o
   key is REUSED, never rotated: another machine may share that secret.
 - `install-command` — the one line that installs the public half, for the operator to paste.
 - `install` — the same line run on the box over a one-time password login
-  (`machine_bootstrap`); the password is used for that one login and kept nowhere.
+  (`machines.access.run_with_password`); the password is used for that one login and kept nowhere.
 The wizard's last step is the ordinary `test` route, the exact path a run connects by.
 """
 from __future__ import annotations
@@ -18,8 +18,7 @@ from pydantic import BaseModel
 
 from rsched.config import MachineConfig
 from rsched.config.common import rewrite_block, server_of
-from rsched.machines import machine_access as access
-from rsched.machines import machine_bootstrap
+from rsched.machines import access
 from rsched.secrets import secrets as secret_store
 
 router = APIRouter()
@@ -111,5 +110,5 @@ async def install(request: Request, name: str, body: InstallBody) -> dict:
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return await asyncio.to_thread(
-        machine_bootstrap.run_with_password, mac.host, mac.port, mac.host_key, login,
+        access.run_with_password, mac.host, mac.port, mac.host_key, login,
         body.password, command, sudo=mode == "agent")

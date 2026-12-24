@@ -11,8 +11,8 @@ import pytest
 
 from rsched.core import memo
 from rsched.hooks import store as hookstore
-from rsched.items import item_records
-from rsched.items.itemproj import SOURCE, entry_hook, rebuild
+from rsched.items import records
+from rsched.items.records import SOURCE, entry_hook, rebuild
 from rsched.readmodels.items import items as items_model
 
 LIVE = Path("/home/mark/routines")
@@ -41,7 +41,7 @@ def _report(findings: list[dict], decisions: list[dict] | None = None) -> dict:
 
 
 def _observe(home: Path, *findings: dict) -> None:
-    item_records.observe(home, _report(list(findings)))
+    records.observe(home, _report(list(findings)))
 
 
 @pytest.mark.skipif(not (LIVE / ".control" / "item-records.json").is_file(),
@@ -51,7 +51,7 @@ def test_the_live_stream_folds_to_the_live_record_file():
     record. The cutover's premise, measured where it has to hold.
     """
     memo.reset()
-    assert item_records.read_records(LIVE) == item_records.read_file_records(LIVE)
+    assert records.read_records(LIVE) == records.read_file_records(LIVE)
 
 
 def test_a_record_only_the_file_has_is_not_served(tmp_path):
@@ -59,9 +59,9 @@ def test_a_record_only_the_file_has_is_not_served(tmp_path):
     no hook behind it is not an item any surface shows.
     """
     home, _rd = _home(tmp_path)
-    item_records.records_path(home).write_text(json.dumps(OLD), encoding="utf-8")
-    assert item_records.read_records(home) == {}
-    assert item_records.read_file_records(home) == OLD, "the file itself is untouched"
+    records.records_path(home).write_text(json.dumps(OLD), encoding="utf-8")
+    assert records.read_records(home) == {}
+    assert records.read_file_records(home) == OLD, "the file itself is untouched"
 
 
 def test_the_read_never_opens_the_record_file(tmp_path, monkeypatch):
@@ -79,8 +79,8 @@ def test_the_read_never_opens_the_record_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "read_text", spy)
     memo.reset()
-    assert sorted(item_records.read_records(home)) == ["F7"]
-    assert item_records.records_path(home).name not in opened, opened
+    assert sorted(records.read_records(home)) == ["F7"]
+    assert records.records_path(home).name not in opened, opened
 
 
 def test_an_observation_is_visible_to_the_very_next_read(tmp_path):
@@ -89,10 +89,10 @@ def test_an_observation_is_visible_to_the_very_next_read(tmp_path):
     """
     home, _rd = _home(tmp_path)
     _observe(home, {"id": "F1", "status": "open", "title": "t", "detail": "d"})
-    assert sorted(item_records.read_records(home)) == ["F1"]
+    assert sorted(records.read_records(home)) == ["F1"]
     _observe(home, {"id": "F1", "status": "open", "title": "t", "detail": "d"},
              {"id": "F2", "status": "open", "title": "t", "detail": "d"})
-    assert sorted(item_records.read_records(home)) == ["F1", "F2"]
+    assert sorted(records.read_records(home)) == ["F1", "F2"]
 
 
 def test_the_served_read_comes_from_the_stream_not_the_file(tmp_path):
@@ -101,10 +101,10 @@ def test_the_served_read_comes_from_the_stream_not_the_file(tmp_path):
     """
     home, _rd = _home(tmp_path)
     _observe(home, {"id": "F3", "status": "open", "title": "t", "detail": "d"})
-    item_records.records_path(home).unlink()
+    records.records_path(home).unlink()
     memo.reset()
-    assert sorted(item_records.read_records(home)) == ["F3"], "the stream's own record"
-    assert item_records.read_file_records(home) == {}
+    assert sorted(records.read_records(home)) == ["F3"], "the stream's own record"
+    assert records.read_file_records(home) == {}
 
 
 def test_the_backfill_still_reads_the_file_the_stream_does_not_know(tmp_path):
@@ -114,13 +114,13 @@ def test_the_backfill_still_reads_the_file_the_stream_does_not_know(tmp_path):
     every row the store collected before the stream carried any (1,313 on the live instance).
     """
     home, _rd = _home(tmp_path)
-    item_records.records_path(home).write_text(json.dumps(OLD), encoding="utf-8")
+    records.records_path(home).write_text(json.dumps(OLD), encoding="utf-8")
     assert not [h for h in hookstore.read_hooks(home) if h.source == SOURCE]
 
     _observe(home, {"id": "F9", "status": "open", "title": "new", "detail": "d"})
 
-    assert sorted(item_records.read_records(home)) == ["F1", "F9"], "the history carried over"
-    carried = item_records.read_records(home)["F1"]
+    assert sorted(records.read_records(home)) == ["F1", "F9"], "the history carried over"
+    carried = records.read_records(home)["F1"]
     assert carried["entry"] == OLD["F1"]["entry"], "the row itself, verbatim"
     assert carried["kind"] == OLD["F1"]["kind"]
     # And correctly departed: the observing report holds F9 alone, so F1 left it. That is the
@@ -135,7 +135,7 @@ def test_the_item_index_builds_from_the_stream(tmp_path):
     home, rd = _home(tmp_path)
     (rd / "audit" / "report.json").write_text(json.dumps(_report([])), encoding="utf-8")
     _observe(home, {"id": "F5", "status": "open", "title": "stream only", "detail": "d"})
-    item_records.records_path(home).unlink()
+    records.records_path(home).unlink()
     memo.reset()
 
     served = {i["id"]: i for i in items_model.build(rd, home)["items"]}
@@ -156,7 +156,7 @@ def test_the_index_memo_vouches_for_the_stream_it_reads(tmp_path):
     """
     home, rd = _home(tmp_path)
     assert hookstore.hooks_path(home) in items_model.source_paths(rd, home)
-    assert item_records.records_path(home) in items_model.source_paths(rd, home)
+    assert records.records_path(home) in items_model.source_paths(rd, home)
 
 
 def test_the_report_header_comes_from_the_stream(tmp_path):
@@ -167,7 +167,7 @@ def test_the_report_header_comes_from_the_stream(tmp_path):
     """
     home, _rd = _home(tmp_path)
     _observe(home, {"id": "F1", "status": "open", "title": "t", "detail": "d"})
-    header = item_records.read_header(home)
+    header = records.read_header(home)
     assert header == {"run_id": "self-audit:20261204-000000",
                       "generated": "2026-12-04T01:00:00+01:00",
                       "since": {"commit": "abc"}, "summary": ""}
@@ -180,7 +180,7 @@ def test_the_header_is_served_with_the_report_file_gone(tmp_path):
     report_file = rd / "audit" / "report.json"
     assert not report_file.exists()           # never written in this fixture
     memo.reset()
-    assert (item_records.read_header(home) or {})["run_id"] == "self-audit:20261204-000000"
+    assert (records.read_header(home) or {})["run_id"] == "self-audit:20261204-000000"
 
 
 def test_the_header_carries_the_reports_summary(tmp_path):
@@ -188,25 +188,25 @@ def test_the_header_carries_the_reports_summary(tmp_path):
     the record store and NOT for the served header, so a cutover without it would have dropped
     a field the page shows — the one way this change could have been a loss."""
     home, _rd = _home(tmp_path)
-    item_records.observe(home, {**_report([{"id": "F1", "status": "open", "title": "t",
-                                            "detail": "d"}]),
+    records.observe(home, {**_report([{"id": "F1", "status": "open", "title": "t",
+                                       "detail": "d"}]),
                                 "summary": "two findings, one shipped"})
-    assert (item_records.read_header(home) or {})["summary"] == "two findings, one shipped"
+    assert (records.read_header(home) or {})["summary"] == "two findings, one shipped"
 
 
 def test_the_newest_observation_is_the_header(tmp_path):
     """Every observation stamps its provenance onto every row it saw, so the header is the
     newest one — not whichever record happens to come first out of the fold."""
     home, _rd = _home(tmp_path)
-    item_records.observe(home, {**_report([{"id": "F1", "status": "open", "title": "t",
-                                            "detail": "d"}]),
+    records.observe(home, {**_report([{"id": "F1", "status": "open", "title": "t",
+                                       "detail": "d"}]),
                                 "run_id": "self-audit:older", "summary": "older"},
                          at="2026-12-01T01:00:00+01:00")
-    item_records.observe(home, {**_report([{"id": "F2", "status": "open", "title": "t",
-                                            "detail": "d"}]),
+    records.observe(home, {**_report([{"id": "F2", "status": "open", "title": "t",
+                                       "detail": "d"}]),
                                 "run_id": "self-audit:newer", "summary": "newer"},
                          at="2026-12-05T01:00:00+01:00")
-    header = item_records.read_header(home) or {}
+    header = records.read_header(home) or {}
     assert (header["run_id"], header["summary"]) == ("self-audit:newer", "newer")
 
 
@@ -230,7 +230,7 @@ def test_a_malformed_since_reaches_the_page_as_an_object(tmp_path):
                 "since": "a hand-written string", "summary": "s"},
         ts="2026-12-05T01:00:00+01:00"))
     memo.reset()
-    header = item_records.read_header(home) or {}
+    header = records.read_header(home) or {}
     assert header["since"] == {}
     assert header["run_id"] == "self-audit:20261204-000000"      # the rest still answers
 
@@ -239,16 +239,16 @@ def test_an_instance_with_no_observation_has_no_header(tmp_path):
     """Not an empty dict: the page distinguishes "no report yet" from "a report saying
     nothing", and it did so by the file's absence before this."""
     home, _rd = _home(tmp_path)
-    assert item_records.read_header(home) is None
+    assert records.read_header(home) is None
 
 
 def test_the_served_items_payload_carries_the_streams_header(api_client, make_routine):
     """End to end through the route the page calls, since that is where the two halves meet."""
-    make_routine(slug=item_records.SELF_AUDIT_SLUG)
+    make_routine(slug=records.SELF_AUDIT_SLUG)
     client, tmp = api_client
     home = tmp / "routines"
-    item_records.observe(home, {**_report([{"id": "F4", "status": "open", "title": "served",
-                                            "detail": "d", "owner": "self-audit"}]),
+    records.observe(home, {**_report([{"id": "F4", "status": "open", "title": "served",
+                                       "detail": "d", "owner": "self-audit"}]),
                                 "summary": "from the stream"})
     memo.reset()
 
@@ -275,8 +275,8 @@ def test_no_item_surface_opens_the_report_file_any_more(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "read_text", spy)
     memo.reset()
-    item_records.read_records(home)
-    item_records.read_header(home)
+    records.read_records(home)
+    records.read_header(home)
     assert not [p for p in opened if p.endswith("audit/report.json")], opened
 
 
@@ -289,6 +289,6 @@ def test_the_fold_and_the_writer_agree_after_a_departure(tmp_path):
              {"id": "F2", "status": "open", "title": "t", "detail": "d"})
     _observe(home, {"id": "F1", "status": "open", "title": "t", "detail": "d"})
 
-    served = item_records.read_records(home)
+    served = records.read_records(home)
     assert served["F2"]["left"], "the departure is served"
-    assert served == rebuild(home) == item_records.read_file_records(home)
+    assert served == rebuild(home) == records.read_file_records(home)

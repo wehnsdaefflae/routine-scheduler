@@ -5,7 +5,7 @@ Two env vars carry it to a util subprocess, both under the declared-only injecti
 (`utils_run._child_env`): `RSCHED_LLM` — non-secret endpoint metadata (base_url/kind/whether a
 key exists, plus which endpoint each of the routine's model ROLES resolves to) — and
 `RSCHED_LLM_KEYS` — {endpoint name: api key}, a credential (its name ends in KEYS, so the
-util-authoring gate forces its declaration). Same shape as `machines.py`.
+util-authoring gate forces its declaration). Same shape as `machines/bindings.py`.
 
 WHY: without it a util must hardcode a provider, so a routine configured for a LOCAL model
 could ship private data to a cloud one. The routine's effective endpoint is engine knowledge a

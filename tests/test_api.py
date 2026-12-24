@@ -10,7 +10,7 @@ from helpers import seed_report
 from rsched.config import ServerConfig, load_server_config
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.execution import utils_run
-from rsched.items import item_records
+from rsched.items import records
 from rsched.web.app import ROUTINE_TOKEN_MUTATIONS, _routine_token_allowed, create_app
 from run_builders import mk_run
 from servers import authed_client, make_test_server
@@ -2299,7 +2299,7 @@ def test_items_page_reflects_answered_decision_after_consumption(client):
              "decisions": [{"id": "D2", "title": "Pick a path", "detail": "context",
                             "status": "open", "options": ["A", "B"]}]}
     atomic_write_json(adir / "report.json", first)
-    item_records.observe(tmp / "routines", first)   # the header is the stream's (F945 step 4)
+    records.observe(tmp / "routines", first)   # the header is the stream's (F945 step 4)
     # not yet answered → the Messages page carries no answered marker for it
     assert c.get("/api/items").json()["answered_decisions"] == []
 
@@ -2322,7 +2322,7 @@ def test_items_page_reflects_answered_decision_after_consumption(client):
              "decisions": [{"id": "D2", "title": "Pick a path (round 2)", "detail": "new",
                             "status": "open", "options": ["A", "B"]}]}
     atomic_write_json(adir / "report.json", later)
-    item_records.observe(tmp / "routines", later)
+    records.observe(tmp / "routines", later)
     assert c.get("/api/items").json()["answered_decisions"] == []
 
 

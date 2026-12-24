@@ -19,7 +19,7 @@ from rsched.config.base import DEFAULT_LADDER
 from rsched.core.paths import atomic_write_yaml, read_yaml
 from rsched.endpoints.model_fit import window_meta
 from rsched.engine.oversight.ladder import DEFAULT_TURN_INTERVAL, oversight_turns_for
-from rsched.machines import machine_privilege
+from rsched.machines import privilege
 from rsched.permissions.rootmodes import RootCheck
 from rsched.readmodels import playbook_offer
 from rsched.runs import conversations as conv_mod
@@ -105,7 +105,7 @@ def detail(request: Request, slug: str) -> dict:
         # RSCHED_MACHINES stayed empty however many grants it held). Stale bindings are
         # kept, like routines: the UI flags them clearable.
         "machines": list(info.cfg.machines),
-        "machine_catalog": machine_privilege.catalog_rows(server),
+        "machine_catalog": privilege.catalog_rows(server),
         "root_check": info.cfg.root_check,
         "permissions": permissions,
         "capabilities": capabilities,

@@ -32,7 +32,7 @@ sandboxed:
 - **The Secrets store** holds the actual private key under the `key_var` name (e.g.
   `GPUBOX_SSH_KEY`). The setup wizard generates it there itself (`<NAME>_SSH_KEY`); set by hand on
   Settings → Secrets, it must be an UNENCRYPTED key of a supported type (ed25519 / ecdsa / rsa).
-- **`machines.py`** — `machines_for_routine(names, catalog)` resolves a routine's bindings +
+- **`machines/bindings.py`** — `machines_for_routine(names, catalog)` resolves a routine's bindings +
   the Secrets store into the two env vars the `remote` util receives:
   - `RSCHED_MACHINES` — non-secret connection metadata (host/user/port/host_key/workdir/…).
   - `RSCHED_MACHINE_KEYS` — `{name: private-key PEM}` (a credential; its name ends in `KEYS`, so
@@ -73,7 +73,7 @@ but, at most, one line:
      appended to its `~/.ssh/authorized_keys`. The login uses the system `ssh` with the PINNED
      host key checked strictly (a mismatch sends no password) and the password reaching ssh only
      through an askpass helper's environment — never argv, disk or a log
-     (`machine_bootstrap.py`). It is used for that one login and kept nowhere. A box that allows
+     (`machines/access.py`, `run_with_password`). It is used for that one login and kept nowhere. A box that allows
      key login only refuses it.
    - **or one pasted line** — *I'd rather paste a command*: the same install as a single
      command, run on the box as the named account (restricted user: an admin; sudo asks at the
@@ -94,7 +94,7 @@ raw form over every catalog field — `key_var` naming a secret you set yourself
 Secrets (an UNENCRYPTED ed25519 / ecdsa / rsa key), *scan host key*, and `exclusive` among them.
 The routes are `web/settings/machine_access.py` (`key`, `install-command`, `install`) beside the
 catalog's own in `web/settings/machines.py`; the key and the two install lines are built in
-`machine_access.py`.
+`machines/access.py`.
 
 ## Creating the restricted remote user
 
@@ -269,7 +269,7 @@ setting on the routine page is adopted at the next turn and replaces a switch ma
   util whose `calls:` names `remote`, receives the machine's metadata but not its key, since the
   commands it would send are ones the check never sees.
 
-The pieces: `rsched/permissions/rootmodes.py` (the modes and the warning's options), `rsched/machines/machine_privilege.py`
+The pieces: `rsched/permissions/rootmodes.py` (the modes and the warning's options), `rsched/machines/privilege.py`
 (the probe, the record, `is_root`), `engine/asks/rootcheck.py` (the gate, called by
 `actionroute.dispatch_checked` for every action the run takes — a `background: true` call on
 its starting turn — while an operator's slash command goes unchecked). Settings patterns do not

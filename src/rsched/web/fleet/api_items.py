@@ -21,8 +21,8 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from rsched.core import memo
-from rsched.items import firstseen, item_records
-from rsched.items.item_records import SELF_AUDIT_SLUG
+from rsched.items import firstseen
+from rsched.items.records import SELF_AUDIT_SLUG, read_header
 from rsched.messages.api_audit import _routine_dir, answered_decisions, queued_messages
 from rsched.readmodels.items import item_counts, item_purpose, summaries
 from rsched.readmodels.items import items as items_model
@@ -34,13 +34,13 @@ router = APIRouter(tags=["items"])
 def _report_header(routines_home: Path) -> dict | None:
     """The report's own meta, without the findings/decisions arrays — those are items now.
 
-    FROM THE HOOK STREAM since F945 step 4 (`item_records.read_header`): this header sits beside
+    FROM THE HOOK STREAM since F945 step 4 (`items.records.read_header`): this header sits beside
     rows the stream already answers for, and reading it off `audit/report.json` made one surface
     draw its two halves from two sources — a file a routine rewrites whole, possibly mid-run,
     against a stream that is append-only. Every observation stamps the provenance it saw, so the
     newest one IS the header, and no reading of this engine opens that file any more.
     """
-    return item_records.read_header(routines_home)
+    return read_header(routines_home)
 
 
 @router.get("/items/orphans")

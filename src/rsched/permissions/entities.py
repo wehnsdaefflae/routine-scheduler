@@ -90,7 +90,7 @@ CONFIG_DIR_CREDENTIALS = (
     "secrets.d",              # secrets.SCOPED_DIR — one <slug>.env per routine (D103)
     "connections.json",       # oauth.store.CONNECTIONS_FILE — OAuth refresh tokens
     "vapid-private.pem",      # web.push._VAPID_FILE — the push signing key
-    ".mounts",                # machine_mounts — per-machine ssh keys + known_hosts
+    ".mounts",                # machines/mounts — per-machine ssh keys + known_hosts
 )
 #: Credential stores outside the instance config dir.
 HOME_CREDENTIALS = ("~/.credentials", "~/.ssh")

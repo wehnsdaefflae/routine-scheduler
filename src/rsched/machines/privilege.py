@@ -1,16 +1,11 @@
 """Does a catalog machine's login act with ROOT rights?
 
-A machine whose login is root, or can become root (sudo, admin, wheel) or command a root daemon
-(docker, lxd), turns every command a run sends into a command run as root. A run holding one is
-under its routine's ROOT COMMAND CHECK (`root_check`, rsched/permissions/rootmodes.py,
-engine/asks/rootcheck.py). Privilege is DISCOVERED on the box, never guessed from the user name:
-`probe` runs `id -u; id -Gn` through the `remote` util, the very path a run connects by, and records
-what it found under `<routines_home>/.control/machine-privilege/<name>.json`, keyed to the host,
-user and port it was probed as — a record for another login reads as never probed.
-
-A machine never probed is UNKNOWN, and unknown counts as ROOT: a machine leaves the check only
-once the box itself said its login is unprivileged. Derived state, never config — deleting a
-record costs one probe.
+A login that is root, can become root (sudo, admin, wheel) or commands a root daemon (docker,
+lxd) turns every command a run sends into a command run as root, which puts the run under its
+routine's root command check. Privilege is DISCOVERED on the box, never guessed from the user
+name: `probe` asks through the `remote` util, the path a run connects by, and records the answer
+under `.control/machine-privilege/`, keyed to the host, user and port it was probed as. A login
+never probed is UNKNOWN, and unknown counts as root. Derived state: a lost record costs one probe.
 """
 
 from __future__ import annotations
@@ -19,14 +14,14 @@ import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
 
+from rsched.config import MachineConfig, ServerConfig
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.utils import utils_lib
 
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from rsched.config import MachineConfig
+from . import remote
 
-log = logging.getLogger("rsched.machines.machine_privilege")
+log = logging.getLogger("rsched.machines.privilege")
 
 PRIVILEGE_DIR = Path(".control") / "machine-privilege"
 #: Groups whose members are root or one step from it: sudo/admin/wheel grant sudo on the common
@@ -46,6 +41,7 @@ def record_path(routines_home: Path, machine: str) -> Path:
 
 
 def _login(mac: MachineConfig) -> dict:
+    """What a record is keyed to: a record for another login reads as never probed."""
     return {"host": mac.host, "user": mac.user, "port": mac.port}
 
 
@@ -65,6 +61,7 @@ def parse(stdout: str) -> tuple[bool, str] | None:
 
 def record(routines_home: Path, machine: str, mac: MachineConfig, *, privileged: bool,
            why: str) -> dict:
+    """Write and return the record: `{machine, host, user, port, privileged, why, probed}`."""
     doc = {"machine": machine, **_login(mac), "privileged": privileged, "why": why,
            "probed": datetime.now(UTC).isoformat(timespec="seconds")}
     path = record_path(routines_home, machine)
@@ -84,11 +81,12 @@ def load(routines_home: Path, machine: str, mac: MachineConfig) -> dict | None:
 
 
 def privileged(routines_home: Path, machine: str, mac: MachineConfig) -> bool | None:
+    """What the box said of this login — None when it was never asked."""
     doc = load(routines_home, machine, mac)
     return None if doc is None else bool(doc["privileged"])
 
 
-def is_root(server, machine: str) -> bool:
+def is_root(server: ServerConfig, machine: str) -> bool:
     """Does `machine`'s login count as root for the check? Yes unless the box said otherwise.
     A machine outside the catalog is not: the `remote` util cannot reach it either.
     """
@@ -96,26 +94,18 @@ def is_root(server, machine: str) -> bool:
     return mac is not None and privileged(server.routines_home, machine, mac) is not False
 
 
-def probe(server, machine: str, *, timeout: int = 60) -> dict:
+def probe(server: ServerConfig, machine: str, *, timeout: int = 60) -> dict:
     """Ask the box who its login is, record the answer, and return it as
     `{privileged: bool | None, why}`. Never raises: an unreachable box stays UNKNOWN (None),
     its last record untouched, so it still counts as root.
     """
-    from rsched.execution import utils_run
-    from rsched.sandbox import sandbox
-
-    from .machine_queue import REMOTE_UTIL
-    from .machines import machines_for_routine
-
     mac = (server.machines or {}).get(machine)
     if mac is None:
         return {"privileged": None, "why": f"machine {machine!r} is not in the catalog"}
-    env, _warnings = machines_for_routine([machine], server.machines)
     try:
-        code, out, err = utils_run.run_util(
-            server.libraries_home, REMOTE_UTIL,
-            ["exec", machine, "--command", PROBE_COMMAND, "--json"],
-            timeout=timeout, policy=sandbox.base_policy(server), extra_secrets=env)
+        code, out, err = remote.call(
+            server, machine, ["exec", machine, "--command", PROBE_COMMAND, "--json"],
+            timeout=timeout)
     except OSError as exc:
         return {"privileged": None, "why": f"probe failed: {exc}"}
     try:
@@ -130,16 +120,12 @@ def probe(server, machine: str, *, timeout: int = 60) -> dict:
     return record(server.routines_home, machine, mac, privileged=found[0], why=found[1])
 
 
-def ensure_probed(server, names: list[str]) -> None:
-    """Probe each named machine whose login was never probed — at most once per process,
-    and one engine process is one run. Run at run start and by the root command check, so an
-    unprivileged box (whose key a script may need, exec_env._machine_env) is learned unasked.
+def ensure_probed(server: ServerConfig, names: list[str]) -> None:
+    """Probe each named machine whose login was never probed — at most once per process, and
+    one engine process is one run. Called at run start and by the root command check, so an
+    unprivileged box is learned without anyone asking.
     """
-    from rsched.utils import utils_lib
-
-    from .machine_queue import REMOTE_UTIL
-
-    if not utils_lib.exists(server.libraries_home, REMOTE_UTIL):
+    if not utils_lib.exists(server.libraries_home, remote.REMOTE_UTIL):
         return                               # nothing could connect to it anyway
     for name in names:
         mac = (server.machines or {}).get(name)
@@ -150,7 +136,7 @@ def ensure_probed(server, names: list[str]) -> None:
         probe(server, name, timeout=ENGINE_PROBE_TIMEOUT_S)
 
 
-def catalog_rows(server) -> list[dict]:
+def catalog_rows(server: ServerConfig) -> list[dict]:
     """The machine picker's rows: who each is, and whether its login counts as ROOT — which
     puts a run holding it under the routine's root command check.
     """

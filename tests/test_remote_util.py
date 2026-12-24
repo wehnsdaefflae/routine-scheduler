@@ -1,6 +1,6 @@
 """The `remote` util (`util-seed/utils/remote`) holds the ONE `fair_share_order` and ships that
 copy to the box, where an exclusive machine's queue decides which job runs next — the scheduler
-only MIRRORS the box's answer (`machine_queue.refresh`). Its selftest pins concrete orders; this
+only MIRRORS the box's answer (`jobqueue.refresh`). Its selftest pins concrete orders; this
 pins the contract over every queue a three-holder pool can form, plus the shapes a damaged ticket
 has, and that the box really runs this copy.
 """

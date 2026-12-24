@@ -124,7 +124,7 @@ JOBS_DIR = ".rsched-jobs"  # per-machine job root, under the machine's workdir (
 QUEUE_DIR = ".rsched-queue"  # tickets + the flock file, beside JOBS_DIR (exclusive machines)
 DEFAULT_DEADLINE_H = 6     # a detached job cannot heartbeat, so every ticket gets a wall clock
 POLL_S = 5                 # how often a waiting job re-checks whether its turn has come
-# The keys a ticket REPORTS. The scheduler's read model (rsched/machines/machine_queue.py) mirrors
+# The keys a ticket REPORTS. The scheduler's read model (rsched/machines/jobqueue.py) mirrors
 # exactly these, so the box's own bookkeeping (the waiting process group, the start stamp)
 # stays on the box instead of leaking into a contract.
 TICKET_KEYS = ("holder", "job", "submitted", "deadline_s", "est_min", "state")
@@ -295,7 +295,7 @@ def fair_share_order(tickets: list) -> list:
     THE definition of "everyone gets their turn", and the single copy of it: `build_queue_helper`
     ships this exact function to the box by source, so the position a run is told here and the
     order the machine actually starts jobs in cannot drift apart (the scheduler's
-    `machine_queue` only reads the order back). Three tickets from one routine and one from
+    `jobqueue` only reads the order back). Three tickets from one routine and one from
     another interleave A, B, A, A, so the routine that asked once does not wait behind the
     routine that asked three times.
     """
@@ -1062,7 +1062,7 @@ def _submit_queued(m: dict, keys: dict, jobid: str, script_b64: str, webhook: st
 
 def cmd_queue(m: dict, keys: dict, cancel_job: str) -> dict:
     """The machine's live tickets in fair-share order — what the scheduler mirrors every tick
-    (rsched/machine_queue.refresh) and what an operator reads to see whose turn it is. Reading
+    (rsched/machines/jobqueue.refresh) and what an operator reads to see whose turn it is. Reading
     also PRUNES on the box, so a dead holder's ticket clears even when nobody is waiting behind
     it. `--cancel` drops one ticket, terminating its job if it had already started.
 

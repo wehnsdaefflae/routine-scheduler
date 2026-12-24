@@ -1,4 +1,4 @@
-"""Whether a machine's login has root rights is read off the box (rsched/machines/machine_privilege.py):
+"""Whether a machine's login has root rights is read off the box (rsched/machines/privilege.py):
 `id` answers it, the record is keyed to the login it was probed as, and a box never probed —
 or one that would not answer — stays checked."""
 
@@ -11,7 +11,7 @@ import pytest
 
 from rsched.config import MachineConfig
 from rsched.execution import utils_run
-from rsched.machines import machine_privilege as mp
+from rsched.machines import privilege as mp
 from rsched.sandbox import sandbox
 
 
@@ -100,3 +100,16 @@ def test_a_run_asks_each_unknown_box_once(tmp_path, monkeypatch):
     mp.ensure_probed(server, ["box", "known", "missing"])
     mp.ensure_probed(server, ["box"])
     assert asked == ["box"]
+
+
+def test_a_probe_that_cannot_read_the_secrets_store_is_unknown_not_a_crash(tmp_path, monkeypatch):
+    """`probe` never raises: it runs at run start, and whatever keeps the box from being asked
+    — an unreadable store included — leaves the login unknown, which counts as root."""
+    def unreadable():
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("rsched.secrets.secrets.load_secrets", unreadable)
+    server = _server(tmp_path)
+    got = mp.probe(server, "box")
+    assert got["privileged"] is None and got["why"].startswith("probe failed")
+    assert mp.is_root(server, "box")
