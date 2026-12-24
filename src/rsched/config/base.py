@@ -34,10 +34,10 @@ DEFAULT_BUDGETS = {
 #: a routine with no list at once; one holding its own list gets it as a pending change.
 DEFAULT_PERMISSIONS = ["util-authoring"]
 
-#: The machine-enforced surface (permissions/capabilities.py) a routine with no `capabilities:` block
-#: means. Two settings are not off: `runs: last` is every routine's floor, and the local
-#: reminder store is on because a layer nobody switches on never learns anything. New utils ask
-#: for approval, revisions do not.
+#: The machine-enforced surface (permissions/capabilities.py) a routine with no
+#: `capabilities:` block means. Two settings are not off: `runs: last` is every routine's floor,
+#: and the local reminder store is on because a layer nobody switches on never learns anything.
+#: New utils ask for approval, revisions do not.
 DEFAULT_CAPABILITIES = {"actions": ["write_util", "revise_util"], "utils": [],
                         "confirm": "creations", "runs": "last", "reminders": "local"}
 
