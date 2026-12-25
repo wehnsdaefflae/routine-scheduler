@@ -26,7 +26,7 @@ unexecuted.
 
 from __future__ import annotations
 
-from rsched.engine.loop import hold, loopnudge
+from rsched.engine.loop import hold, repetition
 from rsched.engine.observations import outcome
 
 from .actions import ALWAYS_KINDS
@@ -57,7 +57,7 @@ RESERVED_REFUSAL = ("the reserved finish turn executes nothing but `finish` (or 
 
 
 def configure(loop) -> None:
-    """The chain's own per-run state, set once before the first turn (`loopsetup.configure`)."""
+    """The chain's own per-run state, set once before the first turn (`construct.configure`)."""
     loop.unexecuted = []       # this reply's actions that did NOT run (replyactions)
     loop.chain_queue = []      # …and the ones still to run in this turn, in order
     loop.chain_run = 1         # which element of the reply is running (1 = the first)
@@ -98,7 +98,7 @@ def take_turn(loop, action: dict, streak: int) -> str | None:
         nxt = loop.chain_queue.pop(0)
         loop.chain_run += 1
         loop._land(nxt, chained=True)
-        loop._observe(nxt, loopnudge.repeat_streak(loop, nxt))
+        loop._observe(nxt, repetition.identical_streak(loop, nxt))
     _release_grounding(loop)
     return None
 

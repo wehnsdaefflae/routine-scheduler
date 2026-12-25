@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from rsched.engine.loop.loopsetup import build_base_policy
+from rsched.engine.loop.construct import build_base_policy
 from rsched.engine.loop.switches import _adopt
 
 

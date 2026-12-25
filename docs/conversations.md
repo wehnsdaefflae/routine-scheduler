@@ -76,8 +76,8 @@ A conversation is **one continuous run**, and every reply is a self-contained le
 
 **What a resumed leg reads is what the previous leg read.** A resume rebuilds the message list
 from the transcript (`history.replay_messages`), and every message it rebuilds comes from the
-SAME renderer the live path used — `control.injected_message` for your messages,
-`control.command_message` for a slash command and its result, `enginenote.message` for an
+SAME renderer the live path used — `channels.injected_message` for your messages,
+`feeds.command_message` for a slash command and its result, `enginenote.message` for an
 ENGINE NOTE, `format_observation` for everything the agent did. That is not tidiness: a
 resumed leg whose prefix differs from the leg that wrote it by one label or one newline is
 re-WRITTEN to the provider at 1.25x instead of re-read from its cache at 0.1x, and the visible

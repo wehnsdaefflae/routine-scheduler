@@ -51,7 +51,7 @@ def finished_headline(*, mode: str, n: int, label: str, status: str, turns: int,
                       workflow: str = "") -> str:
     """THE headline for a child's exit — one wording, whichever reporter gets there first.
 
-    Two paths race to announce an exit (`control.announce_finished_subruns` and a `wait` in
+    Two paths race to announce an exit (`feeds.announce_finished_subruns` and a `wait` in
     `observations.children`); this is the only place the sentence exists, the mode named inside it
     (D246). `workflow` is left out when unknown (a wait does not carry it).
     """

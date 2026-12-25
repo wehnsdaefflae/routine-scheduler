@@ -1,6 +1,6 @@
 """COST REGRESSIONS — the latest `cost_trend_degraded` finding per routine, for the Stats page.
 
-`engine/runtime._log_cost_trend` files `cost_trend_degraded` at a run's end when a routine's last
+`engine/loop/runend.py` files `cost_trend_degraded` at a run's end when a routine's last
 runs are clearly worse than the ones before them, and only after `readmodels/trend_attribution`
 has read the same window across the fleet and said WHOSE regression it is (F568). The stream had
 that finding and no reader a person clicks: the operator's decision (#9) is to

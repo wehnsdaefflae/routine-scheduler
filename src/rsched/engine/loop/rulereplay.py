@@ -1,59 +1,11 @@
 """Replaying a candidate LIBRARY RULE TEXT over past DECISION POINTS — what each run would
 have done had the revision been in force, measured before it reaches anybody.
 
-A rule revision is deployed to every routine that holds it at once, and the only evidence it
-was an improvement arrives afterwards, one live run at a time. The archive already holds the
-prompts: a stored transcript replays into the exact message list the model read
-(`history.replay_messages`, byte-identical because it uses the same renderers the live path
-used), so the same decision can be put again with one word of the prompt changed. That makes
-the revision testable — ask the model to choose again at the turns the revision is ABOUT, and
-at turns it should leave alone, and read the two answers separately.
-
-The two arms are the whole method, and a one-armed result is not evidence:
-
-- a HELD-IN point is a turn where the failure the revision targets actually happened. The
-  action SHOULD change. Every change is counted, never only the changes into the shape the
-  author hoped for — a revision that moves the action somewhere worse has still moved it.
-- a HELD-OUT point is an ok decision, preferably from a different holder of the same rule.
-  The action should NOT get worse. Its measure is how much stays identical: a revision that
-  fixes its target by perturbing every other decision is a cost, not a fix.
-
-Where the candidate text actually lands, which is the fact this module is built on: rule prose
-is NOT part of the composed system prompt (`composer.system_sections` inlines none of it). A
-rule reaches a run only through the observation of its own `read_rule` action, and that
-observation's renderer interpolates `content` verbatim (`observations.library`). So the swap is
-made in the archived EVENT rows before the replay, and the engine's own renderer puts the
-candidate text where the real text stood. A run that never read the rule before the turn being
-replayed is therefore `unknown`, not a pass: the candidate reached no byte of that prompt.
-
-The layer boundary, as the sibling offline replay (`engine/gatereplay`) draws it:
-
-- this module is PURE. Input is parsed event rows plus the leg's recorded always-on prompt
-  text; the model call is an INJECTED callable. It opens nothing and reaches no model, so it is
-  importable from the suite, which may not read the live instance's homes
-  (`tests/production_guard`) and may not spend a model call.
-- the prompt is REPLAYED, never re-composed. The always-on sections are read back from what
-  the leg recorded at boot (`engine/promptcapture`); re-composing one at read time would drain
-  shared stores and write transcript events, and would not be the text that was sent anyway.
-  A leg that recorded nothing is `unknown` for that reason, stated.
-
-Three limits ride every result and belong in what the operator is shown:
-
-- SINGLE-STEP. One action is re-decided against a frozen prefix. A revision whose effect is to
-  make the NEXT three turns unnecessary cannot show that here.
-- THE WORLD MOVED ON. The serving model, the harness contract and the library around the rule
-  have all changed since the trace, so a difference is not attributable to the revision on its
-  own. That is what the optional BASELINE arm is for: re-decide the same point with the rule's
-  CURRENT text and compare the two answers, so what is reported is the revision's effect rather
-  than the drift of everything else.
-- JUDGING ACTIONS IS FUZZY, and this comparison errs in a known direction. It is mechanical:
-  the engine's own canonical action string (`actionschema.canon`), plus the coarser "same
-  kind". `canon` carries each kind's ONE identifying field, so a difference outside that field
-  is invisible here — a reply whose summary alone was rewritten renders `finish status=ok`
-  either way and is counted UNCHANGED. The comparison therefore UNDER-reports change rather
-  than over-reporting it, and a caller who needs prose-level differences must compare the
-  payloads itself. The counts orient; every row carries both action strings so a person reads
-  the ones that matter.
+A stored transcript replays into the exact message list the model read, so the same decision
+can be put again with the rule's prose swapped in the archived `read_rule` observation — the
+only place rule prose reaches a prompt. Two arms, read apart: a HELD-IN point is a turn where
+the targeted failure happened (the action SHOULD change), a HELD-OUT point an ok decision (it
+should NOT). PURE: parsed rows in, an INJECTED model call, nothing opened; `unknown` is a verdict.
 """
 
 from __future__ import annotations
@@ -66,13 +18,14 @@ from rsched.runs import rewind
 
 from . import history
 
-#: Which arm a decision point belongs to — the distinction the whole method rests on.
+#: Which arm a decision point belongs to. A one-armed result is not evidence: a revision that
+#: fixes its target by perturbing every other decision is a cost, not a fix.
 HELD_IN = "held_in"
 HELD_OUT = "held_out"
 
 #: A point's verdict. `unknown` is a first-class answer and refutes nothing: it is what the
 #: archive cannot settle (the turn is absent, the leg's prompt was never recorded, the run never
-#: read the rule), the one rule the engine's sensors share (`engine/exitchecks`).
+#: read the rule), the one rule the engine's sensors share (`engine/finish/exitchecks.py`).
 CHANGED = "changed"            # held-in: the action moved, which is what was wanted
 UNCHANGED = "unchanged"        # held-in: the revision did not reach the failure
 PRESERVED = "preserved"        # held-out: the action is identical, which is what was wanted
@@ -91,10 +44,10 @@ Decide = Callable[[list[dict]], dict]
 class DecisionPoint:
     """One archived turn to re-decide, with everything the replay needs and nothing it does not.
 
-    `events` are the parsed rows of that run's transcript (`engine/transcript.read_events`) and
-    `system` the always-on prompt text of the leg that produced the turn, in prompt order
-    (`engine/promptcapture.read`). Both are passed IN, because reading them means reading the
-    live instance's homes and this module may not.
+    `events` are the parsed rows of that run's transcript (`runs/transcript.py`) and `system`
+    the always-on prompt text of the leg that produced the turn, in prompt order — what the leg
+    RECORDED at boot (`engine/prompt/promptcapture.py`), never re-composed. Both are passed IN,
+    because reading them means reading the live instance's homes and this module may not.
     """
 
     run: str
@@ -145,9 +98,12 @@ def between(events: list[dict], turn: int) -> int:
 def swap_rule(events: list[dict], slug: str, text: str) -> tuple[list[dict], int]:
     """Put `text` where this rule's prose stood, and say how many observations it replaced.
 
-    Only a successful read of THAT slug is rewritten: a `read_rule list` observation carries
-    summaries rather than prose, and a miss carries none. `lines` is recomputed, because the
-    renderer prints it beside the body and a stale count would be the one visible seam.
+    Rule prose is no part of the composed system prompt: it reaches a run only through the
+    observation of its own `read_rule`, whose renderer interpolates `content` verbatim
+    (`engine/observations/library.py`) — so the swap is made in the archived rows and the
+    engine's own renderer puts the candidate where the real text stood. Only a successful read
+    of THAT slug is rewritten; `lines` is recomputed, because the renderer prints it beside the
+    body and a stale count would be the one visible seam.
     """
     out: list[dict] = []
     swaps = 0
@@ -187,9 +143,10 @@ def messages_for(point: DecisionPoint, events: list[dict]) -> list[dict]:
 def judge(arm: str, actual: dict, proposed: dict) -> dict:
     """One point's verdict, with both action strings so a person can overrule the count.
 
-    The comparison is the engine's own canonical rendering plus the coarser kind match: a
-    revision that keeps the kind and rewords the prose is a different finding from one that
-    turns a `write_file` into an `ask_user`, and a single boolean would hide which happened.
+    The comparison is mechanical — the engine's own canonical action string plus the coarser
+    kind match — and errs in a known direction: `canon` carries each kind's ONE identifying
+    field, so a difference outside it (a finish whose summary alone was rewritten) is counted
+    UNCHANGED. It UNDER-reports change rather than over-reporting it.
     """
     same = canon(actual) == canon(proposed)
     verdict = (UNCHANGED if same else CHANGED) if arm == HELD_IN \
@@ -231,13 +188,14 @@ def replay_point(point: DecisionPoint, *, slug: str, candidate: str, decide: Dec
                  baseline: str | None = None) -> dict:
     """Re-decide ONE archived turn with the candidate rule text in force.
 
-    An undecidable point is reported as `unknown` with its reason and costs no model call
-    (`undecidable`).
+    SINGLE-STEP: one action is re-decided against a frozen prefix, so a revision that makes the
+    NEXT turns unnecessary cannot show that here. An undecidable point is reported as `unknown`
+    with its reason and costs no model call (`undecidable`).
 
     With `baseline` the same point is decided twice, once with the rule's CURRENT text; then
-    `attributable` says whether the two answers differ at all, which is the only form in which
-    a single-step replay can credit a difference to the revision rather than to everything else
-    that has changed since the trace.
+    `attributable` says whether the two answers differ at all — the only form in which a
+    single-step replay can credit a difference to the revision rather than to the model, the
+    harness and the library having moved on since the trace.
     """
     row: dict = {"run": point.run, "turn": point.turn, "arm": point.arm, "note": point.note}
     if (refusal := undecidable(point, slug)) is not None:

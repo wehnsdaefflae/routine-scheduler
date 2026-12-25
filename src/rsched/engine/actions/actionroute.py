@@ -12,8 +12,7 @@ from rsched.engine.children import detach
 from rsched.engine.finish import donothing
 from rsched.engine.goals import goalops
 from rsched.engine.jobs import jobops
-from rsched.engine.loop.control import RunAborted
-from rsched.engine.loop.loopconst import POLL_S
+from rsched.engine.loop.control import POLL_S, RunAborted
 
 from . import admin_handlers, authoring, childfields, executor, manage_lane, pathecho, thenscript
 from .create_routine import create_routine

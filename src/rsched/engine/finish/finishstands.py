@@ -32,7 +32,7 @@ def pin() -> ModuleType:
 
     The import resolves the gate and its whole subtree fresh from disk when first run; left
     until the finish turn, that may be after a release. Called at run START
-    (`loopsetup.configure`) so caller and held objects come from one build. Objects created
+    (`construct.configure`) so caller and held objects come from one build. Objects created
     later from a newer module remain possible — `engine/loop/buildskew.py` names those.
 
     Idempotent, and safe to skip: an unpinned caller resolves the gate on first use.

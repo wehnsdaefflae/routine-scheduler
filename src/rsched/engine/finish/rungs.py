@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 from rsched.engine.assists import assist, dispatch
 from rsched.engine.goals import goals
 from rsched.engine.jobs import jobops
-from rsched.engine.loop.control import drain_injections
+from rsched.engine.loop.feeds import drain_injections
 from rsched.library import donewhen
 from rsched.messages import channels, inbox
 from rsched.runs import finishline, runkind

@@ -89,7 +89,7 @@ def tails_of(payload: dict) -> str:
 
 def same_result_line(obs: dict) -> str:
     """The one line standing in for a result the run was ALREADY shown, unchanged — or "" for
-    one that `engine/loop/loopshape.py` did not mark so. The record keeps the full result.
+    one that `engine/loop/repetition.py` did not mark so. The record keeps the full result.
     """
     turn = obs.get("same_as_turn")
     if not isinstance(turn, int):

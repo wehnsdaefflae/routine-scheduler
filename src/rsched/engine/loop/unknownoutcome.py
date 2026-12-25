@@ -1,24 +1,11 @@
-"""A resumed leg is TOLD when its last action's outcome is UNKNOWN (D278).
+"""A resumed leg is TOLD when its last action's outcome is UNKNOWN.
 
 The engine records `assistant_action` BEFORE dispatch and the `observation` after it, so a
-process killed between the two leaves an action with no result — and a model that sees no result
-for an OUTWARD action (mail sent, a claim filed) is likely to issue it AGAIN. So boot writes an
-ordinary `observation` event (payload `kind` = `outcome_unknown`, not a new event type) answering
-each unanswered action; being a real event, a later resume replays it verbatim.
-
-## The trap: `finish` writes no observation
-
-`chain.take_turn` returns `loop._finish(action)` without `_observe`, so every normally finished
-run ends in a bare `assistant_action`. `kind == "finish"` is therefore excluded EXPLICITLY — not
-by testing for a trailing `finish` event, since a kill between the finish action and its event
-leaves the same bare shape.
-
-## What it does NOT claim
-
-It reports the ABSENCE of a result, so resume guards treat it as having executed nothing:
-`donothing.NON_GROUNDING_KINDS` holds this kind (no passing the fabrication guard on it), and the
-dead action's kind is kept OUT of the payload's `kind` field so `history.seen_paths` cannot read
-it as a file seen.
+process killed between the two leaves an action with no result — and a model that sees none for
+an OUTWARD action (mail sent, a claim filed) is likely to issue it AGAIN. Boot answers each such
+action with an ordinary `observation` event (payload kind `outcome_unknown`), which a later
+resume replays verbatim. It reports the ABSENCE of a result, so it grounds nothing
+(`donothing.NON_GROUNDING_KINDS`) and keeps the dead action's kind out of its own `kind` field.
 """
 
 from __future__ import annotations
@@ -34,6 +21,10 @@ def unanswered(events: list[dict]) -> list[dict]:
     Scanned backwards and stopped at the first `observation`; other event types are passed
     over. Returned in transcript order. A chained reply observes each element in turn, so a
     kill leaves at most the one element that was running.
+
+    `finish` is excluded EXPLICITLY: it writes no observation, so every normally finished run
+    ends in a bare `assistant_action` — and a trailing `finish` EVENT is no test either, since
+    a kill between the finish action and its event leaves the same bare shape.
     """
     out: list[dict] = []
     for ev in reversed(events):
@@ -43,7 +34,7 @@ def unanswered(events: list[dict]) -> list[dict]:
         if etype != "assistant_action":
             continue
         if (ev.get("payload") or {}).get("kind") == "finish":
-            continue          # see the module docstring: the trap, not an oversight
+            continue          # the trap named above, not an oversight
         out.append(ev)
     out.reverse()
     return out

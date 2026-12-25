@@ -6,7 +6,7 @@ overlay held only in memory, each reply started empty and re-asked for the folde
 had just allowed. The file lives in the run's OWN dir: a resumed leg of the same run restores
 it, a new run (a new run dir) starts empty, and a child's `sub/<n>` dir never shares it.
 `requests.rebuild_policy` — the one seam every overlay change passes through — saves it;
-`loopsetup` restores it before the first policy is built.
+`construct` restores it before the first policy is built.
 """
 
 from __future__ import annotations

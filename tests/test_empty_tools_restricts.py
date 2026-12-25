@@ -33,7 +33,7 @@ def test_an_empty_tools_list_is_a_restriction_not_a_blank_cheque(make_routine):
 
     assert loop.allowed_tools is not None, \
         "tools: [] read as unrestricted — the restriction failed OPEN"
-    # `create_routine`/`manage_lane` are added to any allowlist at depth 0 (loopsetup), so the
+    # `create_routine`/`manage_lane` are added to any allowlist at depth 0 (engine/loop/construct.py), so the
     # set is the creation kinds plus `finish` — never the whole surface.
     assert "write_file" not in loop.allowed_tools
     assert "shell" not in loop.allowed_tools

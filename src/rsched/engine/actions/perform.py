@@ -5,7 +5,7 @@ The operator, 2026-10-26, asked what a hook may DO at a point and answered it hi
 command form — he named the ACTION VOCABULARY, which is the one this engine already has.
 
 So this module is deliberately NOT a new execution path. It is the path a USER's slash command
-has taken since `engine/control.run_user_command`: parse/author an action dict, validate it
+has taken since `engine/loop/feeds.run_user_command`: parse/author an action dict, validate it
 against the model's own schema, validate it against the run's workflow tools ∩ capabilities,
 then hand it to `actionroute.dispatch_action` — at a turn boundary, with no model call. That
 function's docstring carries the trap this module inherits and must keep:

@@ -874,7 +874,7 @@ def test_replay_announcement_names_the_hand_back_the_live_one_did():
     """`child_end` carries `collected`; the replayed announcement must render it exactly as
     the live leg did — a prefix that differs by the paths line is re-written to the provider
     instead of re-read from cache, and the resumed model loses the paths it was handed."""
-    from rsched.engine.loop.control import child_finished_message
+    from rsched.engine.loop.feeds import child_finished_message
     from rsched.engine.loop.history import replay_messages
 
     payload = {"n": 1, "label": "t1", "workflow": "general-task", "mode": "parallel",

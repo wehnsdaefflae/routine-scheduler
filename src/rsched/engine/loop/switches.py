@@ -1,58 +1,59 @@
 """Turn-boundary SWITCHES — what the user changed while the run was already going.
 
-One discipline for every signal (model, deliberation, bound/unbound rule, config change,
-supervise-now): the WEB layer writes `control.json`, the engine only reads it, and an applied-ts
-ledger stops a resumed leg re-firing a stale signal. The composed prompt is immutable under the
-caching contract, so a switch reaches the model as an APPENDED engine note.
+One discipline for every control.json signal (model, deliberation, bound/unbound rule, config
+change, supervise-now): the WEB layer writes it, the engine only reads it, and each is applied
+ONCE, edge-triggered on its `ts`. The applied ledger (`control-applied.json`) carries those
+edges across legs, so a resumed leg never re-fires a stale signal. The composed prompt is
+immutable under the caching contract, so a switch reaches the model as an APPENDED engine note.
 """
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from rsched.config import DELIBERATION_LEVELS, EFFORT_LEVELS
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.asks import rootcheck
+from rsched.engine.asks.requests import rebuild_policy
 from rsched.engine.assists import assist
 from rsched.engine.prompt import deliberation
+from rsched.library import docs
 from rsched.permissions import rootmodes
+from rsched.settings.configflow import ADOPTABLE, change_note
 
-from . import enginenote
+from . import enginenote, finishreserve
 
 log = logging.getLogger("rsched.control")
 
 
-def _applied_path(loop):
+def _applied_path(loop) -> Path:
     return loop.ctx.root_run_dir / "control-applied.json"
 
 
-def load_applied_baselines(loop) -> None:
-    """Seed the mid-run-switch edge-triggers from the run's applied ledger. control.json is
-    web-owned, so a consumed signal can't be cleared there; without this ledger every RESUME
-    leg would re-fire stale signals.
+def configure(loop) -> None:
+    """This layer's run state — `{signal: the ts last applied}` — seeded from the run's applied
+    ledger. control.json is web-owned, so a consumed signal cannot be cleared there.
     """
     applied = read_json(_applied_path(loop))
-    if isinstance(applied, dict):
-        loop._last_switch_ts = str(applied.get("switch_model") or "")
-        loop._last_deliberation_ts = str(applied.get("set_deliberation") or "")
-        loop._last_rules_ts = str(applied.get("add_rules") or "")
-        loop._last_rule_drop_ts = str(applied.get("drop_rules") or "")
-        loop._last_config_ts = str(applied.get("config_change") or "")
+    loop.applied_signals = ({str(signal): str(ts or "") for signal, ts in applied.items()}
+                            if isinstance(applied, dict) else {})
 
 
-def _fresh(loop, signal: str, last_ts: str) -> dict | None:
-    """The payload of `signal` when control.json carries one other than `last_ts` (the `ts`
-    this run last applied), recorded in the applied ledger; else None. The caller advances its
-    own `last_ts` from the payload.
+def _fresh(loop, signal: str) -> dict | None:
+    """The payload of `signal` when control.json carries one this run has not applied yet —
+    recorded as applied, in the ledger and on the loop — else None.
     """
     obj = read_json(loop.ctx.root_run_dir / "control.json")
     sw = obj.get(signal) if isinstance(obj, dict) else None
-    if not isinstance(sw, dict) or not sw.get("ts") or str(sw["ts"]) == last_ts:
+    if (not isinstance(sw, dict) or not sw.get("ts")
+            or str(sw["ts"]) == loop.applied_signals.get(signal, "")):
         return None
     applied = read_json(_applied_path(loop))
     applied = applied if isinstance(applied, dict) else {}
     applied[signal] = str(sw["ts"])
     atomic_write_json(_applied_path(loop), applied)
+    loop.applied_signals[signal] = str(sw["ts"])
     return sw
 
 
@@ -63,21 +64,15 @@ REQUESTED_BY_PERSON = "person_requested"
 
 def person_asked(loop) -> str | None:
     """`REQUESTED_BY_PERSON` when a person has asked THIS run for a supervisory rung since the
-    last ask it honoured, else None — the sixth signal, and the ask is consumed by the read.
+    last ask it honoured, else None — the ask is consumed by the read.
 
     A REQUEST ON THE RUN rather than a second run of the routine (one run per routine; the
     ladder supervises a live run in-process as an OVERSIGHT child, `ladder.escalate`). It needs
     no knob: the ask IS the authorization, so `ladder.at_boundary` reads it before
     `ladder.enabled`. Consuming it on read is safe because every path out of `escalate` writes
     an event; it must never become a MODE that rungs every boundary.
-
-    `_last_supervise_ts` is read via `getattr` so a minimal test loop stand-in still works.
     """
-    seen = str(getattr(loop, "_last_supervise_ts", "") or "")
-    if (ask := _fresh(loop, "supervise_now", seen)) is None:
-        return None
-    loop._last_supervise_ts = str(ask["ts"])
-    return REQUESTED_BY_PERSON
+    return None if _fresh(loop, "supervise_now") is None else REQUESTED_BY_PERSON
 
 
 def apply_model_switch(loop) -> None:
@@ -87,9 +82,8 @@ def apply_model_switch(loop) -> None:
     self-correct. The model and the effort of a role are switched independently.
     """
     ctx = loop.ctx
-    if (sw := _fresh(loop, "switch_model", loop._last_switch_ts)) is None:
+    if (sw := _fresh(loop, "switch_model")) is None:
         return
-    loop._last_switch_ts = str(sw["ts"])
     applied = []
     for kind in ("main", "tool_call", "uncensored"):
         name = sw.get(kind)   # a catalog model NAME; roles re-resolve every turn via for_model
@@ -111,9 +105,8 @@ def apply_deliberation_switch(loop) -> None:
     contract reaches the model as an appended engine note instead.
     """
     ctx = loop.ctx
-    if (sw := _fresh(loop, "set_deliberation", loop._last_deliberation_ts)) is None:
+    if (sw := _fresh(loop, "set_deliberation")) is None:
         return
-    loop._last_deliberation_ts = str(sw["ts"])
     level = sw.get("level")
     if level not in DELIBERATION_LEVELS or level == ctx.deliberation:
         return
@@ -123,17 +116,14 @@ def apply_deliberation_switch(loop) -> None:
 
 
 def apply_config_change(loop) -> None:
-    """Turn-boundary: a config PATCH made while this run is LIVE (F337).
+    """Turn-boundary: a config PATCH made while this run is LIVE.
 
     Fields `configflow` classes as LIVE are ADOPTED into the run context; every other patched
     field is named as taking effect at the next run. The note names both halves, so the run
     knows WHICH changes reached it.
     """
-    from rsched.settings.configflow import ADOPTABLE, change_note
-
-    if (sw := _fresh(loop, "config_change", loop._last_config_ts)) is None:
+    if (sw := _fresh(loop, "config_change")) is None:
         return
-    loop._last_config_ts = str(sw["ts"])
     fields = [str(f) for f in (sw.get("fields") or [])]
     raw_values = sw.get("values")
     values: dict = raw_values if isinstance(raw_values, dict) else {}
@@ -145,27 +135,7 @@ def apply_config_change(loop) -> None:
     if note := change_note(fields, values):
         enginenote.append(loop, note)
     if "budgets" in fields:
-        _withdraw_reserve(loop)
-
-
-def _withdraw_reserve(loop) -> None:
-    """A RAISE takes back the reserved finish turn — D244 (review item E1.4).
-
-    Right after `budgets` is adopted the violation is re-asked (the loop's own check ran
-    before the boundary). If nothing is over its limit the reserve is given back: flag cleared,
-    FULL action schema restored, and an engine note saying so. A raise too small to clear the
-    violation changes nothing.
-    """
-    if not getattr(loop, "_finish_reserved", False) or loop.ctx.budget_spent():
-        return
-    from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
-
-    loop._finish_reserved = False
-    loop._budget_spent = None
-    loop.action_schema = schema_for_kinds(effective_kinds(loop.allowed_tools, loop.grants))
-    enginenote.append(loop, "the budget you were over has been RAISED, so the reserved finish "
-                            "turn is withdrawn: this is no longer your last turn and every "
-                            "action kind is available again. Carry on with the work.")
+        finishreserve.withdraw(loop)   # a RAISE that clears the violation gives the turn back
 
 
 def _adopt(loop, field: str, value: object) -> None:
@@ -184,9 +154,7 @@ def _adopt(loop, field: str, value: object) -> None:
                 if hasattr(ctx.budgets, str(name)) and isinstance(limit, int):
                     setattr(ctx.budgets, str(name), limit)
         elif field == "grants" and isinstance(value, dict):
-            from rsched.engine.asks.requests import rebuild_policy
-
-            from .loopsetup import build_base_policy
+            from .construct import build_base_policy  # construct imports this module
 
             ctx.routine.grants = value
             build_base_policy(loop, value)   # the SAME builder configure() used — see there
@@ -204,12 +172,9 @@ def apply_rule_additions(loop) -> None:
     The web layer records the slug; each added rule's prose arrives here as an appended engine
     note read from the library, and its assists start firing (`assist.rules_bound`).
     """
-    from rsched.library import docs
-
     ctx = loop.ctx
-    if (sw := _fresh(loop, "add_rules", loop._last_rules_ts)) is None:
+    if (sw := _fresh(loop, "add_rules")) is None:
         return
-    loop._last_rules_ts = str(sw["ts"])
     slugs = [s for s in (sw.get("slugs") or []) if isinstance(s, str)]
     for slug in slugs:
         if slug in ctx.consulted_rules:
@@ -242,9 +207,8 @@ def apply_rule_drop(loop) -> None:
     first edited message, so it is opt-in — one of the few rewrites the caching contract allows.
     """
     ctx = loop.ctx
-    if (sw := _fresh(loop, "drop_rules", loop._last_rule_drop_ts)) is None:
+    if (sw := _fresh(loop, "drop_rules")) is None:
         return
-    loop._last_rule_drop_ts = str(sw["ts"])
     slugs = [s for s in (sw.get("slugs") or []) if isinstance(s, str)]
     if not slugs:
         return

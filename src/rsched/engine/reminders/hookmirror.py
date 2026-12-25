@@ -82,7 +82,7 @@ def reminder_curated(loop, record: dict, holder: str, disposition: str) -> None:
 def injection_delivered(loop, m: dict) -> None:
     """Mirror a mid-run injection as a hook (`trigger: send`, addressee `run:<run_id>`).
 
-    Called from `control.inject_user_message` once the message is in the conversation, so the
+    Called from `feeds.inject_user_message` once the message is in the conversation, so the
     row records a delivery, not an intent. Every channel rides this seam; `via` says which.
     """
     ctx = loop.ctx

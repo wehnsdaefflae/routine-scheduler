@@ -4,7 +4,7 @@ A command is one line, `/<kind> …` (the composer autocompletes them; its help 
 documents them). Parsing produces an ordinary action dict that then rides the model
 action's exact path — schema validate → validate_action (workflow tools ∩ capabilities)
 → actionroute.dispatch_action — at a turn boundary, WITHOUT costing a model turn (see
-control.run_user_command). Loop-control kinds (spawn/subtask/wait/ask_user/finish/…)
+feeds.run_user_command). Loop-control kinds (spawn/subtask/wait/ask_user/finish/…)
 are deliberately NOT commands: they steer the model's run; ask the assistant instead.
 
 Grammar per kind (quotes via shlex where tokenized; <content…> tails are verbatim):

@@ -104,11 +104,11 @@ def test_an_answer_with_no_patch_renders_exactly_as_before(make_routine):
 
 def test_a_patch_answered_mid_run_tells_the_live_run_too(make_routine):
     """The SECOND door to the same harm. An answer to a question THIS run filed is delivered at
-    the live turn boundary (F195, `control.drain_injections`), not only in a boot digest — and
+    the live turn boundary (F195, `feeds.drain_injections`), not only in a boot digest — and
     that path rendered the words alone. A run that asked, stayed alive and was answered "Ok"
     would still have had to guess whether the ceiling moved.
     """
-    from rsched.engine.loop import control
+    from rsched.engine.loop import feeds
     from rsched.runs.transcript import Transcript
 
     d = make_routine(slug="uir")
@@ -123,10 +123,10 @@ def test_a_patch_answered_mid_run_tells_the_live_run_too(make_routine):
                       {"qid": QID, "text": "Ok", "source": "web",
                        "config_patch_applied": False, "config_patch_target": "uir"})
     loop = SimpleNamespace(ctx=ctx, messages=[], consumed_dir=d / "consumed",
-                           resume=False, executed_actions=1,
+                           resume=False, executed_actions=1, freight_named=set(),
                            subruns=SimpleNamespace(subruns={}))
 
-    control.drain_injections(loop)
+    feeds.drain_injections(loop)
 
     assert len(loop.messages) == 1, loop.messages
     text = loop.messages[0]["content"]

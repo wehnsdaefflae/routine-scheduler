@@ -8,7 +8,7 @@ import pytest
 
 from rsched.engine.assists import assist, dispatch, points
 from rsched.engine.assists.assist_child import child_fell_short, spawned_a_thin_brief
-from rsched.engine.loop import control
+from rsched.engine.loop import feeds
 from rsched.library import assists as lib
 
 RULE = "evidence-discipline"
@@ -173,11 +173,11 @@ def test_the_point_fires_once_per_child_however_many_boundaries_pass(tmp_path, m
     mark the child would re-evaluate the point on every turn of a long child.
     """
     fires: list[dict] = []
-    monkeypatch.setattr(control.assist, "at_spawn", lambda _loop, row: fires.append(row))
+    monkeypatch.setattr(feeds.assist, "at_spawn", lambda _loop, row: fires.append(row))
     loop = _loop(tmp_path, [_assist()])
     loop.subruns = _Manager({1: _sub(1, "fix the test")})
     for _ in range(3):
-        control.announce_started_subruns(loop)
+        feeds.announce_started_subruns(loop)
     assert len(fires) == 1, f"the spawn point fired {len(fires)} times for one child"
     assert loop.subruns.subruns[1].announced_start is True
 
@@ -187,11 +187,11 @@ def test_every_child_of_a_batch_reaches_the_point_exactly_once(tmp_path, monkeyp
     fires at the next boundary, each carrying its own row — and none at the boundary after.
     """
     fires: list[dict] = []
-    monkeypatch.setattr(control.assist, "at_spawn", lambda _loop, row: fires.append(row))
+    monkeypatch.setattr(feeds.assist, "at_spawn", lambda _loop, row: fires.append(row))
     loop = _loop(tmp_path, [_assist()])
     loop.subruns = _Manager({n: _sub(n, "fix the test") for n in (1, 2, 3)})
-    control.announce_started_subruns(loop)
-    control.announce_started_subruns(loop)
+    feeds.announce_started_subruns(loop)
+    feeds.announce_started_subruns(loop)
     assert [row["n"] for row in fires] == [1, 2, 3]
     assert all(row["brief"] == "fix the test" for row in fires)
 
@@ -203,7 +203,7 @@ def test_the_fire_site_appends_nothing_of_its_own(tmp_path):
     """
     loop = _loop(tmp_path, [])
     loop.subruns = _Manager({1: _sub(1, "fix the test")})
-    control.announce_started_subruns(loop)
+    feeds.announce_started_subruns(loop)
     assert loop.messages == []
     assert loop.ctx.transcript.events == []
     assert loop.subruns.subruns[1].announced_start is True
@@ -215,6 +215,6 @@ def test_the_once_per_run_guard_covers_a_whole_batch(tmp_path):
     """
     loop = _loop(tmp_path, [_assist()])
     loop.subruns = _Manager({n: _sub(n, "fix the test") for n in (1, 2, 3)})
-    control.announce_started_subruns(loop)
+    feeds.announce_started_subruns(loop)
     notes = [p for k, p in loop.ctx.transcript.events if k == "user_injection"]
     assert len(notes) == 1, f"one line per child instead of one per run: {len(notes)}"

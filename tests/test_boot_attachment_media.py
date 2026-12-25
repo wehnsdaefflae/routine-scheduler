@@ -4,7 +4,7 @@ block the web layer appends to the message text) and the natively-viewable ones 
 as media, so the first action can act on the file or needs none at all. The engine half is
 boot.attach_first_message_media, which serves both doors — the conversation's pending-media file
 and the boot-drained inbox messages' own rels — through the one converter
-mediaops.media_from_paths, exactly as the mid-run twin control.inject_user_message does. The
+mediaops.media_from_paths, exactly as the mid-run twin feeds.inject_user_message does. The
 upstream half is the routine page itself: Run now carries a brief only, so the files picked beside
 it are filed through the multipart messages endpoint BEFORE the run is fired, or they never reach
 disk in time — that half is proven in the browser, in tests/ui/test_attachment_picker.py, which

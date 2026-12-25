@@ -262,7 +262,7 @@ def test_the_real_loop_surface_pins_f644_both_ways() -> None:
     assert "subruns" in real, "the real child-run manager attribute"
     assert "subs" not in real, "F644's misreading must never become real"
     assert "_recipe_unlocked" in real, (
-        "set only at engine/loop/loopsetup.py:155 — if this drops out, the surface is being read "
+        "set only at engine/loop/construct.py — if this drops out, the surface is being read "
         "from engine/loop/loop.py alone and every collaborator-assigned attribute reds falsely")
 
 

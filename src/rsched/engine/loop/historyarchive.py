@@ -1,13 +1,10 @@
 """HISTORY ARCHIVAL — a model reorganizing a run's elided middle into files it can read back.
 
-The second half of what `engine/context/compaction.py` used to hold, and its own responsibility:
-that module decides WHEN a window must shrink and clamps bodies in place, deterministically and with
-no model involved. This one is the model-driven path — the schema and prompt an archival model
-answers, the index the run reads, and the atomic swap that installs the result — so a change to the
-window arithmetic and a change to what the archival model is asked for stop sharing a file.
-
-`engine/loop/archival.py` is the only caller of `archive_middle`; `engine/memory/recall.py` reads
-the index and `engine/prompt/window.py` asks `archival_fits` whether the middle will fit at all.
+The model-driven half of shrinking a window: the schema and prompt an archival model answers,
+the index the run reads, and the atomic swap that installs the result. WHEN a window must shrink
+is `engine/context/compaction.py`, deterministic and with no model involved. `archival.py` is
+the only caller of `archive_middle`; `engine/memory/recall.py` reads the index and
+`engine/prompt/window.py` asks `archival_fits` whether the middle will fit at all.
 """
 
 from __future__ import annotations
@@ -83,6 +80,7 @@ def _build_index(hist_dir: Path, prior: str, new: dict[str, str]) -> str:
         lines.append(_index_line(path.name, about))
     return _INDEX_HEAD + "\n".join(lines) + "\n"
 
+
 _HISTORY_PROMPT = """You are archiving the middle of an agent run's conversation so the live context
 stays small while NOTHING is lost — the agent will read_file the pieces it needs later.
 
@@ -101,6 +99,7 @@ CONVERSATION (the middle turns being archived):
 {convo}
 ---
 Return ONLY the JSON object {{files: [{{name, about, content}}]}}."""
+
 
 def _swap_in_history(hist_dir: Path, files: list[dict], turn: int) -> list[str]:
     """Build the COMPLETE next history (files carried over from earlier compactions + the new
@@ -143,6 +142,7 @@ def _swap_in_history(hist_dir: Path, files: list[dict], turn: int) -> list[str]:
     shutil.rmtree(displaced, ignore_errors=True)
     return written
 
+
 #: The `purpose` every archival completion carries — one constant because `archive_middle`
 #: stamps it and `archival.settle()` terminates open calls by it; drift would fail silently.
 ARCHIVAL_PURPOSE = "Compaction · archival"
@@ -166,9 +166,9 @@ def archive_middle(middle: list[dict], endpoint, ref,
                    run_dir: Path, turn: int) -> dict | None:
     """Reorganize `middle` into the navigable on-disk history, and return the info dict.
 
-    Touches no message list, only the model and the filesystem, so it is safe in a thread;
-    `engine/loop/archival.py` is the ONLY caller. Returns None when the model gives back nothing
-    usable; raises on non-JSON so the caller can report the reason.
+    Touches no message list, only the model and the filesystem, so it is safe in a thread.
+    Returns None when the model gives back nothing usable; raises on an empty or non-JSON
+    reply so the caller can report the reason.
     """
     messages = archival_messages(middle)
     # Timeout scales with the middle: 180s base + 60s per 200k chars, capped at the endpoint
@@ -180,8 +180,8 @@ def archive_middle(middle: list[dict], endpoint, ref,
                              timeout=timeout,
                              purpose=ARCHIVAL_PURPOSE, kind="compaction")
     if comp.is_empty():
-        # F921: an EMPTY reply is its own failure, and saying "non-JSON" of it sends the next
-        # reader looking for a parse bug that is not there.
+        # An EMPTY reply is its own failure: saying "non-JSON" of it sends the next reader
+        # looking for a parse bug that is not there.
         raise RuntimeError(
             f"archival model {ref.endpoint}/{ref.model} returned an EMPTY completion "
             f"(stop_reason={comp.stop_reason or 'unreported'}) — deterministic compaction "

@@ -25,8 +25,8 @@ from pathlib import Path
 
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.decisions import DecisionQuestion, decide, pick_decision_model
+from rsched.engine.loop.control import POLL_S
 from rsched.engine.loop.hold import is_hold
-from rsched.engine.loop.loopconst import POLL_S
 from rsched.machines.privilege import ensure_probed, is_root
 from rsched.machines.remote import REMOTE_UTIL
 from rsched.permissions import rootmodes

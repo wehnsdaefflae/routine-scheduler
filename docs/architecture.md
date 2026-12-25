@@ -58,8 +58,10 @@ before it; `tests/test_layers.py` holds the order and fails on a new import that
 
 The turn loop (`engine/loop/loop.py`) is the heart — `EngineLoop.run` spells the turn order out in
 one place, each step's body a method named for it; `engine/loop/runtime.py` is the entry above it
-(`run_routine`, workflow loading/decomposition), `engine/loop/boot.py` the initial message list
-(kickoff or resume rehydration — the once-only guards included, in the scope
+(`run_routine`, workflow loading/decomposition) and `engine/loop/runend.py` what a finished run
+leaves on the books (its measures, the usage row, the cache-health and cost-trend events),
+`engine/loop/construct.py` the loop's state at construction, `engine/loop/boot.py` the initial
+message list (kickoff or resume rehydration — the once-only guards included, in the scope
 `engine/loop/guardscope.py` defines), `engine/models/completion.py` the get-one-valid-action side (the
 schema retries; `models/serving.py` which model answers the turn, `models/judge.py` the checks its
 reply must pass, `models/degrade.py` what recovers a turn that brought none, `models/fallback.py`
@@ -81,9 +83,10 @@ posts one ENGINE NOTE (permanence + the gate's text), and a later identical atte
 as a REPEAT naming the turn it was first refused at. The verdict is re-asked of the LIVE policy
 every time and never replayed from the memo, so an `allow once` folded in mid-run makes the next
 attempt legal; a refusal that could legitimately succeed later (a schema rejection, a file not
-written yet) is not this module's business at all. `engine/loop/control.py` is the
-between-turns control plane (abort, pause gate, injection drain, subrun announcements) and
-`engine/loop/switches.py` its `control.json` switches (model, deliberation, rule bindings, a live
+written yet) is not this module's business at all. `engine/loop/control.py` holds
+the signals a live run obeys (abort, pause gate, the per-call cancel), `engine/loop/feeds.py` the
+between-turn feeds (injection drain, slash commands, child announcements) and
+`engine/loop/switches.py` the `control.json` switches (model, deliberation, rule bindings, a live
 config change), `engine/finish/verdicts.py` and `engine/finish/closeout.py` how a run ENDS (the
 engine-authored verdicts, and the one close-out every ending shares — result.md, autocommit,
 health event, final status) with
@@ -492,7 +495,7 @@ the limits (single-writer status.json preserved).
   built and tested, which nothing in production wires yet (see the end of this item). It is the
   Claude-Code half of the same ask. The operator ruled on 2026-10-26: *"Any action. This includes
   utils and therefore scripts."* He named the ACTION VOCABULARY, so the payload is built on the
-  seam that already runs an authored action with no model turn — `control.run_user_command`'s
+  seam that already runs an authored action with no model turn — `feeds.run_user_command`'s
   path, which slash commands have used in production: schema validate → `validate_action` against
   the run's workflow tools ∩ capabilities → `actionroute.dispatch_action`. Two consequences fall
   out for free. A hook can never do what the FIRING ROUTINE may not, because `validate_action` is
@@ -543,7 +546,7 @@ the limits (single-writer status.json preserved).
   ledger, each rule assist's single fire and the one assist finish deferral, the repos found
   clean, the verifier's one challenge per line, a reminder hold's one label and a re-driven
   finish's one payload, the eviction warning — plus two COUNTERS of the same scope (D245,
-  `engine/loop/resumedcounters.py`): how often each call has failed this run (the repair hint fires
+  the same module): how often each call has failed this run (the repair hint fires
   at the SECOND failure of one call, so a leg that forgets the first never fires it) and
   whether repeat-streak shedding has already disabled the provider's response format for the
   rest of the run — are in-memory ledgers, and boot REBUILDS each
@@ -1465,7 +1468,7 @@ and the capabilities digest's catalog listing):
   that omitted it rather than about the row. An item is addressed to its OWNER, so findings,
   decisions and reports fold by recipient through one reading. The reminder layer and the
   injection path still own their stores and MIRROR their writes here (`engine/remind_write`,
-  `engine/control.inject_user_message` through `engine/hookmirror`), best-effort — including
+  `engine/loop/feeds.inject_user_message` through `engine/hookmirror`), best-effort — including
   the target's disposition of a foreign hook, which is a later row about the same id. A
   reminder's DEFINITION is read from the stream alone (`reminders/liveset.py`), joined with the
   tally only `state/reminders.json` carries; a reminder the store names and the stream does not
@@ -1519,7 +1522,7 @@ and the capabilities digest's catalog listing):
   store of its own — delivered on the `hook` channel at the addressee's next turn boundary, with
   no `R<n>` because both runs are gone in minutes and an item nobody can close is exactly the
   backlog pathology the ledger exists to show. It is what the lifted `ctx.depth > 0` return in
-  `control.drain_injections` opened: a child drains its own hooks, and nothing else. Two
+  `feeds.drain_injections` opened: a child drains its own hooks, and nothing else. Two
   writers are deliberate for now: the report ledger and the reminders store have readers
   outside this engine (the Decisions page, self-audit's folds, the per-routine fire tallies),
   and the duplication ends when the surfaces ride the one mechanism.
@@ -1578,7 +1581,7 @@ meet. A conversation's spine is its own **working plan**
 - **Slash commands**: the user can run the SAME effect actions/utils the model can, from the chat
   input (`/util …`, `/read_file …`, … — autocomplete + a reference panel fed by
   `GET …/commands`). A command-flagged inbox message EXECUTES at the turn boundary via
-  `control.run_user_command` — parse (`engine/actions/commands.py`) → the model action's exact
+  `feeds.run_user_command` — parse (`engine/actions/commands.py`) → the model action's exact
   validate_action gates → the model's own routing table (`actionroute.dispatch_action`, so a
   `/util` passes the D39 secret-exposure gate exactly as the model's call does) — costing NO
   model turn; the observation lands in the
@@ -1679,7 +1682,7 @@ meet. A conversation's spine is its own **working plan**
   main) through `config_fields.validate_models`, and the message is re-sent verbatim on the
   `conversation` via carrying `refusal_flag` inbox metadata, which the engine records as the
   `operator` seam's `refusal` event as it delivers the message (`refusal.record_operator_flag`
-  from `control.inject_user_message`) — the transcript keeps one writer. A reply is addressed by
+  from `feeds.inject_user_message`) — the transcript keeps one writer. A reply is addressed by
   its turn AND its finish's `ts`, because one that ran no turn of its own (a classifier refusal
   that exhausted the chain) shares the previous reply's turn number. A GET on the same path is the
   warning gate's preview, so the browser never re-derives which message opened a reply. The one
@@ -1891,7 +1894,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   action-import line — the schema is narrowed to `tools:`, so an imported-but-excluded kind is prose
   for a channel the run cannot emit. **An EMPTY list is a restriction, not an absent one** (D242):
   `tools: []` means the always-kinds and nothing else, while NO `tools:` key means every kind.
-  `loopsetup.configure` tests `allowed_tools is not None` for that reason — under the falsy test it
+  `construct.configure` tests `allowed_tools is not None` for that reason — under the falsy test it
   shipped with, `[]` read as "unrestricted" and a workflow asking for nothing got the whole surface. A pattern's `DONE_WHEN` literal is the skeleton of what one finished
   run leaves behind, which decomposition turns into the routine's own `## Done when`; whether a ROUTINE
   ever finishes is its operator's finish line, never a pattern's. A CONTRACT NAMES ONLY THE TASK

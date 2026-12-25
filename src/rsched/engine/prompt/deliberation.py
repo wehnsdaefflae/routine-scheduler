@@ -6,7 +6,7 @@ the message list is append-only, so context the model does not write down does n
 for any later turn. The user picks a stop per routine/conversation
 (config.DELIBERATION_LEVELS); the composer words the say contract from it at boot and a
 mid-run control.json switch re-words it via an engine note at the turn boundary
-(engine/loop/control.py). This module is the ONE owner of the per-level wording — composer,
+(engine/loop/switches.py). This module is the ONE owner of the per-level wording — composer,
 control, and docs all read it here.
 """
 

@@ -1,25 +1,19 @@
 """The engine turn loop — the workflow-as-harness core.
 
-Turn cycle, spelled out in order in `EngineLoop.run`: abort → budget check (the reserved
-finish turn) → the turn boundary (pause gate, control.json switches, inbox drain, finished
-children, boundary assists, a landed archive) → one completion (schema-validated, ≤2 retries —
-completion.py; the compaction gate runs where serving.py adopts a model) → the turn lands →
-the fail-fast verdicts → the finish gate, or dispatch → observation. Which handler owns
-which kind is actionroute.py
-(ask_user in interact.py, library authoring in authoring.py, the effect kinds in
-executor.dispatch). Construction is loopsetup.py; the initial message list (kickoff or resume
-rehydration) boot.py; the between-turn feeds control.py and switches.py; the run's nudges
-loopnudge.py; how a run ends — finish/verdicts.py and the one close-out, finish/closeout.py; the
-top-level entry (run_routine) runtime.py. Sub-workflows run in parallel threads (subruns.py) and
-never outlive the parent.
+`EngineLoop.run` is the ONE place the turn cycle's order is written: abort → budget check (the
+reserved finish turn) → the turn boundary → one completion (schema-validated, with retries) →
+the turn lands → the fail-fast verdicts → every action of the reply, in order (the finish gate,
+or dispatch → observation). Each step's body lives beside what it serves: construction in
+`construct.py`, the first message list in `boot.py`, the between-turn feeds in `feeds.py` and
+`switches.py`, how a run ends in `engine/finish/closeout.py`.
 """
 
 from __future__ import annotations
 
 import json
 import threading
-from collections import deque
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from rsched.endpoints.base import EndpointError
 from rsched.engine.actions import actionroute, chain, eventmarks, sidefields
@@ -38,20 +32,14 @@ from rsched.engine.oversight.ladder import at_boundary as _ladder_at_boundary
 from rsched.engine.prompt import tails
 from rsched.engine.reminders import remind
 from rsched.library.assists import Assist
+from rsched.permissions.admin import log_admin_action
 from rsched.redaction import commandscreen
 
-from . import archival, hold, loopnudge, loopsetup
+from . import archival, construct, finishreserve, hold, repetition
 from .boot import boot
-from .control import (
-    _ABORT,
-    RunAborted,
-    announce_finished_subruns,
-    announce_started_subruns,
-    drain_injections,
-    pause_gate,
-)
-from .loopconst import POLL_S
-from .loopnudge import REPEAT_FAIL
+from .control import POLL_S, RunAborted, abort_requested, pause_gate
+from .feeds import announce_finished_subruns, announce_started_subruns, drain_injections
+from .repetition import REPEAT_FAIL
 from .run_context import RunContext
 from .switches import (
     apply_config_change,
@@ -61,93 +49,116 @@ from .switches import (
     apply_rule_drop,
 )
 
-REPEAT_WARN = 3
-# MAX_SCHEMA_ATTEMPTS and RunAborted are NOT re-exported: import them from completion / control.
-__all__ = ["POLL_S", "REPEAT_FAIL", "REPEAT_WARN", "EngineLoop"]
+if TYPE_CHECKING:
+    from rsched.engine.children.subruns import SubrunManager
+    from rsched.permissions.grantpolicy import GrantPolicy
 
 
 class EngineLoop:
-    """The turn loop — the heart of a run: each turn, budgets → pause gate → injected messages
-    → finished subruns → ONE valid JSON action (≤2 schema retries) → dispatch → observation,
-    until `finish`. `resume=True` rehydrates a prior transcript and continues it.
+    """One run's turn loop: each turn, ONE valid JSON reply → its actions dispatched in order →
+    their observations, until `finish`. `resume=True` rehydrates a prior transcript and
+    continues it.
+
+    The attributes below are what `construct.configure` builds — declared so the class says
+    what an EngineLoop HOLDS. Each per-loop layer owns its own group and builds it in its
+    `configure(loop)`; a layer outside this package may add state of its own on first use.
     """
 
-    # Filled in by `loopsetup.configure` — declared so the class says what an EngineLoop HOLDS.
-    _archival: Any
-    _challenged: set[str]
-    _evict_owed: Any
-    _evict_warned: Any
-    _budget_spent: Any
-    _finish_reserved: Any
-    _hist_note_countdown: Any
-    _hist_rel: Any
-    _history_active: Any
-    _history_note: Any
-    _last_compact_after: Any
-    _stage_mark: Any
-    _recall_after: Any
-    _recalled: set[str]
-    _last_config_ts: Any
-    _last_deliberation_ts: Any
-    _last_rules_ts: Any
-    _last_rule_drop_ts: Any
-    _last_switch_ts: Any
-    _schema_off: Any
-    _schema_storm_streak: Any
-    _shed_schema_turns: Any
-    _sheds: Any
-    _token_ratio: Any
-    abort_event: Any
-    action_schema: Any
-    admin_leg: Any
-    allowed_tools: Any
-    assist_finish_deferred: Any
-    assist_undo_points: Any
-    assist_user_replies: Any
-    assists: Any
-    assists_fired: set[str]
-    base_grants: Any
-    consumed_dir: Any
-    ctx: Any
-    dialog_qids: dict[tuple[str, str], str]
-    executed_actions: Any
-    executed_kinds: set[str]
-    final_summary: Any
-    grants: Any
-    holds: set[tuple[str, str]]
-    instruction: Any
-    leg_after_authored: Any
-    leg_commands: Any
-    leg_prose: Any
+    # --- what the run was given ---
+    ctx: RunContext
+    workflow_body: str
+    instruction: str
+    resume: bool
+    abort_event: threading.Event
+    # --- what it may emit (construct.py; a mid-run grant re-projects the schema) ---
+    allowed_tools: set[str] | None
+    admin_leg: bool
+    _recipe_unlocked: bool
+    base_grants: GrantPolicy
+    grants: GrantPolicy
+    action_schema: dict
+    _schema_is_index: bool
+    _schema_contract_sent: bool
+    # --- the conversation and the turn state ---
     messages: list[dict]
-    reminder_nudge: Any
-    reminder_owed: Any
-    reminder_pending: Any
-    reminder_replayed: set[str]
-    reminder_asked_back: bool
-    reminders: Any
-    reminders_level: Any
-    repeat_hashes: deque[str]
-    resume: Any
-    subruns: Any
     turn_records: list[dict]
+    subruns: SubrunManager
+    consumed_dir: Path
+    final_summary: str
+    util_reminder: str
+    executed_actions: int
+    executed_kinds: set[str]
+    failures: dict[str, int]
+    dialog_qids: dict[tuple[str, str], str]
+    leg_commands: bool
+    leg_prose: bool
+    leg_after_authored: bool
+    _schema_storm_streak: int
+    _shed_schema_turns: int
+    _sheds: int
+    _schema_off: bool
+    _finish_reserved: bool
+    _budget_spent: dict | None
+    # --- this reply's actions (engine/actions/chain.py) ---
     unexecuted: list[dict]
     chain_queue: list[dict]
     chain_run: int
     chain_seen: set[str]
     chain_opening: set[str] | None
-    failures: dict[str, int]
-    util_reminder: Any
-    workflow_body: Any
+    # --- the context window and the archived history (engine/prompt/window.py, archival.py) ---
+    _archival: archival.Pending | None
+    _history_active: bool
+    _hist_note_countdown: int
+    _hist_rel: str
+    _history_note: str
+    _last_compact_after: int
+    _evict_warned: bool
+    _evict_owed: tuple | None
+    _stage_mark: Any
+    _token_ratio: float
+    # --- this package's layers ---
+    holds: set[tuple[str, str]]
+    shape: repetition.Shape
+    applied_signals: dict[str, str]
+    freight_named: set[str]
+    _turn_debris: list[dict]
+    # --- the layers of other engine packages, each built by its own `configure` ---
+    _challenged: set[str]
+    _recipe_asked: bool
+    _tabs_asked: bool
+    revise_leg: bool
+    revise_prior_status: str
+    reminders: list
+    reminders_level: str
+    reminder_replayed: set[str]
+    reminder_asked_back: bool
+    reminder_pending: list[str]
+    reminder_owed: dict[str, int]
+    reminder_nudge: int
+    reminder_user_replies: int
+    assists: list[Assist]
+    assists_fired: set[str]
+    assist_finish_deferred: bool
+    assist_user_replies: int | None
+    assist_undo_points: set[str]
+    assist_undo_found: Any
+    assist_owed: dict[str, int]
+    ingested: dict | None
+    _recalled: set[str]
+    _recall_after: int
+    _memrecalled: set[str]
+    _memrecall_after: int
+    _background: list
+    _background_seq: int
 
     def __init__(self, ctx: RunContext, workflow_body: str, instruction: str,
                  abort_event: threading.Event | None = None,
                  allowed_tools: list[str] | None = None, resume: bool = False):
-        loopsetup.configure(self, ctx, workflow_body, instruction, abort_event,
+        construct.configure(self, ctx, workflow_body, instruction, abort_event,
                             allowed_tools, resume)
 
     def _aborted(self) -> bool:
-        return _ABORT["flag"] or self.abort_event.is_set()
+        return abort_requested() or self.abort_event.is_set()
 
     # --- lifecycle ---------------------------------------------------------------
 
@@ -171,7 +182,7 @@ class EngineLoop:
                         return self._finish_run(
                             "partial", f"Run stopped by the engine: {spent['message']}. "
                                        "Progress so far is in the transcript.")
-                    loopnudge.reserve_finish(self, spent)
+                    finishreserve.reserve(self, spent)
                 self._turn_boundary()
                 retries_before = ctx.schema_retries
                 action, usage = next_action(self)
@@ -184,15 +195,14 @@ class EngineLoop:
                     return self._finish_run(
                         "failed", verdicts.no_action_verdict(ctx, MAX_SCHEMA_ATTEMPTS))
                 self._land(action, usage)
-                streak = loopnudge.repeat_streak(self, action)
+                streak = repetition.identical_streak(self, action)
                 if verdict := self._fail_fast(action, retries_before, streak):
                     return self._finish_run("failed", verdict)
-                # Every action this ONE reply wrote, in order, inside this turn
-                # (engine/actions/chain.py).
+                # Every action this ONE reply wrote, in order, inside this turn.
                 if (outcome := chain.take_turn(self, action, streak)) is not None:
                     return outcome
         except RunAborted:
-            return closeout.aborted(self)   # names the ACTOR that stopped it (F751)
+            return closeout.aborted(self)   # names the ACTOR that stopped it
         except EndpointError as exc:
             self.ctx.transcript.event("error", {"where": "endpoint", "message": str(exc)})
             return self._finish_run("failed", verdicts.endpoint_verdict(self.ctx, exc))
@@ -208,8 +218,8 @@ class EngineLoop:
         landed archive. Each only appends to the message list — it never rewrites it.
         """
         pause_gate(self, poll_s=POLL_S)
-        # The escalation ladder (opt-in, engine/oversight/ladder.py) runs before the inbox drain, so
-        # a due rung's directive is drained below as ordinary freight.
+        # The escalation ladder (opt-in) runs before the inbox drain, so a due rung's directive
+        # is drained below as ordinary freight.
         _ladder_at_boundary(self)
         apply_model_switch(self)
         apply_deliberation_switch(self)
@@ -218,7 +228,7 @@ class EngineLoop:
         apply_config_change(self)
         drain_injections(self)
         announce_finished_subruns(self)
-        announce_started_subruns(self)   # the `spawn` point: once per child, its row in hand
+        announce_started_subruns(self)   # the `spawn` assist point: once per child
         assist.at_boundary(self)     # rule assists whose moment arrived, as ENGINE NOTEs
         archival.collect(self)       # a background archival landed since the last turn
         background.collect(self)     # backgrounded actions whose observation has landed
@@ -228,12 +238,12 @@ class EngineLoop:
         spelling, kindaliases), its note filed, appended as the model's message, remembered.
 
         Inside the SAME turn, the counter not advancing: a CHAINED element (its event names it,
-        spend on the reply's first), and the retry a USAGE REFUSAL paid for (chain.py, D340).
+        spend on the reply's first), and the retry a USAGE REFUSAL paid for (chain.py).
         """
         ctx = self.ctx
         if not chained and not chain.spend_retry_credit(self):
             ctx.turn += 1
-        # D317: the RECORD is screened for credentials, the action itself is not (commandscreen)
+        # The RECORD is screened for credentials, the action itself is not.
         ctx.transcript.event("assistant_action", commandscreen.screened_action(action),
                              turn=ctx.turn, usage=usage,
                              **({"chained": self.chain_run} if chained else {}),
@@ -247,9 +257,10 @@ class EngineLoop:
     def _fail_fast(self, action: dict, retries_before: int, streak: int) -> str | None:
         """The verdict that ends a run the model is no longer steering, or None.
 
-        D87-A: SCHEMA_STORM_TURNS consecutive retry-burdened turns fail the run early, cheaper
-        than limping to the budget wall. A FINISH is exempt (failing it would discard the
-        authored summary), but still counts toward the streak.
+        SCHEMA_STORM_TURNS consecutive retry-burdened turns fail the run early, cheaper than
+        limping to the budget wall; a FINISH is exempt (failing it would discard the authored
+        summary) but still counts toward the streak. REPEAT_FAIL identical actions in a row
+        end it too.
         """
         ctx = self.ctx
         if ctx.schema_retries > retries_before:
@@ -286,40 +297,39 @@ class EngineLoop:
     def _observe(self, action: dict, streak: int) -> None:
         """Run ONE action and append what came back, with its tails.
 
-        The hold seam (engine/loop/hold.py) is asked first: a matching reminder or rule HOLDS the
-        action before it runs, since after execution is after the consequence. Observation
-        assists are asked BEFORE the observation is recorded, so the record names what fired —
-        a resumed leg rebuilds its once-only guards from it (engine/loop/guardscope.py).
+        The hold seam (hold.py) is asked first: a matching reminder or rule HOLDS the action
+        before it runs, since after execution is after the consequence. Observation assists are
+        asked BEFORE the observation is recorded, so the record names what fired — a resumed leg
+        rebuilds its once-only guards from it (guardscope.py).
         """
         ctx = self.ctx
         obs = hold.before_dispatch(self, action) or actionroute.dispatch_checked(self, action, ctx)
         # Whether the rest of this reply still runs, and the actions that did NOT — stored on
-        # this observation so a resumed leg replays the same words (engine/actions/replyactions.py).
+        # this observation so a resumed leg replays the same words.
         obs = {**obs, **chain.stop_fields(self, obs)}
         held = hold.after_dispatch(self, action, obs)   # held? and what entered (provenance)
         if donothing.grounds_a_finish(obs):
-            donothing.record_grounding(self, action, obs)   # the count AND its kinds (D243)
-            # F711: a DECLARED informational exit never counts (engine/observations/outcome.py)
+            donothing.record_grounding(self, action, obs)   # the count AND its kinds
+            # a DECLARED informational exit never counts (engine/observations/outcome.py)
             if key := failure_tally_key(ctx, action, obs):
                 self.failures[key] = self.failures.get(key, 0) + 1
         fired = assist.at_observation(self, action, obs)
-        tails = self._tails(action, obs, fired, held=held, streak=streak)
+        tail = self._tails(action, obs, fired, held=held, streak=streak)
         ctx.transcript.event("observation", with_tails(assist.recorded(
-            self, mediaops.without_bytes(obs), fired), tails), turn=ctx.turn)
+            self, mediaops.without_bytes(obs), fired), tail), turn=ctx.turn)
         if obs.get("cancelled"):
-            # A person stopped ONE call (F586). Recorded as its own event: in outcomes alone a
+            # A person stopped ONE call. Recorded as its own event: in outcomes alone a
             # cancelled call is indistinguishable from one that failed fast.
             ctx.transcript.event("action_cancelled",
                                  {"kind": action["kind"],
                                   "brief": commandscreen.screened_capped(brief_value(action)),
                                   "exit": obs.get("exit")}, turn=ctx.turn)
         if self.admin_leg:
-            # D62: the capability bypass is never silent — one audit line per action.
-            from rsched.permissions.admin import log_admin_action
+            # the capability bypass is never silent — one audit line per action
             log_admin_action(ctx.server.routines_home, run_id=ctx.run_id,
                              kind=action["kind"],
                              brief=commandscreen.screened_capped(brief_value(action)))
-        text = live_observation(obs, ctx) + tails
+        text = live_observation(obs, ctx) + tail
         msg: dict = {"role": "user", "content": text}
         if obs.get("media"):  # view_image / auto-attach: the model sees it next turn
             msg["media"] = obs["media"]
@@ -328,12 +338,10 @@ class EngineLoop:
 
     def _tails(self, action: dict, obs: dict, fired: list[Assist], *, held: bool,
                streak: int) -> str:
-        """Everything that rides an observation — composed in `engine/prompt/tails.py`, which owns
-        the ORDER the model reads them in (docs/prompt-anatomy.md §3b) and is where a new
-        free layer is added, so this file stops growing by a line per layer.
+        """Everything that rides an observation — composed in `engine/prompt/tails.py`, which
+        owns the ORDER the model reads them in and is where a new layer is added.
         """
         return tails.compose(self, action, obs, fired, held=held, streak=streak, poll_s=POLL_S)
-
 
     # --- ending ------------------------------------------------------------------
 

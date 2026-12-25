@@ -43,7 +43,7 @@ async def _file_inbox_message(run_dir: Path, text: str,
     polled inbox — the routine dir, i.e. the run's working dir, so the recorded rels
     resolve for read_file / view_image. The message carries the conversation-style
     attachment block plus the `attachments` rels the engine auto-attaches
-    (messages/inbox.py → engine/loop/control.py).
+    (messages/inbox.py → engine/loop/feeds.py).
     """
     from rsched.messages import inbox
     from rsched.runs.conversations import attachment_note

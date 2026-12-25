@@ -306,10 +306,12 @@ def test_the_trigger_module_resolves_nothing():
 def test_the_repeat_threshold_is_the_engines_own():
     """The streak this module files on is the streak the LOOP already warns the run about — one
     reading of "the run is stuck", not two that drift apart."""
-    from rsched.engine.loop.loop import REPEAT_FAIL, REPEAT_WARN
+    from rsched.engine.loop import repetition
+    from rsched.engine.prompt import tails
 
-    assert wrongturn.WARN_STREAK == REPEAT_WARN
-    assert wrongturn.WARN_STREAK < REPEAT_FAIL   # filed at the onset, before the run is ended
+    # ONE constant: the tail that warns and the row that is filed read the same name
+    assert tails.REPEAT_WARN is repetition.REPEAT_WARN
+    assert repetition.REPEAT_WARN < repetition.REPEAT_FAIL   # filed at the onset, before the end
 
 
 def test_nothing_about_effort_or_model_resolution_changed(make_routine, scripted):

@@ -8,7 +8,7 @@ from pathlib import Path
 from helpers import run_context
 from rsched.config import ServerConfig
 from rsched.engine.children import runtree
-from rsched.engine.loop import control
+from rsched.engine.loop import feeds
 from rsched.hooks import model as hooks_model
 from rsched.hooks import store
 from rsched.messages import channels, inbox
@@ -146,14 +146,14 @@ def test_a_second_send_in_the_same_turn_replaces_its_own_delivery(make_routine):
 
 
 def test_a_child_drains_its_own_hooks_at_its_turn_boundary(make_routine):
-    """THE LIFTED GATE. `control.drain_injections` used to `return` for every depth > 0."""
+    """THE LIFTED GATE. `feeds.drain_injections` used to `return` for every depth > 0."""
     parent = run_context(make_routine("rtdrain"), TS)
     child = _child_ctx(parent, n=1, label="F677")
     inbox.file_message(child.routine.dir, "HOOK FROM parent — stop at the gate",
                        via="hook", name="hk-x-t1")
 
     loop = _loop(child)
-    control.drain_injections(loop)
+    feeds.drain_injections(loop)
 
     assert len(loop.messages) == 1
     assert "stop at the gate" in loop.messages[0]["content"]
@@ -169,7 +169,7 @@ def test_a_child_does_not_eat_freight_addressed_to_the_routine(make_routine):
         inbox.file_message(child.routine.dir, f"not for a child: {via}", via=via)
 
     loop = _loop(child)
-    control.drain_injections(loop)
+    feeds.drain_injections(loop)
 
     assert loop.messages == []
     assert len(list((child.routine.dir / "inbox").glob("msg-*.json"))) == 4
@@ -183,7 +183,7 @@ def test_a_hook_is_not_the_user_talking(make_routine):
     inbox.file_message(child.routine.dir, "HOOK FROM parent — x", via="hook", name="hk-x-t1")
 
     loop = _loop(child)
-    control.drain_injections(loop)
+    feeds.drain_injections(loop)
 
     assert child.user_replies == 0
     assert not channels.user_authored("hook")
@@ -197,7 +197,7 @@ def test_a_hook_is_labelled_a_hook_in_the_prompt_live_and_replayed():
     assert channels.injected_lead("hook") == "HOOK (injected mid-run)"
     assert channels.injected_lead("web").startswith("USER MESSAGE")
     assert channels.injected_lead("hook", report=True).startswith("REPORT")
-    live = control.injected_message("x", via="hook")
+    live = channels.injected_message("x", via="hook")
     assert live.startswith("HOOK (injected mid-run):")
     from rsched.engine.loop.history import replay_messages
     assert callable(replay_messages)

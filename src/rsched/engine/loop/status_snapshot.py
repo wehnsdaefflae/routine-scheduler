@@ -1,4 +1,9 @@
-"""Serialize the root run's status in one atomic write."""
+"""status.json — the root run's live state, serialized in one atomic write.
+
+The engine process is its only writer; the daemon and the web UI read it. Keys are present only
+when they have something to say, so a live run carries no answer it does not have yet.
+"""
+
 from __future__ import annotations
 
 import os
@@ -31,17 +36,18 @@ def _vm_hwm_kb() -> int | None:
 
 
 def write(ctx: RunContext) -> None:
+    """Write `ctx`'s current state to its run dir's status.json."""
     budgets = turnwindow.budget_block(ctx)
     if ctx.finished_window is not None:
         budgets["finished_window"] = ctx.finished_window
     atomic_write_json(ctx.run_dir / "status.json", {
         "run_id": ctx.run_id,
         "pid": os.getpid(),
-        # WHICH process that pid is (D257). A recorded pid outlives its process and the kernel
-        # reuses ids, so the number alone cannot tell a live engine from a stranger that was
-        # given its id since — and the abort path SIGKILLs the pid's whole process group.
-        # The start time does not repeat when an id does (rsched/core/pidident.py). Absent when this
-        # host cannot read one, which leaves every reader's liveness-only behaviour unchanged.
+        # WHICH process that pid is. A recorded pid outlives its process and the kernel reuses
+        # ids, so the number alone cannot tell a live engine from a stranger given its id since
+        # — and the abort path SIGKILLs the pid's whole process group. The start time does not
+        # repeat when an id does (core/pidident.py). Absent when this host cannot read one,
+        # which leaves every reader's liveness-only behaviour unchanged.
         **({"pid_started": started} if (started := pidident.own_start()) is not None else {}),
         "state": ctx.state,
         "outcome": ctx.outcome,
@@ -72,7 +78,7 @@ def write(ctx: RunContext) -> None:
         "reports_open": ctx.reports_open,
         # the finish's own accounting (engine/finish/accounting.py)
         "accounting": ctx.accounting,
-        **({"attention": ctx.attention} if ctx.attention else {}),   # D289: the run's marks
+        **({"attention": ctx.attention} if ctx.attention else {}),   # the run's attention marks
         **({"brief": ctx.brief} if ctx.brief else {}),
         **({"goals": ctx.goals} if ctx.goals else {}),
         **({"final": ctx.final} if ctx.final is not None else {}),
@@ -86,6 +92,6 @@ def write(ctx: RunContext) -> None:
         # peak resident memory of the engine process (kB), read at close-out for an OOM
         "vm_hwm_kb": _vm_hwm_kb(),
         # THIS WINDOW's remainders (`turn` above is cumulative). The same reading renders
-        # the per-turn BUDGET LEFT tail (D227), so prompt and file cannot disagree.
+        # the per-turn BUDGET LEFT tail, so prompt and file cannot disagree.
         "budgets": budgets,
     })

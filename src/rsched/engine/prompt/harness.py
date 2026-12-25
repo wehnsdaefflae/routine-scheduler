@@ -96,7 +96,7 @@ def harness_contract(ctx: RunContext, kinds: list[str] | None = None) -> str:
                      "your task: goal, deliverable, constraints, and what a finished run leaves "
                      "behind (its Done when). It is the single source of truth for what to do. ")
     # Recipe ownership must match what the ENGINE enforces (`recipe_unlocked`, derived in
-    # loopsetup) and name the real grant: a run told "READ-ONLY" will obey it (F165).
+    # engine/loop/construct.py) and name the real grant: a run told "READ-ONLY" will obey it (F165).
     if g is not None and g.recipe_unlocked:
         recipe_line = ("Your own recipe (main.md, stages/, tuning.yaml) IS WRITABLE "
                        "to you this run — the user granted it (the recipe-authoring "

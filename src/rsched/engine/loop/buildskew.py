@@ -1,18 +1,11 @@
-"""BUILD SKEW — a long-lived run holding objects from the build it booted with, while the code
-asking them questions was loaded from a newer build on disk (F677).
+"""BUILD SKEW — a long-lived run holding objects from the build it booted with, asked a
+question by code loaded from a newer build on disk.
 
-A module first imported mid-run is resolved FRESH FROM DISK, so a release that landed since boot
-puts a NEW caller in front of an OLD held object (`GrantPolicy` above all); they disagree about
-attribute names and it surfaces as a bare `AttributeError`.
-
-Two defences, this module being the second:
-
-1. close the window where possible — `finishstands.pin` resolves the finish path at run START;
-2. ANSWER and NAME a mismatch that happens anyway: `setting_on` falls back from the held policy
-   to the routine's own capabilities (the same reading `load_policy` built the policy with), and
-   the skew is recorded naming the held object, the attribute, and that a release landed.
-
-Deliberately NOT a compatibility layer (no alias tables, no renamed-attribute map).
+A module first imported mid-run is resolved FRESH FROM DISK, so a release that landed since
+boot puts a NEW caller in front of an OLD held object (`GrantPolicy` above all), and the
+disagreement surfaces as a bare `AttributeError`. This module ANSWERS and NAMES such a mismatch:
+the held object, the attribute, and that a release landed. Deliberately NOT a compatibility
+layer — no alias tables, no renamed-attribute map.
 """
 
 from __future__ import annotations

@@ -1,18 +1,11 @@
 """BACKGROUND archival — the navigable history is built off the hot path.
 
-`archive_middle` (a model building navigable files from the elided middle) is slow, so the
-tiers are split in TIME: the deterministic digest (`maybe_compact`) lands INSTANTLY and the run
-carries on, while the archival runs in a thread; when it finishes the run is told by an APPENDED
-note.
-
-Nothing is summarized away: the transcript keeps every byte, the archive is built losslessly from
-the real middle, and the digest is only a placeholder for the time the archive takes. Do not chase
-speed with a lossy summarize-and-replace.
-
-- **The note is APPENDED, never swapped in** — rewriting the digest would invalidate the cache a
-  second time for one compaction.
-- **A run that ends inside the archival window keeps only the digest** (the degraded fallback;
-  the transcript is untouched). Waiting for the thread at finish would reintroduce the stall.
+`archive_middle` (a model building navigable files from the elided middle) is slow, so the two
+are split in TIME: the deterministic digest lands INSTANTLY and the run carries on, while the
+archival runs in a thread; when it finishes the run is told by an APPENDED note — never by
+rewriting the digest, which would invalidate the prompt cache a second time for one compaction.
+Nothing is summarized away: the transcript keeps every byte, and a run that ends inside the
+archival window keeps the digest alone rather than stalling its finish on the thread.
 """
 
 from __future__ import annotations
@@ -23,8 +16,7 @@ from typing import Any
 
 from rsched.endpoints import instrument
 
-from . import enginenote
-from .historyarchive import ARCHIVAL_PURPOSE
+from . import enginenote, historyarchive
 
 
 @dataclass
@@ -38,10 +30,12 @@ class Pending:
 
     @property
     def done(self) -> bool:
+        """Has the thread ended — its result is final and safe to read?"""
         return not self.thread.is_alive()
 
 
 def configure(loop) -> None:
+    """This layer's run state: the one archival in flight, none at first."""
     loop._archival = None
 
 
@@ -49,24 +43,22 @@ def start(loop, middle: list[dict], endpoint, ref, turn: int) -> None:
     """Archive `middle` in a thread. At most one at a time — the anti-thrash guards already
     keep compactions far apart, and a second would be racing the first's swap.
     """
-    from .historyarchive import archive_middle
-
-    if getattr(loop, "_archival", None) is not None:
+    if loop._archival is not None:
         return
-    ctx = loop.ctx
-    pending = Pending(thread=None, turn=turn, elided=len(middle))  # type: ignore[arg-type]
+    run_dir = loop.ctx.run_dir
+    result: dict = {}
 
     def work() -> None:
         try:
-            got = archive_middle(middle, endpoint, ref, ctx.run_dir, turn)
+            got = historyarchive.archive_middle(middle, endpoint, ref, run_dir, turn)
         except Exception as exc:      # a failed archival is a designed degrade, never an error
-            pending.result = {"archival_degraded": str(exc)[:300]}
+            result["archival_degraded"] = str(exc)[:300]
             return
-        pending.result = got or {"archival_degraded": "the archival model returned no files"}
+        result.update(got or {"archival_degraded": "the archival model returned no files"})
 
-    pending.thread = threading.Thread(target=work, name=f"archival-{turn}", daemon=True)
-    loop._archival = pending
-    pending.thread.start()
+    thread = threading.Thread(target=work, name=f"archival-{turn}", daemon=True)
+    loop._archival = Pending(thread=thread, turn=turn, elided=len(middle), result=result)
+    thread.start()
 
 
 #: How long a FINISHING run waits for an archival already in flight — short, because a
@@ -81,17 +73,17 @@ def settle(loop) -> None:
     The archive still has later readers (the search index covers `history/`), so a run that
     finishes just after compacting waits briefly for it — never the full archival timeout.
     """
-    pending = getattr(loop, "_archival", None)
+    pending = loop._archival
     if pending is None:
         return
     pending.thread.join(timeout=SETTLE_SECONDS)
     if not pending.done:
         loop._archival = None
         # The daemon thread is killed at exit WITHOUT unwinding, so the instrumentation never
-        # writes its `finished`/`failed` record and the task would stay `running` forever
-        # (F572). We know, and are still alive: close it here.
+        # writes its `finished`/`failed` record and the task would stay `running` forever.
+        # We know, and are still alive: close it here.
         abandoned = instrument.abandon_open_calls(
-            purpose=ARCHIVAL_PURPOSE,
+            purpose=historyarchive.ARCHIVAL_PURPOSE,
             error="the run ended before the archive finished")
         loop.ctx.transcript.event("compaction", {
             "background": True, "archival_abandoned": True,
@@ -108,7 +100,7 @@ def collect(loop) -> None:
 
     At the boundary on purpose: the message list is only appended to between turns.
     """
-    pending = getattr(loop, "_archival", None)
+    pending = loop._archival
     if pending is None or not pending.done:
         return
     _record(loop, pending, announce=True)

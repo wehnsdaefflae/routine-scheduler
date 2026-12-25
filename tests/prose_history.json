@@ -17,7 +17,6 @@
     "src/rsched/daemon/watches/postdeploy_watch.py": 3,
     "src/rsched/engine/actions/perform.py": 1,
     "src/rsched/engine/assists/points.py": 5,
-    "src/rsched/engine/loop/run_context.py": 1,
     "src/rsched/engine/memory/notemeta.py": 1,
     "src/rsched/readmodels/attention.py": 5,
     "src/rsched/readmodels/costs/cache_gap.py": 5,

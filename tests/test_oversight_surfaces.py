@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from rsched.engine.loop import control
+from rsched.engine.loop import feeds
 from rsched.engine.oversight import directive, ladder
 from rsched.runs.transcript import EVENT_TYPES, Transcript
 
@@ -79,7 +79,7 @@ def test_an_injection_event_carries_the_channel_that_filed_it(tmp_path):
     channel on the record, nothing downstream — the console, the CLI, a reader — can tell a
     supervisor redirecting the run from the person who owns it."""
     loop = _Loop(_Ctx(tmp_path))
-    control.inject_user_message(loop, {"text": "OVERSIGHT DIRECTIVE (rung 1) — do X",
+    feeds.inject_user_message(loop, {"text": "OVERSIGHT DIRECTIVE (rung 1) — do X",
                                        "via": "oversight", "source": "rung-1"})
     loop.ctx.transcript.close()
     ev = _events(tmp_path / "transcript.jsonl")[0]
@@ -95,7 +95,7 @@ def test_the_operators_own_message_names_no_channel_and_still_counts_as_the_user
     """The contrast that makes the label worth anything — and the guarantee that adding the two
     keys changed nothing for every other writer: an injection with no `via` carries neither."""
     loop = _Loop(_Ctx(tmp_path))
-    control.inject_user_message(loop, {"text": "ignore the first half", "via": "conversation"})
+    feeds.inject_user_message(loop, {"text": "ignore the first half", "via": "conversation"})
     loop.ctx.transcript.close()
     payload = _events(tmp_path / "transcript.jsonl")[0]["payload"]
     assert payload["via"] == "conversation"
@@ -105,11 +105,11 @@ def test_the_operators_own_message_names_no_channel_and_still_counts_as_the_user
 
 def test_an_engine_note_still_reads_as_the_engine_not_as_a_channel(tmp_path):
     """`source == "engine"` is read by four consumers (the console renderer, rewind, search,
-    the playbook distiller) and is written ONLY by the direct event writers (engine/loopnudge,
+    the playbook distiller) and is written ONLY by the direct event writers (engine/loop/finishreserve,
     engine/enginenote), never through this path. Adding `source` here must not let an inbox
     message claim to be the engine."""
     loop = _Loop(_Ctx(tmp_path))
-    control.inject_user_message(loop, {"text": "a report arrived", "via": "report",
+    feeds.inject_user_message(loop, {"text": "a report arrived", "via": "report",
                                        "source": "self-audit", "report": True})
     loop.ctx.transcript.close()
     payload = _events(tmp_path / "transcript.jsonl")[0]["payload"]

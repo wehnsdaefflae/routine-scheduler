@@ -212,7 +212,7 @@ def test_composer_words_the_contract_by_level(make_routine, tmp_path):
 
 def test_control_switch_applies_once_and_notes_the_new_contract(make_routine, tmp_path):
     ctx = _ctx(make_routine, tmp_path, slug="delib-switch")
-    loop = SimpleNamespace(ctx=ctx, messages=[], _last_deliberation_ts="")
+    loop = SimpleNamespace(ctx=ctx, messages=[], applied_signals={})
     atomic_write_json(ctx.root_run_dir / "control.json",
                       {"set_deliberation": {"level": "deliberate", "ts": "t1"}})
     apply_deliberation_switch(loop)

@@ -1,36 +1,16 @@
 """The pre-execution HOLD seam — one interruption per action, whatever asked for it.
 
-Three sources can stop an action before it runs: a CONSEQUENCE REMINDER
-(`engine/reminders/remind.py`), a RULE ASSIST (`engine/assists/assist.py`) and outside content's
-PROVENANCE (`engine/reminders/provenance.py`, the first outbound action after a util brought outside
-content in). This is the one place any of them reaches the turn loop, because:
-
-**The ledger key carries the SOURCE.** Re-emitting a held action IS the confirmation to
-proceed; keyed on the bare string, one layer would spend the other's one allowed hold. A
-REMINDER holds every action its condition matches (F1026's answer): its key is (reminder id,
-action string), and the action's EXECUTION re-arms it, so a reworded action, or the same one
-later, meets the caution again. The RULE layer holds once per action string; PROVENANCE once
-per scope.
-
-**One interruption per action.** However many sources match, the model is stopped once — the
-anti-livelock reasoning applies to all of them. Precedence is specific-before-general: a
-reminder (what THIS routine learned), a rule (a standing principle), then provenance.
-
-"Already held" means within the GUARD SCOPE (engine/loop/guardscope.py). A resumed leg rebuilds the
-ledger from the hold observations its transcript recorded: the kind names the source,
-`reminders` and `action` the (id, string) pairs a reminder hold spent, `action` the string a
-rule hold spent, `key` the provenance hold's one key; an action that RAN after it re-arms its
-reminders, as it did live.
-
-**An elision re-arms every reminder.** A reminder's hold is spent on the premise that its
-caution stays in context; the compaction that drops the conversation's middle drops the caution
-too (F1026), so the next matching action meets it again. A rule hold is keyed on its action
-string and stays spent. The live loop and the rebuild read the same compaction predicate.
+A consequence REMINDER, a RULE assist and outside content's PROVENANCE can each stop an action
+before it runs; this is the one place any of them reaches the turn loop. The ledger key carries
+the SOURCE, because re-emitting a held action IS the confirmation to proceed: keyed on the bare
+string, one layer would spend another's hold. However many sources match, the model is stopped
+once, in precedence order — reminder, rule, provenance. The ledger lives within the GUARD SCOPE
+(`guardscope.py`) and is rebuilt on resume from the hold observations the transcript recorded.
 """
 
 from __future__ import annotations
 
-from rsched.engine.actions import writeform
+from rsched.engine.actions import thenscript, writeform
 from rsched.engine.actions.actionschema import canon
 
 #: Every observation kind that means "the action did not run", with the SOURCE whose ledger
@@ -42,8 +22,11 @@ HOLD_KINDS = frozenset(HOLD_SOURCES)
 
 
 def configure(loop) -> None:
-    """This seam's run state: which (source, key) pairs have already held — the key is
-    `reminder_key` for the reminder layer, the canonical action string for the rule layer.
+    """This seam's run state: which (source, key) pairs have already held.
+
+    A REMINDER's key is `reminder_key` — (reminder id, action string) — and the action's
+    EXECUTION re-arms it, so a reworded action, or the same one later, meets the caution again.
+    A RULE holds once per canonical action string, PROVENANCE once per scope.
     """
     loop.holds = set()
 
@@ -57,9 +40,7 @@ def rearm(loop, action: dict) -> None:
     """An action that RAN spends no reminder: drop every reminder key on its canonical string
     (and on a riding script's), so the next action the condition matches is held again.
     """
-    from rsched.engine.actions import thenscript
-
-    holds = getattr(loop, "holds", None)
+    holds = getattr(loop, "holds", None)   # a loop that never configured the seam holds nothing
     if not holds:
         return
     script = thenscript.riding(action)
@@ -69,17 +50,20 @@ def rearm(loop, action: dict) -> None:
 
 
 def rebuild(loop, events: list[dict]) -> None:
-    """Re-seed the ledger from the holds recorded inside the guard scope (engine/loop/guardscope.py)
-    — a resumed leg's counterpart of `configure`. A hold needs no extra record: its observation
-    is the hold, and it already names what it spent (`hold_keys`).
+    """Re-seed the ledger from the holds recorded inside the guard scope — a resumed leg's
+    counterpart of `configure`.
+
+    A hold needs no extra record: its observation is the hold, and it already names what it
+    spent (`hold_keys`). An action that RAN after it re-arms its reminders, and a compaction
+    re-arms them all, exactly as they did live.
     """
     loop.holds = set()
     action: dict | None = None
     for ev in events:
         payload = ev.get("payload") or {}
         if ev.get("type") == "assistant_action":
-            # with its MARKS restored (D342): `rearm` renders this action again, and a resumed
-            # leg that rendered it differently would leave the live leg's key uncleared
+            # with its MARKS restored: `rearm` renders this action again, and a resumed leg
+            # that rendered it differently would leave the live leg's key uncleared
             action = writeform.restored(ev)
         elif ev.get("type") == "observation" and is_hold(payload):
             source = HOLD_SOURCES[payload["kind"]]
@@ -92,10 +76,10 @@ def rebuild(loop, events: list[dict]) -> None:
 
 def after_compaction(loop, payload: dict) -> None:
     """Re-arm every spent REMINDER hold when a compaction ELIDED the middle of the context —
-    the caution each was traded for went with it. A background archival landing, a clamp or a
-    window correction elides nothing new and re-arms nothing.
+    the caution each was traded for went with it; a rule hold stays spent. A background archival
+    landing, a clamp or a window correction elides nothing new and re-arms nothing.
     """
-    holds = getattr(loop, "holds", None)   # a loop that never configured the seam holds nothing
+    holds = getattr(loop, "holds", None)   # as in `rearm`
     if holds and payload.get("elided_messages") and not payload.get("background"):
         loop.holds = {(source, key) for source, key in holds if source != "reminder"}
 
@@ -130,6 +114,7 @@ def held_before(loop, source: str, key: str) -> bool:
 
 
 def mark_held(loop, source: str, key: str) -> None:
+    """Spend `source`'s one hold on `key` in this guard scope."""
     loop.holds.add((source, key))
 
 
@@ -140,11 +125,11 @@ def before_dispatch(loop, action: dict) -> dict | None:
     execute. The canonical string is computed once here and handed to every source, so the two
     layers can never disagree about what the action was.
 
-    A write carrying a script (`then_script`, engine/actions/thenscript.py) is asked about TWICE: as
-    itself, then as the script alone. A held script holds the whole action, and the
+    A write carrying a script (`then_script`, engine/actions/thenscript.py) is asked about
+    TWICE: as itself, then as the script alone. A held script holds the whole action, and the
     observation names what it rode on.
     """
-    from rsched.engine.actions import thenscript
+    # each source imports this module for its ledger
     from rsched.engine.assists import assist
     from rsched.engine.reminders import provenance, remind
 
@@ -162,10 +147,10 @@ def before_dispatch(loop, action: dict) -> dict | None:
 def after_dispatch(loop, action: dict, obs: dict) -> bool:
     """What an action that went through the seam leaves behind, and whether it was HELD: the
     provenance source notes outside content entering the run on the observation itself, which
-    is how a resumed leg finds it again (engine/reminders/provenance.py); an action that ran re-arms
-    its reminders (`rearm`).
+    is how a resumed leg finds it again (engine/reminders/provenance.py); an action that ran
+    re-arms its reminders (`rearm`).
     """
-    from rsched.engine.reminders import provenance
+    from rsched.engine.reminders import provenance  # it imports this module for its ledger
 
     provenance.observe(loop, action, obs)
     held = is_hold(obs)

@@ -1,7 +1,9 @@
-"""RunContext: everything one (sub)run needs — config, dirs, budgets ledger, status writer.
+"""RunContext: everything one (sub)run carries — config, dirs, budgets, live counters — and
+where its relative paths resolve.
 
-status.json is engine-owned and written atomically; the daemon and web UI only read it.
-Wall-clock accrual excludes time spent paused or waiting for a blocking answer.
+The context is the single writer of the run's books: usage is folded under a lock (a background
+thread's spend is parked until collection), wall-clock accrual excludes time spent paused or
+waiting for a blocking answer, and status.json is written atomically by the engine alone.
 """
 
 from __future__ import annotations
@@ -30,19 +32,21 @@ if TYPE_CHECKING:
 # Sentinel default for "argument not passed" where None is a meaningful value.
 _UNSET: Any = object()
 
-#: The prefix `engine/background/background.py` names its threads with (`background-<handle>`). Not
-#: imported: `add_usage` is on every model call's hot path and must not pull the executor.
+#: The prefix `engine/background/background.py` names its threads with (`background-<handle>`).
+#: Not imported: `add_usage` is on every model call's hot path and must not pull the executor.
 #: A test pins the two together.
 BACKGROUND_THREAD_PREFIX = "background-"
+
 
 def background_parking_key() -> str | None:
     """The key a BACKGROUND thread's spend parks under, or None on any other thread.
 
-    Background spend books on collection (D167); the handler cannot know it is backgrounded,
-    so the thread name (set by `background.start`) is what tells.
+    Background spend books on collection; the handler cannot know it is backgrounded, so the
+    thread name (set by `background.start`) is what tells.
     """
     name = threading.current_thread().name
     return name if name.startswith(BACKGROUND_THREAD_PREFIX) else None
+
 
 def _never_aborted() -> bool:
     """`RunContext.aborted` until a loop installs its own: a context no loop drives (a test,
@@ -95,7 +99,7 @@ class RunContext(RunMetering):
     # The run's grant policy, set by EngineLoop from the routine's capabilities mapping
     # (+ the library's requires: index for denial wording). None (constructed directly) = open.
     grants: GrantPolicy | None = None
-    # Whether this run is being stopped (installed by loopsetup.configure). The jailed runner
+    # Whether this run is being stopped (installed by `construct.configure`). The jailed runner
     # polls it so a util/script/shell command ends with the run (process.run_jailed).
     aborted: Callable[[], bool] = _never_aborted
 
@@ -126,7 +130,7 @@ class RunContext(RunMetering):
     granted_now: set[str] = field(default_factory=set)
     denied_now: set[str] = field(default_factory=set)
     grant_args: dict = field(default_factory=dict)
-    # The subset of granted_now armed as allow-once (D65): revoked from BOTH sets once the next
+    # The subset of granted_now armed as allow-once: revoked from BOTH sets once the next
     # matching action lands (requests.consume_once_grants). Only TURN_ACTION_CLASSES.
     granted_once: set[str] = field(default_factory=set)
     # Machine shares actually mounted under mnt/<name>/ (proven at provisioning) and why each
@@ -134,9 +138,9 @@ class RunContext(RunMetering):
     mounted_shares: set[str] = field(default_factory=set)
     unavailable_shares: dict[str, str] = field(default_factory=dict)
     usage: dict = field(default_factory=lambda: {"in": 0, "out": 0})
-    # Background spend PARKED per thread, booked by `background.collect` at the turn boundary
-    # (D167): folding from a thread races the loop's fold and makes the budget check depend on
-    # thread timing.
+    # Background spend PARKED per thread, booked by `background.collect` at the turn boundary:
+    # folding from a thread races the loop's fold and makes the budget check depend on thread
+    # timing.
     _deferred_usage: dict = field(default_factory=dict)
     # Guards `usage`: the main thread books while a background thread may be parking.
     _usage_lock: threading.Lock = field(default_factory=threading.Lock, repr=False,
@@ -155,7 +159,7 @@ class RunContext(RunMetering):
     question: dict | None = None
     main_model: str = ""              # "<endpoint>/<model>" resolved each turn (in status.json)
     # The model the ROUTINE WAS GIVEN — its chain head, never re-pointed. `main_model` follows
-    # failover; any verdict that indicts a model must name this one (D146).
+    # failover; any verdict that indicts a model must name this one.
     configured_model: str = ""
     failover_rungs: int = 0           # how many hard switches down the chain this run took
     # The FIRST rung's failure ("<endpoint>/<model>: <error>"), never overwritten: when the whole
@@ -167,8 +171,8 @@ class RunContext(RunMetering):
     prompt_chars: dict = field(default_factory=dict)  # the system prompt by section (boot.py)
     schema_retries: int = 0           # cumulative schema-violation retries this run (telemetry)
     referrals: int = 0                # turns/llm-calls answered by the `uncensored` model (audit)
-    refusal_level: int = 0    # the uncensored back-off (engine/models/refusal.py, 2026-10-16)
-    takeover_left: int = 0
+    refusal_level: int = 0            # the uncensored back-off (engine/models/refusal.py)…
+    takeover_left: int = 0            # …and the turns its takeover still holds
     schema_forcefails: int = 0        # turns that exhausted every schema attempt (telemetry)
     # Per-util telemetry: util name → {outcome: n} (ok / error / usage_error / missing / denied /
     # rejected), ticked by count_util, folded into the usage record (Stats per-util reliability).
@@ -178,24 +182,24 @@ class RunContext(RunMetering):
     compression_stats: dict = field(default_factory=dict)
     # Decisions this run deferred to the user (a deferred ask; a blocking ask timed out/parked).
     asks_deferred: int = 0
-    # Reports this run RECEIVED and has not answered (D131). Carried across a resume; read only
+    # Reports this run RECEIVED and has not answered. Carried across a resume; read only
     # by the `unclosed-delivered-report` assist.
     reports_open: list[str] = field(default_factory=list)
     # The turn a permission refusal cost (a refused action is no turn) — for the
     # `capability-denied` assist.
     last_denial_turn: int = 0
-    # What the run's finish carried — its accounting and its attention marks (D289,
-    # engine/actions/finishfields.py) — set by the finish gate once it stands.
+    # What the run's finish carried — its accounting and its attention marks
+    # (engine/actions/finishfields.py) — set by the finish gate once it stands.
     accounting: list[str] = field(default_factory=list)
     attention: list[dict] = field(default_factory=list)
-    brief: str = ""   # the operator's JOB BRIEF for a hand-started run (runs/brief.py); b1
+    brief: str = ""   # the operator's JOB BRIEF for a hand-started run (runs/brief.py)
     # The run's GOALS (engine/goals/goals.py), replayed on resume; published in status.json.
     goals: list[dict] = field(default_factory=list)
     # A conversation reply's own declaration (finish `final`): None until a finish declares it.
     final: bool | None = None
-    # What scripts/outcome.py measured at the run's end (engine/finish/outcome.py), None =
-    # undeclared;
-    outcome_measures: dict | None = None  # and its actions by task/process/friction (overhead.py)
+    # What scripts/outcome.py measured at the run's end (engine/finish/outcome.py; None =
+    # undeclared), and the run's actions by task/process/friction (engine/overhead.py).
+    outcome_measures: dict | None = None
     overhead: dict | None = None
     notes_read: set[str] = field(default_factory=set)   # memory notes read (notereads.py)
     review: dict | None = None   # what the post-run review leg did (engine/finish/reviewleg.py)
@@ -210,11 +214,11 @@ class RunContext(RunMetering):
     # User UTTERANCES this leg; NOT carried across legs — `create_routine` reads it to tell
     # whether the user has spoken since the draft.
     user_replies: int = 0
-    # What the routine configured for `main` before any role swap (D185), so `strong` climbs
+    # What the routine configured for `main` before any role swap, so `strong` climbs
     # back. None = never recorded; "" is RECORDED (a routine declaring no `main`) — roleswap.
     configured_main: str | None = None
     # Whether the MAIN chain's wire enforces the action schema (engine/prompt/schemaindex.py) — one
-    # chain resolution per run, so the composer and loopsetup ask it once between them. None =
+    # chain resolution per run, so the composer and `construct` ask it once between them. None =
     # not yet resolved, which is NOT the same answer as False.
     wire_enforces_schema: bool | None = None
     # One retry the chain grants a turn whose model call failed structurally
@@ -259,6 +263,7 @@ class RunContext(RunMetering):
 
     @property
     def run_id(self) -> str:
+        """`<slug>:<run ts>` — the id every stream and surface names this run by."""
         return make_run_id(self.routine.slug, self.run_ts)
 
     def _granted_paths(self, cls: str) -> list[Path]:
@@ -305,14 +310,15 @@ class RunContext(RunMetering):
         return self.elapsed_base_s + self.elapsed_s()
 
     def credit_suspended(self, seconds: float) -> None:
+        """Take time spent paused or waiting for an answer back out of the active wall clock."""
         self._suspended_s += seconds
 
     def add_usage(self, usage: dict) -> None:
         """Book one usage reading against this run — the single writer of `usage`.
 
-        The one place that enforces D167 for every handler: on a background thread the reading
-        is PARKED under the thread's name for `background.collect`; otherwise it folds straight
-        in, under the lock.
+        The one place that keeps background spend off the live meter, for every handler: on a
+        background thread the reading is PARKED under the thread's name for
+        `background.collect`; otherwise it folds straight in, under the lock.
         """
         if (parked := background_parking_key()) is not None:
             with self._usage_lock:

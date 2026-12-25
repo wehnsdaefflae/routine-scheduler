@@ -178,7 +178,8 @@ def _loop(make_routine, tmp_path):
         def __init__(self):
             self.ctx = ctx
             self.messages: list[dict] = []
-            self._last_config_ts = ""
+            self.applied_signals: dict[str, str] = {}
+            self._finish_reserved = False
 
     return _Loop(), ctx.run_dir
 

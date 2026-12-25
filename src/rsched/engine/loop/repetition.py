@@ -1,26 +1,11 @@
-"""The SHAPE of a run's recent actions — what the identical-action streak cannot see.
+"""A run REPEATING itself — the identical streak, and the shapes that streak cannot see.
 
-`loopnudge.repeat_streak` catches ONE action landing again and again. This module reads three
-more shapes a stuck run takes (after Hermes Agent's tool-loop guardrails), each with every
-action individually valid:
-
-- a CYCLE — two to four actions taking turns (`read → edit → read → edit`) with the SAME results
-  each time round. The results are part of the key on purpose: a poll that is making progress
-  changes what it returns, and a cycle of unchanged results is a run that is not moving. Kinds
-  whose job is to wait (`wait`, `children`, `ask_user`) never form one.
-- VARIED FAILURES — three DIFFERENT calls of one kind failing in a row: guessing at a fix
-  instead of reading the error. `shell` is exempt: distinct red commands are usually diagnosis.
-- a SAME RESULT — a large result (`SAME_MIN_CHARS`+) byte-identical to one the run was already
-  shown and still holds in its context. The observation is MARKED (`same_as_turn`) before it is
-  recorded, and `engine/observations/render.py` renders the mark as one line, live and on replay
-  alike; the record keeps the full result. Only when the earlier copy is verbatim in the live
-  message list: after a compaction archived it, the result is shown again in full.
-
-The two warnings ride the observation tail (`loop._tails`), each once per onset, and file a
-`wrong_turn_detected` row (`action_cycle`, `varied_failures`) — a warning, never an ended run.
-
-The state lives on `loop.shape` and is NOT rebuilt on a resume: every reading here is about the
-last few actions, and a fresh leg starting with an empty window misses at most one onset.
+Every action here is individually valid; what is read is the run's recent SHAPE: one action
+landing again and again, a CYCLE of two to four taking turns, DIFFERENT calls of one kind
+failing in a row, and a large result identical to one the run still holds. Each onset files one
+`wrong_turn_detected` row (`wrongturn.py`) — a warning, never an ended run. The state is NOT
+rebuilt on a resume: every reading is about the last few actions, so a fresh leg misses at most
+one onset.
 """
 
 from __future__ import annotations
@@ -30,12 +15,21 @@ import json
 from collections import deque
 from dataclasses import dataclass, field
 
+from rsched.engine.observations.outcome import is_failure
+from rsched.engine.observations.render import format_observation
+
 from . import hold, wrongturn
 
-#: Cycle lengths read. 1 is the identical streak's (`loopnudge`); past 4 a "cycle" is a plan.
+#: Identical consecutive actions before the loop warns the run, and before it ends it.
+REPEAT_WARN = 3
+REPEAT_FAIL = 5
+
+#: Cycle lengths read. 1 is the identical streak's; past 4 a "cycle" is a plan.
 CYCLE_PERIODS = (2, 3, 4)
 
-#: Different failing calls of one kind, in a row, before the run is told to stop varying.
+#: Different failing calls of one kind, in a row, before the run is told to stop varying —
+#: guessing at a fix instead of reading the error. `shell` is exempt: distinct red commands
+#: are diagnosis.
 VARIED_FAILS = 3
 
 #: The smallest result worth standing in for — below it the stub is not shorter.
@@ -57,21 +51,45 @@ _SIDE = frozenset({"say", "note", "remind", "remind_feedback", "role_swap"})
 class Shape:
     """One run's reading of its recent actions (`loop.shape`)."""
 
-    recent: deque = field(default_factory=lambda: deque(maxlen=2 * max(CYCLE_PERIODS)))
-    cycle_warned: tuple = ()
+    streak: deque[str] = field(default_factory=lambda: deque(maxlen=REPEAT_FAIL))
+    recent: deque[tuple[str, str, str]] = field(
+        default_factory=lambda: deque(maxlen=2 * max(CYCLE_PERIODS)))
+    cycle_warned: tuple[tuple[str, str, str], ...] = ()
     fail_kind: str = ""
-    fail_calls: set = field(default_factory=set)
+    fail_calls: set[str] = field(default_factory=set)
     fail_warned: bool = False
-    results: dict = field(default_factory=dict)
+    results: dict[str, int] = field(default_factory=dict)
     warnings: int = 0   # warnings given this run — read by the review leg's triggers
 
 
 def configure(loop) -> None:
-    """At init (`loopsetup.configure`)."""
+    """This layer's run state, built empty before the first turn."""
     loop.shape = Shape()
 
 
+def identical_streak(loop, action: dict) -> int:
+    """How many times this exact action (narration aside) has now landed in a row.
+
+    At `REPEAT_WARN` — the streak the run is warned at — it also files ONE `wrong_turn_detected`
+    row: each action is schema-valid, yet the run has stopped moving. Filed at the onset only.
+    """
+    digest = _digest({k: v for k, v in action.items() if k != "say"})
+    hashes = loop.shape.streak
+    hashes.append(digest)
+    streak = 0
+    for h in reversed(hashes):
+        if h != digest:
+            break
+        streak += 1
+    if streak == REPEAT_WARN:
+        wrongturn.record(loop.ctx, "action_repeat", turn=loop.ctx.turn, streak=streak,
+                         detail=f"the same {action.get('kind')} action landed {streak} times "
+                                "in a row — every one schema-valid, the run not moving")
+    return streak
+
+
 def _digest(value: object) -> str:
+    """A stable fingerprint of one JSON-able value."""
     text = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha1(text.encode("utf-8"), usedforsecurity=False).hexdigest()
 
@@ -79,15 +97,12 @@ def _digest(value: object) -> str:
 def after(loop, action: dict, obs: dict) -> str:
     """Read one landed action and what came back; return the tail it earns ("" mostly).
 
-    Called from `loop._tails`, BEFORE the observation is recorded and rendered — which is what
-    lets a same-result mark ride both. A HELD action never ran, so it reads as nothing here.
+    Called BEFORE the observation is recorded and rendered — which is what lets a same-result
+    mark ride both. A HELD action never ran, so it reads as nothing here.
     """
-    shape: Shape | None = getattr(loop, "shape", None)
-    if shape is None or hold.is_hold(obs):
+    shape: Shape = loop.shape
+    if hold.is_hold(obs):
         return ""
-    from rsched.engine.observations.outcome import is_failure
-    from rsched.engine.observations.render import format_observation
-
     kind = str(action.get("kind") or "")
     call = _digest({k: v for k, v in action.items() if k not in _SIDE})
     full = format_observation(obs)
@@ -101,7 +116,11 @@ def after(loop, action: dict, obs: dict) -> str:
 
 
 def _mark_same(loop, shape: Shape, kind: str, obs: dict, full: str) -> None:
-    """Mark `obs` as a repeat of an earlier result the run still holds, or remember this one."""
+    """Mark `obs` as a repeat of an earlier result the run still holds, or remember this one.
+
+    The mark (`same_as_turn`) lands before the observation is recorded;
+    `engine/observations/render.py` renders it as one line, and the record keeps the result.
+    """
     if (kind not in STUB_KINDS or len(full) < SAME_MIN_CHARS or obs.get("not_executed")
             or obs.get("media")):
         return
@@ -117,6 +136,10 @@ def _mark_same(loop, shape: Shape, kind: str, obs: dict, full: str) -> None:
 
 
 def _cycle(loop, shape: Shape, kind: str, call: str, result: str) -> str:
+    """The warning a cycle earns at its onset — the same steps with the SAME results twice.
+
+    The results are part of the key: a poll that is making progress changes what it returns.
+    """
     shape.recent.append((kind, call, result))
     found = next((p for p in CYCLE_PERIODS if len(shape.recent) >= 2 * p
                   and list(shape.recent)[-p:] == list(shape.recent)[-2 * p:-p]
@@ -140,6 +163,7 @@ def _cycle(loop, shape: Shape, kind: str, call: str, result: str) -> str:
 
 
 def _failed(loop, shape: Shape, kind: str, call: str) -> str:
+    """The note `VARIED_FAILS` different failing calls of one kind earn, once per streak."""
     if kind != shape.fail_kind:
         shape.fail_kind, shape.fail_calls, shape.fail_warned = kind, set(), False
     shape.fail_calls.add(call)

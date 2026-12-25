@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from helpers import run_context
 from rsched.engine.children import child, subruns
-from rsched.engine.loop import control
+from rsched.engine.loop import feeds
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.observations.render import format_observation
 from rsched.runs import abortmark, handback
@@ -106,8 +106,8 @@ def test_one_finished_headline_for_every_mode():
     different noun, which is how the copy drifted apart."""
     kw = {"n": 1, "label": "draft", "workflow": "general-task", "status": "ok",
           "turns": 4, "summary": "did the thing"}
-    par = control.child_finished_message(mode=child.PARALLEL, **kw)
-    seq = control.child_finished_message(mode=child.SEQUENTIAL, **kw)
+    par = feeds.child_finished_message(mode=child.PARALLEL, **kw)
+    seq = feeds.child_finished_message(mode=child.SEQUENTIAL, **kw)
     for msg, mode in ((par, child.PARALLEL), (seq, child.SEQUENTIAL)):
         assert msg.startswith("CHILD RUN FINISHED (" + child.mode_noun(mode) + ")")
         assert "#1 'draft' (pattern general-task, status ok, 4 turns)" in msg
@@ -137,13 +137,13 @@ def test_the_cap_refusal_says_the_budget_is_shared_by_the_whole_tree(make_routin
 def test_finished_headline_names_what_the_child_handed_back():
     """The parent must never have to go looking in the child's dir — that procedure is what
     R409/R410 cost a run."""
-    msg = control.child_finished_message(
+    msg = feeds.child_finished_message(
         mode=child.PARALLEL, n=2, label="scan", workflow="general-task", status="ok",
         turns=3, summary="s", collected=("artifacts/from-sub-2/out.csv",))
     assert "Collected into your artifacts/: artifacts/from-sub-2/out.csv" in msg
     assert "the sender's own dir is not in your reach" in msg
     # a child that wrote nothing hands back only its summary — no dangling collection line
-    assert "Collected into your artifacts/" not in control.child_finished_message(
+    assert "Collected into your artifacts/" not in feeds.child_finished_message(
         mode=child.PARALLEL, n=2, label="scan", workflow="general-task", status="ok",
         turns=3, summary="s")
 
@@ -157,7 +157,7 @@ def test_both_reporters_of_an_exit_name_the_hand_back_one_way():
         "kind": "wait", "timed_out": False, "still_running": [],
         "finished": [{"n": 2, "label": "scan", "status": "ok", "turns": 3, "mode": "parallel",
                       "summary": "s", "collected": list(paths)}]})
-    announced = control.child_finished_message(
+    announced = feeds.child_finished_message(
         mode=child.PARALLEL, n=2, label="scan", workflow="general-task", status="ok",
         turns=3, summary="s", collected=paths)
     line = handback.paths_line(paths)

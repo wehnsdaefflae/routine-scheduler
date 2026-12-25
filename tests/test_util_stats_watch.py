@@ -47,11 +47,12 @@ def test_the_engine_no_longer_computes_the_snapshot_at_run_end():
     """The move must REMOVE the per-run cost, not add a second writer beside it: every engine
     paying for a read model no engine reads is the whole finding.
     """
-    from rsched.engine.loop import runtime
+    from rsched.engine.loop import runend, runtime
 
-    source = Path(runtime.__file__).read_text(encoding="utf-8")
-    assert "write_util_stats_snapshot" not in source, (
-        "engine/loop/runtime.py still computes the util-stats snapshot at run end")
+    for module in (runtime, runend):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert "write_util_stats_snapshot" not in source, (
+            f"{module.__name__} still computes the util-stats snapshot at run end")
 
 
 async def test_a_burst_of_run_events_is_one_recompute(monkeypatch):

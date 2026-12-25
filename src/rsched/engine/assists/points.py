@@ -53,7 +53,7 @@ from dataclasses import dataclass
 #: includes utils and therefore scripts."* He named the ACTION VOCABULARY, not a sandbox or a
 #: command form, so the payload is built on the seam that already runs an authored action
 #: through the model's own path (`engine/actions/perform.py`, lifted from
-#: `control.run_user_command`). It is allowed at the points in `ACTION_POINTS` only — see there for
+#: `feeds.run_user_command`). It is allowed at the points in `ACTION_POINTS` only — see there for
 #: the half still unruled.
 PAYLOADS = ("remind", "note", "hold", "action")
 
@@ -138,7 +138,7 @@ POINTS: dict[str, Point] = dict([
     _p("turn-boundary", "the turn ended and the next prompt is being assembled",
        ("note", "remind", "action"), "engine_note",
        ("rule", "injection", "runtree"),
-       "engine/loop/loop.py (assist.at_boundary, control.drain_injections)"),
+       "engine/loop/loop.py (assist.at_boundary, feeds.drain_injections)"),
     # `guard` joined this row in step 6. The finish gate's ladder was always the mechanism
     # firing MOST at this point — nine rungs, five of them repeating one access policy by hand
     # — and the table named only the two authored faces that ride it.
@@ -164,10 +164,10 @@ POINTS: dict[str, Point] = dict([
     # is the only point fired from OUTSIDE a run: the daemon is exiting, so there is no loop to
     # ask — the site hands each live run's dir to the same writer. Every point now fires.
     _p("spawn", "a child run was started", ("note", "remind", "action"), "engine_note",
-       ("rule",), "engine/loop/control.py::announce_started_subruns (assist.at_spawn)"),
+       ("rule",), "engine/loop/feeds.py::announce_started_subruns (assist.at_spawn)"),
     _p("child-exit", "a child run finished and its hand-back landed",
        ("note", "remind", "action"), "engine_note", ("rule",),
-       "engine/loop/control.py::announce_finished_subruns (assist.at_child_exit)"),
+       "engine/loop/feeds.py::announce_finished_subruns (assist.at_child_exit)"),
     _p("run-end", "the run is over and its result is written", ("note", "action"),
        "prompt_section", ("rule",),
        "engine/finish/closeout.py::finish_run (assist.at_run_end) → state/notes.md"),

@@ -22,8 +22,7 @@ from rsched.engine.actions import actionroute, sidefields
 from rsched.engine.actions.replyactions import unexecuted_row
 from rsched.engine.files import mediaops
 from rsched.engine.loop import enginenote
-from rsched.engine.loop.control import RunAborted
-from rsched.engine.loop.loopconst import POLL_S
+from rsched.engine.loop.control import POLL_S, RunAborted
 from rsched.engine.loop.run_context import work_dir
 from rsched.engine.memory import notereads
 from rsched.engine.models.completion import next_action

@@ -80,15 +80,15 @@ def test_the_rest_of_section_5_quotes_the_engine_verbatim_too():
     for ln in begins:
         assert ln.strip() == kickoff.strip(), f"a kickoff quote drifted: {ln[:120]!r}"
 
-    # the ONE-SHOT util pointer that rides it (engine/loopnudge.build_util_reminder), for the
+    # the ONE-SHOT util pointer that rides it (engine/loop/construct.build_util_reminder), for the
     # routine §5.1's preamble describes: `write_util` granted, confirm always
-    from rsched.engine.loop.loopnudge import build_util_reminder
+    from rsched.engine.loop.construct import build_util_reminder
 
     stand_in = SimpleNamespace(allowed_tools=None, grants=SimpleNamespace(
         allows_kind=lambda kind: kind == "write_util",
         needs_confirm=lambda creating=False: True))
     assert build_util_reminder(stand_in).strip() in section, \
-        "§5.2's util reminder is no longer loopnudge.build_util_reminder's"
+        "§5.2's util reminder is no longer construct.build_util_reminder's"
 
     # the wind-down tail: its warning text is the caller's, the rest is converge()'s own
     warn = converge("W")

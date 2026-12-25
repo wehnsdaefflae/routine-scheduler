@@ -60,8 +60,8 @@ def test_the_honesty_instruction_is_not_projected_away_with_a_run_s_kinds(make_r
 
 
 def test_the_reserved_finish_turn_asks_for_what_is_unfinished():
-    """The engine's ONE instruction that literally asks for a report (`loopnudge.reserve_finish`)."""
-    from rsched.engine.loop.loopnudge import reserve_finish
+    """The engine's ONE instruction that literally asks for a report (`finishreserve.reserve`)."""
+    from rsched.engine.loop import finishreserve
 
     appended: list[dict] = []
     events: list[tuple[str, dict]] = []
@@ -71,8 +71,8 @@ def test_the_reserved_finish_turn_asks_for_what_is_unfinished():
             event=lambda kind, payload: events.append((kind, payload)))),
         _finish_reserved=False, _budget_spent=None, _schema_off=True, _shed_schema_turns=3,
         action_schema=None)
-    reserve_finish(loop, {"resource": "turns", "limit": 10,
-                          "message": "turn budget exhausted (10)"})
+    finishreserve.reserve(loop, {"resource": "turns", "limit": 10,
+                                 "message": "turn budget exhausted (10)"})
 
     text = appended[-1]["content"]
     assert INTERVENTION.rstrip(".") in text, (

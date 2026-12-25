@@ -9,7 +9,7 @@ not there.
 from __future__ import annotations
 
 #: The kinds that can come back QUEUED — filed as a proposal for the Decisions page because the
-#: run has no user. That is also why every top-level run is granted them (`loopsetup`).
+#: run has no user. That is also why every top-level run is granted them (`construct`).
 QUEUEABLE_KINDS = ("create_routine", "manage_lane")
 
 

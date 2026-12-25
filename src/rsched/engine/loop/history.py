@@ -1,11 +1,11 @@
 """Facts derived from a run's TRANSCRIPT — what a resumed leg rebuilds from the record rather
 than from a live loop.
 
-`replay_messages` turns the events back into the message list the model read (resume), and
-the rest recover what a fresh RunContext would otherwise forget: children that died with the
-process, earlier legs' spend and counters, the paths a run has seen, and the stage modules it
-has entered. Where a rewind, a branch or the refusal flag may CUT a transcript is `rewind.py`.
-Shrinking a LIVE message list lives in `compaction.py` / `window.py`.
+`replay_messages` turns the events back into the message list the model read, through the SAME
+renderers the live path used, so a resumed prefix is byte-identical and stays a provider cache
+hit. The rest recover what a fresh RunContext would otherwise forget: children that died with
+the process, earlier legs' spend, counters and windows, the paths a run has seen, the answers
+an earlier leg consumed. Where a transcript may be CUT is `runs/rewind.py`.
 """
 
 from __future__ import annotations
@@ -16,26 +16,24 @@ from rsched.core.paths import resolve_rel
 from rsched.endpoints.usage import fold_usage
 from rsched.engine.context.compaction import turn_record
 from rsched.engine.observations.render import format_observation, tails_of
+from rsched.messages import channels
 
 from . import enginenote
 
 
 def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
-    """Rebuild the (turn-pair) message list from a run's transcript events — for RESUME. Returns
-    (messages, last_turn, turn_records); the caller prepends the freshly-composed system message.
-    Every turn is replayed (compaction events are ignored — this reconstitutes the full
-    conversation and maybe_compact re-compacts it on the next turn if it's too big).
+    """Rebuild the message list from a run's transcript events: `(messages, last_turn,
+    turn_records)`; the caller prepends the freshly composed system message.
 
-    Two live message feeds have no 1:1 event: child-exit ANNOUNCEMENTS are reconstituted
-    from `child_end` events (flushed where the live message sat — before the next
-    assistant turn; a child whose summary rode a `wait` observation is not re-announced),
-    and blocking-ask answers are NOT replayed from `answer` events — the answer text
-    already lives inside the ask_user observation, so replaying both would duplicate it.
-
-    Every message comes from the SAME renderer the live path used, so the resumed prefix is
-    byte-identical and stays a provider cache hit.
+    Every turn is replayed — compaction events are ignored, and the window is re-compacted on
+    the next turn if it is too big. Two live feeds have no 1:1 event: child-exit ANNOUNCEMENTS
+    are reconstituted from `child_end` events (flushed where the live message sat — before the
+    next assistant turn; a child whose summary rode a `wait` observation is not re-announced),
+    and blocking-ask answers are NOT replayed from `answer` events — the answer text already
+    lives inside the ask_user observation.
     """
-    from .control import child_finished_message, command_message, injected_message
+    # start-up cost: feeds pulls in the action router, and read models import this module
+    from .feeds import child_finished_message, command_message
 
     messages: list[dict] = []
     records: list[dict] = []
@@ -81,8 +79,7 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
                 # the replay rebuilds TEXT-only messages, so the media is not re-attached:
                 # say so instead of replaying "attached below for you to see" over nothing
                 p = {k: v for k, v in p.items() if k != "media"} | {"media_replayed": True}
-            # …plus whatever RODE that message (engine/observations/render.py), recorded verbatim
-            # live
+            # …plus whatever RODE that message, recorded verbatim live
             messages.append({"role": "user",
                              "content": format_observation(p) + tails_of(p)})
         elif kind_ev == "user_injection":
@@ -96,7 +93,7 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
                 messages.append({"role": "user",
                                  "content": enginenote.message(str(p.get("text", "")))})
                 continue
-            messages.append({"role": "user", "content": injected_message(
+            messages.append({"role": "user", "content": channels.injected_message(
                 str(p.get("text", "")), report=bool(p.get("report")),
                 via=str(p.get("via") or ""))})
         elif kind_ev == "child_end":
@@ -113,26 +110,16 @@ def replay_messages(events: list[dict]) -> tuple[list[dict], int, list[dict]]:
 
 def consumed_answers(events: list[dict]) -> list[dict]:
     """The DEFERRED answers an earlier leg of this run already consumed — `[{qid, question,
-    answer}]`, in the order they arrived.
+    answer}]`, in the order they arrived — for a resumed leg's digest.
 
-    A deferred answer reaches the model exactly once: boot consumes the answer file, records the
-    `answer` event, and the digest it composes that leg renders the words
-    (`engine/composer.state_digest`). Neither half survives a later leg. The event is one of the
-    types `replay_messages` keeps out of the prompt — correctly, because a BLOCKING ask's answer
-    text is already inside its own `ask_user` observation and a mid-run one is already a
-    `user_injection`, so replaying those would say it twice — and the file is gone, so the
-    recomposed digest has nothing to put in that section. The words the person wrote are then in
-    the transcript and in no prompt, which reads to the run exactly like an answer that never
-    came: it acts on the go-ahead alone and does what the answer told it not to.
+    A deferred answer reaches the model exactly once: boot consumes the answer file, records
+    the `answer` event, and that leg's digest renders the words. Neither half survives a later
+    leg — the file is gone and `replay_messages` keeps `answer` events out of the prompt — so
+    without this the words would be on the transcript and in no prompt, which reads to the run
+    like an answer that never came.
 
-    So a resumed leg's digest gets them back from here. Only the BOOT-consumed kind is
-    recovered (`source: "deferred"`, which is the only writer of it, plus the `question` the
-    section's `Q:` line needs); a pair carries its text and nothing else, because the verdicts
-    that ride a live answer — whether its `config_patch` is applied, whether it was a decline,
-    whether it settles a proof — are not in the event, and `questions.verdict_lines` correctly
-    renders none for a pair that does not carry them. An answer the model read and acted on is
-    repeated, which costs a few hundred characters and says something true; the alternative
-    loses an instruction.
+    Only the BOOT-consumed kind is recovered (`source: "deferred"`); a pair carries its text
+    and nothing else, because the verdicts that ride a live answer are not in the event.
     """
     out: list[dict] = []
     for ev in events:
@@ -147,11 +134,11 @@ def consumed_answers(events: list[dict]) -> list[dict]:
 
 
 def orphaned_children(events: list[dict]) -> list[dict]:
-    """Children that were RUNNING when the run was interrupted — a `child_start` (subtask or
-    subrun) with no matching `child_end`. Children are threads in the parent process, so they do
-    NOT survive a restart: on resume these are dead. Returns [{n, label, mode}] so the engine can
-    mark them aborted and tell the model, instead of leaving it to `wait` forever for a child that
-    will never finish.
+    """Children that were RUNNING when the run was interrupted — a `child_start` with no
+    matching `child_end` — as `[{n, label, mode, workflow}]`.
+
+    Children are threads in the parent process, so they do NOT survive a restart: the engine
+    marks them aborted and tells the model, instead of leaving it to `wait` forever.
     """
     started: dict[int, dict] = {}
     ended: set[int] = set()
@@ -169,20 +156,20 @@ def orphaned_children(events: list[dict]) -> list[dict]:
 
 
 def prior_usage(events: list[dict]) -> dict:
-    """Token spend recorded across ALL prior legs of a run's transcript — the resume base, since
-    a resume starts a fresh budget window (ctx.usage). Sums every event that carries usage:
-    assistant actions, llm-subcall and decide observations, compaction calls, and the exit of
-    every CHILD RUN an earlier leg collected — a child's spend is folded live at collection
-    (`subruns._collect`), so omitting `child_end` here understates a resumed tree (R3112).
+    """Token spend recorded across ALL prior legs of a run's transcript — the resume base,
+    since a resume starts a fresh budget window.
+
+    Sums every event that carries usage: assistant actions, compaction calls, and the exit of
+    every CHILD RUN an earlier leg collected (a child's spend is folded live at collection, so
+    omitting `child_end` would understate a resumed tree).
     """
     total: dict = {"in": 0, "out": 0}
     for ev in events:
         etype = ev.get("type")
         if etype == "assistant_action":
             u = ev.get("usage")
-        # The two RETIRED kinds (D288) booked their spend in the observation payload, so a
-        # leg recorded before that retirement still counts here — a resumed run's prior usage
-        # must not shrink because the kind that bought it no longer exists.
+        # The two RETIRED kinds booked their spend in the observation payload: a leg that
+        # recorded one still counts — prior usage must not shrink because the kind is gone.
         elif ((etype == "observation"
                and (ev.get("payload") or {}).get("kind") in ("llm", "decide"))
               or etype in ("compaction", "child_end")):

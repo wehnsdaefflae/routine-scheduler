@@ -3,7 +3,7 @@
 Beside the registry (`assist_predicates.py`, at the size bar), which stays the one table of names.
 
 Both ENDS of a child's life are here, sharing one Situation field: the hook points `spawn` and
-`child-exit` (`engine/assists/points.py`), fired at the turn boundary by `engine/loop/control.py`
+`child-exit` (`engine/assists/points.py`), fired at the turn boundary by `engine/loop/feeds.py`
 (`announce_started_subruns` / `announce_finished_subruns`).
 
 A predicate here may look only at the child's ROW as the parent is shown it (start: number,

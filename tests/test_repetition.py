@@ -1,4 +1,4 @@
-"""The shapes of a stuck run the identical-action streak cannot see (engine/loop/loopshape.py): a
+"""The shapes of a stuck run the identical-action streak cannot see (engine/loop/repetition.py): a
 cycle of unchanged results, a string of DIFFERENT failing calls of one kind, and a large result
 the run was already shown — plus the `shell` exit attribution (engine/observations/exit_attribution.py)."""
 

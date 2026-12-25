@@ -55,14 +55,14 @@ KEPT: dict[tuple[str, str], str] = {
         "cause). Its own docstring states the licence and bounds it to the RUN's shape, and "
         "tests/test_util_spend.py::test_a_context_stand_in_without_booking_still_runs_the_util "
         "pins it with a bare class.",
-    ("src/rsched/engine/loop/cancelcall.py", "root_run_dir"):
+    ("src/rsched/engine/loop/control.py", "root_run_dir"):
         "The per-call cancel is also asked of the BACKGROUND proxy (engine/background."
         "_cancellable_ctx), a `__getattr__` delegate rather than a RunContext, and of contexts "
         "no loop drives — `no run dir` is a documented answer (never cancelled, as "
         "`_never_aborted` answers for the abort), pinned by tests/test_background_actions.py::"
         "test_the_cancel_check_is_keyed_by_handle_not_by_the_turn_that_started_it with "
         "`root_run_dir = None` on both of its classes.",
-    ("src/rsched/engine/loop/cancelcall.py", "turn"):
+    ("src/rsched/engine/loop/control.py", "turn"):
         "Read on the same line as `root_run_dir` and for the same caller: the background proxy "
         "and the loop-less contexts above. Splitting the pair would leave half a guard.",
     ("src/rsched/engine/loop/run_context.py", "job_dir"):

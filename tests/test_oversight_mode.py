@@ -41,7 +41,7 @@ def test_one_exit_has_one_headline_whichever_path_reports_it():
     `SUB-WORKFLOW 1 'x' FINISHED` while the hook said `CHILD RUN FINISHED (parallel child run)
     — #1 'x'`.
     """
-    from rsched.engine.loop.control import child_finished_message
+    from rsched.engine.loop.feeds import child_finished_message
     from rsched.engine.observations.render import format_observation
 
     for mode in child.MODE_NOUN:

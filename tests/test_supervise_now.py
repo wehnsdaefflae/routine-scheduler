@@ -71,6 +71,28 @@ def test_one_ask_is_one_rung(tmp_path):
         "the request was honoured twice — one ask must be one rung")
 
 
+def test_an_ask_an_earlier_leg_honoured_is_not_honoured_again_on_resume(tmp_path):
+    """control.json is web-owned, so the honoured ask is still in it when the run resumes. The
+    applied ledger is what carries the edge across legs — for this signal as for the others —
+    or every later leg of the run would open with a rung nobody asked for.
+    """
+    from rsched.engine.loop import switches
+
+    ctx = _Ctx(tmp_path, turn=4)
+    ctx.root_run_dir = tmp_path / "run"
+    _request(ctx.root_run_dir)
+    first = _Loop(ctx, _Subs(_Sub(summary=json.dumps(_directive()))))
+    switches.configure(first)
+    ladder.at_boundary(first)
+    assert len(first.subruns.calls) == 1
+
+    resumed = _Loop(ctx, _Subs(_Sub(summary=json.dumps(_directive()))))
+    switches.configure(resumed)          # what constructing the resumed leg's loop does
+    ladder.at_boundary(resumed)
+
+    assert not resumed.subruns.calls, "a resumed leg honoured an ask an earlier leg had consumed"
+
+
 def test_a_missing_supervisor_pattern_still_skips_and_says_so(tmp_path):
     """Property 3. The hard skip (operator, 2026-10-02) is not weakened by the new door: a
     generic child holding authority over a run is the worst outcome in the design.

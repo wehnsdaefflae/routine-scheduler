@@ -1596,10 +1596,10 @@ def test_boot_inbox_message_lands_in_system_prompt(make_routine, scripted):
 
 
 def test_abort_flag(make_routine, scripted):
-    import rsched.engine.loop.loop as loop_mod
+    import rsched.engine.loop.control as control_mod
 
     def act_then_abort():
-        loop_mod._ABORT["flag"] = True
+        control_mod._ABORT["flag"] = True
         return probe()
 
     d = make_routine(slug="aborted")

@@ -287,13 +287,13 @@ def test_inject_user_message_event_carries_attachments(make_routine, tmp_path, m
     """The user_injection transcript event records the attachment rels — the UI renders
     the files inline from them (user report 2026-08-22: the transcript showed only the
     bare filename list). A message without attachments keeps the payload lean."""
-    from rsched.engine.loop import control
+    from rsched.engine.loop import feeds
     from rsched.runs.transcript import read_events
     monkeypatch.setattr(mediaops, "media_from_paths", lambda _ctx, _rels: [])
     loop = _loop(make_routine, tmp_path)
-    control.inject_user_message(loop, {"text": "see the screenshot",
+    feeds.inject_user_message(loop, {"text": "see the screenshot",
                                        "attachments": ["attachments/shot.png"]})
-    control.inject_user_message(loop, {"text": "plain", "attachments": []})
+    feeds.inject_user_message(loop, {"text": "plain", "attachments": []})
     events, _off = read_events(loop.ctx.run_dir / "transcript.jsonl")
     evs = [e for e in events if e["type"] == "user_injection"]
     assert evs[0]["payload"]["attachments"] == ["attachments/shot.png"]

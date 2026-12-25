@@ -196,7 +196,7 @@ def at_boundary(loop) -> None:
 def at_child_exit(loop, child_row: dict) -> None:
     """Child-exit assists, appended as ENGINE NOTEs beside the hand-back. Costs no turn.
 
-    Fired AFTER the hand-back is appended (`control.announce_finished_subruns`), so the note
+    Fired AFTER the hand-back is appended (`feeds.announce_finished_subruns`), so the note
     comments on something the model can see. Shaped like `at_boundary`; the first child that
     satisfies the predicate spends the once-per-scope assist.
     """
@@ -210,7 +210,7 @@ def at_spawn(loop, start_row: dict) -> None:
     """Spawn assists, appended as ENGINE NOTEs beside the start row. Costs no turn.
 
     `child-exit`'s twin, and the one that can still change something (a child can be killed and
-    re-briefed). Fired AFTER the start row is in the prompt (`control.announce_started_subruns`);
+    re-briefed). Fired AFTER the start row is in the prompt (`feeds.announce_started_subruns`);
     once per scope like every rung.
     """
     if not loop.assists:

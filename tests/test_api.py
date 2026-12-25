@@ -765,7 +765,7 @@ def test_inject_carries_attachments(client):
     """A run-page message can carry file attachments (F202): uploads land under the
     routine dir's attachments/ (the run's working dir, so the recorded rels resolve for
     read_file / view_image) and the inbox message records the rels + the attachment block
-    — the exact contract messages/inbox.py + engine/loop/control.py already auto-attach for
+    — the exact contract messages/inbox.py + engine/loop/feeds.py already auto-attach for
     conversations."""
     c, tmp = client
     _mk_run(tmp / "routines", "apir", "20260725-090000", "running")

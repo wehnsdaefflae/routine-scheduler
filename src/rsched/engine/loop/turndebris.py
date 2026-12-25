@@ -1,15 +1,18 @@
 """THIS turn's debris — the messages that exist only to elicit the turn's action.
 
-A schema retry's rejected reply and its correction, a refused finish and the note that
-re-drives the turn, a failover notice: each earns its keep eliciting THIS reply and would
-otherwise be re-read on every remaining turn, so `completion.next_action` drops them once the
-turn's action is accepted (the transcript's error events keep the record).
-
-They are remembered BY IDENTITY, never by a list length: a mid-turn model switch can compact
-and rebuild the list. Holding the debris itself also keeps each id unique while compared.
+A schema retry's rejected reply and its correction, a refused finish and the note re-driving
+the turn, a failover notice: each would otherwise be re-read on every remaining turn, so
+`completion.next_action` drops them once the turn's action is accepted (the transcript's error
+events keep the record). Remembered BY IDENTITY, never by a list length: a mid-turn model
+switch can compact and rebuild the list, and holding the debris keeps each id unique.
 """
 
 from __future__ import annotations
+
+
+def configure(loop) -> None:
+    """This layer's run state: the debris of the turn being asked for, none before the first."""
+    loop._turn_debris = []
 
 
 def new_turn(loop) -> None:
@@ -29,9 +32,8 @@ def head_index(loop) -> int | None:
     An engine note the retry loop posts must land BEFORE the debris: `schemamemo` reads the
     correction as the LAST user message. Found by identity, like `drop`.
     """
-    debris = getattr(loop, "_turn_debris", None) or []
     for position, message in enumerate(loop.messages):
-        if any(message is held for held in debris):
+        if any(message is held for held in loop._turn_debris):
             return position
     return None
 

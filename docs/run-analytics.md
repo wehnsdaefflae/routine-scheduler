@@ -147,7 +147,7 @@ gets one too.
 
 The trend is also PUSHED, not only served: the engine evaluates it at run end, once this run's
 own record has landed, and emits `cost_trend_degraded` while it is flagged
-(`engine/runtime._log_cost_trend`, carrying the window and both sides' medians and fail rates
+(`engine/loop/runend.py`, carrying the window and both sides' medians and fail rates
 as structured fields). A payload nobody opens is a reading nobody has — the nightly audit reads
 the health stream, so that is where a regression this size has to appear.
 
@@ -719,7 +719,7 @@ differently with and without the prefix.
 The run records `{task, process, friction, by_rule, process_share}` —
 `process_share` = (process + friction) / all four — as
 `overhead` in its status.json and `quality.overhead` in its usage row, at its end
-(`engine/loop/runtime.py`), over the whole run's transcript, so a resumed run's newest leg carries
+(`engine/loop/runend.py`), over the whole run's transcript, so a resumed run's newest leg carries
 the run.
 
 **The REVIEW LEG is not the task, and is measured apart** (`engine/finish/reviewleg.py`). A run whose own
@@ -864,7 +864,7 @@ the run's prompt tokens actually FELL 4x over the window.
   row makes obvious.
 - At run finish the engine emits a `cache_read_degraded` health event when a run's share
   falls under `CACHE_SHARE_FLOOR` (0.5) with at least `CACHE_SHARE_MIN_TOKENS` (200k) of
-  cache traffic behind it (`engine/loop/runtime.py`). The event carries `cache_read_share`,
+  cache traffic behind it (`engine/loop/runend.py`). The event carries `cache_read_share`,
   `cache_read_tokens` and `cache_write_tokens` as structured fields so a health sweep can
   filter on them, and self-audit reads the same log. Like the cost-trend flag it is a STANDING
   CONDITION, so it is filed at most once per routine per 12 hours
@@ -1147,8 +1147,8 @@ in 76 rows it had fired zero times while ten runs repeated one verbatim rejectio
 `llmsectest-weekday:20261023-040002` was told `(root): 'say' is a required property` at turns 236,
 287, 315, 331, 349, 483, 592, 613, 647, 662 and 683), `attempts_exhausted` (every schema attempt spent,
 no action accepted, the run ends), and `action_repeat` (a schema-VALID action landing for the
-third time in a row — `loop.REPEAT_WARN`, where each action is individually well-formed and the
-run has stopped moving), and the two shapes that streak cannot see (`engine/loop/loopshape.py`, each
+third time in a row — `repetition.REPEAT_WARN`, where each action is individually well-formed and the
+run has stopped moving), and the two shapes that streak cannot see (`engine/loop/repetition.py`, each
 filed once per onset beside the warning the run is given): `action_cycle` (two to four actions
 taking turns with UNCHANGED results — a waiting kind never forms one) and `varied_failures`
 (three DIFFERENT calls of one kind failing in a row, `shell` exempt). ONE row per (reason, turn): a turn rejected three times is one wrong

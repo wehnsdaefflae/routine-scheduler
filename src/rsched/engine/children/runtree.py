@@ -10,7 +10,7 @@ SIBLING→SIBLING stays closed ON PURPOSE: *the run tree is the only addressing 
 names `parent` and the parent re-addresses downward, so no run reaches a run it does not own.
 
 Nothing blocks, polls or wakes anyone: the addressee picks freight up at its next turn boundary
-(`control.drain_injections`), so a messaged child stays killable and buys no turns. `resolve`
+(`feeds.drain_injections`), so a messaged child stays killable and buys no turns. `resolve`
 refuses an exited child, which would never drain again.
 
 A run-tree hook is NOT an `R<n>` ledger row: both parties are gone in minutes, so a row would
@@ -136,7 +136,7 @@ def inject_message(loop, m: dict) -> None:
     """Put one drained hook into the child's conversation, stamped `VIA`: a hook is NOT the user
     talking, so it must not advance `ctx.user_replies` or count as an intervention.
     """
-    from rsched.engine.loop.control import inject_user_message
+    from rsched.engine.loop.feeds import inject_user_message
 
     inject_user_message(loop, {**m, "via": VIA})
 

@@ -196,7 +196,7 @@ def spent_notice(spent: set[str], action: dict) -> str:
 
 def apply_deferred_decisions(loop, deferred_qa: list[dict]) -> None:
     """Access-request decisions on DEFERRED asks, consumed at run BOOT (before the prompt is
-    composed) and at the live TURN BOUNDARY (control.drain_injections), so "usable now" holds
+    composed) and at the live TURN BOUNDARY (feeds.drain_injections), so "usable now" holds
     for the next action. An 'allow now' grants exactly the run that consumes it.
     """
     ctx = loop.ctx

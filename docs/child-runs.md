@@ -181,7 +181,7 @@ labels — re-addresses downward. So no run can reach a run it does not own, and
 resolve a name outside its own subtree.
 
 Three properties follow from delivery riding a boundary the addressee was going to take anyway
-(`control.drain_injections`, whose `ctx.depth > 0` early return this lifted): nothing blocks or
+(`feeds.drain_injections`, whose `ctx.depth > 0` early return this lifted): nothing blocks or
 polls, a messaged child stays killable, and being reachable buys it no extra turn. A hook to a
 child that has already exited is REFUSED rather than filed, because that run will take no
 further boundary. The freight arrives on the `hook` channel (`engine/channels.VIAS`), labelled

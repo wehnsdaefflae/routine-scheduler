@@ -20,16 +20,12 @@ from rsched.engine.actions.actionschema import canon
 from rsched.engine.asks import requests
 from rsched.engine.assists import assist
 from rsched.engine.budgets import turnwindow
-from rsched.engine.loop import loopshape
+from rsched.engine.loop import repetition
+from rsched.engine.loop.repetition import REPEAT_FAIL, REPEAT_WARN
 from rsched.engine.memory import notes, recall
 from rsched.engine.reminders import remind
 from rsched.library.assists import Assist
 from rsched.playground import runtime as playground_runtime
-
-#: Identical consecutive actions before the warning tail appears, and before the run fails.
-#: Mirrored from `loop` to keep this module importable on its own.
-REPEAT_WARN = 3
-REPEAT_FAIL = 5
 
 #: Turns between repeats of the history pointer once an archive exists.
 HISTORY_NOTE_EVERY = 10
@@ -63,7 +59,7 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
         text += requests.spent_notice(spent, action)
     if REPEAT_WARN <= streak < REPEAT_FAIL:
         text += repeat_warning(loop, streak)
-    text += loopshape.after(loop, action, obs)   # a cycle, varied failures, a same result
+    text += repetition.after(loop, action, obs)   # a cycle, varied failures, a same result
     if warning := loop.ctx.budget_warning():
         text += turnwindow.converge(warning)
     # D227: what is LEFT, as a fact — here, since the contract is composed once.

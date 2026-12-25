@@ -67,13 +67,13 @@ def test_a_held_action_is_not_counted_as_a_failure_by_the_rebuild():
     """D243's defect, one level down: an action the engine never RAN must not be tallied as a
     failed call. The live loop gates its tally on `donothing.grounds_a_finish`, so a rebuild
     that forgot the gate would count holds the live run never counted."""
-    from rsched.engine.loop import resumedcounters
+    from rsched.engine.loop import guardscope
     from rsched.engine.observations import outcome
 
     held = {"kind": "reminder_hold", "reminders": [{"id": "rem-1"}]}
     events = [{"type": "assistant_action", "turn": 3, "payload": util("nope")},
               {"type": "observation", "turn": 3, "payload": held}]
-    assert resumedcounters.failures_from(None, events) == {}
+    assert guardscope.failures_from(None, events) == {}
     # and the live seam agrees about what a failure is
     assert outcome.failure_tally_key(None, util("nope"), held) == ""
 
@@ -81,7 +81,7 @@ def test_a_held_action_is_not_counted_as_a_failure_by_the_rebuild():
 def test_the_rebuilt_tally_counts_each_call_by_the_live_key():
     """Directly, over a transcript: the same key the live loop tallies under, so the predicate
     reading it cannot tell a rebuilt leg from a fresh one."""
-    from rsched.engine.loop import resumedcounters
+    from rsched.engine.loop import guardscope
 
     def pair(turn, action, obs):
         return [{"type": "assistant_action", "turn": turn, "payload": action},
@@ -91,34 +91,34 @@ def test_the_rebuilt_tally_counts_each_call_by_the_live_key():
     ok = {"kind": "util", "exit": 0}
     events = (pair(1, util("nope"), bad) + pair(2, util("nope"), bad)
               + pair(3, util("fine"), ok) + pair(4, util("other"), bad))
-    assert resumedcounters.failures_from(None, events) == {"util:nope": 2, "util:other": 1}
+    assert guardscope.failures_from(None, events) == {"util:nope": 2, "util:other": 1}
 
 
 def test_an_observation_with_no_action_before_it_is_skipped():
     """A transcript is not always well-formed: a leg killed between the two events leaves an
     observation with no action, and the rebuild may not guess which call it was."""
-    from rsched.engine.loop import resumedcounters
+    from rsched.engine.loop import guardscope
 
     events = [{"type": "observation", "turn": 9,
                "payload": {"kind": "util", "exit": 2, "error": "boom"}}]
-    assert resumedcounters.failures_from(None, events) == {}
+    assert guardscope.failures_from(None, events) == {}
 
 
 def test_schema_off_stays_off_across_a_resume():
     """The second half. Once shedding has rescued a run twice the provider schema is off for
     the REST of the run — and a restart is not the end of the run. The fact is already on the
     transcript as an `error` event; this reads it back."""
-    from rsched.engine.loop import resumedcounters
+    from rsched.engine.loop import guardscope
 
     events = [{"type": "error", "turn": 7, "payload": {
         "where": "schema", "attempt": 0,
         "message": "provider response-format disabled for the rest of the "
                    "run: repeat-streak shedding rescued it twice — the "
                    "grammar is suppressing fields for this model"}}]
-    assert resumedcounters.schema_off_from(events) is True
-    assert resumedcounters.schema_off_from([]) is False
+    assert guardscope.schema_off_from(events) is True
+    assert guardscope.schema_off_from([]) is False
     # an unrelated schema error is NOT the switch
-    assert resumedcounters.schema_off_from([{"type": "error", "payload": {
+    assert guardscope.schema_off_from([{"type": "error", "payload": {
         "where": "schema", "attempt": 1, "message": "invalid JSON in the reply"}}]) is False
 
 
@@ -129,4 +129,4 @@ def test_the_rebuild_is_registered_in_the_guard_scope():
 
     from rsched.engine.loop import guardscope
 
-    assert "resumedcounters" in inspect.getsource(guardscope.rebuild)
+    assert "failures_from" in inspect.getsource(guardscope.rebuild)

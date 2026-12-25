@@ -105,7 +105,7 @@ the per-rule `problems` the Library page shows.
 
 **`spawn` and `child-exit` are RUN-TREE moments, not turn moments** — one for each end of a
 child's life. They fire where the engine delivers the child's row to its parent
-(`engine/control.announce_started_subruns` and `announce_finished_subruns`), and they were the
+(`engine/loop/feeds.announce_started_subruns` and `announce_finished_subruns`), and they were the
 first two of the hook registry's four dead points to acquire a mechanism, because the operator's
 brief named that traffic first: *"Messages between runs, their children, and the user should
 implement hooks"*. Each note lands AFTER the row it is about, never before: a rule commenting on

@@ -200,6 +200,7 @@ def scripted(monkeypatch):
     """Returns a factory: scripted([replies]) → ScriptedEndpoint wired into run_routine
     (runtime.EndpointRegistry is monkeypatched) with fast polling."""
     import rsched.engine.actions.actionroute as actionroute_mod
+    import rsched.engine.loop.control as control_mod
     import rsched.engine.loop.loop as loop_mod
     import rsched.engine.loop.runtime as runtime_mod
 
@@ -210,7 +211,7 @@ def scripted(monkeypatch):
     # ask/approval-shaped tests spent 33 s per gate asleep.
     monkeypatch.setattr(loop_mod, "POLL_S", 0.02)
     monkeypatch.setattr(actionroute_mod, "POLL_S", 0.02)
-    loop_mod._ABORT["flag"] = False
+    control_mod._ABORT["flag"] = False
 
     def _factory(replies: list) -> ScriptedEndpoint:
         ep = ScriptedEndpoint(replies)
@@ -218,7 +219,7 @@ def scripted(monkeypatch):
         return ep
 
     yield _factory
-    loop_mod._ABORT["flag"] = False
+    control_mod._ABORT["flag"] = False
 
 
 # ---- fixtures more than one file requests ------------------------------------------------------

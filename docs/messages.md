@@ -87,7 +87,7 @@ the routine's NEXT FRESH run, and a follow-up leg draining it wholesale silently
 meant for that night's run (D92/D93).
 
 A CHILD run drains one channel and one only: `hook`, a RUN-TREE message from its parent
-(`engine/runtree.drain_child`, D152 step 3 / F695). Before that, `control.drain_injections`
+(`engine/runtree.drain_child`, D152 step 3 / F695). Before that, `feeds.drain_injections`
 returned at once for every `ctx.depth > 0`, so a child drained nothing — which is what made a
 parent's spawn `prompt` its only word down and a child's finish summary its only word up. The
 narrowing is the same D92/D93 rule from the other side: a child's inbox is its `sub/<n>/` dir,
@@ -127,7 +127,7 @@ results) and delivered reports alike, because the inbox file IS the delivery veh
   text carries the readable `[attached files]` block.
 
   BOTH DRAINS auto-attach (F1038). The turn-boundary drain of a live run does it in
-  `engine/control.inject_user_message`; a FRESH run's boot drain does it in
+  `engine/loop/feeds.inject_user_message`; a FRESH run's boot drain does it in
   `engine/boot.attach_first_message_media`, which puts the media on the kickoff — the same
   helper that carries a conversation's first-message attachments, and the same one converter
   (`engine/mediaops.media_from_paths`) in both. Until then only the mid-run path attached

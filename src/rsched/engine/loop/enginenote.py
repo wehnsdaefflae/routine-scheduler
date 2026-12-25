@@ -15,7 +15,7 @@ def append(loop, note: str, *, replay: bool = True, before: int | None = None,
 
     `before` inserts at that index instead of appending — for the one seam that must not become
     the last message: a note posted inside the schema-retry loop, where the correction is what
-    the next reply answers (`engine/turndebris.head_index`). The transcript record is unchanged;
+    the next reply answers (`turndebris.head_index`). The transcript record is unchanged;
     only the live prompt's order is.
 
     `replay=False` marks a note `boot` RE-AUTHORS on every leg (the resume framings); replaying
@@ -23,7 +23,7 @@ def append(loop, note: str, *, replay: bool = True, before: int | None = None,
 
     `marks` ride the RECORD only: payload keys naming the once-only guard a note spent (a rule
     assist's `assists`, the eviction warning's `evict_warning`), which a resumed leg rebuilds
-    that guard from (engine/loop/guardscope.py). The note's text is the model's, and never parsed.
+    that guard from (`guardscope.py`). The note's text is the model's, and never parsed.
     """
     loop.ctx.transcript.event("user_injection", {
         "text": note, "source": "engine", **({} if replay else {"replay": False}), **marks})

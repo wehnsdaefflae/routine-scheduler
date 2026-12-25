@@ -96,7 +96,7 @@ def wire_enforces(ctx) -> bool:
     """
     try:
         if (cached := ctx.wire_enforces_schema) is not None:
-            return cached      # one chain resolution per run: the composer and loopsetup both ask
+            return cached      # one chain resolution per run: composer and construct both ask
         answer = chain_carries(ctx.registry.for_model_chain(
             "main", ctx.routine.models, ctx.routine.efforts))
     except Exception:

@@ -57,7 +57,7 @@ def run(loop, action: dict, script: dict, ctx) -> dict:
     instead. Rendering and `is_failure` read both (engine/observations/render.py).
     """
     from rsched.engine.asks import secretgate
-    from rsched.engine.loop.loopconst import POLL_S
+    from rsched.engine.loop.control import POLL_S
     from rsched.engine.observations.outcome import is_failure
 
     from . import executor

@@ -97,7 +97,7 @@ def test_a_slash_command_replays_as_the_one_message_it_was_live():
     injection plus an observation, and the replay used to emit two differently-worded
     messages — a prefix that cannot match the leg that wrote it.
     """
-    from rsched.engine.loop.control import command_message
+    from rsched.engine.loop.feeds import command_message
 
     obs = {"kind": "user_command", "error": "no such util"}
     events = [

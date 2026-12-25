@@ -108,7 +108,7 @@ CLAUDE.md's Commands section is the short form.
   (410 of them) — the floor checks what they assign, bans nothing. A real attribute may be
   declared in any of FOUR places and the checker reads all four (class annotations, class
   assignments, `self.x =` in its own methods, and a COLLABORATOR's `loop.x = …` anywhere under
-  `src/` — `_recipe_unlocked` exists only because `engine/loop/loopsetup.py` assigns it), so
+  `src/` — `_recipe_unlocked` exists only because `engine/loop/construct.py` assigns it), so
   `dir(cls)` is not the surface. Its `MIN_DOUBLES`/`MIN_SURFACE` floors make a detector that
   stops finding doubles red instead of passing vacuously: widen the recognised shapes, never
   lower a floor. The extraction (the `ast` reader both rules share) is `tests/double_survey.py`;

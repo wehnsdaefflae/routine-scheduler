@@ -157,7 +157,7 @@ def test_a_door_that_wrote_a_mark_outranks_the_signal_it_sent(tmp_path, monkeypa
 def test_the_finish_names_the_actor_the_door_recorded(make_routine, scripted):
     """End to end: a door marks the run, the abort lands, and the finish text, the finish
     payload and result.md all name the user — no disjunction anywhere."""
-    import rsched.engine.loop.loop as loop_mod
+    import rsched.engine.loop.control as control_mod
 
     d = make_routine(slug="actor-user")
     run_dir = d / "runs" / TS
@@ -165,7 +165,7 @@ def test_the_finish_names_the_actor_the_door_recorded(make_routine, scripted):
     abortmark.write(run_dir, actor="user", reason="aborted from the run page", pid=os.getpid())
 
     def act_then_abort():
-        loop_mod._ABORT["flag"] = True
+        control_mod._ABORT["flag"] = True
         return finish(summary="never reached")
 
     scripted([act_then_abort])
@@ -189,10 +189,10 @@ def test_an_abort_nobody_recorded_finishes_honestly(make_routine, scripted):
     """No breadcrumb, no handler, no parent: the turn-0 specimen's own case. It says that
     plainly, keeps the `aborted` status, and files `unknown` rather than naming a suspect.
     """
-    import rsched.engine.loop.loop as loop_mod
+    import rsched.engine.loop.control as control_mod
 
     def abort_before_the_first_turn():
-        loop_mod._ABORT["flag"] = True
+        control_mod._ABORT["flag"] = True
         return finish(summary="never reached")
 
     d = make_routine(slug="actor-none")

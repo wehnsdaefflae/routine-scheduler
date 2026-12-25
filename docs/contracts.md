@@ -137,7 +137,7 @@ entry for what you are about to touch.
   Wrong turns panel (`readmodels/wrong_turns`, 2026-11-19) — never on the blocked-work surface,
   where ~230 a week buried the real blocks although the run goes on — and is a MEASUREMENT: it changes no effort, no model and no retry — the effort ladder
   behind it is a later increment that this rate has to justify, so do not wire one here.
-  `engine/loop/loopshape.py` adds the shapes the identical streak cannot see — `action_cycle` (2-4
+  `engine/loop/repetition.py` adds the shapes the identical streak cannot see — `action_cycle` (2-4
   actions taking turns with UNCHANGED results) and `varied_failures` (3 DIFFERENT failing calls of
   one kind, `shell` exempt) — each a warning tail plus a row, never an ended run; and it stands in
   for a ≥512-char result already verbatim in context (`same_as_turn`, rendered by

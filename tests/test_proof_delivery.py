@@ -79,11 +79,11 @@ def test_both_delivery_doors_render_the_same_verdict_lines(tmp_path):
     read one composition, so a verdict cannot reach one door and not the other."""
     import inspect
 
-    from rsched.engine.loop import control
+    from rsched.engine.loop import feeds
     from rsched.engine.prompt import composer
 
     boot = inspect.getsource(composer.state_digest)
-    live = inspect.getsource(control.drain_injections)
+    live = inspect.getsource(feeds.drain_injections)
     assert "questions.verdict_lines" in boot
     assert "questions.verdict_lines" in live
     # and neither composes the list itself any more

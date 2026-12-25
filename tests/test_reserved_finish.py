@@ -80,14 +80,14 @@ def test_reserve_finish_clears_a_shed_schema(make_routine):
     The reserved turn re-armed `_schema_off` but not that counter, so a reserved turn landing
     right after a repeat warning ran WITHOUT the finish-only grammar it exists to impose.
     """
-    from rsched.engine.loop import loopnudge
+    from rsched.engine.loop import finishreserve
 
     loop = SimpleNamespace(messages=[], _schema_off=True, _shed_schema_turns=2,
                            action_schema=None, _finish_reserved=False, _budget_spent=None,
                            ctx=SimpleNamespace(transcript=SimpleNamespace(
                                event=lambda *a, **k: None)))
-    loopnudge.reserve_finish(loop, {"resource": "turns", "limit": 3,
-                                    "message": "turn budget exhausted (3)"})
+    finishreserve.reserve(loop, {"resource": "turns", "limit": 3,
+                                 "message": "turn budget exhausted (3)"})
 
     assert loop._finish_reserved is True
     assert loop._schema_off is False and loop._shed_schema_turns == 0

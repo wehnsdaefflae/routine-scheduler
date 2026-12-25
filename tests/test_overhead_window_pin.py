@@ -3,9 +3,8 @@
 the same two numbers, derived from the same measurement of the same stream, and they feed one
 remedy: run_health's regression banner with its roll-back, and the `recipe:overhead` row with its
 `revise_recipe`. Two windows over one stream pointed at one remedy is how a routine is told to
-revise for one reason while the other reader sees nothing — so they are PINNED, the idiom
-`engine/wrongturn.WARN_STREAK` already uses for `loop.REPEAT_WARN` ("a second copy of a constant
-is how two readings of 'the run is stuck' drift apart"). Deliberately different is allowed;
+revise for one reason while the other reader sees nothing — so they are PINNED: a second copy
+of a constant is how two readings of one fact drift apart. Deliberately different is allowed;
 silently different is not: a reader that needs its own number changes this pin and says why, in
 the same change. The second pin is the disagreement that is REAL — the two readers attribute a
 pre-stamp run to a recipe version differently, on purpose: run_health date-maps it and reports it
