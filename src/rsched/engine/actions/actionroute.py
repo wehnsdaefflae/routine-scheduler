@@ -15,7 +15,7 @@ from rsched.engine.jobs import ops as jobops
 from rsched.engine.loop.control import POLL_S, RunAborted
 
 from . import admin_handlers, authoring, childfields, executor, manage_lane, pathecho, thenscript
-from .create_routine import create_routine
+from .create_routine.handler import handle_create_routine
 
 log = logging.getLogger("rsched.engine.actions.actionroute")
 
@@ -97,7 +97,7 @@ _HANDLERS: dict[str, Callable[[Any, dict, Any], dict]] = {
     "schedule_run": lambda loop, a, _ctx: admin_handlers.handle_schedule_run(loop, a),
     "report": lambda loop, a, _ctx: admin_handlers.handle_report(loop, a),
     "detach": lambda _loop, a, ctx: detach.handle_detach(ctx, a),
-    "create_routine": lambda _loop, a, ctx: create_routine.handle_create_routine(ctx, a),
+    "create_routine": lambda _loop, a, ctx: handle_create_routine(ctx, a),
     "manage_lane": lambda _loop, a, ctx: manage_lane.handle_manage_lane(ctx, a),
     "job": lambda loop, a, _ctx: jobops.handle_job(loop, a),
     "goal": lambda loop, a, _ctx: goalops.handle_goal(loop, a),

@@ -9,7 +9,7 @@ drift from it.
 
 Five kinds ride this queue. Two are creations (`create_routine`, `manage_lane`); one REVISES an
 existing routine's recipe (`revise-routine`, D198: the prose is handed to that routine, whose own
-next run makes the edit — engine/actions/create_routine/reviseroutine.py, and
+next run makes the edit — engine/actions/create_routine/revise.py, and
 `api_recipe_revision.materialize_revise` beside D200's card, since both are recipe revisions and
 this file has no room); one is a DECISION with a choice (`unowned-report`: a report nobody has owned
 for a week, routed or closed by the operator — daemon/watches/owed_watch.py, `_decide_unowned`, the
@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from rsched.config import timezone
 from rsched.daemon.watches import owed_watch
-from rsched.engine.actions.create_routine import reviseroutine
+from rsched.engine.actions.create_routine import revise
 from rsched.fleet import lanes
 from rsched.library import drift
 from rsched.messages import pending
@@ -265,7 +265,7 @@ def _dispatch(request: Request, server, rec: dict, fields: dict, body: Choice | 
         return _materialize_lane(server, fields)
     if kind == "goal-reached":
         return _materialize_goal_reached(request, rec)
-    if kind == reviseroutine.KIND:
+    if kind == revise.KIND:
         return materialize_revise(server, rec)
     if kind == "unowned-report":
         return _decide_unowned(server, rec, body)

@@ -1,43 +1,32 @@
-"""Does a routine DRAFT name a path the engine owns? (D281)
+"""Does a routine DRAFT name a path the engine owns?
 
 Otherwise a new routine meets the write refusal on its FIRST run, while seeding state, with its
-own Done-when lines pointing at a file that cannot exist. Run on the DRAFT, where the recipe can
-still be reworded for free.
-
-**WARN, never refuse:** the draft exists to be shown and corrected, and the author can satisfy
-the seal another way (the seal is on the exact path). The warning reaches the drafting run and
-the user; the write-time refusal is unchanged — this is an earlier reading, not a second gate.
-
-**One list, from the table that owns it** (`rsched/sandbox/sealtable.py`'s constants). The jobs file
-is included unconditionally, since a draft cannot know the dial.
+own Done-when lines pointing at a file that cannot exist. Run on the draft, where the recipe can
+still be reworded for free. It WARNS and never refuses: the draft exists to be shown and
+corrected, and the write-time refusal is unchanged — this is an earlier reading, not a second
+gate. The paths come from the seal table's own constants, never restated.
 """
 
 from __future__ import annotations
 
 import re
 
-#: Paths reserved outside the table's store rows, each with the action or owner that does own it.
-_OTHER_RESERVED: dict[str, str] = {
+from rsched.fleet.jobs import JOBS_FILE
+from rsched.sandbox import sealednames, sealtable
+
+#: Every path a generic file action may not write, each with what owns it instead. The jobs
+#: file is always among them: a draft cannot know whether the routine will keep jobs. The last
+#: two are reserved outside the seal table's store rows.
+_RESERVED: dict[str, str] = {
+    sealednames.OBLIGATIONS_FILE: sealtable.OBLIGATIONS_REFUSAL,
+    sealednames.LEDGER_FILE: sealtable.LEDGER_REFUSAL,
+    sealednames.LEDGER_ARCHIVE_DIR: sealtable.LEDGER_ARCHIVE_REFUSAL,
+    JOBS_FILE: sealtable.JOBS_REFUSAL,
     ".memory/": ("the memory store is reached only through the `memory_read` / `memory_write` "
                  "actions — `read_file` and `write_file` are refused on those paths"),
     "routine.yaml": ("a routine's config is the user's: a run proposes a change with "
                      "`ask_user` + `config_patch`, it never writes this file"),
 }
-
-
-def _reserved() -> dict[str, str]:
-    """Every path a generic file action may not write, each with what owns it instead.
-
-    Composed from the seal table's constants, never restated.
-    """
-    from rsched.fleet.jobs import JOBS_FILE
-    from rsched.sandbox import sealednames, sealtable
-
-    return {sealednames.OBLIGATIONS_FILE: sealtable.OBLIGATIONS_REFUSAL,
-            sealednames.LEDGER_FILE: sealtable.LEDGER_REFUSAL,
-            sealednames.LEDGER_ARCHIVE_DIR: sealtable.LEDGER_ARCHIVE_REFUSAL,
-            JOBS_FILE: sealtable.JOBS_REFUSAL,
-            **_OTHER_RESERVED}
 
 
 def _mentions(text: str, path: str) -> int:
@@ -60,7 +49,7 @@ def findings(*parts: object) -> list[dict]:
     if not text:
         return []
     out: list[dict] = []
-    for path, owner in _reserved().items():
+    for path, owner in _RESERVED.items():
         if count := _mentions(text, path):
             out.append({"path": path, "mentions": count, "owned_by": owner})
     return out

@@ -365,7 +365,7 @@ entry for what you are about to touch.
   refused outright and never sees the kinds: the queue is for a run that HAS a user, just not
   right now. Ungated like `report` — the approval is the gate, and it is a human.
   `create_routine` with `revises: true` is the SECOND mode and the only one that touches an
-  existing routine's recipe (`engine/actions/create_routine/reviseroutine.py`, D198): a caller holding `write_recipe`
+  existing routine's recipe (`engine/actions/create_routine/revise.py`, D198): a caller holding `write_recipe`
   proposes a revision of ANOTHER routine's recipe, `prompt` carrying it one line per change as
   prose (never a diff, `recipeproposal`'s reason). It always files ONE `revise-routine` card
   (`api_recipe_revision.materialize_revise`); approved, the WRITE is the target's own next run under the one-leg unlock, handed the lines as its

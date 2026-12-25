@@ -1,33 +1,23 @@
-"""The REVISE path of `create_routine` — rewriting an EXISTING routine's recipe in place,
-behind the operator's approval (D198).
+"""The REVISE path of `create_routine` (`revises: true`) — proposing a rewrite of ANOTHER
+routine's recipe, behind the operator's approval.
 
-`create_routine` with `revises: true` is the path and this module the handler. A routine's OWN
-recipe has three other mechanisms (`write_recipe`, `runs/revise.py`,
-`engine/finish/recipeproposal.py`); this one answers "who may rewrite WHOSE recipe", replacing the
-ungated route of editing another routine's `main.md` through a write root: the operator decides,
-and the edit is made by the run that owns the recipe (`rsched/messages/recipe_invitations.py`).
-
-- the CALLER needs `write_recipe` — the capability that already means "trusted with recipe
-  prose"; no second capability.
-- every proposal files ONE `revise-routine` decision card. Approving it hands the lines to the
-  target's own next run under the one-leg unlock; the write is never the proposer's, and
-  `routine.yaml` is never touched — a revision that needs a config change files it as its own
-  decision.
-- a routine may not revise ITSELF through this path — that would be a second, unrecorded way
-  to do what the own-recipe mechanisms already do openly.
+Every proposal files ONE `revise-routine` decision card. Approving it hands the lines to the
+target's own next run, which makes the edit: the write is never the proposer's, and
+`routine.yaml` is never touched. A routine's OWN recipe has its own, open mechanisms, so a
+routine may not revise itself here.
 """
 
 from __future__ import annotations
 
 from rsched.core.ids import is_slug
+from rsched.engine.finish.recipeproposal import MAX_LINES
 from rsched.engine.loop.run_context import RunContext
+from rsched.messages.pending import queue
 
 KIND = "revise-routine"
-#: What a PROPOSER must hold to propose a revision at all: the SAME capability that lets a
-#: routine rewrite its own recipe (`capabilities.CAPABILITY_ACTIONS`), not a new one.
+#: What a PROPOSER must hold to propose a revision at all: the capability that already means
+#: "trusted with recipe prose", the one that lets a routine rewrite its own recipe.
 PROPOSER_CAPABILITY = "write_recipe"
-#: How many revision lines one proposal carries — matches `recipeproposal.MAX_LINES`.
-MAX_LINES = 8
 
 
 def _lines(action: dict) -> list[str]:
@@ -49,8 +39,7 @@ def _problem(ctx: RunContext, slug: str, lines: list[str]) -> str:
         return ("a recipe revision is proposed by the run that reasoned it, never by a child "
                 "run — hand it back in your finish summary and let the run that started you "
                 "decide")
-    if PROPOSER_CAPABILITY not in ((ctx.routine.capabilities or {}).get("actions")
-                                              or []):
+    if PROPOSER_CAPABILITY not in ((ctx.routine.capabilities or {}).get("actions") or []):
         return ("revising another routine's recipe needs the recipe-authoring permission "
                 "(`write_recipe`), which this routine does not hold — file a report to that "
                 "routine instead, which it reads on its next run")
@@ -73,9 +62,7 @@ def _refused(slug: str, why: str) -> dict:
 
 
 def revise(ctx: RunContext, action: dict) -> dict:
-    """Propose a revision to `target`'s recipe: file ONE decision card (module docstring)."""
-    from rsched.messages.pending import queue
-
+    """Propose a revision to `target`'s recipe: file ONE decision card, or say why not."""
     slug = str(action.get("target") or "").strip()
     lines = _lines(action)
     if why := _problem(ctx, slug, lines):

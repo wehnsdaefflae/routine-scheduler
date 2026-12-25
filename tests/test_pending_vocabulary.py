@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import PRODUCES
-from rsched.engine.actions.create_routine.create_routine import handle_create_routine
+from rsched.engine.actions.create_routine.handler import handle_create_routine
 from rsched.engine.actions.manage_lane import handle_manage_lane
 from rsched.messages import pending, pendingvocab
 from servers import authed_client, seeded_server

@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.actions.create_routine.create_routine import handle_create_routine
-from rsched.engine.actions.create_routine.reviseroutine import KIND
+from rsched.engine.actions.create_routine.handler import handle_create_routine
+from rsched.engine.actions.create_routine.revise import KIND
 from rsched.messages import pending, recipe_invitations
 from servers import seeded_server
 

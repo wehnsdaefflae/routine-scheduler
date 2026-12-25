@@ -1905,7 +1905,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   validate` over a live one. `lint/workflows.py` gates every change;
   `generate` drafts via the `system_model`. Routine creation is initiated from a CONVERSATION ONLY (D58/D59) — there is no standalone new-routine
   wizard page. The conversation agent clarifies the task WITH the user in normal chat, then emits the **`create_routine`**
-  action (`engine/actions/create_routine/create_routine.py`) — valid ONLY from a root conversation — which materializes the routine
+  action (`engine/actions/create_routine/handler.py`) — valid ONLY from a root conversation — which materializes the routine
   SYNCHRONOUSLY through the SAME `authoring.scaffold` path an accepted proposal takes (decompose the chosen
   workflow into main.md + stages/, record its held rules, write routine.yaml, init the auto-push git repo; the
   daemon's `registry_rescan_s` timer picks the new dir up).

@@ -13,8 +13,9 @@ from helpers import PRODUCES
 from rsched.authoring import decompose, decompose_prompts, outcome_contract
 from rsched.config.outcome import OutcomeConfig
 from rsched.endpoints.base import Completion
-from rsched.engine.actions.create_routine import create_confirm, create_routine
-from rsched.engine.actions.create_routine.create_routine import DRAFT_RELPATH
+from rsched.engine.actions.create_routine import confirm as confirm_gate
+from rsched.engine.actions.create_routine import handler
+from rsched.engine.actions.create_routine.draft import DRAFT_RELPATH
 from rsched.library import donewhen
 from rsched.setup.routine import names_a_measure
 
@@ -25,14 +26,14 @@ def _confirmed(ctx, action: dict) -> dict:
     A reply runs as its own process (the pid), and since R4101 the confirming call must also
     present the draft's token with the user's own approval of it on the transcript.
     """
-    create_routine.handle_create_routine(ctx, action)
+    handler.handle_create_routine(ctx, action)
     path = ctx.routine.dir / DRAFT_RELPATH
     if path.is_file():
         draft = json.loads(path.read_text(encoding="utf-8"))
         draft["pid"] = os.getpid() + 1
         path.write_text(json.dumps(draft), encoding="utf-8")
-        action = _approve(ctx, {"confirm_token": create_confirm.token_for(draft)}, action)
-    return create_routine.handle_create_routine(ctx, action)
+        action = _approve(ctx, {"confirm_token": confirm_gate.token_for(draft)}, action)
+    return handler.handle_create_routine(ctx, action)
 
 
 def test_the_words_become_the_contract():
@@ -58,7 +59,7 @@ def test_the_draft_asks_for_it_and_the_confirm_refuses_without_it(tmp_path):
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
     bare = {k: v for k, v in ACTION.items() if k != "produces"}
-    draft = create_routine.handle_create_routine(ctx, bare)
+    draft = handler.handle_create_routine(ctx, bare)
     assert draft["draft"] and "`produces`" in draft["next"]
     obs = _confirmed(ctx, bare)
     assert obs["rejected"] and "outcome contract is not settled" in obs["reason"]
@@ -68,7 +69,7 @@ def test_the_draft_asks_for_it_and_the_confirm_refuses_without_it(tmp_path):
 def test_a_malformed_contract_is_refused_at_the_draft(tmp_path):
     server = _server(tmp_path)
     ctx = _ctx(server, home="conversations_home")
-    obs = create_routine.handle_create_routine(ctx, {**ACTION, "produces": ["lots of papers"]})
+    obs = handler.handle_create_routine(ctx, {**ACTION, "produces": ["lots of papers"]})
     assert obs["rejected"] and "neither form" in obs["reason"]
     assert not (ctx.routine.dir / DRAFT_RELPATH).exists()
 
@@ -78,7 +79,7 @@ def test_a_scheduled_run_queues_nothing_without_it(tmp_path):
 
     server = _server(tmp_path)
     bare = {k: v for k, v in ACTION.items() if k != "produces"}
-    obs = create_routine.handle_create_routine(_ctx(server, home="routines_home"), bare)
+    obs = handler.handle_create_routine(_ctx(server, home="routines_home"), bare)
     assert obs["rejected"] and not obs.get("queued")
     assert pending.load_all(server.routines_home) == []
 
