@@ -92,11 +92,11 @@ about to touch, not all of them.
   (a `blocks` row or a recipe contract defect fails it). `drain` (before) and `postdeploy` (after)
   BRACKET A DEPLOY. `engine-run` is internal
 - `deploy/merge-to-main.py plan|merge --branch audit/<x> [--tree <wt>] --gate-stamp <s>` — the ONE
-  merge path to `main`, for every writer; all or nothing, one merger at a time behind
-  `/tmp/rsched-merge.lock` (never the gate lock). The MERGE assigns the version (next minor
-  above main's newest CHANGELOG header; a candidate opening the next MAJOR keeps `N+1.0.0`), and
-  the re-gate owed is CLASSIFIED from the delta — root prose / leaf test modules / anything else.
-  `plan` fetches and writes nothing. The stamp is the `deploy/gate/candidate_gate.py` main holds
+  merge path to `main`, one merger at a time behind `/tmp/rsched-merge.lock` (never the gate lock).
+  Failed or signalled, it puts back and says so; on UNKNOWN, or after a SIGKILL, read origin's main.
+  The MERGE assigns the version (next minor above main's newest CHANGELOG header; a candidate opening
+  the next MAJOR keeps `N+1.0.0`); the re-gate owed is CLASSIFIED from the delta: root prose, leaf tests,
+  or the rest. `plan` fetches and writes nothing. The stamp is main's `deploy/gate/candidate_gate.py`'s
 - `uv run rsched census [--days 60] [--json]` — what the instance uses and NEVER uses (action kinds,
   side fields, config keys, capabilities, health events); read it before adding to a feature
 - `uv run rsched gate-replay <routine> [--runs N] [--regex KIND=PATTERN] [--rule SLUG] [--json]`

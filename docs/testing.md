@@ -202,6 +202,16 @@ may hold the same file name, and `tests/support/` may not hold one twice.
     same stamp lands the same number. A push git reports as failed is checked against `origin`
     first, because a connection can drop after the push arrived: that one landed. Only a push
     that left but cannot be read back from `origin` is reported without being undone.
+  - **An interrupted merge says what it left.** SIGTERM, SIGHUP and SIGINT count as a failure of
+    the step they arrive in: the running git call and everything it started is ended and waited
+    for, the same put-back runs (a second signal does not cut it short), the lease is released
+    last, and the exit is 1. If the push had started, `origin` is asked first. When it holds the
+    release, the line says LANDED and `main` stays; when it does not answer, the line says
+    UNKNOWN and nothing is undone: read `origin`'s main. SIGKILL or a power loss puts nothing
+    back. Then compare `main` with `origin/main` after a fetch, and look for a rebase in progress
+    and a numbering commit on the candidate, before merging again.
+  - **What the push carries** is the landed commit and whatever local `main` already held below
+    it. The stamp covers the candidate, not commits someone made on local `main` and never pushed.
   - **The MERGE assigns the version.** A candidate is exactly ONE release: its CHANGELOG adds
     one `## [x.y.z] — YYYY-MM-DD` header on top of the headers its base holds and changes none
     below it; a candidate adding none, several, or editing a shipped one is refused. The number

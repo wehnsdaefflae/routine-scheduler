@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.791.0] — 2026-12-25
+
+### Fixed
+
+- **A merge to `main` that is told to end puts `main` and the candidate back**, where SIGTERM,
+  SIGHUP or an interrupt ended it on the spot: local `main` could keep a commit origin never got,
+  a `git push` it had started ran on with the merge lease already free.
+  - It ends its own git process first, undoes what it moved, releases the lease last and exits 1
+    with one line: nothing had moved, put back, `LANDED` (origin holds the release, `main` stays)
+    or `UNKNOWN` (origin did not answer, nothing is undone — read origin's `main`).
+  - Undoing can take over 30 seconds; a caller that kills sooner gets no put-back.
+- **A failed push returns the candidate to the commit it had**, where it stayed rebased.
+
 ## [0.790.0] — 2026-12-25
 
 ### Changed

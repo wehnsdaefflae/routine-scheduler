@@ -1486,7 +1486,10 @@ on top, every header below it untouched, and `__version__` declared once. The nu
 picks is a placeholder: the merge writes the next minor above main's newest header, and the
 landing date, into both. A MAJOR is the one number a writer chooses: a candidate whose header
 and `__version__` both say `N+1.0.0` while main's newest is `N.y.z` keeps it, any other major
-is refused, and the release after it is `N+1.1.0`.
+is refused, and the release after it is `N+1.1.0`. The push carries the landed commit and
+whatever local `main` already held below it, gated or not. A merge that fails or is ended by a
+signal puts `main` and the candidate back, or says that the release landed or that this is
+UNKNOWN; a SIGKILL puts nothing back (docs/testing.md).
 
 ## Deploy
 

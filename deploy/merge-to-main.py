@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """The ONE merge path to `main`: check the stamp, rebase, number the release, land, push.
 
-Every writer lands through here, one at a time behind the merge lease, and three things hold.
-The release NUMBER is settled at merge time from what `main` has shipped. A gate stamp is
-accepted only when it identifies and covers the bytes being landed. And what `main` gained
-under a candidate is classified in code: anything that can change a test outcome owes a rebase
-and a re-gate. `plan` reads and writes nothing; a merge that fails after it began puts `main`
-and the candidate back. Stdlib only, no `rsched` import: a gate script, a routine's close-out
-and a person at a terminal all run it.
+One merger at a time holds the lease. The release NUMBER is settled from what `main` has
+shipped; a gate stamp must identify and cover the candidate's bytes; what `main` gained under it
+owes a re-gate if it can change a test outcome. The push carries the landed commit and whatever
+local `main` already held below it. A merge that fails or is ended by SIGTERM, SIGHUP or SIGINT
+puts `main` and the candidate back, unless origin holds the push or cannot say; the exit line
+tells which. Stdlib only, no `rsched` import: gates, routines and people all run it.
 """
 
 from __future__ import annotations
@@ -37,6 +36,17 @@ LEASE_WAIT_S = 300
 #: Seconds one git call may run, and how long a call out of time gets to exit on SIGTERM.
 GIT_TIMEOUT_S = 120
 TERM_GRACE_S = 10
+#: How often a running git call looks for a signal to this tool.
+POLL_S = 0.1
+#: How long a call that is moving a checkout may finish by itself once a signal came. Cut short
+#: it leaves files half moved, which no ref tells; past this it is a hook that hangs.
+SETTLE_S = 3
+MOVES_A_CHECKOUT = ("rebase", "merge")
+#: Seconds origin gets to say whether it holds a push that a signal ended.
+ASK_ORIGIN_S = 20
+
+#: The signals a merge answers by putting back what it moved.
+ENDING_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
 #: The CHANGELOG release header, with an EM DASH; `tests/policy/test_policy.py` pins the same
 #: grammar.
@@ -66,6 +76,69 @@ BROWSER_TESTS = "tests/ui/"
 
 class MergeRefused(Exception):  # noqa: N818 — a refusal decision, not an error condition
     """The merge did not happen, and the message says what to do about it."""
+
+
+class Interrupted(MergeRefused):
+    """A signal ended the merge. `cut_short` is whether a git call was running and was ended;
+    without it the call the merge was about to make never started.
+    """
+
+    def __init__(self, message: str, *, cut_short: bool) -> None:
+        super().__init__(message)
+        self.cut_short = cut_short
+
+
+class NotPutBack(MergeRefused):
+    """The merge ended with `main` left where it is, because origin holds it or may hold it."""
+
+
+@dataclass
+class _Stop:
+    """The signal this process was sent. The handler only records it, so nothing is cut at an
+    arbitrary line: a git call and the lease wait look at `due`, which a put-back holds off.
+    """
+
+    signal: str = ""
+    held_off: bool = False
+
+    @property
+    def due(self) -> bool:
+        return bool(self.signal) and not self.held_off
+
+
+_STOP = _Stop()
+
+
+@contextlib.contextmanager
+def _answering_signals() -> Iterator[None]:
+    """Record the first ending signal for the block instead of dying of it. One the caller had
+    ignored (`nohup`) stays ignored.
+    """
+    def note(signum: int, _frame: object) -> None:
+        _STOP.signal = _STOP.signal or signal.Signals(signum).name
+
+    _STOP.signal = ""
+    before = {which: signal.getsignal(which) for which in ENDING_SIGNALS}
+    for which, handler in before.items():
+        if handler is not signal.SIG_IGN:
+            signal.signal(which, note)
+    try:
+        yield
+    finally:
+        for which, handler in before.items():
+            signal.signal(which, handler)
+
+
+@contextlib.contextmanager
+def _uninterrupted() -> Iterator[None]:
+    """Run the block to its end whatever signal comes: a put-back cut short is the damage it
+    exists to undo.
+    """
+    before, _STOP.held_off = _STOP.held_off, True
+    try:
+        yield
+    finally:
+        _STOP.held_off = before
 
 
 @dataclass
@@ -103,38 +176,74 @@ class Delta:
 
 # ---- git ----------------------------------------------------------------------------------
 
+def _session(leader: int) -> dict[int, int]:
+    """The live processes of the session `leader` opened, each with its process group. The
+    session and not the group is all git started: a hook's `timeout` moves to a group of its own.
+    """
+    found = {}
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        with contextlib.suppress(OSError):
+            # After the parenthesised name: state, parent, group, session.
+            state, _parent, group, session = stat.read_text(
+                encoding="utf-8", errors="replace").rpartition(")")[2].split()[:4]
+            if int(session) == leader and state != "Z":
+                found[int(stat.parent.name)] = int(group)
+    return found
+
+
 def _terminate(proc: subprocess.Popen[bytes]) -> None:
-    """End git's process group with SIGTERM, which lets it remove its lock files; SIGKILL only
-    whatever is still there after the grace.
+    """End git and everything it started, and wait until all of it is gone. SIGTERM, once, lets
+    git remove its lock files; SIGKILL only for whatever is still there after the grace.
     """
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGTERM)
-    try:
-        proc.wait(timeout=TERM_GRACE_S)
-    except subprocess.TimeoutExpired:
+    for group in {proc.pid, *_session(proc.pid).values()}:
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        proc.wait()
+            os.killpg(group, signal.SIGTERM)
+    deadline = time.monotonic() + TERM_GRACE_S
+    while live := _session(proc.pid):
+        if time.monotonic() >= deadline:
+            for pid in live:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+        proc.poll()
+        time.sleep(0.02)
+    proc.wait()
 
 
-def _run_git(repo: Path, args: tuple[str, ...]) -> tuple[int, bytes, bytes]:
-    """One git call in a process group of its own: (exit code, stdout, stderr). A read never
-    takes the index lock, and a call out of time is terminated, never killed outright.
+def _run_git(repo: Path, args: tuple[str, ...],
+             timeout: float | None = None) -> tuple[int, bytes, bytes]:
+    """One git call in a session of its own: (exit code, stdout, stderr). A read never takes
+    the index lock. A call out of time, or running when a signal comes, is terminated, never
+    killed outright, and has ended before this raises.
     """
+    if _STOP.due:
+        raise Interrupted(f"{_STOP.signal} ended the merge before git {args[0]}", cut_short=False)
     env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    limit = GIT_TIMEOUT_S if timeout is None else timeout
+    deadline = time.monotonic() + limit
     with subprocess.Popen(["git", "-C", str(repo), *args], stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                           start_new_session=True) as proc:
         try:
-            out, err = proc.communicate(timeout=GIT_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
-            _terminate(proc)
-            raise MergeRefused(f"git {' '.join(args)} did not finish in {GIT_TIMEOUT_S}s and "
-                               "was terminated") from None
+            while True:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    out, err = proc.communicate(timeout=POLL_S)
+                    # A signal to the whole service reaches git too: its failure is that signal.
+                    if proc.returncode and _STOP.due:
+                        raise Interrupted(f"{_STOP.signal} ended the merge during git {args[0]}",
+                                          cut_short=True)
+                    return proc.returncode, out, err
+                if _STOP.due:
+                    if args[0] in MOVES_A_CHECKOUT:
+                        with contextlib.suppress(subprocess.TimeoutExpired):
+                            proc.communicate(timeout=SETTLE_S)
+                    raise Interrupted(f"{_STOP.signal} ended the merge during git {args[0]}",
+                                      cut_short=True)
+                if time.monotonic() >= deadline:
+                    raise MergeRefused(f"git {' '.join(args)} did not finish in {limit}s and "
+                                       "was terminated")
         except BaseException:
             _terminate(proc)
             raise
-    return proc.returncode, out, err
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
@@ -442,6 +551,9 @@ def leased(wait_s: int = LEASE_WAIT_S) -> Iterator[None]:
     with LEASE.open("a+") as handle:
         deadline = time.monotonic() + wait_s
         while True:
+            if _STOP.due:
+                raise Interrupted(f"{_STOP.signal} ended the wait for the merge lease",
+                                  cut_short=False)
             try:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
@@ -523,8 +635,11 @@ def _rebase(tree: Path) -> None:
     """Rebase the candidate onto `main`, leaving the tree as it was when that fails."""
     try:
         git(tree, "rebase", "main")
+    except Interrupted:
+        raise
     except MergeRefused as conflict:
-        git(tree, "rebase", "--abort", check=False)
+        with _uninterrupted():
+            git(tree, "rebase", "--abort", check=False)
         raise MergeRefused(
             f"the candidate does not rebase onto main ({conflict}). The rebase was aborted and "
             f"the tree is as it was: rebase it by hand, re-gate, and merge with that stamp"
@@ -551,51 +666,106 @@ def _number(tree: Path, version: str, stamp: str, delta: dict) -> None:
         f"Merge-delta-answer: {delta['owes']}\n")
 
 
-def _put_back(repo: Path, tree: Path, main_was: str, branch_was: str) -> str:
-    """Undo a merge that failed after it began — `main` to where it was, the candidate to its
-    rebased head without the numbering commit — and say which of the two happened.
+def _put_back(repo: Path, tree: Path, branch: str, was: tuple[str, str], *,
+              rebased: bool) -> str:
+    """Undo a merge that failed after it began — `main` and the candidate to the commits in
+    `was` — and say whether that happened. No signal cuts it short.
+
+    Until the rebase is known done (`rebased`) the tree may hold edits git would have refused
+    over, so it is reset only if its head moved.
     """
-    try:
-        if git(repo, "rev-parse", "main") != main_was:
-            git(repo, "reset", "--quiet", "--keep", main_was)
-        git(tree, "reset", "--quiet", "--hard", branch_was)
-    except MergeRefused as stuck:
-        return (f"and it could NOT be undone ({stuck}): compare main with origin/main, and the "
-                f"candidate with {branch_was[:12]}, before merging again")
+    main_was, branch_was = was
+    with _uninterrupted():
+        try:
+            if git(repo, "rev-parse", "main") != main_was:
+                git(repo, "reset", "--quiet", "--keep", main_was)
+            if not rebased:
+                git(tree, "rebase", "--abort", check=False)
+            if rebased or git(tree, "rev-parse", "HEAD") != branch_was:
+                git(tree, "reset", "--quiet", "--hard", branch_was)
+            on = git(tree, "rev-parse", "--abbrev-ref", "HEAD")
+            if on != branch:
+                raise MergeRefused(f"the candidate tree has {on} checked out, not {branch}")
+        except MergeRefused as stuck:
+            return (f"and it could NOT be undone ({stuck}): compare main with origin/main, and "
+                    f"the candidate with {branch_was[:12]}, before merging again")
     return (f"nothing landed: main is back at {main_was[:12]} and the candidate at "
             f"{branch_was[:12]}, so the same stamp can be merged again")
 
 
-def _push(repo: Path) -> None:
+def _after_a_cut_push(repo: Path, cut: Interrupted, pushed: str, main_was: str) -> MergeRefused:
+    """What a push that a signal ended came to, as the refusal to raise. Origin may have taken
+    it before it ended, so origin is asked: `cut` says it does not hold the commit, and the
+    merge is put back; it does, or gives no answer, and `main` stays.
+    """
+    with _uninterrupted():
+        try:
+            answered = _run_git(repo, ("fetch", "--quiet", "origin"), ASK_ORIGIN_S)[0] == 0
+        except MergeRefused:
+            answered = False
+        if _holds(repo, pushed, "origin/main"):
+            return NotPutBack(f"{cut}, and the release LANDED: origin's main holds "
+                              f"{pushed[:12]}, and so does local main")
+    if answered:
+        return Interrupted(f"{cut}. Origin, asked after the push had ended, does not hold "
+                           f"{pushed[:12]}; a push it had already received can still finish "
+                           f"there, so read origin's main before merging again", cut_short=True)
+    return NotPutBack(
+        f"{cut}, and whether the push reached origin is UNKNOWN: origin did not answer. Nothing "
+        f"was undone: local main and the candidate are at {pushed[:12]}. Read origin's main "
+        f"(`git fetch origin`, then `git rev-parse origin/main`): if it holds {pushed[:12]} the "
+        f"release landed; if not, `git push origin main` lands it, and `git reset --keep "
+        f"{main_was[:12]}` in the main checkout takes it back")
+
+
+def _push(repo: Path, main_was: str) -> None:
     """Push `main`. A connection can drop after the origin took the push, so a failure is
     believed only once the origin, asked again, does not hold what was pushed.
     """
+    pushed = git(repo, "rev-parse", "main")
     try:
         git(repo, "push", "--quiet", "origin", "main")
-    except MergeRefused:
-        with contextlib.suppress(MergeRefused):
-            git(repo, "fetch", "--quiet", "origin")
-        if not _holds(repo, "main", "origin/main"):
+    except Interrupted as cut:
+        if not cut.cut_short:
             raise
+        raise _after_a_cut_push(repo, cut, pushed, main_was) from None
+    except MergeRefused:
+        with _uninterrupted():
+            with contextlib.suppress(MergeRefused):
+                git(repo, "fetch", "--quiet", "origin")
+            if not _holds(repo, "main", "origin/main"):
+                raise
 
 
 def _land(repo: Path, tree: Path, branch: str, stamp: str, delta: dict) -> tuple[str, str, str]:
-    """Number the rebased candidate, fast-forward `main` to it and push: (version, main's
+    """Rebase and number the candidate, fast-forward `main` to it and push: (version, main's
     commit, origin's). A failure on the way puts both branches back before it is reported.
     """
-    main_was, branch_was = git(repo, "rev-parse", "main"), git(repo, "rev-parse", branch)
-    version = _candidate_version(repo, branch, main_was)
+    was = git(repo, "rev-parse", "main"), git(repo, "rev-parse", branch)
     try:
+        _rebase(tree)
+    except Interrupted as cut:
+        back = _put_back(repo, tree, branch, was, rebased=False)
+        raise MergeRefused(f"{cut} — {back}") from None
+    try:
+        version = _candidate_version(repo, branch, was[0])
         _number(tree, version, stamp, delta)
         git(repo, "merge", "--ff-only", branch)
-        _push(repo)
+        _push(repo, was[0])
+    except NotPutBack:
+        raise
     except MergeRefused as failed:
-        raise MergeRefused(f"{failed} — {_put_back(repo, tree, main_was, branch_was)}") from None
-    git(repo, "fetch", "--quiet", "origin")
-    landed, remote = git(repo, "rev-parse", "main"), git(repo, "rev-parse", "origin/main")
+        back = _put_back(repo, tree, branch, was, rebased=True)
+        raise MergeRefused(f"{failed} — {back}") from None
+    with _uninterrupted():
+        git(repo, "fetch", "--quiet", "origin")
+        landed, remote = git(repo, "rev-parse", "main"), git(repo, "rev-parse", "origin/main")
     if landed != remote:
         raise MergeRefused(f"main is {landed} and origin/main is {remote}: the push did not "
                            f"land what was merged")
+    if _STOP.due:
+        raise NotPutBack(f"{_STOP.signal} came after the push, and the release LANDED: main and "
+                         f"origin's main are both at {landed[:12]}")
     return version, landed, remote
 
 
@@ -618,7 +788,6 @@ def merge(repo: Path, tree: Path, branch: str, stamp: str, *, dry_run: bool = Fa
         git(repo, "fetch", "--quiet", "origin")
         _in_step_with_origin(repo)
         ahead, covered = _admit(repo, tree, branch, stamp, verdict)
-        _rebase(tree)
         version, landed, remote = _land(repo, tree, branch, stamp, ahead["delta"])
     served = _DECLARED.search((repo / VERSION_FILE).read_text(encoding="utf-8"))
     delta = ahead["delta"]
@@ -630,7 +799,12 @@ def merge(repo: Path, tree: Path, branch: str, stamp: str, *, dry_run: bool = Fa
 
 def main(argv: list[str] | None = None) -> int:
     """The CLI. `plan` reads; `merge` writes; both print JSON when asked to."""
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=(__doc__ or "").splitlines()[0],
+        epilog="The push carries the landed commit and whatever local main already held below "
+               "it. A merge ended by SIGTERM, SIGHUP or SIGINT exits 1 and says whether main "
+               "and the branch were put back, the release landed, or that is UNKNOWN: then read "
+               "origin's main. After a SIGKILL nothing was put back.")
     parser.add_argument("verb", choices=("plan", "merge"))
     parser.add_argument("--repo", type=Path, default=None,
                         help="the MAIN checkout (default: derived from git's own common dir, so "
@@ -644,15 +818,25 @@ def main(argv: list[str] | None = None) -> int:
                         help="merge: run every check and report, changing nothing")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    if args.verb == "merge" and not args.gate_stamp:
+        parser.error("merge needs --gate-stamp: the lease is for green candidates only")
+    with _answering_signals():
+        return _run(args)
+
+
+def _run(args: argparse.Namespace) -> int:
+    """Run the parsed call and print what it came to: the exit code."""
     try:
         tree = (args.tree or Path.cwd()).resolve()
         repo = (args.repo or main_worktree(tree)).resolve()
-        if args.verb == "plan":
-            out = plan(repo, tree, args.branch)
-        else:
-            if not args.gate_stamp:
-                parser.error("merge needs --gate-stamp: the lease is for green candidates only")
-            out = merge(repo, tree, args.branch, args.gate_stamp, dry_run=args.dry_run)
+        out = (plan(repo, tree, args.branch) if args.verb == "plan" else
+               merge(repo, tree, args.branch, args.gate_stamp, dry_run=args.dry_run))
+    except Interrupted as cut:
+        # One that reached the steps that move something arrives as the refusal saying what
+        # was undone.
+        print(f"merge-to-main: {cut} — nothing had moved: main and the candidate are as they "
+              f"were", file=sys.stderr)
+        return 1
     except MergeRefused as refused:
         print(f"merge-to-main: {refused}", file=sys.stderr)
         return 1
