@@ -218,7 +218,7 @@ entry for what you are about to touch.
   is not usable. Scoped to `script` because a util or a shell command riding a write would pass
   every gate keyed on its own kind; `edit_file` anchor-replaces in place so revisions cost the diff, not
   the document — and a `.json`/`.yaml`/`.toml` file that PARSED before an edit or a string
-  overwrite may not stop parsing because of it (`engine/fileformat.check_after`): the write is
+  overwrite may not stop parsing because of it (`engine/files/fileformat.check_after`): the write is
   refused and the file untouched, so a degraded model's corrupted `replacement` is caught on the
   turn it is made rather than by the next reader (`.jsonl` is excluded — a partial line is legal
   there — and repairing an already-broken file is never refused; a binary, over-cap or non-UTF-8 file
@@ -237,7 +237,7 @@ entry for what you are about to touch.
   NEGATIVE `start_line` is the file's tail, kept in a bounded deque, and a `max_lines` over 500 is
   served at 500 with the observation saying so), a directory path returns its
   LISTING (one entry per line, paged like a file), and a binary file or one over
-  `fileops.READ_MAX_BYTES` (8 MiB) is refused from a stat plus an 8 KiB NUL sniff BEFORE any
+  `engine/files/read.READ_MAX_BYTES` (8 MiB) is refused from a stat plus an 8 KiB NUL sniff BEFORE any
   decode — the refusal names the size. A DOCUMENT — a PDF or an OOXML docx/pptx/xlsx, known by
   the MAGIC BYTES in that same head, never by its name — is CONVERTED instead
   (`engine/files/docread.py`): the engine runs the library's `doc-read` util in the run's own jail,
@@ -267,7 +267,7 @@ entry for what you are about to touch.
   renders and `runs/handback.py` the hand-back path, so the kind copy, the observations and the docs cannot drift
   apart (that drift once had the prompt claim children share the parent's working directory).
   A child's seals are the ROUTINE's, not its workspace's: the write gates cover every routine dir
-  a run can reach, compared resolved (`reach.routine_dirs`) — anchored on `ctx.routine.dir`,
+  a run can reach, compared resolved (`permissions/reach.routine_dirs`) — anchored on `ctx.routine.dir`,
   a child could rewrite the recipe, `.memory/`, the finish line and the parent's control.json.
   Its TOOLING is the routine's too: a `script` a child calls is looked up in its own workspace,
   then in the routine's `scripts/` (`executor._script_homes`) — a child holds no `shell`, so
@@ -445,12 +445,12 @@ entry for what you are about to touch.
   there; a note named `X.md`, as INDEX.md spells it, is note `X` — `engine/actions/fieldshapes.py`, the
   normalize seam's lossless repairs of evidently-intended shapes); the engine owns `.memory/INDEX.md` (built from each write's `about`); a note's ~100-line
   size is ADVICE — a longer write lands and its observation names the overrun, never a refusal
-  to trim against (`engine/memory/memops.py`). A note's FRESHNESS is data, not prose (D268,
-  `engine/memory/notemeta.py`): `stale_after` (a date) and `verified` (`{by: run|human:<who>, at}`)
+  to trim against (`engine/memory/notebook.py`). A note's FRESHNESS is data, not prose (D268,
+  `engine/memory/index.py`): `stale_after` (a date) and `verified` (`{by: run|human:<who>, at}`)
   render as ` · `-markers on that same INDEX line — one line per note stays the invariant, so
   there is no second store to drift — and `engine/prompt/composer.py` lists a note past its date under
   its OWN digest heading instead of among the notes a run is told to consult. The markers MERGE
-  (`notemeta.meta_of` reads them back off the line): a revision that does not restate an expiry
+  (`engine/memory/index.meta_of` reads them back off the line): a revision that does not restate an expiry
   keeps it, which is what stops an ordinary write silently dropping what an earlier run knew.
   A field nobody sets does nothing, so both places a run is told how to write a note — the
   `stale_after` description and the review leg's note (`engine/finish/reviewleg.opening_note`) — say to set it
@@ -841,7 +841,7 @@ by a test, by the engine, or by a past incident.
   bridges a socket per viewer, so both surfaces could always connect at once.
 - **A run never writes its own config through an ACTION.** `routine.yaml` is blocked by FILENAME
   anywhere a run can write, external repos included, on the action path (`grantpolicy`,
-  `fileops._write_gate`, `grants`) — which is the only path that CAN block it: the file sits in
+  `seals.write_gate`, `grants`) — which is the only path that CAN block it: the file sits in
   the routine's own directory, every callable kind must have that directory read-write, and a
   narrower Landlock rule beneath an allowed directory subtracts nothing. So a `shell` heredoc, a
   script, or any `fs: roots` util handed a payload CAN write it, and the change lands at the next

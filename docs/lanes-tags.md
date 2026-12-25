@@ -96,7 +96,7 @@ notes would make a person the author of a message another routine signed.
 **A note nobody would read is refused where it is written.** A routine reads notes only from the
 stores among its own write roots, so a note addressed to a routine that does NOT share the store
 would sit there unread forever while its writer believed it delivered. The engine's write gate
-(`engine/fileops._write_gate` → `sharedstores.note_refusal`) therefore refuses a `write_file`,
+(`seals.write_gate` → `sharedstores.note_refusal`) therefore refuses a `write_file`,
 `edit_file`, `mkdir` or `move` destination inside `<store>/notes/<x>/` when `x` does not share
 that store, naming the routines that do and the channel that reaches any routine: an addressed
 `report` with target `x`. A sharer that starts no run — switched off, or retired — would never

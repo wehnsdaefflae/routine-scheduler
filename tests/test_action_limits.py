@@ -10,9 +10,9 @@ import pytest
 from rsched.engine.actions import actionlimits
 from rsched.engine.children import wait
 from rsched.engine.children.wait import WAIT_DEFAULT_TIMEOUT_S
-from rsched.engine.files.fileops import UTIL_DEFAULT_TIMEOUT_S
 from rsched.execution.scripts import SCRIPT_TIMEOUT_S
 from rsched.execution.shellrun import SHELL_DEFAULT_TIMEOUT_S
+from rsched.execution.utils_run import UTIL_DEFAULT_TIMEOUT_S
 
 
 def test_the_served_limits_are_the_engines_own_constants():

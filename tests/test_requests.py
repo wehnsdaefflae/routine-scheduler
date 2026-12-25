@@ -697,7 +697,7 @@ def test_a_mid_leg_write_recipe_grant_reaches_the_file_write_gate(make_routine, 
     """The unlock is only real if the gate that refuses recipe writes sees it."""
     from rsched.config import ServerConfig, load_routine
     from rsched.engine.budgets.ledger import Budgets
-    from rsched.engine.files.fileops import _write_gate
+    from rsched.engine.files.seals import write_gate
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.transcript import Transcript
 
@@ -711,9 +711,9 @@ def test_a_mid_leg_write_recipe_grant_reaches_the_file_write_gate(make_routine, 
                      budgets=Budgets.from_config(cfg.budgets))
 
     ctx.grants = GrantPolicy()
-    sealed = _write_gate(ctx, d / "main.md")
+    sealed = write_gate(ctx, d / "main.md")
     assert sealed and "recipe-authoring" in sealed, sealed
 
     ctx.grants = GrantPolicy().with_overlay({"action:write_recipe"}, set())
-    assert _write_gate(ctx, d / "main.md") is None, (
+    assert write_gate(ctx, d / "main.md") is None, (
         "after the grant the recipe write must be allowed, not refused again")

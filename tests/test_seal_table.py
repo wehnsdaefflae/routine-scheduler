@@ -10,7 +10,7 @@ import pytest
 from helpers import run_context, server_config
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.files import docread
-from rsched.engine.files.fileops import _memory_gate, _write_gate
+from rsched.engine.files.seals import read_gate, write_gate
 from rsched.engine.goals import obligations
 from rsched.engine.observations import outputs
 from rsched.fleet.jobs import JOBS_FILE
@@ -56,9 +56,9 @@ def test_the_resolved_gate_refuses_every_row_in_its_own_words(seal, make_routine
     route = ctx.grants.request_route(sealtable.RECIPE_ENTITY)
     rel = target.name if seal.by_name else str(target.relative_to(d))
 
-    assert _write_gate(ctx, target.resolve()) == seal.worded(path=rel, route=route)
+    assert write_gate(ctx, target.resolve()) == seal.worded(path=rel, route=route)
     if seal.reads:
-        assert _memory_gate(ctx, target.resolve()) == seal.refusal
+        assert read_gate(ctx, target.resolve()) == seal.refusal
 
 
 @pytest.mark.parametrize("seal", [s for s in SEALS if s.removal and not s.jailed],
@@ -70,7 +70,7 @@ def test_the_removal_gate_refuses_taking_a_removal_row_with_its_directory(seal, 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("{}\n", encoding="utf-8")
 
-    err = _write_gate(_ctx(d, tmp_path), target.parent.resolve(), creates=False)
+    err = write_gate(_ctx(d, tmp_path), target.parent.resolve(), creates=False)
 
     assert err == f"this would remove {seal.name}: {seal.refusal}"
 
@@ -101,12 +101,12 @@ def test_the_lexical_gates_say_what_the_resolved_gate_says(make_routine, tmp_pat
         return policy.deny({"kind": "write_file", "path": path, "content": "x"})
 
     assert deny("runs/x.txt") == sealtable.RUNS.refusal
-    assert _write_gate(ctx, (d / "runs" / "x.txt").resolve()) == sealtable.RUNS.refusal
+    assert write_gate(ctx, (d / "runs" / "x.txt").resolve()) == sealtable.RUNS.refusal
     assert deny("main.md") == sealtable.recipe_refusal("main.md", route)
-    assert _write_gate(ctx, (d / "main.md").resolve()) == sealtable.recipe_refusal("main.md",
+    assert write_gate(ctx, (d / "main.md").resolve()) == sealtable.recipe_refusal("main.md",
                                                                                  route)
     assert deny(CONFIG_FILE) == sealtable.CONFIG.worded(path=CONFIG_FILE, lexical=True)
-    assert _write_gate(ctx, (d / CONFIG_FILE).resolve()) == sealtable.CONFIG.refusal
+    assert write_gate(ctx, (d / CONFIG_FILE).resolve()) == sealtable.CONFIG.refusal
 
     problems = validate_action({"say": "x", "kind": "read_file", "path": ".memory/a.md"})
     assert sealtable.MEMORY.worded(kind="read_file", lexical=True) in problems

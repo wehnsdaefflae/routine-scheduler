@@ -1,12 +1,9 @@
-"""read_file's WINDOW — which lines of a stream one read returns, and how it is reported.
+"""One PAGE of a line stream — which lines a read returns, and how the observation reports them.
 
-Beyond a plain slice:
-
-- a NEGATIVE `start_line` counts from the END — `-40` is the last 40 lines. The stream is still
-  read once, keeping only the tail in a bounded deque, and the observation reports the resolved
-  line numbers.
-- a `max_lines` over `MAX_LINES` is served at the cap and the observation SAYS so
-  (`max_lines_capped`) rather than refusing the whole read.
+Shared by read_file and memory_read, so a file, a listing, a converted document and a memory note
+all page with the same arguments. The stream is read once and never held whole. A negative
+`start_line` counts from the END; a `max_lines` over `MAX_LINES` is served at the cap and SAID to
+be, never refused.
 """
 
 from __future__ import annotations
@@ -23,51 +20,56 @@ DEFAULT_LINES = 200
 MAX_LINES = 500
 
 
-def cap(asked: int) -> int:
-    """The lines one read returns for a `max_lines` of `asked` (0 = not given)."""
-    return min(asked or DEFAULT_LINES, MAX_LINES)
+def page(rel_path: str, lines: Iterable[str], action: dict, *,
+         default_lines: int = DEFAULT_LINES) -> tuple[dict, int]:
+    """The page of `lines` the action's `start_line` / `max_lines` / `start_char` ask for, as
+    `(observation, lines selected)` — the count before the character cap cut any.
+    """
+    start = int(action.get("start_line") or 1)
+    asked = int(action.get("max_lines") or 0) or default_lines
+    start_char = max(0, int(action.get("start_char") or 0))
+    selected, total, first = window(lines, start, asked)
+    if start_char and selected:
+        # entering the first line part-way: the continuation of a line longer than the cap
+        selected = [selected[0][start_char:], *selected[1:]]
+    return windowed(rel_path, selected, total, first, asked, start_char), len(selected)
 
 
 def window(lines: Iterable[str], start: int, asked: int) -> tuple[list[str], int, int]:
-    """The window of a line STREAM — `(lines, the stream's length, the first line's number)`.
+    """`(the selected lines, the stream's length, the first line's number)`.
 
-    `start` ≥ 1 is the first line; a negative one counts from the end. The stream is consumed
-    to its end for the count but never held whole — one line in memory at a time (a tail read
-    holds at most `-start` of them), and the file is already under READ_MAX_BYTES, so the count
-    is cheap.
+    `start` ≥ 1 is the first line; a negative one counts from the end. The stream is consumed to
+    its end for the count, one line in memory at a time (a tail read holds at most `-start`).
     """
-    total, size = 0, cap(asked)
+    total, size = 0, min(asked, MAX_LINES)
     if start < 0:
         tail: deque[str] = deque(maxlen=-start)
         for line in lines:
             tail.append(line)
             total += 1
         return list(tail)[:size], total, total - len(tail) + 1
-    window_: list[str] = []
+    selected: list[str] = []
     for total, line in enumerate(lines, 1):
         if start <= total < start + size:
-            window_.append(line)
-    return window_, total, start
+            selected.append(line)
+    return selected, total, start
 
 
-def windowed(rel_path: str, window: list[str], total: int, start: int,
+def windowed(rel_path: str, selected: list[str], total: int, start: int,
              asked: int, start_char: int = 0) -> dict:
-    """The window as its observation: whole lines, END-truncated at the cap, with the exact
-    `start_line` (and, inside a line longer than the cap, `start_char`) that continues it.
-    `start` is the window's first line as RESOLVED (a tail read's is counted from the end);
-    `start_char` is where that line was entered — `window[0]` already starts there. A
-    `max_lines` over the bar is said (`max_lines_capped`), never quietly served short.
+    """The selected lines as an observation: whole lines from the HEAD up to the character cap,
+    with the exact `start_line` (and, inside a line longer than the cap, `start_char`) that
+    continues them — a file read is ordered, so its rest must be reachable IN SEQUENCE.
+
+    `start` is the first line as resolved; `start_char` is where that line was entered.
     """
-    end_line = min(start - 1 + cap(asked), total)
-    content = "\n".join(window)
+    end_line = min(start - 1 + min(asked, MAX_LINES), total)
+    content = "\n".join(selected)
     truncated = False
     if len(content) > OBS_CAP_CHARS:
-        # END-truncate a file read: keep whole lines from the HEAD and report the exact next
-        # start_line, so a follow-up read continues IN SEQUENCE (a file read is ordered, unlike
-        # opaque output's head+tail elision).
         kept: list[str] = []
         used = 0
-        for ln in window:
+        for ln in selected:
             if kept and used + len(ln) + 1 > OBS_CAP_CHARS:
                 break
             kept.append(ln)
@@ -76,11 +78,11 @@ def windowed(rel_path: str, window: list[str], total: int, start: int,
         core = "\n".join(kept)
         resume = f"start_line={end_line + 1}"
         if len(core) > OBS_CAP_CHARS:
-            # A single line longer than the cap: the rest of it is the next page (resuming at
-            # the next LINE would skip it, e.g. a one-line minified JSON spill).
+            # one line longer than the cap: its rest is the next page, since resuming at the
+            # next LINE would skip it (a one-line minified JSON spill)
             core = core[:OBS_CAP_CHARS]
             resume = f"start_line={start} start_char={start_char + OBS_CAP_CHARS}"
-        content = (core + f"\n[... {len(kept)} of {len(window)} window lines shown (through line "
+        content = (core + f"\n[... {len(kept)} of {len(selected)} window lines shown (through line "
                    f"{end_line} of {total}); truncated at {OBS_CAP_CHARS} chars — re-read "
                    f"with {resume} to continue in sequence ...]")
         truncated = True

@@ -1,19 +1,11 @@
-"""The PARSE GATE — a structured file may not stop parsing because of an edit (F460).
+"""The PARSE GATE — a structured file may not stop parsing because of a write.
 
-`edit_file` and `write_file` apply what the model hands them byte-faithfully; a degraded
-model's schema-VALID reply can still carry a corrupted `replacement`. If the file parsed BEFORE
-and does not parse AFTER, the write is refused and the file is untouched, so the run reads a
-diagnosable error on the turn it made the mistake. An edit that parses and is WRONG is not
-checkable here.
+Schema-valid JSON can still carry a corrupted replacement, so a file that parsed BEFORE and would
+not parse AFTER is refused, the file untouched. Only formats whose whole file is one document,
+and only when it parsed before: repairing a broken file is what an edit is for.
 
-Deliberately narrow:
-
-- Only formats whose whole file is one document: `.json`, `.yaml`/`.yml`, `.toml`. `.jsonl`
-  is excluded on purpose — a partial line is legal in an append-structured ledger.
-- Only when the file PARSED BEFORE. Repairing an already-broken file is exactly what an edit
-  is for, and a gate that refused the repair would be worse than the defect.
-- Structured `write_file` content is exempt by construction (the engine serializes it), and
-  so is `append` (the result is not one document).
+`unparsed` covers what the gate exempts — a new file, one already broken, an appended record — as
+a note on the observation, never a refusal.
 """
 
 from __future__ import annotations
@@ -25,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-#: suffix → (parse callable, human name). One document per file, so the whole text is checked.
+#: Suffix → (parse callable, the format's name), for formats whose whole file is ONE document.
 _PARSERS: dict[str, tuple[Callable[[str], object], str]] = {
     ".json": (json.loads, "JSON"),
     ".yaml": (yaml.safe_load, "YAML"),
@@ -33,10 +25,8 @@ _PARSERS: dict[str, tuple[Callable[[str], object], str]] = {
     ".toml": (tomllib.loads, "TOML"),
 }
 
-
-#: Suffixes whose file is ONE RECORD PER LINE. The parse gate skips them (a partial line is
-#: legal mid-append), but the line boundary is then the file's entire structure — so an append
-#: that does not end in a newline does not add a record, it EXTENDS the previous one.
+#: Suffixes whose file is one JSON record per LINE. The gate skips them: a partial line is legal
+#: mid-append.
 _RECORD_PER_LINE = frozenset({".jsonl", ".ndjson"})
 
 
@@ -46,10 +36,8 @@ def checks(path: Path) -> bool:
 
 
 def record_per_line(path: Path) -> bool:
-    """Is every LINE of this file one record? Then an appended record needs its separator.
-
-    A STRING append with no trailing newline would extend the previous record instead of
-    adding one — silent corruption for this family of formats (R2446).
+    """Is every LINE of this file one record? Then an append without a trailing newline would
+    extend the previous record instead of adding one.
     """
     return path.suffix.lower() in _RECORD_PER_LINE
 
@@ -65,17 +53,12 @@ def _problem(text: str, suffix: str) -> str | None:
 
 
 def check_after(path: Path, before: str, after: str) -> str | None:
-    """Why this write must be refused, or None to let it through.
-
-    `before`/`after` are the file's whole text either side of the change. The message names
-    the parser's own complaint (line and column, where it gives one) and what to do next,
-    because the run has to be able to act on it in the same turn it made the mistake.
+    """Why this write must be refused, or None to let it through. `before`/`after` are the
+    file's whole text either side of the change.
     """
-    if not checks(path):
-        return None
     suffix = path.suffix.lower()
-    if _problem(before, suffix) is not None:
-        return None                      # already broken — an edit may be the repair
+    if not checks(path) or _problem(before, suffix) is not None:
+        return None
     problem = _problem(after, suffix)
     if problem is None:
         return None
@@ -87,30 +70,24 @@ def check_after(path: Path, before: str, after: str) -> str | None:
 
 
 def unparsed(path: Path, text: str) -> dict[str, str]:
-    """`{"unparsed": why}` when a body that should parse does not — else `{}` (F588).
+    """`{"unparsed": why}` when a body that should parse does not — else `{}`. A byte count
+    cannot tell a complete body from a generation cut short; the body can.
 
-    Bytes-written cannot distinguish a complete body from a truncated generation; the BODY
-    can, for a format whose whole point is to parse.
-
-    Deliberately a NOTE, not a refusal: it covers what `check_after` exempts on purpose (a NEW
-    file, one already broken, an appended record) — exactly where a truncated generation lands.
-
-    A whole-document format is judged ON DISK after the write (a measurement of what landed);
-    a record-per-line file is judged on the body just written, since each line stands alone.
+    A whole-document format is judged ON DISK after the write; a record-per-line file on the
+    body just written, since each line stands alone.
     """
     suffix = path.suffix.lower()
-    if suffix in _RECORD_PER_LINE:
+    if record_per_line(path):
         for n, line in enumerate(text.splitlines(), 1):
             if line.strip() and (bad := _problem(line, ".json")) is not None:
                 return {"unparsed": f"has a record that does not parse as JSON (line {n} of "
                                     f"what was just written): {bad}"}
         return {}
-    if suffix not in _PARSERS:
+    if not checks(path):
         return {}
     try:
-        whole = path.read_text(encoding="utf-8")
+        problem = _problem(path.read_text(encoding="utf-8"), suffix)
     except OSError:                      # unreadable right after writing it: nothing to say
         return {}
-    problem = _problem(whole, suffix)
     _parse, name = _PARSERS[suffix]
     return {"unparsed": f"does not parse as {name}: {problem}"} if problem else {}

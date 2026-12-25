@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from helpers import run_context
-from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files.write import do_write_file
 from rsched.fleet import jobs, lanes, sharedstores
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.runs import recipients

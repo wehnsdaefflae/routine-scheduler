@@ -106,7 +106,7 @@ class RunContext(RunMetering):
     turn: int = 0
     phase: str = ""
     # Every stage module this run has ENTERED, in entry order, deduped — the path taken, where
-    # `phase` is the current node. Stamped at the same seam as `phase` (engine/files/fileops.py); a
+    # `phase` is the current node. Stamped at the same seam as `phase` (engine/files/phases.py); a
     # resumed leg starts from the prior leg's (history.prior_counters).
     phases_entered: list[str] = field(default_factory=list)
     # The phases the run RECORDED for itself in state/phase.json — `stage_coverage`'s second,

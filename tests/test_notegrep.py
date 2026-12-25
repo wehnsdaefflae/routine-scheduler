@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.memory import notegrep
-from rsched.engine.memory.memops import do_memory_read
+from rsched.engine.memory.notebook import do_memory_read
 from rsched.engine.observations.render import format_observation
 
 _NOTE = """# the portal's quirks

@@ -1,16 +1,11 @@
 """Search this routine's PAST RUNS — `memory_read` with `args` instead of a note `name`.
 
-What a past run saw but nothing carried forward sits in `runs/<ts>/transcript.jsonl`; this
-searches it across runs (`engine/memory/recall.py` does the current run's archive). Modelled on
-Hermes Agent's `session_search`: SQLite FTS5 with BM25 — no model call, stdlib only — returning a
-few hits from DISTINCT runs, the best with context, so a search costs a bounded observation.
+What a past run saw but nothing carried forward sits in its transcript. Full-text search over an
+SQLite FTS5 index with BM25 returns a few hits from DISTINCT runs, the best with its neighbours,
+so a search costs a bounded observation and no model call.
 
-THE INDEX is `runs/.recall.sqlite` (engine-owned, sealed, gitignored with `runs/`), refreshed at
-each search: changed transcripts re-indexed, pruned runs dropped, the searching run excluded.
-Indexed is what a run SAW and SAID — `say` and brief, rendered observations (capped), a
-person's messages, questions/answers, finish summaries — not engine notes (boilerplate).
-
-A query is FTS5 syntax. Plain words match ALL first, then ANY, and the observation says which.
+The index is `runs/.recall.sqlite`, engine-owned and refreshed at each search: changed transcripts
+re-indexed, pruned runs dropped, the searching run left out.
 """
 
 from __future__ import annotations
@@ -21,6 +16,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from rsched.engine.actions.actionbrief import brief_value
 from rsched.runs.transcript import read_events
 
 #: The index file inside `runs/`.
@@ -59,8 +55,11 @@ def _transcript(run_dir: Path) -> Path | None:
 
 
 def _text(ev: dict) -> tuple[str, str]:
-    """(kind, searchable text) for one transcript event, or ("", "") when it is not indexed."""
-    from rsched.engine.actions.actionschema import brief_value
+    """(kind, searchable text) for one transcript event, or ("", "") when it is not indexed.
+    Indexed is what a run SAW and SAID, and what a person wrote; the engine's own notes are
+    boilerplate every run shares.
+    """
+    # render -> its memory renderers -> this module
     from rsched.engine.observations.render import format_observation
 
     etype, p = ev.get("type"), ev.get("payload")
@@ -114,20 +113,25 @@ def _refresh(db: sqlite3.Connection, runs_dir: Path, skip: str) -> int:
 
 
 def _match(db: sqlite3.Connection, query: str) -> list[tuple]:
+    """The best-scoring records for an FTS5 query, best first."""
     sql = ("SELECT rowid, run, turn, etype, kind, snippet(docs, 0, '«', '»', ' … ', 24) "
            "FROM docs WHERE docs MATCH ? ORDER BY bm25(docs) LIMIT 60")
     return db.execute(sql, (query,)).fetchall()
 
 
 def _any_of(terms: str) -> str:
-    """The same words as an OR of quoted tokens — the broadened second try."""
+    """The same words as an OR of quoted tokens: the broadened second try, and what a query
+    that is not valid FTS5 syntax falls back to.
+    """
     return " OR ".join(f'"{w}"' for w in re.findall(r"\w+", terms))
 
 
 def search(routine_dir: Path, run_ts: str, terms: str) -> dict:
-    """The `memory_read` observation for a search of the routine's past runs."""
+    """The `memory_read` observation for a search of the routine's past runs. `terms` is an FTS5
+    query, so plain words match ALL first; the observation says when it broadened to ANY.
+    """
     out: dict = {"kind": "memory_read", "search": terms}
-    runs_dir = Path(routine_dir) / "runs"
+    runs_dir = routine_dir / "runs"
     if not terms.strip():
         return {**out, "error": "a search needs words in `args`"}
     if not runs_dir.is_dir():
@@ -150,12 +154,13 @@ def search(routine_dir: Path, run_ts: str, terms: str) -> dict:
 
 
 def _hits(db: sqlite3.Connection, rows: list[tuple]) -> list[dict]:
+    """The best record of each distinct run, up to HITS; only the first with its neighbours."""
     hits: list[dict] = []
     for rowid, run, turn, etype, kind, snippet in rows:
         if any(h["run"] == run for h in hits):
             continue
         hit = {"run": run, "turn": turn, "etype": etype, "kind": kind, "snippet": snippet}
-        if not hits:   # only the best hit is shown with its neighbours
+        if not hits:
             near = db.execute(
                 "SELECT turn, etype, kind, substr(text, 1, ?) FROM docs WHERE run = ? AND "
                 "rowid BETWEEN ? AND ? AND rowid != ? ORDER BY rowid",
@@ -168,7 +173,7 @@ def _hits(db: sqlite3.Connection, rows: list[tuple]) -> list[dict]:
 
 
 def render(obs: dict) -> str:
-    """The observation text for a search (`observations.memory`)."""
+    """The observation text for a past-run search."""
     terms = obs.get("search")
     if err := obs.get("error"):
         return f"OBSERVATION (memory_read search {terms!r} FAILED): {err}"

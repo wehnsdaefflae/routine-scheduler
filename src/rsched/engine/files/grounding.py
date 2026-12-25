@@ -1,38 +1,54 @@
-"""What GROUNDS a path for the destruction gate, and the sentences that say so.
+"""GROUNDING — a path outside the routine's own dir is destroyed only after the run LOOKED at it.
 
-`write_file` refuses to overwrite a file outside the routine's own dir that this run has never
-read, and `fsops` guards delete and move-src the same way: the model must have LOOKED at what it
-destroys (`RunContext.seen_paths`). WHICH looks count, and its wording, live here once.
+Overwriting, deleting and moving share one rule: the path must be in `RunContext.seen_paths`.
+The own dir is exempt, state cleanup being a routine's normal mode. A shell `ls` does not count:
+the engine sees only what its own actions returned.
 
-**A refused read is a look.** `read_file` on a binary or oversized file adds the path to
-`seen_paths` on the refusal itself: the size is all read_file can tell about such a file, so
-demanding a successful read would demand the impossible (or a multi-GB decode).
-
-**And it must SAY so**: a refusal that silently performs the side effect its caller needs reads
-as a dead end.
+A REFUSED read is a look: a binary or oversized file's size is all read_file can tell about it.
+The refusal has to SAY that it counted, or it reads as a dead end.
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from rsched.engine.loop.run_context import RunContext
 
 #: Tail of a read refusal that nevertheless grounded the path: what the caller still earned.
 REFUSAL_GROUNDS = ("; the size is all read_file can tell you about it, and this look is "
                    "recorded — a move, delete or overwrite of this path is now allowed")
 
-#: What a destruction refusal says about reaching the state it demands — a refused read counts,
-#: so the run never has to make the read succeed to get past the gate.
+#: How a run reaches the state either refusal below demands.
 WHAT_COUNTS = ("read_file it first (a directory reads as its listing; for a binary or oversized "
                "file the REFUSAL itself counts, since its size is all read_file can tell you)")
 
-#: The whole overwrite refusal: write_file replaces a file wholesale, so the gate is the same.
 OVERWRITE_REFUSAL = ("this OVERWRITES an existing file this run has never read — " + WHAT_COUNTS
                      + ", then overwrite knowingly; or use edit_file with a verbatim anchor "
                      "for a targeted change")
 
 
 def destruction_refusal(what: str) -> str:
-    """Why a delete or a move of an unseen path outside the own dir is refused. `what` is the
-    verb as the action's observation names it ("deletes", "moves").
-    """
+    """Why a delete or a move of an unseen path is refused; `what` is its verb ("deletes")."""
     return (f"this {what} a path outside the routine's own dir that this run has never read — "
             + WHAT_COUNTS + ", then remove it knowingly, so a stray call cannot destroy "
             "something sight-unseen")
+
+
+def _unseen(ctx: RunContext, path: Path) -> bool:
+    return (not path.is_relative_to(ctx.routine.dir.resolve())
+            and str(path) not in ctx.seen_paths)
+
+
+def unseen_overwrite(ctx: RunContext, path: Path) -> str | None:
+    """The refusal when replacing the file at `path` wholesale would be sight-unseen."""
+    return OVERWRITE_REFUSAL if path.is_file() and _unseen(ctx, path) else None
+
+
+def unseen_removal(ctx: RunContext, path: Path, what: str) -> str | None:
+    """The refusal when deleting or relocating `path` would be sight-unseen. A symbolic link is
+    exempt: only the link itself goes.
+    """
+    return destruction_refusal(what) if not path.is_symlink() and _unseen(ctx, path) else None

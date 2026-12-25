@@ -6,7 +6,7 @@ a note's lines read back invite the model to keep editing it.
 
 from __future__ import annotations
 
-from rsched.engine.memory import notegrep, notemeta, runsearch
+from rsched.engine.memory import index, notegrep, runsearch
 
 from .files import span
 
@@ -49,7 +49,7 @@ def memory_write(obs: dict) -> str:
         # a run learns one was dropped
         over += " INDEX line records " + ", ".join(
             f"stale after {meta['stale_after']}" if key == "stale_after"
-            else notemeta.verified_mark(meta[key]) for key in notemeta.FIELDS
+            else index.verified_mark(meta[key]) for key in index.FIELDS
             if key in meta) + "."
     if obs.get("edited"):
         return (f"OBSERVATION (memory_write {obs['name']}.md, edit mode): replaced "

@@ -201,7 +201,7 @@ def seen_paths(events: list[dict]) -> list[str]:
     """Path strings (as the actions gave them) that earlier legs read, viewed, or wrote —
     successful read_file / view_image / write_file / edit_file observations, plus a
     read_file refusal that carries `size` (a binary file, or one over the read cap): that
-    is a STAT the run has seen, and fileops._refusal grounds it live.
+    is a STAT the run has seen, and read._read_one grounds it live.
     """
     out: list[str] = []
     for ev in events:

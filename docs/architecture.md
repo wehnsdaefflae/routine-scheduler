@@ -2430,7 +2430,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     stores and LISTS the other sharers — a channel a run does not know about is a channel that
     does not exist. **No approval, no ledger row, no Messages-page item**: a note lives in a
     store only its sharers can write. A note addressed to a routine that does NOT share the
-    store would never be read, so the engine's write gate refuses it (`engine/fileops._write_gate`
+    store would never be read, so the engine's write gate refuses it (`seals.write_gate`
     → `recipients.note_refusal` → `sharedstores.note_refusal`, for write_file / edit_file / mkdir
     / a move's destination), naming the routines that do share it and an addressed `report` as
     the channel that reaches the one it meant — and so is a note to a sharer that starts no run,
@@ -2545,7 +2545,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     names its JUDGE — `date` (the calendar decides, no run involved), `run` (a run claims `met`
     with evidence, checked against its transcript) or `you` (a run reports the distance and may
     never claim it). The web (`web/routines/api_finishline.py`, the settings page's one accept) is its only
-    writer for what a person sets; no run writes the file (`fileops` seals it by path). The
+    writer for what a person sets; no run writes the file (`engine/files/seals.py` seals it by path). The
     engine stamps only what a run's finish reported: a distance per open outcome, `met` on an
     outcome the run proves.
   - **What a run must never do** is held before the action by permissions, rules and reminders;

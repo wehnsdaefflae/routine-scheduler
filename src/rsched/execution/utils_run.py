@@ -23,6 +23,8 @@ from rsched.utils.library import exists, util_dir
 
 from . import childenv, process
 
+#: The deadline of a util call that names none.
+UTIL_DEFAULT_TIMEOUT_S = 300
 _PREWARM_TIMEOUT_S = 180
 
 
@@ -42,7 +44,7 @@ def prewarm_script_deps(script: str, policy: sandbox.SandboxPolicy, home: Path, 
                        label="the dependency prewarm", aborted=aborted)
 
 
-def run_util(home: Path, name: str, args: list[str], *, timeout: int = 300,  # noqa: PLR0913 — keyword-only, each one axis of the ONE controlled runner (jail, env, clock, the two stops, the offline narrowing); a bundle would only relocate the list
+def run_util(home: Path, name: str, args: list[str], *, timeout: int = UTIL_DEFAULT_TIMEOUT_S,  # noqa: PLR0913 — keyword-only, each one axis of the ONE controlled runner (jail, env, clock, the two stops, the offline narrowing); a bundle would only relocate the list
              policy: sandbox.SandboxPolicy,
              extra_secrets: dict[str, str] | None = None,
              withhold_secrets: set[str] | None = None,

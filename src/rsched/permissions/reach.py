@@ -1,18 +1,14 @@
 """Which routine dirs a run can REACH — its own, and for a child run every dir up its chain.
 
-A child run's own dir is a workspace under `runs/<ts>/sub/<n>/`, but its roots extend the
-parent's tree, so file seals (`fileops`) and script lookup (`executor`) anchor here, never on
-`ctx.routine.dir` alone.
+A child's own dir is a workspace under `runs/<ts>/sub/<n>/`, but its roots extend the parent's
+tree: the file seals, the run-history depth and script lookup anchor here, never on
+`ctx.routine.dir` alone. `ctx` is the engine's `RunContext`, which this layer cannot import.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from rsched.engine.loop.run_context import RunContext
+from pathlib import Path
+from typing import Any
 
 
 def _is_workspace(d: Path) -> bool:
@@ -20,11 +16,10 @@ def _is_workspace(d: Path) -> bool:
     return d.name.isdigit() and d.parent.name == "sub"
 
 
-def routine_dirs(ctx: RunContext) -> list[Path]:
+def routine_dirs(ctx: Any) -> list[Path]:
     """Every routine dir this run's file actions can reach, RESOLVED, own dir first: for a
     top-level run its own dir alone; for a CHILD its workspace, each ancestor child's
-    workspace, and last the ROUTINE's own dir.
-    Each holds engine- and operator-owned paths a run must leave alone.
+    workspace, and last the ROUTINE's own dir. Each holds paths a run must leave alone.
     """
     own = ctx.routine.dir.resolve()
     if ctx.depth == 0:
@@ -37,7 +32,7 @@ def routine_dirs(ctx: RunContext) -> list[Path]:
     return dirs
 
 
-def routine_root(ctx: RunContext) -> Path:
+def routine_root(ctx: Any) -> Path:
     """The ROUTINE a run belongs to: its own dir for a top-level run, and for a child the
     routine at the end of its workspace chain.
     """

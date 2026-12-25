@@ -1,9 +1,8 @@
 """THE ONE TABLE of what a run may not touch inside a routine dir, and what it is told when it
 tries. Every layer that enforces a seal reads its names, flags and wording here: the RESOLVED
-file gate (`engine/files/fileops.py`, matched in `engine/files/storeseal.py`), which judges the
-resolved path; the Landlock jail (`ownseal`), which withholds every TOP-LEVEL row from a
-subprocess; and the LEXICAL action gates (`GrantPolicy.deny`, `engine/actions/actions.py`) — an
-early correction on the path as written, never the seal itself.
+file gate (`engine/files/seals.py`); the Landlock jail (`ownseal`), which withholds every
+TOP-LEVEL row from a subprocess; and the LEXICAL action gates (`GrantPolicy.deny`,
+`engine/actions/actions.py`) — an early correction on the path as written, never the seal itself.
 
 ORDER IS PRECEDENCE: the resolved gate refuses with the first row that matches.
 """

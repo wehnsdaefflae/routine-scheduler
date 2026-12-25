@@ -9,7 +9,7 @@ from docread_builders import _ctx, _pdf
 from helpers import server_config
 from jail_builders import _base_spec, _run_jailed, needs_landlock
 from rsched.core.paths import within
-from rsched.engine.files import docread, fileops
+from rsched.engine.files import docread, read
 from rsched.sandbox import ownseal, sandbox
 from rsched.utils import calltree
 
@@ -86,14 +86,14 @@ def test_a_never_converted_document_reads_as_markdown(tmp_path, monkeypatch):
     state = _converter(tmp_path, monkeypatch)
     _pdf(tmp_path / "contract.pdf", ["Clause one applies."])
     ctx = _run_ctx(tmp_path)
-    obs = fileops._read_one("contract.pdf", {}, ctx)
+    obs = read._read_one("contract.pdf", {}, ctx)
     assert "error" not in obs, obs
     assert obs["content"].splitlines() == MARKDOWN.splitlines()   # the window carries no \n tail
     assert obs["converted"]["from"] == "pdf"
     cache = tmp_path / docread.CACHE_DIR
     assert sorted(p.suffix for p in cache.iterdir()) == [".json", ".md"]
     assert not state.outs[0].parent.exists(), "the conversion's drop directory was left behind"
-    assert fileops._read_one("contract.pdf", {}, ctx)["content"] == obs["content"]
+    assert read._read_one("contract.pdf", {}, ctx)["content"] == obs["content"]
     assert len(state.outs) == 1, "the second read was not served from the cache"
 
 

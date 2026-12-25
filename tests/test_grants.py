@@ -409,7 +409,7 @@ def test_admin_lifts_capability_gating_only(tmp_path):
     assert base.deny({"kind": "util", "name": "discord", "args": ["send", "hi"]})
     assert admin.deny({"kind": "util", "name": "discord", "args": ["send", "hi"]}) is None
     # previous-run READ depth: post-D96 a routine floors at 'last', so deny() passes the
-    # read for base too (depth enforcement lives in fileops' read gate); only a scope
+    # read for base too (depth enforcement lives in `rundepth.read_gate`); only a scope
     # WITHOUT history — a child — still refuses here, and admin lifts even that
     from dataclasses import replace
     child = replace(base, run_history="none")

@@ -69,7 +69,7 @@ def test_the_own_dir_is_still_visible_and_its_ordinary_children_writable(tmp_pat
 
 
 def test_recipe_authoring_lifts_the_recipe_half_and_nothing_else(tmp_path):
-    """The recipe seal is the one part a PERMISSION lifts, exactly as in `_write_gate`: a
+    """The recipe seal is the one part a PERMISSION lifts, exactly as in `write_gate`: a
     routine the user granted recipe-authoring may edit main.md/stages/ through `shell` too.
     Config and the engine-owned stores are not permissions and never lift.
     """

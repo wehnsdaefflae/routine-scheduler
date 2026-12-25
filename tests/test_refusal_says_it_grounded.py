@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from helpers import action_ctx
-from rsched.engine.files import fileops, fsops, grounding
-from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files import fsops, grounding, read, write
 from rsched.engine.files.fsops import do_delete, do_move
+from rsched.engine.files.write import do_write_file
 
 
 def _outside(ctx, tmp_path):
@@ -25,11 +25,11 @@ def _outside(ctx, tmp_path):
     pytest.param(lambda p: p.write_text("x" * 2500, encoding="utf-8"), id="oversized"),
 ])
 def test_a_refused_read_says_the_look_was_recorded(make_routine, tmp_path, monkeypatch, make):
-    monkeypatch.setattr(fileops, "READ_MAX_BYTES", 1000)
+    monkeypatch.setattr(read, "READ_MAX_BYTES", 1000)
     ctx = action_ctx(make_routine(), tmp_path)
     blob = ctx.routine.dir / "clip.mkv"
     make(blob)
-    obs = fileops._read_one("clip.mkv", {"max_lines": 1}, ctx)
+    obs = read._read_one("clip.mkv", {"max_lines": 1}, ctx)
     assert "error" in obs, obs
     assert "this look is recorded" in obs["error"], obs["error"]
     assert "now allowed" in obs["error"], obs["error"]
@@ -64,14 +64,14 @@ def test_the_overwrite_refusal_says_a_refused_read_counts(make_routine, tmp_path
 def test_the_refused_read_then_really_grounds_the_delete(make_routine, tmp_path, monkeypatch):
     """The loop the report walked, end to end: refuse the read, then delete — allowed, because
     the refusal grounded it. If this stops being true, the new sentences become a lie."""
-    monkeypatch.setattr(fileops, "READ_MAX_BYTES", 1000)
+    monkeypatch.setattr(read, "READ_MAX_BYTES", 1000)
     ctx = action_ctx(make_routine(), tmp_path)
     ext = _outside(ctx, tmp_path)
     ctx.routine.fs_read_roots = [ext]
     blob = ext / "clip.mkv"
     blob.write_bytes(b"\x1aE\xdf\xa3" + b"\x00" * 50)
     assert "never read" in do_delete({"path": str(blob)}, ctx)["error"]
-    refused = fileops._read_one(str(blob), {"max_lines": 1}, ctx)
+    refused = read._read_one(str(blob), {"max_lines": 1}, ctx)
     assert "this look is recorded" in refused["error"], refused
     assert do_delete({"path": str(blob)}, ctx)["removed"] is True
 
@@ -82,7 +82,7 @@ def test_the_four_messages_state_one_fact_from_one_place():
     engine/files/grounding.py). Each carries the shared clause verbatim."""
     assert grounding.WHAT_COUNTS in grounding.OVERWRITE_REFUSAL
     assert grounding.WHAT_COUNTS in grounding.destruction_refusal("deletes")
-    assert grounding.REFUSAL_GROUNDS in fileops._binary_error(10)
-    for module in (fsops, fileops):
+    assert grounding.REFUSAL_GROUNDS in read._binary_error(10)
+    for module in (fsops, read, write):
         body = Path(module.__file__).read_text(encoding="utf-8")
         assert "sight-unseen" not in body or "grounding" in body, module.__file__

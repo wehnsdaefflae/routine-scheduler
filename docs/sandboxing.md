@@ -394,7 +394,7 @@ keeps it whatever its `fs:` line says.
 ### `routine.yaml` is sealed at the action layer, not by the jail
 
 "A run never writes its own config" is enforced three times on the ACTION path
-(`grantpolicy`, `fileops._write_gate`, `grants`) and **nowhere in the kernel**. It cannot be:
+(`grantpolicy`, `seals.write_gate`, `grants`) and **nowhere in the kernel**. It cannot be:
 `routine.yaml` sits in the routine's own directory, that directory must be mounted
 read-write, and Landlock unmasks access UP the path — a narrower rule on one file beneath an
 allowed directory subtracts nothing. So a `shell` heredoc, a script, or any `fs: roots` util
@@ -413,7 +413,7 @@ the jail, is the decision.
 
 Every write protection the engine has lives in the FILE-action gate — the `.memory/` seal, the
 engine-ownership of `runs/` and `.util_outputs/`, the `routine.yaml` refusal, the
-recipe-authoring boundary, `storeseal.removal_refusal`. A `bash -c` redirect calls none of
+recipe-authoring boundary, `seals._removal_refusal`. A `bash -c` redirect calls none of
 them, and which writes a shell line performs is undecidable in general, so nothing tries to
 refuse one by inspecting the command. D158 traded prevention for ACCOUNTABILITY:
 `engine/shellwrite.marks_a_write` tests the command's SHAPE (conservative in one direction

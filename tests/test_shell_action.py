@@ -311,8 +311,8 @@ def test_each_ending_has_its_code_defined_in_exactly_one_place(name):
 
 
 # --- D158-C: a shell write is an UNGATED write, and the transcript must say so ----------------
-# R1980/D158: the engine's write protections live in the file-action gate (`engine/files/fileops.py`
-# `_write_gate`) — the `.memory/` seal, the engine-ownership of `runs/` and `.util_outputs/`, the
+# R1980/D158: the engine's write protections live in the file-action gate (`engine/files/seals.py`
+# `write_gate`) — the `.memory/` seal, the engine-ownership of `runs/` and `.util_outputs/`, the
 # `routine.yaml` config refusal and the recipe-authoring boundary. Only the FILE actions call it,
 # so a `shell` redirect walks past all four. The operator chose option C: document it as a
 # deliberate hole AND add a transcript marker, "so a shell write is visible as an ungated write
@@ -328,7 +328,7 @@ def test_a_write_shaped_command_is_marked_as_an_ungated_write(shell_ctx):
 
 
 def test_the_marker_fires_on_the_paths_the_file_gate_would_have_refused(shell_ctx):
-    """The cases that matter most: the four things `_write_gate` exists to refuse."""
+    """The cases that matter most: the four things `write_gate` exists to refuse."""
     for command in ("cat x >> .memory/INDEX.md",
                     "echo y > runs/20260101-000000/transcript.jsonl",
                     "printf z > routine.yaml",

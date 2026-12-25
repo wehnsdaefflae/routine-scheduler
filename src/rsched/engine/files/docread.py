@@ -1,29 +1,9 @@
-"""READING a document — the PDF or Office file read_file meets is converted, not refused.
+"""A DOCUMENT behind read_file: a PDF or Office file becomes cached Markdown, paged like text.
 
-`read_file` hands a PDF, Word, PowerPoint or Excel file to the library's `doc-read` util
-(DOC_UTIL, one engine-owned name like `mediaops.VISION_UTIL`) and pages the Markdown it produced
-like a text file: `start_line`, `max_lines` and `start_char` address the CONVERTED text, and the
-observation says it is a conversion and names PDF pages with no text layer (reported, never
-silently OCR'd).
-
-A file is a document by its MAGIC BYTES (`document_kind`), never its name: `%PDF-` at byte 0,
-or a zip holding `[Content_Types].xml` plus a `word/`, `ppt/` or `xl/` part.
-
-The conversion is the ENGINE's call, inside the run's own jail: the run's fs roots, no secret,
-and `offline`. The util writes Markdown to a file and prints only a summary, so the engine never
-holds the document or its conversion as one string.
-
-The util writes into a private DROP DIRECTORY in the system temp dir, not the cache: `.doc_cache/`
-is sealed against jailed subprocesses (`ownseal.sealed_names`, D179), and the util atomic-writes
-BESIDE its `--out` target, so it needs CREATE in the parent. The engine moves the result into
-the cache afterwards (`_store`).
-
-A document over `fileops.READ_MAX_BYTES` is still converted — what is read is the streamed
-conversion — bounded instead by MAX_PAGES, the util's own Office cap, and CONVERT_TIMEOUT_S.
-
-THE CACHE (`CACHE_DIR`) is keyed by the sha256 of the file's BYTES; engine-owned, read-only
-for the run, gitignored, never search-indexed, pruned to KEEP_DOCS most recently read. A failed
-conversion is never cached: read_file's binary refusal carries the failure and the next read
+The library's `doc-read` util converts it, as the ENGINE's call inside the run's own jail: no
+secret, offline, and only a summary on stdout, so neither the document nor its conversion is ever
+held as one string. The conversion is cached by the sha256 of the file's bytes under `CACHE_DIR`,
+engine-owned and read-only for the run. A failed conversion is never cached, so the next read
 tries again.
 """
 
@@ -51,12 +31,14 @@ if TYPE_CHECKING:
 
 DOC_UTIL = "doc-read"
 CACHE_DIR = sealednames.DOC_CACHE_DIR
-#: Prefix of the per-conversion DROP DIRECTORY in the system temp dir (which
-#: `sandbox.toolchain` mounts read-write for every util); named so `_prune` can remove one a
-#: killed conversion left behind.
+#: Prefix of the per-conversion DROP DIRECTORY the util writes into. It is in the system temp dir
+#: because the cache is sealed against jailed subprocesses; the engine moves the result (`_store`).
+#: Named, so `_prune` can remove one a killed conversion left behind.
 DROP_PREFIX = "rsched-docread-"
+#: What bounds a conversion in place of read_file's byte cap: the pages converted, and the clock.
 MAX_PAGES = 200
 CONVERT_TIMEOUT_S = 300
+#: Conversions kept, the most recently read ones.
 KEEP_DOCS = 32
 #: The formats `document_kind` names, as the observation says them.
 FORMATS = {"pdf": "a PDF", "docx": "a Word document", "pptx": "a PowerPoint deck",
@@ -66,9 +48,9 @@ _HASH_CHUNK = 1024 * 1024
 
 
 def document_kind(path: Path, head: bytes) -> str | None:
-    """`pdf` / `docx` / `pptx` / `xlsx` from the file's first bytes (`head`), or None. A zip
-    is opened only to list its central directory, which decompresses nothing. The util carries
-    its own copy, held to this one by tests/test_docread.py.
+    """`pdf` / `docx` / `pptx` / `xlsx` from the file's first bytes (`head`), never its name — or
+    None. A zip is opened only to list its central directory, which decompresses nothing. The
+    util carries its own copy, held to this one by tests/test_docread.py.
     """
     if head.startswith(b"%PDF-"):
         return "pdf"
@@ -112,12 +94,9 @@ def _run_util(ctx: RunContext, src: Path, out: Path) -> tuple[int, str, str]:
 
 
 def _store(part: Path, text: Path) -> None:
-    """Move the util's Markdown from its drop directory into the cache — the half of the
-    conversion the ENGINE performs, because only the engine may write there.
-
-    Copied under a dot-name then renamed INSIDE the cache (a rename across filesystems is
-    `EXDEV`), so a reader sees the whole conversion or no file; `_prune` sweeps the dot-name
-    if interrupted.
+    """Move the util's Markdown from its drop directory into the cache. Copied under a dot-name,
+    then renamed INSIDE the cache (a rename across filesystems fails), so a reader sees the
+    whole conversion or no file.
     """
     fd, tmp_name = tempfile.mkstemp(dir=text.parent, prefix=f".{text.name}.", suffix=".part")
     os.close(fd)
@@ -141,8 +120,7 @@ def _summary(out: str) -> dict | None:
 
 def _prune(base: Path) -> None:
     """Keep the KEEP_DOCS most recently READ conversions (a hit refreshes its mtime), and drop
-    what a killed conversion left behind (older than two conversion deadlines): a half-written
-    dotfile in the cache and a stale DROP DIRECTORY. Best effort.
+    what a killed conversion left behind: a dotfile in the cache, a drop directory. Best effort.
     """
     stale = time.time() - 2 * CONVERT_TIMEOUT_S
     try:
@@ -198,8 +176,7 @@ def converted(ctx: RunContext, path: Path, kind: str) -> Conversion | str:
             return (f"the {DOC_UTIL} util failed (exit {code}): {said or 'no output'}"
                     if code != 0 else f"the {DOC_UTIL} util returned no summary: {said}")
         _store(part, text)
-        # The util reported the drop path it was given, which this call removes on its way
-        # out; the cached summary must name where the conversion actually lives.
+        # the util named the drop path it was given; the summary names where the text lives
         atomic_write_json(meta_file, {**summary, "out": str(text)})
     except OSError as exc:
         return f"the converted text could not be stored: {exc}"
@@ -221,7 +198,7 @@ def _window_pages(page_lines: list, start: int, end: int) -> list[int] | None:
 
 def described(meta: dict, start: int, end: int) -> dict:
     """What the observation says about a conversion — the format, and for a PDF the pages
-    converted, the window's own pages, the cut and the pages that have no text layer.
+    converted, the pages lines [start, end] lie on, the cut and the pages with no text layer.
     """
     out: dict = {"from": meta["format"]}
     if meta["format"] != "pdf":
@@ -252,7 +229,7 @@ def _ranges(pages: list[int], limit: int = 12) -> str:
 
 
 def clause(c: dict) -> str:
-    """The conversion as the observation head says it (`observations.files`)."""
+    """A `described` conversion as the observation's head says it."""
     out = f"converted from {FORMATS[c['from']]} to Markdown (layout approximated)"
     if "pages" not in c:
         return out

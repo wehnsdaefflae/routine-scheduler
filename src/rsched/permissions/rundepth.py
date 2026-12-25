@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .capabilities import RUN_HISTORY_LEVELS
+from .reach import routine_root
 
 RUNS_DIR = "runs"
 
@@ -31,13 +32,6 @@ class Scope:
     current: str = ""
 
 
-def _routine_root(ctx: Any) -> Path:
-    # deferred: the engine imports this package
-    from rsched.engine.files.reach import routine_root
-
-    return routine_root(ctx).resolve()
-
-
 def scope_for_ctx(ctx: Any) -> Scope | None:
     """The scope of one LIVE run, or None when the context carries no grants to read a depth
     from, or is not a full live run. Total, because a jail composition that raises costs the
@@ -48,7 +42,7 @@ def scope_for_ctx(ctx: Any) -> Scope | None:
         return None
     depth = getattr(grants, "run_history", "none")
     try:
-        root = _routine_root(ctx)
+        root = routine_root(ctx).resolve()
         current = ctx.root_run_dir.name
     except (AttributeError, OSError):
         return None
@@ -141,7 +135,7 @@ def read_gate(ctx: Any, resolved: Path) -> str | None:
     g = ctx.grants
     if g is None:
         return None
-    runs = (_routine_root(ctx) / RUNS_DIR).resolve()
+    runs = (routine_root(ctx).resolve() / RUNS_DIR).resolve()
     try:
         rel = resolved.relative_to(runs)
     except ValueError:

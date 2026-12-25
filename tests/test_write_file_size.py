@@ -7,7 +7,7 @@ had clobbered a file's existing content.
 from __future__ import annotations
 
 from helpers import action_ctx
-from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files.write import do_write_file
 from rsched.engine.observations.render import format_observation
 
 

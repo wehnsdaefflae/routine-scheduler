@@ -33,7 +33,7 @@ def test_an_ordinary_instruction_is_not(text):
 def test_each_message_is_read_once_including_the_ones_boot_delivered(tmp_path, monkeypatch):
     texts = ["do you even send out applications?"]
     monkeypatch.setattr("rsched.engine.goals.goals.transcript_events", lambda run_dir: [])
-    monkeypatch.setattr("rsched.engine.goals.goals.person_texts",
+    monkeypatch.setattr("rsched.engine.goals.personwords.person_texts",
                         lambda events, brief="": list(texts))
     ctx = SimpleNamespace(user_replies=1, run_dir=tmp_path, brief="")
     s = SimpleNamespace(ctx=ctx, loop=SimpleNamespace(assists=AssistState()))

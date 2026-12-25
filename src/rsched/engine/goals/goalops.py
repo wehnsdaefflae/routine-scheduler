@@ -1,32 +1,26 @@
-"""The `goal` action — how a run keeps its GOALS (engine/goals/goals.py): set, add, change, drop,
-check, list.
+"""The `goal` action — a run keeping its GOALS: list, set, add, change, check, drop.
 
-Every verb answers with the whole ledger after it, and the observation carries it as data
-(`ledger`): that snapshot is what a resumed leg, a rewind and a branch read the goals back from
-(`goals.replay`). A refusal changes nothing and carries no ledger.
-
-Grounding (goals.py says why): `set`/`add` need words the person wrote this run,
-`change`/`drop` need words they wrote AFTER the goal's own. `check` meets the finish's judge
-(`verifier.refuted`): a refuted check leaves the goal open ONCE; a repeat stands with the
-objection recorded. It spends the finish's once-per-line budget (`loop._challenged`).
+Every verb answers with the whole ledger after it, carried as data (`ledger`) for `goals.replay`; a
+refusal changes nothing and carries none. `set`/`add` need words the person wrote to this run,
+`change`/`drop` words they wrote AFTER the goal's own, so a goal cannot be quietly abandoned
+because it got hard. `check` meets the finish's judge and spends its once-per-line budget: a
+refuted check leaves the goal open ONCE, a repeat stands with the objection recorded.
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from rsched.engine.finish import verifier
 from rsched.messages import questions
 from rsched.runs import runkind
 
-from . import goalpicks, goals
+from . import goals, personwords
 
-# `runkind` and `verifier` are imported at module scope deliberately (F658): a lazy import can
-# meet a freshly-edited module from disk mid-run (build skew). Neither imports this back.
+# Every import stays at module scope: a deferred one would resolve from disk mid-run, where a
+# release may have landed since boot.
 
 VERBS = ("list", "set", "add", "change", "check", "drop")
-_ID_RE = re.compile(r"^b\d+$")
 
 
 def field_problems(obj: dict) -> list[str]:
@@ -38,7 +32,7 @@ def field_problems(obj: dict) -> list[str]:
         return [f"kind=goal requires 'verb' to be one of {list(VERBS)}"]
     out = []
     gid = str(obj.get("id") or "")
-    if verb in ("change", "check", "drop") and not _ID_RE.match(gid):
+    if verb in ("change", "check", "drop") and not goals.ID_RE.match(gid):
         out.append(f"kind=goal verb={verb} requires 'id' — the goal's id, like b1")
     items = obj.get("goals")
     if verb in ("set", "add", "change"):
@@ -64,44 +58,38 @@ def field_problems(obj: dict) -> list[str]:
 
 def _person(loop) -> tuple[list[dict], list[str]]:
     """The transcript's events, and everything the person wrote to this run in order — one
-    read, since grounding a numbered PICK needs the events too (engine/goals/goalpicks.py).
+    read, since grounding a numbered pick needs the events too.
     """
     ctx = loop.ctx
     opening = str(loop.instruction or "") if runkind.is_conversation(ctx) else ""
     events = goals.transcript_events(ctx.run_dir)
-    return events, goals.person_texts(events, opening=opening, brief=ctx.brief)
+    return events, personwords.person_texts(events, opening=opening, brief=ctx.brief)
 
 
-def answered_texts(routine_dir, *, since: str = "") -> list[str]:
-    """Every settled ANSWER this routine's runs received, oldest first — the person's words
-    that are not in any one run's transcript (F911).
-
-    An answer given to an EARLIER run lives in `questions/answered/`, in no transcript this
-    run can read — yet it may be what withdraws a carried goal.
-
-    `since` (the YYYY-MM-DD `obligations.save` stamps on a carried goal) bounds the read like
-    `heard_at(after=…)`: an earlier answer cannot be the reason a goal changed. Same-day counts.
+def _heard_later(loop, goal: dict, quote: str) -> int | None:
+    """Where the person wrote `quote` after the words this goal came from, or None. For a CARRIED
+    goal an answer an EARLIER run received counts too, and leaves the goal's `heard` as it was:
+    that answer is in no transcript this run can read, yet it may be what withdraws the goal.
     """
-    rows = questions.answered_questions(Path(routine_dir))
+    at = personwords.heard_at(quote, _person(loop)[1], after=goal["heard"])
+    if at is None and goal["heard"] == goals.CARRIED:
+        earlier = answered_texts(loop.ctx.routine.dir, since=str(goal.get("since") or ""))
+        if personwords.heard_at(quote, earlier) is not None:
+            return goals.CARRIED
+    return at
+
+
+def answered_texts(routine_dir: Path, *, since: str = "") -> list[str]:
+    """Every settled answer this routine's runs received, oldest first, from the day `since`
+    (YYYY-MM-DD) on: an answer from before a goal was taken on cannot be why it changed.
+    """
     out = []
-    for row in reversed(rows):                      # answered_questions is newest first
+    for row in reversed(questions.answered_questions(routine_dir)):     # it lists newest first
         text = str(row.get("answer") or "").strip()
         day = str(row.get("answered_ts") or "")[:10]
         if text and (not since or not day or day >= since):
             out.append(text)
     return out
-
-
-def _heard_later(loop, goal: dict, quote: str) -> bool:
-    """Did the person write `quote` after the words this goal came from? The transcript first,
-    and for a CARRIED goal (`heard == -1`) the answered-questions store as well.
-    """
-    if goals.heard_at(quote, _person(loop)[1], after=goal["heard"]) is not None:
-        return True
-    if goal.get("heard") != -1:
-        return False
-    texts = answered_texts(loop.ctx.routine.dir, since=str(goal.get("since") or ""))
-    return goals.heard_at(quote, texts) is not None
 
 
 def _obs(loop, verb: str, message: str, **extra) -> dict:
@@ -120,14 +108,15 @@ def _items(action: dict) -> list[tuple[str, str]]:
             for i in action.get("goals") or [] if isinstance(i, dict)]
 
 
-def _not_found(quote: str, *, later: bool, carried: bool = False) -> str:
+def _not_found(quote: str, goal: dict | None = None) -> str:
+    """Why `quote` grounds nothing — for a new goal, or for a change to the existing `goal`."""
     where = ("in anything the person wrote AFTER the words this goal came from — an earlier "
-             "sentence cannot be the reason a later request changed" if later else
+             "sentence cannot be the reason a later request changed" if goal else
              "in anything the person wrote to this run")
-    # The refusal names every surface searched, so a missing quote reads apart from an
-    # unread store (F911).
+    # naming every surface searched tells a missing quote from an unread store
     searched = (" Both this run's transcript and the answers this routine has already "
-                "received (questions/answered/) were searched." if carried else "")
+                "received (questions/answered/) were searched."
+                if goal and goal["heard"] == goals.CARRIED else "")
     return (f"the words {quote!r} are not {where}.{searched} Quote them verbatim (an excerpt "
             "is fine; join two excerpts with …). A goal is theirs: when they asked for nothing "
             "like it, it belongs in your plan, not here.")
@@ -158,15 +147,14 @@ def _add(loop, action: dict, verb: str) -> dict:
     events, texts = _person(loop)
     heard = []
     for _text, quote in items:
-        if (at := goals.heard_at(quote, texts)) is not None:
+        if (at := personwords.heard_at(quote, texts)) is not None:
             heard.append((quote, at))
             continue
-        # A bare numbered PICK ("1.", "2") answering engine-rendered choices: the WORDS of the
-        # picked choice ground the goal and are recorded (F731); an unmatched number refuses.
-        chosen = goalpicks.quoted_choice(quote, events)
-        at = goals.heard_at(chosen, texts) if chosen else None
+        # a bare numbered pick is grounded by, and recorded as, the WORDS of its choice
+        chosen = personwords.quoted_choice(quote, events)
+        at = personwords.heard_at(chosen, texts) if chosen else None
         if at is None:
-            return _refuse(verb, _not_found(quote, later=False))
+            return _refuse(verb, _not_found(quote))
         heard.append((chosen, at))
     added = []
     for (text, _asked), (quote, at) in zip(items, heard, strict=True):
@@ -183,11 +171,10 @@ def _change(loop, action: dict) -> dict:
     if goal.get("rejected"):
         return goal
     text, quote = _items(action)[0]
-    at = goals.heard_at(quote, _person(loop)[1], after=goal["heard"])
-    if at is None and not _heard_later(loop, goal, quote):
-        return _refuse("change", _not_found(quote, later=True, carried=goal.get("heard") == -1))
-    goal.update(text=text[:goals.TEXT_MAX], quote=quote[:goals.QUOTE_MAX],
-                heard=at if at is not None else goal["heard"],
+    at = _heard_later(loop, goal, quote)
+    if at is None:
+        return _refuse("change", _not_found(quote, goal))
+    goal.update(text=text[:goals.TEXT_MAX], quote=quote[:goals.QUOTE_MAX], heard=at,
                 turn=loop.ctx.turn, remains="")
     loop.ctx.write_status()
     return _obs(loop, "change", f"{goal['id']} now reads as the person last put it.")
@@ -198,8 +185,8 @@ def _drop(loop, action: dict) -> dict:
     if goal.get("rejected"):
         return goal
     quote = str(action.get("quote") or "").strip()
-    if not _heard_later(loop, goal, quote):
-        return _refuse("drop", _not_found(quote, later=True, carried=goal.get("heard") == -1))
+    if _heard_later(loop, goal, quote) is None:
+        return _refuse("drop", _not_found(quote, goal))
     goal.update(status="dropped", dropped_by=quote[:goals.QUOTE_MAX], turn=loop.ctx.turn)
     loop.ctx.write_status()
     return _obs(loop, "drop", f"{goal['id']} dropped on the person's word.")
@@ -236,6 +223,7 @@ def _list(loop, _action: dict) -> dict:
 
 
 def handle_goal(loop, action: dict) -> dict:
+    """The `goal` action's effect and observation."""
     verb = str(action.get("verb") or "")
     if loop.ctx.depth > 0:
         return _refuse(verb, "a child run has no goals of its own — your parent's brief is "

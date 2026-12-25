@@ -1,6 +1,6 @@
 """Which shell commands may have WRITTEN, and the record that says one did (D158, R2654).
 
-Every write protection the engine has lives in the FILE-action gate (`engine/fileops._write_gate`);
+Every write protection the engine has lives in the FILE-action gate (`seals.write_gate`);
 a `bash -c` redirect calls none of it. Inside the routine's OWN dir the kernel refuses those writes
 anyway (`ownseal`, D179), so what remains ungated is every path outside it — the point of an
 escape hatch. Where the jail cannot engage (`sandbox: off`, no Landlock) the marker below is again

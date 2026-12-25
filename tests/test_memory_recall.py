@@ -1,5 +1,6 @@
 """A routine's `.memory/` notes sit in every run's digest as INDEX lines whether anyone consults them or not — 26% of runs in routines with five or more notes read NO note at all — so D260 gives the relevance layer the notebook as a SECOND store over the same scorer: one note, above the same floor, once per cooldown, as a pointer rather than a fetch; a note the index files as stale is never pointed at, the two stores never silence each other, and whether a pointer was FOLLOWED is counted, because the design says to measure that before widening the layer."""
 
+import json
 from types import SimpleNamespace
 
 from rsched.engine.memory import notereads, recall
@@ -148,6 +149,14 @@ def test_configure_initializes_both_stores(tmp_path):
 
 # --- the measurement D260 asks for ------------------------------------------------------------
 
+def _follows(mem) -> dict:
+    """How often the memory pointer was FOLLOWED, summed over the record's rows."""
+    notes = json.loads((mem / notereads.SIDECAR).read_text(encoding="utf-8"))["notes"].values()
+    rows = [row for row in notes if row.get("pointed")]
+    return {"pointed": sum(row["pointed"] for row in rows),
+            "read": sum(row.get("pointed_read", 0) for row in rows), "notes": len(rows)}
+
+
 def test_a_pointer_is_recorded_against_the_run(tmp_path):
     _notebook(tmp_path, ("oauth-token-refresh.md", "how the token refresh works"))
     loop = _loop(tmp_path)
@@ -165,7 +174,7 @@ def test_the_close_out_counts_the_pointer_and_whether_it_was_followed(tmp_path):
                           notes_pointed={"oauth-token-refresh", "invoice-parsing"})
     notereads.record(ctx)
 
-    follows = notereads.pointer_follows(mem)
+    follows = _follows(mem)
     assert follows == {"pointed": 2, "read": 1, "notes": 2}
 
 
@@ -174,7 +183,7 @@ def test_a_note_nobody_pointed_at_is_absent_from_the_follow_reading(tmp_path):
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path),
                           notes_read={"oauth-token-refresh"}, notes_pointed=set())
     notereads.record(ctx)
-    assert notereads.pointer_follows(mem) == {"pointed": 0, "read": 0, "notes": 0}
+    assert _follows(mem) == {"pointed": 0, "read": 0, "notes": 0}
 
 
 def test_a_run_that_was_never_pointed_at_anything_still_records(tmp_path):
@@ -184,7 +193,7 @@ def test_a_run_that_was_never_pointed_at_anything_still_records(tmp_path):
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path), notes_read=set(),
                           notes_pointed=set())
     notereads.record(ctx)
-    assert notereads.pointer_follows(mem) == {"pointed": 0, "read": 0, "notes": 0}
+    assert _follows(mem) == {"pointed": 0, "read": 0, "notes": 0}
     assert notereads.unread(mem, runs=0) == ["a-note"]
 
 
@@ -193,4 +202,4 @@ def test_the_counts_accumulate_across_runs(tmp_path):
     for read in ({"a-note"}, set(), {"a-note"}):
         notereads.record(SimpleNamespace(routine=SimpleNamespace(dir=tmp_path),
                                          notes_read=read, notes_pointed={"a-note"}))
-    assert notereads.pointer_follows(mem) == {"pointed": 3, "read": 2, "notes": 1}
+    assert _follows(mem) == {"pointed": 3, "read": 2, "notes": 1}

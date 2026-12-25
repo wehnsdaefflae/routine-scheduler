@@ -12,7 +12,8 @@ from pathlib import Path
 from rsched.engine.actions.actionschema import example_action
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.loop.run_context import RunContext
-from rsched.engine.memory import notemeta, notes
+from rsched.engine.memory import index as memory_index
+from rsched.engine.memory import notes
 from rsched.engine.observations import outputs
 from rsched.messages import channels, patchreceipt, questions
 from rsched.runs.runkind import is_conversation
@@ -150,7 +151,7 @@ def state_digest(routine_dir: Path, deferred_qa: list[dict], open_qs: list[dict]
     if mem_index.exists():
         # D268: a note past its `stale_after` is listed under its OWN heading, not among the
         # notes to consult.
-        parts.extend(notemeta.digest_blocks(mem_index.read_text(encoding="utf-8")))
+        parts.extend(memory_index.digest_blocks(mem_index.read_text(encoding="utf-8")))
     elif (mem_dir := routine_dir / ".memory").is_dir():
         names = [p.name for p in sorted(mem_dir.glob("*.md"))]
         if names:

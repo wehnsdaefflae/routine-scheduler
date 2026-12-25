@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rsched.engine.memory import notemeta, notes
+from rsched.engine.memory import index, notes
 from rsched.engine.prompt import digesttail
 from rsched.runs import ledger
 
@@ -74,15 +74,15 @@ def test_the_ledger_tail_keeps_the_newest_entries(tmp_path):
 
 def test_the_memory_index_block_is_bounded(tmp_path):
     """A mature store measured 23,069 chars here — the largest block in any live digest."""
-    index = "\n".join(f"- note-{i}.md: " + ("what this note holds, " * 12) for i in range(60))
-    blocks = notemeta.digest_blocks(index)
+    text = "\n".join(f"- note-{i}.md: " + ("what this note holds, " * 12) for i in range(60))
+    blocks = index.digest_blocks(text)
     assert blocks, "an index with entries must still produce its block"
     assert len(blocks[0]) <= digesttail.TAIL_BUDGET + 300
     assert ".memory/INDEX.md" in blocks[0], "the run must be told where the whole index is"
 
 
 def test_a_small_memory_index_is_shown_whole(tmp_path):
-    index = "- one.md: the first\n- two.md: the second\n"
-    blocks = notemeta.digest_blocks(index)
+    text = "- one.md: the first\n- two.md: the second\n"
+    blocks = index.digest_blocks(text)
     assert "one.md" in blocks[0] and "two.md" in blocks[0]
     assert "clipped" not in blocks[0]

@@ -17,7 +17,8 @@ from rsched.engine.actions.schema.reportfields import field_problems as report_f
 from rsched.engine.asks.grammar import ASK_OPTIONS_MAX
 from rsched.engine.asks.grammar import field_problems as ask_field_problems
 from rsched.engine.goals.goalops import field_problems as goal_field_problems
-from rsched.engine.memory import notemeta
+from rsched.engine.memory import memfields
+from rsched.engine.memory.index import is_index_name
 from rsched.sandbox.sealtable import MEMORY
 
 from . import childfields, fieldshapes, thenscript
@@ -71,7 +72,7 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "edit_file": (("path", "anchor"), ("replacement", "all", "then_script")),
     "memory_read": ((), ("name", "args", "start_line", "start_char", "max_lines")),   # paged
     "memory_write": (("name",), ("content", "about", "delete", "anchor", "replacement", "all",
-                                 "stale_after", "verified")),   # D268: notemeta
+                                 "stale_after", "verified")),
     "read_rule": (("name",), ()),
     "write_rule": (("name",), ("content", "anchor", "replacement", "all")),
     # D241: ONE kind for a child run, its scheduling in a flat `mode` (childfields.py)
@@ -304,10 +305,11 @@ def validate_action(obj: dict, allowed_kinds: set[str] | None = None,  # noqa: C
     if kind in ("memory_read", "memory_write"):
         name = str(obj.get("name") or "")
         if kind == "memory_read":
-            problems += notemeta.read_problems(obj, bool(name))
-        if name and not is_slug(name) and not notemeta.index_read(kind, name):
+            problems += memfields.read_problems(obj, bool(name))
+        # the INDEX is read by the filename the digest points at, the one name that is no slug
+        if name and not is_slug(name) and not (kind == "memory_read" and is_index_name(name)):
             problems.append(f"kind={kind}: 'name' must be a kebab-case topic slug, got {name!r}")
-        if kind == "memory_write" and notemeta.is_index_name(name):
+        if kind == "memory_write" and is_index_name(name):
             problems.append("memory_write: 'index' is reserved — the engine maintains "
                             ".memory/INDEX.md from each note's 'about' line")
         if kind == "memory_write" and not obj.get("delete"):

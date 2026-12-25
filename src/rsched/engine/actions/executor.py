@@ -2,10 +2,10 @@
 
 DISPATCH covers the EFFECT kinds: util (the util runner lives here), shell (the one-off
 command — shellaction.py, which also screens the command text it RECORDS), the file
-kinds (read_file / write_file / edit_file — fileops.py; delete / move /
-mkdir — fsops.py), view_image (mediaops.py), the name-addressed stores (memory_read /
-memory_write / read_rule — memops.py) and list_models (models/listmodels.py; reaching a
-model is a util capability, so no EFFECT kind buys inference).
+kinds (`engine/files/`: read_file — read.py; write_file / edit_file — write.py; delete / move /
+mkdir — fsops.py; view_image — mediaops.py), the name-addressed stores (memory_read /
+memory_write — `engine/memory/notebook.py`; read_rule — readrule.py) and list_models
+(models/listmodels.py; reaching a model is a util capability, so no EFFECT kind buys inference).
 `script`, the third way a run executes code, is here but reached through
 actionroute.py, which puts the call-time secret gate in front of it and of `util`. Every other
 kind has its own handler there — the child-run kinds in subruns.py (`wait` in wait.py),
@@ -18,24 +18,25 @@ from __future__ import annotations
 from pathlib import Path
 
 from rsched.core.ids import is_slug
-from rsched.engine.files.editfile import do_edit_file
-from rsched.engine.files.fileops import UTIL_DEFAULT_TIMEOUT_S, do_read_file, do_write_file
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
 from rsched.engine.files.mediaops import do_view_image
-from rsched.engine.files.reach import routine_root
+from rsched.engine.files.read import do_read_file
+from rsched.engine.files.write import do_edit_file, do_write_file
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
-from rsched.engine.memory.memops import do_memory_read, do_memory_write, do_read_rule
+from rsched.engine.memory.notebook import do_memory_read, do_memory_write
 from rsched.engine.models.listmodels import do_list_models
 from rsched.engine.observations.capture import command_output
 from rsched.engine.observations.truncation import truncate
 from rsched.execution import process, utils_run
+from rsched.permissions.reach import routine_root
 from rsched.sandbox import sandbox
 from rsched.sandbox.jailnotes import jail_notes as _jail_notes
 from rsched.utils import catalog, library
 from rsched.utils.header import USAGE_ERROR_EXIT
 
 from .exec_env import _extra_secrets, _unbound_connection_request
+from .readrule import do_read_rule
 from .shellaction import do_shell
 from .shiftedfields import could_be_util
 from .utilspend import run_and_book
@@ -223,7 +224,8 @@ def do_util(action: dict, ctx: RunContext) -> dict:  # noqa: PLR0911 — many sm
     policy = sandbox.policy_for_ctx(ctx)
     code, out, err = run_and_book(      # D288: the call AND its spend — see utilspend.py
         ctx, utils_run.run_util, extra_secrets=_extra_secrets(ctx, name), home=home, name=name,
-        args=args, timeout=int(action.get("timeout_s") or UTIL_DEFAULT_TIMEOUT_S), policy=policy,
+        args=args, timeout=int(action.get("timeout_s") or utils_run.UTIL_DEFAULT_TIMEOUT_S),
+        policy=policy,
         withhold_secrets=withheld.names, cwd=work_dir(ctx), aborted=ctx.aborted,
         cancelled=cancelled_for_turn(ctx))
     killed = _note_if_killed(ctx, "util", name, code)

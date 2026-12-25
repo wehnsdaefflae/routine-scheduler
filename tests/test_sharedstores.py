@@ -10,9 +10,8 @@ import yaml
 
 from helpers import run_context
 from rsched.config import load_routine
-from rsched.engine.files.editfile import do_edit_file
-from rsched.engine.files.fileops import do_write_file
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
+from rsched.engine.files.write import do_edit_file, do_write_file
 from rsched.engine.loop.run_context import RunContext
 from rsched.fleet import sharedstores
 from rsched.permissions.grantpolicy import GrantPolicy

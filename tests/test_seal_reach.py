@@ -8,9 +8,10 @@ import pytest
 
 from helpers import run_context, server_config
 from rsched.engine.children.build import _sub_routine
-from rsched.engine.files.fileops import do_read_file, do_write_file
 from rsched.engine.files.fsops import do_delete, do_move
 from rsched.engine.files.mediaops import do_view_image
+from rsched.engine.files.read import do_read_file
+from rsched.engine.files.write import do_write_file
 from rsched.engine.loop.run_context import RunContext
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.runs.transcript import Transcript

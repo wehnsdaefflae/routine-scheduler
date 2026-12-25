@@ -8,14 +8,14 @@ from rsched.engine.actions import executor
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.memory.memops import MEMORY_NOTE_ADVISED_LINES
+from rsched.engine.memory.notebook import MEMORY_NOTE_ADVISED_LINES
 from rsched.engine.observations import floor, render
 from rsched.engine.observations.render import format_observation
 from rsched.runs.transcript import read_events
 
 TS = "20261011-120001"
 SENTINEL = "E-7f3a: the action could not do what it was asked"
-#: The identity keys real error observations carry (fsops, fileops, memops, executor, subruns).
+#: The identity keys real error observations carry (fsops, read, write, notebook, executor, subruns).
 IDENTITY = {"path": "state/x.md", "name": "x", "handle": "bg-1", "slug": "x", "n": 1}
 
 # ---- the renderer table --------------------------------------------------------------------
@@ -106,7 +106,7 @@ def test_each_memory_write_refusal_reads_as_one(make_routine, tmp_path):
                        "about": "a mature note"}, ctx)
     edit = {"kind": "memory_write", "name": "big", "anchor": "- fact 0"}
 
-    # the size refusal the specimen met no longer exists (memops: the size is advice), so the
+    # the size refusal the specimen met no longer exists (notebook: the size is advice), so the
     # write lands and its words are a SUCCESS that names the overrun
     over = format_observation(executor.dispatch({**edit, "replacement": "a\nb\nc"}, ctx))
     assert "edit mode" in over and "2 line(s) over the advised" in over

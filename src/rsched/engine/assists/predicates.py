@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from rsched.core.paths import expand, within
-from rsched.engine.goals import goals
+from rsched.engine.goals import goals, personwords
 from rsched.engine.loop.run_context import work_dir
 from rsched.engine.observations.outcome import failure_tally_key
 from rsched.git import libgit
@@ -129,7 +129,8 @@ def outcome_questioned(s: Situation) -> bool:
     state, replies = s.loop.assists, s.ctx.user_replies
     if state.words_read is not None and state.words_read[0] == replies:
         return False
-    texts = goals.person_texts(goals.transcript_events(s.ctx.run_dir), brief=s.ctx.brief or "")
+    texts = personwords.person_texts(goals.transcript_events(s.ctx.run_dir),
+                                     brief=s.ctx.brief or "")
     start = state.words_read[1] if state.words_read is not None else 0
     state.words_read = (replies, len(texts))
     return any(questions_results(t) for t in texts[start:])

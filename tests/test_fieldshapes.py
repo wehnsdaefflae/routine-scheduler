@@ -12,7 +12,7 @@ from rsched.core.schema_guard import validate
 from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.finish import accounting
-from rsched.engine.memory import notemeta
+from rsched.engine.memory import memfields
 
 RID = "rem-20261115-005415-1"
 
@@ -31,7 +31,7 @@ def test_a_memory_note_named_as_its_index_line_names_it():
         out = _accepted({"kind": kind, "name": "carriers-and-sources.md",
                          **({"content": "# c", "about": "a"} if kind == "memory_write" else {})})
         assert out["name"] == "carriers-and-sources"
-    # the INDEX keeps its own names (engine/notemeta.INDEX_NAMES)
+    # the INDEX keeps its own names (engine/memory/index.INDEX_NAMES)
     assert _accepted({"kind": "memory_read", "name": "INDEX.md"})["name"] == "INDEX.md"
 
 
@@ -52,7 +52,7 @@ def test_a_bare_verified_date_is_this_runs_own_check():
     out = _accepted({"kind": "memory_write", "name": "n", "content": "# n", "about": "a",
                      "verified": "2026-11-17"})
     assert out["verified"] == {"by": "run", "at": "2026-11-17"}
-    assert notemeta.from_action(out)["verified"] == {"by": "run", "at": "2026-11-17"}
+    assert memfields.note_meta(out)["verified"] == {"by": "run", "at": "2026-11-17"}
 
 
 def test_a_remind_with_no_op_and_no_id_can_only_be_an_add():

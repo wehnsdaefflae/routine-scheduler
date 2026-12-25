@@ -123,7 +123,7 @@ class RoutineFileBody(BaseModel):
 NOT_EDITABLE_HERE: tuple[tuple[str, str], ...] = (
     ("routine.yaml", "PATCH /api/routines/{slug}"),
     ("state/finish-line.json", "PUT /api/routines/{slug}/finish-line"),
-    # The engine owns `.memory/INDEX.md` (engine/memory/memops.py rebuilds it from each
+    # The engine owns `.memory/INDEX.md` (engine/memory/notebook.py rebuilds it from each
     # memory_write's `about`) and nothing else under `.memory/` — so INDEX.md is the line, not the
     # tree. Refusing the whole tree would take away the operator's only surface for a memory note
     # and offer nothing in its place.

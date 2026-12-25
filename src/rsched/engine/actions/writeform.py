@@ -54,8 +54,8 @@ class Form(dict[str, Any]):
 
 
 def note_path(work: Path, name: str) -> Path:
-    """Where a memory note lives — the one spelling `engine/memops.do_memory_write` uses, from
-    the same `work_dir`, so the stamp and the write can never read different directories.
+    """Where a memory note lives — the spelling `notebook.do_memory_write` uses, from the same
+    `work_dir`, so the stamp and the write can never read different directories.
     """
     return work / ".memory" / f"{name}.md"
 

@@ -1,14 +1,11 @@
 """OBLIGATIONS — what a person asked of a ROUTINE that no run has finished, carried until one does.
 
-At the end of every depth-0 ROUTINE run the engine keeps the goals (engine/goals/goals.py) still
-OPEN in `state/obligations.json` — engine-owned, so no run can close one by editing the file — and
-the next run's ledger starts with them (`source: carried`, `since` the day first taken on). Every
-finish accounts for each (engine/finish/accounting.py) until a run MEETS it (verified like any
-`met`) or the person drops it in later words (`goal verb=drop`). A carried goal's grounding stands,
-and any later word from the person counts as "after" it. The daemon names obligations open longer
-than `OVERDUE_DAYS` (daemon/watches/owed_watch.py), so an approval cannot sit unfinished unseen.
+At the end of every depth-0 routine run the goals still OPEN are kept in `state/obligations.json`,
+engine-owned so no run can close one by editing the file, and the next run's ledger starts with
+them. An obligation ends when a run MEETS it, the person drops it in later words, or the operator
+settles one that waits on him; the daemon names those open longer than `OVERDUE_DAYS`.
 
-A conversation keeps its goals in its own transcript across replies and needs none of this.
+A conversation keeps its goals in its own transcript and needs none of this.
 """
 
 from __future__ import annotations
@@ -18,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
+from rsched.runs.runkind import is_conversation
 from rsched.sandbox import sealednames
 
 from . import goals
@@ -32,20 +30,25 @@ OVERDUE_DAYS = 7
 SETTLED_KEEP = 50
 
 
-def load(routine_dir: Path) -> list[dict]:
-    """The open obligations on file, oldest first."""
-    data = read_json(Path(routine_dir) / FILE)
-    rows = data.get("open") if isinstance(data, dict) else None
+def _rows(routine_dir: Path, key: str) -> list[dict]:
+    """The well-formed rows filed under `key` (`open` or `settled`), oldest first."""
+    data = read_json(routine_dir / FILE)
+    rows = data.get(key) if isinstance(data, dict) else None
     return [r for r in rows if isinstance(r, dict) and r.get("id")] if isinstance(rows, list) \
         else []
 
 
+def load(routine_dir: Path) -> list[dict]:
+    """The open obligations on file, oldest first."""
+    return _rows(routine_dir, "open")
+
+
 def carried(routine_dir: Path) -> list[dict]:
     """The ledger entries a fresh run starts with: every open obligation, as an open goal whose
-    grounding lies in an EARLIER run (`heard: -1`, so any word the person writes now is later).
+    grounding lies in an EARLIER run (`goals.CARRIED`).
     """
     return [{**goals.blank(str(r["id"]), str(r.get("text") or ""), str(r.get("quote") or ""),
-                           source="carried", heard=-1, turn=0),
+                           source="carried", heard=goals.CARRIED, turn=0),
              "since": str(r.get("since") or ""), "remains": str(r.get("remains") or ""),
              "from_run": str(r.get("from_run") or ""), "waits": str(r.get("waits") or ""),
              "waits_was": str(r.get("waits") or ""),
@@ -54,16 +57,15 @@ def carried(routine_dir: Path) -> list[dict]:
 
 
 def save(ctx: RunContext) -> None:
-    """Keep this run's still-open goals for the next run (module docstring). A routine's own
-    depth-0 run only; a goal met or dropped this run leaves the file.
+    """Keep this run's still-open goals for the next one: a routine's own depth-0 run only. A
+    goal met or dropped this run leaves the file, and one the operator settled while the run
+    was in flight is not written back.
     """
-    from rsched.runs.runkind import is_conversation
-
     if ctx.depth > 0 or is_conversation(ctx):
         return
     today = now_iso()[:10]
     path = ctx.routine.dir / FILE
-    settled = _settled(path)
+    settled = _rows(ctx.routine.dir, "settled")
     gone = {(r["id"], r.get("from_run")) for r in settled}
     rows = []
     for g in goals.open_goals(ctx.goals):
@@ -71,7 +73,7 @@ def save(ctx: RunContext) -> None:
                "since": g.get("since") or today, "remains": g.get("remains") or "",
                "from_run": g.get("from_run") or ctx.run_id}
         if (row["id"], row["from_run"]) in gone:
-            continue        # the operator settled it on the Decisions page while this ran
+            continue
         if who := g.get("waits"):
             # the day it FIRST waited on this addressee, so a card is not re-dated each run
             kept = g.get("waits_since") if who == g.get("waits_was") else ""
@@ -84,27 +86,17 @@ def save(ctx: RunContext) -> None:
         atomic_write_json(path, {"updated": now_iso(), "open": rows, "settled": settled})
 
 
-def _settled(path: Path) -> list[dict]:
-    """What the operator settled on the Decisions page (`settle`), kept so a run that carried
-    the obligation before his click cannot write it back at its finish.
-    """
-    data = read_json(path)
-    rows = data.get("settled") if isinstance(data, dict) else None
-    return [r for r in rows if isinstance(r, dict) and r.get("id")] if isinstance(rows, list) \
-        else []
-
-
 def settle(routine_dir: Path, ob_id: str, from_run: str, *, how: str, note: str = "") -> bool:
-    """The operator's decision on an obligation that WAITED ON HIM: `met` or `dropped`. The
-    row moves from `open` to `settled` (so an in-flight run cannot resurrect it). False when no
-    such row.
+    """The operator's decision on an obligation that WAITED ON HIM: `how` is `met` or `dropped`.
+    The row moves from `open` to `settled`, where `save` finds it. False when there is no such
+    row.
     """
-    path = Path(routine_dir) / FILE
+    path = routine_dir / FILE
     rows = load(routine_dir)
     hit = next((r for r in rows if r["id"] == ob_id and r.get("from_run") == from_run), None)
     if hit is None:
         return False
-    settled = _settled(path)
+    settled = _rows(routine_dir, "settled")
     settled.append({"id": ob_id, "from_run": from_run, "text": hit.get("text", ""),
                     "how": how, "by": "operator", "at": now_iso(), "note": note})
     atomic_write_json(path, {"updated": now_iso(), "open": [r for r in rows if r is not hit],

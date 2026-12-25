@@ -81,7 +81,7 @@ def test_a_similar_path_that_is_not_reserved_is_not_warned_about():
 
 
 def test_the_screened_list_is_the_engines_own():
-    """Read from `engine/storeseal`'s own constants rather than restated here: a second list
+    """Read from `sandbox/sealtable`'s own constants rather than restated here: a second list
     would go stale the first time a store was added, and nothing would say so.
     """
     from rsched.fleet.jobs import JOBS_FILE

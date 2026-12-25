@@ -8,7 +8,7 @@ from helpers import run_context, server_config
 from rsched.engine.actions import executor
 from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
-from rsched.engine.memory import notemeta
+from rsched.engine.memory import index, memfields
 from rsched.engine.observations.render import format_observation
 from rsched.engine.prompt.composer import state_digest
 
@@ -40,7 +40,7 @@ def test_the_fields_are_declared_on_the_kind_and_survive_the_contract():
     assert kept["stale_after"] == "2026-12-01"
     assert kept["verified"] == {"by": "human:operator", "at": "2026-10-02"}
     assert validate_action(kept) == []
-    for field in notemeta.FIELDS:
+    for field in index.FIELDS:
         assert field in ACTION_SCHEMA["properties"], field
 
 
@@ -51,7 +51,7 @@ def test_the_index_line_carries_both_markers(make_routine, tmp_path):
     assert _index(ctx) == ("- portal.md: scraping gotchas · stale after 2026-12-01"
                            " · operator-verified 2026-10-02\n")
     assert obs["meta"]["stale_after"] == "2026-12-01"
-    # the run has to SEE what was recorded — what notemeta could not render was left out
+    # the run has to SEE what was recorded — what memfields could not render was left out
     rendered = format_observation(obs)
     assert "stale after 2026-12-01" in rendered
     assert "operator-verified 2026-10-02" in rendered
@@ -63,7 +63,7 @@ def test_a_note_without_the_fields_is_untouched(make_routine, tmp_path):
     obs = _write(ctx, "plain", "# plain", "what it holds")
     assert _index(ctx) == "- plain.md: what it holds\n"
     assert "meta" not in obs
-    assert notemeta.index_suffix({}) == "" and notemeta.index_suffix(None) == ""
+    assert index.index_suffix({}) == "" and index.index_suffix(None) == ""
 
 
 def test_a_revision_keeps_a_date_it_does_not_restate(make_routine, tmp_path):
@@ -88,7 +88,7 @@ def test_an_unrenderable_value_is_left_out_and_the_note_still_lands(make_routine
                  verified={"by": "root", "at": "2026-10-02"})
     assert obs["created"] and "meta" not in obs
     assert _index(ctx) == "- odd.md: a subject\n"
-    assert notemeta.from_action({"verified": {"by": "human:operator", "at": "nope"}}) == {}
+    assert memfields.note_meta({"verified": {"by": "human:operator", "at": "nope"}}) == {}
 
 
 def test_a_stale_note_gets_its_own_digest_heading(make_routine, tmp_path):
@@ -99,23 +99,23 @@ def test_a_stale_note_gets_its_own_digest_heading(make_routine, tmp_path):
     assert ".memory/ notes PAST THEIR stale_after" in digest
     assert "- expired.md: priced in July · stale since 2026-07-30" in digest
     assert "- fresh.md: still true · stale after 2099-01-01" in digest
-    index_block = digest.split(notemeta.STALE_HEADING)[0]
+    index_block = digest.split(index.STALE_HEADING)[0]
     assert "expired.md" not in index_block        # never among the notes it says to consult
 
 
 def test_partition_is_inclusive_of_the_date_itself():
     """`stale_after` is the last day the note is trusted: it goes stale the day AFTER."""
     lines = ["- n.md: x · stale after 2026-07-30"]
-    assert notemeta.partition_stale(lines, on=dt.date(2026, 7, 30)) == (lines, [])
-    assert notemeta.partition_stale(lines, on=dt.date(2026, 7, 31)) == ([], lines)
-    assert notemeta.partition_stale(["- p.md: no date"], on=dt.date(2026, 7, 31)) == (
+    assert index.partition_stale(lines, on=dt.date(2026, 7, 30)) == (lines, [])
+    assert index.partition_stale(lines, on=dt.date(2026, 7, 31)) == ([], lines)
+    assert index.partition_stale(["- p.md: no date"], on=dt.date(2026, 7, 31)) == (
         ["- p.md: no date"], [])
 
 
 def test_markers_round_trip_off_the_index_line():
     line = ("- n.md: what it holds · stale after 2026-12-01"
             " · operator-verified 2026-10-02")
-    assert notemeta.about_of(line) == "what it holds"
-    assert notemeta.meta_of(line) == {"stale_after": "2026-12-01",
+    assert index.about_of(line) == "what it holds"
+    assert index.meta_of(line) == {"stale_after": "2026-12-01",
                                       "verified": {"by": "human:operator", "at": "2026-10-02"}}
-    assert notemeta.index_suffix(notemeta.meta_of(line)) == line.split("holds", 1)[1]
+    assert index.index_suffix(index.meta_of(line)) == line.split("holds", 1)[1]

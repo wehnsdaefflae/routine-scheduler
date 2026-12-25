@@ -6,7 +6,7 @@ import pytest
 
 from helpers import bare_routine, run_context, server_config
 from rsched.engine.actions.executor import available_scripts, script_home
-from rsched.engine.files.fileops import _write_gate
+from rsched.engine.files.seals import write_gate
 from rsched.sandbox import ownseal
 from servers import authed_client, make_test_server
 
@@ -65,6 +65,6 @@ def test_a_conversation_run_calls_and_creates_its_own_scripts(tmp_path):
                                                   routines_home=tmp_path / "routines"))
     assert script_home(ctx, "profile_dir").resolve() == d.resolve()
     assert available_scripts(ctx) == ["profile_dir"]
-    assert _write_gate(ctx, (d / "scripts" / "tally.py").resolve()) is None
+    assert write_gate(ctx, (d / "scripts" / "tally.py").resolve()) is None
     assert "scripts" not in ownseal.sealed_names(recipe_unlocked=False)
     assert d / "scripts" in ownseal.writable_children(d, recipe_unlocked=False)

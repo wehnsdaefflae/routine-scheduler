@@ -1,5 +1,5 @@
 """The native filesystem actions (D120=A): delete / move / mkdir — the same write-root
-jail and the same seals as write_file (fileops._write_gate), fs-ops' proven semantics
+jail and the same seals as write_file (seals.write_gate), fs-ops' proven semantics
 (recursive required for a tree, move never overwrites, mkdir -p), and the destructive-op
 grounding rule: a path OUTSIDE the routine's own dir that this run has not read cannot be
 deleted or moved away.
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from helpers import action_ctx
 from rsched.engine.actions.actions import validate_action
-from rsched.engine.files.fileops import do_read_file
 from rsched.engine.files.fsops import do_delete, do_mkdir, do_move
+from rsched.engine.files.read import do_read_file
 
 # ---- validation -----------------------------------------------------------------------------
 

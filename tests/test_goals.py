@@ -13,7 +13,7 @@ import pytest
 from helpers import server_for, transcript_events
 from rsched.engine.actions.actions import normalize_action
 from rsched.engine.finish import verifier
-from rsched.engine.goals import goalops, goals
+from rsched.engine.goals import goalops, goals, personwords
 from rsched.engine.loop.runtime import run_routine
 from scripted_endpoint import finish, write_file
 
@@ -60,14 +60,14 @@ def judge_agrees(monkeypatch):
 
 def test_a_quote_is_found_in_one_text_whatever_its_quote_marks_and_case():
     texts = ["Please fix the flaky LOGIN test — and add a “changelog” entry.", "later words"]
-    assert goals.heard_at("fix the flaky login test", texts) == 0
-    assert goals.heard_at('"add a \'changelog\' entry."', texts) == 0
-    assert goals.heard_at("fix the flaky … changelog", texts) == 0     # two excerpts, one text
-    assert goals.heard_at("fix the flaky … later words", texts) is None  # never across two
-    assert goals.heard_at("deploy to production", texts) is None
-    assert goals.heard_at("…", texts) is None                            # nothing left to find
-    assert goals.heard_at("later words", texts, after=0) == 1
-    assert goals.heard_at("fix the flaky login test", texts, after=0) is None
+    assert personwords.heard_at("fix the flaky login test", texts) == 0
+    assert personwords.heard_at('"add a \'changelog\' entry."', texts) == 0
+    assert personwords.heard_at("fix the flaky … changelog", texts) == 0     # two excerpts, one text
+    assert personwords.heard_at("fix the flaky … later words", texts) is None  # never across two
+    assert personwords.heard_at("deploy to production", texts) is None
+    assert personwords.heard_at("…", texts) is None                            # nothing left to find
+    assert personwords.heard_at("later words", texts, after=0) == 1
+    assert personwords.heard_at("fix the flaky login test", texts, after=0) is None
 
 
 def test_only_the_person_counts_never_a_machine_channel_or_the_engine():
@@ -80,7 +80,7 @@ def test_only_the_person_counts_never_a_machine_channel_or_the_engine():
         {"type": "user_injection", "payload": {"text": "/util ls", "command": True}},
         {"type": "answer", "payload": {"qid": "q1", "text": "yes, both"}},
     ]
-    assert goals.person_texts(events, opening="first message", brief="the brief") == [
+    assert personwords.person_texts(events, opening="first message", brief="the brief") == [
         "the brief", "first message", "the operator's words", "yes, both"]
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from helpers import run_context, server_config
-from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files.write import do_write_file
 from rsched.engine.loop.run_context import RunContext
 
 

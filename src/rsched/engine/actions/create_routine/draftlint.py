@@ -8,9 +8,8 @@ still be reworded for free.
 the seal another way (the seal is on the exact path). The warning reaches the drafting run and
 the user; the write-time refusal is unchanged — this is an earlier reading, not a second gate.
 
-**One list, from the table that owns it** (`rsched/sandbox/sealtable.py`'s constants;
-`storeseal.stores` needs a run). The jobs file is included unconditionally, since a draft
-cannot know the dial.
+**One list, from the table that owns it** (`rsched/sandbox/sealtable.py`'s constants). The jobs file
+is included unconditionally, since a draft cannot know the dial.
 """
 
 from __future__ import annotations

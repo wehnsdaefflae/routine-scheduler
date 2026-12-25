@@ -9,7 +9,7 @@ which fields each kind needs.
 
 from __future__ import annotations
 
-from rsched.engine.memory import notemeta
+from rsched.engine.memory import memfields
 from rsched.engine.models import roleswap
 
 from .childfields import MODE_FIELD_SHARED
@@ -305,11 +305,11 @@ ACTION_SCHEMA: dict = {
                                   "record appended to a `.jsonl`/`.ndjson` file gets the "
                                   "newline it needs so it cannot merge into the row before "
                                   "it (every other file is appended byte-faithfully)"},
-        # memory_write (memory_read: `name`, or `args` to search); specs live in engine/notemeta
-        "about": notemeta.ABOUT_FIELD,
-        "delete": notemeta.DELETE_FIELD,
-        "stale_after": notemeta.STALE_AFTER_FIELD,   # D268: a note's expiry, as data
-        "verified": notemeta.VERIFIED_FIELD,         # D268: who last checked it, and when
+        # memory_write (memory_read: `name`, or `args` to search); specs: engine/memory/memfields
+        "about": memfields.ABOUT_FIELD,
+        "delete": memfields.DELETE_FIELD,
+        "stale_after": memfields.STALE_AFTER_FIELD,
+        "verified": memfields.VERIFIED_FIELD,
         # child / detach / view_image
         "prompt": {"type": "string",
                    "description": "child/detach: the child's full "

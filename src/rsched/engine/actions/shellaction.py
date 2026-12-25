@@ -30,7 +30,7 @@ def do_shell(action: dict, ctx: RunContext) -> dict:
     `test -f`, a failing suite), not a mistake to correct.
 
     **A shell write is an UNGATED write, deliberately, and the observation says so** (D158).
-    Every write protection lives in the FILE-action gate (`fileops._write_gate`); a `bash -c`
+    Every write protection lives in the FILE-action gate (`seals.write_gate`); a `bash -c`
     redirect calls none of it — inside the routine's OWN dir the kernel refuses those writes
     regardless (D179, `ownseal`), so what stays ungated is every path OUTSIDE it. Which writes
     a shell line performs is undecidable, so nothing refuses one; instead `ungated_write` marks

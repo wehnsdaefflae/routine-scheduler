@@ -18,7 +18,7 @@ from rsched.engine.actions import executor
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import KINDS
 from rsched.engine.actions.schema import kindexamples
-from rsched.engine.files import editfile, fileops, mediaops
+from rsched.engine.files import mediaops, read, write
 from rsched.engine.observations.files import view_image
 from rsched.execution import utils_run
 
@@ -75,7 +75,7 @@ def test_edit_file_near_miss_hint_shows_true_line(tmp_path):
     non-ASCII em-dash — vs a hyphen -), the 'anchor not found' error names the closest ACTUAL line
     via repr(), so the caller sees the true bytes to copy instead of guessing across turns."""
     (tmp_path / "note.md").write_text("take B — see run.py\nnext line\n", encoding="utf-8")
-    obs = editfile.do_edit_file(
+    obs = write.do_edit_file(
         {"kind": "edit_file", "path": "note.md",
          "anchor": "take B - see run.py", "replacement": "x"},   # hyphen, not em-dash
         _ctx(tmp_path, None))
@@ -83,7 +83,7 @@ def test_edit_file_near_miss_hint_shows_true_line(tmp_path):
     assert "Closest line" in obs["error"]
     assert "\\u2014" in obs["error"] or "—" in obs["error"]   # repr() reveals the em-dash
     # a genuinely absent anchor gets no misleading hint
-    obs2 = editfile.do_edit_file(
+    obs2 = write.do_edit_file(
         {"kind": "edit_file", "path": "note.md",
          "anchor": "completely unrelated content xyzzy", "replacement": "x"},
         _ctx(tmp_path, None))
@@ -398,7 +398,7 @@ def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, fs_read_roots=[]),
                           grants=None, depth=0, seen_paths=set(), read_roots=list)
 
-    obs = fileops._read_one("big.txt", {"max_lines": 500}, ctx)
+    obs = read._read_one("big.txt", {"max_lines": 500}, ctx)
     assert obs["truncated"] is True
     assert "line-00000-" in obs["content"]                  # head preserved
     assert "line-00499-" not in obs["content"]              # tail dropped, not head+tail
@@ -406,7 +406,7 @@ def test_read_file_end_truncates_and_resumes_in_sequence(tmp_path):
     assert len(obs["content"]) <= OBS_CAP_CHARS + 300       # bounded (content + marker)
     assert f"start_line={obs['end_line'] + 1}" in obs["content"]
 
-    nxt = fileops._read_one("big.txt", {"start_line": obs["end_line"] + 1, "max_lines": 500}, ctx)
+    nxt = read._read_one("big.txt", {"start_line": obs["end_line"] + 1, "max_lines": 500}, ctx)
     assert nxt["start_line"] == obs["end_line"] + 1         # resumes in sequence
     assert f"line-{obs['end_line']:05d}-" in nxt["content"]  # the next line is now shown
 

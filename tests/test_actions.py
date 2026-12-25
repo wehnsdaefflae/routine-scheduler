@@ -1,6 +1,7 @@
 """Action schema + schema_guard: extraction tolerance, validation, semantic checks, retry text."""
 
 import json
+from types import SimpleNamespace
 
 import jsonschema
 import pytest
@@ -109,7 +110,7 @@ def test_valid_actions_pass_both_layers(action):
         ({"say": "s", "kind": "read_file", "path": ".memory/INDEX.md"}, "memory_read"),
         ({"say": "s", "kind": "write_file", "path": "./.memory/x.md", "content": "y"}, "memory_write"),
         # … and the memory actions enforce topic slugs and the reserved index (a note's size is
-        # advice, never a refusal — engine/memory/memops.py)
+        # advice, never a refusal — engine/memory/notebook.py)
         ({"say": "s", "kind": "memory_read", "name": "Not A Slug"}, "kebab-case"),
         ({"say": "s", "kind": "memory_write", "name": "index", "content": "x", "about": "a"}, "reserved"),
         ({"say": "s", "kind": "memory_write", "name": "t", "content": "x"}, "about"),
@@ -340,11 +341,15 @@ def test_brief_value_is_the_field_value_alone():
     assert brief_value({}) == ""
 
 
-def test_the_note_stamp_no_longer_loses_kinds_with_neither_name_nor_path():
-    """`notes._brief` carried its own name/path/paths rule, so every kind whose identifying field
-    is neither — llm, ask_user, report, shell — stamped a bare kind with no target at all."""
-    from rsched.engine.memory.notes import _brief
+def test_the_note_stamp_names_the_target_of_every_kind(tmp_path):
+    """The stamp is the canonical form, so a kind whose identifying field is neither a name nor a
+    path — llm, ask_user, report, shell — still says what it acted on."""
+    from rsched.engine.memory import notes
 
-    assert _brief({"kind": "shell", "command": "make test"}) == "shell: make test"
-    assert _brief({"kind": "report", "title": "the queue never read its box"}) \
-        == "report title=the queue never read its box"
+    ctx = SimpleNamespace(run_ts="ts", turn=1, phase="", job_dir=None,
+                          routine=SimpleNamespace(dir=tmp_path))
+    notes.capture(ctx, {"kind": "shell", "command": "make test", "note": "n"})
+    notes.capture(ctx, {"kind": "report", "title": "the queue never read its box", "note": "n"})
+    filed = (tmp_path / "state" / notes.NOTES_FILE).read_text(encoding="utf-8")
+    assert "· shell: make test] n\n" in filed
+    assert "· report title=the queue never read its box] n\n" in filed

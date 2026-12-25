@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from helpers import run_context, server_config
-from rsched.engine.files import storeseal
-from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files import seals
+from rsched.engine.files.write import do_write_file
 from rsched.permissions.grantpolicy import GrantPolicy
+from rsched.sandbox import sealtable
 
 OWN_RECORD = '{"jobs": {"train-7b": {"state": "running"}}}'
 
@@ -44,7 +45,7 @@ def test_a_routine_that_keeps_jobs_is_still_refused_its_job_store(make_routine, 
 
 
 def test_without_a_policy_the_job_store_stays_sealed(make_routine, tmp_path):
-    """F698: `_write_gate` applies this seal above its `grants is None` return. No policy is
+    """F698: `write_gate` applies this seal above its `grants is None` return. No policy is
     not knowledge that the dial is off, so the engine's store stays the engine's."""
     d = make_routine()
     ctx = _ctx(d, tmp_path, grants=None)
@@ -73,21 +74,22 @@ def test_the_obligations_store_is_sealed_whatever_the_jobs_dial_says(make_routin
     d = make_routine()
 
     for dial in ("off", "on"):
-        sealed = storeseal.stores(_ctx(d, tmp_path, grants=GrantPolicy(jobs=dial)))
-        assert "state/obligations.json" in sealed, dial
+        ctx = _ctx(d, tmp_path, grants=GrantPolicy(jobs=dial))
+        err = seals.write_gate(ctx, (d / "state" / "obligations.json").resolve())
+        assert err == sealtable.OBLIGATIONS_REFUSAL, dial
 
 
 def test_a_removal_of_the_tree_follows_the_dial_too(make_routine, tmp_path):
     """The removal gate asks the same question of everything a delete would take WITH it, and
     reads the same dial: a kept store cannot be removed by deleting its directory, while the
     routine that owns its own file may remove it."""
-    from rsched.engine.files.fileops import _write_gate
+    from rsched.engine.files.seals import write_gate
 
     for dial, expect_refusal in (("on", True), ("off", False)):
         d = make_routine(f"rm{dial}")
         (d / "state" / "jobs.json").write_text(OWN_RECORD, encoding="utf-8")
         ctx = _ctx(d, tmp_path, grants=GrantPolicy(jobs=dial))
 
-        err = _write_gate(ctx, (d / "state").resolve(), creates=False)
+        err = write_gate(ctx, (d / "state").resolve(), creates=False)
 
         assert bool(err and "job store" in err) is expect_refusal, (dial, err)

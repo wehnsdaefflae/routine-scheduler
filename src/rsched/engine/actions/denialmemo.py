@@ -13,7 +13,7 @@ turn. Two things change, both free of a turn:
 ONLY what `GrantPolicy.deny` refuses: config and ownership, which a run never changes about
 itself, so "this cannot succeed later" is TRUE. Anything else (a schema rejection, a missing
 file, a held lock) may legitimately succeed next time. `engine/actions/schemamemo.py` owns repeated
-REJECTIONS, with the opposite remedy. The absolute-path backstop (`fileops._write_gate`) needs
+REJECTIONS, with the opposite remedy. The absolute-path backstop (`seals.write_gate`) needs
 no memo: its refusal is the action's observation, which nothing drops.
 
 THE VERDICT IS NEVER REPLAYED: `answer` re-asks the live policy every call, so an `allow once`

@@ -18,9 +18,9 @@ inventing one — which is why an absent kind is meaningful and nothing fills th
 from __future__ import annotations
 
 from rsched.engine.children.wait import WAIT_DEFAULT_TIMEOUT_S
-from rsched.engine.files.fileops import UTIL_DEFAULT_TIMEOUT_S
 from rsched.execution.scripts import SCRIPT_TIMEOUT_S
 from rsched.execution.shellrun import SHELL_DEFAULT_TIMEOUT_S
+from rsched.execution.utils_run import UTIL_DEFAULT_TIMEOUT_S
 
 #: action kind → the seconds the engine allows it when the action names no `timeout_s`.
 LIMITS: dict[str, int] = {

@@ -230,7 +230,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "to continue in sequence",
         # a DOCUMENT read_file converts (engine/files/docread.py): the head says it is a conversion,
         # what was not converted and how to reach it, which pages carry no text layer — and a
-        # failed conversion keeps the binary refusal with what failed (fileops._document_refusal)
+        # failed conversion keeps the binary refusal with what failed (read._document_error)
         "to Markdown (layout approximated)",
         "one read converts at most",
         "NO TEXT LAYER (scanned images, not transcribed)",

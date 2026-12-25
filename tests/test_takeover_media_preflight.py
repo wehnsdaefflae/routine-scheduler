@@ -124,6 +124,20 @@ def test_the_transcript_records_the_pre_request_conversion(
         "the descriptions the model then reasons from go on the record")
 
 
+def test_a_conversion_records_its_own_descriptions_only(make_routine, tmp_path, monkeypatch):
+    """What this conversion described, told by the messages it converted: a message that merely
+    contains the words, or one an earlier conversion already recorded, is not evidence of it."""
+    monkeypatch.setattr(mediaops, "vision_describe", lambda _ctx, _path, _prompt: "DESCRIBED")
+    loop = _loop_with_an_image(make_routine, _Reg(_Ep()), tmp_path)
+    loop.messages.append({"role": "user", "content": "quoting: description from the vision util]"})
+
+    serving.serve_turn_head(loop)
+
+    events, _off = read_events(loop.ctx.run_dir / "transcript.jsonl")
+    [payload] = [e["payload"] for e in events if e["payload"].get("where") == "media"]
+    assert len(payload["descriptions"]) == 1 and "DESCRIBED" in payload["descriptions"][0]
+
+
 def test_a_multimodal_takeover_target_keeps_its_media(make_routine, tmp_path, monkeypatch):
     """The conversion is conditional on the SERVING model, not on the takeover: an uncensored
     model that can see an image is handed the image, because converting unconditionally would

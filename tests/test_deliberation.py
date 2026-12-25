@@ -16,8 +16,7 @@ from rsched.config import (
     write_tuning,
 )
 from rsched.core.paths import atomic_write_json
-from rsched.engine.files.editfile import do_edit_file
-from rsched.engine.files.fileops import do_write_file
+from rsched.engine.files.write import do_edit_file, do_write_file
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.switches import apply_deliberation_switch
 from rsched.engine.prompt import deliberation

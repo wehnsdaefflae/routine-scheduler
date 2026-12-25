@@ -5,7 +5,7 @@ from __future__ import annotations
 from helpers import run_context, server_config
 from rsched.engine.actions import executor
 from rsched.engine.actions.actions import validate_action
-from rsched.engine.memory.memops import MEMORY_NOTE_ADVISED_LINES
+from rsched.engine.memory.notebook import MEMORY_NOTE_ADVISED_LINES
 from rsched.engine.observations.render import format_observation
 
 
