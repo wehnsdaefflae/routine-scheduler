@@ -96,12 +96,13 @@ because that summary is the only part of a run that survives it (F658), `engine/
 the renderer's two floors — an error result every action kind words, and a renderer that RAISES
 files `observation_render_failed` while the run reads the raw result instead of ending (a resume
 re-renders every stored observation, so a raise there was a run no resume could recover), and
-`engine/asks/interact.py` the ASK protocol (`ask_user` and the grant-gated approvals, and the ask-back
+`engine/asks/protocol.py` the ASK protocol (`ask_user` and the grant-gated approvals, and the ask-back
 that can answer any of them) with `settings/config_bridge.py` the filing check of the
-`config_patch` an ask may carry, `engine/asks/askbatch.py` the fan-out that files SEVERAL questions
+`config_patch` an ask may carry, `engine/asks/batch.py` the fan-out that files SEVERAL questions
 from one action through that same seam, `messages/askclass.py` the rule deciding each record's
-class, `engine/asks/askfields.py` the action's grammar, `engine/asks/askprose.py` the double-escaped
-newline repaired at intake and `engine/asks/closingasks.py` the class's reader — which of a run's own
+class, `engine/asks/grammar.py` the action's grammar, `engine/asks/replies.py` which reply settles which
+decision, `engine/asks/dialog.py` the records an ask-back left open and
+`engine/asks/closing.py` the class's reader — which of a run's own
 asks ride its finish,
 `engine/actions/admin_handlers.py` the two handlers that answer about the instance rather than to the
 user (`schedule_run`, `report`) beside their renderers `observations/routines.py` and `observations/reports.py`,
@@ -419,7 +420,7 @@ the limits (single-writer status.json preserved).
   30 runs per routine. Same pure/thin split, for the same reason — plus a second one here: the
   model call is an injected callable, so the logic is tested without model access.
 - **A curated rule surfaces itself at the moment it applies** (`rsched/library/assists.py` +
-  `engine/assists/assist.py`, `engine/assists/assist_predicates.py`). A rule declares `assists:` in its own
+  `engine/assists/assist.py`, `engine/assists/predicates.py`). A rule declares `assists:` in its own
   frontmatter — a deterministic predicate over the SITUATION plus the operative line to surface
   when it fires. SEVEN moments (`assists.MOMENTS`): a pre-action HOLD, an observation tail, a
   turn-boundary ENGINE NOTE, a spawn and a child-exit ENGINE NOTE at the two ends of a child
@@ -434,8 +435,8 @@ the limits (single-writer status.json preserved).
   property of the situation, which IS in the trace: the rule you cannot check, you can time.
   One fire per assist per run (per reply, in a conversation); a predicate that raises is inert.
   Full narration in [rule assists](rule-assists.md).
-- **Every moment a hook can fire at is named in ONE table** (`rsched/engine/assists/points.py`, evaluated
-  by `rsched/engine/assists/dispatch.py`). The operator asked on 2026-10-26 whether hooks are fully
+- **Every moment a hook can fire at is named in ONE table** (`rsched/engine/assists/points.py`, which
+  also evaluates it). The operator asked on 2026-10-26 whether hooks are fully
   implemented, naming "a pre-action hook, post action hook, pre finalize hook, and many more".
   Three of those already fired — each at a hard-coded call site, with nothing naming the set, so
   the question could only be answered by reading the turn loop. `POINTS` is that set: per point
@@ -444,10 +445,9 @@ the limits (single-writer status.json preserved).
   today and the engine seam that does it. The rule layer's five moments and the reminder layer's
   eight trigger kinds both MAP onto it (`for_moment`, `for_trigger`, pinned against
   `assists.MOMENT_PAYLOADS` and `reminders.store.KINDS` in `tests/test_hooks_points.py`), so the
-  registry is one vocabulary rather than a second opinion beside them. A point nothing fires at
-  stays IN the table with an empty `fires`, because a registry listing only what is built cannot
-  say what is missing — and as of D152 step 9 there is no such point: the registry shipped with
-  FOUR gaps and every one now fires. The two RUN-TREE ones go through the rule layer where the
+  registry is one vocabulary rather than a second opinion beside them. Every point names who
+  fires there and from which seam; neither may be left out of a row. The two RUN-TREE ones go
+  through the rule layer where the
   engine delivers a child's row to its parent (`child-exit` on its hand-back, `spawn` on its
   start). `run-end` was the first point whose carrier is `prompt_section`: it reaches the NEXT
   run rather than this one, through `state/notes.md`, whose tail the next state digest renders —
@@ -461,7 +461,7 @@ the limits (single-writer status.json preserved).
   the next scheduled run. A declaration reaches the live library through `rsched/library/seed_sync.py`,
   add-only per entry, because the file-level seed sync cannot carry a block into a rule the
   library already has — which is how three wired points came to fire against zero candidates for
-  three releases. `dispatch.at` is the
+  three releases. `points.firing` is the
   one evaluator: it drops a candidate whose payload the point cannot carry, and treats a
   predicate that raises as "did not fire", never as a failed turn. TWO points can change what
   runs, which corrects the hook design's rule 2: `pre-action` prevents an action and
@@ -474,7 +474,7 @@ the limits (single-writer status.json preserved).
   asks and the access policy each carries — top-level only, skipped on the reserved finish turn,
   asked on a revise leg — and `gate.check_finish` walks that table in order, asking
   `eligible(loop, ctx, key)` instead of writing that policy out again. `guard` is the
-  mechanism's name in `points.MECHANISMS`. What it removed: five
+  mechanism's name in `points.Mechanism`. What it removed: five
   hand-written copies of `ctx.depth == 0 and not loop._finish_reserved`, one per rung, where a
   copy that dropped the reserved half would silently lose a budget-exhausted run the authored
   summary the reserve exists for — plus a second vocabulary, a hand-copied eight-key list of
@@ -770,7 +770,7 @@ to collide or to be spelled by convention. A scoped secret is owned by its routi
 implicitly exposed to its runs, invisible to every other routine, and SHADOWING a central
 value of the same name (it rides `exec_env._extra_secrets`, which wins the `childenv.util_env`
 merge). The exposure gate therefore subtracts a routine's own names before deciding anything
-(`secretgate._own_secrets`), and CAPABILITIES lists the two sets apart so a run never spends a
+(`exposure._own_secrets`), and CAPABILITIES lists the two sets apart so a run never spends a
 turn requesting what it already holds. Both scopes stay under the declared-only rule. Write
 surface: Settings → Secrets for the central store, the *Own secrets* section for the scoped
 one — on the routine page and, since D216 rank 1, in a conversation's capabilities panel, one
@@ -1288,14 +1288,14 @@ and the capabilities digest's catalog listing):
   or SEVERAL in one action via `questions:` — each entry carrying its own
   `question`/`options`/`default`/`request`/`config_patch`/`blocks_work`, filed as one decision
   record per question through the same single-question seam and sharing one `batch` id
-  (`engine/asks/askbatch.py`; D212). A batch is never blocking: `mode: "blocking"` parks the run on ONE
-  answer, which cannot mean anything for several, so `askfields` refuses the pair. Every record
+  (`engine/asks/batch.py`; D212). A batch is never blocking: `mode: "blocking"` parks the run on ONE
+  answer, which cannot mean anything for several, so `grammar` refuses the pair. Every record
   carries its CLASS — `blocking` or `closing` (`messages/askclass.py`), ORTHOGONAL to `mode`: the
   class says whether the asking run could do its work without the answer, `mode` whether its
   process sat and waited for one. The SUBJECT sets the default (a typed access `request` is
   blocking, a plain question closing) and the run overrides per question with `blocks_work: true`.
   The class's first READER is the finish: a run's own open closing asks ride its `finish` event as
-  `closing_asks` (`engine/asks/closingasks.py` selects them — this run's qids only, nothing already
+  `closing_asks` (`engine/asks/closing.py` selects them — this run's qids only, nothing already
   answered, a pre-class record reading as `closing`) and the run page renders them on the finish
   banner with their options as buttons (`static/components/closing-asks.js`), posting through the
   ONE answer route. The surface follows the axis: a closing ask is read where the result is read,
@@ -1325,7 +1325,7 @@ and the capabilities digest's catalog listing):
   free text is held, D38),
   forever-decisions are applied
   to routine.yaml by the WEB at click time (`permissions/grants_apply.py` — the engine never writes
-  config), and every decision seeds the run's in-memory overlay (`engine/asks/requests.py`) at
+  config), and every decision seeds the run's in-memory overlay (`engine/asks/grantoverlay.py`) at
   whichever seam consumes it: the blocking answer, boot (decided between runs), or the live
   turn boundary (a deferred ask answered mid-run — the running run's policy, schema and util
   sandbox pick the grant up at once). The run view's **ask back** is the one reply to a
@@ -1335,11 +1335,11 @@ and the capabilities digest's catalog listing):
   observation of the action that asked, in one wording (`observations.asks.dialog_reply`): the
   operator's words, and the instruction to answer them and re-submit that action. Nothing is
   written, granted or run on it. The record stays open, and the re-submission SUPERSEDES it as
-  the next decision filed for the same SUBJECT (`interact.handle_ask`; `loop.dialog_qids` keyed
+  the next decision filed for the same SUBJECT (`protocol.handle_ask`; `loop.dialog_qids` keyed
   `(type, subject)` — the util, the rule, the reminder id, a request's entity ids); no
   unrelated ask can resolve it. The key outlives the leg: a resumed leg — a restart between the
   ask-back and the re-submission, a conversation whose next reply re-submits — re-keys every
-  record still open from the transcript (`askback.rebuild_dialogs`; the `question` event carries
+  record still open from the transcript (`dialog.rebuild_dialogs`; the `question` event carries
   the subject), across replies as well, because an open decision outlives the reply it began in. Blocking asks are durable records too, and the console is
   the ONLY surface that carries them: no channel mirrors a decision, and the engine and daemon
   make no implicit outbound send at all (0.230.0 — see docs/notifications.md). Browser push is
@@ -1361,7 +1361,7 @@ and the capabilities digest's catalog listing):
   seams read, so the asking routine matches a token instead of parsing a sentence. An ACCESS
   REQUEST is refused by the route (400): its "no" is `deny_now`/`deny_forever` — the values the
   engine reads to deny the grant and the only ones that settle a blocking request's wait
-  (`engine/interact._held_not_settled`) — and the question-scoped word is kept separate from
+  (`engine/asks/replies.held_not_settled`) — and the question-scoped word is kept separate from
   that grant vocabulary for exactly that reason.
   **A decision can also be rendered through A2UI** (D310), the open protocol for agent-declared
   UI: `GET /api/questions/{qid}/a2ui` (`web/questions/api_a2ui.py`) serves the SAME record as a v1.0
@@ -2292,7 +2292,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   (`static/components/configproposal.js`): the Decisions page's two card shapes, and the pinned
   blocking-question panel (`components/answerform.js` `questionPanel` — the conversation above
   the composer, the run page). Which takes a LIVE question that describes itself: the smaller
-  copy `interact.handle_ask` publishes into `status.json` now carries
+  copy `protocol.handle_ask` publishes into `status.json` now carries
   `config_bridge.live_fields` (the patch, the resolved target, the home), because everything
   rendered while a run BLOCKS is built from that copy — the panels through `web/streams`, and
   this read model's own live row, built from `active.question` with the durable pending record
@@ -2441,7 +2441,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
 - **Config changed while a run is LIVE** (`rsched/settings/configflow.py`, F337). A run reads
   `routine.yaml` at boot and composes its prompt once, so a mid-run config edit lands on disk with
   the run unaware — except for the ad-hoc live paths the system had grown (an access-request
-  decision bridges into the live policy via `engine/asks/requests.py`; the `/rules` picker pushes an
+  decision bridges into the live policy via `engine/asks/grantoverlay.py`; the `/rules` picker pushes an
   added rule through `control.json`). So "I changed it while it was running" meant two different
   things depending on the field, and the run was never told either way. The fix is not more live
   paths: it is ONE classification table, `configflow.CLASSIFICATION`, mapping every `RoutinePatch`
@@ -2492,7 +2492,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   could propose the fix only as prose the operator retypes in Settings.
   **A patch the routine's OWN `config_confirm` dial permits is APPLIED without a click**
   (D191's third step). The engine still writes no config: the ask seam
-  (`engine/autoask.taken`) judges the dial, QUEUES the request
+  (`engine/asks/patchqueue.take`) judges the dial, QUEUES the request
   (`rsched/settings/autoapply.py`, the spool idiom of `pending.py`/`pending_edits.py`) and tells the
   asking run on that turn, so it never waits for an answer that is not coming; the WEB layer
   drains the spool in a background loop of its own lifespan (`web/autoapply_drain.maintain`)
@@ -2979,7 +2979,7 @@ silent way. Three rules close that, each where it happened:
 - **A read never takes the index lock.** Every call runs with `GIT_OPTIONAL_LOCKS=0`, so a
   `git status` stops writing a refreshed index back: a reader can neither leave a lock behind
   nor make a concurrent writer fail on its live one. The hold check's `status` in the operator's
-  own project repos (`engine/assist_predicates`) goes through `libgit.git` for the same reason.
+  own project repos (`engine/assists/predicates`) goes through `libgit.git` for the same reason.
 - **A commit that does not land says so.** `commit()` returns a `Commit` — `committed`, `clean`
   (nothing to commit), `unversioned` (no repo), or `failed` with the step, git's own words and
   the index lock in the way — and files a failure as a `commit_failed` health event, which the

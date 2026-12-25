@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-from rsched.engine.assists import assist, dispatch
+from rsched.engine.assists import assist, points
 from rsched.engine.goals import goals
 from rsched.engine.jobs import ledger as job_ledger
 from rsched.engine.loop.feeds import drain_injections
@@ -28,11 +28,11 @@ from .actionclaims import unbacked_action_claims
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
-#: The hook point the ladder fires at, and the name it carries in `points.MECHANISMS`.
+#: The hook point the ladder fires at, and the name it carries in `points.Mechanism`.
 POINT = "pre-finalize"
 MECHANISM = "guard"
 
-#: What a rung delivers, in `points.PAYLOADS`' vocabulary: the finish is set aside and the model
+#: What a rung delivers, in `points.Payload`'s vocabulary: the finish is set aside and the model
 #: reads PROSE — a reminder delivered by holding, never a `hold` that prevents an action.
 PAYLOAD = "remind"
 
@@ -119,7 +119,7 @@ def _pending_user_input(finish: Finish) -> Deferral | None:
 
 def _asked_back(finish: Finish) -> Deferral | None:
     """The operator replied to the approval this finish's `remind` op filed WITHOUT deciding
-    (engine/asks/askback.py): a finish that stood would leave his question unanswered.
+    (engine/asks/dialog.py): a finish that stood would leave his question unanswered.
     """
     if not finish.loop.reminders.asked_back:
         return None
@@ -377,7 +377,7 @@ RUNG_KEYS = tuple(r.key for r in RUNGS)
 def _policy_ok(loop: Any, ctx: Any, rung: Rung) -> bool:
     """The rung's declared access policy, asked of THIS finish.
 
-    `getattr` with explicit defaults: inside `dispatch.at` an exception means "did not fire",
+    `getattr` with explicit defaults: inside `points.firing` an exception means "did not fire",
     so a missing attribute would silently disable a guard.
     """
     if rung.top_level_only and getattr(ctx, "depth", 0) != 0:
@@ -397,5 +397,5 @@ def eligible(loop: Any, ctx: Any, key: str) -> bool:
     rung = RUNG_BY_KEY.get(str(key or ""))
     if rung is None:
         return False
-    return bool(dispatch.at(POINT, [rung], lambda r: _policy_ok(loop, ctx, r),
-                            payload=lambda r: r.payload))
+    return bool(points.firing(POINT, [rung], lambda r: _policy_ok(loop, ctx, r),
+                              payload=lambda r: r.payload))

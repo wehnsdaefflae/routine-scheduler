@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from rsched.core.paths import atomic_write
-from rsched.engine.asks import closingasks
+from rsched.engine.asks import closing
 from rsched.engine.assists import assist
 from rsched.engine.budgets import turnwindow
 from rsched.engine.goals import obligations
@@ -105,7 +105,7 @@ def finish_run(loop: Any, status: str, summary: str, *, authored: bool = False,
     if leg:
         payload["revise_leg"] = {"status": status}
     # the run's open CLOSING asks ride the finish, so they reach the person reading what it did
-    if asks := closingasks.for_run(ctx):
+    if asks := closing.for_run(ctx):
         payload["closing_asks"] = asks
     if abort is not None:
         payload.update(abort_fields(abort))

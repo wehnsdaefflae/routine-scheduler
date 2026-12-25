@@ -13,10 +13,10 @@ def dialog_reply(obs: dict, what: str, resubmit: str, until: str = "") -> str:
     kind's observation (and the curated-reminder note) carries after its own head.
 
     The operator replied WITHOUT deciding. Their words come verbatim, then the move: address
-    them and re-submit the action, which replaces the open record (`interact.handle_ask`
+    them and re-submit the action, which replaces the open record (`protocol.handle_ask`
     supersedes by subject). One pattern for every kind; a kind supplies only its noun (`what`),
     how it is re-submitted, and what stays untouched until the operator decides (`until`).
-    `obs` carries `qid` and `user_message` (`askback.still_pending`).
+    `obs` carries `qid` and `user_message` (`dialog.still_pending`).
     """
     tail = f" {until}" if until else ""
     return (f"the user replied WITHOUT deciding — a dialog reply, NOT the answer; the {what} "

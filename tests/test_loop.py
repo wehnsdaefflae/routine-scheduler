@@ -518,7 +518,7 @@ def test_write_util_selftest_failure_output_keeps_the_tail(make_routine, scripte
 def test_is_approval_accepts_natural_affirmatives():
     """F161: approval answers arrive as free text over Discord — 'Do it. The mail is …'
     was recorded as a DECLINE because only a narrow word list counted as approval."""
-    from rsched.engine.asks.interact import is_approval
+    from rsched.engine.asks.replies import is_approval
 
     assert is_approval("Do it. The mail is x@example.org")
     assert is_approval("ja, mach das")
@@ -533,16 +533,16 @@ def test_approval_settles_only_on_clear_words():
     """D38: a blocking approval is settled by a clear approve OR a clear decline —
     anything else is not an answer (the wait loop holds it as a delayed user message
     and keeps the question open)."""
-    from rsched.engine.asks.interact import _settles_approval
+    from rsched.engine.asks.replies import settles_approval
 
-    assert _settles_approval("Approve")
-    assert _settles_approval("Do it. The mail is x@example.org")
-    assert _settles_approval("no, keep the old one")
-    assert _settles_approval("Decline.")
-    assert _settles_approval("nein danke")
-    assert not _settles_approval("Bin hier")                 # presence ping
-    assert not _settles_approval("what does this util do?")  # a question back
-    assert not _settles_approval("")
+    assert settles_approval("Approve")
+    assert settles_approval("Do it. The mail is x@example.org")
+    assert settles_approval("no, keep the old one")
+    assert settles_approval("Decline.")
+    assert settles_approval("nein danke")
+    assert not settles_approval("Bin hier")                 # presence ping
+    assert not settles_approval("what does this util do?")  # a question back
+    assert not settles_approval("")
 
 
 def test_write_util_denied_without_grant(make_routine, scripted):

@@ -8,7 +8,7 @@ import pytest
 
 from helpers import seed_local_reminders, server_for, set_capabilities
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.engine.asks.interact import _held_not_settled
+from rsched.engine.asks.replies import held_not_settled
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
 from rsched.reminders import store
@@ -153,7 +153,7 @@ def test_a_re_submission_after_a_resume_supersedes_the_record_asked_back_on_befo
     """The open records are keyed in memory, so a leg that resumed after the ask-back — a
     restart between it and the re-submission, a conversation whose next reply re-submits —
     filed a SECOND record beside the open one: two cards on the Decisions page for one
-    decision. The resumed leg re-keys them from the transcript (`askback.rebuild_dialogs`)."""
+    decision. The resumed leg re-keys them from the transcript (`dialog.rebuild_dialogs`)."""
     d = make_routine(slug="resumed")
     action, _ran = _arm(case, d, monkeypatch)
     _reply(d, 1)
@@ -290,4 +290,4 @@ def test_an_over_long_caution_asked_back_on_a_finish_still_applies_when_carried_
 def test_only_a_plain_reply_that_settles_nothing_is_held(qtype, answer, held):
     """A plain reply that is not a decision keeps D38's behaviour — held as a delayed message
     while the run keeps waiting. An ask-back is never held: it ends the wait."""
-    assert _held_not_settled(qtype, answer) is held
+    assert held_not_settled(qtype, answer) is held

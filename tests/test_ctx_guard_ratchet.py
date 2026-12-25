@@ -43,7 +43,7 @@ MIN_DECLARED = 75
 #: default is the behaviour. Keep it short — a long list means the campaign stopped arguing.
 KEPT: dict[tuple[str, str], str] = {
     ("src/rsched/engine/finish/rungs.py", "depth"):
-        "`eligible` runs its predicate inside `dispatch.at`, where an exception means `did not "
+        "`eligible` runs its predicate inside `points.firing`, where an exception means `did not "
         "fire` — a missing attribute would quietly switch a finish GUARD OFF rather than raise. "
         "The explicit default is the strict reading (depth 0), and "
         "tests/test_finish_rungs.py::test_a_context_missing_its_attributes_disables_no_guard_"

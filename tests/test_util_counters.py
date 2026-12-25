@@ -1,6 +1,6 @@
 """Per-util telemetry seams + the run-analytics payload extensions, end to end: the
 executor counts execution outcomes, the validation seam counts denials/rejections (a
-denied call never reaches the executor), interact counts deferred-question churn, and a
+denied call never reaches the executor), the ask protocol counts deferred-question churn, and a
 finished run lands recipe_commit / utils / asks_deferred in status.json and the durable
 workflow-usage record.
 """

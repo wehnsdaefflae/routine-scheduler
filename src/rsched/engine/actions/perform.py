@@ -65,7 +65,7 @@ def perform(loop, action: dict, *, point: str, source: str) -> dict:
     said so" has to be answerable off the record alone.
 
     Every failure is absorbed into the observation: a hook layer live in every run must not be
-    able to kill one (`dispatch.at`'s rule 2, at the executing end). The caller decides what to
+    able to kill one (`points.firing`'s rule 2, at the executing end). The caller decides what to
     do with the returned observation; this function does not render and does not deliver.
     """
     from rsched.engine.assists import points

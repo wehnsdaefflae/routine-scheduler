@@ -15,7 +15,7 @@ from pathlib import Path
 from rsched.config import DELIBERATION_LEVELS, EFFORT_LEVELS
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.asks import rootcheck
-from rsched.engine.asks.requests import rebuild_policy
+from rsched.engine.asks.grantoverlay import rebuild_policy
 from rsched.engine.assists import assist
 from rsched.engine.prompt import deliberation
 from rsched.library import docs

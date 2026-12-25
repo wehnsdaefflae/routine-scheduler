@@ -83,7 +83,7 @@ def _run_state(loop, ctx: RunContext, workflow_body: str, instruction: str,
     loop.failures = {}       # failure key → how often that call failed this run
     loop.consumed_dir = ctx.root_run_dir / "consumed"
     loop.final_summary = ""
-    loop.dialog_qids = {}    # records an ask-back left open, by (type, subject) — askback.py
+    loop.dialog_qids = {}    # records an ask-back left open, by (type, subject) — dialog.py
     loop.executed_actions = 0  # actions that produced an observation this run
     loop.executed_kinds = set()   # …and their KINDS: what the claim guard may call taken
     chain.configure(loop)      # this reply's action queue and what it has read
@@ -167,7 +167,7 @@ def _revise_unlock(loop, ctx: RunContext) -> tuple[bool, bool]:
 
 def build_base_policy(loop, grants_map: dict) -> None:
     """Set `loop.base_grants` — the run's CONFIG-derived grant policy, before the one-time
-    overlay `requests.rebuild_policy` folds over it.
+    overlay `grantoverlay.rebuild_policy` folds over it.
 
     ONE builder, shared with the live `grants` PATCH (`switches._adopt`): a second copy of
     these arguments drifts, silently dropping the recipe unlock, `admin` or a child's scope.
@@ -213,7 +213,7 @@ def build_util_reminder(loop) -> str:
 
 def _schema(loop, ctx: RunContext) -> None:
     """The transport's schema, projected onto the kinds this run may emit (as the prompt shows
-    them); a mid-run grant re-projects it (`requests.apply_decision`).
+    them); a mid-run grant re-projects it (`grantoverlay.apply_decision`).
     """
     # The repeat-streak escape hatch: identical valid actions in a row signal grammar
     # distortion, so at the warned streak the next completion runs schema-free. After two

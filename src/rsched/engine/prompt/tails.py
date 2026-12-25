@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 from rsched.engine.actions.actionschema import canon
-from rsched.engine.asks import requests
+from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
 from rsched.engine.budgets import turnwindow
 from rsched.engine.loop import repetition
@@ -56,8 +56,8 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     text += playground_runtime.at_observation(loop, action, obs, canon)
     # D65: an `allow once` grant is spent by USE, not attempt — a HELD action never reached
     # the executor, and re-emitting it is the confirmation to proceed.
-    if not held and (spent := requests.consume_once_grants(loop, action, obs)):
-        text += requests.spent_notice(spent, action)
+    if not held and (spent := grantoverlay.consume_once_grants(loop, action, obs)):
+        text += grantoverlay.spent_notice(spent, action)
     if REPEAT_WARN <= streak < REPEAT_FAIL:
         text += repeat_warning(loop, streak)
     text += repetition.after(loop, action, obs)   # a cycle, varied failures, a same result

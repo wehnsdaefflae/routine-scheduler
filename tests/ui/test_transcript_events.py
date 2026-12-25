@@ -76,7 +76,7 @@ EVENTS = [
     # A BATCH ask (D212): one action, one dispatch, N decision records. The row has to COUNT
     # them — rendered as the singular "filed as deferred" it would tell the operator one card
     # is waiting on his Decisions page while three are. The payload is the engine's own
-    # (engine/asks/askbatch.py `handle`: the batch id, `count` = len(filed), `blocking` = how many
+    # (engine/asks/batch.py `handle`: the batch id, `count` = len(filed), `blocking` = how many
     # of the filed records are classed blocking).
     {"type": "assistant_action", "turn": 13,
      "payload": {"kind": "ask_user", "say": "three things I cannot settle myself",

@@ -18,7 +18,7 @@ from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.commands import CommandError, parse_command
 from rsched.engine.actions.renamedkinds import hint as renamed_kind_hint
 from rsched.engine.actions.shiftedfields import util_rejection_outcome
-from rsched.engine.asks import requests
+from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
 from rsched.engine.children import child, runtree
 from rsched.engine.files import mediaops
@@ -162,7 +162,7 @@ def drain_injections(loop) -> None:
     if pairs:
         # An ACCESS-REQUEST decision's GRANT is applied BEFORE the text is injected, so its
         # "usable now" is true from the very next action.
-        requests.apply_deferred_decisions(loop, pairs)
+        grantoverlay.apply_deferred_decisions(loop, pairs)
     # The verdicts riding an answer, in one order shared with the boot digest.
     for qa in pairs:
         extra = questions.verdict_lines(qa)

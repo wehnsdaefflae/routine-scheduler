@@ -4,7 +4,7 @@
 // operator's own axis: `class` says whether the run was stopped by the gap, `mode` whether its
 // process waited). Its reader is the person reading what the run DID, with the answer one click
 // away — not a card on a page he visits separately, where it sits beside the decisions that ARE
-// holding work up. The engine selects them (engine/asks/closingasks.py) and puts them on the finish
+// holding work up. The engine selects them (engine/asks/closing.py) and puts them on the finish
 // event's payload as `closing_asks`; this renders them.
 //
 // It POSTS THROUGH THE ONE ANSWER ROUTE every other surface uses (`answerForm`, which owns the
@@ -70,7 +70,7 @@ function settled(qid, text) {
 
 /** Settle the slots of asks the SERVER says are already answered — the reload half.
  *
- * The finish payload is written ONCE, at finish, and `engine/closingasks.for_run` selects the
+ * The finish payload is written ONCE, at finish, and `engine/asks/closing.for_run` selects the
  * run's own OPEN asks, so an ask answered after that finish is still on the banner as an ask.
  * `settled()` was reachable only through `answerForm`'s `onSuccess`, i.e. in the very session
  * that answered: after a reload the banner offered a FRESH ANSWER BOX for a question already

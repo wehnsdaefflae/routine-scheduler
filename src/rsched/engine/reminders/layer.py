@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from rsched.engine.assists import dispatch, points
+from rsched.engine.assists import points
 from rsched.engine.loop import hold as hold_seam
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import format_observation
@@ -112,7 +112,7 @@ def refresh(loop: EngineLoop) -> None:
 # ── which reminders fire ──────────────────────────────────────────────────────────────────
 
 def payload_of(kind: str) -> str:
-    """The payload (`points.PAYLOADS`) a reminder of this trigger kind delivers at its point:
+    """The payload (`points.Payload`) a reminder of this trigger kind delivers at its point:
     `hold` for a kind that can stop an action, else `remind`.
     """
     return "hold" if str(kind or "") in HOLDING_KINDS else "remind"
@@ -129,8 +129,8 @@ def matching_at(loop: EngineLoop, kind: str, target: str) -> list[Reminder]:
     point = points.for_trigger(kind)
     if not point:
         return []
-    return dispatch.at(point, [r for r in loop.reminders.live if r.kind == kind],
-                       lambda r: r.matches(target), payload=lambda r: payload_of(r.kind))
+    return points.firing(point, [r for r in loop.reminders.live if r.kind == kind],
+                         lambda r: r.matches(target), payload=lambda r: payload_of(r.kind))
 
 
 def _count_fires(loop: EngineLoop, hits: list[Reminder]) -> list[Reminder]:

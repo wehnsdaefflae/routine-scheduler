@@ -839,7 +839,7 @@ separate feature; this request grammar does not implement it.
   COARSER promise for those: the grant is spent by the next action that RECEIVES it — a
   secret by the next util call whose declared env (its `calls:` tree included) carries it,
   an fs root by the next util invocation (every jail mounts the granted roots wholesale) or
-  the next file action under it (`engine/requests._once_match`). `connection:` and
+  the next file action under it (`engine/asks/grantoverlay._once_match`). `connection:` and
   `machine:` stay four-state — a binding carries an account or a host no single action
   uses up — `reminders:` is a dial for the whole run, and `recreate:` is a per-run unlock;
   the API refuses `allow once` for those four.
@@ -858,15 +858,15 @@ call declaring an undecided store secret files one blocking request covering eve
 undecided name.
 
 A request for a RESERVED UTIL carries that exposure WITH it (F562). An access request for
-`util:<name>` is widened where the decision record is written (`engine/grantsecrets.widen`, at
-`interact.handle_ask`) to also name `secret:<NAME>` for every secret that util declares — so
+`util:<name>` is widened where the decision record is written (`engine/asks/exposure.widen`, at
+`protocol.handle_ask`) to also name `secret:<NAME>` for every secret that util declares — so
 ONE decision makes the granted util usable, instead of the routine's first call running
 straight into a second blocking request for the same capability
 (`bkm-foerder-steward:20260925-062318` filed exactly that; R2106 is the same shape from the
 permissions side). Three bounds keep it a grant rather than a back door: it is VERB-BOUNDED
 (R2622 — a `NAME@verb` secret rides only with a grant reaching that verb, so `util:signal:read`
 carries nothing bound to `send`), it covers only what an exposure decision is ever about
-(`secretgate._exposable`: REQUIRED names present in the central store and not shadowed by the
+(`exposure.exposable`: REQUIRED names present in the central store and not shadowed by the
 routine's own, never an OPTIONAL `?` one), and it carries only UNDECIDED names — an allow on a
 util never re-opens a tombstone. The widened ids are named in the question text, because the
 Decisions card renders the prose: a click that exposes a credential says so. The REQUEST is
@@ -879,7 +879,7 @@ on every blocking decision, approvals included — instead ends the wait at once
 run as the observation of the action that asked: the operator's words, and the instruction to
 answer them and re-submit the same request (for the secret gate, the same call). Nothing is
 granted on it. The record stays open until the re-submission replaces it — a request's subject
-is its entity ids, whoever files it (`interact.handle_ask`) — and no unrelated ask can resolve
+is its entity ids, whoever files it (`protocol.handle_ask`) — and no unrelated ask can resolve
 it; a run that ends without re-submitting leaves it open as deferred.
 
 What is deliberately NOT an entity — structurally impossible stays impossible, never a

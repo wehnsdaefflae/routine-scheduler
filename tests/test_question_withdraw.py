@@ -132,7 +132,7 @@ def test_a_queued_answer_wins_over_a_late_withdrawal(client):
 
 
 def test_a_blocking_card_is_deferred_not_withdrawn(client):
-    """It parks a live run, and that run is the asker: it sits in `interact._await_reply`, so
+    """It parks a live run, and that run is the asker: it sits in `protocol._await_reply`, so
     withdrawing the card would leave it waiting for one that no longer exists."""
     c, tmp = client
     routines = tmp / "routines"

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 SOURCE = "provenance"
 KIND = "provenance_hold"
 #: The tally key and `remind_feedback` id — `<rule>/<id>`-shaped, so a label routes through the
-#: rule-assist path (engine/assists/assist_label.py) and the tally lands beside the assists'.
+#: rule-assist path (engine/assists/holdlabels.py) and the tally lands beside the assists'.
 KEY = "provenance/outbound"
 #: Verbs that send. ONE vocabulary with the claim audit's reading of a send attempt.
 SEND_VERBS = frozenset({"send", "post", "push"})
@@ -99,6 +99,6 @@ def hold(loop: EngineLoop, action: dict, rendered: str) -> dict | None:
     if not is_outbound(loop, action):
         return None
     hold_seam.mark_held(loop, SOURCE, KEY)
-    loop.assist_owed[KEY] = loop.assist_owed.get(KEY, 0) + 1
+    loop.assists.owed[KEY] = loop.assists.owed.get(KEY, 0) + 1
     assist_stats.record(loop.ctx.routine.dir, KEY, "fires")
     return {"kind": KIND, "action": rendered, "ingested": dict(loop.ingested), "key": KEY}

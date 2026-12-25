@@ -435,16 +435,16 @@ def test_a_hold_does_not_spend_an_allow_once_grant(make_routine, scripted, monke
     """D65/D76: a once-grant is spent by USE, not by attempt — and a hold is the purest
     attempt-without-use there is. Spending it would deny the re-emitted action that the
     hold's own contract calls the confirmation to proceed."""
-    from rsched.engine.asks import requests as requests_mod
+    from rsched.engine.asks import grantoverlay
 
     seen: list[str] = []
-    real = requests_mod.consume_once_grants
+    real = grantoverlay.consume_once_grants
 
     def spy(loop, action, obs):
         seen.append(action["kind"])
         return real(loop, action, obs)
 
-    monkeypatch.setattr(requests_mod, "consume_once_grants", spy)
+    monkeypatch.setattr(grantoverlay, "consume_once_grants", spy)
     _d, _ep, status, events = _run(
         make_routine, scripted, [util("danger"), util("danger"), finish()],
         local=[reminder(rid="rem-h", regex="^util:danger", desc="it wipes things")])
@@ -531,7 +531,7 @@ def test_two_asks_in_one_turn_get_two_decision_records(tmp_path):
     """
     from types import SimpleNamespace
 
-    from rsched.engine.asks.interact import _free_qid
+    from rsched.engine.asks.protocol import _free_qid
     from rsched.messages.questions import file_question, resolve_question
 
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path), run_ts=TS, turn=5,
@@ -556,7 +556,7 @@ def test_a_grant_that_lands_mid_run_does_not_truncate_the_store(make_routine, sc
     """The set is read once at boot — and at level `none` it is not read at all. A
     `reminders:*` grant arriving mid-run must re-read it, or the run's first write rebuilds
     state/reminders.json from an empty in-memory set and drops everything already there."""
-    from rsched.engine.asks import requests as requests_mod
+    from rsched.engine.asks import grantoverlay
 
     d = make_routine(slug="remr")
     set_capabilities(d, reminders="none")        # the config level: the layer is OFF at boot
@@ -566,9 +566,9 @@ def test_a_grant_that_lands_mid_run_does_not_truncate_the_store(make_routine, sc
 
     def grant_at_boot(loop, pairs):              # stand in for the Decisions-page answer
         loop.ctx.granted_now = frozenset({"reminders:local"})
-        requests_mod.rebuild_policy(loop)
+        grantoverlay.rebuild_policy(loop)
 
-    monkeypatch.setattr(requests_mod, "apply_deferred_decisions", grant_at_boot)
+    monkeypatch.setattr(grantoverlay, "apply_deferred_decisions", grant_at_boot)
     monkeypatch.setattr("rsched.engine.loop.feeds.questions.collect_deferred_answers",
                         lambda *a, **k: [{"question": "may I?", "answer": "allow"}])
     ep = scripted([{**write_file("state/a.txt"),

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import yaml
 
 from helpers import server_for, set_capabilities
+from rsched.engine.assists.state import AssistState
 from rsched.engine.loop.runtime import run_routine
 from rsched.library import assists as lib
 from rsched.measures.health_cautions import cautions
@@ -36,7 +37,7 @@ def _patch_yaml(routine_dir, **keys) -> None:
 
 def _loop(routine_dir, owed: dict | None = None):
     """The two fields the label path reads — a run's own ledger and where its tally lives."""
-    return SimpleNamespace(assist_owed=dict(owed or {}),
+    return SimpleNamespace(assists=AssistState(owed=dict(owed or {})),
                            ctx=SimpleNamespace(routine=SimpleNamespace(dir=routine_dir)))
 
 
@@ -46,31 +47,31 @@ def test_an_assist_key_is_routed_to_the_assist_tally_and_a_reminder_id_is_not(tm
     """An assist key carries `/`; a reminder id cannot (`reminders.ID_RE`). That shape is the
     whole routing rule — and the reminder path must be reached UNCHANGED, because every label
     a reminder ever recorded goes through it."""
-    from rsched.engine.assists import assist_label
+    from rsched.engine.assists import holdlabels
 
     (tmp_path / "state").mkdir()
     took = []
     loop = _loop(tmp_path, {KEY: 1})
-    note = assist_label.apply(loop, {"id": KEY, "label": "would_have"},
+    note = holdlabels.apply(loop, {"id": KEY, "label": "would_have"},
                               lambda lp, fb: took.append(fb) or "reminder path")
     assert took == []                                  # the reminder path was NOT taken
     assert KEY in note and "would_have" in note
     assert assist_stats.read(tmp_path)[KEY]["would_have"] == 1
 
-    assert assist_label.apply(loop, {"id": "rem-mv", "label": "did"},
+    assert holdlabels.apply(loop, {"id": "rem-mv", "label": "did"},
                               lambda lp, fb: "reminder path") == "reminder path"
 
 
 def test_a_label_answers_one_hold_once_and_an_unheld_key_is_refused(tmp_path):
     """The reminder layer's own rule, mirrored: a label with no hold behind it is evidence
     about nothing (one run once labelled a single reminder 75 times against 5 fires)."""
-    from rsched.engine.assists import assist_label
+    from rsched.engine.assists import holdlabels
 
     (tmp_path / "state").mkdir()
     loop = _loop(tmp_path, {KEY: 1})
-    assert "labelled would_have" in assist_label.apply(loop, {"id": KEY, "label": "would_have"},
+    assert "labelled would_have" in holdlabels.apply(loop, {"id": KEY, "label": "would_have"},
                                                        lambda lp, fb: "")
-    second = assist_label.apply(loop, {"id": KEY, "label": "could_not"}, lambda lp, fb: "")
+    second = holdlabels.apply(loop, {"id": KEY, "label": "could_not"}, lambda lp, fb: "")
     assert "no hold of" in second and "once" in second
     assert assist_stats.read(tmp_path)[KEY]["could_not"] == 0
 

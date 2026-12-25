@@ -350,7 +350,7 @@ entry for what you are about to touch.
   the handlers — one shared branch checked before any kind's success wording
   (`observations.routines.QUEUEABLE_KINDS`), or a proposal reads as a completed action over an absent
   payload (R1200/R1183). The two handlers live in `engine/actions/admin_handlers.py` beside that
-  renderer; `interact.py` is the ASK protocol alone. `create_routine` carries what the
+  renderer; `protocol.py` is the ASK protocol alone. `create_routine` carries what the
   clarification settled beside the task, each in the user's own words and never folded into the
   instruction prose (R353): `pattern` + `setup` (the settings pattern and its answers),
   `done_when` (the recipe's `## Done when`), `finish_line` (judge-led outcomes and `until`),
@@ -373,13 +373,13 @@ entry for what you are about to touch.
   init so nothing is rewritten mid-flight) — and a routine may not revise ITSELF through this
   path, which the three own-recipe mechanisms already cover.
   `ask_user` asks ONE question or SEVERAL in one action (`questions:`, each entry with its own
-  fields — one decision record per question, sharing one `batch` id, `engine/asks/askbatch.py`; a batch
+  fields — one decision record per question, sharing one `batch` id, `engine/asks/batch.py`; a batch
   is never `mode: blocking`). Every record carries its CLASS, `blocking` or `closing`
   (`messages/askclass.py`), which is ORTHOGONAL to `mode`: the class says whether the asking run
   could do its work without the answer, `mode` whether its process waited for one. The subject
   sets the default (an access `request` is blocking, a plain question closing); the run overrides
   per question with `blocks_work: true`. **The class has a reader**: a run's own open CLOSING asks
-  ride its FINISH event (`closing_asks`, selected by `engine/asks/closingasks.py`) and the run page
+  ride its FINISH event (`closing_asks`, selected by `engine/asks/closing.py`) and the run page
   renders them on the finish banner with their options as buttons
   (`static/components/closing-asks.js`), answered through the one answer route — the run finished
   without them, so they reach the person reading what it DID instead of competing on the
@@ -390,7 +390,7 @@ entry for what you are about to touch.
   true for that option's answer to have been carried out — a `predicate` id, what it `reads`, and
   its `category` (`operator_act` = an act only he can perform, `routine_act` = one of the
   routine's own). A run files it through `ask_user`'s optional `proof` field — on a single ask
-  or per entry of a `questions` batch — which `engine/asks/askproof.py` checks where the action is
+  or per entry of a `questions` batch — which `engine/asks/grammar.py` checks where the action is
   validated: keyed by option (so the ask needs options), every option named with all three
   fields (`proofs.problems`), and `config_patch_live` refused on a question carrying no
   `config_patch`, since it would read negative forever. A predicate the registry
@@ -410,7 +410,7 @@ entry for what you are about to touch.
   `ask_user` carries an optional `default` — what the run DOES when a blocking ask times out —
   and an optional `request` ("<class>:<name>" entity id, entities.py): a typed ACCESS REQUEST the
   Decisions page settles with one of four decisions (allow/deny × now/forever). A `util:` request
-  is WIDENED where the record is written (`engine/grantsecrets.widen`) to also carry
+  is WIDENED where the record is written (`engine/asks/exposure.widen`) to also carry
   `secret:<NAME>` for each secret that util declares — verb-bounded, undecided-only, named in the
   question — so one decision makes a granted util usable (F562). Forever-decisions
   are written to routine.yaml by the WEB at click time (`grants:` rows = deny tombstones + secret
@@ -488,7 +488,7 @@ entry for what you are about to touch.
   `(moment, predicate) → line` entries that surface its operative line when it becomes
   relevant, so noticing the moment is the engine's job and not the model's. It is not a
   capability (holding the rule IS the decision), the predicate is named and resolved from
-  `engine/assists/assist_predicates.py` because a rule may never ship code, and the FILE-level seed sync
+  `engine/assists/predicates.py` because a rule may never ship code, and the FILE-level seed sync
   being add-only means a declaration reaches a live rule through `library/seed_sync.py` (docs/rule-assists.md).
   The MOMENT and the PAYLOAD are coupled: `pre-action` can only HOLD (a chosen action is only
   reachable by stopping it), the free moments can only REMIND. A hold — from either layer —
@@ -1257,7 +1257,7 @@ by a test, by the engine, or by a past incident.
   conversation above the composer, the run page). A blocking question is answered where the run
   is waiting, so a proposal the operator can read there and not take is the one state a decision
   surface must never be in (F807/R3060: he could only apply on the Decisions page and asked
-  why). That needs the LIVE question to be self-describing: `interact.handle_ask` publishes
+  why). That needs the LIVE question to be self-describing: `protocol.handle_ask` publishes
   `config_bridge.live_fields` (patch, resolved target, home) into status.json, because
   everything shown while a run blocks is built from that copy — the panels through the state
   stream, and the Decisions page's own live row, which `web/decisions_read` builds from
@@ -1274,7 +1274,7 @@ by a test, by the engine, or by a past incident.
   (R2197). The decline writes the ORDINARY answer payload — same consumption path, same archive
   — and adds the VALUE `decision: "declined"` (+ optional `reason`), which rides the answer pair
   to the asking run, the `/api/questions` row and the settled card's red `declined` chip. It is
-  deliberately NOT `engine/requests.DECISIONS`: those values decide an ENTITY and seed a run's
+  deliberately NOT `engine/asks/grantoverlay.DECISIONS`: those values decide an ENTITY and seed a run's
   grant overlay, so an access request's "no" stays `deny_now`/`deny_forever` and the decline
   route refuses that record with a 400 naming them.
   **And the ASKING ROUTINE can take its own card back** — `POST /api/questions/{qid}/retract`
@@ -1303,7 +1303,7 @@ by a test, by the engine, or by a past incident.
   overwrite the withdrawal row with `answered: true`.
   **The routes are not a run's way in**: a run's bearer is the routine token, which reaches no
   mutating route (`web/app.ROUTINE_TOKEN_MUTATIONS` is empty), so no run ever called either one.
-  A run replaces cards through `ask_user`'s `supersedes` (`engine/asks/asksupersede.py`), which
+  A run replaces cards through `ask_user`'s `supersedes` (`engine/asks/supersede.py`), which
   writes the same `superseded_by` move from the engine. It is asymmetric by design: the asking
   routine's OWN named cards are withdrawn at filing, but ANOTHER routine's are only named, and
   withdrawn when the operator ACCEPTS the replacement — an option picked or its patch applied,

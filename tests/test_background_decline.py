@@ -83,7 +83,7 @@ def test_a_declined_secret_is_withheld_from_a_backgrounded_util_not_refused(
     seen: list[set] = []
 
     def record(action, _ctx):
-        from rsched.engine.asks.secretgate import withheld_for_util
+        from rsched.engine.asks.exposure import withheld_for_util
         seen.append(withheld_for_util(_ctx, str(action.get("name"))).names)
         return {"kind": "util", "name": action.get("name"), "exit": 0, "stdout": "ran",
                 "stderr": ""}

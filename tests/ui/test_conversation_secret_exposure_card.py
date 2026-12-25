@@ -40,7 +40,7 @@ def _open_caps(ui_page):
 def test_a_conversation_exposes_a_store_secret_from_its_own_page(ui, ui_page):
     """The whole gap, through the browser: a secret nothing had asked for is handed over in
     advance, and the row lands in the conversation's own routine.yaml — the row the engine
-    reads (`engine/secretgate.secret_state`)."""
+    reads (`engine/asks/exposure.secret_state`)."""
     _store("NTFY_URL", "ZULIP_API_KEY")
     _slug, conv = start_conversation(ui, ui_page, "watch the ntfy topic")
     _set_grants(conv, {"util:signal": False})

@@ -48,7 +48,7 @@ export const waitsOnYou = (q) => {
 
 /** The CLASS this decision carries — `"blocking"` or `"closing"` (D212 (c)).
  *
- *  `messages/askclass.of`, client-side, and the same three-step reading `engine/closingasks.of_record`
+ *  `messages/askclass.of`, client-side, and the same three-step reading `engine/asks/closing.of_record`
  *  makes server-side — stated once here because the bands, the filter chips, the rank and the
  *  captions must all read one derivation or the toolbar and the page can disagree about a card:
  *

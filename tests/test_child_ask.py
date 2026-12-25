@@ -3,7 +3,7 @@
 import json
 
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.asks.interact import handle_ask
+from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import Transcript

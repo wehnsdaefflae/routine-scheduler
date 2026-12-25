@@ -125,13 +125,13 @@ class RunContext(RunMetering):
     # (rebuilt from the transcript on resume).
     seen_paths: set[str] = field(default_factory=set)
     # The run's ONE-TIME grant overlay (the "now" half of the grant model, entities.py),
-    # folded over the config GrantPolicy by requests.rebuild_policy, which saves it to the run
+    # folded over the config GrantPolicy by grantoverlay.rebuild_policy, which saves it to the run
     # dir (engine/asks/grantoverlay.py): a resumed leg keeps it. grant_args: a decision's datum.
     granted_now: set[str] = field(default_factory=set)
     denied_now: set[str] = field(default_factory=set)
     grant_args: dict = field(default_factory=dict)
     # The subset of granted_now armed as allow-once: revoked from BOTH sets once the next
-    # matching action lands (requests.consume_once_grants). Only TURN_ACTION_CLASSES.
+    # matching action lands (grantoverlay.consume_once_grants). Only TURN_ACTION_CLASSES.
     granted_once: set[str] = field(default_factory=set)
     # Machine shares actually mounted under mnt/<name>/ (proven at provisioning) and why each
     # missing one is missing — CAPABILITIES reports these, never config alone.

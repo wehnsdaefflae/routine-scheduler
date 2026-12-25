@@ -1,30 +1,10 @@
-"""The `restart` hook point's FIRE SITE — the only one outside a run (D152 step 9).
+"""The `restart` hook point's FIRE SITE: the daemon is exiting under live runs.
 
-`engine/assists/points.py` has carried `restart` with an empty `fires` since the registry shipped in
-0.458.0, and after steps 6-8 wired `child-exit`, `spawn` and `run-end` it was the last point
-the engine passed through with nothing firing at it. This is that point.
-
-## Why it cannot be an in-loop rung like the other seven
-
-Every other point is asked by the turn loop, which holds the run's context, its assist set and
-its fire guards (`engine/assists/assist.py`). This one happens when the DAEMON goes down under a
-live run: the engine is a separate process about to be killed, and the party that knows a restart is
-happening is the one exiting. So the site hands each live run's own directory to the carrier instead
-of reaching a loop — the same carrier `run-end` uses (`state/notes.md`, whose tail the next state
-digest renders), because a line written here is for whichever leg reads that file next: the
-automatic resume if the boot grants one, or the next scheduled run if it does not.
-
-## Why the resume note does not already do this
-
-`daemon/reap_resume.resume_after_restart` files an inbox message, and where it applies it is
-the better channel — it reaches the resumed leg as a message rather than as a note. But it only
-reaches a run the next boot actually RE-OPENS, and four things stop that: the resume cap is
-spent, the routine is paused, the mark never established the cause, or the run is simply gone.
-Those are exactly the cases where nothing records what happened, and they are the ones F746
-measured: 79 orphans over 50 boots, 15 of the 20 that carried a cause at all reading `unknown`.
-
-Best-effort throughout, like `restart.mark_graceful_exit` beside it: a diagnostic written on
-the way out may never delay or fail the shutdown it is describing.
+The only point fired from outside a run, since the party that knows is the one going down. No loop
+is left to ask, so each run's own files are read and what fires is appended to its routine's
+`state/notes.md`, for whichever leg reads that next. The boot's own resume note reaches only a run
+it RE-OPENS; this reaches the rest. Best-effort throughout: a diagnostic written on the way out may
+never delay or fail the shutdown it describes.
 """
 
 from __future__ import annotations
@@ -41,33 +21,28 @@ from rsched.engine.memory import notes
 from rsched.library import assists as lib
 from rsched.reminders import assist_stats
 
-from . import dispatch
+from . import points
 from .assist import rendered_line
-from .assist_predicates import PREDICATES, Situation
+from .predicates import Situation, satisfied
 
 log = logging.getLogger("rsched.engine.assists.restart_hook")
 
-#: The source the stamp names, as `engine/assist.at_run_end` names its own. A reader of
-#: `state/notes.md` must be able to tell a hook's line from the run's own, and WHICH hook.
+#: The source each line's stamp names: a reader must be able to tell a hook's line from the run's.
 SOURCE = "hook restart"
 
 
 @dataclass(frozen=True)
 class _Dir:
-    """`notes.append_line` resolves the file under `ctx.routine.dir` (engine/run_context)."""
+    """`notes.append_line` resolves the file under `ctx.routine.dir`."""
 
     dir: Path
 
 
 @dataclass(frozen=True)
 class _Target:
-    """The four fields the note carrier reads, and nothing else.
-
-    Declared rather than improvised so this site cannot drift from `notes.append_line`'s
-    contract: it stamps `run_ts`, `turn` and `phase`, and resolves the path through
-    `work_dir`, which takes an open task's workspace when there is one. A run the daemon is
-    killing has no task state to read from outside, so `job_dir` is None by construction and
-    the line lands in the routine's own `state/notes.md`.
+    """What `notes.append_line` reads of a run context, and nothing else. `job_dir` is None
+    because an open task cannot be read from outside its run: the line lands in the routine's
+    own notes.
     """
 
     routine: _Dir
@@ -77,36 +52,23 @@ class _Target:
     job_dir: None = None
 
 
-def _fires(assist: lib.Assist, situation: Situation) -> bool:
-    """This assist's predicate against the situation. Unknown predicate = does not fire.
-
-    `engine/assist._fire` is the in-loop twin and keeps two things this cannot: the
-    once-per-run guard (there is no run left to guard — this fires once, at the exit) and the
-    membership set a resumed leg rebuilds. What both share is routed through `hooks/dispatch`,
-    which is also what swallows a raising predicate.
-    """
-    predicate = PREDICATES.get(assist.predicate)
-    return bool(predicate and predicate.check(situation))
-
-
 def _for_run(server: Any, run: Any, reason: str) -> int:
     """Fire the point for ONE live run; the number of lines written."""
     run_dir = Path(run.run_dir)
-    status = read_json(run_dir / "status.json")
-    state = status.get("state", "unknown") if isinstance(status, dict) else "unknown"
-    turn = int(status.get("turn") or 0) if isinstance(status, dict) else 0
+    raw = read_json(run_dir / "status.json")
+    status = raw if isinstance(raw, dict) else {}
     cfg, _ = load_routine(run_dir.parent.parent)
     if cfg is None:
         return 0
-    candidates = [a for a in lib.for_rules(server.rules_home, list(cfg.rules or []))
-                  if a.moment == "restart"]
-    if not candidates:
-        return 0
-    situation = Situation(loop=None, restart={"state": state, "reason": reason,
-                                              "run_id": getattr(run, "run_id", "")})
-    target = _Target(routine=_Dir(dir=cfg.dir), run_ts=str(run.run_ts), turn=turn)
-    fired = dispatch.at("restart", candidates, lambda a: _fires(a, situation),
-                        payload=lambda a: a.payload)
+    situation = Situation(loop=None, restart={"state": status.get("state", "unknown"),
+                                              "reason": reason, "run_id": run.run_id})
+    fired = points.firing(
+        points.for_moment("restart"),
+        [a for a in lib.for_rules(server.rules_home, list(cfg.rules or []))
+         if a.moment == "restart"],
+        lambda a: satisfied(a, situation), payload=lambda a: a.payload)
+    target = _Target(routine=_Dir(dir=cfg.dir), run_ts=str(run.run_ts),
+                     turn=int(status.get("turn") or 0))
     for assist in fired:
         notes.append_line(target, rendered_line(assist), source=SOURCE)
         assist_stats.record_fire(cfg.dir, assist)
@@ -116,19 +78,15 @@ def _for_run(server: Any, run: Any, reason: str) -> int:
 def at_daemon_exit(server: Any, runs: Iterable[Any], reason: str) -> int:
     """Fire the `restart` point for every run still live at the exit; lines written.
 
-    `runs` are the daemon's own active runs (`runner.active.values()`) rather than a scan of
-    disk: the runner is what knows which engines this process is about to take down with it,
-    and a status file can lag by a turn. A run parked on a question is among them and the
-    predicate declines it — nothing is being cut there.
+    `runs` are the runner's own active runs, not a scan of disk: the runner knows which engines
+    this exit takes down with it, and a status file can lag by a turn.
     """
     written = 0
     for run in list(runs):
         try:
             written += _for_run(server, run, reason)
-        except Exception as exc:        # see the module docstring: a diagnostic written on the
-            log.warning("restart hook skipped %s: %s",      # way out may never fail or delay
-                        getattr(run, "run_id", "?"), exc)   # the shutdown it describes
-
+        except Exception as exc:    # one run's broken state must not cost the others their line
+            log.warning("restart hook skipped %s: %s", getattr(run, "run_id", "?"), exc)
     if written:
         log.warning("restart hook: %d note line(s) written for the next leg", written)
     return written

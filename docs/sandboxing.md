@@ -571,7 +571,7 @@ name files a blocking access request on first use; docs/rules-permissions.md). A
 RESERVED UTIL carries those rows with it (F562): an access request for `util:<name>` also names
 `secret:<NAME>` for each secret that util declares, so one decision makes the granted util
 usable instead of the call running straight into a second blocking request — verb-bounded, so a
-`NAME@verb` secret rides only with a grant reaching that verb (`engine/asks/grantsecrets.py`). A
+`NAME@verb` secret rides only with a grant reaching that verb (`engine/asks/exposure.py`). A
 ROUTINE-SCOPED secret (`secrets.d/<slug>.env`, the *Own secrets* section on the routine page
 or in a conversation's capabilities panel) has
 no such decision: it is the routine's own, implicitly exposed to its runs and to no other

@@ -65,7 +65,7 @@ def test_decline_without_a_reason_still_states_the_refusal(client):
 def test_decline_refuses_an_access_request_and_names_the_typed_decision(client):
     """An access request's "no" is `deny_now`/`deny_forever` — the values the engine reads to
     deny the grant, and the only ones that settle a blocking request's wait
-    (`engine/interact._held_not_settled`). A question-scoped word there would be held as
+    (`held_not_settled`). A question-scoped word there would be held as
     chatter while the run kept waiting, so the route refuses and says which word to use."""
     c, tmp = client
     _pending(tmp, "q-req", question="May I write ~/project?", request=["fs-write:~/project"])
@@ -117,7 +117,7 @@ def test_a_blocking_record_can_be_declined_too(client):
     ans = read_json(routines / "apir" / "inbox" / "answer-q-blk.json")
     assert ans["decision"] == "declined"
     # the head word of the phrase is an explicit decline, so a blocking APPROVAL record is
-    # SETTLED by it rather than held as chatter (engine/interact._DECLINE_WORDS)
+    # SETTLED by it rather than held as chatter (engine/asks/protocol._DECLINE_WORDS)
     assert ans["text"].split()[0].strip(".,") == "declined"
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from rsched.engine.actions import thenscript
-from rsched.engine.assists.assist_predicates import failure_key
+from rsched.engine.actions.actionschema import brief_value
 from rsched.execution import scripts
 from rsched.utils import library
 from rsched.utils.header import USAGE_ERROR_EXIT, parse_header
@@ -92,7 +92,7 @@ def is_usage_refusal(ctx, obs: dict) -> bool:
 
 def failure_tally_key(ctx, action: dict, obs: dict) -> str:
     """The key this observation's failure is tallied under, or "" when it is not a failure to
-    count. The tally (`loop._observe`) and its reader (`assist_predicates._repeated_failure`)
+    count. The tally (`loop._observe`) and its reader (`predicates.repeated_failure`)
     both ask here, so they cannot disagree.
     """
     if not is_failure(obs):
@@ -101,7 +101,17 @@ def failure_tally_key(ctx, action: dict, obs: dict) -> str:
     if (code and code in declared_informational(_callee_source(ctx, action))
             and not is_failure({**obs, "exit": 0})):
         return ""       # the declared code was the ONLY thing wrong with this observation
-    return failure_key(action)
+    return _failure_key(action)
+
+
+def _failure_key(action: dict) -> str:
+    """What makes two failures "the same call": the kind and the thing it acted on. A util or
+    script is identified by its name alone — a second attempt with different flags at the util
+    that failed is the same call retried.
+    """
+    kind = str(action.get("kind") or "")
+    name = action.get("name") if kind in ("util", "script") else brief_value(action)
+    return f"{kind}:{name or ''}"
 
 
 def _callee_source(ctx, action: dict) -> str:

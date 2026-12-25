@@ -8,8 +8,8 @@ import pytest
 from rsched.config import ServerConfig, load_routine
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
-from rsched.engine.asks import askbatch
-from rsched.engine.asks.interact import handle_ask
+from rsched.engine.asks import batch
+from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import Transcript
@@ -48,7 +48,7 @@ def test_a_batch_files_one_record_per_question_sharing_a_batch_id(make_routine):
     ctx = _ctx(d)
     ctx.turn = 7
 
-    obs = askbatch.handle(_loop(ctx), {
+    obs = batch.handle(_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which folder do the invoices live in?", "options": ["a", "b"]},
@@ -78,7 +78,7 @@ def test_a_batch_never_blocks_the_process(make_routine):
     ctx = _ctx(d)
     ctx.turn = 2
 
-    obs = askbatch.handle(_loop(ctx), {
+    obs = batch.handle(_loop(ctx), {
         "kind": "ask_user",
         "questions": [{"question": "One?"}, {"question": "Two?"}]}, poll_s=0.01)
 
@@ -93,7 +93,7 @@ def test_the_subject_sets_the_default_class(make_routine):
     ctx = _ctx(d)
     ctx.turn = 3
 
-    askbatch.handle(_loop(ctx), {
+    batch.handle(_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which wording do you prefer?"},
@@ -110,7 +110,7 @@ def test_the_run_may_override_one_question_to_blocking(make_routine):
     ctx = _ctx(d)
     ctx.turn = 4
 
-    askbatch.handle(_loop(ctx), {
+    batch.handle(_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which of the two tones?"},
@@ -195,7 +195,7 @@ def test_the_count_is_what_reached_his_page(make_routine):
     ctx = _ctx(d)
     ctx.turn = 9
 
-    obs = askbatch.handle(_loop(ctx), {
+    obs = batch.handle(_loop(ctx), {
         "kind": "ask_user",
         "questions": [
             {"question": "Which folder do the invoices live in?"},

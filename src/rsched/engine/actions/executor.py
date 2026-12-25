@@ -9,7 +9,7 @@ model is a util capability, so no EFFECT kind buys inference).
 `script`, the third way a run executes code, is here but reached through
 actionroute.py, which puts the call-time secret gate in front of it and of `util`. Every other
 kind has its own handler there — the child-run kinds in subruns.py (`wait` in wait.py),
-ask_user in interact.py, the library authoring kinds in authoring.py — and `finish` never leaves
+ask_user in protocol.py, the library authoring kinds in authoring.py — and `finish` never leaves
 the loop. Each observation dict feeds the transcript event and the next user message.
 """
 
@@ -217,7 +217,7 @@ def do_util(action: dict, ctx: RunContext) -> dict:  # noqa: PLR0911 — many sm
     # A declared secret the routine may not see is WITHHELD from the child env rather than
     # blocking the call — an optional (`?`) one, or a REQUIRED one the user DECLINED (a decline
     # protects the credential, not the util). The observation says what was lost.
-    from rsched.engine.asks.secretgate import withheld_for_util, withheld_verb_scoped
+    from rsched.engine.asks.exposure import withheld_for_util, withheld_verb_scoped
     withheld = withheld_for_util(ctx, name)
     # One policy object for the jail AND the dead-root note, so the two cannot disagree.
     policy = sandbox.policy_for_ctx(ctx)
@@ -273,7 +273,7 @@ def do_script(action: dict, ctx: RunContext) -> dict:
     the recipe's fs jail, and `gu` on PATH only for a script that declares calls. Same
     truncation + spill as a util call. The loop's secret gate ran before this.
     """
-    from rsched.engine.asks.secretgate import secret_state, withheld_for_call
+    from rsched.engine.asks.exposure import secret_state, withheld_for_call
     from rsched.execution import scripts
     from rsched.secrets.store import load_secrets
     name = str(action.get("name") or "")

@@ -5,7 +5,7 @@ Its own module because `engine/actions/actionschema.py` is over the size bar (D2
 `questions` is ask_user's alone; its description stays clause-led (`ask_user: …`), as
 `kindsurface._project_description` needs. Every per-question sub-field is declared on the ITEM,
 because `additionalProperties: False` strips an undeclared sub-field SILENTLY; the ask grammar
-(`engine/asks/askfields.py`) refuses what does not belong.
+(`engine/asks/grammar.py`) refuses what does not belong.
 
 A batch is N records sharing a batch id in one action — one turn instead of N. It is NOT a
 waiting mode: `mode: "blocking"` keeps its meaning and a batch is filed and carried on from.
@@ -33,7 +33,7 @@ QUESTIONS_FIELD = {
                    "a batch id. Not a waiting mode: a batch is filed and you carry on",
 }
 
-#: `supersedes`' ask_user clause, appended to the report field it shares (`engine/asksupersede`).
+#: `supersedes`' ask_user clause, appended to the report field it shares (`engine/asks/supersede`).
 SUPERSEDES_ASK = (" · ask_user: OPTIONAL — open decision qids this question REPLACES, yours or "
                   "another routine's you found wrong. Yours are withdrawn now; another's when "
                   "the user accepts yours. Never ask them to decline a card")
@@ -59,7 +59,7 @@ BLOCKS_WORK_FIELD = {
 }
 
 
-#: D220: what would show each option's answer was CARRIED OUT (`engine/asks/askproof.py`). Only the
+#: D220: what would show each option's answer was CARRIED OUT (`engine/asks/grammar.py`). Only the
 #: registry's one predicate is named, because a run choosing one reads this and nothing else.
 PROOF_FIELD = {
     "type": "object",

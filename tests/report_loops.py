@@ -16,7 +16,7 @@ def _loop(tmp_path, *, slug="some-routine", run_id="some-routine:20260726-020000
     home.mkdir(parents=True, exist_ok=True)
     bare_routine(home, slug)
     # F621: a report carrying `options` ALSO files a decision record, through the same
-    # `interact` seam an ask_user uses — so the ctx carries what that seam reads: the
+    # `protocol` seam an ask_user uses — so the ctx carries what that seam reads: the
     # routine's own dir (where a person reads the record), the run_ts the record is stamped
     # and linked back with, the transcript the asking is recorded in, and the churn counter.
     events: list[tuple[str, dict]] = []

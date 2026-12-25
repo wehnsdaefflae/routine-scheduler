@@ -69,7 +69,7 @@ def test_the_specimen_runs_with_the_declined_secret_withheld(make_routine, scrip
     assert obs["exit"] == 0
     assert "declined_secrets" not in obs, (
         "`declined_secrets` means the call did NOT run to three consumers "
-        "(observations._FAILURE_KEYS, requests._UNDISPATCHED_KEYS, format_observation): a "
+        "(observations._FAILURE_KEYS, grantoverlay._UNDISPATCHED_KEYS, format_observation): a "
         "call that ran must not carry it")
     assert obs["withheld_declined"] == 1
     # the exposure question was never asked: a recorded decline is an answer already given
@@ -247,7 +247,7 @@ def _vision_library(tmp_path, monkeypatch, *, grants: dict):
 def test_the_engine_s_own_call_is_refused_where_the_run_s_is_withheld_from(tmp_path,
                                                                           monkeypatch):
     """D213's two meanings, over ONE declined row and one declaring util."""
-    from rsched.engine.asks.secretgate import withheld_for_util
+    from rsched.engine.asks.exposure import withheld_for_util
     from rsched.engine.files import mediaops
 
     ctx = _vision_library(tmp_path, monkeypatch, grants={f"secret:{VISION_KEY}": False})
@@ -289,12 +289,12 @@ def test_both_sites_state_the_distinction_in_prose():
     """
     from pathlib import Path
 
-    from rsched.engine.asks import secretgate
+    from rsched.engine.asks import exposure
     from rsched.engine.files import mediaops
 
     repo = Path(__file__).resolve().parents[1]
     sites = {"engine/files/mediaops.vision_describe": mediaops.vision_describe.__doc__ or "",
-             "engine/asks/secretgate": secretgate.__doc__ or "",
+             "engine/asks/exposure": exposure.__doc__ or "",
              "docs/sandboxing.md": (repo / "docs" / "sandboxing.md").read_text(),
              "docs/rules-permissions.md": (repo / "docs"
                                            / "rules-permissions.md").read_text()}

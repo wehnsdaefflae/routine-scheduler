@@ -8,8 +8,8 @@ from rsched.config import ServerConfig, load_routine
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.schema import schema_questions
-from rsched.engine.asks import askbatch
-from rsched.engine.asks.interact import handle_ask
+from rsched.engine.asks import batch
+from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.observations.render import format_observation
@@ -158,7 +158,7 @@ def test_a_batch_carries_each_entrys_proof_and_says_so_once(make_routine):
          "options": ["keep", "drop"]}])
     assert validate_action(action) == []
 
-    obs = askbatch.handle(_loop(ctx), action, poll_s=0.01)
+    obs = batch.handle(_loop(ctx), action, poll_s=0.01)
 
     by_q = {r["question"]: r for r in _records(d)}
     assert set(by_q["Raise it?"]["proof"]) == {"raise it to 90"}

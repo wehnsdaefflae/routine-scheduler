@@ -124,13 +124,13 @@ def test_a_thread_folded_by_a_lifecycle_fact_is_not_counted(tmp_path):
 
 
 def test_the_finish_hold_predicate_reads_the_stream(tmp_path):
-    """`assist_predicates._unclosed_delivered_report` HOLDS a run's finish, and what is still
+    """`predicates.unclosed_delivered_report` HOLDS a run's finish, and what is still
     owed comes from the stream: with the ledger file emptied, the closed hand-off is not owed
     and the open one still is.
     """
     from types import SimpleNamespace
 
-    from rsched.engine.assists import assist_predicates
+    from rsched.engine.assists import predicates
     from rsched.messages.reports.ledger import read_reports
     from rsched.messages.reports.threads import still_owed
 
@@ -144,6 +144,6 @@ def test_the_finish_hold_predicate_reads_the_stream(tmp_path):
     situation = SimpleNamespace(ctx=SimpleNamespace(
         reports_open=["R1", "R2"], routine=SimpleNamespace(slug="b"),
         server=SimpleNamespace(routines_home=home)), loop=SimpleNamespace())
-    assert assist_predicates._unclosed_delivered_report(situation) is True
+    assert predicates.unclosed_delivered_report(situation) is True
     situation.ctx.reports_open = ["R1"]
-    assert assist_predicates._unclosed_delivered_report(situation) is False
+    assert predicates.unclosed_delivered_report(situation) is False

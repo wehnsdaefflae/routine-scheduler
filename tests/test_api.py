@@ -1320,7 +1320,7 @@ def test_routine_detail_reports_lane_managed_state(client):
 def test_allow_once_gates_on_once_grantable_classes_at_the_endpoint(client):
     """D65/D76: allow_once settles a once-grantable request like allow_now (nothing
     persists) — turn-action classes AND, since D76, secret/fs (spent at the next util
-    invocation that receives them, engine/requests._once_match); a connection request
+    invocation that receives them, engine/asks/grantoverlay._once_match); a connection request
     still refuses with 400 (a binding, not a spendable use)."""
     c, tmp = client
     routines = tmp / "routines"

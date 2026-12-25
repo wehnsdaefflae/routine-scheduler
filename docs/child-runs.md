@@ -196,7 +196,7 @@ hook whose inbox write FAILED is recorded `disposition: open` and reads there as
 — the write failed"*; since the hook carries no `R<n>`, that panel is the only place a lost
 hand-back is visible at all.
 
-**Asking the user.** A child never blocks a run on a person (`interact.handle_ask` forces
+**Asking the user.** A child never blocks a run on a person (`protocol.handle_ask` forces
 `mode: deferred` at depth > 0 — a child has no speaking turn with the user), so its question
 becomes a durable DECISION RECORD like any other. That record is filed into the ROUTINE's own
 `questions/pending/`, never the child's dir: `runs/<ts>/sub/<n>/questions/pending/` is a path no

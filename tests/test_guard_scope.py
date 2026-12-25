@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from assist_builders import TS, _hold_rule, _rule, _write_root
 from helpers import seed_local_reminders, server_for, set_capabilities, transcript_events
 from rsched.endpoints.base import EndpointError
+from rsched.engine.assists.state import AssistState
 from rsched.engine.loop import guardscope, hold
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.reminders.layer import ReminderState
@@ -281,24 +282,24 @@ def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
         _obs(5, kind="finish", rejected=True, claims_unsupported=["d1", "g2"], message="m"),
     ]
     loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=False),
-                           reminders=ReminderState())
+                           reminders=ReminderState(), assists=AssistState())
     guardscope.rebuild(loop, events)
     spent = hold.reminder_key("rem-1", "write_file path=state/x.txt")   # until that one runs
     assert loop.holds == {("reminder", spent), ("rule", "write_file path=/p/repo/a.py")}
-    assert loop.assists_fired == {"git-checkpoint/m", "ask-policy/m", "fix-the-cause/m",
+    assert loop.assists.fired == {"git-checkpoint/m", "ask-policy/m", "fix-the-cause/m",
                                   "decision-record/m"}
-    assert loop.assist_finish_deferred is True
-    assert loop.assist_undo_points == {Path("/q/repo")}
+    assert loop.assists.finish_deferred is True
+    assert loop.assists.undo_points == {Path("/q/repo")}
     assert loop._challenged == {"d1", "g2"}
     assert loop._evict_warned is True
     assert loop.reminders.owed == {"rem-1": 1}
     # the next reply of a conversation reads none of it
     loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=True),
-                           reminders=ReminderState())
+                           reminders=ReminderState(), assists=AssistState())
     guardscope.rebuild(loop, [*events, _fin(authored=True)])
-    assert (loop.holds, loop.assists_fired, loop._challenged, loop.reminders.owed) == (
+    assert (loop.holds, loop.assists.fired, loop._challenged, loop.reminders.owed) == (
         set(), set(), set(), {})
-    assert loop.assist_finish_deferred is False and loop._evict_warned is False
+    assert loop.assists.finish_deferred is False and loop._evict_warned is False
 
 
 def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
@@ -324,7 +325,7 @@ def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
         act(4, "rem-3"), held(4, "rem-3"),                       # held, then labelled
         act(5, "rem-2"), _obs(5, kind="write_file", rejected=True, reason=RESERVED_REFUSAL),
     ]
-    loop = SimpleNamespace(reminders=ReminderState())
+    loop = SimpleNamespace(reminders=ReminderState(), assists=AssistState())
     resume.rebuild(loop, events)
     assert loop.reminders.owed == {"rem-2": 1}
     labelled = {**finish(), "remind_feedback": {"id": "rem-2", "label": "did"}}
@@ -368,7 +369,7 @@ def test_a_resumed_leg_applies_the_op_an_asked_back_finish_carried():
                "payload": {"kind": "finish", "remind": op}},
               {"type": "observation", "turn": 1,
                "payload": {"kind": "finish", "rejected": True, "asked_back": True}}]
-    loop = SimpleNamespace(reminders=ReminderState())
+    loop = SimpleNamespace(reminders=ReminderState(), assists=AssistState())
     resume.rebuild(loop, events[:1])
     assert loop.reminders.replayed == {replay_key("remind", op)}
     resume.rebuild(loop, events)

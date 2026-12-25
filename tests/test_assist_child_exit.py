@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.assists import assist, dispatch, points
-from rsched.engine.assists.assist_child import child_fell_short
+from rsched.engine.assists import assist, points
+from rsched.engine.assists.predicates import child_fell_short
+from rsched.engine.assists.state import AssistState
 from rsched.library import assists as lib
 
 RULE = "evidence-discipline"
@@ -36,9 +37,7 @@ class _Transcript:
 def _loop(tmp_path, assists_list: list[lib.Assist]):
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, rules=[RULE]),
                           transcript=_Transcript(), user_replies=0, turn=1)
-    return SimpleNamespace(ctx=ctx, assists=assists_list, assists_fired=set(),
-                           assist_finish_deferred=False, assist_user_replies=0,
-                           assist_undo_points=set(), assist_undo_found=None, messages=[])
+    return SimpleNamespace(ctx=ctx, assists=AssistState(declared=assists_list), messages=[])
 
 
 def _row(status: str = "partial", n: int = 1) -> dict:
@@ -69,21 +68,14 @@ def test_the_predicate_is_inert_without_a_child_row():
 
 
 def test_child_exit_is_a_live_point_that_names_its_seam():
-    """The honest half of "are hooks fully implemented": a point that fires names the engine
-    seam that fires it, and the gap list shrinks by exactly this one.
-    """
-    point = points.point("child-exit")
-    assert point is not None
-    assert point.live is True
+    """A point names the engine seam that fires it, the one place to look."""
+    point = points.POINTS["child-exit"]
     assert point.fires == ("rule",)
     assert "announce_finished_subruns" in point.site
-    assert dispatch.live("child-exit") is True
-    gaps = {n for n in points.POINT_NAMES if not points.point(n).live}
-    assert gaps == set()            # steps 7-9 wired the rest; no point is dead any more
 
 
 def test_child_exit_cannot_hold_and_carries_both_free_payloads():
-    assert dispatch.holds("child-exit") is False
+    assert "child-exit" not in points.HOLDING_POINTS
     assert points.allows("child-exit", "remind") is True
     assert points.allows("child-exit", "action") is True
     assert points.allows("child-exit", "hold") is False

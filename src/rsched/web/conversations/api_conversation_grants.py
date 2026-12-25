@@ -14,7 +14,7 @@ The allow half came second and closes the rest of the gap. F783 gave the operato
 a `grants:` TRUE row — what a Decisions `allow_forever` writes for the one class with no native
 switch, `secret:` (`entities.TRUE_ROW_CLASSES`, `grants_apply.apply_forever`) — stayed invisible
 on every surface the console has. The engine honours it for a conversation exactly as for a
-routine (`engine/secretgate.secret_state` reads the row and the util call receives the value),
+routine (`engine/asks/exposure.secret_state` reads the row and the util call receives the value),
 so the operator could not read what a thread had been granted and could not take it back short
 of hand-editing routine.yaml. The ROUTINE page shows its allow rows in *Secret exposure* and can
 set one back to "ask on first use"; no conversation had either. Clearing a held row returns the
@@ -132,7 +132,7 @@ def _declined(conv_dir: Path) -> list[str]:
     them out because that page also carries a *Secret exposure* dial able to return a withheld
     name to "ask on first use". A conversation has no such dial (its own-secrets card is the
     private `secrets.d` store, a different thing), so excluding them would reproduce exactly
-    this finding's defect for the secret class: `secretgate.secret_state` reads a
+    this finding's defect for the secret class: `exposure.secret_state` reads a
     `secret:NAME: false` row as denied, and nothing would ever clear it.
     """
     return sorted(k for k, v in _raw_grants(conv_dir).items() if v is False)
@@ -237,7 +237,7 @@ def set_exposure(request: Request, slug: str, body: ExposureBody) -> dict:
     no accept, so a wholesale `grants` replace would drop a row that arrived in between. And the
     row written is exactly the row a Decisions `allow_forever` writes
     (`grants_apply.apply_forever` → `config.routine.record_grants`), so the engine honours both
-    identically (`engine/secretgate.secret_state`).
+    identically (`engine/asks/exposure.secret_state`).
 
     What this write can do is bounded by its key, not by its caller: it reads and writes
     `secret:<NAME>` and nothing else. It is operator-only like every write here
@@ -292,7 +292,7 @@ def list_held(request: Request, slug: str) -> dict:
     either side of the console, so a `secret:NAME: true` row a Decisions click wrote was
     invisible from the moment it landed: the operator could not read what a thread had been
     granted, and could not take it back short of hand-editing the file. The engine honours the
-    row identically for a routine and for a conversation (`engine/secretgate.secret_state`),
+    row identically for a routine and for a conversation (`engine/asks/exposure.secret_state`),
     which is what makes the missing surface a parity gap rather than a feature.
     """
     info = conversation_info(request, slug)

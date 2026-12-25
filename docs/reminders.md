@@ -92,7 +92,7 @@ observation-moment rule assist does, and they still count a `fires` and still as
 Each kind is tested at a **hook point** — `rsched/engine/assists/points.py`, the one table naming every
 moment the engine fires at, which the rule assists share (`docs/rule-assists.md`). The mapping is
 `points.TRIGGER_POINTS`, and the layer READS it: `engine/reminders/layer.matching_at` resolves the
-kind to its point and asks `hooks/dispatch.at`, so a kind whose delivery the point cannot carry
+kind to its point and asks `points.firing`, so a kind whose delivery the point cannot carry
 fires nothing instead of silently never matching, and a pattern that raises while being applied
 is one reminder that did not fire rather than a broken turn. A trigger kind and a hook point are
 not the same thing: the point says WHEN a hook is tested, the kind says WHAT it watches, so
@@ -512,7 +512,7 @@ not too broad?") — reaches the run at once, as the `[REMINDERS: …]` note on 
 carried the op: the operator's words, and the instruction to carry the same op again (as it was
 or revised), answering them in that action's `say`. Nothing reaches the curated store on it. The
 re-submission replaces the open approval because its subject is the reminder id the question
-names (`interact.handle_ask`); no unrelated ask can resolve it. A plain reply that is neither
+names (`protocol.handle_ask`); no unrelated ask can resolve it. A plain reply that is neither
 approve nor decline is still held as a delayed message while the run waits (D38).
 
 A denied scope routes to an access request (`reminders:local` / `reminders:global` are grant

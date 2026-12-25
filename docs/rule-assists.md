@@ -79,7 +79,7 @@ the events that FIRE a run (`rsched/scheduling/triggers.py`). Different concept,
 concept is worth more than matching the note this was designed from.
 
 A rule declares a check by NAME. The predicate itself lives in
-`engine/assists/assist_predicates.py`, because a rule is prose in a git-synced multi-writer
+`engine/assists/predicates.py`, because a rule is prose in a git-synced multi-writer
 directory and must never be able to ship code. The registry is what the linter validates
 against, so a predicate removed from the engine turns every rule declaring it into a loud lint
 error rather than a silently dead assist. Each predicate declares the moment it answers at,
@@ -296,14 +296,14 @@ live instance, which the entry carry deliberately never touches.
 
 | rule | moment | predicate | why this moment |
 |---|---|---|---|
-| `decision-record` | pre-finish | `notes-outgrew-memory` | the run's notes have piled up faster than its memory took them in — `state/notes.md` has gained ≥ 40 stamped lines since the newest `.memory/` note was written, or `.memory/INDEX.md` catalogs more than 25 notes (D260a, `engine/assists/assist_memory.py`). The finish is the last moment the knowledge is still in context, and the run's OWN `memory_write` this run silences it, so a run that already consolidated is never nagged. The two numbers are set off the live fleet, where 30 of 32 routines carry a zero backlog and the median index holds 9 entries — a healthy notebook never reaches either |
+| `decision-record` | pre-finish | `notes-outgrew-memory` | the run's notes have piled up faster than its memory took them in — `state/notes.md` has gained ≥ 40 stamped lines since the newest `.memory/` note was written, or `.memory/INDEX.md` catalogs more than 25 notes (D260a, `engine/assists/notebook.py`). The finish is the last moment the knowledge is still in context, and the run's OWN `memory_write` this run silences it, so a run that already consolidated is never nagged. The two numbers are set off the live fleet, where 30 of 32 routines carry a zero backlog and the median index holds 9 entries — a healthy notebook never reaches either |
 | `git-checkpoint` | pre-action | `uncheckpointed-repo-write` | the first edit into a git repo the ENGINE does not version — it commits its own working directory at run end, a granted project repo has no undo point unless the run makes one |
 | `fix-the-cause` | observation | `repeated-failure` | the same step has now failed twice; a third attempt at the same route would be tuning rather than diagnosing. A util or script may DECLARE a documented non-zero exit as informational (`informational-exits: 2` on its docstring header, read from source without running it) and those codes never count — a status poll of a detached gate returning its documented "not finished yet" is the tool working as designed, and a rule that fires on healthy behaviour trains a run to dismiss it (F711, `engine/observations/outcome.py`). Only the exact declared codes stop counting, and only when the exit is the ONLY thing wrong with the observation |
 | `fix-the-cause` | boundary | `user-corrected` | a correction has just landed; "what standing preference does this imply" is answerable now and stale later |
 | `ask-policy` | observation | `capability-denied` | a call was just refused for a missing grant; the access request is the next step — never a reason to finish partial |
 | `ask-policy` | boundary | `asks-piling-up` | several decisions are waiting on the user, which is the shape the rule is about |
 | `interface-craft` | pre-finish | `rendered-output-unseen` | the run wrote a page, a picture or a document people will look at and never looked at the rendered result |
-| `outcome-first` | boundary | `outcome-questioned` | a person's words — at boot, between runs, or mid-run — question what the routine PRODUCES ("do you even…", "zero interviews", "you need to get better"); answered then with the outcome and a change to what produces it, never with another self-check, which is what every such complaint had turned into before (engine/assists/assist_outcome.py — a plain vocabulary over the person's own words, read only when they spoke) |
+| `outcome-first` | boundary | `outcome-questioned` | a person's words — at boot, between runs, or mid-run — question what the routine PRODUCES ("do you even…", "zero interviews", "you need to get better"); answered then with the outcome and a change to what produces it, never with another self-check, which is what every such complaint had turned into before (engine/assists/predicates.py — a plain vocabulary over the person's own words, read only when they spoke) |
 | `problem-routing` | pre-finish | `unclosed-delivered-report` | the run was handed work by another routine and is ending without answering it — after the finish nothing is left that can close the row but a person reading the ledger |
 
 `git-checkpoint` is the rung the design note reserves for HOLD: a crisp pre-action predicate
@@ -314,7 +314,7 @@ nothing more. It is overridable like every payload: re-emit the action and it ru
 
 A tree clean at HEAD is already an undo point, so a write into one is not held — and it stays
 one for the whole run, because HEAD restores what the run found. The predicate remembers each
-repo it found clean (`loop.assist_undo_points`); asking `git status` afresh at every write read
+repo it found clean (`loop.assists.undo_points`); asking `git status` afresh at every write read
 the run's OWN first edit as uncommitted work, and held its second edit into the same clean repo.
 "The whole run" spans its legs: the finding is named on the observation of the write the check
 let through (`undo_point`), and a resumed leg rebuilds the set from it — the same false hold
@@ -346,7 +346,7 @@ a turn-costing rung.
 It is four coupled parts, and had to be all four together, because until every one landed the
 label had nowhere to go:
 
-- **`remind_feedback` routed by id SHAPE** (`engine/assists/assist_label.py`). One side field carries
+- **`remind_feedback` routed by id SHAPE** (`engine/assists/holdlabels.py`). One side field carries
   both layers' labels: a reminder id cannot contain `/` and an assist key always does
   (`<rule>/<assist id>`), so the shape decides the route and an id of neither keeps the
   reminder layer's refusal. Before this it answered an assist key with "no reminder … is live
@@ -361,7 +361,7 @@ label had nowhere to go:
   (`engine/observations/holds.py`): the hold names the assist key to carry, the four labels and their
   gloss, on the turn the run is re-deciding the action anyway.
 
-A label answers one hold, once (`loop.assist_owed`, rebuilt across a resume beside the hold
+A label answers one hold, once (`loop.assists.owed`, rebuilt across a resume beside the hold
 ledger it pairs with) — a label with no hold behind it is evidence about nothing. The channel
 is `remind_feedback`'s own, so a routine whose `reminders` dial is `none` cannot label an
 assist hold either: the field is projected out of its schema entirely, and its holds show as

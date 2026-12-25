@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 from rsched.core.paths import atomic_write_yaml, read_yaml
-from rsched.engine.asks.requests import (
+from rsched.engine.asks.grantoverlay import (
     apply_decision,
     apply_deferred_decisions,
     consume_once_grants,

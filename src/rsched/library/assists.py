@@ -4,7 +4,7 @@ An assist is a `(moment, predicate) -> line` declaration: a deterministic check 
 situation that surfaces the rule's operative line when the rule becomes relevant. Whether a run
 COMPLIED is usually not in its trace, but whether a rule is relevant is, so a rule nobody can
 check can still be timed. A document names a check and never ships one: the predicates are
-code, in `engine/assists/assist_predicates.py`, beside the runtime that delivers the line.
+code, in `engine/assists/predicates.py`, beside the runtime that delivers the line.
 """
 
 from __future__ import annotations

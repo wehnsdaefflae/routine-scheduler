@@ -1,7 +1,7 @@
 """The rule-ASSIST half of the offline gate replay (D266): which of a routine's rule assists
 would have fired in an archived run, beside which did.
 
-The predicates are asked through their own code (`assist_predicates.PREDICATES`) over a replay
+The predicates are asked through their own code (`predicates.PREDICATES`) over a replay
 situation rebuilt from the transcript up to each moment, exactly as `engine/assists/assist.py` would
 ask them live: once per guard scope, at most one pre-finish deferral, the user-replies watermark
 seeded at the first boundary, the failure tally through `outcome.failure_tally_key` before the
@@ -17,7 +17,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from rsched.engine.assists.assist_predicates import PREDICATES, Situation
+from rsched.engine.assists.predicates import PREDICATES, Situation
+from rsched.engine.assists.state import AssistState
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.observations.outcome import failure_tally_key
 from rsched.messages import channels
@@ -69,7 +70,7 @@ class _Replay:
                                    server=getattr(callee_ctx, "server", None),
                                    routine=getattr(callee_ctx, "routine", None))
         self.loop = SimpleNamespace(ctx=self.ctx, failures={}, turn_records=[],
-                                    assist_user_replies=None)
+                                    assists=AssistState())
         self.callee_ctx = callee_ctx
         self.would: dict[str, int] = {}        # key -> the turn it would have fired at
         self.finish_deferred = False
@@ -86,10 +87,10 @@ class _Replay:
                 self.would[a.key] = int(self.ctx.turn or 0)
 
     def boundary(self) -> None:
-        if self.loop.assist_user_replies is None:
-            self.loop.assist_user_replies = self.ctx.user_replies   # the leg's arrival edge
+        if self.loop.assists.user_replies is None:
+            self.loop.assists.user_replies = self.ctx.user_replies   # the leg's arrival edge
         self.ask(BOUNDARY, Situation(loop=self.loop))
-        self.loop.assist_user_replies = self.ctx.user_replies
+        self.loop.assists.user_replies = self.ctx.user_replies
 
     def observation(self, action: dict, obs: dict) -> None:
         from rsched.engine.finish.donothing import grounds_a_finish
@@ -127,7 +128,7 @@ def replay(events: list[dict], assists: list, callee_ctx=None) -> list[dict]:
     for i, ev in enumerate(events):
         etype, payload = ev.get("type"), ev.get("payload") or {}
         if etype == "user_injection" and payload.get("replay") is False:
-            state.loop.assist_user_replies = None   # a resumed leg's framing: a new arrival edge
+            state.loop.assists.user_replies = None   # a resumed leg's framing: a new arrival edge
         elif etype == "answer" or (etype == "user_injection" and _user_spoke(payload)):
             state.ctx.user_replies += 1     # a blocking answer IS the user's next message
         elif etype == "question" and payload.get("mode") == "deferred":

@@ -254,7 +254,7 @@ export function answerForm(q, {
  *
  * F807/R3060: a blocking question carrying a `config_patch` used to render here as prose with
  * no proposal and no control, because the live question published into status.json carried no
- * patch (`engine/asks/interact.py` now publishes `config_bridge.live_fields`). The operator — who
+ * patch (`engine/asks/protocol.py` now publishes `config_bridge.live_fields`). The operator — who
  * is READING the conversation the run is waiting in — could answer here and apply only on the
  * Decisions page, and nothing on this card said so. The apply control sits ABOVE the form
  * because answering is not applying (R2189, the operator's ruling of 2026-10-05): the patch

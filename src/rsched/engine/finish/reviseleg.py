@@ -148,7 +148,7 @@ def boot(loop: Any, prior_finish: dict) -> str:
     ctx = loop.ctx
     # no earlier finish: the leg's own status becomes the run's, and the note says "unknown"
     loop.revise_prior_status = str(prior_finish.get("status") or "")
-    loop.assists = []
+    loop.assists.declared = []
     budgets = ctx.budgets
     budgets.max_turns = LEG_TURNS if budgets.max_turns < 0 else min(budgets.max_turns, LEG_TURNS)
     if budgets.max_total_turns >= 0:   # the run-spanning cap must not refuse the approved edit

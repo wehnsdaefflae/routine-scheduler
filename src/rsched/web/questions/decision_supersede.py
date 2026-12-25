@@ -1,5 +1,5 @@
 """Accepting a replacement withdraws the cards it names — the operator's half of
-`engine/asksupersede`.
+`engine/asks/supersede`.
 
 A decision filed with `supersedes` takes the asking routine's own named cards back at filing;
 another routine's it only NAMES, because one routine never removes another's question on its own

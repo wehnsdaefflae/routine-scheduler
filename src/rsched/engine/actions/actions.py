@@ -14,8 +14,8 @@ from __future__ import annotations
 from rsched.core.ids import is_slug
 from rsched.engine.actions.schema.jobfields import field_problems as job_field_problems
 from rsched.engine.actions.schema.reportfields import field_problems as report_field_problems
-from rsched.engine.asks.askfields import ASK_OPTIONS_MAX
-from rsched.engine.asks.askfields import field_problems as ask_field_problems
+from rsched.engine.asks.grammar import ASK_OPTIONS_MAX
+from rsched.engine.asks.grammar import field_problems as ask_field_problems
 from rsched.engine.goals.goalops import field_problems as goal_field_problems
 from rsched.engine.memory import notemeta
 from rsched.sandbox.sealtable import MEMORY
@@ -82,7 +82,7 @@ _OWN_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     # `n` (a sub-workflow) OR `handle` (a background call, D176); validate_action demands one
     "kill": ((), ("n", "handle")),
     "wait": ((), ("n", "all", "timeout_s")),
-    # D212: `question` OR a `questions` batch; askfields.field_problems demands one
+    # D212: `question` OR a `questions` batch; grammar.field_problems demands one
     "ask_user": ((), ("question", "questions", "mode", "options", "default", "config_patch",
                       "request", "blocks_work", "proof", "supersedes")),
     # `options` also files the report as a decision on the operator's Decisions page (F621)

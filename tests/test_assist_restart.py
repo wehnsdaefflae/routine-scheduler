@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import yaml
 
-from rsched.engine.assists import dispatch, points, restart_hook
-from rsched.engine.assists.assist_restart import work_cut_by_daemon_exit
+from rsched.engine.assists import points, restart_hook
+from rsched.engine.assists.predicates import work_cut_by_daemon_exit
 from rsched.engine.memory import notes
 from rsched.library import assists as lib
 from rsched.reminders import assist_stats
@@ -94,26 +94,13 @@ def test_the_predicate_is_inert_without_a_restart():
 
 
 def test_restart_is_a_live_point_that_names_its_seam():
-    point = points.point("restart")
-    assert point is not None
-    assert point.live is True
+    point = points.POINTS["restart"]
     assert point.fires == ("rule",)
     assert "restart_hook" in point.site
-    assert dispatch.live("restart") is True
-
-
-def test_no_point_in_the_registry_is_dead_any_more():
-    """The answer to the operator's question of 2026-10-26 ("are hooks fully implemented?")
-    changes shape here: the registry carried dead points deliberately, so the gap stayed
-    readable, and after this step there is no gap to read.
-    """
-    assert [n for n in points.POINT_NAMES if not points.point(n).live] == []
-    for name in points.POINT_NAMES:
-        assert points.point(name).site, f"{name} fires but names no engine seam"
 
 
 def test_restart_carries_a_note_and_cannot_hold():
-    assert dispatch.holds("restart") is False
+    assert "restart" not in points.HOLDING_POINTS
     assert points.allows("restart", "note") is True
     assert points.allows("restart", "hold") is False
     assert lib.MOMENT_PAYLOADS["restart"] == ("note",)
@@ -184,11 +171,11 @@ def test_a_raising_predicate_cannot_fail_the_shutdown(make_routine, tmp_path, mo
     """The worst moment for an exception: nothing is left to catch it, and a hang or a
     traceback here turns a clean shutdown into an unclean one.
     """
-    from rsched.engine.assists import assist_predicates
+    from rsched.engine.assists import predicates
 
-    boom = assist_predicates.Predicate(
+    boom = predicates.Predicate(
         moment="restart", check=lambda _s: 1 / 0, describes="always explodes")
-    monkeypatch.setitem(assist_predicates.PREDICATES, "work-cut-by-daemon-exit", boom)
+    monkeypatch.setitem(predicates.PREDICATES, "work-cut-by-daemon-exit", boom)
     routine_dir = make_routine("boomr")
     _hold(routine_dir, [RULE])
     library = _library(tmp_path)

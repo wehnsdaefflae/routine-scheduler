@@ -1,19 +1,11 @@
-"""The ROOT COMMAND CHECK — a run holding a root login has its calls risk-rated before they run.
+"""The ROOT COMMAND CHECK: a run holding a root login has its calls risk-rated before they run.
 
-A machine whose login has root rights (probed on the box, rsched/machines/privilege.py)
-turns what a run sends it into work done as root. While a run holds one — bound in config or granted
-mid-run — its routine's `root_check` (rsched/permissions/rootmodes.py) picks what is rated first:
-`remote`, the `remote` util's exec/submit/push/pull to such a machine (the default); `any`, every
-tool call; or `off`. The decision model answers one yes/no question with the FIVE calls this run
-last made as context — in `remote` mode the commands sent to that machine. Under RISK_THRESHOLD the
-call runs. At or over it, or with no verdict at all, the top-level run waits on a blocking
-`command-approval` whose options also switch the mode for this run or from now on; a child or
-detached run cannot ask, so its call is refused.
-
-What the check reads — the calls made, the switch chosen at a warning — comes from the run's
-own transcript, read incrementally, so a resumed leg rebuilds it. A root machine's KEY reaches
-only a direct `remote` call while the check is on (exec_env._machine_env): a script or another
-util that `calls: remote` would carry it past the one call this gate sees.
+A login with root rights turns what a run sends a machine into work done as root. The routine's
+`root_check` (`permissions/rootmodes.py`) picks what is rated first: `remote`, the `remote` util's
+exec/submit/push/pull to such a machine; `any`, every tool call; or `off`. A call at or over
+RISK_THRESHOLD, or with NO verdict at all, waits for the operator; a child or detached run cannot
+ask, so its call is refused. While the check is on, a root machine's KEY reaches only a direct
+`remote` call (`exec_env._machine_env`), or a script would carry it past this gate.
 """
 
 from __future__ import annotations
@@ -33,8 +25,9 @@ from rsched.permissions import rootmodes
 from rsched.runs.runkind import is_detached_run
 from rsched.runs.transcript import read_events
 
-from .askback import still_pending
-from .interact import handle_ask, is_approval
+from .dialog import still_pending
+from .protocol import handle_ask
+from .replies import is_approval
 
 #: The `remote` verbs that run code on the box or move files to or from it, each as the login.
 GATED_VERBS = frozenset({"exec", "submit", "push", "pull"})
@@ -43,10 +36,10 @@ EXEMPT_KINDS = frozenset({"finish", "ask_user", "report", "wait", "children", "d
                           "goal", "kill"})
 #: How many earlier calls ride along as context.
 PREVIOUS = 5
-#: P(risky) at or over this waits for the operator. The decision model's probability is not
-#: calibrated for this question, so the bar sits where a coin flip would land.
+#: P(risky) at or over this waits. The model's probability is not calibrated for this question,
+#: so the bar sits where a coin flip would land.
 RISK_THRESHOLD = 0.5
-QTYPE = rootmodes.QTYPE
+
 #: The key a refusal carries, so the transcript reader never counts a refused call as made.
 REFUSED = "root_check"
 _HARM = ("destroying or corrupting data, breaking the system or its services, changing users, "
@@ -63,7 +56,9 @@ QUESTION = {
 
 @dataclass
 class _Seen:
-    """What one run's transcript has said so far, read from `offset` on."""
+    """What one run's transcript has said so far, read from `offset` on — so a resumed leg
+    rebuilds it, and no second record of the calls made can disagree with the first.
+    """
 
     offset: int = 0
     landed: list[dict] = field(default_factory=list)    # actions not yet observed
@@ -72,10 +67,14 @@ class _Seen:
     run_mode: str = ""                                  # a switch chosen at a warning
 
 
+#: Per transcript, since a child run shares its parent's process.
 _seen: dict[Path, _Seen] = {}
+#: How many made calls are kept: enough to find PREVIOUS for one machine among the others.
+_MADE_KEPT = 50
 
 
 def _sync(ctx) -> _Seen:
+    """This run's `_Seen`, brought up to the transcript's end."""
     path = Path(ctx.transcript.path)
     seen = _seen.setdefault(path, _Seen())
     events, seen.offset = read_events(path, seen.offset)
@@ -88,8 +87,8 @@ def _sync(ctx) -> _Seen:
         elif typ == "observation" and seen.landed:
             action = seen.landed.pop(0)
             if not payload.get(REFUSED) and not is_hold(payload):
-                seen.made = [*seen.made, action][-50:]
-        elif typ == "question" and payload.get("type") == QTYPE:
+                seen.made = [*seen.made, action][-_MADE_KEPT:]
+        elif typ == "question" and payload.get("type") == rootmodes.QTYPE:
             seen.asked.add(str(payload.get("qid")))
         elif (typ == "answer" and str(payload.get("qid")) in seen.asked
               and (switch := rootmodes.parse(str(payload.get("text") or "")))):
@@ -98,28 +97,25 @@ def _sync(ctx) -> _Seen:
 
 
 def run_mode(ctx) -> str:
-    """The mode this run is under: a switch chosen at a warning, else the routine's own.
-
-    Read straight off the context (F1063): `routine` and `transcript` are required fields of
-    RunContext and `root_check` of RoutineConfig, so the guards this read used to carry were
-    defending the engine against incomplete test doubles, never against a real run.
-    """
+    """The mode this run is under: a switch chosen at a warning, else the routine's own."""
     return _sync(ctx).run_mode or ctx.routine.root_check
 
 
 def adopt(ctx, mode: str) -> None:
-    """A mid-run edit of `root_check` (engine/loop/switches.py): the newest decision wins."""
+    """A mid-run edit of the routine's `root_check`: the newest decision wins."""
     ctx.routine.root_check = mode
     _sync(ctx).run_mode = ""
 
 
 def bound_machines(ctx) -> list[str]:
+    """The machines this run may reach: bound in config, then granted mid-run."""
     bound = list(ctx.routine.machines or [])
     return bound + [e.partition(":")[2] for e in sorted(ctx.granted_now)
                     if e.startswith("machine:") and e.partition(":")[2] not in bound]
 
 
 def _flag(args: list[str], name: str) -> str:
+    """The value of `name` in either spelling (`--x v`, `--x=v`), or ""."""
     for i, arg in enumerate(args):
         if arg == name and i + 1 < len(args):
             return args[i + 1]
@@ -166,6 +162,7 @@ def previous(ctx, machine: str | None) -> list[str]:
 
 
 def _evidence(ctx, mode: str, action: dict, roots: list[str]) -> dict:
+    """What the decision model is shown, in the words QUESTION[mode] refers to."""
     def login(name: str) -> dict:
         mac = ctx.server.machines[name]
         return {"machine": name, "login": f"{mac.user}@{mac.host}",
@@ -237,7 +234,7 @@ def _hold(loop, action: dict, mode: str, verdict: str, evidence: dict) -> dict |
                       "approve this call and change that for this run, or from now on.",
         "mode": "blocking", "options": rootmodes.options(mode),
         "default": "the call does NOT run until approved"}, POLL_S,
-        qtype=QTYPE, subject=hashlib.sha256(what.encode()).hexdigest()[:12])
+        qtype=rootmodes.QTYPE, subject=hashlib.sha256(what.encode()).hexdigest()[:12])
     if not ask.get("answered"):
         words = (f" The operator replied: {json.dumps(ask.get('user_message') or '')} — "
                  "answer it, then make the call again to re-ask." if ask.get("dialog") else
@@ -253,5 +250,6 @@ def _hold(loop, action: dict, mode: str, verdict: str, evidence: dict) -> dict |
 
 
 def _refused(action: dict, head: str, error: str, **extra) -> dict:
+    """The observation of a call the check stopped."""
     return {"kind": action.get("kind"), "name": action.get("name"),
             "args": action.get("args") or [], "error": error, REFUSED: head, **extra}

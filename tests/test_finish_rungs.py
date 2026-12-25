@@ -5,8 +5,9 @@ from __future__ import annotations
 import dataclasses
 import inspect
 from types import SimpleNamespace
+from typing import get_args
 
-from rsched.engine.assists import dispatch, points
+from rsched.engine.assists import points
 from rsched.engine.finish import gate, rungs
 from rsched.measures import frictions
 
@@ -24,12 +25,10 @@ def test_the_registry_names_the_guard_mechanism_at_pre_finalize():
     only the two authored faces riding it. A `fires` list that omits a live mechanism is the
     same defect routing the reminder layer through this table exposed in step 4.
     """
-    assert "guard" in points.MECHANISMS
-    point = points.point(rungs.POINT)
-    assert point is not None
+    assert "guard" in get_args(points.Mechanism)
+    point = points.POINTS[rungs.POINT]
     assert rungs.MECHANISM in point.fires
     assert "engine/finish/rungs.py" in point.site       # the seam, not a guess
-    assert dispatch.live(rungs.POINT) is True
 
 
 def test_every_rung_delivers_a_payload_the_point_can_carry():
@@ -39,7 +38,7 @@ def test_every_rung_delivers_a_payload_the_point_can_carry():
     one would be dropped by the table rather than silently never fire.
     """
     for rung in rungs.RUNGS:
-        assert rung.payload in points.PAYLOADS
+        assert rung.payload in get_args(points.Payload)
         assert points.allows(rungs.POINT, rung.payload) is True
     assert points.allows(rungs.POINT, "hold") is False
 
@@ -143,7 +142,7 @@ def test_an_undeclared_rung_is_not_asked_rather_than_asked_blindly():
 
 
 def test_a_context_missing_its_attributes_disables_no_guard_silently():
-    """`eligible` runs its predicate inside `dispatch.at`, where an exception means "did not
+    """`eligible` runs its predicate inside `points.firing`, where an exception means "did not
     fire" — so a context without `depth` would quietly switch a guard OFF. The defaults are
     explicit for that reason, and they default to the STRICT reading (depth 0, not reserved).
     """

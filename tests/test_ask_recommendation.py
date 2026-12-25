@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.engine.actions.actions import validate_action
-from rsched.engine.asks.askfields import ASK_RECOMMEND_FROM
+from rsched.engine.asks.grammar import ASK_RECOMMEND_FROM
 
 
 def _ask(**fields) -> dict:
@@ -51,7 +51,7 @@ def test_the_recommendation_may_be_written_in_the_cards_own_language():
 def test_every_stem_is_a_language_the_fleet_writes_cards_in():
     """One stem per language, not a vocabulary of near-synonyms: the refusal names the exact
     line to write, which it can only do while each stem IS that word in some language."""
-    from rsched.engine.asks.askfields import _RECOMMEND
+    from rsched.engine.asks.grammar import _RECOMMEND
 
     assert _RECOMMEND == ("recommend", "empfehl", "empfohlen")
     assert _problems(question="Empfohlen: warten — die Frist laeuft erst im Maerz ab.",

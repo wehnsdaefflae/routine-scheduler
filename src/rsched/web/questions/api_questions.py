@@ -209,7 +209,7 @@ def _decide_request(request: Request, match: dict, routine_dir,
     decision phrase so every surface (digest, Discord note, settled card) reads one
     vocabulary.
     """
-    from rsched.engine.asks.requests import DECISION_PHRASES, DECISIONS
+    from rsched.engine.asks.grantoverlay import DECISION_PHRASES, DECISIONS
     from rsched.permissions import grants_apply
     from rsched.web.routines.routines_common import _git_commit
 
@@ -239,7 +239,7 @@ def _decide_request(request: Request, match: dict, routine_dir,
         # D65 scoped `allow once` to turn-action classes (exact spend). D76 (operator,
         # 2026-08-06) widened it to secret:/fs-*: with an explicitly coarser spend: the
         # next util invocation that RECEIVES the entity (declared-env injection, mounted
-        # roots) or a file action under the fs root — engine/requests._once_match.
+        # roots) or a file action under the fs root — engine/asks/grantoverlay._once_match.
         # connection:/machine:/recreate: still cannot be once-granted.
         from rsched.permissions import entities
         bad = [e for e in req_ids

@@ -10,6 +10,8 @@ import threading
 import time
 from types import SimpleNamespace
 
+import pytest
+
 from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.loop.runtime import run_routine
@@ -248,7 +250,7 @@ def test_a_missing_util_does_not_spend_a_once_grant(make_routine, scripted):
 
 
 def test_consume_once_spends_on_use_and_survives_gate_refusals():
-    from rsched.engine.asks.requests import consume_once_grants, spent_notice
+    from rsched.engine.asks.grantoverlay import consume_once_grants, spent_notice
 
     loop = _once_loop({"util:discord"})
     # a user gate refused the call pre-execution — still armed
@@ -272,7 +274,7 @@ def test_consume_once_spends_on_use_and_survives_gate_refusals():
 
 
 def test_once_match_covers_each_turn_action_class():
-    from rsched.engine.asks.requests import _once_match
+    from rsched.engine.asks.grantoverlay import _once_match
 
     ctx = _once_loop(set()).ctx
     assert _once_match("action:shell", {"kind": "shell", "command": "ls"}, ctx)
@@ -292,7 +294,7 @@ def test_apply_decision_allow_once_arms_once_classes_only():
     entities.ONCE_CLASSES grants NOTHING (never a silent widening to allow_now — an
     unconsumable once-grant would revoke nothing all run). secret:/fs-*: ARE
     once-grantable since D76."""
-    from rsched.engine.asks.requests import apply_decision
+    from rsched.engine.asks.grantoverlay import apply_decision
 
     loop = _once_loop(set())
     apply_decision(loop, ["connection:google"], "allow_once")
@@ -314,7 +316,7 @@ def test_consume_once_secret_spent_only_by_a_declaring_util(tmp_path):
     """D76: a once-granted secret is spent by the next util call whose script declares
     it (the injection surface — calltree.util_needs, calls: tree included); an
     undeclaring util neither receives nor spends it."""
-    from rsched.engine.asks.requests import consume_once_grants
+    from rsched.engine.asks.grantoverlay import consume_once_grants
 
     _seed_util(tmp_path, "withsec", "withsec — x\nusage: gu withsec\nsecrets: FOO_KEY\n")
     _seed_util(tmp_path, "nosec", "nosec — x\nusage: gu nosec\n")
@@ -331,7 +333,7 @@ def test_consume_once_fs_spent_by_file_action_under_root_or_any_util(tmp_path):
     """D76: a once-granted fs root is spent by a file action under it (relative paths
     resolve to the routine dir and do NOT touch it) or by ANY util invocation — the
     sandbox mounts granted roots wholesale; the approved coarser promise."""
-    from rsched.engine.asks.requests import consume_once_grants
+    from rsched.engine.asks.grantoverlay import consume_once_grants
 
     root = tmp_path / "proj"
     eid = f"fs-write:{root}"
@@ -346,6 +348,35 @@ def test_consume_once_fs_spent_by_file_action_under_root_or_any_util(tmp_path):
     spent2 = consume_once_grants(loop2, {"kind": "util", "name": "whatever"},
                                  {"kind": "util", "exit": 0})
     assert spent2 == {eid}
+
+
+@pytest.mark.parametrize("action", [
+    {"kind": "delete", "path": "{root}/old.md"},
+    {"kind": "mkdir", "path": "{root}/new"},
+    {"kind": "move", "src": "{root}/a.md", "dst": "state/a.md"},
+    {"kind": "move", "src": "state/a.md", "dst": "{root}/a.md"},
+])
+def test_every_file_action_under_the_root_spends_an_fs_once_grant(tmp_path, action):
+    """`allow once` on a write root is one action: a delete, a move out of or into it and a
+    mkdir use the root as much as a write does, so none may leave the grant armed."""
+    from rsched.engine.asks.grantoverlay import consume_once_grants
+
+    root = tmp_path / "proj"
+    eid = f"fs-write:{root}"
+    loop = _once_loop({eid}, rdir=tmp_path / "routine")
+    elsewhere = {k: v.replace("{root}", "state") for k, v in action.items()}
+    assert consume_once_grants(loop, elsewhere, {}) == set()
+    real = {k: v.replace("{root}", str(root)) for k, v in action.items()}
+    assert consume_once_grants(loop, real, {}) == {eid}
+    assert loop.ctx.granted_now == set()
+
+
+def test_every_once_grantable_class_says_what_spends_it():
+    """A class added to `ONCE_CLASSES` with no clause would arm a grant nothing ever revokes."""
+    from rsched.engine.asks.grantoverlay import _USES
+    from rsched.permissions.entities import ONCE_CLASSES
+
+    assert set(_USES) == ONCE_CLASSES
 
 
 def test_child_inheritance_excludes_once_armed_resources():
@@ -505,7 +536,7 @@ def test_reserved_finish_schema_survives_a_drain_time_decision(tmp_path):
     """A decision bridged at the same boundary that spent the reserved finish turn must
     not un-narrow the finish-only grammar — the last turn stays a finish; the policy
     update itself still lands (resource consumers read it)."""
-    from rsched.engine.asks.requests import rebuild_policy
+    from rsched.engine.asks.grantoverlay import rebuild_policy
     sentinel = {"narrowed": "finish-only"}
     ctx = SimpleNamespace(granted_now={"util:discord"}, denied_now=set(),
                           granted_once=set(), grant_args={}, run_dir=tmp_path)

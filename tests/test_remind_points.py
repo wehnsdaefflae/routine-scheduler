@@ -50,7 +50,7 @@ def test_the_first_turn_point_carries_what_the_engine_actually_delivers():
     the table described a delivery nothing performs, and `points.allows` would have dropped
     every `turn:first` reminder as soon as the layer consulted it.
     """
-    point = points.point("run-start")
+    point = points.POINTS["run-start"]
     assert point.carrier == "observation_tail"
     assert points.allows("run-start", "remind") is True
     assert layer.matching_at(
@@ -65,7 +65,7 @@ def test_the_prose_kind_is_tested_where_it_is_actually_evaluated():
     the point says WHEN a hook is tested, the kind says WHAT it watches.
     """
     assert points.for_trigger("prose") == points.for_trigger("result") == "post-action"
-    assert "reminder" not in points.point("turn-boundary").fires
+    assert "reminder" not in points.POINTS["turn-boundary"].fires
 
 
 def test_a_reminder_of_another_kind_never_fires_at_this_point():
@@ -80,7 +80,7 @@ def test_a_reminder_of_another_kind_never_fires_at_this_point():
 def test_a_pattern_that_raises_does_not_fire_and_does_not_fail_the_turn():
     """NEW to this layer, and the substance of the step rather than a tidy-up: a reminder
     pattern is user-authored and was called inside the turn loop with nothing between a
-    pathological match and the run. `hooks/dispatch.at` owns that discipline for every
+    pathological match and the run. `points.firing` owns that discipline for every
     mechanism — a raising predicate means "did not fire".
     """
     class _Exploding(store.Reminder):

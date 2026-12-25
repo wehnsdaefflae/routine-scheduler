@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from rsched.core.paths import read_json
-from rsched.engine.asks import grantsecrets, secretgate
-from rsched.engine.asks.interact import handle_ask
+from rsched.engine.asks import exposure, secretgate
+from rsched.engine.asks.protocol import handle_ask
 from rsched.secrets import store as secrets
 from rsched.utils import library
 
@@ -52,8 +52,8 @@ def _ctx(home: Path, *, slug: str = "granted", grants: dict | None = None,
 def test_a_util_grant_carries_the_secrets_that_util_declares(tmp_path):
     secrets.set_secret("PROBE_TOKEN", "t")
     ctx = _ctx(_lib(tmp_path, probe=_util(declares="PROBE_TOKEN")))
-    assert grantsecrets.carried(ctx, "probe") == ["PROBE_TOKEN"]
-    ids, question = grantsecrets.widen(ctx, ["util:probe"], "May I call probe?")
+    assert exposure.carried(ctx, "probe") == ["PROBE_TOKEN"]
+    ids, question = exposure.widen(ctx, ["util:probe"], "May I call probe?")
     assert ids == ["util:probe", "secret:PROBE_TOKEN"]
     # the Decisions card renders the question's PROSE, not the entity ids (answerform.js reads
     # `q.request` only to pick the buttons) — so a click that exposes a credential says so
@@ -68,10 +68,10 @@ def test_a_verb_scoped_grant_carries_only_that_verbs_secrets(tmp_path):
     ctx = _ctx(_lib(tmp_path, probe=_util(
         usage="usage: gu probe read [--json]\n       gu probe send TEXT",
         declares="PROBE_READ_KEY@read, PROBE_SEND_KEY@send")))
-    assert grantsecrets.carried(ctx, "probe:read") == ["PROBE_READ_KEY"]
-    assert grantsecrets.carried(ctx, "probe:send") == ["PROBE_SEND_KEY"]
-    assert grantsecrets.carried(ctx, "probe") == ["PROBE_READ_KEY", "PROBE_SEND_KEY"]
-    ids, _q = grantsecrets.widen(ctx, ["util:probe:read"], "May I read?")
+    assert exposure.carried(ctx, "probe:read") == ["PROBE_READ_KEY"]
+    assert exposure.carried(ctx, "probe:send") == ["PROBE_SEND_KEY"]
+    assert exposure.carried(ctx, "probe") == ["PROBE_READ_KEY", "PROBE_SEND_KEY"]
+    ids, _q = exposure.widen(ctx, ["util:probe:read"], "May I read?")
     assert ids == ["util:probe:read", "secret:PROBE_READ_KEY"]
 
 
@@ -81,11 +81,11 @@ def test_an_unbound_secret_rides_with_any_grant_of_its_util(tmp_path):
     secrets.set_secret("PROBE_TOKEN", "t")
     ctx = _ctx(_lib(tmp_path, probe=_util(usage="usage: gu probe read [--json]",
                                           declares="PROBE_TOKEN")))
-    assert grantsecrets.carried(ctx, "probe:read") == ["PROBE_TOKEN"]
+    assert exposure.carried(ctx, "probe:read") == ["PROBE_TOKEN"]
 
 
 def test_only_what_an_exposure_decision_is_about_is_carried(tmp_path):
-    """`secretgate._exposable` is the single judge, so this cannot drift from the gate it
+    """`exposure.exposable` is the single judge, so this cannot drift from the gate it
     feeds: an OPTIONAL `?` name (D51/F290) is withheld silently and never worth a decision, a
     name the central store lacks needs none (the call fails visibly inside instead), and a name
     the routine's own store shadows (D103) is already owned."""
@@ -95,7 +95,7 @@ def test_only_what_an_exposure_decision_is_about_is_carried(tmp_path):
     secrets.set_routine_secret("granted", "PROBE_SHADOWED", "mine")
     ctx = _ctx(_lib(tmp_path, probe=_util(
         declares="PROBE_TOKEN, PROBE_OPTIONAL?, PROBE_SHADOWED, PROBE_UNPROVISIONED")))
-    assert grantsecrets.carried(ctx, "probe") == ["PROBE_TOKEN"]
+    assert exposure.carried(ctx, "probe") == ["PROBE_TOKEN"]
 
 
 def test_a_decided_secret_is_never_put_to_the_operator_again(tmp_path):
@@ -105,11 +105,11 @@ def test_a_decided_secret_is_never_put_to_the_operator_again(tmp_path):
     secrets.set_secret("PROBE_DENIED", "d")
     home = _lib(tmp_path, probe=_util(declares="PROBE_TOKEN, PROBE_DENIED"))
     ctx = _ctx(home, grants={"secret:PROBE_TOKEN": True, "secret:PROBE_DENIED": False})
-    assert grantsecrets.carried(ctx, "probe") == []
-    assert grantsecrets.widen(ctx, ["util:probe"], "May I?") == (["util:probe"], "May I?")
+    assert exposure.carried(ctx, "probe") == []
+    assert exposure.widen(ctx, ["util:probe"], "May I?") == (["util:probe"], "May I?")
     # a denial the RUN made (denied_now) holds the same way
     now = _ctx(home, denied_now={"secret:PROBE_DENIED"})
-    assert grantsecrets.carried(now, "probe") == ["PROBE_TOKEN"]
+    assert exposure.carried(now, "probe") == ["PROBE_TOKEN"]
 
 
 def test_the_calls_tree_counts_because_one_tree_is_one_env(tmp_path):
@@ -119,20 +119,20 @@ def test_the_calls_tree_counts_because_one_tree_is_one_env(tmp_path):
     home = _lib(tmp_path, probe=_util(calls="helper"),
                 helper=_util("helper", usage="usage: gu helper [--selftest]",
                              declares="CALLEE_KEY"))
-    assert grantsecrets.carried(_ctx(home), "probe") == ["CALLEE_KEY"]
+    assert exposure.carried(_ctx(home), "probe") == ["CALLEE_KEY"]
 
 
 def test_other_classes_a_missing_util_and_an_explicit_id_pass_through(tmp_path):
     secrets.set_secret("PROBE_TOKEN", "t")
     home = _lib(tmp_path, probe=_util(declares="PROBE_TOKEN"))
     ctx = _ctx(home)
-    assert grantsecrets.widen(ctx, ["secret:PROBE_TOKEN"], "q") == (["secret:PROBE_TOKEN"], "q")
-    assert grantsecrets.widen(ctx, ["fs-write:/tmp/x"], "q") == (["fs-write:/tmp/x"], "q")
-    assert grantsecrets.widen(ctx, ["util:ghost"], "q") == (["util:ghost"], "q")
-    assert grantsecrets.widen(ctx, [], "q") == ([], "q")
+    assert exposure.widen(ctx, ["secret:PROBE_TOKEN"], "q") == (["secret:PROBE_TOKEN"], "q")
+    assert exposure.widen(ctx, ["fs-write:/tmp/x"], "q") == (["fs-write:/tmp/x"], "q")
+    assert exposure.widen(ctx, ["util:ghost"], "q") == (["util:ghost"], "q")
+    assert exposure.widen(ctx, [], "q") == ([], "q")
     # already asked for explicitly: no duplicate id, and the note is not repeated
     both = ["util:probe", "secret:PROBE_TOKEN"]
-    assert grantsecrets.widen(ctx, both, "q") == (both, "q")
+    assert exposure.widen(ctx, both, "q") == (both, "q")
 
 
 # ---- the seam: the decision record the operator answers -----------------------------------
@@ -162,7 +162,7 @@ def _ask_loop(tmp_path: Path, home: Path, *, slug: str = "granted") -> SimpleNam
 
 def test_the_filed_record_carries_both_ids_so_one_decision_covers_the_capability(tmp_path):
     """THE DEFECT, at the seam the operator answers: the durable record's `request` ids are
-    what `web/grants_apply.apply_forever` writes and what `engine/requests._seed` seeds, so a
+    what `web/grants_apply.apply_forever` writes and what `engine/asks/grantoverlay._seed` seeds, so a
     record naming only `util:probe` is a grant that leaves the util half-usable."""
     secrets.set_secret("PROBE_TOKEN", "t")
     home = _lib(tmp_path, probe=_util(declares="PROBE_TOKEN"))
@@ -200,9 +200,9 @@ def test_the_exposure_gate_still_answers_about_rows_never_about_a_util_grant(tmp
     secrets.set_secret("PROBE_TOKEN", "t")
     home = _lib(tmp_path, probe=_util(declares="PROBE_TOKEN"))
     util_only = _ctx(home, granted_now={"util:probe"})
-    assert secretgate.secret_state(util_only, "PROBE_TOKEN") == "undecided"
-    ids, _q = grantsecrets.widen(util_only, ["util:probe"], "May I call probe?")
+    assert exposure.secret_state(util_only, "PROBE_TOKEN") == "undecided"
+    ids, _q = exposure.widen(util_only, ["util:probe"], "May I call probe?")
     decided = _ctx(home, granted_now=ids)          # what requests._seed does with the decision
-    assert secretgate.secret_state(decided, "PROBE_TOKEN") == "granted"
+    assert exposure.secret_state(decided, "PROBE_TOKEN") == "granted"
     loop = SimpleNamespace(ctx=decided)
     assert secretgate.gate_util_secrets(loop, {"kind": "util", "name": "probe"}, 0.01) is None

@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.assists import assist, dispatch, points
-from rsched.engine.assists.assist_child import child_fell_short, spawned_a_thin_brief
+from rsched.engine.assists import assist, points
+from rsched.engine.assists.predicates import child_fell_short, spawned_a_thin_brief
+from rsched.engine.assists.state import AssistState
 from rsched.engine.loop import feeds
 from rsched.library import assists as lib
 
@@ -46,9 +47,7 @@ class _Transcript:
 def _loop(tmp_path, assists_list: list[lib.Assist]):
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, rules=[RULE]),
                           transcript=_Transcript(), user_replies=0, turn=1)
-    return SimpleNamespace(ctx=ctx, assists=assists_list, assists_fired=set(),
-                           assist_finish_deferred=False, assist_user_replies=0,
-                           assist_undo_points=set(), assist_undo_found=None, messages=[])
+    return SimpleNamespace(ctx=ctx, assists=AssistState(declared=assists_list), messages=[])
 
 
 def _start_row(brief: str, n: int = 1) -> dict:
@@ -95,21 +94,14 @@ def test_the_predicate_is_inert_without_a_row():
 
 
 def test_spawn_is_a_live_point_that_names_its_seam():
-    """A point that fires names the engine seam that fires it, and the gap list shrinks by
-    exactly this one — the honest half of "are hooks fully implemented".
-    """
-    point = points.point("spawn")
-    assert point is not None
-    assert point.live is True
+    """A point names the engine seam that fires it, the one place to look."""
+    point = points.POINTS["spawn"]
     assert point.fires == ("rule",)
     assert "announce_started_subruns" in point.site
-    assert dispatch.live("spawn") is True
-    gaps = {n for n in points.POINT_NAMES if not points.point(n).live}
-    assert gaps == set()            # step 8 wired `run-end` and step 9 `restart`
 
 
 def test_spawn_cannot_hold_and_carries_both_free_payloads():
-    assert dispatch.holds("spawn") is False
+    assert "spawn" not in points.HOLDING_POINTS
     assert points.allows("spawn", "remind") is True
     assert points.allows("spawn", "action") is True
     assert points.allows("spawn", "hold") is False

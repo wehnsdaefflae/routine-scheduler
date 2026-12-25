@@ -43,11 +43,11 @@ def vision_describe(ctx: RunContext, abspath: str, prompt: str) -> str:
     run's: the routine's scoped key shadows the central one, a not-granted optional secret is
     withheld, and a DECLINED secret REFUSES the call (D213) — the engine
     refuses for calls IT chose and withholds for calls the RUN chose
-    (`secretgate.withheld_for_util`), so a decline never silently degrades work the run did
+    (`exposure.withheld_for_util`), so a decline never silently degrades work the run did
     not ask for.
     """
     from rsched.engine.actions.exec_env import _extra_secrets
-    from rsched.engine.asks.secretgate import declined_secrets, withheld_optional_secrets
+    from rsched.engine.asks.exposure import declined_secrets, withheld_for_util
 
     home = ctx.server.libraries_home
     if not library.exists(home, VISION_UTIL):
@@ -65,7 +65,7 @@ def vision_describe(ctx: RunContext, abspath: str, prompt: str) -> str:
     code, out, err = utils_run.run_util(
         home, VISION_UTIL, args, timeout=UTIL_DEFAULT_TIMEOUT_S,
         policy=sandbox.policy_for_ctx(ctx), extra_secrets=_extra_secrets(ctx),
-        withhold_secrets=set(withheld_optional_secrets(ctx, VISION_UTIL)),
+        withhold_secrets=withheld_for_util(ctx, VISION_UTIL).names,
         cwd=work_dir(ctx), aborted=ctx.aborted)
     if code != 0:
         return f"error: vision util failed (exit {code}): {(err or out or '').strip()[:800]}"

@@ -10,7 +10,7 @@ import yaml
 
 from assist_builders import TS, _hold_rule, _rule, _write_root
 from helpers import prompt_text, reminder, seed_local_reminders, server_for, set_capabilities
-from rsched.engine.assists.assist_predicates import PREDICATES
+from rsched.engine.assists.predicates import PREDICATES
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.outcome import is_failure
 from rsched.library import assists as lib
@@ -339,13 +339,13 @@ def test_a_routine_that_does_not_hold_the_rule_is_untouched(make_routine, script
 def test_a_predicate_that_raises_can_never_fail_a_turn(make_routine, scripted, monkeypatch):
     """A library document declares a check by name; a check that blows up is inert, never
     fatal — the run's work is not the layer's to lose."""
-    from rsched.engine.assists import assist_predicates
+    from rsched.engine.assists import predicates
 
     def boom(_situation):
         raise RuntimeError("predicate exploded")
 
-    monkeypatch.setitem(assist_predicates.PREDICATES, "repeated-failure",
-                        assist_predicates.Predicate(moment="observation", check=boom,
+    monkeypatch.setitem(predicates.PREDICATES, "repeated-failure",
+                        predicates.Predicate(moment="observation", check=boom,
                                                     describes="d"))
     _d, ep, status, _events = _run(
         make_routine, scripted,
@@ -370,23 +370,23 @@ def test_a_denied_call_the_run_routed_around_is_named(make_routine, scripted):
     around."""
     from types import SimpleNamespace
 
-    from rsched.engine.assists.assist_predicates import Situation, _capability_denied
+    from rsched.engine.assists.predicates import Situation, capability_denied
 
     ctx = SimpleNamespace(turn=4, last_denial_turn=4)
     loop = SimpleNamespace(ctx=ctx)
     routed = Situation(loop=loop, action={"kind": "shell", "command": "curl x"}, obs={})
-    assert _capability_denied(routed)
+    assert capability_denied(routed)
     asked = Situation(loop=loop, action={"kind": "ask_user", "request": "util:x",
                                          "question": "q"}, obs={})
-    assert not _capability_denied(asked)                   # the line was already followed
+    assert not capability_denied(asked)                   # the line was already followed
     later = Situation(loop=SimpleNamespace(ctx=SimpleNamespace(turn=5, last_denial_turn=4)),
                       action={"kind": "shell", "command": "ls"}, obs={})
-    assert not _capability_denied(later)
+    assert not capability_denied(later)
     from rsched.permissions.grantpolicy import REQUEST_ROUTE_MARK
     fs = Situation(loop=later.loop, action={"kind": "write_file", "path": "/x"},
                    obs={"error": f"outside the roots. If it is essential, {REQUEST_ROUTE_MARK} "
                                  '"fs-write:/x"'})
-    assert _capability_denied(fs)                          # a gate that refuses AT execution
+    assert capability_denied(fs)                          # a gate that refuses AT execution
 
 
 def test_the_validation_seam_marks_the_turn_a_denial_cost(make_routine, scripted):
@@ -408,7 +408,7 @@ def test_the_validation_seam_marks_the_turn_a_denial_cost(make_routine, scripted
 def test_rendered_output_counts_as_seen_only_when_looked_at():
     from types import SimpleNamespace
 
-    from rsched.engine.assists.assist_predicates import Situation, _rendered_output_unseen
+    from rsched.engine.assists.predicates import Situation, rendered_output_unseen
     from rsched.engine.context.compaction import turn_record
 
     def situation(*actions):
@@ -416,12 +416,12 @@ def test_rendered_output_counts_as_seen_only_when_looked_at():
         return Situation(loop=SimpleNamespace(ctx=None, turn_records=records))
 
     page = {"kind": "write_file", "path": "site/index.html"}
-    assert _rendered_output_unseen(situation(page))
-    assert not _rendered_output_unseen(situation(page, {"kind": "view_image",
+    assert rendered_output_unseen(situation(page))
+    assert not rendered_output_unseen(situation(page, {"kind": "view_image",
                                                         "path": "shot.png"}))
-    assert not _rendered_output_unseen(situation(page, {"kind": "util",
+    assert not rendered_output_unseen(situation(page, {"kind": "util",
                                                         "name": "browser-session"}))
-    assert not _rendered_output_unseen(situation({"kind": "write_file", "path": "notes.md"}))
+    assert not rendered_output_unseen(situation({"kind": "write_file", "path": "notes.md"}))
 
 
 def test_a_long_path_keeps_the_extension_its_predicates_read():
@@ -431,14 +431,14 @@ def test_a_long_path_keeps_the_extension_its_predicates_read():
     at it was never reminded. The cut belongs to the digest that renders it."""
     from types import SimpleNamespace
 
-    from rsched.engine.assists.assist_predicates import Situation, _rendered_output_unseen
+    from rsched.engine.assists.predicates import Situation, rendered_output_unseen
     from rsched.engine.context.compaction import maybe_compact, turn_record
 
     deep = "artifacts/reports/2026-10-01-weekly-review-of-the-whole-fleet/sections/summary.html"
     assert len(deep) > 80
     record = turn_record(4, {"kind": "write_file", "path": deep, "say": "publish"})
     loop = SimpleNamespace(ctx=None, turn_records=[record])
-    assert _rendered_output_unseen(Situation(loop=loop))
+    assert rendered_output_unseen(Situation(loop=loop))
 
     # …while the digest line that renders the same record stays as wide as it always was
     filler = [{"role": "user", "content": "x" * 400} for _ in range(40)]
@@ -466,7 +466,7 @@ def test_a_clean_repo_is_its_own_undo_point(tmp_path):
     trains a run to override the one hold guarding an irreversible write."""
     import subprocess
 
-    from rsched.engine.assists.assist_predicates import _dirty
+    from rsched.engine.assists.predicates import _dirty
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -626,7 +626,7 @@ def test_the_new_predicates_read_the_signals_the_engine_already_keeps(tmp_path):
     engine already counts what they ask about."""
     from types import SimpleNamespace
 
-    from rsched.engine.assists.assist_predicates import PREDICATES, Situation
+    from rsched.engine.assists.predicates import PREDICATES, Situation
 
     asks = PREDICATES["asks-piling-up"].check
     loop = SimpleNamespace(ctx=SimpleNamespace(asks_deferred=0))

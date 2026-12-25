@@ -56,7 +56,7 @@ def choices(question: str, options: list[str]) -> dict[int, str]:
 
 def asked(events: list[dict]) -> dict[str, dict]:
     """Every question this run asked, by qid — where a BLOCKING ask's `options` live
-    (engine/asks/interact.py writes them onto the `question` event).
+    (engine/asks/protocol.py writes them onto the `question` event).
     """
     return {str(p.get("qid") or ""): p
             for ev in events if ev.get("type") == "question" and (p := ev.get("payload") or {})}

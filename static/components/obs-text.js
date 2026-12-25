@@ -178,14 +178,14 @@ export function observationText(o) {
     // FOUR endings, and the BATCH one is the row this branch exists for (D212).
     //
     // A batch is N RECORDS, not one question: `questions: [...]` on one action files one
-    // decision card per entry, all sharing a batch id (engine/asks/askbatch.py). So the summary
+    // decision card per entry, all sharing a batch id (engine/asks/batch.py). So the summary
     // counts them — "3 questions filed as one batch (1 blocking)" — and must never read
     // "filed as deferred", the singular line, which would tell the operator ONE card is
     // waiting on the Decisions page while three are (tests/test_ask_batch.py pins exactly
     // that distinction for the engine's own admin line).
     //
     // Where the three fields come from, all of them the engine's `ask_user` batch
-    // observation (engine/asks/askbatch.py `handle`, its return value — this console invents
+    // observation (engine/asks/batch.py `handle`, its return value — this console invents
     // none of them):
     //   o.batch     the batch id every one of the filed records carries (`qb-<run_ts>-<turn>`),
     //               and the flag that says this row IS a batch;

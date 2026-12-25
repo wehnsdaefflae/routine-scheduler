@@ -10,7 +10,7 @@ the first — which is what put two cards for one matter on the Decisions page, 
 reading exactly as current as the correction.
 
 They are the OPERATOR's: a run's routine token reaches no mutating route, so a run withdraws
-through `ask_user`'s `supersedes` instead (`engine/asks/asksupersede.py`), and accepting a
+through `ask_user`'s `supersedes` instead (`engine/asks/supersede.py`), and accepting a
 replacement from another routine moves its named cards here (`web/questions/decision_supersede.py`).
 The vocabulary and the record move live in `rsched/messages/withdraw.py`; this file is the two
 routes and the four refusals, and the refusals are the design:
@@ -22,7 +22,7 @@ routes and the four refusals, and the refusals are the design:
   read him yet; withdrawing would delete the one copy of his words. The asking run reads the
   answer and acts on it — including deciding it no longer applies.
 * A BLOCKING record (400). It parks a live run, and that run is the asker: it is sitting in
-  `interact._await_reply` and the withdrawal would leave it waiting for a card that no longer
+  `protocol._await_reply` and the withdrawal would leave it waiting for a card that no longer
   exists. `defer` is the verb that releases it onto its stated default.
 * A SUPERSESSION naming a qid that is not itself an open record, or naming the record it
   would replace (400). The point of the supersede route is that ONE live card is left; a

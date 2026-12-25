@@ -47,7 +47,7 @@ def conv(tmp_path):
 def test_a_secret_can_be_pre_exposed_before_any_run_asks(conv):
     """The gap itself: nothing had asked for NTFY_URL and no row existed, and the operator
     can now hand it over in advance — the engine reads the true row and the util call receives
-    the value (`engine/secretgate.secret_state`)."""
+    the value (`engine/asks/exposure.secret_state`)."""
     c, c_dir, slug = conv
     out = c.put(EXPOSE.format(slug=slug), json={"name": "NTFY_URL", "expose": True})
     assert out.status_code == 200, out.text

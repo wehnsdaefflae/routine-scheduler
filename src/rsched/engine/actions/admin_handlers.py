@@ -1,7 +1,7 @@
 """`schedule_run` and `report` — the two handlers that address something OUTSIDE this run.
 
 A run reaching another routine's future (a one-shot fire) or another owner's queue (a
-report); `interact.py` is the ASK protocol. Their renderers are `observations.routines` and
+report); `protocol.py` is the ASK protocol. Their renderers are `observations.routines` and
 `observations.reports`.
 
 Neither asks the user anything, and neither writes config. `schedule_run` writes the daemon's
@@ -202,9 +202,9 @@ def handle_report(loop, action: dict) -> dict:
         out["delivery"] = "the target reads it on its next scheduled run"
     # options make it ALSO a decision for the operator — filed only once the report landed
     if filed and (picks := [str(o) for o in (action.get("options") or []) if str(o).strip()]):
-        from rsched.engine.asks import interact
+        from rsched.engine.asks import protocol
 
-        out["decision_qid"] = interact.file_report_decision(
+        out["decision_qid"] = protocol.file_report_decision(
             loop, question=_decision_question(filed[1], title, detail, target),
             options=picks, report_id=filed[1], target=target)
     if filed and filed[2]:

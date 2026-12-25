@@ -17,10 +17,11 @@ token instead of parsing a sentence.
 TWO RECORDS IT REFUSES, both because the engine would mis-handle them rather than out of
 caution:
 
-* An ACCESS REQUEST (400). That vocabulary is `engine/requests.DECISIONS`, its values are what
-  seeds a run's grant overlay, and a blocking request's wait is settled ONLY by one of them
-  (`engine/interact._held_not_settled`) — a question-scoped word would be held as chatter and
-  the parked run would keep waiting. `deny_now` / `deny_forever` are that record's "no".
+* An ACCESS REQUEST (400). That vocabulary is `engine/asks/grantoverlay.DECISIONS`, its
+  values are what seeds a run's grant overlay, and a blocking request's wait is settled
+  ONLY by one of them (`engine/asks/replies.held_not_settled`) — a question-scoped word
+  would be held as chatter and the parked run would keep waiting. `deny_now` / `deny_forever`
+  are that record's "no".
 * A qid with no open file-backed record (404, `_record_match`) — which is also how an AUDIT
   decision lands here: those live in the self-audit report, not as records, exactly as they
   cannot be snoozed or deferred either.

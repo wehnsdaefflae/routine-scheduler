@@ -94,7 +94,7 @@ def _all_parse(parts: list) -> bool:
 
 
 def _is_hook_id(key: object) -> bool:
-    """A reminder id, or a rule assist's `<rule>/<id>` key (engine/assists/assist_label.py)."""
+    """A reminder id, or a rule assist's `<rule>/<id>` key (engine/assists/holdlabels.py)."""
     return isinstance(key, str) and (bool(ID_RE.match(key)) or "/" in key)
 
 

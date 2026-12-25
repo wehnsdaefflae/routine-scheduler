@@ -20,6 +20,7 @@ from rsched.engine.actions import actionroute, chain, eventmarks, sidefields
 from rsched.engine.actions.actionschema import brief_value
 from rsched.engine.actions.replyactions import unexecuted_note, unexecuted_row
 from rsched.engine.assists import assist
+from rsched.engine.assists.state import AssistState
 from rsched.engine.context.compaction import turn_record
 from rsched.engine.files import mediaops
 from rsched.engine.finish import closeout, donothing, finishstands, verdicts
@@ -131,13 +132,7 @@ class EngineLoop:
     revise_leg: bool
     revise_prior_status: str
     reminders: ReminderState
-    assists: list[Assist]
-    assists_fired: set[str]
-    assist_finish_deferred: bool
-    assist_user_replies: int | None
-    assist_undo_points: set[str]
-    assist_undo_found: Any
-    assist_owed: dict[str, int]
+    assists: AssistState
     ingested: dict | None
     _recalled: set[str]
     _recall_after: int

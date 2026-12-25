@@ -144,12 +144,12 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 
 ## A declined blocking ask is settled by matching a head word
 
-- **Not covered:** `interact._held_not_settled` decides a declined BLOCKING ask by matching the phrase's head word, not by the value.
-- **Evidence:** widening D38's settle rule needs `interact.py`, which is at the house size bar; a test pins the head word, so a reword goes red first.
+- **Not covered:** `engine/asks/replies.held_not_settled` decides a declined BLOCKING ask by matching the phrase's head word, not by the value.
+- **Evidence:** the settle rule reads the reply's first word against two word lists; a test pins the head word, so a reword goes red first.
 - **Declared:** 0.444.0 (2026-10-23)
-- **Clause:** "a declined BLOCKING ask is settled by `interact._held_not_settled` matching the phrase's head word"
+- **Clause:** "matching the phrase's head word, not by the value"
 - **Would matter when:** the decline vocabulary is reworded — the pinned test catches it, so the failure mode is a red gate rather than a silent one.
-- **Disposition:** undecided, and blocked on a size budget rather than on a judgement: the fix wants `interact.py` to shrink or to hand the rule to a module that owns it.
+- **Disposition:** undecided. The rule has a module of its own (`replies.py`), so nothing but the judgement is open.
 
 ## The conformance findings were never measured against the live fleet
 

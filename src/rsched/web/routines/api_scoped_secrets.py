@@ -2,7 +2,7 @@
 D216 rank 1 for conversations): the write surface for `secrets.d/<slug>.env`, the per-slug half
 of the two-scope store (rsched/secrets/store.py). One router serves both homes, because the store
 is keyed by the RUN's slug and a conversation's slug is its directory name exactly as a routine's is
-— `engine/prompt/capabilities.py` and `engine/secretgate._own_secrets` read it the same way for
+— `engine/prompt/capabilities.py` and `engine/asks/exposure._own_secrets` read it the same way for
 both.
 
 Why it is not just a naming convention in the central store: `SFTP_USER` means a different
@@ -12,7 +12,7 @@ owned by its routine — implicitly exposed to its runs, invisible to every othe
 shadowing a central value of the same name for that routine only.
 
 Because ownership IS the grant, there is no `secret:<NAME>` decision here and the exposure
-gate skips these names entirely (`engine/secretgate._own_secrets`). The declared-only invariant
+gate skips these names entirely (`engine/asks/exposure._own_secrets`). The declared-only invariant
 still holds: a util receives the var only if its `secrets:` header declares it.
 
 Each home resolves its slug through its OWN registry (`routines_common._info`,

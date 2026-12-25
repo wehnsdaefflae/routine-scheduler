@@ -1,20 +1,10 @@
 """`ask_user`'s `supersedes`: a new decision that REPLACES open ones, its own or another routine's.
 
-A run that finds an open decision wrong — its own earlier card, or one another routine filed —
-had one move: file a correction and ask the operator in prose to decline the original by qid.
-Naming the replaced cards on the new record lets the page link the two instead, so nobody
-declines a card by hand.
-
-Two owners, two moments, and the asymmetry is the design:
-
-* the asking routine's OWN card is withdrawn at filing (`withdraw.SUPERSEDED_BY`, the same
-  record move as the operator's supersede route): the routine that filed it takes it back.
-* ANOTHER routine's card is only NAMED. One routine never takes another's question off the page
-  on its own judgment; the operator ACCEPTING the replacement does (`web/decision_supersede`),
-  and declining the replacement leaves the original standing.
-
-A target must be an open record with no answer queued and no run parked on it: an answered card
-is the operator's word, and a blocking one is a live run's wait.
+The asking routine's OWN card is withdrawn at filing: whoever filed it takes it back. ANOTHER
+routine's card is only NAMED, because no routine takes another's question off the page on its own
+judgment: the operator ACCEPTING the replacement withdraws it (`web/questions/decision_supersede`),
+and declining the replacement leaves the original standing. A target must be an open record with
+no answer queued and no run parked on it.
 """
 
 from __future__ import annotations
@@ -24,8 +14,10 @@ from pathlib import Path
 from rsched.core.paths import read_json
 from rsched.messages import answerfile, questions, withdraw
 
-#: Where an open record lives, relative to its routine's dir.
-_PENDING = ("questions", "pending")
+
+def _record_path(routine_dir: Path, qid: str) -> Path:
+    """Where `qid` lives while it is open."""
+    return routine_dir / "questions" / "pending" / f"{qid}.json"
 
 
 def _homes(ctx) -> list[Path]:
@@ -37,7 +29,7 @@ def _homes(ctx) -> list[Path]:
 def _locate(ctx, qid: str) -> list[Path]:
     """Every routine dir holding `qid` as an open record, the asker's own first."""
     own = Path(ctx.root_routine_dir)
-    if (own.joinpath(*_PENDING) / f"{qid}.json").is_file():
+    if _record_path(own, qid).is_file():
         return [own]
     return [p.parents[2] for home in _homes(ctx) if home.is_dir()
             for p in home.glob(f"*/questions/pending/{qid}.json")]
@@ -50,7 +42,7 @@ def _problem(ctx, qid: str) -> str:
         return f"{qid} is not an open decision (answered, withdrawn, or no such qid)"
     if len(found) > 1:
         return f"{qid} is open in {len(found)} routines — it cannot be told apart"
-    record = read_json(found[0].joinpath(*_PENDING) / f"{qid}.json")
+    record = read_json(_record_path(found[0], qid))
     if isinstance(record, dict) and record.get("mode") == "blocking":
         return f"{qid} parks a live run, which is waiting on it"
     if answerfile.path(found[0], qid).exists():
@@ -76,9 +68,10 @@ def fold_own(ctx, new_qid: str, ids: list[str]) -> str:
     observation carries — what was withdrawn, and what waits on the operator's acceptance.
     """
     own_dir = Path(ctx.root_routine_dir)
-    took, waits = [], []
+    took: list[str] = []
+    waits: list[str] = []
     for qid in ids:
-        record = read_json(own_dir.joinpath(*_PENDING) / f"{qid}.json")
+        record = read_json(_record_path(own_dir, qid))
         if not isinstance(record, dict):
             waits.append(qid)
             continue

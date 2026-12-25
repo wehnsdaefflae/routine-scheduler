@@ -10,6 +10,7 @@ import yaml
 
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import KINDS
+from rsched.engine.assists.state import AssistState
 from rsched.engine.memory.memops import do_read_rule
 from rsched.engine.observations.render import format_observation
 from rsched.library import rules as rules_mod
@@ -267,7 +268,8 @@ def test_user_bound_rule_reaches_a_live_run_once(make_routine, tmp_path, lib):
                      run_ts="20260721-070000", run_dir=run_dir,
                      transcript=Transcript(run_dir / "transcript.jsonl"),
                      budgets=Budgets.from_config(cfg.budgets))
-    loop = SimpleNamespace(ctx=ctx, messages=[], applied_signals={}, assists=[])
+    loop = SimpleNamespace(ctx=ctx, messages=[], applied_signals={},
+                           assists=AssistState())
     atomic_write_json(ctx.root_run_dir / "control.json",
                       {"add_rules": {"slugs": ["alpha"], "ts": "t1"}})
     apply_rule_additions(loop)

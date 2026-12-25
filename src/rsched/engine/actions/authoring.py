@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from rsched.core.ids import is_slug
 from rsched.core.paths import resolve_rel
-from rsched.engine.asks.askback import still_pending
-from rsched.engine.asks.interact import handle_ask, is_approval
+from rsched.engine.asks.dialog import still_pending
+from rsched.engine.asks.protocol import handle_ask
+from rsched.engine.asks.replies import is_approval
 from rsched.engine.observations.truncation import truncate
 from rsched.execution import utils_stage
 from rsched.git import libgit

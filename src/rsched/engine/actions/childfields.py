@@ -67,7 +67,7 @@ def mode_problems(action: dict) -> list[str]:
 #: The schema property BOTH kinds that carry a `mode` share — a child run's scheduling and
 #: ask_user's blocking/deferred. One JSON-schema property cannot hold two enums, so the union
 #: lives here (beside the kind whose vocabulary it mostly is) and each kind's own validator
-#: refuses the other's values: `mode_problems` above, `askfields.field_problems` for the ask.
+#: refuses the other's values: `mode_problems` above, `grammar.field_problems` for the ask.
 MODE_FIELD_SHARED = {
     "type": "string",
     "enum": [*MODES, "blocking", "deferred"],

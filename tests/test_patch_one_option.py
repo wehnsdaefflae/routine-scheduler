@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.asks import askbatch
-from rsched.engine.asks.interact import handle_ask
+from rsched.engine.asks import batch
+from rsched.engine.asks.protocol import handle_ask
 from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import Transcript
@@ -118,7 +118,7 @@ def test_a_batch_entry_is_refused_on_its_own_and_the_others_still_file(make_rout
     """A batch files each question through the same seam, so the guard covers it — and a
     refusal must not cost the sibling questions their cards."""
     d = make_routine(slug="batchopt")
-    obs = askbatch.handle(_loop(_ctx(d)), _ask(questions=[
+    obs = batch.handle(_loop(_ctx(d)), _ask(questions=[
         {"question": "Which model?", "options": ["keep", "switch"], "config_patch": PATCH},
         {"question": "Which day?", "options": ["Mon", "Tue"]}]), poll_s=0.01)
 

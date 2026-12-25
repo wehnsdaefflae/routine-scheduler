@@ -35,7 +35,7 @@ from pathlib import Path
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.engine.asks.interact import is_approval
+from rsched.engine.asks.replies import is_approval
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import read_events
 

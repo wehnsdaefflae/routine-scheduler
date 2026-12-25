@@ -1,4 +1,4 @@
-"""The `outcome-questioned` assist predicate (engine/assists/assist_outcome.py) — a person's words question
+"""The `outcome-questioned` assist predicate (engine/assists/predicates.py) — a person's words question
 what the routine PRODUCES, so the `outcome-first` rule's line reaches the run at that moment.
 """
 
@@ -8,7 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.assists import assist_outcome
+from rsched.engine.assists import predicates
+from rsched.engine.assists.state import AssistState
 
 COMPLAINTS = ["do you even send out applications?",
               "work on your skills… you need to get better",
@@ -21,12 +22,12 @@ ORDINARY = ["please send the mail to Anna", "good work, thanks", "no need to ask
 
 @pytest.mark.parametrize("text", COMPLAINTS)
 def test_the_operators_own_complaints_are_heard(text):
-    assert assist_outcome.questions_results(text)
+    assert predicates.questions_results(text)
 
 
 @pytest.mark.parametrize("text", ORDINARY)
 def test_an_ordinary_instruction_is_not(text):
-    assert not assist_outcome.questions_results(text)
+    assert not predicates.questions_results(text)
 
 
 def test_each_message_is_read_once_including_the_ones_boot_delivered(tmp_path, monkeypatch):
@@ -35,8 +36,8 @@ def test_each_message_is_read_once_including_the_ones_boot_delivered(tmp_path, m
     monkeypatch.setattr("rsched.engine.goals.goals.person_texts",
                         lambda events, brief="": list(texts))
     ctx = SimpleNamespace(user_replies=1, run_dir=tmp_path, brief="")
-    s = SimpleNamespace(ctx=ctx, loop=SimpleNamespace())
-    assert assist_outcome.outcome_questioned(s)          # boot's message, at the first look
-    assert not assist_outcome.outcome_questioned(s)      # nobody spoke since: no reread
+    s = SimpleNamespace(ctx=ctx, loop=SimpleNamespace(assists=AssistState()))
+    assert predicates.outcome_questioned(s)          # boot's message, at the first look
+    assert not predicates.outcome_questioned(s)      # nobody spoke since: no reread
     ctx.user_replies, texts[:] = 2, [*texts, "thanks, carry on"]
-    assert not assist_outcome.outcome_questioned(s)      # the new words are ordinary
+    assert not predicates.outcome_questioned(s)      # the new words are ordinary

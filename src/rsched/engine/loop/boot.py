@@ -10,7 +10,7 @@ everything else waits for the next FRESH run.
 from __future__ import annotations
 
 from rsched.core.paths import read_json
-from rsched.engine.asks import askback, requests
+from rsched.engine.asks import dialog, grantoverlay
 from rsched.engine.children import orphans as orphan_dirs
 from rsched.engine.files import mediaops
 from rsched.engine.finish import recipeproposal, reviseleg
@@ -116,7 +116,7 @@ def _drain_and_digest(loop, events: list[dict], *, resuming: bool) -> tuple[list
         if reviseleg.consumes_answers(loop) else [])
     # Access decisions made between runs seed THIS run's grant overlay before the prompt is
     # composed (the live twin is feeds.drain_injections).
-    requests.apply_deferred_decisions(loop, deferred_qa)
+    grantoverlay.apply_deferred_decisions(loop, deferred_qa)
     open_qs = questions.open_questions(ctx.routine.dir)
     msgs = inbox.drain_messages(ctx.routine.dir, loop.consumed_dir,
                                 vias=channels.LIVE_MESSAGE_VIAS if resuming else None)
@@ -197,7 +197,7 @@ def _resume(loop, system: dict, events: list[dict], msgs: list[dict]) -> None:
     loop.executed_actions, loop.executed_kinds = grounding_from(events)
     guardscope.rebuild(loop, events)   # the once-only guards, spent for the rest of the scope
     # …and open ask-back records, so a re-submission in this leg supersedes them
-    askback.rebuild_dialogs(loop, events)
+    dialog.rebuild_dialogs(loop, events)
     # Children RUNNING at the interruption are dead: mark each aborted (an honest tree, no
     # re-detection) and tell the model, or it would `wait` forever for them.
     orphans = history.orphaned_children(events)

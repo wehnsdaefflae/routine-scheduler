@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from rsched.engine.assists.assist_memory import INDEX_BOUND, NOTE_BACKLOG
-from rsched.engine.assists.assist_predicates import PREDICATES, Situation
+from rsched.engine.assists.notebook import INDEX_BOUND, NOTE_BACKLOG
+from rsched.engine.assists.predicates import PREDICATES, Situation
 from rsched.library.assists import normalize_assists
 from rsched.library.seed_sync import sync_seed_rule_assists
 from rsched.lint.documents import lint_rule_text

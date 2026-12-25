@@ -12,9 +12,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from rsched.engine.asks.askback import still_pending
-from rsched.engine.asks.interact import handle_ask, is_approval
-from rsched.engine.assists import assist_label
+from rsched.engine.asks.dialog import still_pending
+from rsched.engine.asks.protocol import handle_ask
+from rsched.engine.asks.replies import is_approval
+from rsched.engine.assists import holdlabels
 from rsched.engine.observations.asks import dialog_reply
 from rsched.reminders import curated, store
 from rsched.reminders.store import LABEL_HELP, Reminder
@@ -45,7 +46,7 @@ def apply_ops(loop: EngineLoop, action: dict, poll_s: float, *, replayable: bool
         if not carried:
             return ""
         state.replayed.update(replay_key(f, v) for f, v in carried.items())
-    notes = [assist_label.apply(loop, entry, _apply_feedback)
+    notes = [holdlabels.apply(loop, entry, _apply_feedback)
              for entry in feedback_entries(carried.get("remind_feedback")) if entry]
     if "remind" in carried:
         op, notice = clipped(carried["remind"])

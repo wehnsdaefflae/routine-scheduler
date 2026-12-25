@@ -20,7 +20,7 @@ QUESTION = "Add the Gmail OAuth scopes the digest needs?"
 
 def _block_on_a_patch(conv_dir, slug: str, *, patch: dict, target: str = "") -> None:
     """Park the conversation's run on a blocking question carrying `patch`, exactly as
-    `interact.handle_ask` leaves it: the durable record in questions/pending, and the live
+    `protocol.handle_ask` leaves it: the durable record in questions/pending, and the live
     copy in status.json that every surface renders while the run waits."""
     question = {"qid": "q-20261029-080001-1", "mode": "blocking", "question": QUESTION,
                 "options": [], "type": "question", "asked": TS, "routine": slug,

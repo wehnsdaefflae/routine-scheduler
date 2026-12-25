@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from rsched.engine.asks import askbatch, interact, secretgate
+from rsched.engine.asks import batch, protocol, secretgate
 from rsched.engine.background.calls import runner
 from rsched.engine.children import detach
 from rsched.engine.finish import donothing
@@ -118,7 +118,7 @@ def _route(loop, action: dict, ctx) -> dict:  # noqa: PLR0911 — one exit per k
         return handler(loop, action, ctx)
     if kind == "ask_user":
         # D212: several `questions` in one action go to the batch handler.
-        ask = askbatch.handle if action.get("questions") else interact.handle_ask
+        ask = batch.handle if action.get("questions") else protocol.handle_ask
         return ask(loop, action, poll_s=POLL_S)
     if (gate := _SECRET_GATES.get(kind)) is not None:
         # D39: per-routine secret exposure is decided at CALL time — the gate asks/refuses/

@@ -98,7 +98,7 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = ["-n", "auto", "--dist", "worksteal", "-rR", "-m", "not ui", "--durations", "25", "--durations-min", "1.0"]  # -rR: name any flaky rerun in the summary (RERUN <nodeid>) so an intermittent UI flake is diagnosable, not just counted
 # --durations: EVERY run names its slowest items, because the expectation stated at `timeout`
 # below was never checked. F739 is the whole argument: `test_remind_global_resolution.py` filed a
-# blocking approval nobody answered, `interact.handle_ask` polled to the test routine's inherited
+# blocking approval nobody answered, `protocol.handle_ask` polled to the test routine's inherited
 # `ask_timeout_min: 1`, and the file went from ~130 s to 0.38 s — ~120 s off EVERY release gate
 # the fleet runs, with no production code changed. The deadline was never the defect; the test's
 # own budget was, and nothing recorded how long it had been that way. The per-stage aggregate the

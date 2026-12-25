@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 
 from rsched.engine.actions import perform as perform_mod
@@ -10,7 +12,7 @@ from rsched.engine.assists import points
 
 def test_action_is_in_the_payload_vocabulary():
     """His ruling in one assertion: a hook may perform an action, so the registry says so."""
-    assert "action" in points.PAYLOADS
+    assert "action" in get_args(points.Payload)
 
 
 def test_no_holding_point_carries_an_action_payload():
@@ -19,7 +21,7 @@ def test_no_holding_point_carries_an_action_payload():
         assert not points.allows(name, "action"), (
             f"{name!r} can change what runs AND carries an action payload — that is the "
             "third control path HOLDING_POINTS reserves for the operator")
-    assert set(points.ACTION_POINTS) == set(points.POINT_NAMES) - set(points.HOLDING_POINTS)
+    assert set(points.ACTION_POINTS) == set(points.POINTS) - set(points.HOLDING_POINTS)
     assert points.ACTION_POINTS, "no point carries an action payload at all"
 
 
@@ -30,7 +32,7 @@ def test_wiring_a_site_never_changes_what_a_point_may_carry():
     """
     for name in ("child-exit", "spawn", "run-end", "restart"):
         assert points.allows(name, "action")
-        assert points.point(name).live
+        assert points.POINTS[name].fires
 
 
 class _Transcript:
@@ -135,7 +137,7 @@ def test_a_performed_action_is_dispatched_recorded_and_grounds_a_finish(monkeypa
 
 
 def test_a_dispatch_that_raises_cannot_fail_the_run(monkeypatch):
-    """`dispatch.at`'s rule 2 at the executing end: a hook layer live in every run must not be
+    """`points.firing`'s rule 2 at the executing end: a hook layer live in every run must not be
     able to break one. The exception becomes the observation.
     """
     from rsched.engine.actions import actionroute

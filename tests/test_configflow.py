@@ -51,7 +51,7 @@ def test_an_authority_fields_reason_says_a_mid_run_request_still_reaches_the_run
 
 
 def test_each_surface_vocabulary_is_exactly_its_patch_model():
-    """`engine/asks/interact.py` judges a filed `config_patch` in the vocabulary of the surface its
+    """`engine/asks/protocol.py` judges a filed `config_patch` in the vocabulary of the surface its
     apply will PATCH. `configflow` reads each set off a request model, so what can still drift is
     the ROUTE: one typed with another model would refuse (or take) fields the filing check does
     not know about. Each route's own body annotation is therefore what the set is held to."""

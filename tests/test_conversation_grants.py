@@ -99,7 +99,7 @@ def test_a_row_the_conversation_never_declined_is_404(conv):
 
 
 def test_a_withheld_secret_is_listed_and_clearable_here_unlike_on_the_routine_page(tmp_path):
-    """A `secret:NAME: FALSE` row is a denial too — `engine/secretgate.secret_state` reads it as
+    """A `secret:NAME: FALSE` row is a denial too — `engine/asks/exposure.secret_state` reads it as
     denied and the util call is refused — and this surface is the only one that can clear it for
     a conversation.
     """
@@ -162,7 +162,7 @@ def test_the_clear_is_refused_to_the_routine_token(tmp_path):
 # F783 (above) gave the operator the DENIALS. A `grants:` TRUE row — what a Decisions
 # `allow_forever` writes for the one class with no native switch, `secret:`
 # (entities.TRUE_ROW_CLASSES, web/grants_apply.apply_forever) — had no surface at all: the
-# engine honours it for a conversation exactly as for a routine (engine/secretgate.secret_state
+# engine honours it for a conversation exactly as for a routine (engine/asks/exposure.secret_state
 # reads the row and the util call receives the value), while the console could neither show what
 # a thread had been granted nor take it back short of a hand edit of routine.yaml. The routine
 # page has both halves (its *Secret exposure* dial returns a name to "ask on first use").

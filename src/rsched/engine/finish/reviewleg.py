@@ -110,7 +110,7 @@ def maybe_run(loop: Any, status: str, summary: str, *, authored: bool, aborted: 
         return ""
     ctx = loop.ctx
     rec: dict = {"reasons": reasons, "turns": 0, "wrote": [], "deleted": [], "summary": ""}
-    saved = (loop.allowed_tools, loop.assists)
+    saved = (loop.allowed_tools, loop.assists.declared)
     try:
         _drive(loop, status, rec)
     except (RunAborted, EndpointError) as exc:
@@ -119,7 +119,7 @@ def maybe_run(loop: Any, status: str, summary: str, *, authored: bool, aborted: 
         log.warning("review leg failed for %s", ctx.run_id, exc_info=True)
         rec["stopped"] = f"{type(exc).__name__}: {exc}"[:200]
     finally:
-        loop.allowed_tools, loop.assists = saved
+        loop.allowed_tools, loop.assists.declared = saved
         loop.review_leg = False
     ctx.review = {k: v for k, v in rec.items() if k != "summary"}
     revisions = [line for line in recipeproposal.extract(rec["summary"])
@@ -134,7 +134,7 @@ def _drive(loop: Any, status: str, rec: dict) -> None:
     """
     ctx = loop.ctx
     loop.allowed_tools = _kinds(loop)
-    loop.assists = []
+    loop.assists.declared = []
     loop.review_leg = True
     mem_dir = work_dir(ctx) / ".memory"
     enginenote.append(loop, opening_note(

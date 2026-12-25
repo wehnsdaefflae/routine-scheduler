@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.assists import assist, dispatch, points
-from rsched.engine.assists.assist_runend import children_killed_at_end
+from rsched.engine.assists import assist, points
+from rsched.engine.assists.predicates import children_killed_at_end
+from rsched.engine.assists.state import AssistState
 from rsched.engine.memory import notes
 from rsched.library import assists as lib
 
@@ -27,7 +28,7 @@ def _loop(tmp_path, assists_list: list[lib.Assist], *, depth: int = 0):
     ctx = SimpleNamespace(routine=SimpleNamespace(dir=tmp_path, rules=[RULE]),
                           run_ts="20261030-140004", run_id="r1", turn=9, phase=None,
                           depth=depth, job_dir=None)
-    return SimpleNamespace(ctx=ctx, assists=assists_list, assists_fired=set(), messages=[])
+    return SimpleNamespace(ctx=ctx, assists=AssistState(declared=assists_list), messages=[])
 
 
 def _ending(killed: int = 2, status: str = "ok") -> dict:
@@ -57,21 +58,16 @@ def test_the_predicate_is_inert_without_an_ending():
 
 
 def test_run_end_is_a_live_point_that_names_its_seam():
-    point = points.point("run-end")
-    assert point is not None
-    assert point.live is True
+    point = points.POINTS["run-end"]
     assert point.fires == ("rule",)
     assert "finish_run" in point.site
-    assert dispatch.live("run-end") is True
-    gaps = {n for n in points.POINT_NAMES if not points.point(n).live}
-    assert gaps == set()            # step 9 wired `restart`, which was the last
 
 
 def test_run_end_carries_a_note_and_cannot_hold():
     """`note` is the payload whose carrier is not an observation and not a held turn. At this
     point the model is gone, so `remind` would be a name for something that cannot happen.
     """
-    assert dispatch.holds("run-end") is False
+    assert "run-end" not in points.HOLDING_POINTS
     assert points.allows("run-end", "note") is True
     assert points.allows("run-end", "action") is True
     assert points.allows("run-end", "hold") is False
@@ -121,11 +117,11 @@ def test_a_predicate_that_raises_cannot_break_the_ending(tmp_path, monkeypatch):
     """The ending is the one moment where a raising hook would be worst: the run is finished
     and the exception would surface as a failed run that had already succeeded.
     """
-    from rsched.engine.assists import assist_predicates
+    from rsched.engine.assists import predicates
 
-    boom = assist_predicates.Predicate(
+    boom = predicates.Predicate(
         moment="run-end", check=lambda _s: 1 / 0, describes="always explodes")
-    monkeypatch.setitem(assist_predicates.PREDICATES, "children-killed-at-end", boom)
+    monkeypatch.setitem(predicates.PREDICATES, "children-killed-at-end", boom)
     loop = _loop(tmp_path, [_assist()])
     assist.at_run_end(loop, _ending())
     assert notes.tail(tmp_path) == ""
