@@ -165,8 +165,8 @@ work that was due and did not happen.
 
 The trend above answers "has it got worse" as a boolean plus two medians inside a `reasons`
 string. It does not answer the figure a budget is set in: **what does one run of this routine
-cost**. Nothing did — `stats.monthly_spend` rolls spend up per calendar MONTH (30 runs of a
-daily routine averaged into one cell) and `stats.aggregate` slices the fleet. So the routine
+cost**. Nothing did — `spend.monthly_spend` rolls spend up per calendar MONTH (30 runs of a
+daily routine averaged into one cell) and `usage.aggregate` slices the fleet. So the routine
 page could report a routine had ballooned without ever reporting its per-run cost.
 
 `readmodels/costs/per_run.cost_profile(routines_home, slug)` is that reading, and it is a
@@ -1178,10 +1178,10 @@ answered for the moment it was first computed until the next append. Stamps are 
 instants, never as text — `now_iso` writes the host's local time with its offset, so a string
 compare against a UTC cutoff moved the window's edge by that offset.
 
-## Execution claims a run makes about itself (`readmodels/claim_audit`)
+## Execution claims a run makes about itself (`readmodels/claims/audit`)
 
 A run narrates in `say` and `note`, and that narration is composed BEFORE any observation of
-the effect it describes exists — so it is not evidence of itself. `claim_audit.audit(run_dir)`
+the effect it describes exists — so it is not evidence of itself. `audit.audit(run_dir)`
 puts a run's prose beside its own canonical action/observation records and gives every effect
 the prose claims one of three verdicts:
 
@@ -1192,12 +1192,12 @@ the prose claims one of three verdicts:
 - **unsupported** — no such pair, AND the claim's channel is one the engine dispatches in full
   (file, report and question effects), so these records are the whole story for it. Or the
   newest recorded SEND the claim rests on was refused by its transport — a fact these records
-  hold in any channel.
+  hold in any channel, and the reason names that refusal, never a coverage it does not have.
 - **uncovered** — the claim names a channel an effect can also take where this log never
   reaches: a message, an image, a search, and no recorded attempt settles it. Nothing is
   concluded either way, and the row says the records do not observe that channel.
 
-A message claim is judged per ATTEMPT (`readmodels/claim_transport`): only a call whose verb is
+A message claim is judged per ATTEMPT (`readmodels/claims/transport`): only a call whose verb is
 a send (`send`, `post`, `push`, never with `--help`) is evidence that something was sent — a
 `mail read` or `mail list` is not — and that send's own outcome says what became of it: a
 failing exit, a printed usage, or a JSON answer saying it did not go is REFUSED, anything else

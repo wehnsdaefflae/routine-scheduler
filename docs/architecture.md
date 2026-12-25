@@ -1537,8 +1537,8 @@ and the capabilities digest's catalog listing):
   `~/routines/.control/workflow-usage.jsonl` — the routine-improver routine's evidence stream
   for the shared library it owns — its `library-pass` stage reads this stream each sweep —
   AND the durable spend series (tokens + cost + uncensored-referral count per finished run; run
-  dirs fall to retention, this stream survives): `stats.monthly_spend` aggregates it per routine ×
-  month — the Stats tab's "Monthly spend" table and the dashboard cards' compact month line
+  dirs fall to retention, this stream survives): `readmodels/stats/spend.monthly_spend`
+  aggregates it per routine × month — the Stats tab's "Monthly spend" table and the dashboard cards' compact month line
   (bg-task slugs attributed to their owner conversation; depth-0 entries only, a parent already
   folds its children in). Records carry payload EXTENSIONS (never a new shape): `recipe_commit`
   (health-by-recipe-version outlives retention), `utils` (per-util outcome counts — ok / error /
@@ -2217,7 +2217,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   scans run in a thread (boot and every `registry_rescan_s`), because a COLD scan pays those
   resolutions — 3.3 s for the routines home at boot on 2026-11-21 — and on the event loop it
   held every request and every fire behind it. Every other derived view lives in
-  **`rsched/readmodels/`** (stats, run_health, util_stats, fileactivity, claim_audit —
+  **`rsched/readmodels/`** (stats, run_health, util_stats, fileactivity, claims —
   one run's EXECUTION CLAIMS: each effect its own `say`/`note` prose asserts, judged against the
   recorded invocation and its outcome as `supported`, `unsupported` (only where these records
   cover the channel in full) or `uncovered` (a channel an effect can also take outside the
@@ -2238,7 +2238,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   `item_dropped_live`, `model_chain_exhausted`, `process_overhead_high`,
   `answer_undelivered` — one row per (event, subject) with a count and the newest
   detail, because none of them can reach a run page, Items row or Stats slice; the count and
-  the names are pinned by `tests/test_chain_exhausted_blocked.py`; `readmodels/operator_blocks`
+  the names are pinned by `tests/test_chain_exhausted_blocked.py`; `readmodels/health/operator_blocks`
   then marks the six of them nothing inside the system will clear — a stale backup, dropped
   fires under a pause, a one-shot consumed unfired, a lane naming a member that is not a
   routine, an answer no run will read — and serves

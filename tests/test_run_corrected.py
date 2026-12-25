@@ -102,7 +102,7 @@ def test_the_wrong_turn_fold_reads_the_correction(tmp_path):
     """F703: the fold reads the CORRECTION rather than the original. A turn that exhausted its
     attempts ended the run — but the run was resumed and finished ok, so the work it owed was
     not lost, and the fold must stop counting it. (Wrong turns left the blocked-work fold on
-    2026-11-19 for `readmodels/wrong_turns`, which resolves corrections the same way.)"""
+    2026-11-19 for `readmodels/health/wrong_turns`, which resolves corrections the same way.)"""
     server = tmp_server(tmp_path, create=False)
     _write(server, [
         {"event": "wrong_turn_detected", "routine": "alpha", "run_id": "alpha:r1",

@@ -2,7 +2,7 @@
 
 The operator's ask: *"a token count on the routine overview page so we can anticipate our token
 budget running out"*. The card already showed what a routine has SPENT (`api_routines._spend_line`
-over `stats.monthly_spend`) — a total, which answers "what did this cost" and not "when do I run
+over `spend.monthly_spend`) — a total, which answers "what did this cost" and not "when do I run
 out". This adds the two readings that do: the token COUNT beside the context volume, and a
 straight-line PROJECTION of this month's tokens to the month's end.
 
@@ -16,7 +16,7 @@ labelled as one: `projected` is always accompanied by `elapsed_frac`, the share 
 figure is extrapolated from, and no projection is offered at all before the month is 15% gone —
 one heavy run on the 1st would otherwise "project" thirty times itself.
 
-Source: `stats.monthly_spend`, already read ONCE per dashboard render for the spend line, so this
+Source: `spend.monthly_spend`, already read ONCE per dashboard render for the spend line, so this
 costs no extra parse. `tokens` there excludes the prompt cache (`volume` is the whole context the
 model processed) — both are carried, because the one that runs a budget down is the one your
 provider counts, and which that is depends on the route.

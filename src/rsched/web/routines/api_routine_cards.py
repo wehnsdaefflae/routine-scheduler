@@ -23,7 +23,7 @@ from rsched.endpoints.usage import TOKEN_KEYS
 from rsched.fleet import lanes
 from rsched.readmodels.attention import attention_for_runs
 from rsched.readmodels.decisions.catalog import snooze_active
-from rsched.readmodels.stats.stats import monthly_spend
+from rsched.readmodels.stats.spend import monthly_spend
 from rsched.readmodels.token_pace import pace
 from rsched.runs import registry
 

@@ -14,13 +14,14 @@ its own run end, so each run paid for a fleet-wide view no engine reads. The FTS
 
 Members: `surface` (the setup surface — what a routine still needs, joined from
 `setup/nodes`' row vocabulary plus its `needs`, `routine` and
-`capabilities` emitters), `remedies` (the same rows in words), `stats` (usage rollups),
+`capabilities` emitters), `remedies` (the same rows in words), `stats/usage` (usage rollups),
+`stats/spend` (each routine's monthly spend),
 `run_health` (recipe-version and time-window regression flags, each version's medians —
 turns, volume and its PROCESS-OVERHEAD share, folded through `overhead_reading`'s own
 admission so one stream is not read two ways), `health_cautions` (the same payload's other
 half: the reminders in force and the rule assists that have fired, with their tallies),
 `util_stats` (per-util reliability), `run_view/phases` (phase graph + per-phase
-instrument panel), `fileactivity` (per-file read/write counts), `claim_audit` (the execution
+instrument panel), `fileactivity` (per-file read/write counts), `claims/audit` (the execution
 claims a run's own prose makes, each judged against its recorded invocations and outcomes —
 supported, unsupported or UNCOVERED, never "it did not happen" — with the rejection chronology
 the records hold), `subruntree` (the recursive child

@@ -1,22 +1,9 @@
-"""Wrong turns, folded by CAUSE — the reading `wrong_turn_detected` was filed for (2026-11-19).
+"""Wrong turns folded by CAUSE: which mistake recurs, so its source — the engine, the schema or
+the prompt — can be fixed.
 
-`wrong_turn_detected` (R2652, `engine/loop/wrongturn.py`) is a turn that came back well-formed and
-WRONG: rejected by the schema, repeated, or out of attempts. It was folded onto the blocked-work
-surface beside refused fires and a stale backup, and on 2026-11-19 it was ~230 of that page's
-285 rows' worth of incidents. The operator's reading: those are not blocked work. A rejected
-turn is re-driven, its run goes on and normally finishes `ok`; nothing that was DUE failed to
-happen, which is the one thing that page says. Filed there, the rate drowned the rows that do
-say it (the stale backup that was the page's one operator block sat under them) and still did
-not answer the question the measurement exists for: WHICH mistake recurs, so that the engine,
-the schema or the prompt can remove it at its source.
-
-So this fold groups by cause rather than by routine: the detail with its turn number, numbers
-and quoted values masked (`cause`), so `start_line: -40 is less than the minimum of 1` from one
-routine and `start_line: -5 …` from another are ONE row — one fix — with the routines, models
-and count beside it. The run-ending reason (`attempts_exhausted`) stays a wrong turn here, and a
-resumed run that finished ok supersedes it exactly as the blocked fold does
-(`health.correction`). The cost of a wrong turn is already counted where a routine's own health is
-judged: it is FRICTION in `engine/overhead.py`'s process share.
+A wrong turn is not blocked work: it is re-driven and its run goes on, so it has this fold of
+its own instead of a row beside the work that did not happen. One mistake is ONE row whatever
+routine made it, so `cause` masks everything that varies between two occurrences.
 """
 
 from __future__ import annotations
@@ -26,43 +13,38 @@ from collections import Counter
 from datetime import datetime
 
 from rsched.config import ServerConfig
+from rsched.engine.loop.wrongturn import EVENT
 from rsched.health import correction, stream
 from rsched.health.stream import DEFAULT_WINDOW_DAYS
 
-EVENT = "wrong_turn_detected"
 #: How many rows the fold hands back: the head of the distribution is the actionable part.
 MAX_ROWS = 40
+#: The longest cause kept.
+CAUSE_CHARS = 200
 
 _TURN = re.compile(r"^\s*turn\s+\d+:\s*")
-#: A quoted value, OR a quote the detail was CUT inside. `engine/models/completion.py` records the
-#: validator's message as `str(exc)[:200]`, so a third of the rows end mid-value with no
-#: closing delimiter: 109 of 333 in the 14-day window of 2026-11-21, 83 of them inside an
-#: unterminated quote. Masking only the paired form left every one of those details carrying
-#: its own value, which made ONE mistake a row per occurrence — `accounting: '…'` was 18 turns
-#: across 12 routines filed as 18 singletons, invisible under `MAX_ROWS`. The trailing branch
-#: fires ONLY at the end of the string, so a balanced detail is matched by the paired branch
-#: first and is left exactly as before.
+#: An inline object or list of objects, or a bracket the recorder's cut left unclosed. The
+#: unclosed branches need the absence of ANY closing bracket after the opener, so a complete
+#: `['a', 'b']` never reaches them.
+_LISTISH = re.compile(r"\[\{.*?\}\]|\{.*?\}|\[[^\]]*\Z|\{[^}]*\Z")
+#: A quoted value, or a quote the cut left open. The open branch matches only at the very end,
+#: after the paired ones have had their turn.
 _QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"|['\"][^'\"]*\Z")
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
-#: An inline object/list, or one the cut left unclosed — same reasoning, same end-anchor. The
-#: unclosed branches require NO closing bracket anywhere after the opener, so a complete
-#: `['a', 'b']` cannot reach them.
-_LISTISH = re.compile(r"\[\{.*?\}\]|\{.*?\}|\[[^\]]*\Z|\{[^}]*\Z")
 
 
 def cause(detail: str) -> str:
     """The detail with what varies between occurrences of ONE mistake masked: the turn number,
-    quoted values, numbers and inline objects — so the same error from two runs is one row.
+    quoted values, numbers and inline objects.
 
-    The detail arrives TRUNCATED (`str(exc)[:200]` at the recording call), so a value is as
-    likely to be cut open as closed; both forms are masked, or the same mistake becomes one
-    row per occurrence and the recurring classes fall off the bounded answer.
+    The recorder truncates a detail, so a value may arrive cut open; an open one is masked like
+    a closed one, or each occurrence would keep its own value and become its own row.
     """
     text = _TURN.sub("", detail)
     text = _LISTISH.sub("{…}", text)
     text = _QUOTED.sub("'…'", text)
     text = _NUMBER.sub("N", text)
-    return " ".join(text.split())[:200]
+    return " ".join(text.split())[:CAUSE_CHARS]
 
 
 def fold(server: ServerConfig, *, days: int = DEFAULT_WINDOW_DAYS) -> dict:

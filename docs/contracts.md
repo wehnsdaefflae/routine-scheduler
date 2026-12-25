@@ -134,7 +134,7 @@ entry for what you are about to touch.
   module headed "when a turn comes back WRONG" — fires on a turn that failed to ARRIVE, so a
   rejected, repeated or attempt-exhausted turn was visible only as a transcript `error` and two
   per-run counters. It carries `reason`/`turn`/`model`/`effort`, is read BY CAUSE on Stats'
-  Wrong turns panel (`readmodels/wrong_turns`, 2026-11-19) — never on the blocked-work surface,
+  Wrong turns panel (`readmodels/health/wrong_turns`, 2026-11-19) — never on the blocked-work surface,
   where ~230 a week buried the real blocks although the run goes on — and is a MEASUREMENT: it changes no effort, no model and no retry — the effort ladder
   behind it is a later increment that this rate has to justify, so do not wire one here.
   `engine/loop/repetition.py` adds the shapes the identical streak cannot see — `action_cycle` (2-4

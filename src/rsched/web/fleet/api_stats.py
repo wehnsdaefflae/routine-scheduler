@@ -1,8 +1,8 @@
 """Usage statistics endpoint — time, tokens, cost rolled up across every run in the
-routines and conversations homes (see rsched.stats.aggregate). Read-only; the filesystem is
-the source of truth and the roll-up is recomputed per call, with every input cached only
-behind a stat fingerprint of the file it comes from — so a run that just finished shows up
-on the next call, and the git subprocesses behind the recipe-size trend do not run again
+routines and conversations homes (see readmodels/stats/usage.aggregate). Read-only; the
+filesystem is the source of truth and the roll-up is recomputed per call, with every input
+cached only behind a stat fingerprint of the file it comes from — so a run that just finished
+shows up on the next call, and the git subprocesses behind the recipe-size trend do not run again
 until a routine commits.
 """
 
@@ -13,7 +13,8 @@ from fastapi import APIRouter, Request
 from rsched.readmodels.costs.cache_gap import cache_gap
 from rsched.readmodels.costs.compression import compression_stats
 from rsched.readmodels.stats.recipe_size import recipe_sizes
-from rsched.readmodels.stats.stats import aggregate, monthly_spend
+from rsched.readmodels.stats.spend import monthly_spend
+from rsched.readmodels.stats.usage import aggregate
 from rsched.readmodels.util_stats import util_stats
 
 router = APIRouter(tags=["stats"])

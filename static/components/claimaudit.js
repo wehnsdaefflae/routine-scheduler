@@ -1,5 +1,5 @@
 // THE EXECUTION CLAIMS THIS RUN MADE, beside the transcript that made them — the run rail's
-// `claims` card. The audit is the server's (`src/rsched/readmodels/claims/claim_audit.py`, served by
+// `claims` card. The audit is the server's (`src/rsched/readmodels/claims/audit.py`, served by
 // `src/rsched/web/runs/api_run_claims.py`); this renders its verdicts where a person already reads a
 // run, which is the surface the operator asked for.
 //

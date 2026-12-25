@@ -25,7 +25,7 @@ import { WORKING as RUNNING } from "/static/states.js";
 const LANES_OPEN_KEY = "rsched_dash_lanes_open";
 
 // "Jul: 41M vol · $93.10 (Jun: 30M · $70.04)" — the durable monthly series, not last-run:
-// context volume and its notional list-price cost (readmodels/stats.monthly_spend)
+// context volume and its notional list-price cost (readmodels/stats/spend.monthly_spend)
 function spendLine(spend, tokenPace) {
   if (!spend?.current) return null;
   const cell = (c) => c ? [fmtNum(c.volume) + " vol", fmtCost({ cost: c.notional })].filter(Boolean).join(" · ") : "—";

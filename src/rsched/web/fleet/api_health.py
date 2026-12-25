@@ -42,7 +42,7 @@ def blocked(request: Request,
     units made a nineteen-night backup gap read as nineteen refused fires. Both are 0 on a
     healthy instance — an empty list is the good reading.
 
-    Each row also says WHO can clear it (F796, `readmodels/operator_blocks`): `operator` is
+    Each row also says WHO can clear it (F796, `readmodels/health/operator_blocks`): `operator` is
     true for a block nothing inside the system will clear — a stale backup, dropped fires
     under a pause, a one-shot consumed unfired, a lane naming a member that is not a routine
     — and those rows carry `waiting_on_you`, the sentence naming what only he can do.
@@ -85,8 +85,8 @@ def events(request: Request,
 def wrong_turns(request: Request,
                 days: Annotated[int, Query(ge=1, le=MAX_WINDOW_DAYS)] = DEFAULT_WINDOW_DAYS,
                 ) -> dict:
-    """The window's wrong turns folded by CAUSE (`readmodels/wrong_turns`): one row per masked
-    error detail with its count, routines and models, most frequent first. Not blocked work —
+    """The window's wrong turns folded by CAUSE (`readmodels/health/wrong_turns`): one row per
+    masked error detail with its count, routines and models, most frequent first. Not blocked work —
     a wrong turn is re-driven and its run goes on — but the list of the mistakes that recur,
     which is what an engine, schema or prompt fix is aimed at.
     """

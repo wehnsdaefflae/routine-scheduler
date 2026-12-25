@@ -1,17 +1,10 @@
-"""Per-routine recipe length for the Stats tab (F371 — user order 2026-08-21: the
-recipe's size as its own differently-colored bar chart with a trend, beside token usage).
+"""How long each routine's recipe is now and was `TREND_DAYS` ago — the Stats tab's recipe bars
+and their trend chip.
 
-The recipe set is recipe_versions.RECIPE_PATHSPECS (main.md + stages/ + tuning.yaml — the same
-files the write gates protect and recipe_versions.py versions). Current length is a live worktree
-read in bytes (markdown prose: bytes ≈ chars); the trend baseline is the recipe blob
-sizes at the last commit at least TREND_DAYS old, read with `git ls-tree -r -l` so the
-whole baseline costs TWO git calls per routine. Those two are memoized on the routine
-repo's reflog (`.git/logs/HEAD`, appended by every commit) plus the day — the lookback
-window moves once a day — because the Stats tab otherwise spawned 70 git processes per
-call on the live instance (35 routines), 4.8 s with nothing else in flight. Routines home
-only — conversations are unversioned and recipe-less. Best-effort like every readmodel: a
-dir without git history (or a younger-than-baseline repo) reports `chars_baseline: null`
-and the view hides the trend chip; git failures never break the stats call.
+The recipe is the file set `recipe_versions` versions. Sizes are BYTES, served under the wire's
+`chars` names. The baseline comes from git, so a dir without history, a repo younger than the
+lookback or a git failure reads as None and the console hides the trend: nothing here fails the
+Stats call.
 """
 
 from __future__ import annotations
@@ -29,11 +22,9 @@ from rsched.library.recipe_versions import RECIPE_PATHSPECS
 TREND_DAYS = 30
 
 
-def _current_chars(routine_dir: Path) -> int:
-    """The recipe's live size. A dot-file under `stages/` is not recipe: `paths.atomic_write`
-    stages every write as `.<name>.<rand>.tmp` beside its target, so a revision in flight was
-    counted twice — and a file can vanish between the listing and its stat, which must not
-    fail the Stats call.
+def _current_bytes(routine_dir: Path) -> int:
+    """The recipe's live size. A dot-file is not recipe: `paths.atomic_write` stages every write
+    as one beside its target, so counting it would count a revision in flight twice.
     """
     total = 0
     for spec in RECIPE_PATHSPECS:
@@ -44,26 +35,23 @@ def _current_chars(routine_dir: Path) -> int:
                 continue
             try:
                 total += f.stat().st_size if f.is_file() else 0
-            except OSError:
+            except OSError:                 # vanished between the listing and its stat
                 continue
     return total
 
 
-def _baseline_chars(routine_dir: Path) -> int | None:
-    """Recipe bytes at the newest commit ≥ TREND_DAYS old, or None (no git / repo
-    younger than the lookback / git failure).
+def _baseline_bytes(routine_dir: Path) -> int | None:
+    """The recipe's size at the newest commit at least TREND_DAYS old, or None.
 
-    Two git subprocesses, so the answer is cached against the repo's reflog: a commit
-    appends to `.git/logs/HEAD` and nothing else can move this number within a day. The
-    date rides in the key because the lookback is relative — yesterday's answer is a
-    different question today.
+    Two git subprocesses, so it is cached on the repo's reflog, which every commit appends to.
+    The date rides in the key because the lookback is relative to today.
     """
     return memo.memoized(f"recipe-baseline:{routine_dir}:{datetime.now(UTC).date().isoformat()}",
                          [routine_dir / ".git" / "logs" / "HEAD"],
-                         lambda: _read_baseline_chars(routine_dir))
+                         lambda: _read_baseline_bytes(routine_dir))
 
 
-def _read_baseline_chars(routine_dir: Path) -> int | None:
+def _read_baseline_bytes(routine_dir: Path) -> int | None:
     if not (routine_dir / ".git").is_dir():
         return None
     try:
@@ -72,8 +60,7 @@ def _read_baseline_chars(routine_dir: Path) -> int | None:
         commit = r.stdout.strip()
         if r.returncode != 0 or not commit:
             return None
-        r = libgit.git(routine_dir, "ls-tree", "-r", "-l", commit,
-                       "--", *(spec for spec in RECIPE_PATHSPECS))
+        r = libgit.git(routine_dir, "ls-tree", "-r", "-l", commit, "--", *RECIPE_PATHSPECS)
         if r.returncode != 0:
             return None
     except (OSError, subprocess.TimeoutExpired):
@@ -88,9 +75,9 @@ def _read_baseline_chars(routine_dir: Path) -> int | None:
 
 
 def recipe_sizes(server: ServerConfig) -> dict:
-    """{"trend_days": N, "by_routine": {slug: {"chars", "chars_baseline"}}} over every
-    routine dir with a routine.yaml, including zero-length recipes (an empty bar is a
-    finding the eye should get to make).
+    """{"trend_days": N, "by_routine": {slug: {"chars", "chars_baseline"}}} over every routine
+    dir with a routine.yaml — an unloadable config or an empty recipe included, because an empty
+    bar is a finding. Conversations have no recipe and are left out.
     """
     out: dict[str, dict] = {}
     home = server.routines_home
@@ -98,6 +85,5 @@ def recipe_sizes(server: ServerConfig) -> dict:
         for d in sorted(home.iterdir()):
             if d.name.startswith(".") or not (d / "routine.yaml").is_file():
                 continue
-            out[d.name] = {"chars": _current_chars(d),
-                           "chars_baseline": _baseline_chars(d)}
+            out[d.name] = {"chars": _current_bytes(d), "chars_baseline": _baseline_bytes(d)}
     return {"trend_days": TREND_DAYS, "by_routine": out}

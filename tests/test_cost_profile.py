@@ -68,7 +68,7 @@ def test_an_unmeasured_run_is_no_reading_never_a_zero(tmp_path):
 
 
 def test_a_malformed_volume_is_skipped_as_a_reading(tmp_path):
-    """One bad row never 500s a dashboard and never counts as 0 (stats.py's own rule)."""
+    """One bad row never 500s a dashboard and never counts as 0 (monthly_spend's own rule)."""
     legs = _series([10, 20])
     legs.append(_leg(f"{SLUG}:20260920-020000", day=20, volume={"not": "a number"}))
     profile = cost_profile(_home(tmp_path, legs), SLUG)

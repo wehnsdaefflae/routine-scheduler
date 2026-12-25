@@ -164,7 +164,7 @@ def test_the_event_is_in_the_documented_vocabulary():
 def test_the_event_is_read_by_cause_and_is_not_blocked_work():
     """2026-11-19, the operator: a wrong turn is not blocked work — it is re-driven and its run
     goes on, and ~230 a week buried the blocked-work rows that do mean something. Its reader is
-    the by-cause fold on Stats (`readmodels/wrong_turns`); an event read by nobody is the
+    the by-cause fold on Stats (`readmodels/health/wrong_turns`); an event read by nobody is the
     failure this registration exists to prevent, so the reader is pinned too."""
     from rsched.health.vocab import BLOCKED_EVENTS
     from rsched.readmodels.health import wrong_turns

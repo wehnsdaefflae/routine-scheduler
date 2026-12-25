@@ -1,7 +1,7 @@
 // Stats: usage analytics across every run in the routines + conversations homes — time,
 // tokens, and cost rolled up by routine, model, endpoint, day, kind, and run-state
-// (served by /api/stats → rsched.stats.aggregate). Read-only; the filesystem is the truth,
-// so a refresh always reflects the live state. The charts section is USER-CONFIGURABLE:
+// (served by /api/stats → readmodels/stats/usage.aggregate). Read-only; the filesystem is the
+// truth, so a refresh always reflects the live state. The charts section is USER-CONFIGURABLE:
 // each card is a metric × grouping × range × form over the per-run records, persisted in
 // localStorage — SVG, dependency-free (components/charts.js).
 
@@ -164,7 +164,7 @@ function recipeSection(recipes) {
     body);
 }
 
-// A table over a {key: metrics} slice, sorted by context volume desc (readmodels/stats/stats.py).
+// A table over a {key: metrics} slice, sorted by context volume desc (readmodels/stats/usage.py).
 function sliceTable(title, slice, keyLabel, extraCols, link) {
   const rows = Object.entries(slice || {});
   if (!rows.length) return null;

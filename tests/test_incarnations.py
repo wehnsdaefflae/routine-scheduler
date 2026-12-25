@@ -9,7 +9,7 @@ from rsched.core import memo
 from rsched.fleet.incarnations import incarnations, live_runs, resolver
 from rsched.measures import run_health
 from rsched.readmodels.costs.compression import compression_stats
-from rsched.readmodels.stats.stats import monthly_spend
+from rsched.readmodels.stats.spend import monthly_spend
 
 STAMP = "20261004-000000"           # `digest` archived on 10-04 and created again
 

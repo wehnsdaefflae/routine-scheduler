@@ -27,8 +27,8 @@ COUNTABLE_INCIDENTS = (
 
 def test_every_standing_name_is_a_blocked_event():
     """The fold keeps only `BLOCKED_EVENTS`, so a name that drifted out of that set could never
-    reach a row — the classification would then classify nothing, silently, exactly the way
-    `operator_blocks.unknown_names` guards against.
+    reach a row — the classification would then classify nothing, silently, exactly what
+    `test_operator_blocks` guards its own names against.
     """
     assert set(STANDING_EVENTS) - set(BLOCKED_EVENTS) == set()
     for name in STANDING_EVENTS:

@@ -226,9 +226,9 @@ def test_the_instance_check_names_an_unresolvable_tool_call_default():
 
 
 def test_the_per_routine_readout_resolves_the_pair_through_the_default(tmp_path):
-    """`readmodels/stats/stats.py` resolved ONLY `main`, so a per-routine readout showed one model
+    """`readmodels/stats/usage.py` resolved ONLY `main`, so a per-routine readout showed one model
     and the pair read identical however the instance was configured."""
-    from rsched.readmodels.stats.stats import aggregate
+    from rsched.readmodels.stats.usage import aggregate
 
     home = tmp_path / "routines"
     routine = home / "alpha"

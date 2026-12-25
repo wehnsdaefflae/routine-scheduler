@@ -1,6 +1,6 @@
 """ONE run's EXECUTION-CLAIM AUDIT, served for the panel beside its transcript.
 
-The audit itself is `src/rsched/readmodels/claims/claim_audit.py`; this route only exposes it. Its
+The audit itself is `src/rsched/readmodels/claims/audit.py`; this route only exposes it. Its
 own module rather than another key on the run detail: `src/rsched/web/runs/api_runs.py` stands at
 the house size bar, and a reader of the run page pays for the audit only when the panel asks for it
 — the read parses the whole transcript, which the run index and the detail poll have no reason to
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from rsched.readmodels.claims import claim_audit
+from rsched.readmodels.claims.audit import audit
 
 from .api_runs import _run_dir
 
@@ -29,8 +29,8 @@ router = APIRouter(tags=["runs"])
 @router.get("/runs/{run_id}/claims")
 def run_claims(request: Request, run_id: str) -> dict:
     """The run's claims with their verdicts, its rejection chronology, the coverage limits and
-    how much was read — `claim_audit.audit`'s payload unchanged, so one vocabulary serves the
+    how much was read — `audit`'s payload unchanged, so one vocabulary serves the
     tests, the console and anything else that reads it.
     """
     _, run_dir = _run_dir(request, run_id)
-    return claim_audit.audit(run_dir)
+    return audit(run_dir)

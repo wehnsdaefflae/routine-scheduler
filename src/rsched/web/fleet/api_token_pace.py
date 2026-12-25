@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
-from rsched.readmodels.stats.stats import monthly_spend
+from rsched.readmodels.stats.spend import monthly_spend
 from rsched.readmodels.token_pace import fleet_pace
 from rsched.web.routines.routines_common import _state
 

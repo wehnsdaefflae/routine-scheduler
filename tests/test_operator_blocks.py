@@ -7,7 +7,6 @@ from helpers import tmp_server
 from rsched.core import memo
 from rsched.health.reads import blocked_fleet
 from rsched.health.vocab import BLOCKED_EVENTS
-from rsched.readmodels.health import operator_blocks
 from rsched.readmodels.health.operator_blocks import OPERATOR_CLEARABLE, annotate
 from rsched.scheduling import pause
 from servers import authed_client, make_test_server
@@ -29,7 +28,7 @@ def test_every_operator_clearable_name_is_a_blocked_event():
     """The fold keeps only `BLOCKED_EVENTS`, so a name that drifts out of that set can never
     appear in a row — this module would then count zero of them forever, silently.
     """
-    assert operator_blocks.unknown_names() == set()
+    assert set(OPERATOR_CLEARABLE) <= set(BLOCKED_EVENTS)
     for name, sentence in OPERATOR_CLEARABLE.items():
         assert name in BLOCKED_EVENTS, name
         assert sentence.strip(), f"{name} needs a sentence naming what only he can do"
@@ -41,7 +40,7 @@ def test_the_loud_run_measurements_are_not_operator_blocks():
     re-drives the turn. Same for the other two measurements of runs that DID happen.
     """
     for name in ("wrong_turn_detected", "process_overhead_high", "finish_gate_failed"):
-        assert not operator_blocks.is_operator_block(name), name
+        assert name not in OPERATOR_CLEARABLE, name
 
 
 def test_what_clears_itself_is_not_his_to_clear():
@@ -51,14 +50,14 @@ def test_what_clears_itself_is_not_his_to_clear():
     for name in ("fire_refused", "scheduler_tick_error",
                  "model_chain_exhausted", "commit_failed", "obligation_overdue",
                  "item_dropped_live", "migration_expired"):
-        assert not operator_blocks.is_operator_block(name), name
+        assert name not in OPERATOR_CLEARABLE, name
 
 
 def test_a_stale_backup_is_a_block_only_he_can_clear():
     """`rsched-backup.service` is a host unit. No run can start it, and the instance keeps
     running unbacked meanwhile — nineteen unnoticed nights before the Stats panel existed.
     """
-    assert operator_blocks.is_operator_block("backup_stale")
+    assert "backup_stale" in OPERATOR_CLEARABLE
     assert "unbacked" in OPERATOR_CLEARABLE["backup_stale"]
 
 
@@ -168,12 +167,12 @@ def test_a_block_whose_condition_is_over_leaves_the_badge_and_stays_as_history(t
 def test_a_condition_that_cannot_be_told_keeps_counting():
     """Only a known `False` retires a row: an unknown backup verdict is not a fresh backup."""
     payload = {"rows": [{"event": "backup_stale", "subject": "", "count": 1}]}
-    unknown = operator_blocks.annotate(payload, still_holds=lambda _e, _s: None)
+    unknown = annotate(payload, still_holds=lambda _e, _s: None)
     assert unknown["operator_total"] == 1 and not unknown["rows"][0].get("resolved")
-    over = operator_blocks.annotate(payload, still_holds=lambda _e, _s: False)
+    over = annotate(payload, still_holds=lambda _e, _s: False)
     assert over["operator_total"] == 0 and over["rows"][0]["resolved"] is True
 
 
 def test_an_undelivered_answer_is_his_to_clear():
-    assert operator_blocks.is_operator_block("answer_undelivered")
+    assert "answer_undelivered" in OPERATOR_CLEARABLE
     assert "Decisions page" in OPERATOR_CLEARABLE["answer_undelivered"]

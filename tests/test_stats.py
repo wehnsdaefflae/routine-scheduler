@@ -6,7 +6,8 @@ import yaml
 
 from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig
-from rsched.readmodels.stats.stats import aggregate, monthly_spend
+from rsched.readmodels.stats.spend import monthly_spend
+from rsched.readmodels.stats.usage import aggregate
 from run_builders import usage_run
 
 

@@ -17,7 +17,7 @@ from rsched.engine.oversight.ladder import oversight_turns_for
 from rsched.fleet import lanes
 from rsched.machines import privilege
 from rsched.readmodels.run_view.rows import run_row
-from rsched.readmodels.stats.stats import monthly_spend
+from rsched.readmodels.stats.spend import monthly_spend
 from rsched.runs.gate_history import verdict as gate_verdict
 from rsched.scheduling import triggers as triggers_mod
 from rsched.settings.config_fields import decision_picker, effort_picker

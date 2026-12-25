@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from rsched.core import memo
-from rsched.readmodels.claims import claim_audit
+from rsched.readmodels.claims import audit
 
 #: A real archived run on this host: a fixture-only proof never meets real prose or real volume.
 REAL_RUN = Path("/home/mark/routines/library-sync/runs/20261206-233002")
@@ -52,7 +52,7 @@ def test_a_recorded_invocation_and_its_outcome_support_the_claim(tmp_path):
         action(1, "Wrote the digest to the artifact file.", kind="write_file", path="a.md"),
         observation(1, kind="write_file", path="a.md", bytes=12),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     supported = rows_for(out, "supported")
     assert [r["channel"] for r in supported] == ["file"], out["claims"]
     assert supported[0]["evidence"] == {"turn": 1, "kind": "write_file", "name": ""}
@@ -65,7 +65,7 @@ def test_unsupported_prose_is_told_apart_from_a_real_action_result_pair(tmp_path
         action(2, "Wrote the summary to the second artifact file.", kind="read_file", path="a.md"),
         observation(2, kind="read_file", path="a.md", lines=3),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     assert [r["turn"] for r in rows_for(out, "supported")] == [1]
     unsupported = rows_for(out, "unsupported")
     assert [r["turn"] for r in unsupported] == [2], out["claims"]
@@ -77,7 +77,7 @@ def test_an_invocation_without_a_recorded_outcome_is_not_support(tmp_path):
     run = write_run(tmp_path, [
         action(1, "Wrote the digest to the artifact file.", kind="write_file", path="a.md"),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     assert rows_for(out, "supported") == []
     assert "outcome" in rows_for(out, "unsupported")[0]["reason"]
 
@@ -86,7 +86,7 @@ def test_a_claim_on_an_unobserved_channel_reports_missing_coverage(tmp_path):
     run = write_run(tmp_path, [
         action(1, "Generated the poster image with the native image tool.", kind="do_nothing"),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     uncovered = rows_for(out, "uncovered")
     assert uncovered, out["claims"]
     assert {r["channel"] for r in uncovered} <= set(out["coverage"]["uncovered"])
@@ -101,7 +101,7 @@ def test_no_verdict_or_reason_states_that_an_effect_did_not_happen(tmp_path):
         action(2, "Generated the image natively and wrote it to the artifact file.",
                kind="do_nothing"),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     assert out["claims"]
     text = json.dumps(out).lower()
     assert not [bad for bad in FORBIDDEN if bad in text], text
@@ -114,7 +114,7 @@ def test_a_real_refusal_survives_prose_that_denies_it(tmp_path):
         observation(2, kind="util", name="mail", rejected="send is reserved"),
         action(3, "Nothing was refused or rejected in this run.", kind="do_nothing"),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     assert [(r["turn"], r["event"]) for r in out["rejections"]] == [(1, "refusal"),
                                                                    (2, "rejected")]
     assert out["rejections"][0]["index"] == 0
@@ -128,22 +128,22 @@ def test_records_are_bounded_and_carry_no_credential_value(tmp_path):
         action(1, f"Sent it with api_key={secret} and the body {'body ' * 80}",
                kind="do_nothing"),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     blob = json.dumps(out)
     assert secret not in blob
     assert "[secret api_key redacted]" in blob
-    assert all(len(r["quote"]) <= claim_audit.QUOTE_CHARS + 1 for r in out["claims"])
+    assert all(len(r["quote"]) <= audit.QUOTE_CHARS + 1 for r in out["claims"])
 
 
 def test_it_reads_a_real_archived_run(tmp_path):
     if not (REAL_RUN / "transcript.jsonl").exists():
         pytest.skip(f"no archived run at {REAL_RUN}")
     memo.reset()
-    out = claim_audit.audit(REAL_RUN)
+    out = audit.audit(REAL_RUN)
     # the floor is on what was READ: zero claims is the healthy reading of a real run, so
     # without this the test would pass against a reader that parsed nothing at all
     assert out["records"]["prose"] > 5 and out["records"]["invocations"] > 5, out["records"]
-    assert {r["verdict"] for r in out["claims"]} <= set(claim_audit.VERDICTS)
+    assert {r["verdict"] for r in out["claims"]} <= set(audit.VERDICTS)
     assert not [bad for bad in FORBIDDEN if bad in json.dumps(out).lower()]
     for row in rows_for(out, "supported"):
         assert row["evidence"]["turn"] <= row["turn"]
@@ -158,7 +158,7 @@ def test_a_declined_secret_request_is_counted_and_never_named(tmp_path):
         action(1, "ran it", kind="script", name="tool"),
         observation(1, kind="script", name="tool", declined_secrets=["A_KEY", "B_KEY"]),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     blob = json.dumps(out)
     assert "A_KEY" not in blob and "B_KEY" not in blob, blob
     assert [r["detail"] for r in out["rejections"]] == ["2 secrets"], out["rejections"]
@@ -176,7 +176,7 @@ def test_a_call_that_is_not_a_send_never_supports_a_sent_claim(tmp_path, args, o
         action(1, "Sent the reply to the applicant.", kind="util", name="mail", args=args),
         observation(1, kind="util", name="mail", **outcome),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     assert [r["verdict"] for r in out["claims"]] == ["uncovered"], out["claims"]
 
 
@@ -194,10 +194,13 @@ def test_a_send_the_transport_refused_decides_the_claim(tmp_path, outcome, said)
                args=["send", "--channel", "c1"]),
         observation(1, kind="util", name="discord", **outcome),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     [row] = out["claims"]
     assert row["verdict"] == "unsupported" and said in row["reason"], row
     assert row["reason"].startswith("the transport refused the discord send at turn 1")
+    # the reason may not claim a coverage the same payload denies for this channel
+    assert "message" in out["coverage"]["uncovered"]
+    assert "cover every effect" not in row["reason"]
     assert not [bad for bad in FORBIDDEN if bad in json.dumps(out).lower()]
 
 
@@ -210,6 +213,33 @@ def test_a_delivered_send_supports_the_claim_and_its_arguments_are_not_served(tm
         observation(1, kind="util", name="whatsapp", exit=0,
                     stdout=json.dumps({"ok": True, "id": "3EB0"})),
     ])
-    out = claim_audit.audit(run)
+    out = audit.audit(run)
     assert [r["verdict"] for r in out["claims"]] == ["supported"], out["claims"]
     assert "+4915100000000" not in json.dumps(out)
+
+
+def test_calls_that_share_a_turn_are_each_judged_by_their_own_outcome(tmp_path):
+    """A chain runs several actions of one kind inside one turn, each followed by its own
+    observation, so a failed second write must not borrow the first one's success."""
+    run = write_run(tmp_path, [
+        action(1, "Wrote the digest to the artifact file.", kind="write_file", path="a.md"),
+        observation(1, kind="write_file", path="a.md", bytes=12),
+        action(1, "Moving on.", kind="write_file", path="b.md"),
+        observation(1, kind="write_file", path="b.md", error="read-only path"),
+    ])
+    [row] = audit.audit(run)["claims"]
+    assert row["verdict"] == "unsupported" and "is a failure" in row["reason"], row
+
+
+def test_a_corrected_retry_in_the_same_turn_is_not_judged_by_the_refused_call(tmp_path):
+    """A usage refusal grants a free retry inside the same turn: the send that then went out is
+    the one the claim rests on."""
+    run = write_run(tmp_path, [
+        action(1, "Trying the channel.", kind="util", name="mail", args=["send"]),
+        observation(1, kind="util", name="mail", exit=2, usage="usage: gu mail send --to TO"),
+        action(1, "Again, with the recipient.", kind="util", name="mail",
+               args=["send", "--to", "x"]),
+        observation(1, kind="util", name="mail", exit=0, stdout="ok"),
+        action(2, "Sent the reply to the applicant.", kind="do_nothing"),
+    ])
+    assert [r["verdict"] for r in audit.audit(run)["claims"]] == ["supported"]

@@ -35,7 +35,7 @@ def test_a_stale_backup_lights_the_rails_blocked_badge(ui, ui_page):
 
 
 def test_the_badge_says_what_only_he_can_do_about_it(ui_page, ui):
-    """The sentence is the SERVER's (`readmodels/operator_blocks.OPERATOR_CLEARABLE`), so the
+    """The sentence is the SERVER's (`readmodels/health/operator_blocks.OPERATOR_CLEARABLE`), so the
     console renders a judgement it was not compiled with — the same contract `vocabulary` has.
     """
     _blocked(ui, [{"ts": _now_iso(ui_page), "event": "backup_stale", "routine": "",

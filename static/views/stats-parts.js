@@ -1,6 +1,6 @@
 // The building blocks the Stats view's tables share — the fold that keeps a long table short,
 // the frame every stat table sits in, a routine's deep link — and the monthly spend section,
-// the durable series (readmodels/stats.monthly_spend). Split from views/stats.js so neither
+// the durable series (readmodels/stats/spend.monthly_spend). Split from views/stats.js so neither
 // file grows past the size bar.
 
 import { fmtDur, fmtInt, fmtNum, fmtUsd } from "/static/format.js";
