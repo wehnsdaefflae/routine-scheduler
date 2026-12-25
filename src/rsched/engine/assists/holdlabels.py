@@ -16,7 +16,7 @@ from rsched.reminders import assist_stats
 from rsched.reminders.store import LABELS
 
 #: The hold kinds whose label routes here: a rule assist's, and outside content's provenance hold,
-#: whose `<rule>/<id>`-shaped key (`engine/reminders/provenance.KEY`) is tallied beside the assists'.
+#: whose `<rule>/<id>`-shaped key (`reminders/provenance.KEY`) is tallied beside the assists'.
 LABELLED_HOLDS = ("assist_hold", "provenance_hold")
 
 
