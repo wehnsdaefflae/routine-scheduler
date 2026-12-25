@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.785.0] — 2026-12-25
+
+### Changed
+- Every per-run cost reading is BOUNDED to recent runs: `typical` covers the routine's last
+  `TYPICAL_WINDOW` (10) runs, as the trend's own windows already did, and the profile serves
+  `typical_window` beside `runs` so a consumer can say how much history a median rests on.
+  An unbounded median answered for every release a routine ever had — and never left behind
+  what an old defect wrote.
+- The R3112 accounting machinery is deleted with its keys (`integrity`, `mixed_accounting`,
+  `understated`, `child_volume`, `trustworthy`): a bounded window cannot hold those rows. The
+  console panel, the route docstring, two test suites, the browser suite, the orphaned
+  `dev.css` rules and `docs/run-analytics.md` go with it; the browser test that proved the
+  mixed marking is re-aimed at the claim that replaces it.
+- The memory observation renderer handles both shapes as ordinary business. A transcript is
+  immutable, so a read recorded before paging existed is a permanent fact about older runs
+  rather than a state that converges.
+- Both January `MIGRATION` markers are therefore gone. Their own premise — "the old data ages
+  out" — was false: measured over the live routines home, 217 pre-paging observations survive
+  in 101 run directories across 9 routines that hold 4-30 runs each (retention is a run count,
+  not a clock), and 239 of 247 parent runs with child rows are understated in a usage stream
+  that has no rotation at all. The shallowest understated run sits 15 runs back, outside the
+  new window.
+
 ## [0.784.0] — 2026-12-25
 
 ### Fixed
