@@ -2851,13 +2851,13 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   operator's to find; the inference never overrides a mark, and never claims an OOM (the reap's
   own `classify_cause` owns that question from the dead engine's peak RSS). What none of that answers is
   whether the instance that came back is HEALTHY and serving the build it was deployed from, and
-  until R2428 nothing did: `rsched postdeploy` (`cli_postdeploy.py` over the pure checks in
-  `postdeploy.py`) is the operator's own after-half — served version vs the checkout plus
+  until R2428 nothing did: `rsched postdeploy` (`cli/postdeploy.py`, the reads of
+  `daemon/postdeploy_probe.py` over the pure checks in `daemon/postdeploy.py`) is the operator's own after-half — served version vs the checkout plus
   `/api/status`'s `build_skew`, backup freshness through `readmodels/backup_state.staleness`,
   state-path ownership against the uid that owns `routines_home`, and which instance answered —
   one line per check, exit 1 only on a FAIL, one row per session in `.control/postdeploy.jsonl`.
   Every judgement is a pure function over passed-in inputs, so the checklist is provable without a
-  live instance; the I/O (one GET, the stats, the append) is the CLI module's alone. That GET
+  live instance; the reads (one GET, the stats) are the probe's and the append its caller's. That GET
   says WHY it got nothing (`refused`, `timeout`, `auth`, `server-error`, `bad-url`,
   `not-status`), the command asks again for up to `STATUS_WAIT_S` (60 s) while the why is one
   time can change, and `served-identity` words each as its own next move — one 10 s read during a

@@ -1,15 +1,8 @@
-"""The LLM task center: the daemon's single source of truth for what LLM work is in flight.
+"""The LLM task center: which model calls are in flight or just finished, for the console's overlay.
 
-Records from in-process web calls (via `DaemonSink`) and from tailed engine subprocesses (via
-`daemon.llm_tailer`) both funnel through `ingest()`, which updates live state AND publishes an
-`llm_task` bus event. Frontend-initiated multi-call work (routine creation) is an
-`llm_process` — a parent that holds its calls as children and is removed only once it is closed
-and all its children are terminal. The overlay mirrors this live and reconciles against
-`snapshot()`.
-
-All mutations run on the daemon's event loop: `DaemonSink` marshals cross-thread calls there
-(complete() runs in threadpool/`to_thread` workers, and `asyncio.Queue` is not thread-safe), and
-the tailer already runs as a loop coroutine. So the center itself needs no lock.
+In-process calls arrive through `DaemonSink`, an engine's through `llm_tailer`; `ingest` folds both
+and publishes each as an `llm_task` event. A process is what groups calls: a run, or a multi-call
+action of the console. Everything mutates on the daemon's event loop, so there is no lock.
 """
 
 from __future__ import annotations
@@ -19,146 +12,132 @@ import time
 
 from rsched.core.ids import now_iso
 
-LINGER_S = 12.0          # keep a terminal task / closed process this long (shows "done" briefly)
-MAX_TASKS = 1000         # hard cap on retained tasks (drop oldest terminal first)
+from .events import EventBus
 
-#: How long a task may stay `running` before it is treated as abandoned rather than in flight.
-#: A task prunes only once `done_at` is set, and only a finished/failed record or `close_process`
-#: sets it — so a call whose owning process never closes was retained for the DAEMON'S LIFETIME
-#: (F572: six abandoned `Compaction · archival` tasks visible in one conversation's panel, with
-#: the group row rendering them as `0/24`). A caller that gives a call up ON PURPOSE says why
-#: through the ordinary channel — `endpoints/instrument.abandon_open_calls` writes the call's
-#: `failed` record, which `ingest` folds like any other. The ceiling is the backstop for every
-#: path that does not, or cannot, report back: well above the slowest real call — archival
-#: itself waits 180-600s — so it never reaps live work, and far below "forever".
+#: How long a finished call or closed process stays listed, so its end is seen.
+LINGER_S = 12.0
+
+#: The cap on listed calls; past it the oldest finished ones go first.
+MAX_TASKS = 1000
+
+#: When an unfinished call counts as abandoned. The backstop for a caller that never reports back:
+#: well above the slowest real call, so it never takes live work.
 MAX_RUNNING_S = 3600.0
 
+#: A lifecycle record's `phase` as the status shown for its call.
 _STATUS = {"started": "running", "attempt": "retrying", "finished": "done", "failed": "error"}
 
-#: Every status that means the call has NOT terminated. One tuple, read by all three places
-#: that ask — the orphan sweep, the age backstop and the process-pruning check — because F572's
-#: leak was precisely a predicate that named one in-flight status and missed another: a task
-#: nothing recognises as live is never aged out and never orphaned, so it is retained for the
-#: daemon's lifetime. `retrying` (F655) is a second in-flight status; adding it as a literal in
-#: three conditions would have rebuilt that bug on purpose.
+#: Every status of a call that has not ended — the one tuple each check reads, since a status one of
+#: them missed would keep its call listed for the daemon's lifetime.
 IN_FLIGHT = ("running", "retrying")
+
+#: Monotonic bookkeeping, meaningless to a client.
+_TASK_CLOCKS = ("done_at", "started_at")
 
 
 class TaskCenter:
-    """In-memory registry of open processes + live/recently-finished tasks. One per daemon."""
+    """The daemon's one registry of open processes and of live and just-finished calls."""
 
-    def __init__(self, bus):
+    def __init__(self, bus: EventBus) -> None:
         self.bus = bus
         self.processes: dict[str, dict] = {}
         self.tasks: dict[str, dict] = {}
 
-    # --- processes -----------------------------------------------------------
     def open_process(self, id: str, *, kind: str, label: str, run_id: str | None = None) -> None:
+        """List a process, under which calls carrying its id as `process_id` are grouped."""
         self.processes[id] = {"id": id, "kind": kind, "label": label, "run_id": run_id,
                               "opened": now_iso(), "closed": False}
         self.bus.publish({"event": "llm_process", "phase": "opened", "id": id,
                           "kind": kind, "label": label, "run_id": run_id})
 
     def close_process(self, id: str, *, error: str | None = None) -> None:
-        pr = self.processes.get(id)
-        if pr is None:
+        """End a process and every call of it still in flight: whatever ran them is gone, possibly
+        killed mid-call, so no record of their end will come.
+        """
+        process = self.processes.get(id)
+        if process is None:
             return
-        pr["closed"] = True
-        pr["closed_at"] = time.monotonic()
+        now = time.monotonic()
+        process.update(closed=True, closed_at=now)
         if error:
-            pr["error"] = error
-        # A closed process's calls can't still be running — the run/subprocess ended, possibly
-        # killed mid-call (an abort leaves a `started` sidecar record with no `finished`). Orphan
-        # any in-flight child so it, and then this process, can prune instead of leaking forever.
-        for t in self.tasks.values():
-            if t.get("process_id") == id and t.get("status") in IN_FLIGHT:
-                t.update(status="error", error=t.get("error") or "ended before completion",
-                         done_at=time.monotonic())
+            process["error"] = error
+        for task in self.tasks.values():
+            if task.get("process_id") == id and task["status"] in IN_FLIGHT:
+                _fail(task, "ended before completion", now)
         self._prune()
         self.bus.publish({"event": "llm_process", "phase": "closed", "id": id, "error": error})
 
-    # --- tasks ---------------------------------------------------------------
     def ingest(self, rec: dict) -> None:
-        """Fold one lifecycle record into live state and broadcast it. Idempotent-ish: a
-        record for a known id updates that task (started → finished/failed).
+        """Fold one lifecycle record into its call and broadcast it. A record without an id is
+        ignored.
         """
         tid = rec.get("id")
         if not tid:
             return
-        entry = self.tasks.get(tid, {})
-        entry.setdefault("started_at", time.monotonic())   # the age backstop's clock (F572)
-        entry.update(rec)
-        entry["status"] = _STATUS.get(str(rec.get("phase") or ""),
-                                      entry.get("status", "running"))
-        if entry["status"] in ("done", "error"):
-            entry["done_at"] = time.monotonic()
-        self.tasks[tid] = entry
+        now = time.monotonic()
+        task = self.tasks.setdefault(tid, {"started_at": now, "status": "running"})
+        task.update(rec)
+        task["status"] = _STATUS.get(str(rec.get("phase") or ""), task["status"])
+        if task["status"] not in IN_FLIGHT:
+            task["done_at"] = now
         self._prune()
-        self.bus.publish({"event": "llm_task", "status": entry["status"], **rec})
+        self.bus.publish({"event": "llm_task", "status": task["status"], **rec})
 
-    # --- reconcile snapshot --------------------------------------------------
     def snapshot(self) -> dict:
+        """What is listed now — what a client reconciles its live view against."""
         self._prune()
-        return {"processes": [self._pub_process(p) for p in self.processes.values()],
-                "tasks": [self._pub_task(t) for t in self.tasks.values()]}
+        return {"processes": [_without(p, ("closed_at",)) for p in self.processes.values()],
+                "tasks": [_without(t, _TASK_CLOCKS) for t in self.tasks.values()]}
 
-    _INTERNAL = ("done_at", "started_at")   # monotonic bookkeeping, meaningless to a client
-
-    @classmethod
-    def _pub_task(cls, t: dict) -> dict:
-        return {k: v for k, v in t.items() if k not in cls._INTERNAL}
-
-    @staticmethod
-    def _pub_process(p: dict) -> dict:
-        return {k: v for k, v in p.items() if k != "closed_at"}
-
-    # --- housekeeping --------------------------------------------------------
     def _prune(self) -> None:
         now = time.monotonic()
-        # A task `running` past the ceiling is not in flight — it is the residue of a process
-        # that never reported back, and nothing else would ever set its `done_at` (F572). Mark it
-        # terminal rather than deleting it, so it prunes by the ordinary linger below and the
-        # panel can show for one linger WHY the row went away.
-        for entry in self.tasks.values():
-            if entry.get("status") not in IN_FLIGHT:
-                continue
-            started = entry.get("started_at")
-            if started is None:
-                entry["started_at"] = started = now
-            if now - started > MAX_RUNNING_S:
-                entry.update(status="error", done_at=now,
-                             error=entry.get("error")
-                             or f"abandoned: no result after {int(MAX_RUNNING_S)}s")
-        # drop terminal tasks past the linger (done_at may legitimately be 0.0 → test `is not None`)
-        for tid in [t for t, e in self.tasks.items()
-                    if e.get("done_at") is not None and now - e["done_at"] > LINGER_S]:
+        self._end_abandoned(now)
+        for tid in [tid for tid, task in self.tasks.items()
+                    if "done_at" in task and now - task["done_at"] > LINGER_S]:
             del self.tasks[tid]
-        # bound memory: over the cap, evict oldest terminal tasks first
-        if len(self.tasks) > MAX_TASKS:
-            terminal = sorted((e["done_at"], t) for t, e in self.tasks.items()
-                              if e.get("done_at") is not None)
-            for _, tid in terminal[: len(self.tasks) - MAX_TASKS]:
-                self.tasks.pop(tid, None)
-        # remove a closed process once its children are all terminal and the linger elapsed
-        for pid in list(self.processes):
-            pr = self.processes[pid]
-            if not pr.get("closed"):
-                continue
-            live = any(e.get("status") in IN_FLIGHT and e.get("process_id") == pid
-                       for e in self.tasks.values())
-            if not live and now - pr.get("closed_at", now) > LINGER_S:
-                del self.processes[pid]
+        self._enforce_cap()
+        busy = {task.get("process_id") for task in self.tasks.values()
+                if task["status"] in IN_FLIGHT}
+        for pid in [pid for pid, process in self.processes.items()
+                    if process["closed"] and pid not in busy
+                    and now - process["closed_at"] > LINGER_S]:
+            del self.processes[pid]
+
+    def _end_abandoned(self, now: float) -> None:
+        """Fail each call in flight past `MAX_RUNNING_S`; it then lingers like any other, so the
+        console can show why it went.
+        """
+        for task in self.tasks.values():
+            if task["status"] in IN_FLIGHT and now - task["started_at"] > MAX_RUNNING_S:
+                _fail(task, f"abandoned: no result after {int(MAX_RUNNING_S)}s", now)
+
+    def _enforce_cap(self) -> None:
+        excess = len(self.tasks) - MAX_TASKS
+        if excess > 0:
+            finished = sorted((task["done_at"], tid) for tid, task in self.tasks.items()
+                              if "done_at" in task)
+            for _, tid in finished[:excess]:
+                del self.tasks[tid]
+
+
+def _fail(task: dict, why: str, now: float) -> None:
+    """End a call nothing will report on any more, keeping an error it already carries."""
+    task.update(status="error", error=task.get("error") or why, done_at=now)
+
+
+def _without(entry: dict, keys: tuple[str, ...]) -> dict:
+    return {k: v for k, v in entry.items() if k not in keys}
 
 
 class DaemonSink:
-    """The web/daemon process's sink: marshal each record onto the event loop, where the
-    TaskCenter (and the non-thread-safe bus) live. `complete()` runs in threadpool / to_thread
-    workers, so a direct call would touch asyncio state from the wrong thread.
+    """This process's own sink. A call runs in a worker thread, so each record is marshalled onto
+    the event loop, where the center lives.
     """
 
-    def __init__(self, center: TaskCenter, loop: asyncio.AbstractEventLoop):
+    def __init__(self, center: TaskCenter, loop: asyncio.AbstractEventLoop) -> None:
         self.center = center
         self.loop = loop
 
     def record(self, rec: dict) -> None:
+        """Take one lifecycle record, from any thread."""
         self.loop.call_soon_threadsafe(self.center.ingest, rec)

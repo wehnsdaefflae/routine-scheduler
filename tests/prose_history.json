@@ -1,9 +1,6 @@
 {
   "markers": {
-    "src/rsched/daemon/cli_postdeploy.py": 4,
     "src/rsched/daemon/pause_skip.py": 3,
-    "src/rsched/daemon/postdeploy.py": 7,
-    "src/rsched/daemon/restart.py": 4,
     "src/rsched/daemon/runner.py": 3,
     "src/rsched/daemon/runner_reap.py": 1,
     "src/rsched/daemon/runner_state.py": 2,

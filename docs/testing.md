@@ -208,5 +208,5 @@ CLAUDE.md's Commands section is the short form.
   appending one row to `.control/postdeploy.jsonl`. Exit 1 means ACT; a NOTE keeps it green. It
   exists because a deploy session is this project's highest-yield defect detector (nine of
   2026-10-01's releases say "found while deploying") and was entirely unstructured: the checks are
-  pure functions in `rsched/daemon/postdeploy.py` over inputs `cli_postdeploy.py` reads, so the
+  pure functions in `rsched/daemon/postdeploy.py` over inputs `postdeploy_probe.py` reads, so the
   checklist is testable without a live box.

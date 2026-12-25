@@ -15,8 +15,15 @@ import time
 from rsched.config import ServerConfig
 from rsched.core.ids import now_iso
 from rsched.core.paths import append_jsonl
-from rsched.daemon import cli_postdeploy
-from rsched.daemon.postdeploy import FAIL, Check, exit_code, record_row, summary_line
+from rsched.daemon import postdeploy_probe
+from rsched.daemon.postdeploy import (
+    FAIL,
+    RECORD_FILE,
+    Check,
+    exit_code,
+    record_row,
+    summary_line,
+)
 from rsched.health.log import log_health_event
 
 log = logging.getLogger("rsched.daemon.postdeploy-watch")
@@ -48,16 +55,16 @@ def run_now(server: ServerConfig) -> list[Check]:
     Returns the checks.
     """
     url = f"http://127.0.0.1:{server.port}"
-    checks, status = cli_postdeploy.run_checks(server, url, _TRIGGER, wait_s=0)
+    checks, status = postdeploy_probe.run_checks(server, url, _TRIGGER, wait_s=0)
     for attempt in range(1, ATTEMPTS):
         if status is not None:
             break
         log.info("postdeploy-watch: %s has not answered yet (attempt %d/%d)",
                  url, attempt, ATTEMPTS)
         time.sleep(RETRY_S)
-        checks, status = cli_postdeploy.run_checks(server, url, _TRIGGER, wait_s=0)
+        checks, status = postdeploy_probe.run_checks(server, url, _TRIGGER, wait_s=0)
     log.info("postdeploy-watch: %s", summary_line(checks))
-    path = server.routines_home / cli_postdeploy.RECORD_FILE
+    path = server.routines_home / RECORD_FILE
     try:
         append_jsonl(path, {**record_row(now_iso(), url, status, checks), "trigger": _TRIGGER})
     except OSError as exc:      # the checks are the product; the record is best-effort

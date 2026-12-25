@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from helpers import server_config
-from rsched.daemon import cli_postdeploy
+from rsched.daemon import postdeploy_probe
 from rsched.daemon.postdeploy import CHECK_NAMES, FAIL, NOTE, PASS, exit_code, model_chain_depth
 
 NAME = CHECK_NAMES[4]
@@ -94,7 +94,7 @@ def test_the_walk_names_the_routine_each_problem_belongs_to(tmp_path):
     _routine(server, "can-fail-over", {"main": "Paired"})
     _routine(server, "one-rung-only", {"main": "Lonely"})
 
-    problems, routines, read = cli_postdeploy._chain_problems(server)
+    problems, routines, read = postdeploy_probe.fleet_chain_problems(server)
 
     assert read is True
     assert routines == 2
@@ -108,7 +108,7 @@ def test_an_empty_catalog_says_nothing_was_checked(tmp_path):
     caller is told so rather than handed an empty list that looks like a pass."""
     server = server_config(models={}, routines_home=tmp_path / "routines")
 
-    assert cli_postdeploy._chain_problems(server) == ([], 0, False)
+    assert postdeploy_probe.fleet_chain_problems(server) == ([], 0, False)
 
 
 def test_a_disabled_routine_is_checked_too(tmp_path):
@@ -123,7 +123,7 @@ def test_a_disabled_routine_is_checked_too(tmp_path):
     cfg["enabled"] = False
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
 
-    problems, routines, _read = cli_postdeploy._chain_problems(server)
+    problems, routines, _read = postdeploy_probe.fleet_chain_problems(server)
 
     assert routines == 1
     assert problems and problems[0].startswith("sleeping: ")
@@ -136,7 +136,7 @@ def test_an_unparseable_routine_is_left_to_validate_and_breaks_no_boot(tmp_path)
     broken.mkdir()
     (broken / "routine.yaml").write_text(": not yaml :\n  - [", encoding="utf-8")
 
-    problems, routines, read = cli_postdeploy._chain_problems(server)
+    problems, routines, read = postdeploy_probe.fleet_chain_problems(server)
 
     assert (problems, routines, read) == ([], 1, True)
 

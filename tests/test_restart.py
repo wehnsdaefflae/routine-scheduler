@@ -26,6 +26,8 @@ def test_restart_action_state_machine():
     assert ra(True, ["waiting_user"], False) == "defer"
     assert ra(True, ["waiting_user"], True) == "defer"     # parked stays defer even past the window
     assert ra(True, ["running", "paused"], True) == "defer"
+    # a queued run waits for a slot, not for a person: active work to wait for, never "parked"
+    assert ra(True, ["queued"], True) == "wait"
 
 
 def test_sentinel_helpers(tmp_path):

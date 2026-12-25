@@ -5,8 +5,9 @@ from argparse import Namespace
 
 import pytest
 
-from rsched.daemon import cli_postdeploy
-from rsched.daemon.postdeploy import CHECK_NAMES, FAIL, PASS
+from rsched.cli.postdeploy import cmd_postdeploy
+from rsched.daemon import postdeploy_probe
+from rsched.daemon.postdeploy import CHECK_NAMES, FAIL, PASS, RECORD_FILE
 
 
 def _args(**over) -> Namespace:
@@ -16,8 +17,8 @@ def _args(**over) -> Namespace:
 @pytest.fixture
 def healthy(monkeypatch, cli_server):
     """A live instance that answers with the build the checkout is at, and a fresh backup."""
-    version = cli_postdeploy.checkout_version(cli_server.source_repo)
-    monkeypatch.setattr(cli_postdeploy, "_status",
+    version = postdeploy_probe.checkout_version(cli_server.source_repo)
+    monkeypatch.setattr(postdeploy_probe, "read_status",
                         lambda url, token: ({"version": version, "build": "ca142b06 2026-10-23",
                                              "disk_build": "ca142b06 2026-10-23",
                                              "build_skew": False, "server_tz": "Europe/Berlin",
@@ -29,7 +30,7 @@ def healthy(monkeypatch, cli_server):
 
 
 def test_the_command_prints_one_line_per_check_and_exits_zero_when_clean(healthy, capsys):
-    code = cli_postdeploy.cmd_postdeploy(_args())
+    code = cmd_postdeploy(_args())
 
     out = capsys.readouterr().out
     assert code == 0
@@ -40,10 +41,10 @@ def test_the_command_prints_one_line_per_check_and_exits_zero_when_clean(healthy
 
 
 def test_the_session_is_appended_to_the_instances_own_record(healthy, capsys):
-    cli_postdeploy.cmd_postdeploy(_args())
+    cmd_postdeploy(_args())
     capsys.readouterr()
 
-    path = healthy.routines_home / cli_postdeploy.RECORD_FILE
+    path = healthy.routines_home / RECORD_FILE
     rows = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
     assert len(rows) == 1
@@ -60,20 +61,20 @@ def test_the_session_is_appended_to_the_instances_own_record(healthy, capsys):
 
 
 def test_a_second_session_appends_rather_than_replacing(healthy, capsys):
-    cli_postdeploy.cmd_postdeploy(_args())
-    cli_postdeploy.cmd_postdeploy(_args())
+    cmd_postdeploy(_args())
+    cmd_postdeploy(_args())
     capsys.readouterr()
 
-    path = healthy.routines_home / cli_postdeploy.RECORD_FILE
+    path = healthy.routines_home / RECORD_FILE
     assert len([ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]) == 2
 
 
 def test_no_record_prints_the_checklist_and_writes_nothing(healthy, capsys):
-    code = cli_postdeploy.cmd_postdeploy(_args(no_record=True))
+    code = cmd_postdeploy(_args(no_record=True))
 
     assert code == 0
     assert CHECK_NAMES[0] in capsys.readouterr().out
-    assert not (healthy.routines_home / cli_postdeploy.RECORD_FILE).exists()
+    assert not (healthy.routines_home / RECORD_FILE).exists()
 
 
 def test_an_instance_that_never_answered_exits_one_and_still_records_the_session(
@@ -81,16 +82,16 @@ def test_an_instance_that_never_answered_exits_one_and_still_records_the_session
     """The wrong-machine specimen end to end: nothing answered, so the command goes red, names
     the address it tried, and the session still leaves a trace.
     """
-    monkeypatch.setattr(cli_postdeploy, "_status", lambda url, token: (None, "unreachable"))
+    monkeypatch.setattr(postdeploy_probe, "read_status", lambda url, token: (None, "unreachable"))
     monkeypatch.setattr("rsched.readmodels.backup_state.staleness", lambda **_: ("ok", "fresh"))
 
-    code = cli_postdeploy.cmd_postdeploy(_args(url="http://192.168.0.128:8321"))
+    code = cmd_postdeploy(_args(url="http://192.168.0.128:8321"))
 
     out, err = capsys.readouterr()
     assert code == 1
     assert "http://192.168.0.128:8321" in out and "--url" in out
     assert "before you walk away" in err
-    rows = (cli_server.routines_home / cli_postdeploy.RECORD_FILE).read_text(encoding="utf-8")
+    rows = (cli_server.routines_home / RECORD_FILE).read_text(encoding="utf-8")
     assert '"exit": 1' in rows
 
 
@@ -100,14 +101,14 @@ def test_a_mistyped_url_is_a_finding_and_not_a_traceback(cli_server, monkeypatch
     """
     monkeypatch.setattr("rsched.readmodels.backup_state.staleness", lambda **_: ("ok", "fresh"))
 
-    code = cli_postdeploy.cmd_postdeploy(_args(url="127.0.0.1:8321", no_record=True))
+    code = cmd_postdeploy(_args(url="127.0.0.1:8321", no_record=True))
 
     assert code == 1
     assert "no answer from 127.0.0.1:8321" in capsys.readouterr().out
 
 
 def test_the_default_url_comes_from_the_configs_own_port(healthy, capsys):
-    cli_postdeploy.cmd_postdeploy(_args(no_record=True))
+    cmd_postdeploy(_args(no_record=True))
 
     out = capsys.readouterr().out
     assert f"http://127.0.0.1:{healthy.port}" in out
@@ -125,7 +126,7 @@ def test_the_walk_finds_a_file_owned_by_another_uid_inside_a_clean_home(tmp_path
     (home / "sub").mkdir(parents=True)
     (home / "sub" / "auth.json").write_text("{}", encoding="utf-8")
 
-    stats, truncated = cli_postdeploy._owner_stats([home], reference=-999)
+    stats, truncated = postdeploy_probe.owner_stats([home], reference=-999)
 
     assert not truncated
     assert str(home / "sub" / "auth.json") in [s.path for s in stats]
@@ -133,7 +134,7 @@ def test_the_walk_finds_a_file_owned_by_another_uid_inside_a_clean_home(tmp_path
 
 
 def test_the_walk_reports_a_home_that_is_absent_rather_than_claiming_an_owner(tmp_path):
-    stats, _ = cli_postdeploy._owner_stats([tmp_path / "never-created"], reference=0)
+    stats, _ = postdeploy_probe.owner_stats([tmp_path / "never-created"], reference=0)
 
     assert len(stats) == 1
     assert not stats[0].exists and stats[0].uid == -1
@@ -141,13 +142,13 @@ def test_the_walk_reports_a_home_that_is_absent_rather_than_claiming_an_owner(tm
 
 def test_a_walk_that_hits_its_file_cap_says_so(tmp_path, monkeypatch):
     """A clean bill over an unknown remainder is the exact failure this item exists to stop."""
-    monkeypatch.setattr(cli_postdeploy, "WALK_FILE_CAP", 2)
+    monkeypatch.setattr(postdeploy_probe, "WALK_FILE_CAP", 2)
     home = tmp_path / "routines"
     home.mkdir()
     for i in range(5):
         (home / f"f{i}").write_text("x", encoding="utf-8")
 
-    _stats, truncated = cli_postdeploy._owner_stats([home], reference=-999)
+    _stats, truncated = postdeploy_probe.owner_stats([home], reference=-999)
 
     assert truncated
 
@@ -157,7 +158,7 @@ def test_the_reference_uid_is_the_homes_owner_and_not_whoever_ran_the_command(cl
     every root-owned file — the defect — compares equal and the check passes on exactly the
     instance it exists to catch.
     """
-    assert cli_postdeploy._reference_uid(cli_server) == cli_server.routines_home.stat().st_uid
+    assert postdeploy_probe.daemon_uid(cli_server) == cli_server.routines_home.stat().st_uid
 
 
 # ---- what the checkout says it is ----------------------------------------------------------
@@ -168,17 +169,17 @@ def test_the_checkout_version_is_read_as_text_from_the_tree_that_was_deployed(tm
     pkg.mkdir(parents=True)
     (pkg / "__init__.py").write_text('"""doc"""\n__version__ = "0.444.0"\n', encoding="utf-8")
 
-    assert cli_postdeploy.checkout_version(tmp_path) == "0.444.0"
+    assert postdeploy_probe.checkout_version(tmp_path) == "0.444.0"
 
 
 @pytest.mark.parametrize("repo", [None, "missing"])
 def test_an_unreadable_checkout_version_is_empty_and_never_raises(tmp_path, repo):
     target = None if repo is None else tmp_path / repo
-    assert cli_postdeploy.checkout_version(target) == ""
+    assert postdeploy_probe.checkout_version(target) == ""
 
 
 def test_the_homes_checked_are_the_ones_the_daemon_writes(cli_server):
-    homes = [str(h) for h in cli_postdeploy._homes(cli_server)]
+    homes = [str(h) for h in postdeploy_probe.daemon_homes(cli_server)]
 
     assert str(cli_server.routines_home) in homes
     assert str(cli_server.libraries_home) in homes
@@ -204,13 +205,13 @@ def test_an_unreadable_backup_record_turns_the_whole_command_red(monkeypatch, cl
     stamp under any root → `unknown` → FAIL → exit 1. Nineteen nights passed because nothing
     anywhere read this, so the absence of the record has to be what makes the session red.
     """
-    monkeypatch.setattr(cli_postdeploy, "_status",
+    monkeypatch.setattr(postdeploy_probe, "read_status",
                         lambda url, token: ({"version": "0.444.0", "build": "", "disk_build": "",
                                              "build_skew": False, "server_tz": "UTC"}, ""))
     monkeypatch.setenv("RSCHED_MIRROR", str(tmp_path / "not-mounted"))
     monkeypatch.setattr("rsched.readmodels.backup_state.DEFAULT_ROOT", str(tmp_path / "nor-this"))
 
-    code = cli_postdeploy.cmd_postdeploy(_args(no_record=True))
+    code = cmd_postdeploy(_args(no_record=True))
 
     out = capsys.readouterr().out
     assert code == 1
@@ -225,6 +226,6 @@ def test_a_stale_backup_names_its_last_attempt_from_the_servers_own_home(healthy
     seen = {}
     monkeypatch.setattr("rsched.readmodels.backup_state.staleness",
                         lambda **kw: seen.update(kw) or ("ok", "fresh"))
-    cli_postdeploy.cmd_postdeploy(_args(no_record=True))
+    cmd_postdeploy(_args(no_record=True))
     capsys.readouterr()
     assert seen == {"routines_home": healthy.routines_home}

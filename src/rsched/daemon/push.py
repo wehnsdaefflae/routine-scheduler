@@ -1,81 +1,67 @@
-"""Web Push (tier-2 browser notifications): VAPID keys, the per-browser subscription
-store, and the decision sender the daemon drives off the event bus.
+"""Web Push: tells a browser that is not looking at the console what waits on its person.
 
-Opt-in like the Discord mirror: nothing is sent until a browser subscribes (Settings →
-Notifications). State lives in the config dir (mounted in Docker, never inside a routine):
-`vapid-private.pem` (generated on first use), `push-subscriptions.json` (one entry per
-browser), `push-notified.json` (question qids and proposal ids already pushed — the sender's dedupe
-memory, and the set it diffs to withdraw a notification once its ask is settled).
-A dead subscription (push service answers 404/410) is dropped on sight. Everything is
-best-effort: push failures never disturb the daemon.
+Nothing is sent until a browser subscribes (Settings → Notifications). The state lies beside
+config.yaml: the VAPID key, the subscriptions, the console's last presence beat, and the asks
+already pushed — which decide both what is new and what to withdraw. Best-effort: a failed push is
+logged and never disturbs the daemon.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import threading
+import time
 from pathlib import Path
 
+from rsched.config import ServerConfig
 from rsched.core.paths import atomic_write, atomic_write_json, config_file, file_lock, read_json
+from rsched.readmodels.decisions import catalog
+
+from .events import EventBus
 
 log = logging.getLogger("rsched.push")
 
+_VAPID_FILE = "vapid-private.pem"
+_VAPID_SUB = "mailto:ops@routine-scheduler.local"
 _SUBS_FILE = "push-subscriptions.json"
 _NOTIFIED_FILE = "push-notified.json"
-_VAPID_FILE = "vapid-private.pem"
 _NOTIFIED_CAP = 500
-_VAPID_SUB = "mailto:ops@routine-scheduler.local"
-# pywebpush defaults ttl=0, which tells the push service to deliver ONLY to a device
-# connected at that instant and otherwise DISCARD — no queue, no retry. A phone asleep in a
-# pocket is exactly that device, so the notification an away operator most needs is the one
-# most reliably thrown away, invisibly (the send still returns 201). A decision waiting on a
-# human stays worth reading a day later, so ask the service to hold it that long instead.
-_TTL_SECONDS = 24 * 60 * 60
-_lock = threading.Lock()   # subscriptions + notified state are read-modify-write files
-#: The listener's debounce: a burst ends after this much bus silence…
-_QUIET_S = 2.0
-#: …or this long after it began, whichever comes first. Without the cap a busy fleet never
-#: falls silent for two seconds — every LLM call of every live run is a bus event — so a
-#: decision waited for the WHOLE fleet to go quiet before its push left.
-_MAX_COALESCE_S = 10.0
-
-#: Where the console's presence heartbeat lands (D280). One file, one stamp: the question is
-#: "was anyone at the console recently", not which tab or which browser.
 _PRESENT_FILE = "push-presence.json"
 
-#: How long after a heartbeat the operator counts as PRESENT, and so how long a push is held.
-#: The console beats every 30 s (it already polls `/api/status` on that floor), so this is
-#: three missed beats — long enough that a tab switch or a sleeping laptop does not read as
-#: absence, short enough that a decision filed the moment he walks away is pushed within
-#: minutes rather than hours. A push is never DROPPED for presence, only DEFERRED: the ask
-#: stays out of the notified set while he is here, so the next pass after this window lapses
-#: pushes it exactly once, and the existing withdraw-on-settle path still retracts it.
+#: How long the push service holds a message for a device that is asleep. Its default is to discard
+#: one it cannot deliver at once, which loses exactly the push an away person needs.
+_TTL_SECONDS = 24 * 60 * 60
+
+#: How long after a presence beat its person counts as at the console. The console beats every 30 s,
+#: so a tab switch does not read as absence, and walking away does within minutes.
 PRESENCE_S = 90.0
 
+#: Bus silence that ends a burst of events, and the longest a pass waits while they keep coming: a
+#: busy fleet, publishing every model call, never falls silent.
+_QUIET_S = 2.0
+_MAX_COALESCE_S = 10.0
 
-def push_dir(server) -> Path:
-    """Where push state lives: next to config.yaml (server.source), so a container keeps
-    it across restarts via the mounted config dir.
-    """
-    return (server.source.parent if getattr(server, "source", None)
-            else config_file().parent)
+_lock = threading.Lock()   # the subscriptions and notified files are read-modify-write
+
+
+def push_dir(server: ServerConfig) -> Path:
+    """Where push state lives: beside config.yaml, which a container mounts and so keeps."""
+    return (server.source or config_file()).parent
 
 
 # ---- VAPID keys --------------------------------------------------------------------------------
 
 
-def vapid_public_key(server) -> str:
-    """The applicationServerKey browsers subscribe with (urlsafe-b64, no padding) —
-    generating and persisting the private key on first use.
+def vapid_public_key(server: ServerConfig) -> str:
+    """The applicationServerKey a browser subscribes with (urlsafe base64, unpadded); the private
+    key is generated on first use.
 
-    First use is checked and generated under a file lock and written atomically (0600).
-    `Vapid.save_key` is a plain open-and-write at the umask's mode: two first requests at
-    once (the Settings page and a re-subscribing tab) each generated a pair and the later
-    save replaced the earlier, so one browser subscribed against a public key whose private
-    half no longer existed and every push to it failed; a reader between open and write
-    parsed an empty PEM; and the private key landed world-readable.
+    Under a file lock and written atomically, readable by its owner only: two first requests that
+    each generated a pair would leave one browser subscribed to a key whose private half is gone.
     """
+    # deferred: heavy, and needed only once a browser asks
     from cryptography.hazmat.primitives import serialization
     from py_vapid import Vapid, b64urlencode
 
@@ -96,17 +82,18 @@ def vapid_public_key(server) -> str:
 # ---- the subscription store --------------------------------------------------------------------
 
 
-def _subs_path(server) -> Path:
+def _subs_path(server: ServerConfig) -> Path:
     return push_dir(server) / _SUBS_FILE
 
 
-def subscriptions(server) -> list[dict]:
+def subscriptions(server: ServerConfig) -> list[dict]:
+    """Every subscribed browser, as the browser described itself."""
     subs = read_json(_subs_path(server))
     return subs if isinstance(subs, list) else []
 
 
-def add_subscription(server, subscription: dict) -> int:
-    """Upsert by endpoint (a browser re-subscribing replaces its old entry). Returns count."""
+def add_subscription(server: ServerConfig, subscription: dict) -> int:
+    """Add a browser, replacing its earlier entry (same endpoint). Returns how many there are."""
     with _lock:
         subs = [s for s in subscriptions(server)
                 if s.get("endpoint") != subscription.get("endpoint")]
@@ -115,7 +102,8 @@ def add_subscription(server, subscription: dict) -> int:
         return len(subs)
 
 
-def remove_subscription(server, endpoint: str) -> int:
+def remove_subscription(server: ServerConfig, endpoint: str) -> int:
+    """Drop a browser; unknown ones are ignored. Returns how many remain."""
     with _lock:
         subs = [s for s in subscriptions(server) if s.get("endpoint") != endpoint]
         atomic_write_json(_subs_path(server), subs)
@@ -125,10 +113,11 @@ def remove_subscription(server, endpoint: str) -> int:
 # ---- sending -----------------------------------------------------------------------------------
 
 
-def _send_one(server, subscription: dict, payload: dict) -> bool:
-    """Push one payload to one browser. Returns False when the subscription is dead
-    (removed on the spot); transient failures just log.
+def _send_one(server: ServerConfig, subscription: dict, payload: dict) -> bool:
+    """Push one payload to one browser; whether it was accepted. A subscription the push service
+    calls gone is removed; any other failure is only logged.
     """
+    # deferred: heavy, and most passes send nothing
     from pywebpush import WebPushException, webpush
 
     try:
@@ -151,40 +140,29 @@ def _send_one(server, subscription: dict, payload: dict) -> bool:
         return False
 
 
-def send_to_all(server, payload: dict) -> int:
-    """Fan one payload out to every subscribed browser; returns successful sends."""
+def send_to_all(server: ServerConfig, payload: dict) -> int:
+    """Push one payload to every browser; how many accepted it."""
     return sum(_send_one(server, s, payload) for s in subscriptions(server))
 
 
-# ---- presence: is the operator AT the console right now? (D280) --------------------------------
+# ---- presence ----------------------------------------------------------------------------------
 
 
-def note_presence(server, *, now: float | None = None) -> float:
-    """Record that a console tab is open and in the foreground. Returns the stamp written.
-
-    A monotonic-free wall stamp on purpose: the writer is a web request and the reader is a
-    daemon thread in the same process, but the file survives a restart, and after one a stale
-    stamp must read as absence rather than as presence from a clock that reset. `time.time()`
-    compared against `PRESENCE_S` does that; `loop.time()` would not.
+def note_presence(server: ServerConfig, *, now: float | None = None) -> float:
+    """Record that a console tab is open in the foreground; returns the stamp. Wall-clock, because
+    the file outlives the process and an old stamp must then read as absence.
     """
-    import time
-
     stamp = float(now if now is not None else time.time())
     atomic_write_json(push_dir(server) / _PRESENT_FILE, {"at": stamp})
     return stamp
 
 
-def at_console(server, *, now: float | None = None) -> bool:
-    """Whether a heartbeat arrived within `PRESENCE_S` — "he is here, show him in the page".
+def at_console(server: ServerConfig, *, now: float | None = None) -> bool:
+    """Whether a beat arrived within `PRESENCE_S`.
 
-    False on every unreadable shape (no file, a dict without `at`, a stamp that is not a
-    number, a stamp in the FUTURE by more than the window — a clock that jumped forward must
-    not silence every push until it catches up). The conservative direction is PUSHING: a
-    notification he did not need costs him a glance, and one that never came costs a decision
-    sitting unanswered for a day.
+    False for a missing, malformed or future stamp: a push too many costs a glance, one too few
+    leaves a decision unanswered.
     """
-    import time
-
     rec = read_json(push_dir(server) / _PRESENT_FILE)
     at = rec.get("at") if isinstance(rec, dict) else None
     if not isinstance(at, (int, float)):
@@ -193,48 +171,39 @@ def at_console(server, *, now: float | None = None) -> bool:
     return 0 <= elapsed <= PRESENCE_S
 
 
-def _open_asks(server) -> list[tuple[str, str, str]]:
-    """What waits on a person, as (key, title, text): every open unanswered QUESTION (keyed by
-    its qid) and every standing PROPOSAL (keyed by its `pc-` id — the two id spaces never
-    meet). The same two lists the Decisions page and the header badge read, so the surfaces
-    can never disagree; proposals were missing here until 2026-10, so a queued creation or a
-    met goal reached nobody away from the console.
-    """
-    from rsched.readmodels.decisions.catalog import open_decisions, open_proposals
+# ---- what waits on a person --------------------------------------------------------------------
 
+
+def _open_asks(server: ServerConfig) -> list[tuple[str, str, str]]:
+    """What waits on a person, as (key, title, text): each open unanswered question by its qid and
+    each standing proposal by its id. The lists the Decisions page reads, so the two never disagree.
+    """
     asks = [(str(q["qid"]), f"decision needed · {q.get('routine', '?')}",
              str(q.get("question") or ""))
-            for q in open_decisions(server) if q.get("qid") and not q.get("answered")]
+            for q in catalog.open_decisions(server) if q.get("qid") and not q.get("answered")]
     asks += [(str(p["id"]), f"proposal · {p.get('routine') or '?'}", str(p.get("summary") or ""))
-             for p in open_proposals(server)]
+             for p in catalog.open_proposals(server)]
     return asks
 
 
-def notify_new_decisions(server) -> int:
-    """The sender the bus listener calls: diff what waits on a person (`_open_asks`) against
-    the already-pushed set and push one notification per NEW one. Cheap no-op while nobody is
-    subscribed.
+def notify_new_decisions(server: ServerConfig) -> int:
+    """Push each ask not pushed before and withdraw each pushed one no longer open; how many sends
+    were accepted. Does nothing while no browser is subscribed.
+
+    While its person is at the console a new ask is held, not dropped: it stays out of the notified
+    set, so the first pass after they leave pushes it once. A withdrawal is never held — it clears a
+    notification already on their phone.
     """
     if not subscriptions(server):
         return 0
     asks = _open_asks(server)
     open_keys = {key for key, _, _ in asks}
-    # D280: he is AT the console, where the ask is already on his Decisions page and on the
-    # header badge. Pushing his own phone for something on the screen in front of him is the
-    # noise that trains a person to ignore the channel. So a NEW ask is held — and held
-    # correctly: it stays OUT of the notified set below, so the first pass after his presence
-    # lapses pushes it exactly once. A WITHDRAWAL is not held: it clears a tray notification
-    # that is already on his phone, and leaving it there after he answered at the console is
-    # the same defect from the other side.
     present = at_console(server)
     with _lock:
         notified = read_json(push_dir(server) / _NOTIFIED_FILE)
         notified = notified if isinstance(notified, list) else []
         known = set(notified)
         fresh = [] if present else [ask for ask in asks if ask[0] not in known]
-        # An ask we already pushed that is no longer open has been answered, decided or
-        # withdrawn: send a same-tag "close" push so the phone notification is retracted, and
-        # drop the key so an ask that re-opens later notifies afresh.
         stale = [key for key in notified if key not in open_keys]
         if not fresh and not stale:
             return 0
@@ -251,26 +220,20 @@ def notify_new_decisions(server) -> int:
             "url": "/#/questions",
         })
     for key in stale:
-        # `close: true` tells the service worker to clear the tray notification with this tag
-        # rather than show a new one (sw.js) — the settled ask's alert is retracted.
+        # `close` tells the service worker to clear the notification with this tag (sw.js)
         sent += send_to_all(server, {"tag": f"rsched-{key}", "close": True})
     return sent
 
 
-async def bus_listener(server, bus) -> None:
-    """Daemon-side subscriber: any bus event may mean a new decision exists (a run parked
-    on a blocking ask, a finished run that filed deferred ones, a clarify session asking) — debounce
-    briefly (`_QUIET_S`, never longer than `_MAX_COALESCE_S`), then diff-and-push off the event
-    loop. Runs for the daemon's lifetime.
+async def bus_listener(server: ServerConfig, bus: EventBus) -> None:
+    """One `notify_new_decisions` pass per burst of bus events, for the daemon's lifetime: any event
+    may mean that something new waits on a person.
     """
-    import asyncio
-
     loop = asyncio.get_running_loop()
     with bus.subscribe() as q:
         while True:
             await q.get()
             deadline = loop.time() + _MAX_COALESCE_S
-            # coalesce the burst a finishing run produces — but only so long
             while (left := deadline - loop.time()) > 0:
                 try:
                     await asyncio.wait_for(q.get(), timeout=min(_QUIET_S, left))

@@ -3,8 +3,8 @@
 import json
 
 from helpers import health_events, tmp_server
-from rsched.daemon import cli_postdeploy, postdeploy
-from rsched.daemon.postdeploy import FAIL, PASS, Check
+from rsched.daemon import postdeploy, postdeploy_probe
+from rsched.daemon.postdeploy import FAIL, PASS, RECORD_FILE, Check
 from rsched.daemon.watches import boot_checklist
 
 STATUS = {"version": "9.9.9", "build": "abc1234", "server_tz": "Europe/Berlin",
@@ -16,7 +16,7 @@ def _checks(verdict=PASS):
 
 
 def _record(server):
-    path = server.routines_home / cli_postdeploy.RECORD_FILE
+    path = server.routines_home / RECORD_FILE
     if not path.exists():
         return []
     return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -25,7 +25,7 @@ def _record(server):
 def test_a_boot_leaves_a_record_row_with_nobody_typing_anything(tmp_path, monkeypatch):
     """The whole item: before this, the only writer of that file was a human at a terminal."""
     server = tmp_server(tmp_path)
-    monkeypatch.setattr(cli_postdeploy, "run_checks",
+    monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
 
     checks = boot_checklist.run_now(server)
@@ -42,7 +42,7 @@ def test_the_row_is_the_shape_the_typed_command_writes(tmp_path, monkeypatch):
     trigger added, and never from a second hand-built dict.
     """
     server = tmp_server(tmp_path)
-    monkeypatch.setattr(cli_postdeploy, "run_checks",
+    monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
 
     boot_checklist.run_now(server)
@@ -54,7 +54,7 @@ def test_the_row_is_the_shape_the_typed_command_writes(tmp_path, monkeypatch):
 
 def test_the_checks_are_the_commands_own_and_not_reimplemented(tmp_path, monkeypatch):
     """A second implementation of the checklist is two checklists that disagree. The watcher
-    calls `cli_postdeploy.run_checks`, so patching that seam is enough to control every verdict.
+    calls `postdeploy_probe.run_checks`, so patching that seam is enough to control every verdict.
     """
     server = tmp_server(tmp_path)
     seen = {}
@@ -63,7 +63,7 @@ def test_the_checks_are_the_commands_own_and_not_reimplemented(tmp_path, monkeyp
         seen.update(url=url, source=source, **kw)
         return _checks(), dict(STATUS)
 
-    monkeypatch.setattr(cli_postdeploy, "run_checks", spy)
+    monkeypatch.setattr(postdeploy_probe, "run_checks", spy)
 
     boot_checklist.run_now(server)
 
@@ -86,7 +86,7 @@ def test_it_waits_for_its_own_port_instead_of_recording_its_own_boot(tmp_path, m
         calls.append(url)
         return answers[len(calls) - 1]
 
-    monkeypatch.setattr(cli_postdeploy, "run_checks", answering)
+    monkeypatch.setattr(postdeploy_probe, "run_checks", answering)
 
     checks = boot_checklist.run_now(server)
 
@@ -105,7 +105,7 @@ def test_a_port_that_never_answers_is_recorded_rather_than_retried_forever(tmp_p
     """
     server = tmp_server(tmp_path)
     monkeypatch.setattr(boot_checklist, "RETRY_S", 0.0)
-    monkeypatch.setattr(cli_postdeploy, "run_checks",
+    monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: ([postdeploy.served_identity(url, None,
                                                                                    source),
                                                    *_checks()[1:]], None))
@@ -125,7 +125,7 @@ def test_a_failed_check_reaches_a_surface_the_console_reads(tmp_path, monkeypatc
     failing = [Check(postdeploy.CHECK_NAMES[0], PASS, "ok"),
                Check(postdeploy.CHECK_NAMES[1], FAIL, "the daemon serves 0.1.0, checkout 0.2.0"),
                *_checks()[2:]]
-    monkeypatch.setattr(cli_postdeploy, "run_checks",
+    monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (failing, dict(STATUS)))
 
     boot_checklist.run_now(server)
@@ -141,7 +141,7 @@ def test_a_clean_checklist_files_no_event(tmp_path, monkeypatch):
     blocked list useless within a week.
     """
     server = tmp_server(tmp_path)
-    monkeypatch.setattr(cli_postdeploy, "run_checks",
+    monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
 
     boot_checklist.run_now(server)
@@ -165,7 +165,7 @@ def test_a_record_that_cannot_be_written_does_not_take_the_instance_down(tmp_pat
     be a deploy check that breaks the deploy.
     """
     server = tmp_server(tmp_path)
-    monkeypatch.setattr(cli_postdeploy, "run_checks",
+    monkeypatch.setattr(postdeploy_probe, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
     monkeypatch.setattr(boot_checklist, "append_jsonl",
                         lambda path, row: (_ for _ in ()).throw(OSError("read-only fs")))

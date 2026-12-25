@@ -255,10 +255,9 @@ def setup_gate(tmp_path, monkeypatch):
 
 @pytest.fixture
 def cli_server(tmp_path, monkeypatch):
-    """Tmp homes wired into every cmd_*: the CLI's one config seam, and postdeploy's own."""
+    """Tmp homes wired into every cmd_*, through the CLI's one config seam."""
     from rsched.cli import instance
     from rsched.config import load_server_config
-    from rsched.daemon import cli_postdeploy
     lib = tmp_path / "library"
     for kind in ("workflows", "rules", "permissions"):
         shutil.copytree(LIBRARY_SEED / kind, lib / kind)
@@ -268,8 +267,7 @@ def cli_server(tmp_path, monkeypatch):
     server, problems = load_server_config(cfg_path)
     assert not problems
     (tmp_path / "routines").mkdir(exist_ok=True)
-    for holder in (instance, cli_postdeploy):
-        monkeypatch.setattr(holder, "load_server_config", lambda: (server, []))
+    monkeypatch.setattr(instance, "load_server_config", lambda: (server, []))
     return server
 
 

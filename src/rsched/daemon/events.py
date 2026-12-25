@@ -1,34 +1,31 @@
-"""In-process event bus feeding the global live stream (and dashboard badges).
+"""The in-process event bus behind the console's live stream and the daemon's own listeners.
 
-Events: {"event": "run_started"|"run_state"|"run_finished"|"question_asked",
-         "routine": slug, "run_id": ..., ...}. Fire-and-forget; slow subscribers drop
-oldest events rather than blocking the daemon.
+An event is a dict whose `event` names its kind (`run_started`, `question_answered`, `llm_task`, …).
+Fire-and-forget: a slow subscriber loses its oldest events and never holds up a publisher.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from contextlib import contextmanager
 
+#: Events one subscriber may fall behind by before it starts losing the oldest.
 QUEUE_SIZE = 200
 
 
 class EventBus:
-    """Fire-and-forget pub/sub: bounded per-subscriber queues, oldest event dropped on
-    overflow — a slow browser never backs up the daemon.
+    """Pub/sub over one bounded queue per subscriber.
 
-    `publish` is safe from ANY thread. A subscriber's queue is an asyncio.Queue bound to the
-    loop it subscribed on, and asyncio queues are not thread-safe: a put from a worker thread
-    (a sync route, the LLM task center fed from a run's thread) neither locks against the
-    loop nor wakes it, so an open view heard about the event whenever something else next
-    woke the loop. Off that loop, the put is marshalled onto it with `call_soon_threadsafe`;
-    on it, it happens inline as before.
+    `publish` is safe from any thread. An asyncio queue belongs to the loop it was subscribed on,
+    and a put from elsewhere would not wake that loop, so such a put is marshalled onto it.
     """
 
     def __init__(self) -> None:
         self._subscribers: dict[asyncio.Queue, asyncio.AbstractEventLoop | None] = {}
 
     def publish(self, event: dict) -> None:
+        """Hand `event` to every subscriber."""
         try:
             here: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
         except RuntimeError:
@@ -43,7 +40,8 @@ class EventBus:
                 self._subscribers.pop(q, None)
 
     @contextmanager
-    def subscribe(self):
+    def subscribe(self) -> Iterator[asyncio.Queue]:
+        """This subscriber's queue, for as long as the context is open."""
         q: asyncio.Queue = asyncio.Queue(maxsize=QUEUE_SIZE)
         try:
             loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()

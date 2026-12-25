@@ -11,7 +11,6 @@ import logging
 import os
 
 from rsched.config import first_boot
-from rsched.daemon.migrate_stranded_answers import run_migration as refile_stranded_answers
 from rsched.library import seed_declarations, seed_sync
 from rsched.utils.library import ensure_library
 
@@ -54,9 +53,6 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
     seed_sync.sync_seed_rule_assists(**homes)
     seed_declarations.report(**homes)
     seed_sync.adopt_library_edits(**homes)   # out-of-band edits get history
-    # MIGRATION(expires=2027-02-15): answers a recipe-revision leg consumed before it stopped
-    # doing so come back as HELD decisions the operator delivers or settles.
-    refile_stranded_answers(server)
     for line in problems:
         log.warning("config: %s", line)
     # Environment overrides, so a container can bind the LAN and remap the port without editing
