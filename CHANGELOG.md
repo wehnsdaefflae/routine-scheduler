@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.786.0] — 2026-12-25
+
+### Changed
+- The prose that still described 0.785.0's deleted accounting vocabulary as live is swept:
+  `docs/architecture.md`'s and `docs/contracts.md`'s Per-run cost passages, two paragraphs of
+  `docs/run-analytics.md` (the served shape line advertised both deleted keys, and the rendering
+  paragraph described a "· mixed" mark that no longer exists), and the header comment of
+  `static/views/changes-routine.js`. The lesson `contracts.md` carries changes with them: not
+  "a cost surface over a mis-accounted stream must say so, per window" but "a reading over an
+  append-only stream is bounded and says what it rests on" — the first answer's premise, that
+  the contaminated rows age out, was measured false.
+- Found by 0.785.0's own close-out caller check: the grep that asks who reads a new seam also
+  shows who still reads what it replaced.
+
 ## [0.785.0] — 2026-12-25
 
 ### Changed
