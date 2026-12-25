@@ -10,7 +10,7 @@ import pytest
 from gate_admission import fake_engine, finish, script, skip_body
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.core.paths import read_json
-from rsched.daemon import runner_state
+from rsched.daemon import engine_process
 from rsched.scheduling.gates import child, prepare
 
 
@@ -36,7 +36,7 @@ async def test_a_fire_in_the_same_second_as_a_skip_gets_its_own_run_dir(setup_ga
 async def test_skip_never_builds_engine_command(setup_gate, monkeypatch):
     cfg, _, runner = setup_gate
     script(cfg, skip_body())
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     rid, run, st = await finish(runner, cfg)
     assert st["run_id"] == rid and st["state"] == "finished" and st["outcome"] == "skipped"
     assert st["usage"] == {"in": 0, "out": 0} and st["turn"] == 0

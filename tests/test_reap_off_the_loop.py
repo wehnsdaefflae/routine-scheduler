@@ -67,7 +67,7 @@ async def test_the_close_out_writes_run_off_the_loop_thread(tmp_path, make_routi
     run_dir = mk_run(d, "20260708-110000", "running", turn=2)
 
     loop_thread = threading.current_thread().name
-    await runner_reap.aclose_out(server.routines_home, run_dir, "reaped:20260708-110000",
+    await closeout.aclose_out(server.routines_home, run_dir, "reaped:20260708-110000",
                                  "engine exited rc=-9 without a finish", status="aborted")
 
     assert writes["threads"], "the close-out never ran"
@@ -85,7 +85,7 @@ async def test_the_boot_path_still_closes_out_synchronously(tmp_path, make_routi
     server = make_test_server(tmp_path)
     run_dir = mk_run(d, "20260708-120000", "running", turn=5)
 
-    runner_reap.close_out(server.routines_home, run_dir, "orphaned:20260708-120000",
+    closeout.close_out(server.routines_home, run_dir, "orphaned:20260708-120000",
                           "orphaned: process gone at daemon boot",
                           status="aborted", cause="daemon_restart")
 
@@ -104,7 +104,7 @@ def test_close_out_needs_no_running_loop(tmp_path, make_routine):
 
     with pytest.raises(RuntimeError):
         asyncio.get_running_loop()          # proving there is none here
-    runner_reap.close_out(server.routines_home, run_dir, "booted:20260708-130000",
+    closeout.close_out(server.routines_home, run_dir, "booted:20260708-130000",
                           "no loop needed", status="aborted")
     assert read_json(run_dir / "status.json")["state"] == "aborted"
 

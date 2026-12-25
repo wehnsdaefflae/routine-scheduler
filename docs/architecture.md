@@ -742,9 +742,9 @@ that RAISES is contained per connection by `daemon/tickguard.ItemGuard` (as in t
 one-shot and lane-run managers): the rest of the pass runs and `scheduler_tick_error` names the
 connection key ONCE until it next refreshes. A failure EARLIER than any connection (an unreadable
 store, a provider lookup that throws) has no item key, so `daemon/tickguard.PassGuard` covers it
-in this manager and in the trigger and one-shot managers: one `scheduler_tick_error` with
+in this manager and in the trigger, one-shot and lane-run managers: one `scheduler_tick_error` with
 `routine: (daemon)` naming the manager, filed once and cleared by the next pass that COMPLETES —
-before it, each of those three wrapped its whole tick in a bare `except Exception` log line.
+before it, each of them wrapped its whole tick in a bare `except Exception` log line.
 The MODEL credentials are deliberately NOT watched here (0.606.0; Mark, 2026-11-24: "we don't
 need any mention of subscriptions in routine-scheduler"). An endpoint in this product is a
 TRANSPORT and nothing more: which subscription login serves a model behind the gateway, whether
@@ -2202,7 +2202,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   refusal is recorded as `fire_refused` for EVERY fire reason — unlike an overrun or a drain, which
   are normal outside the cron path and recorded for it alone. **The spawn is an explicit contract, not an
   inheritance** (F394): the child is a fresh interpreter that gets none of the parent's
-  configuration, so `runner_state.engine_cmd` passes `--config <the config the daemon loaded>` and
+  configuration, so `engine_process.engine_cmd` passes `--config <the config the daemon loaded>` and
   `--homes <registry.homes_fingerprint>`, and `engine-run` — which defaults NEITHER — refuses the
   run when the named config resolves to different homes. Without that, a caller holding a config
   it built rather than loaded (every test) spawned an engine that read `~/.config/routine-scheduler/config.yaml`
@@ -2350,7 +2350,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   "Run lane now" — or the lane's OWN cron (below) — ARMS a
   sequential chain (`rsched/fleet/lane_runs.py`, one in-flight chain per lane, snapshot of member
   records + resolved policy at arm time); the scheduler-ticked **`LaneRunManager`**
-  (`daemon/lane_runs.py`) advances it one transition per tick: fire the member at the cursor, wait
+  (`daemon/lane_chains.py`) advances it one transition per tick: fire the member at the cursor, wait
   for a terminal state, then per the outcome and `on_failure` (`stop` aborts the rest — any
   non-`ok` outcome counts as failure, a missing/disabled/crashed member too; `continue` fires on)
   fire the next. The chain's end emits a `lane_chain_done` / `lane_chain_stopped` health event
@@ -2373,7 +2373,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     it actually runs. Clearing the lane's schedule (or leaving the lane) restores the member's
     own cron at the next rescan.
     A lane fire due while its chain is still in flight is REFUSED (`lane_fire_refused`, the chain
-    analog of `overrun_skipped`). Manual "Run now" on a member is unaffected.
+    analog of a `fire_refused` overrun). Manual "Run now" on a member is unaffected.
     **No catch-up (D237, operator 2026-11-05).** The fire tables are process memory, so a fire
     that comes due while the daemon is down, restarting or draining — or that the global pause
     skips — is GONE: boot recomputes the next FUTURE fire and lifting the pause makes nothing up.
@@ -2385,11 +2385,11 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
     (D156) and routines (D183, one-shots armed while under a quarter of the subject's cadence).
     A pause-skipped fire is still RECORDED — `fire_paused` / `lane_fire_paused`, each carrying the
     subject's `cron` and `next_fire`, because the cost of a skip is the cron interval
-    (`daemon/pause_skip.py`); the retired `fire_catchup`, `lane_fire_catchup`,
+    (`daemon/missed_fires.py`); the retired `fire_catchup`, `lane_fire_catchup`,
     `lane_catchup_declined` and `routine_catchup_declined` rows already in the stream are history
     nothing keys on. A fire that came due while the daemon was DOWN is recorded too —
     `fire_missed` / `lane_fire_missed`, from the fire table the scheduler persists on change and
-    the next boot reads (`daemon/firemiss.py`, F960); without it a restart-straddled lane fire
+    the next boot reads (`daemon/missed_fires.py`, F960); without it a restart-straddled lane fire
     showed only as a missing heartbeat. A deleted lane takes its `lane-runs/<id>.lock` with it (F825).
     The dashboard's week strip renders the same rule: `/api/schedule/week` withholds a
     suppressed member's cron fires (drawing them would show runs the daemon never fires) and
@@ -2864,10 +2864,10 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   restart's request burst once FAILed a healthy deploy as "check you are on the right host"
   (0.563.0). The daemon's own post-boot run passes `wait_s=0`: it polls its port on its own
   schedule.
-- **Aborting a run** (`runner.abort` → `runner_state.abort_process`, behind the run page's abort,
+- **Aborting a run** (`runner.abort` → `engine_process.abort_process`, behind the run page's abort,
   a conversation's stop, a background task's cancel and `rsched abort`): SIGTERM to the engine's
   process group, SIGKILL `KILL_GRACE_S` (10 s) later if it is still there. It names the RUN —
-  `abort(run_id, home)`, the id and home the web route already resolved (`daemon/active_map.py`,
+  `abort(run_id, home)`, the id and home the web route already resolved (`daemon/active_runs.py`,
   D247). By slug it aborted whichever run of that routine the active map held, and that map was
   keyed by slug across the three homes, so a routine, a conversation and a background task
   sharing a slug were one entry: the second to fire was refused as an overrun of the first, and
@@ -2912,7 +2912,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   signal to the engine process — SIGTERM to the engine process.", or, when nothing was recorded,
   "Run aborted by an unrecorded signal (no actor left a record)." The status stays `aborted`, and
   the actor rides the finish event as `actor` + `cause` plus the health row's `cause`
-  (`user_abort` · `parent_kill` · `signal_kill` · `unknown` — `runner_reap.classify_cause`'s
+  (`user_abort` · `parent_kill` · `signal_kill` · `unknown` — `deathcause.classify_cause`'s
   vocabulary), so "count the aborts by actor" is a filter rather than a read of result.md. The
   mark is PID-STAMPED, because a resume reuses the run dir: a mark naming another process is not
   about this leg and reads `unknown`.

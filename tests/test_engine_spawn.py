@@ -12,7 +12,7 @@ import yaml
 
 from rsched.cli import main
 from rsched.config import ServerConfig, load_server_config
-from rsched.daemon.runner_state import engine_cmd
+from rsched.daemon.engine_process import engine_cmd
 from rsched.runs.registry import homes_fingerprint
 
 
@@ -62,7 +62,7 @@ async def test_runner_hands_its_own_server_to_engine_cmd(tmp_path, make_routine,
     import asyncio
 
     from rsched.config import load_routine
-    from rsched.daemon import runner_state
+    from rsched.daemon import engine_process
     from rsched.daemon.events import EventBus
     from rsched.daemon.runner import Runner
 
@@ -74,7 +74,7 @@ async def test_runner_hands_its_own_server_to_engine_cmd(tmp_path, make_routine,
         seen.append((passed_server, target))
         return ["bash", "-c", "true"]
 
-    monkeypatch.setattr(runner_state, "engine_cmd", cmd)
+    monkeypatch.setattr(engine_process, "engine_cmd", cmd)
     runner = Runner(server, EventBus())
     await runner.fire(cfg)
     for _ in range(250):

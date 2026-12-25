@@ -7,7 +7,7 @@ import pytest
 
 from gate_admission import fake_engine, finish, script, skip_body
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.daemon import runner_reap, runner_state
+from rsched.daemon import active_runs, engine_process, runner_reap
 from rsched.daemon.reap import resume
 from rsched.scheduling.gates import admission, child, prepare
 
@@ -132,7 +132,7 @@ async def test_cancel_after_admission_never_spawns(setup_gate, monkeypatch):
         run.cancelled = True
         return True
     monkeypatch.setattr(admission, "admit", admitted)
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     await finish(runner, cfg)
 
 
@@ -147,7 +147,7 @@ async def test_skipped_reap_never_stranded_resumes(setup_gate, monkeypatch):
 
 
 def test_terminal_preserves_prior_telemetry(tmp_path):
-    run = runner_state.ActiveRun(slug="r", run_id="r:t", run_ts="t", run_dir=tmp_path)
+    run = active_runs.ActiveRun(slug="r", run_id="r:t", run_ts="t", run_dir=tmp_path)
     atomic_write_json(tmp_path / "status.json", {"turn": 19, "usage": {"in": 321, "out": 45}})
     admission.terminal(run, "aborted", "failed", "cancelled")
     st = read_json(tmp_path / "status.json")

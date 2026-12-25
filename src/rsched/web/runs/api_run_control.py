@@ -26,8 +26,8 @@ from rsched.config import DELIBERATION_LEVELS, EFFORT_LEVELS, load_routine
 from rsched.core import pidident
 from rsched.core.ids import now_iso
 from rsched.core.paths import read_json
-from rsched.daemon import active_map
-from rsched.daemon.runner_state import abort_process
+from rsched.daemon import active_runs
+from rsched.daemon.engine_process import abort_process
 from rsched.runs import abortmark
 from rsched.runs.registry import TERMINAL_STATES
 from rsched.web.routines.routines_common import merge_control
@@ -339,7 +339,7 @@ async def abort_with_fallback(runner, run_id: str, run_dir: Path,
     # The engine writes its OWN pid into status.json, so this stamps the mark for exactly the
     # process about to be signalled — a mark a later leg finds names another pid and is ignored.
     abortmark.write(run_dir, actor="user", reason=reason, pid=pid)
-    if await runner.abort(run_id, active_map.home_of(runner.server, run_dir.parent.parent)):
+    if await runner.abort(run_id, active_runs.home_of(runner.server, run_dir.parent.parent)):
         return True
     return await abort_process(pid, pidident.recorded_start(st if isinstance(st, dict) else None))
 

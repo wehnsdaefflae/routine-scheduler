@@ -850,7 +850,7 @@ by a test, by the engine, or by a past incident.
   legitimate concurrent writer (F337).
 - **The engine subprocess INHERITS NOTHING — the spawn names its config and its homes.**
   `engine-run` is a fresh interpreter, so it defaults NEITHER `--config` nor `--homes`
-  (`daemon/runner_state.py` `engine_cmd` → `cli/run.cmd_engine_run`, F394): it loads exactly the
+  (`daemon/engine_process.py` `engine_cmd` → `cli/run.cmd_engine_run`, F394): it loads exactly the
   config it was handed and refuses when that config resolves to different run homes than the
   spawner is using. A spawner whose config was never loaded from a file is refused before a
   process exists. Never give either flag a default — the fallback is `~`, i.e. production,
@@ -879,7 +879,7 @@ by a test, by the engine, or by a past incident.
   the group, never its leader alone: in a util git is a grandchild (`uv run` → python → git) and
   the leader exits within milliseconds of SIGTERM. Its SIGKILL never depends on the caller
   living through the 30 s grace — `terminate` arms a backstop in a session of its own — which is
-  why the daemon's 10 s abort grace (`runner_state.KILL_GRACE_S`) is shorter ON PURPOSE: never
+  why the daemon's 10 s abort grace (`engine_process.KILL_GRACE_S`) is shorter ON PURPOSE: never
   lengthen it to "order" the two, it would make a stop during a model call wait out the disk's
   grace. A new git call goes through `libgit.git` (with `timeout=` when it
   needs another), never a `subprocess.run` of its own — the two that cannot are named in its
@@ -958,9 +958,9 @@ by a test, by the engine, or by a past incident.
   watermark (a Tue/Thu lane had lost a week to a restart), and the pause-lift make-ups for lanes
   (D156) and routines (D183) — so do not rebuild any of them as an obvious improvement. What a
   skip leaves is a RECORD: `fire_paused` / `lane_fire_paused` carry the subject's cron and next
-  fire (`daemon/pause_skip.py`), and a fire that came due while the daemon was DOWN is
+  fire (`daemon/missed_fires.py`), and a fire that came due while the daemon was DOWN is
   `fire_missed` / `lane_fire_missed`, read at boot from the fire table the previous process
-  persisted (`daemon/firemiss.py`, `.control/fire-table.json`) — a record, never a make-up. A
+  persisted (`daemon/missed_fires.py`, `.control/fire-table.json`) — a record, never a make-up. A
   one-shot due while the daemon was down or paused is consumed unfired (`oneshot_skipped`,
   docs/schedule-once.md).
 - **Nothing starts a run but the schedule, a trigger the operator configured, or the

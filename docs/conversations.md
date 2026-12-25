@@ -138,7 +138,7 @@ An answer to a FINISHED conversation's question resumes it, so the answer is rea
 filed while its LAST turn is still being taken used to be lost: the answer route saw a live
 run and left the answer for a next turn that never came (two sat seven weeks, 2026-09-21).
 The daemon's post-finish sweep now re-opens the conversation for it, exactly as it does for a
-stranded message (`daemon/runner_state.stranded_input`) — and an answer that still has no
+stranded message (`daemon/runner_reap.stranded_input`) — and an answer that still has no
 reader shows on the Decisions page as **Undelivered**, with *deliver now* and *settle without
 a run*.
 

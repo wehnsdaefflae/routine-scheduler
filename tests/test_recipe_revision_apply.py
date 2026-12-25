@@ -279,7 +279,7 @@ def test_a_run_the_daemon_still_holds_active_is_a_refusal_the_card_reads(web):
     again at 18:24:26, and both toasts read "another run of folder-reorg is already active
     (folder-reorg:20261206-171019)".
     """
-    from rsched.daemon.runner_state import ActiveRun
+    from rsched.daemon.active_runs import ActiveRun
 
     c, tmp = web
     ts = "20260709-190000"

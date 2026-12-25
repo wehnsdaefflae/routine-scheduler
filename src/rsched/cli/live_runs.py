@@ -15,7 +15,7 @@ import time
 from rsched.config import ServerConfig
 from rsched.core.ids import parse_run_id
 from rsched.daemon import restart
-from rsched.daemon.runner_state import abort_process
+from rsched.daemon.engine_process import abort_process
 from rsched.runs import abortmark, registry
 from rsched.scheduling import pause
 

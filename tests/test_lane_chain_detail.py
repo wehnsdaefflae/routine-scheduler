@@ -6,7 +6,7 @@ import re
 
 from helpers import health_events, tmp_server
 from lane_builders import _routine, m
-from rsched.daemon.lane_runs import LaneRunManager, chain_detail
+from rsched.daemon.lane_chains import LaneRunManager, chain_detail
 from rsched.fleet import lane_runs, lanes
 from rsched.runs import registry
 from run_builders import FakeRunner, mk_run

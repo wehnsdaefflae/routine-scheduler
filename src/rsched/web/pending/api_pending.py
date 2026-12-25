@@ -207,7 +207,7 @@ def _materialize_goal_reached(request: Request, rec: dict) -> dict:
 
     Nothing else is touched — not the LANE it fires in, not the shared stores among its roots.
     A retired member is skipped by its chains without counting as a failure
-    (daemon/lane_runs.py), so dropping it from a lane would buy nothing; and its roots are keys
+    (daemon/lane_chains.py), so dropping it from a lane would buy nothing; and its roots are keys
     in its own routine.yaml, so clearing them would strip what it would need back the moment
     someone reopens the finish line. Retirement answers "does this still run?", which is neither of
     those questions.

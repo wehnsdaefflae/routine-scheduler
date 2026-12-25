@@ -1,10 +1,5 @@
 {
   "markers": {
-    "src/rsched/daemon/pause_skip.py": 3,
-    "src/rsched/daemon/runner.py": 3,
-    "src/rsched/daemon/runner_reap.py": 1,
-    "src/rsched/daemon/runner_state.py": 2,
-    "src/rsched/daemon/scheduler.py": 2,
     "src/rsched/engine/actions/perform.py": 1,
     "src/rsched/web/app.py": 5,
     "src/rsched/web/appwiring.py": 5,

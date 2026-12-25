@@ -123,7 +123,7 @@ scheduler tick (≤ ~5 s) hands spooled events to the `TriggerManager`
 These are the trigger analog of the schedule's overrun rule:
 
 - **Overrun → queue, not skip.** A cron fire that finds its routine running is skipped
-  (`overrun_skipped`); a trigger event that finds it running (or queued, or the daemon
+  (`fire_refused`); a trigger event that finds it running (or queued, or the daemon
   draining) **waits in the spool**. N events while busy → **ONE fire** when the routine is
   free, and every coalesced event still lands as its own inbox message for that fire — no
   payload is lost, no run per event.

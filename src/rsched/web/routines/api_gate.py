@@ -20,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from rsched.config.rungate import RunGateConfig
-from rsched.daemon.runner_state import ActiveRun
+from rsched.daemon.active_runs import ActiveRun
 from rsched.scheduling.gates import admission
 from rsched.scheduling.gates import checks as gate_checks
 

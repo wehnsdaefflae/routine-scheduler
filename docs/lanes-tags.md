@@ -36,7 +36,7 @@ the lane next runs on its own clock. Lanes used to carry a `catchup: run_once` p
 make-up compared against a watermark (`.control/lane-fires.json`) and a pause-lift make-up (D156);
 all three were removed by that decision, so do not rebuild them. A pause-skipped fire is still on
 the record as `lane_fire_paused` (with the lane's cron and next fire), and one that came due while
-the daemon was down as `lane_fire_missed` (`daemon/firemiss.py`) — a record, never a make-up.
+the daemon was down as `lane_fire_missed` (`daemon/missed_fires.py`) — a record, never a make-up.
 
 What a lane FAILED to do is read at `GET /api/health/blocked` (docs/run-analytics.md): a
 `lane_fire_refused` (the previous chain is still in flight), a `lane_chain_stopped` (the

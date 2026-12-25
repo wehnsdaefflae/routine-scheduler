@@ -3,14 +3,14 @@ import pytest
 
 from gate_admission import earlier, fake_engine, finish, ok_run, script, skip_body, use
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.daemon import runner_state
+from rsched.daemon import engine_process
 
 
 async def test_a_quiet_backstop_skips_after_a_fresh_ok_run(setup_gate, monkeypatch):
     cfg, _, runner = setup_gate
     use(cfg, {"kind": "max_quiet", "days": 30})
     ok_run(cfg, earlier())
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     _, run, st = await finish(runner, cfg)
     assert st["outcome"] == "skipped"
     gate = read_json(run.run_dir / "gate.json")
@@ -191,7 +191,7 @@ async def test_a_fresh_routine_yaml_leaves_the_checks_to_decide(setup_gate, monk
     use(cfg, {"kind": "max_quiet", "days": 30})
     ok_run(cfg, earlier())
     (cfg.dir / "routine.yaml").write_text("run_gate: {enabled: true}\n")
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     _, run, st = await finish(runner, cfg)
     assert st["outcome"] == "skipped"
     gate = read_json(run.run_dir / "gate.json")
@@ -306,7 +306,7 @@ async def test_a_check_declared_fail_closed_skips_when_it_cannot_be_read(setup_g
     use(cfg, {"kind": "files_changed", "id": "intake", "on_unknown": "skip",
               "paths": [str(cfg.dir / "no-such-folder")]})
     ok_run(cfg, earlier())
-    monkeypatch.setattr(runner_state, "engine_cmd",
+    monkeypatch.setattr(engine_process, "engine_cmd",
                         lambda *a, **k: pytest.fail("the fire was admitted"))
     _, run, st = await finish(runner, cfg)
     assert st["outcome"] == "skipped"

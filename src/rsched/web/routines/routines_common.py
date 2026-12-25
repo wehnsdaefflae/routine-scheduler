@@ -17,7 +17,7 @@ from fastapi import HTTPException, Request
 from rsched.config import changelog
 from rsched.core.ids import now_iso, parse_run_id
 from rsched.core.paths import atomic_write_json, atomic_write_yaml, read_json, read_yaml
-from rsched.daemon import active_map
+from rsched.daemon import active_runs
 from rsched.permissions.capabilities import CAPABILITY_ACTIONS, EMPTY_CAPABILITIES
 from rsched.runs import registry
 
@@ -124,10 +124,10 @@ def run_is_active(request: Request, info: registry.RoutineInfo) -> bool:
 
     D247: the runner's active map is keyed by (home, slug), so the home has to be named. It is
     read off the dir — the same rule everything else tells a conversation from a routine by
-    (`daemon.active_map.home_of`) — because this helper serves both worlds.
+    (`daemon.active_runs.home_of`) — because this helper serves both worlds.
     """
     state = request.app.state
-    return state.runner.is_active(active_map.home_of(state.server, info.cfg.dir), info.slug)
+    return state.runner.is_active(active_runs.home_of(state.server, info.cfg.dir), info.slug)
 
 
 def guard_not_active(request: Request, info: registry.RoutineInfo,

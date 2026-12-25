@@ -47,7 +47,7 @@ def test_arm_refuses_a_second_in_flight_chain(tmp_path):
 
 
 async def test_first_tick_fires_member_zero(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     _routine(server, "a")
     _routine(server, "b")
@@ -64,7 +64,7 @@ async def test_first_tick_fires_member_zero(tmp_path):
 
 
 async def test_ok_member_advances_to_the_next(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "b")
@@ -88,7 +88,7 @@ async def test_ok_member_advances_to_the_next(tmp_path):
 
 async def test_a_lane_chains_once(tmp_path):
     """The baseline chain: every member once, in order, then the file is consumed."""
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     db = _routine(server, "b")
@@ -110,7 +110,7 @@ async def test_a_lane_chains_once(tmp_path):
 
 
 async def test_stop_policy_halts_on_a_failed_member(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "b")
@@ -130,7 +130,7 @@ async def test_stop_policy_halts_on_a_failed_member(tmp_path):
 
 
 async def test_stop_policy_halts_on_a_partial_member(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "b")
@@ -150,7 +150,7 @@ async def test_stop_policy_halts_on_a_partial_member(tmp_path):
 
 
 async def test_continue_policy_fires_remaining_after_a_failure(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     db = _routine(server, "b")
@@ -175,7 +175,7 @@ async def test_continue_policy_fires_remaining_after_a_failure(tmp_path):
 
 
 async def test_missing_or_disabled_member_is_recorded_as_failure(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     _routine(server, "b", enabled=False)                        # present but disabled
     lane = lanes.create(server.routines_home, name="G", members=[m("ghost"), m("b")],
@@ -194,7 +194,7 @@ async def test_missing_or_disabled_member_is_recorded_as_failure(tmp_path):
 
 
 async def test_a_still_running_member_defers(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     lane = lanes.create(server.routines_home, name="G", members=[m("a")])
@@ -210,7 +210,7 @@ async def test_a_still_running_member_defers(tmp_path):
 
 
 async def test_draining_defers_the_next_fire(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     _routine(server, "a")
     lane = lanes.create(server.routines_home, name="G", members=[m("a")])
@@ -230,7 +230,7 @@ async def test_chain_end_emits_a_done_health_event(tmp_path):
     """F316: a chain's end writes lane_chain_done — the periodic heartbeat whose ABSENCE
     is how an audit detects a silently starved lane (the in-flight file is consumed at
     finalize, so this event is the chain's only durable record)."""
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     db = _routine(server, "b")
@@ -260,7 +260,7 @@ async def test_a_switched_off_member_is_not_counted_not_ok(tmp_path):
     """A member the user disabled is a deliberate skip (`outcome: "skipped"`), never a
     failure: the lane's heartbeat must not read "1 not-ok (x)" every day for a routine that
     is simply off — that is the line an audit reads first, and it was wrong daily."""
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "off", enabled=False)
@@ -283,7 +283,7 @@ async def test_a_switched_off_member_is_not_counted_not_ok(tmp_path):
 
 async def test_stop_emits_a_stopped_health_event(tmp_path):
     """A policy stop is lane_chain_stopped, never lane_chain_done."""
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "b")
@@ -305,7 +305,7 @@ async def test_stop_emits_a_stopped_health_event(tmp_path):
 
 async def test_skipped_member_emits_a_health_event(tmp_path):
     """A missing/disabled member is visible to audit consumers, not only to rec['log']."""
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     _routine(server, "a")
     lane = lanes.create(server.routines_home, name="G", members=[m("ghost"), m("a")],
@@ -321,7 +321,7 @@ async def test_skipped_member_emits_a_health_event(tmp_path):
 
 
 async def test_gate_skipped_member_advances_under_stop_policy(tmp_path):
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "b")
@@ -351,7 +351,7 @@ async def test_a_pending_restart_holds_the_next_member_when_nothing_else_runs(tm
     release had already replaced and reported as shipped.
     """
     from rsched.daemon import restart
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     da = _routine(server, "a")
     _routine(server, "b")
@@ -385,7 +385,7 @@ async def test_a_pending_restart_does_not_hold_a_chain_while_a_person_is_running
     would stall the chain behind a run the restart is already waiting for — including a
     conversation parked on the user, which defers the restart with no deadline at all."""
     from rsched.daemon import restart
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     server = tmp_server(tmp_path)
     _routine(server, "a")
     lane = lanes.create(server.routines_home, name="Nightly", members=[m("a")],

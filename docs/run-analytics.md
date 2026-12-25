@@ -1003,7 +1003,7 @@ Everything above measures runs that HAPPENED. 21 health events record the opposi
 can write or back up, is not what the deploy intended — most sharply a build that did not
 relaunch, which is a deploy that was due and did not land; `daemon/watches/boot_checklist.py`),
 `fire_refused`, `lane_fire_refused`, `fire_paused`, `lane_fire_paused`, `fire_missed`,
-`lane_fire_missed` (a fire due while the daemon was down, `daemon/firemiss.py`), `oneshot_skipped`,
+`lane_fire_missed` (a fire due while the daemon was down, `daemon/missed_fires.py`), `oneshot_skipped`,
 `lane_chain_stopped`,
 `lane_chain_member_skipped`, `scheduler_tick_error`, `commit_failed`,
 `backup_stale`, `migration_expired`, `migration_due_soon`, `obligation_overdue`,

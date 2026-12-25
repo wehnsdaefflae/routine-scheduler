@@ -11,7 +11,7 @@ import pytest
 
 from gate_admission import fake_engine, finish, script, skip_body
 from rsched.core.paths import read_json
-from rsched.daemon import runner_reap, runner_state
+from rsched.daemon import engine_process, runner_reap
 from rsched.permissions.capabilities import CONFIG_FILE
 from rsched.scheduling.gates import GateError, child, prepare
 
@@ -28,7 +28,7 @@ async def test_delayed_engine_handle_owned_and_reaped(setup_gate, monkeypatch, c
         f"Path({str(child_file)!r}).write_text(str(os.getpid())) if pid == 0 else None; "
         "time.sleep(60)"
     )
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: [sys.executable, "-c", code])
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: [sys.executable, "-c", code])
     events, reaps = [], []
     monkeypatch.setattr(runner.bus, "publish", events.append)
     real_reap = runner_reap.reap

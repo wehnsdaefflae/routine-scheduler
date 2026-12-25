@@ -954,8 +954,7 @@ def test_delete_conversation_removes_the_tree_off_the_event_loop(client, monkeyp
 
 def test_runner_reserved_interactive_slots(server):
     from rsched.daemon.events import EventBus
-    from rsched.daemon.runner import Runner
-    from rsched.daemon.runner_state import INTERACTIVE_SLOTS
+    from rsched.daemon.runner import INTERACTIVE_SLOTS, Runner
 
     async def check():
         runner = Runner(server, EventBus())

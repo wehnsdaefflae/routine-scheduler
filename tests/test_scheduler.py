@@ -9,14 +9,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import yaml
 
+import rsched.daemon.runner as runner_mod
 import rsched.daemon.scheduler as sched_mod
 from helpers import abort_live, health_events, live, tmp_server
 from rsched.config import ServerConfig, load_routine
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.daemon import restart, runner_reap, runner_state
+from rsched.daemon import engine_process, restart, runner_reap
+from rsched.daemon.engine_process import notable_stderr
 from rsched.daemon.events import EventBus
+from rsched.daemon.reap import closeout
 from rsched.daemon.runner import Runner
-from rsched.daemon.runner_state import _notable_stderr
 from rsched.daemon.scheduler import Scheduler
 from rsched.runs.registry import read_run, scan
 from rsched.runs.transcript import read_events
@@ -137,7 +139,7 @@ def _stub_engine(monkeypatch, script: str):
     def cmd(server, target, run_ts, *, resume=False, models=None, efforts=None):
         return ["bash", "-c", script.replace("{TS}", run_ts)]
 
-    monkeypatch.setattr(runner_state, "engine_cmd", cmd)
+    monkeypatch.setattr(engine_process, "engine_cmd", cmd)
 
 
 async def _wait_for(cond, wait_s=5.0):
@@ -188,7 +190,7 @@ async def test_waiting_user_releases_slot(make_routine, tmp_path, monkeypatch):
     d2 = make_routine(slug="worker")
     cfg1, _ = load_routine(d1)
     cfg2, _ = load_routine(d2)
-    monkeypatch.setattr(runner_state, "STATUS_POLL_S", 0.03)
+    monkeypatch.setattr(runner_mod, "STATUS_POLL_S", 0.03)
     _stub_engine(monkeypatch,
                  'printf \'{"state": "waiting_user", "pid": 1}\' > runs/{TS}/status.json.tmp '
                  '&& mv runs/{TS}/status.json.tmp runs/{TS}/status.json && sleep 0.6')
@@ -206,7 +208,7 @@ async def test_abort_active_run(make_routine, tmp_path, monkeypatch):
     d = make_routine(slug="abortee")
     cfg, _ = load_routine(d)
     _stub_engine(monkeypatch, "sleep 30")
-    monkeypatch.setattr(runner_state, "KILL_GRACE_S", 1)
+    monkeypatch.setattr(engine_process, "KILL_GRACE_S", 1)
     runner = Runner(_server(tmp_path), EventBus())
     await runner.fire(cfg)
     assert await _wait_for(lambda: live(runner, "abortee").proc is not None)
@@ -217,13 +219,13 @@ async def test_abort_active_run(make_routine, tmp_path, monkeypatch):
 
 async def test_the_engines_stderr_is_kept_as_a_bounded_tail(make_routine, tmp_path,
                                                             monkeypatch):
-    """The daemon reads an engine's stderr for its LAST lines only (`_notable_stderr`, the
+    """The daemon reads an engine's stderr for its LAST lines only (`notable_stderr`, the
     synthetic finish's excerpt), and `communicate()` held every byte of it in memory for as
     long as the run lasted. What reaches the reap is a bounded tail — with the last line in it.
     """
     d = make_routine(slug="chatty")
     cfg, _ = load_routine(d)
-    monkeypatch.setattr(runner_state, "STDERR_TAIL_BYTES", 64 * 1024)
+    monkeypatch.setattr(engine_process, "STDERR_TAIL_BYTES", 64 * 1024)
     _stub_engine(monkeypatch, "head -c 1000000 /dev/zero | tr '\\000' x >&2; "
                               "echo 'ERROR the last word' >&2")
     seen: list[bytes] = []
@@ -269,7 +271,7 @@ def test_a_crashed_engine_is_still_closed_out_as_failed(make_routine, tmp_path):
     atomic_write_json(run_dir / "status.json",
                       {"run_id": "crasher:20260701-070000", "state": "running", "pid": 999999})
     (run_dir / "transcript.jsonl").write_text(json.dumps({"type": "header"}) + "\n")
-    runner_reap.close_out(_server(tmp_path).routines_home, run_dir, "crasher:20260701-070000",
+    closeout.close_out(_server(tmp_path).routines_home, run_dir, "crasher:20260701-070000",
                           "engine exited rc=-9 without a finish", rc=-9)
     info = read_run(run_dir, "crasher")
     assert info.state == "failed" and "rc=-9" in info.summary
@@ -290,8 +292,8 @@ def test_a_thread_id_is_not_a_live_run_process():
     try:
         while not tid:
             pass
-        assert runner_state._pid_alive(os.getpid())          # a process: alive
-        assert not runner_state._pid_alive(tid[0])           # a thread of one: not a run
+        assert engine_process.pid_alive(os.getpid())          # a process: alive
+        assert not engine_process.pid_alive(tid[0])           # a thread of one: not a run
     finally:
         hold.set()
         worker.join()
@@ -305,25 +307,25 @@ async def test_an_abort_never_signals_the_daemons_own_process_group(monkeypatch)
     import os
 
     sent: list[tuple[int, int]] = []
-    monkeypatch.setattr(runner_state.os, "killpg", lambda pgid, sig: sent.append((pgid, sig)))
-    monkeypatch.setattr(runner_state, "KILL_GRACE_S", 0.5)
-    assert await runner_state.abort_process(os.getpid()) is False
+    monkeypatch.setattr(engine_process.os, "killpg", lambda pgid, sig: sent.append((pgid, sig)))
+    monkeypatch.setattr(engine_process, "KILL_GRACE_S", 0.5)
+    assert await engine_process.abort_process(os.getpid()) is False
     assert sent == []
 
 
 def test_notable_stderr_extracts_only_warnings_and_errors():
     # Info/debug chatter is dropped; WARNING/ERROR/CRITICAL/traceback lines are kept, tail-first.
-    assert _notable_stderr(b"") == ""
-    assert _notable_stderr(b"2026 rsched INFO run_started\n2026 rsched INFO run_finished") == ""
-    out = _notable_stderr(b"2026 rsched INFO ok\n"
+    assert notable_stderr(b"") == ""
+    assert notable_stderr(b"2026 rsched INFO run_started\n2026 rsched INFO run_finished") == ""
+    out = notable_stderr(b"2026 rsched INFO ok\n"
                           b"2026 rsched.util_stats WARNING snapshot write to /x failed: boom\n"
                           b"2026 rsched INFO more")
     assert "WARNING" in out and "snapshot write to /x failed" in out and "INFO" not in out
-    assert "Traceback (most recent call last)" in _notable_stderr(
+    assert "Traceback (most recent call last)" in notable_stderr(
         b"Traceback (most recent call last):\n  File ...\nValueError: x")
     # A chatty run can't flood the log: only the tail of notable lines is kept.
     flood = b"\n".join(f"2026 rsched ERROR e{i}".encode() for i in range(50))
-    kept = _notable_stderr(flood, max_lines=12)
+    kept = notable_stderr(flood, max_lines=12)
     assert kept.count("ERROR") == 12 and "e49" in kept and "e0 " not in kept
 
 
@@ -358,7 +360,7 @@ def test_an_engine_warning_reaches_the_daemons_re_emit(monkeypatch):
     """F97's re-emit matches the level NAME. engine-run configured no logging, so Python's
     last-resort handler wrote the bare message and a clean run's warning was never re-emitted.
     """
-    out = _notable_stderr(_engine_stderr(
+    out = notable_stderr(_engine_stderr(
         monkeypatch, (logging.INFO, "routine noise"),
         (logging.WARNING, "snapshot write to /x failed: boom")))
     assert "WARNING" in out and "snapshot write to /x failed" in out
@@ -388,7 +390,6 @@ async def test_a_failing_llm_tailer_never_decides_the_runs_outcome(make_routine,
     its poll), the supervisor re-raised that at the run's end into its LAUNCH handler, which
     rewrote a run the engine had finished ok as `failed: Run launch failed: …` — over the
     reply the engine had written to result.md."""
-    import rsched.daemon.runner as runner_mod
     from rsched.daemon.llm_tasks import TaskCenter
 
     async def dead_tailer(run_dir, on_record):
@@ -474,7 +475,7 @@ async def test_user_cancel_logs_run_canceled_not_orphaned(make_routine, tmp_path
     d = make_routine(slug="cancelee")
     cfg, _ = load_routine(d)
     _stub_engine(monkeypatch, "sleep 30")
-    monkeypatch.setattr(runner_state, "KILL_GRACE_S", 1)
+    monkeypatch.setattr(engine_process, "KILL_GRACE_S", 1)
     server = _server(tmp_path)
     runner = Runner(server, EventBus())
     await runner.fire(cfg)
@@ -550,7 +551,7 @@ async def test_user_cancel_sigkill_never_retries(make_routine, tmp_path, monkeyp
     # TERM-immune: the trap ignores SIGTERM and the loop outlives its killed sleep
     # children, so the abort escalates to SIGKILL after the grace period (rc=-9).
     _stub_engine(monkeypatch, "echo x >> legs; trap '' TERM; while true; do sleep 0.2; done")
-    monkeypatch.setattr(runner_state, "KILL_GRACE_S", 0.5)
+    monkeypatch.setattr(engine_process, "KILL_GRACE_S", 0.5)
     server = _server(tmp_path)
     runner = Runner(server, EventBus())
     await runner.fire(cfg)
@@ -882,7 +883,7 @@ def test_close_out_records_the_cause_as_a_filterable_health_field(make_routine, 
     run_dir.mkdir(parents=True)
     atomic_write_json(run_dir / "status.json",
                       {"run_id": "oomer:20260701-070000", "state": "running", "pid": 999999})
-    runner_reap.close_out(_server(tmp_path).routines_home, run_dir, "oomer:20260701-070000",
+    closeout.close_out(_server(tmp_path).routines_home, run_dir, "oomer:20260701-070000",
                           "engine exited rc=-9 without a finish", rc=-9)
     assert _health_causes(tmp_path) == ["oom_kill"]
 
@@ -1091,7 +1092,7 @@ async def test_a_hanging_upkeep_pass_does_not_hold_the_next_fire(make_routine, t
         calls.append(1)
         await release.wait()
 
-    monkeypatch.setattr(getattr(sched, manager), "tick", hanging_pass)
+    monkeypatch.setattr(getattr(sched.upkeep, manager), "tick", hanging_pass)
     task = asyncio.create_task(sched.run_forever())
     assert await _wait_for(lambda: calls)                 # the first pass is in flight…
     sched.next_fires["ticker"] = datetime.now(UTC) - timedelta(seconds=1)
@@ -1121,11 +1122,11 @@ async def test_a_slow_limits_refresh_is_never_stacked_by_later_ticks(tmp_path, m
     monkeypatch.setattr(limits, "refresh", slow_refresh)
     sched = Scheduler(_server(tmp_path), FakeRunner(), EventBus())
     for _ in range(4):                       # four ticks while the first refresh is in flight
-        sched._refresh_limits()
+        sched.upkeep.refresh_limits()
         await asyncio.sleep(0.02)
     assert len(calls) == 1
     release.set()
-    await sched._off_tick_tasks["model-limits"]
-    sched._refresh_limits()                  # the next stale tick after it ends starts afresh
-    await sched._off_tick_tasks["model-limits"]
+    await sched.upkeep._tasks["model-limits"]
+    sched.upkeep.refresh_limits()                  # the next stale tick after it ends starts afresh
+    await sched.upkeep._tasks["model-limits"]
     assert len(calls) == 2

@@ -23,7 +23,7 @@ import sys
 
 from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.daemon import runner_state
+from rsched.daemon import engine_process
 
 
 def use(cfg, *checks, timeout=60):
@@ -57,7 +57,7 @@ def skip_body():
 
 def fake_engine(monkeypatch, cfg):
     marker = cfg.dir / "engine-started"
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k:
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k:
         [sys.executable, "-c", f"from pathlib import Path; Path({str(marker)!r}).touch()"])
     return marker
 

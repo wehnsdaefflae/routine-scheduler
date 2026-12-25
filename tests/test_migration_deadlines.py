@@ -133,6 +133,6 @@ async def test_a_raising_read_does_not_reach_the_tick(tmp_path, monkeypatch):
 def test_the_watch_is_mounted_beside_the_other_off_tick_checks():
     """A watch nothing calls is prose. It runs on the off-tick path (`_off_tick`), never inside
     the tick, like the backup check it copies: a file read must not hold a fire behind it."""
-    source = Path(migration_deadlines.__file__).parent.with_name("scheduler.py").read_text(encoding="utf-8")
+    source = Path(migration_deadlines.__file__).parent.with_name("upkeep.py").read_text(encoding="utf-8")
     assert "MarkerWatch(server)" in source
     assert '_off_tick("marker-watch", self.markers.tick)' in source

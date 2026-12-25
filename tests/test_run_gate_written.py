@@ -9,7 +9,7 @@ from gate_admission import earlier, fake_engine, finish, ok_run, script, skip_bo
 from rsched.config import RoutineConfig
 from rsched.config.rungate import RunGateConfig
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.daemon import runner_state
+from rsched.daemon import engine_process
 from rsched.engine.prompt import gate_digest
 from rsched.measures import gate_yield
 from rsched.scheduling.gates import builtin, next_gate
@@ -111,7 +111,7 @@ async def test_a_written_gate_skips_where_the_routines_would_have_run(setup_gate
     ok_run(cfg, earlier())
     _write(cfg.dir, {"why": "nothing airs before the 30th",
                      "checks": [{"kind": "dates", "from": "2099-12-30", "id": "airs"}]})
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     _, run, st = await finish(runner, cfg)
     assert st["outcome"] == "skipped"
     gate = read_json(run.run_dir / "gate.json")
@@ -141,7 +141,7 @@ async def test_an_ungranted_path_sets_the_written_gate_aside_and_never_fails_the
     ok_run(cfg, earlier())
     (tmp_path / "elsewhere").mkdir()
     _write(cfg.dir, {"checks": [{"kind": "files_changed", "paths": [str(tmp_path / "elsewhere")]}]})
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     _, run, st = await finish(runner, cfg)
     assert st["outcome"] == "skipped"          # the routine's own floor, quiet, decided it
     source = read_json(run.run_dir / "gate.json")["source"]
@@ -156,7 +156,7 @@ async def test_a_closure_alone_admits_no_fire(setup_gate, monkeypatch):
     (cfg.dir / "inbox").mkdir()
     closure = cfg.dir / "inbox" / "msg-rep-R9.json"
     closure.write_text(json.dumps({"text": "settled", "via": "report", "closes": True}))
-    monkeypatch.setattr(runner_state, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
+    monkeypatch.setattr(engine_process, "engine_cmd", lambda *a, **k: pytest.fail("engine boot"))
     _, _, st = await finish(runner, cfg)
     assert st["outcome"] == "skipped" and closure.exists()      # kept for the next run
 

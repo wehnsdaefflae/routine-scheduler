@@ -150,13 +150,13 @@ async def test_the_abort_refuses_a_pid_the_kernel_handed_to_something_else():
     """The reader's half, and the failure this closes: `abort_process` SIGTERMs then SIGKILLs the
     pid's whole process GROUP, so a reused id means signalling a stranger. A live pid whose
     recorded start time does not match is refused before any signal is sent."""
-    from rsched.daemon import runner_state
+    from rsched.daemon import engine_process
 
     proc = await _sleeper()
     try:
         live_start = pidident.started_at(proc.pid)
         assert live_start is not None
-        assert await runner_state.abort_process(proc.pid, live_start - 60.0) is False
+        assert await engine_process.abort_process(proc.pid, live_start - 60.0) is False
         assert proc.returncode is None, "the stranger's process group was never signalled"
     finally:
         await _reap(proc)
@@ -166,11 +166,11 @@ async def test_the_abort_refuses_a_pid_the_kernel_handed_to_something_else():
 async def test_an_abort_without_a_stamp_behaves_exactly_as_it_did():
     """A run recorded before D257 must stay abortable — the stamp narrows what is signalled, it
     does not add a precondition."""
-    from rsched.daemon import runner_state
+    from rsched.daemon import engine_process
 
     proc = await _sleeper()
     try:
-        assert await runner_state.abort_process(proc.pid, None) is True
+        assert await engine_process.abort_process(proc.pid, None) is True
     finally:
         await _reap(proc)
 
@@ -178,11 +178,11 @@ async def test_an_abort_without_a_stamp_behaves_exactly_as_it_did():
 @pytest.mark.asyncio
 async def test_the_matching_stamp_still_aborts():
     """And the ordinary case: the recorded process IS the live one, so it is signalled."""
-    from rsched.daemon import runner_state
+    from rsched.daemon import engine_process
 
     proc = await _sleeper()
     try:
-        assert await runner_state.abort_process(proc.pid, pidident.started_at(proc.pid)) is True
+        assert await engine_process.abort_process(proc.pid, pidident.started_at(proc.pid)) is True
     finally:
         await _reap(proc)
 

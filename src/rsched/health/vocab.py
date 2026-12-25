@@ -72,7 +72,7 @@ EVENTS: dict[str, Event] = {
         blocked="a due lane fire armed nothing — the previous chain is still in flight"),
     "fire_paused": Event(
         "A routine's own due fire was skipped because global scheduling is paused "
-        "(`daemon/pause_skip`). routine = the slug, run_id empty; `cron` and `next_fire` say "
+        "(`daemon/missed_fires`). routine = the slug, run_id empty; `cron` and `next_fire` say "
         "what the dropped fire costs, which is the cron interval and not the pause. Nothing "
         "makes a skipped fire up.",
         fields=("cron", "next_fire"),
@@ -86,7 +86,7 @@ EVENTS: dict[str, Event] = {
                 "gone, not deferred, and the next one is a full cron interval away"),
     "fire_missed": Event(
         "A routine's own fire came due while the daemon was down, read at boot from the fire "
-        "table the previous process persisted (`daemon/firemiss`). routine = the slug, run_id "
+        "table the previous process persisted (`daemon/missed_fires`). routine = the slug, run_id "
         "empty, `due` the missed time. Recorded, never made up.",
         fields=("due",),
         blocked="a due fire came while the daemon was down — skipped, never made up "
@@ -112,7 +112,7 @@ EVENTS: dict[str, Event] = {
 
     # ---- a lane's chains --------------------------------------------------------------------
     "lane_chain_done": Event(
-        "A sequential lane chain ran to its end (`daemon/lane_runs`). routine = the lane id — "
+        "A sequential lane chain ran to its end (`daemon/lane_chains`). routine = the lane id — "
         "opaque: resolve it against the lane store, never by its prefix — run_id = the chain "
         "record id, detail = how many arm-time members ran, were skipped, were not-ok, went "
         "unreached. The chain's only durable record, and a scheduled lane's HEARTBEAT: its "

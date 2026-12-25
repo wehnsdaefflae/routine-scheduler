@@ -15,7 +15,7 @@ from servers import authed_client, make_test_server
 
 def _active(client, slug: str, state: str) -> None:
     """Register one live run with the app's real runner, with `state` on disk."""
-    from rsched.daemon.runner_state import ActiveRun
+    from rsched.daemon.active_runs import ActiveRun
 
     home = Path(client.app.state.server.routines_home)
     run_dir = mk_run(home / slug, "20260701-070000", state)
@@ -47,7 +47,7 @@ def test_the_two_live_run_maps_are_always_served_even_when_nothing_is_active(tmp
 def test_a_run_that_has_written_no_legible_status_is_served_as_unknown(tmp_path):
     """The daemon registers a run before its process writes anything, so the map must answer
     for it rather than omit it — a missing entry would read as "not active"."""
-    from rsched.daemon.runner_state import ActiveRun
+    from rsched.daemon.active_runs import ActiveRun
 
     server = make_test_server(tmp_path)
     with authed_client(server) as client:

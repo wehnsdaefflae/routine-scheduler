@@ -6,9 +6,9 @@ import json
 from helpers import server_config
 from rsched.config import RoutineConfig
 from rsched.daemon import restart
+from rsched.daemon.active_runs import ActiveRun
 from rsched.daemon.events import EventBus
 from rsched.daemon.runner import Runner
-from rsched.daemon.runner_state import ActiveRun
 from rsched.daemon.scheduler import Scheduler
 
 

@@ -298,7 +298,7 @@ async def test_the_web_door_marks_the_run_before_signalling(tmp_path):
     order: list[str] = []
 
     class _Runner:
-        server = SimpleNamespace()   # no homes set → active_map.home_of reads "routines"
+        server = SimpleNamespace()   # no homes set → active_runs.home_of reads "routines"
 
         async def abort(self, run_id: str, home: str) -> bool:   # D247: by run id, per home
             order.append(f"abort:{run_id}@{home}")

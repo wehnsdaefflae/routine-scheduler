@@ -13,10 +13,12 @@ import pytest
 
 from helpers import tmp_server
 from rsched.connections import store
+from rsched.daemon.lane_chains import LaneRunManager
 from rsched.daemon.managers.schedule_once import OneShotManager
 from rsched.daemon.managers.triggers import TriggerManager
 from rsched.daemon.oauth_refresh import OAuthRefreshManager
 from rsched.daemon.tickguard import PassGuard
+from rsched.fleet import lane_runs as lane_runs_mod
 from rsched.health.stream import HEALTH_EVENTS_FILE
 from rsched.scheduling import schedule_once as schedule_once_mod
 from rsched.scheduling import triggers as triggers_mod
@@ -74,7 +76,7 @@ def test_the_guard_never_lets_the_failure_reach_the_scheduler_loop(tmp_path):
     assert _rows(server) == 1
 
 
-# -- the three managers -----------------------------------------------------------------------
+# -- the managers -----------------------------------------------------------------------------
 
 
 async def test_the_trigger_manager_files_a_pass_that_dies_before_any_routine(tmp_path,
@@ -102,6 +104,20 @@ async def test_the_one_shot_manager_files_a_pass_that_dies_before_any_request(tm
     await mgr.tick({})
     assert _rows(server) == 1
     assert "one-shot manager" in _health(server)
+
+
+async def test_the_lane_run_manager_files_a_pass_that_dies_before_any_chain(tmp_path, monkeypatch):
+    """Every armed lane stands still while the in-flight dir cannot be listed, and no chain is
+    there to name it."""
+    server = tmp_server(tmp_path)
+    mgr = LaneRunManager(server, _FakeRunner())
+    monkeypatch.setattr(lane_runs_mod, "in_flight",
+                        lambda home: (_ for _ in ()).throw(OSError("unreadable lane-runs dir")))
+    await mgr.tick({})
+    await mgr.tick({})
+    assert _rows(server) == 1
+    stream = _health(server)
+    assert "lane-run manager" in stream and '"routine": "(daemon)"' in stream
 
 
 async def test_the_oauth_refresh_manager_files_a_pass_that_dies_before_any_connection(
@@ -178,14 +194,14 @@ class _FakeRunner:
 
 
 def test_the_managers_all_carry_a_pass_guard(tmp_path):
-    """One filing per manager, all three together: fixing one would diverge from the house
-    pattern the three deliberately share."""
+    """One filing per manager, all four together: fixing one would diverge from the house
+    pattern they deliberately share."""
     server = tmp_server(tmp_path)
     runner = _FakeRunner()
     managers = (TriggerManager(server, runner), OneShotManager(server, runner),
-                OAuthRefreshManager(server))
-    assert [type(m.pass_guard) for m in managers] == [PassGuard] * 3
-    assert len({m.pass_guard.manager for m in managers}) == 3, "each names itself in the row"
+                LaneRunManager(server, runner), OAuthRefreshManager(server))
+    assert [type(m.pass_guard) for m in managers] == [PassGuard] * 4
+    assert len({m.pass_guard.manager for m in managers}) == 4, "each names itself in the row"
 
 
 if __name__ == "__main__":        # pragma: no cover

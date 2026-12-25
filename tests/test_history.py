@@ -1,7 +1,7 @@
 """Unit tests for engine.history resume helpers — prior_counters (F131/F132)
 and the runner-side queued-status write that must not clobber them (F140)."""
 
-from rsched.daemon.runner_state import _queued_status
+from rsched.daemon.active_runs import queued_status
 from rsched.engine.context.compaction import (
     clamp_to_cap,
     estimate_input_tokens,
@@ -62,7 +62,7 @@ def test_queued_status_resume_preserves_prior_counters():
         "utils": {"routine-runs": {"ok": 3}, "dir-tree": {"ok": 2}, "shell": {"ok": 2}},
         "asks_deferred": 1, "schema_retries": 2, "schema_forcefails": 0, "referrals": 1,
     }
-    got = _queued_status("r:1", "20260721-000000", prior)
+    got = queued_status("r:1", "20260721-000000", prior)
     # transient run-state fields are reset for the new leg…
     assert got["state"] == "queued" and got["turn"] == 0 and got["usage"] == {"in": 0, "out": 0}
     # …but the cumulative telemetry the reseed depends on survives untouched.
@@ -72,7 +72,7 @@ def test_queued_status_resume_preserves_prior_counters():
 
 
 def test_queued_status_fresh_run_carries_no_prior():
-    got = _queued_status("r:1", "20260721-000000")           # prior=None -> fresh run
+    got = queued_status("r:1", "20260721-000000")           # prior=None -> fresh run
     assert got["state"] == "queued" and got["turn"] == 0
     assert "utils" not in got and "asks_deferred" not in got
 
@@ -85,7 +85,7 @@ def test_queued_status_roundtrip_does_not_defeat_reseed():
         "utils": {"websearch": {"ok": 2}, "shell": {"ok": 1, "error": 1}},
         "asks_deferred": 3, "schema_retries": 2, "schema_forcefails": 1, "referrals": 4,
     }
-    queued = _queued_status("r:1", "20260721-000000", leg1)
+    queued = queued_status("r:1", "20260721-000000", leg1)
     assert prior_counters(queued) == prior_counters(leg1)
 
 

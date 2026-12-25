@@ -73,7 +73,7 @@ OAuth has two halves that live in different places, because a routine run is hea
   resolves into a range a provider will refuse (RFC1918, loopback, link-local, and the IPv6
   equivalents), "" otherwise. An unresolvable name says nothing — a guess is not a cause.
 - **`daemon/oauth_refresh.py`** — `OAuthRefreshManager`, started by each scheduler tick but run
-  beside it (`Scheduler._off_tick`: one pass at a time, so a provider that is down and answers in
+  beside it (`Upkeep._off_tick`: one pass at a time, so a provider that is down and answers in
   its 20 s timeout never holds a cron fire). It refreshes
   any *expiring*-provider connection within ~5 min of expiry, persists a rotated `refresh_token`, and
   on a provider REFUSAL (HTTP 400/401/403, RFC 6749 §5.2 — a 5xx, 429 or timeout is retried
@@ -90,7 +90,7 @@ OAuth has two halves that live in different places, because a routine run is hea
   than any connection — the store will not load, `get_provider` throws — has no key to be filed
   under, so `daemon/tickguard.PassGuard` covers the whole pass instead: one
   `scheduler_tick_error` with `routine: (daemon)` naming the manager, filed once and cleared by
-  the next pass that COMPLETES. The trigger and one-shot managers carry the same guard.
+  the next pass that COMPLETES. The trigger, one-shot and lane-run managers carry the same guard.
 - **Engine injection** — `executor.do_util` resolves the routine's bound connections to
   `{<PROVIDER>_ACCESS_TOKEN: token}` and passes them to `utils_run.run_util` as `extra_secrets`.
   `childenv.util_env` injects each **only if the util declares the var** in its `secrets:` line — the same

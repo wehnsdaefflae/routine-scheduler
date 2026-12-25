@@ -115,7 +115,7 @@ request file, the delivered marker + the pending message), exactly like trigger 
 intake, which file nothing either. They log at DEBUG: the tick runs every 5 s, so an INFO line
 per held tick would be hours of noise for one standing fact the dashboard's `paused` banner
 already shows. A dropped fire is different and does file one — `fire_paused` / `lane_fire_paused`
-(`daemon/pause_skip.py`), because a dropped fire leaves nothing else behind.
+(`daemon/missed_fires.py`), because a dropped fire leaves nothing else behind.
 
 Pinned by `tests/test_global_pause.py` (intake, boot `reconcile`, and the delivery-vs-wake split).
 

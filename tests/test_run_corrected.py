@@ -270,7 +270,7 @@ def test_the_lane_close_names_the_member_run_that_stopped_it():
     detail named a slug, and a slug is not a run."""
     import inspect
 
-    from rsched.daemon import lane_runs
+    from rsched.daemon import lane_chains
 
-    src = inspect.getsource(lane_runs.LaneRunManager._finalize)
+    src = inspect.getsource(lane_chains.LaneRunManager._finalize)
     assert "stopped_by" in src

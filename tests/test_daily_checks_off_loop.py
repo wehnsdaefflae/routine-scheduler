@@ -9,7 +9,7 @@ import re
 import threading
 from pathlib import Path
 
-import rsched.daemon.scheduler as sched_mod
+import rsched.daemon.upkeep as upkeep_mod
 from helpers import tmp_server
 from rsched.daemon.watches import migration_deadlines, owed
 
@@ -46,12 +46,12 @@ async def test_an_owed_check_that_raises_kills_nothing(tmp_path, monkeypatch):
 
 
 def _off_tick_watchers() -> dict[str, type]:
-    """Every watcher the scheduler starts through `_off_tick`, read from its own source, so a
+    """Every watcher the daemon's upkeep starts through `_off_tick`, read from its own source, so a
     watcher added later is covered without an edit here."""
-    source = Path(inspect.getsourcefile(sched_mod.Scheduler) or "").read_text(encoding="utf-8")
+    source = Path(inspect.getsourcefile(upkeep_mod.Upkeep) or "").read_text(encoding="utf-8")
     started = set(re.findall(r'_off_tick\("[^"]+", self\.(\w+)\.tick\)', source))
     built = dict(re.findall(r"self\.(\w+) = (\w+)\(", source))
-    return {attr: getattr(sched_mod, built[attr]) for attr in started if attr in built}
+    return {attr: getattr(upkeep_mod, built[attr]) for attr in started if attr in built}
 
 
 def test_every_off_tick_watcher_hands_its_work_to_a_thread():

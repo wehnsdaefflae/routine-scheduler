@@ -127,7 +127,7 @@ async def test_a_retired_lane_member_is_skipped_without_counting_as_a_failure(tm
     """These used to share the MISSING-member branch and log `outcome: "failed"` — 28 such health
     events on the live instance, and under `on_failure: stop` a retirement would have become a
     daily outage of every later member."""
-    from rsched.daemon.lane_runs import LaneRunManager
+    from rsched.daemon.lane_chains import LaneRunManager
     from rsched.fleet import lane_runs, lanes
 
     server = tmp_server(tmp_path)

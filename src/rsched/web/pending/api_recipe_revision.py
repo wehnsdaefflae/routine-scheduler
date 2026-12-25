@@ -42,7 +42,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from rsched.daemon import active_map
+from rsched.daemon import active_runs
 from rsched.engine.finish import recipeproposal
 from rsched.messages import inbox, pending, recipe_invitations
 from rsched.runs import revise
@@ -120,8 +120,8 @@ def revise_refusal(server, rec: dict, runner=None) -> tuple[str, str]:
     if state not in TERMINAL_STATES:
         return state, (f"{run_id} is running again — recipe editing unlocks on a "
                        "FINISHED run; approve this once it ends")
-    if runner is not None and runner.is_active(active_map.home_of(server, server.routines_home
-                                                                  / slug), slug):
+    if runner is not None and runner.is_active(active_runs.home_of(server, server.routines_home
+                                                                   / slug), slug):
         # The status is terminal and the PROCESS is not gone: the engine writes its last status
         # before winding down (commit, retention, telemetry), and `runner_reap.reap` pops the
         # active map only once that process exits. `resume` refuses for the whole of that

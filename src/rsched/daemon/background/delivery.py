@@ -17,9 +17,9 @@ from typing import NamedTuple
 from rsched.config import RoutineConfig, ServerConfig, load_routine
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
-from rsched.daemon import active_map
+from rsched.daemon import active_runs
+from rsched.daemon.engine_process import pid_alive
 from rsched.daemon.runner import Runner
-from rsched.daemon.runner_state import _pid_alive
 from rsched.messages import channels, inbox
 from rsched.runs import handback, registry
 
@@ -85,7 +85,7 @@ def _ended_as(runner: Runner, info: registry.RoutineInfo) -> str | None:
         return None
     if last.state in registry.TERMINAL_STATES:
         return last.state
-    if not runner.is_active("background", info.slug) and not _pid_alive(last.pid):
+    if not runner.is_active("background", info.slug) and not pid_alive(last.pid):
         return "failed"
     return None
 
@@ -145,7 +145,7 @@ async def wake(server: ServerConfig, runner: Runner,
 
 
 async def _wake_owner(server: ServerConfig, runner: Runner, owner_dir: Path, slug: str) -> None:
-    if runner.draining or runner.is_active(active_map.home_of(server, owner_dir), slug):
+    if runner.draining or runner.is_active(active_runs.home_of(server, owner_dir), slug):
         return
     # Asked about exactly what a RESUMED leg drains. Any other message waiting is a fresh run's
     # freight: a wake for it would consume nothing, so every later tick would wake the owner again.

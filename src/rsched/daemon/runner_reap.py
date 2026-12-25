@@ -1,24 +1,10 @@
-"""What happens AFTER a run's process ends — reaping, recovery, and the queued edits it was holding.
+"""What follows a run's process: the live reap of one that ended, and the boot reap of the runs a
+dead daemon left claiming to be alive.
 
-Split out of `runner.py` (F393), the same shape `control.py` uses for helpers lifted out of the
-engine loop: the `Runner` owns starting and supervising processes; this owns everything that
-happens once one stops.
-
-That is the half where the awkward cases live. A run killed by the OOM killer (rc=-9) is
-auto-resumed ONCE from a marker, because a kernel kill is not the run's fault and a silent
-retry loop would be worse than either (D99/F348). The reap's OTHER automatic resumes — the
-post-finish wake for a stranded message, and F746's boot re-open of a run a daemon restart
-killed — live in `reap/resume.py`, which this file drives. Config edits refused while
-the run was active are applied here, at the only moment the two-writer race is impossible. And
-`recover_orphans` handles the boot case: a run whose pid is gone but whose status still claims
-it is alive. It used to call that "the daemon restart" and write the same sentence into every
-such run — an assumption the code was in no position to make, since a container stop, a crash
-and an OOM arrive identically. It now reads the cause instead (F480).
-
-Naming WHY a process is gone lives in `deathcause.py`, a module along: every function here takes
-the live `runner` and writes something, while that one takes an exit status and a memory sample
-and returns one word. It also has a caller in another layer — `engine/actions/executor.py`'s `shell`
-verdict uses the same classifier rather than a second one that could drift from it.
+The live reap closes out a run whose engine could not, releases its place in the active map, and
+then does what had to wait for that: the wake for a message the run never read, the edits queued
+while it was active, retention. Every path releases the map entry — it is what refuses the next
+fire, and what a pending restart waits on.
 """
 
 from __future__ import annotations
@@ -26,129 +12,133 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections.abc import Coroutine
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rsched.config import RoutineConfig
 from rsched.core.ids import now_iso
-from rsched.core.paths import atomic_write_json
-from rsched.daemon.reap.closeout import aclose_out, close_out
+from rsched.core.paths import atomic_write_json, read_json
+from rsched.messages import channels, inbox
 from rsched.runs import registry, retention
 from rsched.runs.deathcause import classify_cause
+from rsched.settings import pending_edits
 
+from . import restart
+from .active_runs import ActiveRun
+from .engine_process import notable_stderr, pid_alive
 from .reap import orphan_cause, resume
-from .runner_state import (
-    ActiveRun,
-    _last_vm_hwm_kb,
-    _notable_stderr,
-    _pid_alive,
-    stranded_input,
-)
+from .reap.closeout import aclose_out, close_out
 
-#: `close_out` / `aclose_out` are re-exported from `closeout` (where the writes live, so the
-#: live reap can perform them off the loop and the boot reap inline): `runner_reap.close_out`
-#: is the name the scheduler's boot pass and the tests already call it by.
+if TYPE_CHECKING:   # the runner drives this module
+    from .runner import Runner
 
 log = logging.getLogger("rsched.daemon.runner_reap")
 
 
-async def reap_owning(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
-    """Finalize one ended run, keeping ownership of it through a cancel.
-
-    AWAITED by the supervisor, because the close-out's writes belong off the loop. The reap is
-    the only caller that releases `runner.active` and that leak blocks the very restart that
-    would clear it, so a cancel landing inside it must not abandon it: shielded in a loop, as
-    the supervisor's own cancel branch does it.
-
-    The key is released in a `finally` — EVERY path releases it — and AFTER the close-out
-    rather than before: `active` is what `resume()` refuses on and what the restart drain
-    reads, and the suite waits for a run to leave it before reading `status.json`, so a key
-    dropped first would advertise a run as finished while its result.md was still being
-    written.
-    """
-    task = asyncio.create_task(reap(runner, run, cfg, stderr))
+async def finish_despite_cancel(work: Coroutine[None, None, None]) -> None:
+    """Run `work` to its end however often the caller is cancelled meanwhile."""
+    task = asyncio.create_task(work)
     while not task.done():
         with contextlib.suppress(asyncio.CancelledError):
             await asyncio.shield(task)
     task.result()
 
 
-async def reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
+async def reap_owning(runner: Runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
+    """Finalize one ended run, keeping ownership of it through a cancel: a reap abandoned halfway
+    would leave the run registered, and nothing else releases it.
+    """
+    await finish_despite_cancel(reap(runner, run, cfg, stderr))
+
+
+async def reap(runner: Runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
+    """Finalize one ended run and release its place in the active map — AFTER the close-out, so
+    a run never reads as gone while its status.json and result.md are still being written.
+    """
     try:
         await _reap(runner, run, cfg, stderr)
     finally:
-        runner.active.pop((run.home, run.slug), None)   # D247: keyed per home
+        runner.active.pop((run.home, run.slug), None)
 
 
-async def _reap(runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
+async def _reap(runner: Runner, run: ActiveRun, cfg: RoutineConfig, stderr: bytes) -> None:
     if run.cancelled and run.proc is None:
-        return   # aborted while queued: status already closed out, nothing ran
+        return   # aborted while queued: the abort closed the status out, and nothing ran
     rc = run.proc.returncode if run.proc else None
     info = registry.read_run(run.run_dir, run.slug)
     if info.state in (*registry.ACTIVE_STATES, "unknown"):
-        # engine died without closing out (SIGKILL, crash) — the daemon finalizes.
-        # F348: the last engine status write sampled vm_hwm_kb (peak resident memory);
-        # naming it here turns a blind rc=-9 post-mortem into an OOM diagnosis — a
-        # peak near the host's RAM is the kernel-OOM signature.
-        hwm = _last_vm_hwm_kb(run.run_dir)
-        hwm_note = f"; peak memory VmHWM={hwm} kB" if hwm else ""
-        await aclose_out(runner.server.routines_home, run.run_dir, run.run_id,
-                        f"engine exited rc={rc} without a finish "
-                        f"({stderr.decode('utf-8', 'replace')[-400:].strip() or 'no stderr'}"
-                        f"{hwm_note})",
-                        user_cancel=run.user_cancel,
-                        rc=rc, vm_hwm_kb=hwm,
-                        cause=classify_cause(rc, user_cancel=run.user_cancel,
-                                             vm_hwm_kb=hwm))
+        await _close_out_dead(runner, run, cfg, rc, stderr)
         info = registry.read_run(run.run_dir, run.slug)
-        if rc == -9 and not run.user_cancel:
-            retry_sigkilled(runner, run, cfg, hwm)
-    else:
-        # Clean finish: stdout was DEVNULL and stderr is otherwise dropped here, so a
-        # non-fatal WARNING/ERROR the engine logged (e.g. a persistent telemetry-write
-        # failure like F97) would vanish. Re-emit just those lines into the daemon log
-        # (→ docker logs) so a silent, repeating failure is diagnosable.
-        notable = _notable_stderr(stderr)
-        if notable:
-            log.warning("engine-run routine=%s run=%s finished but logged: %s",
-                        run.slug, run.run_id, notable)
+    elif notable := notable_stderr(stderr):
+        # A clean finish drops its stderr, and with it a warning that repeats every run.
+        log.warning("engine-run routine=%s run=%s finished but logged: %s",
+                    run.slug, run.run_id, notable)
     if runner.center is not None:
         runner.center.close_process(
             run.run_id,
             error=(info.summary[:200] if info.state in ("failed", "aborted") else None))
     runner.bus.publish({"event": "run_finished", "routine": run.slug, "run_id": run.run_id,
-                      "state": info.state, "summary": info.summary[:300]})
+                        "state": info.state, "summary": info.summary[:300]})
     log.info("run_finished routine=%s run=%s rc=%s state=%s",
              run.slug, run.run_id, rc, info.state)
-    # R108 residual (F268): a USER message that landed after the engine's LAST inbox
-    # check (the web saw the run still live, chose inject-over-resume, and the run
-    # finished in between) would strand until a later message nudged it. The reap is
-    # the one seam that always runs after every finish, so sweep here: an unconsumed
-    # user message re-opens the run through the same terminal-resume a message to an
-    # idle conversation takes. Only a CLEAN finish re-wakes — resuming a failed/
-    # aborted run on its own leftover message invites a crash-resume loop (and an
-    # abort was the user stopping it). Report/trigger/one-shot/audit deliveries never
-    # wake: each has its own contract (reports wait for the schedule).
+    # Only a CLEAN finish wakes for a message it never read: resuming a failed run on its own
+    # leftover invites a crash loop, and an abort was somebody stopping it.
     if (info.state == "finished" and info.outcome != "skipped"
             and stranded_input(cfg.dir, run.home)):
         log.info("post-finish inbox sweep: user input stranded — resuming %s", run.slug)
         resume.resume_for_stranded(runner, cfg)
-    # D78-A: a web routine edit made WHILE this run was active was held in the durable
-    # pending-edit spool (the git index was contended). The reap is the one seam that
-    # always follows a run, and the run is now out of `runner.active`, so no writer
-    # contends the index — replay the queued edits in order. Applies after ANY terminal
-    # state (config edits are independent of the run's success); a bad edit is logged,
-    # not raised, and its file dropped so one can't wedge the queue.
     apply_pending_edits(runner, cfg, run.slug)
     prune_runs(runner, cfg)
 
 
-def prune_runs(runner, cfg: RoutineConfig) -> None:
-    """Apply the routine's run retention OFF the event loop.
+async def _close_out_dead(runner: Runner, run: ActiveRun, cfg: RoutineConfig, rc: int | None,
+                          stderr: bytes) -> None:
+    """Write the ending of a run whose engine died without one, and retry it if the kernel killed
+    it. The peak memory is named because it is what tells an out-of-memory kill from another.
+    """
+    hwm = _last_vm_hwm_kb(run.run_dir)
+    hwm_note = f"; peak memory VmHWM={hwm} kB" if hwm else ""
+    await aclose_out(runner.server.routines_home, run.run_dir, run.run_id,
+                     f"engine exited rc={rc} without a finish "
+                     f"({stderr.decode('utf-8', 'replace')[-400:].strip() or 'no stderr'}"
+                     f"{hwm_note})",
+                     user_cancel=run.user_cancel, rc=rc, vm_hwm_kb=hwm)
+    if rc == -9 and not run.user_cancel:
+        retry_sigkilled(runner, run, cfg, hwm)
 
-    The reap runs inside the supervisor task, on the loop thread, and retention re-indexes
-    every run dir, `rmtree`s the oldest and gzips transcripts that can reach 9 MB — so every
-    SSE stream, API request and scheduler tick waited on it. It never touches a live run (the
-    newest dirs are kept), so there is nothing to serialize it against: hand it to a thread
-    and let the reap return.
+
+def _last_vm_hwm_kb(run_dir: Path) -> int | None:
+    """The dead engine's peak resident memory, as its last status.json write sampled it."""
+    st = read_json(run_dir / "status.json")
+    if not isinstance(st, dict):
+        return None
+    try:
+        val = st.get("vm_hwm_kb")
+        return int(val) if val else None
+    except (TypeError, ValueError):
+        return None
+
+
+def stranded_input(routine_dir: Path, home: str) -> bool:
+    """Is there input a finished run is re-opened for: a USER message it never read or, in a
+    CONVERSATION only, an answer to one of its questions filed during its last turn?
+
+    Every other delivery has its own wake policy. A routine's answer waits for its next fire by
+    design; a conversation has no next fire, so an answer left there would wait forever.
+    """
+    if inbox.has_pending_messages(routine_dir, vias=channels.USER_MESSAGE_VIAS):
+        return True
+    pending = routine_dir / "questions" / "pending"
+    return home == "conversations" and any(
+        (pending / a.name.removeprefix("answer-")).is_file()
+        for a in (routine_dir / "inbox").glob("answer-*.json"))
+
+
+def prune_runs(runner: Runner, cfg: RoutineConfig) -> None:
+    """Apply the routine's run retention in a thread: it deletes whole run dirs and compresses
+    transcripts, which on the loop would hold every request and tick. It never touches the
+    newest dirs, so there is no live run to serialize it against.
     """
     async def _prune() -> None:
         try:
@@ -159,37 +149,33 @@ def prune_runs(runner, cfg: RoutineConfig) -> None:
     runner.spawn(_prune())
 
 
-def retry_sigkilled(runner, run: ActiveRun, cfg: RoutineConfig, hwm: int | None) -> None:
-    """D99-A: a run the KERNEL killed (rc=-9, no authored finish, not a user abort)
-    gets ONE automatic in-place resume. The run-dir marker caps the retry — a run
-    that OOMs again dies failed instead of looping — and the recovery note (filed
-    via=background, the one channel a resumed leg's boot drains) makes the resumed
-    leg STATE what happened instead of continuing as if nothing did.
+def retry_sigkilled(runner: Runner, run: ActiveRun, cfg: RoutineConfig, hwm: int | None) -> None:
+    """Resume a run the KERNEL killed, in place and ONCE: the marker, written first, keeps a run
+    that dies the same way again from looping.
+
+    The note makes the resumed leg say what happened. That leg takes it as fact, so the note names
+    memory only where the measured peak does not rule it out. A pause does not hold this retry.
     """
-    from rsched.messages.inbox import file_message
     marker = run.run_dir / "sigkill-retry.json"
     if marker.exists():
         log.warning("sigkill retry already spent for %s — run stays failed", run.run_id)
         return
     atomic_write_json(marker, {"ts": now_iso(), "rc": -9, "vm_hwm_kb": hwm})
-    hwm_note = f", peak memory {hwm} kB" if hwm else ""
-    # F569: the leg that reads this note treats it as established fact, so it must not name a
-    # cause the evidence contradicts. When the peak is far below the host's RAM the kill did not
-    # come from memory pressure, and telling the resumed leg to "avoid whatever ballooned memory"
-    # sends it hunting a cause that never existed.
-    memory_ruled_out = classify_cause(-9, vm_hwm_kb=hwm) != "oom_kill"
-    if memory_ruled_out:
+    if classify_cause(-9, vm_hwm_kb=hwm) == "oom_kill":
+        hwm_note = f", peak memory {hwm} kB" if hwm else ""
+        diagnosis = (f"{hwm_note} — likely out-of-memory. Avoid repeating whatever ballooned "
+                     "memory (huge file reads, giant observations)")
+    else:
         diagnosis = (f" Peak memory was only {hwm} kB, far below this host's RAM, so this was "
                      "NOT an out-of-memory kill — something else sent the signal (a supervisor "
                      "stop, a deploy, a manual kill). Do not spend this leg avoiding memory use")
-    else:
-        diagnosis = (f"{hwm_note} — likely out-of-memory. Avoid repeating whatever ballooned "
-                     "memory (huge file reads, giant observations)")
-    file_message(cfg.dir,
-                 f"AUTOMATIC RECOVERY: this run's previous leg was killed (rc=-9, no authored "
-                 f"finish).{diagnosis}. This is the single automatic retry. Reassess from the "
-                 "transcript where the work stood, and end with an honest authored finish even "
-                 "if that means partial.", source="daemon", via="background")
+    # `background` is the one channel a resumed leg's boot drains.
+    inbox.file_message(
+        cfg.dir,
+        f"AUTOMATIC RECOVERY: this run's previous leg was killed (rc=-9, no authored "
+        f"finish).{diagnosis}. This is the single automatic retry. Reassess from the "
+        "transcript where the work stood, and end with an honest authored finish even "
+        "if that means partial.", source="daemon", via="background")
 
     async def _wake() -> None:
         rid = await runner.resume(cfg, run.run_ts, reason="sigkill-retry")
@@ -201,15 +187,11 @@ def retry_sigkilled(runner, run: ActiveRun, cfg: RoutineConfig, hwm: int | None)
     runner.spawn(_wake())
 
 
-def apply_pending_edits(runner, cfg: RoutineConfig, slug: str) -> None:
-    """Replay any web edits queued while this run was active (D78-A). Best-effort and
-    never raises out of the reap: a spool or applier failure is logged, the run's
-    finalization already happened above. No explicit catalog rescan is needed — the
-    scheduler tick rescans every registry_rescan_s (scheduler._tick_once), so a queued
-    schedule/config change is picked up on the next tick, exactly like a between-run
-    web edit.
+def apply_pending_edits(runner: Runner, cfg: RoutineConfig, slug: str) -> None:
+    """Replay the web edits queued while this run was active, now that no run writes the same
+    files. A failing edit is logged, never raised: the run is already finalized. The scheduler's
+    next rescan picks a changed schedule up.
     """
-    from rsched.settings import pending_edits
     try:
         rows = pending_edits.apply_pending(cfg.dir, runner.server.routines_home, slug)
     except OSError as exc:
@@ -225,73 +207,44 @@ def apply_pending_edits(runner, cfg: RoutineConfig, slug: str) -> None:
                         r.get("kind"), slug, r.get("error"))
 
 
-def recover_orphans(runner, catalog: dict[str, registry.RoutineInfo],
+def recover_orphans(runner: Runner, catalog: dict[str, registry.RoutineInfo],
                     resumable: list[resume.RestartOrphan] | None = None) -> int:
-    """At boot: any run dir claiming to be alive whose pid is dead gets closed out.
+    """At boot: close out every run that claims to be alive and whose pid is dead; how many.
 
-    The boot reap knows ONE fact — the pid is gone — and until F480 it reported a second one
-    it had never established: every orphan was written as "orphaned by daemon restart". A
-    container stop, a crash, an OOM during a long gate and a deploy replacing code under a
-    running process all wear that sentence, and three separate investigations (F480, R1501,
-    R1515) went looking for a broken drain because of it. The drain was never broken.
+    The cause is READ, never assumed: a dead pid looks the same after a restart, a crash and a
+    kernel kill. The mark a deliberate shutdown leaves says `daemon_restart`; without one, each
+    orphan's own evidence decides (`reap/orphan_cause`). They end `aborted`, not `failed`, since
+    nothing about the routine failed.
 
-    So the cause is now READ rather than assumed, from the breadcrumb a deliberate shutdown
-    leaves (`restart.read_shutdown_mark`), and it rides out as a structured `cause` field:
-    `daemon_restart` when the mark says this exit was asked for. Where no mark exists, the
-    container's own init still answers a narrower question than "why" — WAS this process tree
-    replaced while the run was alive — so `unknown` is refined into `container_recreated` or
-    `daemon_died` (R2928, `daemon/reap/orphan_cause.py`). `unknown` survives only where neither
-    /proc nor the status stamp answers: an inference resting on nothing is worse than silence.
+    `resumable` collects the runs a RESTART killed, for the caller to re-open: a wake needs a
+    running loop and this function does not. Any other death says too little to start on.
     """
-    from . import restart
-    # Read the mark LAZILY, at the first orphan. The boot path runs on every daemon start,
-    # almost always with nothing to reap, and reading it eagerly would demand `runner.server`
-    # from every caller — including the scheduler's runner double, which has no such attribute
-    # and whose boot loop died on it (4 scheduler tests, this run). Lazy READING is not lazy
-    # EXPIRY, and conflating the two was a defect: a boot that orphaned nothing never consumed
-    # the mark, so it sat there for the next crash to inherit. `Scheduler.run_forever` expires
-    # it once, after its one reap pass over all three homes could read it (clear_shutdown_mark).
-    cause: str | None = None
-    why = ""
-
-    def _resolve() -> None:
-        nonlocal cause, why
-        if cause is not None:
-            return
-        mark = restart.read_shutdown_mark(runner.server.routines_home)
-        if mark is None:
-            cause, why = "unknown", orphan_cause.UNRECORDED
-        else:
-            cause = "daemon_restart"
-            why = f"daemon restart ({mark.get('reason') or 'requested'} at {mark.get('ts')})"
-
+    orphans = [(info, r) for info in catalog.values() for r in info.runs
+               if r.state in registry.ACTIVE_STATES and not pid_alive(r.pid)]
+    if not orphans:
+        return 0   # leaves the mark, which reading consumes, to a pass that finds an orphan
+    cause, why = _shutdown_cause(runner.server.routines_home)
     fixed = 0
-    for info in catalog.values():
-        for r in info.runs:
-            if r.state in registry.ACTIVE_STATES \
-                    and not _pid_alive(r.pid):
-                _resolve()
-                r_cause, r_why = orphan_cause.refine(r, cause, why)   # R2928
-                # ABORTED, not failed (R1512/R1514): the daemon stopped this run by
-                # restarting, so a `failed` here is a failure the routine never had.
-                # Each orphan on its own: one run dir that refuses the write stays open for
-                # the next boot instead of stranding every orphan after it.
-                try:
-                    close_out(runner.server.routines_home, r.dir, r.run_id,
-                              f"orphaned: process gone at daemon boot — {r_why}",
-                              status="aborted", cause=r_cause)
-                except OSError as exc:
-                    log.warning("orphan %s could not be closed out: %s", r.run_id, exc)
-                    continue
-                fixed += 1
-                log.warning("orphan closed: %s (cause=%s)", r.run_id, r_cause)
-                # F746: a run the daemon's own restart killed is RESUMED, not left aborted
-                # (operator, 2026-10-22: "resume rather than abort"). COLLECTED here and
-                # resumed by the caller: this function is called synchronously — by four
-                # scheduler tests and by the boot pass itself — and starting a task needs a
-                # running loop, so the reap stays pure and the async boot drives the wakes.
-                # Only `daemon_restart`: a crash, a recreated container or an unexplained
-                # death is exactly where the daemon knows too little to start anything again.
-                if resumable is not None and r_cause == "daemon_restart":
-                    resumable.append(resume.RestartOrphan(info.cfg, r, r_why))
+    for info, r in orphans:
+        r_cause, r_why = orphan_cause.refine(r, cause, why)
+        try:
+            close_out(runner.server.routines_home, r.dir, r.run_id,
+                      f"orphaned: process gone at daemon boot — {r_why}",
+                      status="aborted", cause=r_cause)
+        except OSError as exc:   # one dir that refuses the write must not strand the rest
+            log.warning("orphan %s could not be closed out: %s", r.run_id, exc)
+            continue
+        fixed += 1
+        log.warning("orphan closed: %s (cause=%s)", r.run_id, r_cause)
+        if resumable is not None and r_cause == "daemon_restart":
+            resumable.append(resume.RestartOrphan(info.cfg, r, r_why))
     return fixed
+
+
+def _shutdown_cause(routines_home: Path) -> tuple[str, str]:
+    """`(cause, sentence)` from the shutdown mark, which this consumes."""
+    mark = restart.read_shutdown_mark(routines_home)
+    if mark is None:
+        return "unknown", orphan_cause.UNRECORDED
+    return ("daemon_restart",
+            f"daemon restart ({mark.get('reason') or 'requested'} at {mark.get('ts')})")
