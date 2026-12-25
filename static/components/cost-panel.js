@@ -47,7 +47,7 @@ function windowRow(label, side) {
 /** The pair `recent_trend` judged — the same two windows, so the panel and the flag agree. */
 function windows(p) {
   const th = (l, title = "", cls = "") => el("th", { title: title || null, class: cls || null }, l);
-  return el("div", { class: "tablewrap" }, el("table", { class: "list stack cost-table" },
+  return el("div", { class: "tablewrap" }, el("table", { class: "list stack" },
     el("thead", {}, el("tr", {}, th("window", `the last ${p.trend.window} runs against the `
       + `${p.trend.window} before them — the pair the trend flag judges`),
       th("runs", "", "num"), th("volume", "median per run", "num"),
