@@ -53,21 +53,6 @@ exclude those files with the reason in the test.
 
 **First increment.** The test, with whatever it finds fixed in the same release.
 
-## The engine process imports only what a run needs
-
-**Problem.** `python -m rsched.cli engine-run` is how the daemon starts every run and every
-child. Importing `rsched.cli` now imports every subcommand's module, about 220 modules and 2 MB
-more than a run uses, paid at each start.
-
-**Shape.** The parser names every subcommand without importing its implementation; a
-subcommand's module is imported when that subcommand is the one chosen. The console script
-`rsched = "rsched.cli:main"`, `python -m rsched.cli engine-run`, the `--help` output and every
-exit code stay as they are.
-
-**First increment.** The lazy table, and a test that a fresh interpreter taking the `engine-run`
-path has imported neither `rsched.web` nor a subcommand module other than its own. State the
-measured difference (`python -X importtime`) in the commit message.
-
 ## Converged migrations are deleted before their markers expire
 
 **Problem.** Two `MIGRATION(expires=…)` markers run out in January 2027, in the observation
