@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from rsched.config import RoutineConfig
 from rsched.core.ids import now_iso
@@ -22,6 +22,9 @@ from rsched.runs.registry import RunInfo
 from rsched.scheduling import pause
 
 from . import deadchildren
+
+if TYPE_CHECKING:   # the runner imports this package, through its reap
+    from rsched.daemon.runner import Runner
 
 log = logging.getLogger("rsched.daemon.reap.resume")
 
@@ -44,7 +47,7 @@ class RestartOrphan(NamedTuple):
     why: str
 
 
-def resume_for_stranded(runner, cfg: RoutineConfig) -> None:
+def resume_for_stranded(runner: Runner, cfg: RoutineConfig) -> None:
     """Resume a finished run for the message that landed too late for it to read. Every refusal
     leaves the message in the inbox.
     """
@@ -70,7 +73,7 @@ def restart_resume_blocker(run: RunInfo) -> str | None:
     return None
 
 
-def resume_all(runner, orphans: Sequence[RestartOrphan]) -> int:
+def resume_all(runner: Runner, orphans: Sequence[RestartOrphan]) -> int:
     """Re-open every restart-killed orphan the boot reap collected; how many resumes were asked
     for. Each on its own: a routine whose dir refuses a write must not strand the ones after it.
     """
@@ -85,7 +88,8 @@ def resume_all(runner, orphans: Sequence[RestartOrphan]) -> int:
     return woken
 
 
-def resume_after_restart(runner, cfg: RoutineConfig, run: RunInfo, why: str) -> bool:
+def resume_after_restart(runner: Runner, cfg: RoutineConfig, run: RunInfo,
+                         why: str) -> bool:
     """Re-open a run a DELIBERATE daemon restart killed mid-work; True when a resume was asked
     for. The run is already closed out, so False leaves an ordinary `aborted` record.
 
