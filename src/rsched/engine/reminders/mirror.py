@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from rsched.hooks import mirror
+from rsched.hooks.model import DEFAULT_DISPOSITION
 
 if TYPE_CHECKING:
     from rsched.engine.loop.loop import EngineLoop
@@ -35,8 +36,11 @@ def _record(loop: EngineLoop, record: dict, *, target: str = "", disposition: st
 
 
 def reminder_written(loop: EngineLoop, reminder: Reminder, target: str = "") -> None:
-    """A reminder added or revised — this routine's own, or set on the routine `target`."""
-    _record(loop, reminder.as_record(), target=target)
+    """A reminder added or revised — this routine's own, or set on the routine `target`. A write
+    is not a disposal: a revised hook may still carry an expired `mute`, which this run did not
+    decide.
+    """
+    _record(loop, reminder.as_record(), target=target, disposition=DEFAULT_DISPOSITION)
 
 
 def reminder_removed(loop: EngineLoop, reminder: Reminder) -> None:

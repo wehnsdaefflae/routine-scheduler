@@ -144,7 +144,7 @@ def _orphan_line(run_dir: Path, orphan: dict) -> str:
 
 
 def resume_note(run_dir: Path, orphans: list[dict]) -> str:
-    """What a RESUMED leg is told about the children that died with its earlier leg .
+    """What a RESUMED leg is told about the children that died with its earlier leg.
 
     A child is a thread in the parent's process, so RE-ADOPTION is impossible
     (docs/child-runs.md § Process model). The two real options are READ what it left or

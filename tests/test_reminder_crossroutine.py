@@ -1,11 +1,16 @@
 """D152-C step 2 — a hook may be set for ANOTHER routine, and the target decides its fate."""
 
 import json
+from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
 from helpers import seed_local_reminders
+from rsched.engine.reminders import ops
+from rsched.engine.reminders.layer import ReminderState
 from rsched.hooks import mirror as hookmirror
+from rsched.hooks import store as hookstore
 from rsched.reminders import liveset, store
 from rsched.reminders.store import Reminder
 
@@ -174,3 +179,21 @@ def test_a_removal_by_the_target_is_remembered_so_the_refusal_survives_the_run(t
     raw = json.loads(store.local_path(target).read_text(encoding="utf-8"))
     assert raw["refused"] == [{"owner": "watcher", "regex": "^shell: git push",
                               "kind": "action"}]
+
+
+def test_revising_a_hook_whose_mute_expired_records_no_new_mute(tmp_path):
+    """The stream's last row about an id is the latest fact, so a definition write must not
+    repeat an earlier run's mute as if the revising run had decided it."""
+    holder = tmp_path / "builder"
+    (holder / "state").mkdir(parents=True)
+    held = replace(_rem(rid="rem-f", owner="watcher"), disposition=store.MUTE, muted_run="b:0")
+    seed_local_reminders(holder, [held], {})
+    loop = SimpleNamespace(
+        reminders=ReminderState(live=[held]),
+        ctx=SimpleNamespace(routine=SimpleNamespace(dir=holder, slug="builder"), run_id="b:1",
+                            grants=None, server=SimpleNamespace(routines_home=tmp_path)))
+    note = ops.apply_ops(loop, {"remind": {"op": "revise", "id": "rem-f",
+                                           "description": "narrower"}}, 0.0)
+    assert "rem-f revised" in note
+    row = hookstore.read_hooks(tmp_path)[-1]
+    assert (row.payload["description"], row.disposition) == ("narrower", "keep")
