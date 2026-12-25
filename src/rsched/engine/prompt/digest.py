@@ -129,7 +129,13 @@ def _artifacts(routine_dir: Path) -> str:
     art_dir = routine_dir / "artifacts"
     arts = dir_listing(art_dir) if art_dir.is_dir() else ""
     if not arts:
-        return ("artifacts/ is empty — it is the primary surface for deliverable files "
+        # `dir_listing` lists FILES, and only the top level — so a store whose deliverables all
+        # sit in subdirectories lists as nothing. Say what the listing knows, never that the
+        # surface is empty: three live routines hold everything one level down.
+        deeper = sum(1 for p in art_dir.rglob("*") if p.is_file()) if art_dir.is_dir() else 0
+        held = (f"holds no file directly, though {deeper} are in subdirectories of it"
+                if deeper else "is empty")
+        return (f"artifacts/ {held} — it is the primary surface for deliverable files "
                 "(the user sees them rendered in the side panel): write a deliverable to "
                 "artifacts/<name>, never hand over a bare path elsewhere.")
     return ("artifacts/ delivered so far, newest first (the user sees these rendered in "

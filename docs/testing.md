@@ -181,10 +181,14 @@ CLAUDE.md's Commands section is the short form.
   answerable later. A stamp is accepted only when its own result says it was green (or `flaky`,
   which only the gate may declare) over THIS tree: a sibling campaign's verdict says nothing
   about these bytes. And a stamp must IDENTIFY the bytes it judged: its result records the head
-  commit it gated, the tree's cleanliness and its mode, so the merge refuses a stamp over a
-  dirty tree, one whose gated commit is not the branch's head (unless everything since is
-  prose), and one whose mode is below the tier the candidate's own delta owes — a ten-second
-  `quality` stamp no longer qualifies a source merge. A stamp missing those fields is refused
+  commit it gated, the tree's cleanliness and WHICH STAGES RAN, all read BEFORE the first stage
+  and re-checked at the end, so a tree that moves under a running gate is a red rather than a
+  verdict about bytes no stage saw. The merge then refuses a stamp over a dirty tree (and an
+  unreadable git status is UNKNOWN, never clean), one whose gated commit is not the branch's
+  head unless everything since is in a class that owes nothing, and one that did not RUN the
+  stages the candidate's delta owes — prose owes none, a leaf test module owes `quality`, and
+  anything reaching every test owes all three, so neither a ten-second `quality` stamp nor a
+  `release --from ui` resume qualifies a source merge. A stamp missing those fields is refused
   with the remedy named: re-gate with `deploy/gate/candidate_gate.py`, the copy that records
   them. `plan` answers all of it without writing anything.
   What makes the queue BIND rather than merely exist is `deploy/post-commit`: it warns when a

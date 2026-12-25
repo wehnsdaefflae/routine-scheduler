@@ -269,12 +269,14 @@ def test_a_main_checkout_on_another_branch_is_refused(tmp_path):
 
 # ---- the stamp must IDENTIFY and COVER the bytes it merges ------------------------------
 
-def _covering(repo: Path, branch: str, mode: str = "release", **over) -> dict:
-    """A summary of the shape the repo's own gate records since it learned to: green, clean,
-    naming the branch head as the gated commit and `mode` as its tier."""
+def _covering(repo: Path, branch: str, stages: tuple[str, ...] = ("quality", "fast", "ui"),
+              **over) -> dict:
+    """A summary of the shape the repo's own gate records: green, clean, naming the branch head
+    as the gated commit and the stages that actually ran."""
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", branch], capture_output=True,
                           text=True, check=True, timeout=60).stdout.strip()
-    return {"verdict": "green", "mode": mode, "dirty": [], "commit": head, **over}
+    return {"verdict": "green", "mode": "release", "dirty": [], "commit": head,
+            "stages_run": list(stages), **over}
 
 
 def test_a_stamp_over_a_dirty_tree_is_refused(tmp_path):
@@ -326,25 +328,76 @@ def test_source_commits_after_the_gated_head_void_the_stamp(tmp_path):
         merge_to_main.stamp_covers(repo, summary, "audit/cand", "111")
 
 
-def test_a_quality_stamp_cannot_qualify_a_source_merge(tmp_path):
-    """The original hole: `quality` runs no test at all, in about ten seconds, and used to
-    qualify a release merge exactly as a full gate did."""
+def test_a_stamp_that_ran_only_quality_cannot_qualify_a_source_merge(tmp_path):
+    """A `quality` stamp runs no test at all, in about ten seconds, so it answers for nothing a
+    source change can break."""
     repo, tree = _repo_with_worktree(tmp_path)
     (tree / "src/rsched/feature.py").write_text("x = 1\n", encoding="utf-8")
     _git(tree, "add", "-A")
     _git(tree, "commit", "--quiet", "-m", "a source candidate")
-    summary = _covering(repo, "audit/cand", mode="quality")
-    with pytest.raises(merge_to_main.MergeRefused, match="owes a release-tier gate"):
+    summary = _covering(repo, "audit/cand", stages=("quality",))
+    with pytest.raises(merge_to_main.MergeRefused, match="never ran"):
         merge_to_main.stamp_covers(repo, summary, "audit/cand", "111")
 
 
-def test_a_release_stamp_qualifies_every_delta_class(tmp_path):
+def test_a_release_resumed_from_ui_does_not_qualify_a_source_merge(tmp_path):
+    """`release --from ui` records mode `release` while only the browser stage ran, so the WORD
+    cannot be the test: what the verdict says it RAN is."""
+    repo, tree = _repo_with_worktree(tmp_path)
+    (tree / "src/rsched/feature.py").write_text("x = 1\n", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "--quiet", "-m", "a source candidate")
+    summary = _covering(repo, "audit/cand", stages=("ui",))
+    with pytest.raises(merge_to_main.MergeRefused, match=r"\['quality', 'fast'\] never ran"):
+        merge_to_main.stamp_covers(repo, summary, "audit/cand", "111")
+
+
+def test_a_whole_release_stamp_qualifies_every_delta_class(tmp_path):
     repo, tree = _repo_with_worktree(tmp_path)
     (tree / "src/rsched/feature.py").write_text("x = 1\n", encoding="utf-8")
     _git(tree, "add", "-A")
     _git(tree, "commit", "--quiet", "-m", "a source candidate")
     out = merge_to_main.stamp_covers(repo, _covering(repo, "audit/cand"), "audit/cand", "111")
-    assert out["owed_mode"] == "release" and out["stamp_mode"] == "release"
+    assert out["owed_stages"] == ["quality", "fast", "ui"]
+    assert out["stages_run"] == ["fast", "quality", "ui"]
+
+
+def test_an_unreadable_git_status_is_unknown_and_never_clean(tmp_path):
+    """The gate records `dirty: null` when git could not answer. A merge that read that as
+    clean would clear a candidate on the one reading that proves nothing."""
+    repo, _tree = _repo_with_worktree(tmp_path)
+    summary = _covering(repo, "audit/cand", dirty=None)
+    with pytest.raises(merge_to_main.MergeRefused, match="unknown is not clean"):
+        merge_to_main.stamp_covers(repo, summary, "audit/cand", "111")
+
+
+def test_a_stamp_that_does_not_say_which_stages_it_ran_is_refused(tmp_path):
+    repo, _tree = _repo_with_worktree(tmp_path)
+    summary = _covering(repo, "audit/cand")
+    summary.pop("stages_run")
+    with pytest.raises(merge_to_main.MergeRefused, match="does not say which stages"):
+        merge_to_main.stamp_covers(repo, summary, "audit/cand", "111")
+
+
+def test_a_torn_result_file_is_a_refusal_rather_than_a_crash(tmp_path):
+    """The gate writes its result last, so a truncated one means it died writing it — the
+    caller must be told to re-gate, not handed a JSONDecodeError."""
+    tree = tmp_path / "wt"
+    tree.mkdir()
+    evidence = tmp_path / ".audit-wt" / ".gate-evidence"
+    evidence.mkdir(parents=True)
+    (evidence / "111.result.json").write_text('{"verdict": "gre', encoding="utf-8")
+    with pytest.raises(merge_to_main.MergeRefused, match="not readable JSON"):
+        merge_to_main.gate_verdict(tmp_path, "111", tree)
+
+
+def test_prose_the_suite_reads_as_data_is_not_a_free_delta():
+    """"Prose can change no test outcome" is false for the documents tests OPEN: the prompt
+    anatomy is held byte-for-byte against the projection, and the designs file's headings are
+    read as orders. Those owe what a test module owes."""
+    assert merge_to_main.classify(["docs/prompt-anatomy.md"]).kind != "prose"
+    assert merge_to_main.classify(["docs/designs.md"]).kind != "prose"
+    assert merge_to_main.classify(["docs/architecture.md"]).kind == "prose"
 
 
 # ---- a whole merge, against a repository with an origin to push to ----------------------
@@ -352,6 +405,96 @@ def test_a_release_stamp_qualifies_every_delta_class(tmp_path):
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True,
                           check=True, timeout=60).stdout.strip()
+
+
+def _landable(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """A repo with an origin and a committed candidate — everything a real merge needs."""
+    monkeypatch.setattr(merge_to_main, "LEASE", tmp_path / "merge.lock")
+    repo, tree = _repo_with_worktree(tmp_path)
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--quiet", "--bare", str(origin))
+    _git(repo, "remote", "add", "origin", str(origin))
+    _git(repo, "push", "--quiet", "origin", "main")
+    (tree / "src/rsched/feature.py").write_text("x = 1\n", encoding="utf-8")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "--quiet", "-m", "the candidate")
+    return repo, tree
+
+
+@pytest.mark.parametrize(("field", "value", "match"), [
+    ("dirty", ["src/rsched/x.py"], "not clean"),
+    ("dirty", None, "unknown is not clean"),
+    ("commit", None, "records no commit"),
+    ("stages_run", ["ui"], "never ran"),
+])
+def test_merge_itself_refuses_a_stamp_that_does_not_cover_the_candidate(
+        tmp_path, monkeypatch, field, value, match):
+    """THROUGH `merge`, not through `stamp_covers` alone: a pin that only calls the checker
+    stays green when the CALL is deleted, which is exactly how a guard stops guarding. Each
+    case leaves main unmoved, which is the property that matters."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    before = _git(repo, "rev-parse", "main")
+    _evidence(repo, "111", {**_covering(repo, "audit/cand"), "root": str(tree), field: value})
+    with pytest.raises(merge_to_main.MergeRefused, match=match):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "rev-parse", "main") == before, "main moved on a refused merge"
+
+
+def test_merge_itself_refuses_when_main_gained_source_this_candidate_never_gated(
+        tmp_path, monkeypatch):
+    """The other refusal the merge owes, pinned the same way: a source file main gained under
+    the candidate is not answered by a gate that ran before it existed."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    (repo / "src/rsched/other.py").write_text("y = 2\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--quiet", "-m", "main moved under the candidate")
+    before = _git(repo, "rev-parse", "main")
+    _evidence(repo, "111", {**_covering(repo, "audit/cand"), "root": str(tree)})
+    with pytest.raises(merge_to_main.MergeRefused, match="main gained source"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "rev-parse", "main") == before, "main moved on a refused merge"
+
+
+def test_a_leaf_test_gain_is_answered_by_the_gate_that_ran_the_fast_stage(tmp_path, monkeypatch):
+    """What the help, CLAUDE.md and docs/testing.md promise: a leaf test module main gained owes
+    the quality stage plus those modules — and a whole release gate has run every one of them,
+    so it lands. Refusing it would leave the documented remedy unreachable."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests/test_new_leaf.py").write_text("def test_x():\n    assert True\n",
+                                                 encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "--quiet", "-m", "main gained a leaf test module")
+    _evidence(repo, "111", {**_covering(repo, "audit/cand"), "root": str(tree)})
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert out["commit"] == out["origin"]
+
+
+def test_a_retry_after_a_failed_push_lands_with_the_same_stamp(tmp_path, monkeypatch):
+    """A push that failed leaves the merge's OWN renumber commit after the gated head, and that
+    commit touches the version and the CHANGELOG — source, by every other reading. The retry
+    must land: the commit carries this stamp in its trailer, so it is this gate's own work."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _evidence(repo, "111", {**_covering(repo, "audit/cand"), "root": str(tree)})
+    # The renumber commit the first attempt made, reproduced exactly: same paths, same trailer.
+    (tree / "src/rsched/__init__.py").write_text('__version__ = "0.588.0"\n', encoding="utf-8")
+    _git(tree, "add", "--", "src/rsched/__init__.py")
+    _git(tree, "commit", "--quiet", "-m",
+         "The merge assigns this candidate 0.588.0\n\nMerge-gate-stamp: 111\n")
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert out["commit"] == out["origin"]
+
+
+def test_a_commit_that_is_not_this_merges_own_still_voids_the_stamp(tmp_path, monkeypatch):
+    """The retry allowance is keyed on THIS stamp's trailer, so a hand-made version bump — the
+    same two files, no trailer — is still ungated bytes."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _evidence(repo, "111", {**_covering(repo, "audit/cand"), "root": str(tree)})
+    (tree / "src/rsched/__init__.py").write_text('__version__ = "0.599.0"\n', encoding="utf-8")
+    _git(tree, "add", "--", "src/rsched/__init__.py")
+    _git(tree, "commit", "--quiet", "-m", "a hand bump nobody gated")
+    with pytest.raises(merge_to_main.MergeRefused, match="files since are source"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
 
 
 @pytest.mark.parametrize(("written", "subject"), [

@@ -1387,6 +1387,28 @@ def _stamp_identity_checks(mod, ok):
         written = json.loads((evidence / '7000.result.json').read_text())
         ok('the_result_file_carries_both_fields',
            written.get('commit') == head and 'gate_script' in written, repr(written))
+        ok('an_attached_verdict_names_the_stage_it_ran',
+           written.get('stages_run') == [], repr(written.get('stages_run')))
+
+        # UNKNOWN IS NOT CLEAN: a tree git cannot read records None, never an empty list, so a
+        # merge reading it can refuse rather than clear a candidate on no evidence.
+        unreadable = mod._identity(Path(tmp) / 'not-a-repo')
+        ok('an_unreadable_tree_records_dirty_as_none',
+           unreadable['dirty'] is None and unreadable['commit'] is None, repr(unreadable))
+
+        # A TREE THAT MOVES UNDER THE GATE is not a tree the gate judged.
+        before = mod._identity(repo)
+        (repo / 'f.txt').write_text('changed while the gate ran')
+        moved = mod._identity_moved(before, mod._identity(repo))
+        ok('a_working_tree_change_under_the_gate_is_named',
+           'changed under the gate' in moved, repr(moved))
+        run('add', '-A')
+        run('commit', '--quiet', '-m', 'two')
+        committed = mod._identity_moved(before, mod._identity(repo))
+        ok('a_commit_under_the_gate_is_named',
+           'moved under the gate' in committed, repr(committed))
+        ok('an_unmoved_tree_is_not_named',
+           mod._identity_moved(before, before) == '', repr(mod._identity_moved(before, before)))
 
 
 def _torn_ledger_checks(mod, ok):

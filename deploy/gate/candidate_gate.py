@@ -299,6 +299,34 @@ def _script_identity():
     return {'path': str(me), 'sha256': digest}
 
 
+def _identity(root):
+    """WHICH BYTES a verdict is about: the gated head, the tree's cleanliness and this script.
+
+    Read once BEFORE the stages and recorded as read. `dirty` is None — not `()` — when git
+    cannot say, because a merge that treats UNKNOWN as clean clears a candidate on the one
+    reading that proves nothing; the merge refuses an unrecorded dirty list for that reason.
+    """
+    return {'commit': _tree_commit(root), 'dirty': _tree_dirty(root),
+            'gate_script': _script_identity()}
+
+
+def _identity_moved(before, after):
+    """What changed under the gate while it ran, as one sentence, or '' if nothing did.
+
+    A commit made mid-gate, or a dirty start committed meanwhile, would otherwise be recorded
+    as "this clean head was gated" by a reading taken at the end — and the merge would land
+    bytes no stage ever saw.
+    """
+    if before['commit'] != after['commit']:
+        return (f'the tree moved under the gate: {before["commit"]} when it started, '
+                f'{after["commit"]} when it ended — nothing was gated whole')
+    if list(before['dirty'] or ()) != list(after['dirty'] or ()):
+        return ('the working tree changed under the gate: '
+                f'{list(before["dirty"] or ())} when it started, '
+                f'{list(after["dirty"] or ())} when it ended — nothing was gated whole')
+    return ''
+
+
 def _open_reds(evidence, root):
     """Every RED verdict over THIS tree since its newest green release, newest first, as
     (stamp, summary) pairs — release, tests and quality alike.
@@ -1455,6 +1483,10 @@ def _run_release(root, env, evidence, stamp, args):
     stages is a `red` verdict naming itself, which is what the caller's restore-first rule
     already knows how to act on.
     """
+    # WHICH BYTES, read BEFORE the first stage: a commit made while the gate runs would
+    # otherwise be recorded as the gated head, and a tree dirty at the start but committed
+    # meanwhile would record clean — either way the merge would accept bytes no stage saw.
+    identity = _identity(root)
     try:
         print(f'Verified source: {_verify_tree(root, env, args.python)} '
               f'(interpreter {args.python})', flush=True)
@@ -1466,6 +1498,10 @@ def _run_release(root, env, evidence, stamp, args):
         stages = [dict(stage='gate', exit_code=1, timed_out=False, seconds=0,
                        failed=[f'{type(exc).__name__}: {exc}'], unfinished=[],
                        log='', progress='')]
+    if moved := _identity_moved(identity, _identity(root)):
+        verdict = 'red'
+        stages = [*stages, dict(stage='gate', exit_code=1, timed_out=False, seconds=0,
+                                failed=[moved], unfinished=[], log='', progress='')]
     # R2574 point 4: the dead worker and its node belong in the PAYLOAD, not only in a
     # 1,187-line log. A builder reads `verdict` and then `crash_note`, and knows at once that
     # the gate accounted for the exit itself.
@@ -1478,10 +1514,13 @@ def _run_release(root, env, evidence, stamp, args):
                    # `mode`, `root` and `dirty` are what `_restore_gate` keys on: WHICH tree
                    # this verdict was about, and exactly which paths it was given. Written on
                    # every verdict, not only red, so the record never depends on the gate
-                   # having predicted its own outcome. `commit` and `gate_script` are what
-                   # the merge keys on: WHICH bytes this verdict covered, judged by which gate.
-                   mode='release', root=str(root), dirty=(_tree_dirty(root) or ()),
-                   commit=_tree_commit(root), gate_script=_script_identity())
+                   # having predicted its own outcome. `commit`, `dirty` and `gate_script`
+                   # are what the merge keys on — WHICH bytes this verdict covered, judged by
+                   # which gate — and they are the PRE-STAGE reading, so they describe the
+                   # bytes the stages saw. `stages_run` is which tiers actually ran: a gate
+                   # resumed with `--from ui` is a release verdict over ONE stage.
+                   mode='release', root=str(root), **identity,
+                   stages_run=sorted({str(s.get('stage')) for s in stages} & set(STAGES)))
     if notes:
         summary['crash_note'] = ' | '.join(notes)
     for stage in stages:
@@ -1496,16 +1535,20 @@ def _run_release(root, env, evidence, stamp, args):
     return {'green': 0, 'flaky': 0, 'red': 1}.get(verdict, 2)
 
 
-def _record_attached(evidence, stamp, root, stage, verdict=None, deliberate=False):
+def _record_attached(evidence, stamp, root, stage, verdict=None, deliberate=False,
+                     identity=None):
     """Write a quality or tests verdict the way a release writes its own: with the `mode`,
     `root` and `dirty` the restore guard keys on, so a red here refuses the next arming until
     its restore is witnessed (F1003) — unless it is a `deliberate` red-first proof. Returns the
     summary written.
+
+    `identity` is the caller's PRE-STAGE reading of which bytes were judged; without one it is
+    read here, which is right only for a caller that did not run a stage.
     """
     summary = dict(stage, verdict=verdict or ('red' if stage['exit_code'] else 'green'),
                    stages=[stage], mode=stage['stage'], root=str(root),
-                   dirty=(_tree_dirty(root) or ()), deliberate=deliberate,
-                   commit=_tree_commit(root), gate_script=_script_identity())
+                   deliberate=deliberate, **(identity or _identity(root)),
+                   stages_run=[stage['stage']] if stage['stage'] in STAGES else [])
     (evidence / f'{stamp}.result.json').write_text(json.dumps(summary, indent=2))
     return summary
 
@@ -1622,10 +1665,12 @@ def main():
     print(f'Verified source: {_verify_tree(root, env, args.python)} '
           f'(interpreter {args.python})', flush=True)
     if args.mode == 'quality':
+        identity = _identity(root)          # which bytes, read before the stage touches them
         stage = _quality(root, env, args.python)
-        _record_attached(evidence, stamp, root, stage)
+        _record_attached(evidence, stamp, root, stage, identity=identity)
         return stage['exit_code']
 
+    identity = _identity(root)              # which bytes, read before the stage touches them
     code, text = (0, '')
     if _selects_browser(args.args):
         code, text = _sidecar_preflight(root, env, evidence, stamp, args.python)
@@ -1645,7 +1690,7 @@ def main():
     # `verdict` and `stages` are the keys `_status` reads, so a detached tests gate is polled
     # by exactly the call a detached release gate is.
     summary = _record_attached(evidence, stamp, root, stage, verdict=_tests_verdict(stage),
-                               deliberate=args.red_first)
+                               deliberate=args.red_first, identity=identity)
     if stage['log']:
         print(Path(stage['log']).read_text()[-16000:], flush=True)
     print(json.dumps(summary, indent=2), flush=True)

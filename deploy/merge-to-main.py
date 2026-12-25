@@ -175,7 +175,7 @@ def classify(files: list[str]) -> Delta:
         return delta
     modules, prose_only = [], True
     for name in delta.files:
-        if name.endswith(PROSE_SUFFIXES):
+        if name.endswith(PROSE_SUFFIXES) and name not in PROSE_THE_SUITE_READS:
             continue
         prose_only = False
         if name.startswith("tests/") and LEAF_TEST.search(name):
@@ -198,7 +198,13 @@ def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
     result = repo / ".audit-wt" / ".gate-evidence" / f"{stamp}.result.json"
     if not result.is_file():
         raise MergeRefused(f"gate stamp {stamp} has no recorded result at {result}")
-    summary = json.loads(result.read_text(encoding="utf-8"))
+    try:
+        summary = json.loads(result.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        # A result file cut off mid-write is a verdict nobody can read, not a crash: the gate
+        # writes it last, so a torn one means the gate died writing it. Re-gate.
+        raise MergeRefused(f"gate stamp {stamp}'s result at {result} is not readable JSON "
+                           f"({exc}): the gate did not finish writing it — re-gate") from None
     if summary.get("verdict") not in ("green", "flaky"):
         raise MergeRefused(f"gate {stamp} is {summary.get('verdict')!r}, not green: a merge "
                            f"lease is taken only by a candidate that passed")
@@ -207,30 +213,57 @@ def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
     return summary
 
 
-#: The gate modes, in ascending tier: what a cheaper mode proved, a dearer one proved too.
-MODE_TIER = {"quality": 0, "tests": 1, "release": 2}
+#: Which STAGES each delta class owes — the stages a gate actually ran, not the word its mode
+#: carries: `release --from ui` records mode `release` while only the browser stage ran, and a
+#: `tests` stamp over one selection says nothing about the rest. A prose delta owes nothing it
+#: can change; a leaf test module owes the quality stage plus its own run; anything reaching
+#: every test owes all three.
+OWED_STAGES = {"prose": (), "tests": ("quality",), "source": ("quality", "fast", "ui")}
 
-#: The stamp tier each delta class owes, `Delta.owes` said as a mode: prose can change no test
-#: outcome, a leaf test module answers for itself, anything else answers for the whole suite.
-OWED_MODE = {"prose": "quality", "tests": "tests", "source": "release"}
+#: Prose that is READ AS DATA by the suite, so "prose can change no test outcome" is false for
+#: it: `test_prompt_anatomy.py` holds §5.1 byte-for-byte against the projection, and
+#: `test_design_orders.py` reads every heading here. Named rather than derived, because the
+#: reading test is the thing that makes a document code.
+PROSE_THE_SUITE_READS = ("docs/prompt-anatomy.md", "docs/designs.md", "docs/limits.md",
+                         "docs/items.md", "CLAUDE.md")
+
+
+def _renumber_commits(repo: Path, gated: str, head: str, stamp: str) -> bool:
+    """Whether EVERY commit between the gated head and `head` is this merge's own renumber
+    commit for THIS stamp — the one it makes after the gate, which a failed push leaves behind
+    for the retry to trip over. Its trailer names the stamp, so this asks rather than assumes.
+    """
+    revs = [r for r in git(repo, "rev-list", f"{gated}..{head}").splitlines() if r]
+    if not revs:
+        return False
+    return all(f"Merge-gate-stamp: {stamp}" in git(repo, "show", "-s", "--format=%B", rev)
+               for rev in revs)
 
 
 def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
     """Refuse a stamp that does not identify and cover the bytes this merge would land.
 
-    Three checks, each named in its refusal. (1) CLEANLINESS: a tree with uncommitted paths
-    at gate time was not the tree the branch holds. (2) COMMIT: the verdict must record the
-    head it gated, and that head must be the branch's — or every commit since must be prose,
-    which can change no test outcome. (3) MODE: the stamp's tier must be at least what the
-    candidate's own delta class owes, so a ten-second quality stamp no longer qualifies a
-    source merge. A stamp missing a field is refused, never guessed green: only the gate in
-    deploy/gate/ records these, so a private copy's stamp names its own remedy.
+    Three checks, each named in its refusal. (1) CLEANLINESS: a tree with uncommitted paths at
+    gate time was not the tree the branch holds, and a tree git could not read is UNKNOWN, not
+    clean. (2) COMMIT: the verdict must record the head it gated, and that head must be the
+    branch's — or every commit since must be in a class that owes nothing. (3) STAGES: the
+    stamp must have RUN the stages the candidate's own delta owes, read from the verdict rather
+    than inferred from the word `release`, which a `--from ui` resume also carries. A stamp
+    missing a field is refused, never guessed green: only the gate in deploy/gate/ records
+    these, so a private copy's stamp names its own remedy.
     """
-    if summary.get("dirty") or "dirty" not in summary:
+    if "dirty" not in summary:
         raise MergeRefused(
-            f"gate {stamp} ran over a tree that was not clean "
-            f"(dirty: {list(summary.get('dirty') or ()) or 'unrecorded'}): commit everything, "
-            f"re-gate, and merge with that stamp")
+            f"gate {stamp} records no dirty list, so nothing says whether it judged a clean "
+            f"tree: re-gate with deploy/gate/candidate_gate.py, which records it")
+    if summary["dirty"] is None:
+        raise MergeRefused(
+            f"gate {stamp} could not read whether its tree was clean (git status was "
+            f"unreadable): unknown is not clean — re-gate where git can answer")
+    if summary["dirty"]:
+        raise MergeRefused(
+            f"gate {stamp} ran over a tree that was not clean (dirty: "
+            f"{list(summary['dirty'])}): commit everything, re-gate, and merge with that stamp")
     gated = summary.get("commit")
     if not gated:
         raise MergeRefused(
@@ -241,6 +274,13 @@ def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
     if gated != head:
         files = [f for f in git(repo, "diff", "--name-only", f"{gated}..{head}").splitlines()
                  if f]
+        # A merge that pushed badly and is retried finds ITS OWN renumber commit sitting after
+        # the gated head — the version and CHANGELOG this very stamp authorized. It carries
+        # this stamp in its trailer, so it is identified rather than guessed at, and a retry
+        # with the same stamp is not a merge of ungated bytes.
+        mine_only = {"CHANGELOG.md", "src/rsched/__init__.py"}
+        if set(files) <= mine_only and _renumber_commits(repo, gated, head, stamp):
+            files = []
         since = classify(files)
         if since.kind != "prose":
             raise MergeRefused(
@@ -249,13 +289,19 @@ def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
     base = git(repo, "merge-base", branch, "main")
     mine = classify([f for f in git(repo, "diff", "--name-only",
                                     f"{base}..{branch}").splitlines() if f])
-    mode, owed = str(summary.get("mode") or ""), OWED_MODE[mine.kind]
-    if MODE_TIER.get(mode, -1) < MODE_TIER[owed]:
+    ran = set(summary.get("stages_run") or ())
+    if "stages_run" not in summary:
         raise MergeRefused(
-            f"gate {stamp} is a {mode or 'mode-less'} stamp, and this candidate's delta is "
-            f"{mine.kind}, which owes a {owed}-tier gate: re-gate at that tier")
+            f"gate {stamp} does not say which stages it ran, so a resumed or partial gate "
+            f"cannot be told from a whole one: re-gate with deploy/gate/candidate_gate.py")
+    missing = [s for s in OWED_STAGES[mine.kind] if s not in ran]
+    if missing:
+        raise MergeRefused(
+            f"gate {stamp} ran {sorted(ran) or 'no release stage'}, and this candidate's delta "
+            f"is {mine.kind}, which owes {list(OWED_STAGES[mine.kind])}: {missing} never ran — "
+            f"re-gate those stages")
     return {"gated_commit": gated, "commits_since": since.kind if gated != head else "none",
-            "stamp_mode": mode, "owed_mode": owed}
+            "stages_run": sorted(ran), "owed_stages": list(OWED_STAGES[mine.kind])}
 
 
 def lease(wait_s: int = LEASE_WAIT_S):
@@ -313,10 +359,18 @@ def merge(repo: Path, tree: Path, branch: str, stamp: str, *, dry_run: bool = Fa
     covered = stamp_covers(repo, verdict, branch, stamp)
     ahead = plan(repo, tree, branch)
     delta = classify(ahead["delta"]["files"])
-    if delta.kind != "prose":
+    # What MAIN gained under this candidate, answered by the stages this stamp ran rather than
+    # refused outright: prose owes nothing, leaf test modules are answered by a gate that ran
+    # the fast stage (which runs every test module there is), and anything reaching every test
+    # owes all three. Refusing a leaf-test gain that a full gate already answered is what made
+    # the documented remedy unreachable — M's own help, CLAUDE.md and docs/testing.md all say
+    # a leaf-test delta owes quality plus those modules, not a whole new release gate.
+    owed_for_gain = [s for s in OWED_STAGES[delta.kind] if s not in set(covered["stages_run"])]
+    if owed_for_gain:
         raise MergeRefused(
             f"main gained {delta.kind} changes this candidate never gated ({len(delta.files)} "
-            f"files): owed is {delta.owes}")
+            f"files) and gate {stamp} ran {covered['stages_run']}: owed is {delta.owes} "
+            f"({owed_for_gain} never ran over the rebased tree)")
     held = lease()
     try:
         git(tree, "rebase", "main")

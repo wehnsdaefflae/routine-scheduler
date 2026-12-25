@@ -136,8 +136,8 @@ def test_state_digest_lists_delivered_artifacts(make_routine):
     this the run had no idea what it had already delivered and rebuilt or duplicated it. The
     line is unconditional (D351): a run that never wrote a file is the one that must be told
     the surface exists, so an absent or empty directory still names artifacts/ as where a
-    deliverable goes — berlin-flat-hunt handed over bare prose paths believing it had no
-    artifact surface at all.
+    deliverable goes, and what it says rests on what the listing knows — a store whose files
+    all sit in subdirectories is not empty.
     """
     d = make_routine(slug="artdig")
     bare = state_digest(d, [], [])
@@ -151,6 +151,20 @@ def test_state_digest_lists_delivered_artifacts(make_routine):
     assert "artifacts/ delivered so far" in digest and "report.md" in digest
     assert "UPDATES that artifact in place" in digest
     assert "artifacts/ is empty" not in digest
+
+
+def test_a_store_whose_artifacts_are_all_in_subdirectories_is_not_called_empty(make_routine):
+    """The listing names top-level FILES, so a routine that files its deliverables one level
+    down lists as nothing — and three live routines do exactly that. The line may say only what
+    the listing knows: no file directly here, and how many are below."""
+    d = make_routine(slug="deepart")
+    nested = d / "artifacts" / "2026-12" / "reports"
+    nested.mkdir(parents=True)
+    (nested / "a.md").write_text("one", encoding="utf-8")
+    (nested / "b.md").write_text("two", encoding="utf-8")
+    digest = state_digest(d, [], [])
+    assert "artifacts/ is empty" not in digest
+    assert "holds no file directly, though 2 are in subdirectories of it" in digest
 
 
 def test_state_digest_caps_directory_listings(make_routine):
