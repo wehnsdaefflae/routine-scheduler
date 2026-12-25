@@ -8,7 +8,7 @@ workflow-usage record.
 import json
 import subprocess
 
-from helpers import run_context, server_config
+from helpers import run_context, server_config, server_for
 from rsched.config import ServerConfig, load_routine
 from rsched.core.paths import read_json
 from rsched.engine.actions.actions import validate_action
@@ -126,6 +126,24 @@ def test_a_name_that_cannot_be_a_util_is_not_attributed_to_one():
                                   grants=GrantPolicy(
                                       gated_utils={"discord": ("messaging-discord",)})
                                   ) == ("discord", "denied")
+
+
+def test_a_util_call_whose_args_are_not_a_list_is_counted_not_a_crash(make_routine, scripted):
+    """The schema refuses `args` written as an object or a number, and the telemetry seam then
+    asks the grant policy about that same malformed call — whose util gate reads `args[0]`. A
+    question the gate cannot answer must not be what ends the turn: the call is a malformed one,
+    it is counted as that, and the run recovers on its next reply.
+    """
+    permitted = GrantPolicy()
+    for args in ({"query": "x"}, 4):
+        assert util_rejection_outcome({"kind": "util", "name": "fetch", "args": args},
+                                      grants=permitted) == ("fetch", "rejected")
+    d = make_routine(slug="argsr")
+    scripted([{"say": "Searching.", "kind": "util", "name": "fetch", "args": {"query": "x"}},
+              write_file("state/probe.txt", content="probe"), finish()])
+    status, run_dir = run_routine(d, server_for(d), run_ts=TS)
+    assert status == "ok"
+    assert read_json(run_dir / "status.json")["utils"] == {"fetch": {"rejected": 1}}
 
 
 # ---- end to end through scripted runs ---------------------------------------------------

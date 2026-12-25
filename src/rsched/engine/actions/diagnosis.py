@@ -85,8 +85,19 @@ def util_rejection_outcome(obj: dict, allowed_kinds: set[str] | None = None,
     if not could_be_util(name):
         return None
     denied = ((allowed_kinds is not None and "util" not in allowed_kinds)
-              or (grants is not None and grants.deny(obj) is not None))
+              or (grants is not None and _gate_refuses(grants, obj)))
     return name, ("denied" if denied else "rejected")
+
+
+def _gate_refuses(grants: GrantPolicy, obj: dict) -> bool:
+    """Whether the capability gate refuses this call. The gate judges schema-valid actions, and
+    this is asked of a REJECTED one: a call too malformed for it to read is a malformed call,
+    and counting it must never be what ends the turn.
+    """
+    try:
+        return grants.deny(obj) is not None
+    except Exception:
+        return False
 
 
 def field_shift_diagnosis(obj: dict) -> str:
