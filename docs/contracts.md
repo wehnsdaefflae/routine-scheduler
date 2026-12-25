@@ -1552,10 +1552,10 @@ blocked four consecutive deploys on one open question — so the drain names it 
 slips into the seconds before the process is replaced). **`rsched postdeploy`** is the one to type
 AFTER it (R2428): the instance is now running the new code, and nothing ever asked whether it is
 healthy or whether what it serves is what was built — `deploy/DOCKER.md` §1 verifies a build
-artefact, not the live instance. It is four named checks, each derived from a defect a human found
+artefact, not the live instance. It is five named checks: four derived from a defect a human found
 mid-deploy (a deploy that did not relaunch; the backup that failed 19 nights with no indicator at
-all; a root-owned file in a home the backup reads as the host user; the wrong host answering), one
-line each, exit 1 only when the operator must act — and one row per session in
+all; a root-owned file in a home the backup reads as the host user; the wrong host answering) and the
+count of model roles that cannot fail over, one line each, exit 1 only when the operator must act — and one row per session in
 `.control/postdeploy.jsonl`, so the highest-yield inspection in this project finally leaves a
 record instead of living in the operator's head. When a restart lands anyway, the app
 lifespan's shutdown half writes the deliberate-shutdown mark on ANY graceful SIGTERM

@@ -1,10 +1,12 @@
 """`rsched postdeploy` — the checklist a deploy session never had (R2428, rsched/daemon/postdeploy.py)."""
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from rsched.daemon.postdeploy import (
+    CHECK_NAMES,
     FAIL,
     NOTE,
     PASS,
@@ -313,3 +315,11 @@ def test_a_row_for_an_instance_that_never_answered_still_records_the_session():
 
     assert row["version"] == "" and row["build"] == ""
     assert row["exit"] == 1
+
+
+def test_the_deploy_guide_documents_every_check_in_order():
+    """The command and deploy/DOCKER.md's table must agree about what was looked at."""
+    guide = (Path(__file__).resolve().parents[1] / "deploy" / "DOCKER.md").read_text(encoding="utf-8")
+    rows = [line.split("`")[1] for line in guide.splitlines() if line.startswith("| `")]
+
+    assert [name for name in rows if name in CHECK_NAMES] == list(CHECK_NAMES)

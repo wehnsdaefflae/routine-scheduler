@@ -118,7 +118,7 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 ## `rsched postdeploy` has never run against a live instance
 
 - **Not covered:** the real HTTP call to `/api/status` is exercised nowhere, and the command has never been run against a live instance.
-- **Evidence:** `_status` is stubbed in all 42 tests, because a run's sandbox cannot read the live config (Errno 13) or `/api/settings` (403). The checks' logic is tested; their one real I/O path is not.
+- **Evidence:** `postdeploy_probe.read_status` is stubbed in all 42 tests, because a run's sandbox cannot read the live config (Errno 13) or `/api/settings` (403). The checks' logic is tested; their one real I/O path is not.
 - **Declared:** 0.445.0 (2026-10-23)
 - **Clause:** "the real HTTP call to `/api/status` is exercised nowhere"
 - **Would matter when:** it already does. This is the one artefact whose whole purpose is to be run against a live instance, so a command that looks tested and has never run is the worst case in this file.
