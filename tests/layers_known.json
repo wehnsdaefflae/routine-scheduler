@@ -11,8 +11,6 @@
  "rsched.permissions.capabilities -> rsched.engine.actions.actionschema",
  "rsched.permissions.configdial -> rsched.settings.configflow",
  "rsched.permissions.grantpolicy -> rsched.sandbox.sealtable",
- "rsched.readmodels.operator_conditions -> rsched.daemon.watches.backup_watch",
- "rsched.readmodels.operator_conditions -> rsched.daemon.watches.owed_watch",
  "rsched.redaction.needles -> rsched.scheduling.triggers",
  "rsched.reminders.checks -> rsched.engine.actions.actionbrief",
  "rsched.reminders.checks -> rsched.engine.actions.actionschema"

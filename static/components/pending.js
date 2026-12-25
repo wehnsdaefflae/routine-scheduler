@@ -3,7 +3,7 @@
 //
 // 1. QUEUED CREATIONS (F328) — what a scheduled run proposed: a routine to create, or a change
 //    to a fire lane. Materializing goes through the web's one config-writing path.
-// 2. LIBRARY DRIFT — filed by `daemon/watches/library_watch.py` when a library commit newly BLOCKS a
+// 2. LIBRARY DRIFT — filed by `daemon/watches/library_drift.py` when a library commit newly BLOCKS a
 //    routine that holds the changed document. Nothing proposed it and nothing can materialize
 //    it: the fix is on the routine, so the record links there and is dismissed once seen.
 //    These were filed from the day the watcher shipped and fell through summarize() to the
@@ -18,7 +18,7 @@
 //    card sends the reader to the routine's Goal settings to change the date instead. Leaving
 //    a card is a real third state, not a delay.
 // 4. UNOWNED WORK — a report nobody would act on for a week: give it to a routine or close it
-//    (components/unowned-card.js, daemon/watches/owed_watch.py).
+//    (components/unowned-card.js, daemon/watches/owed.py).
 // 5. OWED TO YOU — an obligation whose next move is the operator's (components/owed-card.js).
 
 import { api } from "/static/api.js";

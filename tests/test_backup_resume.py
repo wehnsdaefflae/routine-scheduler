@@ -96,7 +96,7 @@ def test_nothing_is_deleted_before_the_snapshot_took_its_date(home, root):
 
 def test_every_run_stamps_its_attempt_before_its_completion(home, root):
     """The attempt stamp is written first and the completion stamp last, so a run killed between
-    them leaves an attempt NEWER than the last completion — the shape backup_watch reads as a failed
+    them leaves an attempt NEWER than the last completion — the shape backup_state reads as a failed
     night. A failed home leaves exactly that shape too."""
     def stamp(name: str) -> datetime:
         return datetime.fromisoformat((root / name).read_text(encoding="utf-8").strip())

@@ -294,16 +294,16 @@ def test_the_remote_snippets_stay_within_what_that_end_can_actually_run():
 
 def test_the_remote_path_is_its_own_variable_so_the_backup_watch_keeps_seeing_the_tier():
     """The far end's path and THIS host's view of it are two variables, and that is load-bearing:
-    `daemon/backup_watch.backup_roots` stats `RSCHED_MIRROR` here to judge whether the off-box
+    `readmodels/backup_state.backup_roots` stats `RSCHED_MIRROR` here to judge whether the off-box
     tier is stale, and a root it cannot see reports `unknown` rather than stale — so a transport
     change that moved `MIRROR_ROOT` to the far end's spelling would blind the watch permanently,
     which is the nineteen-night silence F602 was filed about."""
-    from rsched.daemon.watches import backup_watch
+    from rsched.readmodels import backup_state
     unit = (DEPLOY / "rsched-backup.service").read_text(encoding="utf-8")
     assert "Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup" in unit
     assert "Environment=RSCHED_MIRROR_SSH_ROOT=" in unit
     # The watch judges the LOCAL view, and the unit still gives it one it can stat.
-    roots = backup_watch.backup_roots({"RSCHED_MIRROR": "/mnt/sshd_volume1/rsched-backup",
+    roots = backup_state.backup_roots({"RSCHED_MIRROR": "/mnt/sshd_volume1/rsched-backup",
                                        "RSCHED_MIRROR_SSH_ROOT": "/mnt/HD/HD_a2/far/end"})
     assert Path("/mnt/sshd_volume1/rsched-backup") in roots
     assert Path("/mnt/HD/HD_a2/far/end") not in roots, "the far end's own path is not stat-able here"

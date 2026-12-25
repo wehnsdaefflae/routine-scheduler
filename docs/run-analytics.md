@@ -258,7 +258,7 @@ runs had produced. Deduping the payload cannot collapse them: each finish append
 row, which shifts the 5-run window the trend is read over, so those 22 rows carried six
 distinct `detail` strings. The suppression is on the clock instead, in `log_health_event`
 itself (`health.vocab.REPEAT_COOLDOWN_HOURS`, which also governs `cache_read_degraded`), so no
-call site can forget it; it is the `backup_watch`/`tickguard` idiom, read back from the stream
+call site can forget it; it is the `watches/backup`/`tickguard` idiom, read back from the stream
 rather than latched in memory because a run-end writer has no long-lived object. 12 hours was
 measured against the real stream: it collapses that worst run from 26 rows to 1 and reaches the
 same 80 rows a per-run latch would, while swallowing the first row of only 2 of 80 runs (24
@@ -615,7 +615,7 @@ own counts; parents never fold them in (the read-model sums records at every dep
 The Stats tab computes that table live per request. The PERSISTED copy
 (`util_stats.snapshot_path()`, under `XDG_STATE_HOME` so a Landlock-jailed util can read it —
 the `util-stats` global util is its only reader) is written by exactly one process: the
-daemon's `daemon/watches/util_stats_watch.py`, a bus subscriber that recomputes once per burst of
+daemon's `daemon/watches/util_stats_snapshot.py`, a bus subscriber that recomputes once per burst of
 `run_*` events, in a thread, debounced (5 s of quiet, capped at 60 s). Every engine used to
 write it at its own run end — all three sources re-read per run, for a file no engine reads —
 and a burst of finishes paid for it once each. Consequences worth knowing: a run started
@@ -1001,7 +1001,7 @@ route.
 Everything above measures runs that HAPPENED. 21 health events record the opposite —
 `postdeploy_failed` (the daemon's own post-boot checklist found that what it serves, or what it
 can write or back up, is not what the deploy intended — most sharply a build that did not
-relaunch, which is a deploy that was due and did not land; `daemon/watches/postdeploy_watch.py`),
+relaunch, which is a deploy that was due and did not land; `daemon/watches/boot_checklist.py`),
 `fire_refused`, `lane_fire_refused`, `fire_paused`, `lane_fire_paused`, `fire_missed`,
 `lane_fire_missed` (a fire due while the daemon was down, `daemon/firemiss.py`), `oneshot_skipped`,
 `lane_chain_stopped`,
@@ -1062,7 +1062,7 @@ never be dark, which is the same as not having one.
 A standing condition's watcher files one row a day while it holds, and the fold windows a week,
 so a condition that ENDED stood on the panel for the rest of its week: an overhead alarm on a
 recipe already revised, a due-soon marker already deleted, an obligation already met. The same
-checker now asks each of them of the reader that decides it — `owed_watch.overdue` for
+checker now asks each of them of the reader that decides it — `owed_work.overdue` for
 `obligation_overdue`, the overhead reading under the CURRENT recipe for `process_overhead_high`
 (a revised recipe with no measured run has no reading — the alarm would not file, so the row is over) and `migration_markers` for
 the two marker events — and a row known to be over is `resolved`: it leaves `standing_rows`
@@ -1092,7 +1092,7 @@ indistinguishable, and only one of them reassures, which is also why `backup_sta
 the vocabulary after nineteen unnoticed nights. A lane subject links to the Routines page and
 never to a route built from the opaque id; an empty subject reads as "the instance".
 
-Owed WORK lands here too (`daemon/watches/owed_watch.py`, daily): `obligation_overdue` names a routine
+Owed WORK lands here too (`daemon/watches/owed.py`, daily): `obligation_overdue` names a routine
 whose `state/obligations.json` — what a person asked of it or approved, carried from run to run
 until one meets it (engine/goals/obligations.py) — has held an item open longer than a week, with the
 item and what the last run left unmet. Since 2026-11-19 only an item whose next move is the

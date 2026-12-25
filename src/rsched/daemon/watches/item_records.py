@@ -1,14 +1,8 @@
-"""The one writer of the item records (`rsched/items/records.py`): observe self-audit's
-`report.json` every time it changes, so no finding or decision it ever carried can vanish.
+"""The one writer of the item records (`rsched/items/records.py`): it observes self-audit's
+`report.json` whenever the file changes, so no finding or decision it ever carried can vanish.
 
-A stat per tick (the file's mtime and size), and a read only when that changed — self-audit
-rewrites the file a few times a night. The parse runs in a thread: the report is ~1 MB of JSON.
-
-A row that left the report while LIVE is filed as `item_dropped_live` on the blocked-work
-surface, naming the ids. The index already keeps such a row live — this is what tells someone
-that self-audit's own ledger lost it, which is the part only self-audit can repair.
-
-Never raises into the tick: the check guards against losing work and must not stop the work.
+A row that left the report while live is filed as `item_dropped_live`: the index keeps such an
+item, but only self-audit can put the row back in its own ledger.
 """
 
 from __future__ import annotations
@@ -32,12 +26,14 @@ class ItemRecordWatch:
         self._stat: tuple[int, int] | None = None
 
     async def tick(self) -> None:
+        """One check, in a thread: the report is a large JSON file. Never raises."""
         try:
             await asyncio.to_thread(self.check)
         except Exception:
             log.exception("item-record-watch: observing report.json raised")
 
     def check(self) -> list[str]:
+        """Record what a changed report holds; the ids of live items it lost, each filed."""
         home = self.server.routines_home
         path = home / SELF_AUDIT_SLUG / "audit" / "report.json"
         try:
@@ -49,7 +45,7 @@ class ItemRecordWatch:
             return []
         report = read_json(path)
         if not isinstance(report, dict):
-            return []       # mid-write or hand-broken: try again when it changes
+            return []       # mid-write or hand-broken: the unkept stat makes the next tick retry
         self._stat = stat
         dropped = observe(home, report)
         if dropped:

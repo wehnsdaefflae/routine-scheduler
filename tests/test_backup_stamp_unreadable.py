@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from rsched.daemon.watches import backup_watch
+from rsched.readmodels import backup_state
 
 
 def _stamp(root, text: str = "2026-11-06T01:00:00+01:00"):
     root.mkdir(parents=True, exist_ok=True)
-    path = root / backup_watch.COMPLETED_STAMP
+    path = root / backup_state.COMPLETED_STAMP
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -20,8 +20,8 @@ def test_a_stamp_that_cannot_be_read_is_reported_as_unreadable_not_as_absent(tmp
     _stamp(root)
     root.chmod(0o000)
     try:
-        when, which, blocked = backup_watch.newest_stamp(
-            backup_watch.COMPLETED_STAMP, [root])
+        when, which, blocked = backup_state.newest_stamp(
+            backup_state.COMPLETED_STAMP, [root])
     finally:
         root.chmod(0o700)
 
@@ -37,7 +37,7 @@ def test_an_absent_stamp_reports_nothing_blocked(tmp_path):
     root = tmp_path / "empty"
     root.mkdir()
 
-    when, which, blocked = backup_watch.newest_stamp(backup_watch.COMPLETED_STAMP, [root])
+    when, which, blocked = backup_state.newest_stamp(backup_state.COMPLETED_STAMP, [root])
 
     assert (when, which) == (None, None)
     assert not blocked
@@ -51,10 +51,10 @@ def test_the_verdict_detail_says_which_of_the_two_it_hit(tmp_path, monkeypatch):
     root = tmp_path / "usb"
     _stamp(root)
     root.chmod(0o000)
-    monkeypatch.setattr(backup_watch, "backup_tiers", lambda env=None: [("local", root)])
-    monkeypatch.setattr(backup_watch, "backup_roots", lambda env=None: [root])
+    monkeypatch.setattr(backup_state, "backup_tiers", lambda env=None: [("local", root)])
+    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [root])
     try:
-        state, detail = backup_watch.staleness()
+        state, detail = backup_state.staleness()
     finally:
         root.chmod(0o700)
 
@@ -69,10 +69,10 @@ def test_an_absent_stamp_keeps_its_own_wording(tmp_path, monkeypatch):
     """The unmounted/never-ran case keeps the sentence it had — it is still the common one."""
     root = tmp_path / "empty"
     root.mkdir()
-    monkeypatch.setattr(backup_watch, "backup_tiers", lambda env=None: [("local", root)])
-    monkeypatch.setattr(backup_watch, "backup_roots", lambda env=None: [root])
+    monkeypatch.setattr(backup_state, "backup_tiers", lambda env=None: [("local", root)])
+    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [root])
 
-    state, detail = backup_watch.staleness()
+    state, detail = backup_state.staleness()
 
     assert state == "unknown"
     assert "may not be mounted" in detail
@@ -91,8 +91,8 @@ def test_both_a_refused_directory_and_a_refused_file_are_blocked(tmp_path, refus
     target = root if refuse == "the directory" else stamp
     target.chmod(0o000)
     try:
-        _when, _which, blocked = backup_watch.newest_stamp(
-            backup_watch.COMPLETED_STAMP, [root])
+        _when, _which, blocked = backup_state.newest_stamp(
+            backup_state.COMPLETED_STAMP, [root])
     finally:
         target.chmod(0o700)
 

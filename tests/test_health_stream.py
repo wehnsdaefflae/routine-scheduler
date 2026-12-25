@@ -223,7 +223,7 @@ def test_route_serves_the_blocked_fold(api_client):
 
 
 def test_a_standing_condition_reports_its_span_not_a_row_count(tmp_path):
-    """`backup_stale` is filed at most once a day while the gap holds (`daemon/backup_watch`'s
+    """`backup_stale` is filed at most once a day while the gap holds (`daemon/watches/backup`'s
     own latch), so its row count measured how many days the DAEMON happened to be up, not how
     bad the gap was — an instance that restarts often reported a smaller backup gap. The row
     now says how long the condition has stood, and carries no count to be read as facts.
@@ -292,7 +292,7 @@ def test_a_healthy_fleet_reads_zero_on_both_figures(tmp_path):
 
 def test_each_row_says_which_unit_its_magnitude_is_in(tmp_path):
     """A mixed window: the console branches on `kind` to pick a unit, so every row carries it.
-    `obligation_overdue` is latched one row per routine per day (`daemon/owed_watch`), while a
+    `obligation_overdue` is latched one row per routine per day (`daemon/watches/owed`), while a
     stopped chain is a new fact each time.
     """
     server = tmp_server(tmp_path, create=False)

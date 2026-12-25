@@ -100,7 +100,7 @@ def test_no_proposals_means_no_band_at_all(ui, ui_page):
 
 
 def test_a_library_drift_record_gets_its_own_band_and_no_create_button(ui, ui_page):
-    """`daemon/watches/library_watch.py` has filed `library-drift` records since 0.257.0, but the band
+    """`daemon/watches/library_drift.py` has filed `library-drift` records since 0.257.0, but the band
     only ever knew the two CREATION kinds: a drift record fell through to the branch that
     renders a lane change and came out as "lane: ?" beside a "create it" button whose only
     possible answer is a 400. Nothing proposed a drift record and nothing can materialize one —

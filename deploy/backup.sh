@@ -276,7 +276,7 @@ RUNS_EXCLUDE_FILE=""
 aged_runs=0
 # Deletes NOTHING when there is no list, and CANNOT change the script's exit status — both
 # measured, because the obvious one-liner `trap 'rm -f "${RUNS_EXCLUDE_FILE:-/dev/null}"' EXIT`
-# made every successful night exit 1 and `daemon/backup_watch` would have read each one as a
+# made every successful night exit 1 and `readmodels/backup_state` would have read each one as a
 # failed backup: the `:-` default pointed `rm` at `/dev/null`, which fails Permission denied, and
 # under this script's `set -e` a failing command in an EXIT trap becomes the script's status
 # (`bash -c 'set -e; trap "rm -f /dev/null" EXIT; exit 0'` → 1; without `set -e` → 0).
@@ -459,7 +459,7 @@ home_mount="$(stat -c %m "${HOME}" 2>/dev/null || echo /)"
 # backup may never be, and that is the predicate.
 #
 # A refusal is a failed backup and exits non-zero, so the unit's OnFailure= push and
-# daemon/backup_watch see it like any other failure — which is what step 3 is for while
+# readmodels/backup_state see it like any other failure — which is what step 3 is for while
 # /mnt/usb500 is not yet a permanent fstab mount.
 refuse_unless_mounted() {
   local path="$1" label="$2" dir dev mount
@@ -495,7 +495,7 @@ TODAY="$(date +%F)"
 # The ATTEMPT, beside the completion stamp it is compared with. A run the unit's time limit kills
 # writes nothing on its way out, so "started after the last completion, and longer ago than any run
 # may last" is the one record of a failed night that needs no trap to have run — which is what lets
-# the daemon's backup-watch and `rsched postdeploy` say so the morning after (daemon/watches/backup_watch.py)
+# the daemon's backup-watch and `rsched postdeploy` say so the morning after (daemon/watches/backup.py)
 # instead of three days later.
 date -Iseconds > "${ROOT}/.rsched-backup-started"
 
@@ -822,7 +822,7 @@ MIRROR_SSH="${MIRROR_SSH:-${RSCHED_MIRROR_SSH:-}}"
 #: (the operator, 2026-12-06); empty uses ssh's own default identity/agent.
 MIRROR_SSH_KEY="${MIRROR_SSH_KEY:-${RSCHED_MIRROR_SSH_KEY:-}}"
 #: THE FAR END'S OWN PATH, and it is a SECOND variable deliberately — this was a defect in the
-#: first draft of this function, found before it shipped. `daemon/backup_watch.backup_roots`
+#: first draft of this function, found before it shipped. `readmodels/backup_state.backup_roots`
 #: reads `RSCHED_MIRROR` and stats that path ON THIS HOST to judge whether the off-box tier is
 #: stale; a root it cannot see at all reports UNKNOWN for that tier, never stale. So pointing
 #: `MIRROR_ROOT` at the NAS's own `/mnt/HD/...` would have blinded the watch permanently — the
@@ -1073,7 +1073,7 @@ mirror_offbox() {
 
 # MIRROR_ROOT, or the unit's own RSCHED_MIRROR (its name since the single-mirror era, kept so an
 # existing host drop-in still points where it did), or the default. One name reaches all three
-# readers — this script, rsched-backup.service and daemon/backup_watch — so a host that moved its
+# readers — this script, rsched-backup.service and readmodels/backup_state — so a host that moved its
 # off-box share moves it once. An EXPLICIT empty MIRROR_ROOT means "local tier only" and is
 # honoured as written, which is why this tests `${MIRROR_ROOT+set}` rather than its emptiness.
 if [ -z "${MIRROR_ROOT+set}" ]; then
@@ -1087,7 +1087,7 @@ elif [ -n "${MIRROR_SSH}" ]; then
   # D320: one ssh session instead of one FUSE round trip per file. The REMOTE path is
   # MIRROR_SSH_ROOT (falling back to MIRROR_ROOT when the far end spells it the same way);
   # MIRROR_ROOT keeps naming this host's view of that same directory, which is what
-  # `daemon/backup_watch` stats to judge the tier — see MIRROR_SSH_ROOT above for why those are
+  # `readmodels/backup_state` stats to judge the tier — see MIRROR_SSH_ROOT above for why those are
   # deliberately two variables and not one.
   echo "off-box mirror → ${MIRROR_SSH}:${MIRROR_SSH_ROOT:-${MIRROR_ROOT}} (rsync over ssh)"
   mirror_offbox_ssh "${MIRROR_SSH_ROOT:-${MIRROR_ROOT}}" "${TODAY}" || true

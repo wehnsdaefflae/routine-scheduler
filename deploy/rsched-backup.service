@@ -23,7 +23,7 @@ Type=oneshot
 # argument, and no `bash -c` wrapper whose `$VAR` systemd would expand before bash ever saw it
 # (the trap test_the_push_commands_dollars_reach_bash_not_systemd exists for). RSCHED_MIRROR keeps
 # its name and its meaning — the off-box share — so an existing host drop-in still points where it
-# did. `daemon/backup_watch` reads the same two variables and judges each tier on its own stamps,
+# did. `readmodels/backup_state` reads the same two variables and judges each tier on its own stamps,
 # so a fresh local snapshot cannot report `ok` for an off-box copy that is a week behind.
 #
 # Override per host with a drop-in rather than editing this:
@@ -40,7 +40,7 @@ Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup
 # the share above. Measured over the same real directory — one routine's tree, 1,563 files —
 # from this host as the user this unit runs as: 20.85 s walking it through the share, 0.42 s in
 # one ssh session. RSCHED_MIRROR is UNCHANGED and still names this host's view of the far end's
-# directory, because `daemon/backup_watch` stats it here to judge whether this tier is stale and
+# directory, because `readmodels/backup_state` stats it here to judge whether this tier is stale and
 # a path it cannot see reports `unknown` forever; RSCHED_MIRROR_SSH_ROOT is the same directory
 # as the NAS itself spells it. Clear RSCHED_MIRROR_SSH in a drop-in to go back to the share.
 Environment=RSCHED_MIRROR_SSH=sshd@192.168.0.118
@@ -59,7 +59,7 @@ ExecStart=/bin/bash %h/git-repos/routine-scheduler/deploy/backup.sh ${RSCHED_BAC
 # 49 min on 2026-10-07, 1h47 by 2026-10-22, and from 2026-10-24 every night hit the 2h bound. Each
 # killed run's leftovers were then deleted inside the next run's 2h, so one timeout caused the next
 # (backup.sh now carries on in them instead). 4h keeps the wedge guard while a healthy night has
-# room to grow; `daemon/backup_watch.ATTEMPT_BOUND_HOURS` reads an attempt older than this as
+# room to grow; `readmodels/backup_state.ATTEMPT_BOUND_HOURS` reads an attempt older than this as
 # failed, so the two must agree (tests/test_backup_watch.py holds them to it).
 TimeoutStartSec=6h
 

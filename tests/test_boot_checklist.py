@@ -5,7 +5,7 @@ import json
 from helpers import health_events, tmp_server
 from rsched.daemon import cli_postdeploy, postdeploy
 from rsched.daemon.postdeploy import FAIL, PASS, Check
-from rsched.daemon.watches import postdeploy_watch
+from rsched.daemon.watches import boot_checklist
 
 STATUS = {"version": "9.9.9", "build": "abc1234", "server_tz": "Europe/Berlin",
           "active_runs": {}, "build_skew": False}
@@ -28,7 +28,7 @@ def test_a_boot_leaves_a_record_row_with_nobody_typing_anything(tmp_path, monkey
     monkeypatch.setattr(cli_postdeploy, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
 
-    checks = postdeploy_watch.run_now(server)
+    checks = boot_checklist.run_now(server)
 
     assert checks is not None
     rows = _record(server)
@@ -45,7 +45,7 @@ def test_the_row_is_the_shape_the_typed_command_writes(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_postdeploy, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
 
-    postdeploy_watch.run_now(server)
+    boot_checklist.run_now(server)
 
     row = _record(server)[0]
     typed = postdeploy.record_row(row["ts"], row["url"], dict(STATUS), _checks())
@@ -65,7 +65,7 @@ def test_the_checks_are_the_commands_own_and_not_reimplemented(tmp_path, monkeyp
 
     monkeypatch.setattr(cli_postdeploy, "run_checks", spy)
 
-    postdeploy_watch.run_now(server)
+    boot_checklist.run_now(server)
 
     assert seen["url"] == f"http://127.0.0.1:{server.port}"
     assert seen["source"] == "daemon boot", "the row says which question it answers"
@@ -78,7 +78,7 @@ def test_it_waits_for_its_own_port_instead_of_recording_its_own_boot(tmp_path, m
     then record.
     """
     server = tmp_server(tmp_path)
-    monkeypatch.setattr(postdeploy_watch, "RETRY_S", 0.0)
+    monkeypatch.setattr(boot_checklist, "RETRY_S", 0.0)
     answers = [(_checks(FAIL), None), (_checks(FAIL), None), (_checks(), dict(STATUS))]
     calls = []
 
@@ -88,7 +88,7 @@ def test_it_waits_for_its_own_port_instead_of_recording_its_own_boot(tmp_path, m
 
     monkeypatch.setattr(cli_postdeploy, "run_checks", answering)
 
-    checks = postdeploy_watch.run_now(server)
+    checks = boot_checklist.run_now(server)
 
     assert len(calls) == 3, "it retried until the port answered"
     # length from CHECK_NAMES, like the `_checks` stub above it: the checklist grows (a fifth
@@ -104,13 +104,13 @@ def test_a_port_that_never_answers_is_recorded_rather_than_retried_forever(tmp_p
     `served-identity` FAIL says it. Recording it is what makes the silence mean something.
     """
     server = tmp_server(tmp_path)
-    monkeypatch.setattr(postdeploy_watch, "RETRY_S", 0.0)
+    monkeypatch.setattr(boot_checklist, "RETRY_S", 0.0)
     monkeypatch.setattr(cli_postdeploy, "run_checks",
                         lambda srv, url, source, **_: ([postdeploy.served_identity(url, None,
                                                                                    source),
                                                    *_checks()[1:]], None))
 
-    postdeploy_watch.run_now(server)
+    boot_checklist.run_now(server)
 
     rows = _record(server)
     assert len(rows) == 1
@@ -128,7 +128,7 @@ def test_a_failed_check_reaches_a_surface_the_console_reads(tmp_path, monkeypatc
     monkeypatch.setattr(cli_postdeploy, "run_checks",
                         lambda srv, url, source, **_: (failing, dict(STATUS)))
 
-    postdeploy_watch.run_now(server)
+    boot_checklist.run_now(server)
 
     events = health_events(server.routines_home, event="postdeploy_failed")
     assert len(events) == 1
@@ -144,7 +144,7 @@ def test_a_clean_checklist_files_no_event(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_postdeploy, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
 
-    postdeploy_watch.run_now(server)
+    boot_checklist.run_now(server)
 
     assert health_events(server.routines_home, event="postdeploy_failed") == []
 
@@ -167,10 +167,10 @@ def test_a_record_that_cannot_be_written_does_not_take_the_instance_down(tmp_pat
     server = tmp_server(tmp_path)
     monkeypatch.setattr(cli_postdeploy, "run_checks",
                         lambda srv, url, source, **_: (_checks(), dict(STATUS)))
-    monkeypatch.setattr(postdeploy_watch, "append_jsonl",
+    monkeypatch.setattr(boot_checklist, "append_jsonl",
                         lambda path, row: (_ for _ in ()).throw(OSError("read-only fs")))
 
-    assert postdeploy_watch.run_now(server) is not None
+    assert boot_checklist.run_now(server) is not None
 
 
 def test_the_checklist_is_launched_from_the_lifespan_and_stopped_with_it():
@@ -183,6 +183,6 @@ def test_the_checklist_is_launched_from_the_lifespan_and_stopped_with_it():
     from rsched.web import appwiring
 
     source = Path(appwiring.__file__).read_text(encoding="utf-8")
-    assert "postdeploy_watch.after_boot(server)" in source
+    assert "boot_checklist.after_boot(server)" in source
     assert "postdeploy_task," in source, "cancelled in the shutdown half"
     assert 'if with_scheduler and not os.environ.get("RSCHED_NO_SCHEDULER")' in source

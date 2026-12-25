@@ -230,7 +230,7 @@ exactly as intended — the retired row worst of all, since what it would undo i
 
 The denied secret is the row where that cost was measured rather than argued (**F609**). It read
 `blocks` and carried `clear_grant` ("clear the refusal recorded in this routine's grants"), and
-because `daemon/watches/library_watch.py` files every `blocks` row as library drift, one accepted settings
+because `daemon/watches/library_drift.py` files every `blocks` row as library drift, one accepted settings
 decision — `secret:FAU_PASSWORD` and `secret:FAU_USER` declined on `freelance-radar`, 2026-10-01 —
 came back on the Decisions page as blocked work on every library commit, proposing the revert, and
 blaming whichever commit had moved the library HEAD. Nothing there was unmet: since F756 a decline
@@ -313,7 +313,7 @@ Three writers, and each gets what it can carry:
   between yields a different digest and the save is refused (409). Only a BREAKING change is
   gated: requiring a round-trip for every edit would train you to paste the token unread.
 - **nothing at all** — a `git pull` by library-sync, an edit on disk, a restored bundle.
-  `daemon/watches/library_watch.py` compares the library's git HEAD on each scheduler tick and queues a
+  `daemon/watches/library.py` compares the library's git HEAD on each scheduler tick and queues a
   `library-drift` record per newly-broken routine. A break is a DECISION (expose the secret,
   withhold it, unbind the rule), which is what the Decisions page already settles on entity ids
   — so it rides `pending.py` and inherits the page, the audit trail and browser push without

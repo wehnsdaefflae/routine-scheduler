@@ -525,7 +525,7 @@ async def test_a_boot_rescan_that_raises_does_not_stop_the_scheduler(tmp_path, m
     await asyncio.sleep(0.15)
     assert not task.done()                       # the loop is alive, not unwound
     task.cancel()
-    # The stream is SHARED (a real loop's watches file into it too: marker_watch's
+    # The stream is SHARED (a real loop's watches file into it too: migration_deadlines'
     # migration_due_soon from 2026-10-25), so an equality over ALL of it reds on a date.
     mine = health_events(server.routines_home, event="scheduler_tick_error")
     assert len(mine) == 1 and "boot rescan" in mine[0]["detail"]   # filed once, not per tick

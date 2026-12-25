@@ -281,15 +281,15 @@ def run_checks(server, url: str, source: str, *, wait_s: float = STATUS_WAIT_S,
     saw on screen. A second read for the record would be a second instant: a restart between the
     two, and the row describes neither. `wait_s` is how long a busy or not-yet-listening
     instance is asked again (`await_status`); the daemon's own post-boot run passes 0, because
-    `daemon/postdeploy_watch` already polls its own port on a schedule of its own.
+    `daemon/watches/boot_checklist` already polls its own port on a schedule of its own.
     """
-    from rsched.daemon.watches.backup_watch import staleness
+    from rsched.readmodels.backup_state import staleness
 
     status, why, attempts = await_status(url, server.token, wait_s, say)
     reference = _reference_uid(server)
     stats, truncated = _owner_stats(_homes(server), reference) if reference >= 0 else ([], False)
     try:
-        state, detail = staleness()
+        state, detail = staleness(routines_home=server.routines_home)
     except OSError as exc:              # a share that vanished mid-read is a finding, not a crash
         state, detail = "unknown", f"reading the backup record raised {exc!r}"
     chains, routines, catalog_read = _chain_problems(server)

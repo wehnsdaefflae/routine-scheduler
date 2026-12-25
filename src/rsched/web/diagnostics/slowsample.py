@@ -13,7 +13,7 @@ were recorded with `in_flight = 0` — no other HTTP request being served — an
 median 2,700 ms (worst 6,900). Twenty-four of those were `/api/health/blocked`, across 14
 different hours, and that endpoint's handler is provably not the cost: `blocked_fleet` measures
 18.6 ms cold and 1.4 ms warm against the live store, `operator_blocks.annotate` adds 0.0 ms, and
-the one slow dependency (`backup_watch.staleness`, 400 ms) is called once per request by
+the one slow dependency (`backup_state.staleness`, 400 ms) is called once per request by
 construction — so ~2.59 s of a 2.61 s request was spent neither in the handler nor behind
 another HTTP request. `in_flight` cannot narrow it further by construction: it is counted by an
 http middleware, and an http middleware never sees a websocket scope, so a row at 0 REFUTES HTTP
@@ -21,7 +21,7 @@ queueing for that request and says nothing about open streams, engine work or py
 
 What the samples this module took then showed: the 400 ms was a daytime figure for a
 read over sshfs, not a bound. 14 of 20 retained samples caught `/api/health/blocked`'s thread
-INSIDE `backup_watch.newest_stamp`'s `open`/`read_text` on the off-box share, so the handler WAS
+INSIDE `backup_state.newest_stamp`'s `open`/`read_text` on the off-box share, so the handler WAS
 the cost; the request now reads the daemon watch's kept verdict (`BackupWatch.current`) instead.
 
 Hence this module. `/api/debug/threads` has always been able to name the holder — both pools, as

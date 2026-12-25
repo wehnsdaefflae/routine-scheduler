@@ -7,8 +7,8 @@ appends always miss). Deleting any cache state must never lose data, and no read
 writes anything. Two writers sit beside the view they serve: the summaries' read
 watermark (`summaries.mark_read` / `mark_all_read`) and the persisted util-stats snapshot
 (`util_stats.write_util_stats_snapshot`) — which has exactly ONE caller, the daemon's
-`daemon/watches/util_stats_watch.py`, debounced on run events. Every engine used to call it at its
-own run end, so each run paid for a fleet-wide view no engine reads. The FTS index
+`daemon/watches/util_stats_snapshot.py`, debounced on run events. Every engine used to call it at
+its own run end, so each run paid for a fleet-wide view no engine reads. The FTS index
 (`rsched.readmodels.search`) follows the same discipline with its own incremental machinery;
 `rsched.runs.registry` is the catalog/run-index sibling.
 

@@ -16,8 +16,8 @@ request finds them warm. The request path still computes on a miss — this only
 miss off it, so a model that is never warmed (a run started outside the daemon publishes no
 event) is merely slower, never stale.
 
-Shaped like `daemon/util_stats_watch`, whose lessons it inherits: off the loop, one pass at a
-time (the loop awaits its own pass), a burst coalesced, never fatal. The debounce is shorter
+Shaped like `daemon/watches/util_stats_snapshot`, whose lessons it inherits: off the loop, one pass
+at a time (the loop awaits its own pass), a burst coalesced, never fatal. The debounce is shorter
 than that one's because a person is waiting on these.
 
 THE BOOT PASS IS ORDERED, because the first version made the restart burst worse. Every memo is

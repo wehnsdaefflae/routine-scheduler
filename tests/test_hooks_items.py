@@ -156,7 +156,7 @@ def test_only_a_changed_row_is_written_whole(tmp_path):
 
 
 def test_a_row_dropped_while_live_is_a_loss_the_stream_reports(tmp_path):
-    """`item_record_watch` files `item_dropped_live` off this return value, so the departure has
+    """`watches/item_records` files `item_dropped_live` off this return value, so the departure has
     to survive moving the facts onto the stream — it is derived from the `observed` row's id
     list rather than written per row, because a departure is a fact about the REPORT that
     omitted it.

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from rsched.core import migration_markers
-from rsched.daemon.watches import marker_watch
+from rsched.daemon.watches import migration_deadlines
 from rsched.health import vocab
 from rsched.health.stream import HEALTH_EVENTS_FILE
 
@@ -64,11 +64,11 @@ async def test_an_expired_marker_is_filed_as_blocked_work(tmp_path, monkeypatch)
     """The condition that twice cost a release: the date has passed, so every gate on the host is
     red on files nobody touched. The row must name the file to delete."""
     marker = _marker_file(tmp_path, "2026-01-02")
-    monkeypatch.setattr(marker_watch, "expired",
+    monkeypatch.setattr(migration_deadlines, "expired",
                         lambda today: migration_markers.expired(today, [marker]))
-    monkeypatch.setattr(marker_watch, "due_soon",
+    monkeypatch.setattr(migration_deadlines, "due_soon",
                         lambda today: migration_markers.due_soon(today, paths=[marker]))
-    await marker_watch.MarkerWatch(_server(tmp_path)).tick()
+    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()
     rows = _rows(tmp_path)
     assert [r["event"] for r in rows] == ["migration_expired"]
     assert rows[0]["markers"] == 1 and rows[0]["expires"] == "2026-01-02"
@@ -82,10 +82,10 @@ async def test_a_marker_inside_the_window_is_filed_with_the_days_left(tmp_path, 
     left is the actionable part, so it must be in the row and not only the date."""
     soon = (datetime.now(UTC).date() + timedelta(days=3)).isoformat()
     marker = _marker_file(tmp_path, soon)
-    monkeypatch.setattr(marker_watch, "expired", lambda today: [])
-    monkeypatch.setattr(marker_watch, "due_soon",
+    monkeypatch.setattr(migration_deadlines, "expired", lambda today: [])
+    monkeypatch.setattr(migration_deadlines, "due_soon",
                         lambda today: migration_markers.due_soon(today, paths=[marker]))
-    await marker_watch.MarkerWatch(_server(tmp_path)).tick()
+    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()
     rows = _rows(tmp_path)
     assert [r["event"] for r in rows] == ["migration_due_soon"]
     assert rows[0]["soonest"] == soon and rows[0]["markers"] == 1
@@ -97,14 +97,14 @@ async def test_the_condition_is_reported_once_a_day_not_once_a_tick(tmp_path, mo
     """The daemon ticks every 5 s; a deadline a month out would write 17,280 rows a day and bury
     the stream it exists to make legible. One row a day while the condition holds."""
     marker = _marker_file(tmp_path, "2026-01-02")
-    monkeypatch.setattr(marker_watch, "expired",
+    monkeypatch.setattr(migration_deadlines, "expired",
                         lambda today: migration_markers.expired(today, [marker]))
-    monkeypatch.setattr(marker_watch, "due_soon", lambda today: [])
-    watch = marker_watch.MarkerWatch(_server(tmp_path))
+    monkeypatch.setattr(migration_deadlines, "due_soon", lambda today: [])
+    watch = migration_deadlines.MarkerWatch(_server(tmp_path))
     for _ in range(4):
         await watch.tick()
     assert len(_rows(tmp_path)) == 1
-    watch._checked = date(2000, 1, 1)       # the next day comes: the condition is re-reported
+    watch._due._taken = date(2000, 1, 1)       # the next day comes: the condition is re-reported
     await watch.tick()
     assert len(_rows(tmp_path)) == 2
 
@@ -112,11 +112,11 @@ async def test_the_condition_is_reported_once_a_day_not_once_a_tick(tmp_path, mo
 @pytest.mark.asyncio
 async def test_nothing_due_files_nothing(tmp_path, monkeypatch):
     marker = _marker_file(tmp_path, "2099-12-31")
-    monkeypatch.setattr(marker_watch, "expired",
+    monkeypatch.setattr(migration_deadlines, "expired",
                         lambda today: migration_markers.expired(today, [marker]))
-    monkeypatch.setattr(marker_watch, "due_soon",
+    monkeypatch.setattr(migration_deadlines, "due_soon",
                         lambda today: migration_markers.due_soon(today, paths=[marker]))
-    await marker_watch.MarkerWatch(_server(tmp_path)).tick()
+    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()
     assert _rows(tmp_path) == []
 
 
@@ -125,14 +125,14 @@ async def test_a_raising_read_does_not_reach_the_tick(tmp_path, monkeypatch):
     """A check about a deadline must never be the thing that stops the scheduler."""
     def boom(today):
         raise OSError("the tree went away")
-    monkeypatch.setattr(marker_watch, "expired", boom)
-    await marker_watch.MarkerWatch(_server(tmp_path)).tick()      # no raise is the assertion
+    monkeypatch.setattr(migration_deadlines, "expired", boom)
+    await migration_deadlines.MarkerWatch(_server(tmp_path)).tick()      # no raise is the assertion
     assert _rows(tmp_path) == []
 
 
 def test_the_watch_is_mounted_beside_the_other_off_tick_checks():
     """A watch nothing calls is prose. It runs on the off-tick path (`_off_tick`), never inside
     the tick, like the backup check it copies: a file read must not hold a fire behind it."""
-    source = Path(marker_watch.__file__).parent.with_name("scheduler.py").read_text(encoding="utf-8")
+    source = Path(migration_deadlines.__file__).parent.with_name("scheduler.py").read_text(encoding="utf-8")
     assert "MarkerWatch(server)" in source
     assert '_off_tick("marker-watch", self.markers.tick)' in source

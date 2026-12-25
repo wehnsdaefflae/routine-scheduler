@@ -7,6 +7,6 @@ process exists, the admission gate's record and verdict in place of one, the clo
 one died without a finish — and otherwise writes `inbox/`, retention (delete/gzip old run
 dirs), detached-task delivery (artifacts + `state/background.json` on the owner), the edits
 queued while a run was active, the `.control/` spools and ledgers, and the util-stats snapshot
-under `XDG_STATE_HOME` (`util_stats_watch.py`, debounced on run events — one process computes
-that fleet-wide read model instead of every engine at its own run end).
+under `XDG_STATE_HOME` (`watches/util_stats_snapshot.py`, debounced on run events — one process
+computes that fleet-wide read model instead of every engine at its own run end).
 """

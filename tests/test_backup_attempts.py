@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from rsched.daemon.watches import backup_watch
-from rsched.daemon.watches.backup_attempts import (
+from rsched.readmodels import backup_state
+from rsched.readmodels.backup_state import (
     ATTEMPTS_FILE,
     attempt_detail,
     attempts_path,
@@ -91,21 +91,13 @@ def test_a_stale_verdict_carries_the_cost_and_an_ok_one_does_not(tmp_path, monke
     the clause belongs to the stale verdict alone — otherwise every healthy night's event would
     carry a backup post-mortem nobody asked for."""
     local = tmp_path / "local"
-    (local).mkdir()
+    local.mkdir()
     old = datetime.now(UTC) - timedelta(days=9)
     (local / ".rsched-backup-completed").write_text(old.isoformat(), encoding="utf-8")
-    _write(tmp_path, [{"at": "2026-11-23T01:00:00+01:00", "tier": "local",
-                       "outcome": "failed", "elapsed_s": 14400}])
-    monkeypatch.setattr(backup_watch, "backup_roots", lambda env=None: [local, tmp_path / "gone"])
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path.parent))
-    monkeypatch.setenv("HOME", str(tmp_path.parent))
-    # the routines home this reader defaults to is <home>/routines; point it at our fixture
-    (tmp_path.parent / "routines").mkdir(exist_ok=True)
-    (tmp_path.parent / "routines" / ".control").mkdir(parents=True, exist_ok=True)
-    (tmp_path.parent / "routines" / ".control" / ATTEMPTS_FILE).write_text(
-        json.dumps({"tier": "local", "outcome": "failed", "elapsed_s": 14400}) + "\n",
-        encoding="utf-8")
-    state, detail = backup_watch.staleness()
+    home = tmp_path / "elsewhere" / "routines"      # the record is read from the server's own home
+    _write(home, [{"tier": "local", "outcome": "failed", "elapsed_s": 14400}])
+    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [local, tmp_path / "gone"])
+    state, detail = backup_state.staleness(routines_home=home)
     assert state == "stale"
     assert "the last recorded attempt was failed after 14400s" in detail
 
@@ -115,17 +107,15 @@ def test_a_stale_verdict_carries_the_cost_and_an_ok_one_does_not(tmp_path, monke
     fresh.mkdir()
     (fresh / ".rsched-backup-completed").write_text(
         datetime.now(UTC).isoformat(), encoding="utf-8")
-    (tmp_path.parent / "routines" / ".control" / ATTEMPTS_FILE).write_text(
-        json.dumps({"tier": "local", "outcome": "complete", "elapsed_s": 62}) + "\n",
-        encoding="utf-8")
+    _write(home, [{"tier": "local", "outcome": "complete", "elapsed_s": 62}])
     fresh2 = tmp_path / "fresh2"
     fresh2.mkdir()
     (fresh2 / ".rsched-backup-completed").write_text(
         datetime.now(UTC).isoformat(), encoding="utf-8")
     # BOTH tiers fresh, so the verdict is `ok` while the two-tier path that composes the clause
     # still runs — a single root skips that branch entirely and would prove nothing.
-    monkeypatch.setattr(backup_watch, "backup_roots", lambda env=None: [fresh, fresh2])
-    ok_state, ok_detail = backup_watch.staleness()
+    monkeypatch.setattr(backup_state, "backup_roots", lambda env=None: [fresh, fresh2])
+    ok_state, ok_detail = backup_state.staleness(routines_home=home)
     assert ok_state == "ok"
     assert "last recorded attempt" not in ok_detail
 
@@ -134,7 +124,7 @@ def test_the_stale_remedy_names_the_readable_record_before_the_journal():
     """The card D299 came from said no run could diagnose this, because the remedy it printed was
     `journalctl --user -u rsched-backup` — which does not exist inside a run's sandbox. The
     readable path comes FIRST in the sentence now; the journal stays for whoever has a shell."""
-    source = (REPO / "src" / "rsched" / "daemon" / "watches" / "backup_watch.py").read_text(encoding="utf-8")
+    source = (REPO / "src" / "rsched" / "readmodels" / "backup_state.py").read_text(encoding="utf-8")
     journal = source.index("journalctl --user -u rsched-backup")
     remedy = source[source.index("ATTEMPT_BOUND_HOURS}h, and {last}"):journal]
     assert "ATTEMPTS_FILE" in remedy, (

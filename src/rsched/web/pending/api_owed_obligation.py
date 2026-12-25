@@ -2,7 +2,7 @@
 
 A routine run that leaves a goal unmet says who its next move belongs to — `b<n> waits on
 operator: <his act>` (engine/finish/accounting.py) — and the daily owed-work sweep turns each such
-obligation into ONE `owed-obligation` card on the Decisions page (daemon/watches/owed_watch.py).
+obligation into ONE `owed-obligation` card on the Decisions page (daemon/watches/owed.py).
 Before this, those obligations sat in the routine's digest and on the blocked-work list as the
 ROUTINE'S overdue work, which no run of it could ever clear: an approval of a video only he can
 give, a payment only he can make, a host change no sandbox reaches.
@@ -14,7 +14,7 @@ Three decisions, executed here because the queue's one materialize route dispatc
 - `drop` — no longer wanted. Same, recorded as dropped. These two ARE the person's later words
   that `obligations.py` requires to close an obligation, so neither needs a run.
 - `keep` — still wanted, he will act. Nothing changes in the routine; the next card waits
-  `owed_watch.KEPT_DAYS`.
+  `owed_work.KEPT_DAYS`.
 
 The routine is told by an ordinary inbox message its next run drains, so the run that reads it
 knows WHY the obligation it carried has gone.
@@ -26,9 +26,9 @@ from fastapi import HTTPException
 
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json, read_json
-from rsched.daemon.watches import owed_watch
 from rsched.engine.goals import obligations
 from rsched.messages import inbox
+from rsched.readmodels import owed_work
 
 _WORDS = {"met": "the operator marked it DONE", "drop": "the operator DROPPED it — no longer "
           "wanted", "keep": "the operator says it is still wanted and the next move is his"}
@@ -48,10 +48,10 @@ def decide(server, rec: dict, body) -> dict:
     if choice not in _WORDS:
         raise HTTPException(400, "an obligation is marked met, dropped, or kept")
     if choice == "keep":
-        path = home / owed_watch.KEPT_FILE
+        path = home / owed_work.KEPT_FILE
         kept = read_json(path)
         kept = kept if isinstance(kept, dict) else {}
-        kept[owed_watch.card_key(f)] = now_iso()[:10]
+        kept[owed_work.card_key(f)] = now_iso()[:10]
         atomic_write_json(path, kept)
     elif not obligations.settle(routine_dir, ob_id, from_run,
                                 how="met" if choice == "met" else "dropped", note=note):

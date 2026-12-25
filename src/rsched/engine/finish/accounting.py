@@ -40,7 +40,7 @@ _EDGE = ".,;:!?()[]{}<>\"'`*…-–—_|/\\"
 #: `b<n> waits on <who>: <the act it waits on>` — an UNMET goal whose next move is not this
 #: routine's. `who` is `operator`, `external` (the world) or a routine slug. It parses as
 #: `unmet` everywhere; `waits` reads the addressee, which `obligations.save` keeps and
-#: `daemon/owed_watch` routes. Goals only: a Done-when line is the run's own, whoever it waits on.
+#: `readmodels/owed_work` routes. Goals only: a Done-when line is the run's own.
 _WAITS_RE = re.compile(r"^\s*(b\d+)\s+waits\s+on\s+([a-z0-9][a-z0-9_.-]*)\s*:\s*(.*)$",
                        re.IGNORECASE | re.DOTALL)
 OPERATOR, EXTERNAL = "operator", "external"

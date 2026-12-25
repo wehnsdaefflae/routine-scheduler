@@ -10,12 +10,12 @@ import threading
 from pathlib import Path
 
 from rsched.daemon.events import EventBus
-from rsched.daemon.watches import util_stats_watch
+from rsched.daemon.watches import util_stats_snapshot
 
 
 def _patch_windows(monkeypatch, quiet: float = 0.02, cap: float = 0.3) -> None:
-    monkeypatch.setattr(util_stats_watch, "_QUIET_S", quiet, raising=True)
-    monkeypatch.setattr(util_stats_watch, "_MAX_COALESCE_S", cap, raising=True)
+    monkeypatch.setattr(util_stats_snapshot, "_QUIET_S", quiet, raising=True)
+    monkeypatch.setattr(util_stats_snapshot, "_MAX_COALESCE_S", cap, raising=True)
 
 
 def _count_computes(monkeypatch, calls: list, *, boom: bool = False) -> None:
@@ -32,7 +32,7 @@ def _count_computes(monkeypatch, calls: list, *, boom: bool = False) -> None:
 
 
 async def _listen(bus: EventBus, server=None) -> asyncio.Task:
-    task = asyncio.create_task(util_stats_watch.bus_listener(server or object(), bus))
+    task = asyncio.create_task(util_stats_snapshot.bus_listener(server or object(), bus))
     await asyncio.sleep(0)          # let it reach `bus.subscribe()`
     return task
 
@@ -133,7 +133,7 @@ def test_the_watch_is_mounted_in_the_daemons_lifespan():
     from rsched.web import appwiring
 
     source = Path(appwiring.__file__).read_text(encoding="utf-8")
-    assert "util_stats_watch.bus_listener(server, bus)" in source
+    assert "util_stats_snapshot.bus_listener(server, bus)" in source
     assert '_observe(utilstats_task, "util-stats snapshot watch")' in source
     # Split on the lifespan's own `yield` STATEMENT, not on the word: a comment anywhere in the
     # startup half that merely contains "yield" used to split the file there, so this assertion

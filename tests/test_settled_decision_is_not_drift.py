@@ -8,7 +8,7 @@ import yaml
 
 from helpers import util_src, write_util
 from library_world import _break_sig, _git, build_world
-from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.daemon.watches.library import LibraryWatch
 from rsched.library import drift
 from rsched.messages import pending
 from rsched.setup.remedies import REMEDIES, surface_lines
@@ -93,15 +93,15 @@ def test_a_declined_secret_is_never_filed_as_library_drift(tmp_path, monkeypatch
     """
     server, lib, routines = build_world(tmp_path, monkeypatch)
     watch = LibraryWatch(server)
-    watch._check()                                   # baseline
+    watch.check()                                   # baseline
     _deny_the_new_pin(lib, routines, monkeypatch)
-    watch._check()
+    watch.check()
     assert pending.load_all(routines) == []
 
     # and it stays empty however often the library moves, about anything
     for name in ("one.md", "two.md", "three.md"):
         _unrelated(lib, name)
-        watch._check()
+        watch.check()
     assert pending.load_all(routines) == []
     assert drift.load(routines) == {}, "nothing was asked, so there is nothing to settle"
 
@@ -114,15 +114,15 @@ def test_a_drift_row_queued_for_a_declined_secret_is_withdrawn(tmp_path, monkeyp
     """
     server, lib, routines = build_world(tmp_path, monkeypatch)
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
+    watch.check()
     rec = pending.load_all(routines)[0]              # the gap as it was before he answered
     assert rec["fields"]["entity"] == "holder:secret:NEW_PIN"
 
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
     _holder_grants(routines, {"secret:NEW_PIN": False})
-    LibraryWatch(server)._check()                    # a new process, the same HEAD: the sweep
+    LibraryWatch(server).check()                    # a new process, the same HEAD: the sweep
     assert pending.load_all(routines) == []
 
 
@@ -134,10 +134,10 @@ def test_the_row_names_no_commit_that_did_not_touch_the_entity(tmp_path, monkeyp
     """
     server, lib, routines = build_world(tmp_path, monkeypatch)
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)                                  # the cause…
     _unrelated(lib, "innocent.md")                   # …and merely the newest commit
-    watch._check()
+    watch.check()
 
     rec = pending.load_all(routines)[0]
     trigger = rec["fields"]["trigger"]
@@ -154,9 +154,9 @@ def test_a_re_asked_gap_says_what_changed_since_the_answer(tmp_path, monkeypatch
     """
     server, lib, routines = build_world(tmp_path, monkeypatch)
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
+    watch.check()
     rec = pending.load_all(routines)[0]
     assert not rec["fields"].get("reask"), "a FIRST ask has no previous answer to explain"
     drift.settle(routines, rec, "drift acknowledged")
@@ -171,7 +171,7 @@ def test_a_re_asked_gap_says_what_changed_since_the_answer(tmp_path, monkeypatch
          "capabilities": {"utils": ["sig", "sig2"]}}), encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "sig2: a second caller of the PIN")
-    watch._check()
+    watch.check()
 
     again = pending.load_all(routines)[0]
     reason = again["fields"]["reask"]

@@ -398,7 +398,7 @@ entry for what you are about to touch.
   compute — but the observation NAMES it, saying the sweep will leave that option alone so the
   run must show the work landed itself. Filed with the record (`file_question(..., proof=…)`),
   it starts `open` per option; answering moves the chosen one to `in_progress` and the rest to `declined`; the daily
-  owed-work sweep (`rsched/proofcheck.sweep_home`, called from `daemon/owed_watch`) runs the
+  owed-work sweep (`rsched/proofcheck.sweep_home`, called from `daemon/watches/owed`) runs the
   predicate and writes `positive` (it landed) or `negative` (performed, proof still absent —
   which renders LOUDER than an unanswered question). Only `positive`, or his are-you-sure-gated
   override, settles the item; `proofs.unproven` is the one derived question a surface asks. A
@@ -619,7 +619,7 @@ by a test, by the engine, or by a past incident.
   second hard deadline under another name, so it never can. And because a warning on a passing
   test reaches nobody, the daemon files the same window into the health stream —
   `migration_due_soon` / `migration_expired`, rendered on the blocked-work surface
-  (`daemon/marker_watch`, F702). Every STANDING row there is asked whether it still holds
+  (`daemon/watches/migration_deadlines`, F702). Every STANDING row there is asked whether it still holds
   (`web/operator_conditions`), so one that ended leaves the table at once instead of standing
   out its week.
 - **Documentation is swept, not patched.** On any change, revise ALL affected doc surfaces
@@ -746,7 +746,7 @@ by a test, by the engine, or by a past incident.
   resurrect them), one waiting on a routine that runs or on the world (30 days) is not this
   routine's overdue work. One of the routine's OWN open over
   a week is `obligation_overdue` on the blocked-work surface, and a report nobody owns for a
-  week becomes an `unowned-report` Decisions card (`daemon/watches/owed_watch.py`). WHEN THE ROUTINE IS DONE
+  week becomes an `unowned-report` Decisions card (`daemon/watches/owed.py`). WHEN THE ROUTINE IS DONE
   FOR GOOD is the operator's FINISH LINE (`state/finish-line.json`, `runs/finishline.py`):
   outcomes each with a JUDGE — `date` (the calendar), `run` (a run proves it, its `met` checked),
   `you` (a run reports the distance and may never claim it) — plus an optional `until`. WHAT A
@@ -1052,7 +1052,7 @@ by a test, by the engine, or by a past incident.
   window a reader asks for (`?settled=<n>`, `readmodels/decisions/window.py`, F810) — none by default,
   except a settled row whose patch nobody has ruled on, which is sent at any age: the window
   cut such rows out of the Unapplied band and the badge while nothing had been decided on them.
-  A read model that is WRITTEN on an event rather than fetched satisfies it the other way: the util-stats snapshot has exactly ONE subscriber (`daemon/watches/util_stats_watch.py`),
+  A read model that is WRITTEN on an event rather than fetched satisfies it the other way: the util-stats snapshot has exactly ONE subscriber (`daemon/watches/util_stats_snapshot.py`),
   which debounces the burst, awaits its own pass so two can never overlap, and runs the compute
   in a thread — it used to be written by every engine at its own run end, which is the per-run
   cost of a fleet-wide view no engine reads.

@@ -7,7 +7,7 @@ import yaml
 
 from helpers import util_src
 from library_world import _break_sig, _git, build_world
-from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.daemon.watches.library import LibraryWatch
 from rsched.git import libgit
 from rsched.library import drift
 from rsched.messages import pending
@@ -49,13 +49,13 @@ def test_a_settled_gap_is_not_re_asked_on_the_next_unrelated_change(world):
     """The defect itself: an answered question came back on the very next library commit."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()                                   # baseline
+    watch.check()                                   # baseline
     _break_sig(lib)
-    watch._check()
+    watch.check()
     _answer(routines, pending.load_all(routines)[0])
 
     _unrelated(lib)
-    watch._check()
+    watch.check()
     assert pending.load_all(routines) == []          # the gap is unchanged: already answered
 
 
@@ -65,9 +65,9 @@ def test_a_gap_whose_reason_changes_is_a_new_question(world):
     """
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
+    watch.check()
     _answer(routines, pending.load_all(routines)[0])
 
     # a second util declares the same secret, so the gap's stated reason widens
@@ -79,7 +79,7 @@ def test_a_gap_whose_reason_changes_is_a_new_question(world):
          "capabilities": {"utils": ["sig", "sig2"]}}), encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "sig2: a second caller of the PIN")
-    watch._check()
+    watch.check()
 
     recs = pending.load_all(routines)
     assert len(recs) == 1
@@ -92,19 +92,19 @@ def test_a_settled_gap_that_closes_is_forgotten_so_it_can_be_asked_again(world, 
     """
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
+    watch.check()
     _answer(routines, pending.load_all(routines)[0])
     assert len(drift.load(routines)) == 1
 
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
-    LibraryWatch(server)._check()                    # a new process sweeps; the gap is closed
+    LibraryWatch(server).check()                    # a new process sweeps; the gap is closed
     assert drift.load(routines) == {}
 
     monkeypatch.setattr("rsched.secrets.store.load_secrets", dict)   # the secret goes away again
     _unrelated(lib)
-    watch._check()
+    watch.check()
     assert len(pending.load_all(routines)) == 1      # so it is asked again
 
 
@@ -116,10 +116,10 @@ def test_the_record_names_the_commit_that_actually_opened_the_gap(world):
     """
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)                                  # this is the cause…
     _unrelated(lib)                                  # …and this is merely the newest commit
-    watch._check()
+    watch.check()
 
     rec = pending.load_all(routines)[0]
     breaking = _show(lib, "HEAD~1")
@@ -137,9 +137,9 @@ def test_a_gap_no_library_commit_touched_says_what_is_known_instead(world):
     server, lib, routines = world
     watch = LibraryWatch(server)
     _break_sig(lib)                                  # sig needs the PIN before this daemon runs
-    watch._check()                                   # first boot: records HEAD, stays quiet
+    watch.check()                                   # first boot: records HEAD, stays quiet
     _unrelated(lib)
-    watch._check()
+    watch.check()
 
     rec = pending.load_all(routines)[0]
     head = _show(lib, "HEAD")

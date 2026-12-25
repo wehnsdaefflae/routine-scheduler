@@ -12,7 +12,7 @@ existing routine's recipe (`revise-routine`, D198: the prose is handed to that r
 next run makes the edit — engine/actions/create_routine/revise.py, and
 `api_recipe_revision.materialize_revise` beside D200's card, since both are recipe revisions and
 this file has no room); one is a DECISION with a choice (`unowned-report`: a report nobody has owned
-for a week, routed or closed by the operator — daemon/watches/owed_watch.py, `_decide_unowned`, the
+for a week, routed or closed by the operator — daemon/watches/owed.py, `_decide_unowned`, the
 only kind whose materialize takes a body). The fifth, `goal-reached`, is the opposite: a routine
 reporting that it is FINISHED. It is queued by `runs/retirement.py` when its finish line is reached
 — by a run, by the calendar, or by the operator's own tick; by then the routine has already stopped
@@ -30,11 +30,11 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from rsched.config import timezone
-from rsched.daemon.watches import owed_watch
 from rsched.engine.actions.create_routine import revise
 from rsched.fleet import lanes
 from rsched.library import drift
 from rsched.messages import pending
+from rsched.readmodels import owed_work
 from rsched.runs import finishline
 
 from .api_owed_obligation import decide as decide_obligation
@@ -59,11 +59,10 @@ class Choice(BaseModel):
 
 
 def _decide_unowned(server, rec: dict, body: Choice | None) -> dict:
-    """An UNOWNED report becomes the operator's decision (daemon/watches/owed_watch.py): routed to a
+    """An UNOWNED report becomes the operator's decision (daemon/watches/owed.py): routed to a
     routine as a report FROM the operator that takes the row over, or closed by one that settles
     it — so the ledger says who decided, and nothing is answered in anybody else's name.
     """
-    from rsched.daemon.watches.owed_watch import runs
     from rsched.messages.reports import ledger
     from rsched.messages.reports.disposal import Disposal
 
@@ -78,7 +77,7 @@ def _decide_unowned(server, rec: dict, body: Choice | None) -> dict:
         if filed is None:
             raise HTTPException(503, "the report ledger is busy — try again")
         return {"closed": rid}
-    if not runs(home, body.to):
+    if not owed_work.starts_runs(home, body.to):
         raise HTTPException(400, f"{body.to!r} is not a routine that runs")
     filed = ledger.file_report(
         home, routine="operator", run_id="decisions-page", target=body.to,
@@ -269,7 +268,7 @@ def _dispatch(request: Request, server, rec: dict, fields: dict, body: Choice | 
         return materialize_revise(server, rec)
     if kind == "unowned-report":
         return _decide_unowned(server, rec, body)
-    if kind == owed_watch.OWED_KIND:      # web/pending/api_owed_obligation.py
+    if kind == owed_work.OWED_KIND:      # web/pending/api_owed_obligation.py
         return decide_obligation(server, rec, body)
     raise HTTPException(400, f"unknown proposal kind {kind!r}")
 

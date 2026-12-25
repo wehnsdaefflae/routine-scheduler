@@ -214,14 +214,14 @@ EVENTS: dict[str, Event] = {
     # ---- conditions the daemon's watches read -----------------------------------------------
     "backup_stale": Event(
         "No state snapshot has completed for days, or an attempt begun after the last "
-        "completion never finished (`daemon/watches/backup_watch`). routine and run_id are "
+        "completion never finished (`readmodels/backup_state`). routine and run_id are "
         "empty: an instance fact. An unreadable stamp claims nothing — unknown is never stale.",
         blocked="the nightly state snapshot is not current — the last attempt did not "
                 "complete, or none has for days — so the instance is running unbacked",
         standing=True),
     "migration_expired": Event(
         "A `MIGRATION(expires=)` declaration is past its date, which reds the release gate "
-        "(`daemon/watches/marker_watch`). routine and run_id empty; `markers` how many, "
+        "(`daemon/watches/migration_deadlines`). routine and run_id empty; `markers` how many, "
         "`expires` the earliest date.",
         fields=("markers", "expires"),
         blocked="a MIGRATION marker is past its expiry, so the release gate is red on "
@@ -237,14 +237,14 @@ EVENTS: dict[str, Event] = {
         standing=True),
     "item_dropped_live": Event(
         "A finding or decision that self-audit's report carried open or in progress was "
-        "rewritten out of it (`daemon/watches/item_record_watch`); `items` names them. The "
+        "rewritten out of it (`daemon/watches/item_records`); `items` names them. The "
         "item index keeps each one live.",
         fields=("items",),
         blocked="a live finding or decision was rewritten out of self-audit's report "
                 "— the item index keeps it live, but self-audit's ledger lost its row"),
     "obligation_overdue": Event(
         "Something a person asked of a routine, or approved, has stayed open in its "
-        "`state/obligations.json` past the overdue line (`daemon/watches/owed_watch`). One "
+        "`state/obligations.json` past the overdue line (`readmodels/owed_work`). One "
         "row per routine per day; `obligations` how many, detail naming each and what the "
         "last run left.",
         fields=("obligations",),
@@ -365,7 +365,7 @@ EVENTS: dict[str, Event] = {
 
     # ---- the deploy and the live library ----------------------------------------------------
     "postdeploy_failed": Event(
-        "The post-boot deploy checklist failed (`daemon/watches/postdeploy_watch`). routine "
+        "The post-boot deploy checklist failed (`daemon/watches/boot_checklist`). routine "
         "and run_id empty; `checks` names the failed checks, detail what each found. Once per "
         "process: each boot that served the wrong build is its own fact.",
         fields=("checks",),
@@ -373,7 +373,7 @@ EVENTS: dict[str, Event] = {
                 "what it can write or back up, is not what was deployed (F854)"),
     "library_doc_unreadable": Event(
         "A document in the live library no longer parses, so everything materialized from it "
-        "fails (`daemon/watches/library_watch`); `docs` how many, detail naming each file and "
+        "fails (`daemon/watches/library`); `docs` how many, detail naming each file and "
         "its first problem. One row per library HEAD while it is broken.",
         fields=("docs",)),
     "child_recipe_unavailable": Event(
@@ -398,7 +398,7 @@ EVENTS: dict[str, Event] = {
     # ---- what the operator's surfaces are owed ----------------------------------------------
     "answer_undelivered": Event(
         "An operator's ANSWER that no run will ever read has waited past "
-        "`owed_watch.UNDELIVERED_DAYS`: its conversation finished during the turn it was "
+        "`daemon/watches/owed.UNDELIVERED_DAYS`: its conversation finished during the turn it was "
         "filed in, or its routine is off, retired or has no clock. One row per routine or "
         "conversation per day; `answers` how many, detail naming each question id.",
         fields=("answers",),

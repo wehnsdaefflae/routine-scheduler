@@ -1,6 +1,6 @@
 // The Decisions page's UNOWNED-WORK card — a report that has waited over a week with no routine
 // that would act on it: addressed to nobody, or to a routine that starts no run
-// (daemon/watches/owed_watch.py). R2044, "nobody owns deploying the Steward kit", sat three weeks this
+// (daemon/watches/owed.py). R2044, "nobody owns deploying the Steward kit", sat three weeks this
 // way. Two decisions, both executed by the web as a report FROM the operator
 // (web/api_pending._decide_unowned): give it to a routine — the routine that filed it and the
 // usual owners are offered first, any other slug may be typed — or close it.

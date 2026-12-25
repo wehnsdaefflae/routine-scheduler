@@ -2,7 +2,7 @@
 question: when two reports ask the same one, what opened it, and the operator's settled answers.
 
 Dismissing a drift card is its only answer, so the answer is kept against the gap's FINGERPRINT
-and the watcher (`daemon/watches/library_watch.py`) asks again only when that differs. An answer
+and the watcher (`daemon/watches/library_drift.py`) asks again only when that differs. An answer
 lives exactly as long as its gap: once the gap closes it is forgotten, and the same gap
 opening later is a new question.
 """

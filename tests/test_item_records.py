@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from rsched.daemon.watches.item_record_watch import ItemRecordWatch
+from rsched.daemon.watches.item_records import ItemRecordWatch
 from rsched.items import records
 from rsched.readmodels.items import items as items_model
 
@@ -87,7 +87,7 @@ def test_a_row_that_returns_clears_its_departure(tmp_path):
 def test_the_watch_observes_on_change_and_files_the_live_loss(tmp_path, monkeypatch):
     home, rd = _home(tmp_path)
     filed: list[tuple[str, dict]] = []
-    monkeypatch.setattr("rsched.daemon.watches.item_record_watch.log_health_event",
+    monkeypatch.setattr("rsched.daemon.watches.item_records.log_health_event",
                         lambda _h, event, **kw: filed.append((event, kw)))
     watch = ItemRecordWatch(SimpleNamespace(routines_home=home))
     assert watch.check() == [], "no report yet: nothing to observe"

@@ -127,26 +127,26 @@ def test_an_unrecognised_state_from_the_watch_is_a_note_and_not_a_false_pass():
 
 @pytest.mark.parametrize(("age_days", "verdict"), [(1, PASS), (19, FAIL)])
 def test_the_real_backup_watch_verdict_drives_the_check(tmp_path, age_days, verdict):
-    """Wired to the real module, not to a copy of its logic: `backup_watch.staleness` is the ONE
+    """Wired to the real module, not to a copy of its logic: `backup_state.staleness` is the ONE
     reader of backup state. 19 days is the real outage, 2026-09-12 to 2026-10-01.
     """
-    from rsched.daemon.watches import backup_watch
+    from rsched.readmodels import backup_state
 
     root = tmp_path / "share"
     root.mkdir()
     when = NOW - timedelta(days=age_days)
-    (root / backup_watch.COMPLETED_STAMP).write_text(f"{when.isoformat()}\n", encoding="utf-8")
+    (root / backup_state.COMPLETED_STAMP).write_text(f"{when.isoformat()}\n", encoding="utf-8")
 
-    state, detail = backup_watch.staleness(now=NOW, roots=[root])
+    state, detail = backup_state.staleness(now=NOW, roots=[root])
 
     assert backup_freshness(state, detail).verdict == verdict
 
 
 def test_a_host_with_no_backup_root_mounted_reaches_the_absence_finding(tmp_path):
     """The end of the F602 path, through the real reader: no stamp anywhere → `unknown` → FAIL."""
-    from rsched.daemon.watches import backup_watch
+    from rsched.readmodels import backup_state
 
-    state, detail = backup_watch.staleness(now=NOW, roots=[tmp_path / "not-mounted"])
+    state, detail = backup_state.staleness(now=NOW, roots=[tmp_path / "not-mounted"])
 
     assert state == "unknown"
     assert backup_freshness(state, detail).verdict == FAIL

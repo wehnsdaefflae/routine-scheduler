@@ -21,11 +21,11 @@ from rsched.core.ids import now_iso
 from rsched.daemon.background.detached import DetachedManager
 from rsched.daemon.managers.schedule_once import OneShotManager
 from rsched.daemon.managers.triggers import TriggerManager
-from rsched.daemon.watches.backup_watch import BackupWatch
-from rsched.daemon.watches.item_record_watch import ItemRecordWatch
-from rsched.daemon.watches.library_watch import LibraryWatch
-from rsched.daemon.watches.marker_watch import MarkerWatch
-from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.daemon.watches.backup import BackupWatch
+from rsched.daemon.watches.item_records import ItemRecordWatch
+from rsched.daemon.watches.library import LibraryWatch
+from rsched.daemon.watches.migration_deadlines import MarkerWatch
+from rsched.daemon.watches.owed import OwedWatch
 from rsched.fleet import lane_runs as lane_runs_store
 from rsched.fleet import lanes
 from rsched.health.log import log_health_event
@@ -83,10 +83,10 @@ class Scheduler:
         # states what that costs).
         self.oauth = OAuthRefreshManager(server)
         # The library MOVES under its holders — a sync pull, a hand edit, a restored bundle — with
-        # no writer to gate. This notices and files the breakage as a decision (library_watch.py).
+        # no writer to gate. This notices and files the breakage as a decision (watches/library.py).
         self.library = LibraryWatch(server)
         # Facts this product held and never READ about itself: the nightly snapshot (F602), a
-        # migration deadline (F702), owed work (owed_watch), a live item dropped from report.json.
+        # migration deadline (F702), owed work, a live item dropped from report.json (watches/).
         self.backup = BackupWatch(server)
         self.markers = MarkerWatch(server)
         self.owed = OwedWatch(server, self)

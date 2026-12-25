@@ -28,7 +28,7 @@ import pytest
 from backup_builders import REAL_DATE, REAL_RSYNC, SHM
 from deploy_state_builders import DEPLOY, _env, _home
 from helpers import write_executable
-from rsched.daemon.watches.backup_attempts import ATTEMPTS_FILE, attempt_detail
+from rsched.readmodels.backup_state import ATTEMPTS_FILE, attempt_detail
 
 BACKUP_SH = DEPLOY / "backup.sh"
 

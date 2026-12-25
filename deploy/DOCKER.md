@@ -283,7 +283,7 @@ jitter, `Persistent=true` so a night the host was down runs once it is back, and
 lock. The bound is a wedge guard, not a target: on sshfs a run costs one round trip per FILE, so
 its length follows the homes' file count (~270k on the reference host) — 49 minutes on
 2026-10-07, 1h47 by 10-22 — and the 2-hour bound it had until 0.473.1 killed every night from
-10-24. `daemon/backup_watch.ATTEMPT_BOUND_HOURS` must equal it (a test holds them together). The
+10-24. `readmodels/backup_state.ATTEMPT_BOUND_HOURS` must equal it (a test holds them together). The
 structural cure is rsync speaking to an rsync on the NAS over ssh, where a hard link is a local
 call there; that needs a key the host user may use on the NAS, which this host does not have.
 They are NOT installed by anything in this repository, deliberately: the backup root is
@@ -317,7 +317,7 @@ backup failure matters. Separately the daemon reads the `.rsched-backup-complete
 `backup_stale` health event when the last COMPLETE snapshot is more than three days old — or at
 once when an attempt (`.rsched-backup-started`, the script's first act) began after it and is
 older than the unit's time limit, so a killed night is reported the next morning
-(`src/rsched/daemon/watches/backup_watch.py`), which the console's blocked-work surface renders. Before
+(`src/rsched/daemon/watches/backup.py`), which the console's blocked-work surface renders. Before
 0.374.3 neither existed: this unit failed every night from 2026-09-12 to 2026-10-01, nothing in the
 product read backup state at all, and nineteen unbacked nights passed in silence until someone
 happened to read the journal.
@@ -592,7 +592,7 @@ information and keeps the exit code green, so this is safe to chain after the de
 | --- | --- | --- |
 | `served-identity` | `/api/status` at `--url` (default `http://127.0.0.1:<config port>`) | nothing answered, and the line says which kind of nothing: refused (wrong host, or the container is down), a timeout (up but busy — asked again every 5 s for up to a minute first, since a just-restarted daemon is swamped by reconnecting console tabs), a refused token, a server error, a mistyped url. Nothing below it is a verdict then. **The address and where it came from are printed with every run**, because 0.374.0 was a deploy script driving the wrong host's Docker daemon (~5.2 GB built locally) |
 | `build-skew` | the version `/api/status` serves vs `__version__` in the checkout, plus the daemon's own `build_skew` | the deploy did NOT relaunch the process. `docker compose up -d` compares the CONFIG, finds no drift because the source is bind-mounted, and no-ops — a green `compose config` and `Container rsched Running` both look like success |
-| `backup-freshness` | `.rsched-backup-completed` under `$RSCHED_MIRROR` / the default root, via `daemon/backup_watch.staleness` | no COMPLETE snapshot inside the window, or an attempt since then that did not complete — **or no readable record at all**, which is equally a FAIL here: `rsched-backup.service` failed 19 nights (2026-09-12 → 10-01) and the defect was the ABSENCE of an indicator, not a broken one |
+| `backup-freshness` | `.rsched-backup-completed` under `$RSCHED_MIRROR` / the default root, via `readmodels/backup_state.staleness` | no COMPLETE snapshot inside the window, or an attempt since then that did not complete — **or no readable record at all**, which is equally a FAIL here: `rsched-backup.service` failed 19 nights (2026-09-12 → 10-01) and the defect was the ABSENCE of an indicator, not a broken one |
 | `state-path-ownership` | every home the daemon writes (`routines`, `conversations`, `background`, the library, `.config/routine-scheduler`) and the files under them | a path is owned by a uid the daemon cannot write as. One root-owned 0600 file fails its whole home for `backup.sh`, which reads every home as the host user — and a failed home keeps **no snapshot that night** (0.373.1, the root-run subscription-proxy sidecar this file then carried, every night from 2026-09-14) |
 
 The reference uid is **whoever owns `routines_home`**, never `id -u`: an `exec` without `-u mark`

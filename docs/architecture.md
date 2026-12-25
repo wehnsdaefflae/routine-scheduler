@@ -1550,7 +1550,7 @@ and the capabilities digest's catalog listing):
   git history (created/revised per util) and a stat-memoized transcript backfill for pre-stream
   runs — the Stats tab's "Global utils" table, computed live per request. Its PERSISTED snapshot
   (`util_stats.snapshot_path()`, read only by the `util-stats` util) has ONE writer: the daemon's
-  `daemon/watches/util_stats_watch.py`, debounced on `run_*` bus events, in a thread. Every engine used to
+  `daemon/watches/util_stats_snapshot.py`, debounced on `run_*` bus events, in a thread. Every engine used to
   write it at its own run end, paying all three source reads per run for a file no engine reads. The referral AUDIT (`ctx.referrals`: turns + llm
   calls the uncensored
   model answered — both paths increment it, children fold into the parent, status.json carries it
@@ -2061,7 +2061,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   and the days left: the hard fail is correct enforcement but a binary signal arriving on the
   morning it is already too late, in front of whoever happens to ship that day rather than whoever
   wrote the migration. Six markers in four modules once came due on one single date. Because a
-  warning on a passing test reaches nobody, `daemon/marker_watch` files the same window into the
+  warning on a passing test reaches nobody, `daemon/watches/migration_deadlines` files the same window into the
   health stream once a day — `migration_due_soon` / `migration_expired`, both on the blocked-work
   surface, so a deadline is visible without running a gate (F702).
 - **Playbooks** (`library-seed/playbooks/<slug>/`, `MAIN.md` + optional on-demand detail files):
@@ -2243,7 +2243,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   fires under a pause, a one-shot consumed unfired, a lane naming a member that is not a
   routine, an answer no run will read — and serves
   `operator_total`, the rail's blocked badge, F796; a row counts there only while its condition
-  still holds, `web/operator_conditions` — which reads the backup's from `daemon/backup_watch`'s
+  still holds, `web/operator_conditions` — which reads the backup's from `daemon/watches/backup`'s
   kept verdict, never from the share) — a read-model is a pure
   derivation, deletable state, never a writer. The Decisions read model (`readmodels/decisions/catalog.py` — what `/api/questions`, the
   badge, the tab-open notifier and Web Push all read) is memoized per home on the same fingerprint
@@ -2853,7 +2853,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   whether the instance that came back is HEALTHY and serving the build it was deployed from, and
   until R2428 nothing did: `rsched postdeploy` (`cli_postdeploy.py` over the pure checks in
   `postdeploy.py`) is the operator's own after-half — served version vs the checkout plus
-  `/api/status`'s `build_skew`, backup freshness through `daemon/backup_watch.staleness`,
+  `/api/status`'s `build_skew`, backup freshness through `readmodels/backup_state.staleness`,
   state-path ownership against the uid that owns `routines_home`, and which instance answered —
   one line per check, exit 1 only on a FAIL, one row per session in `.control/postdeploy.jsonl`.
   Every judgement is a pure function over passed-in inputs, so the checklist is provable without a

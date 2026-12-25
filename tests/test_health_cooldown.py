@@ -158,22 +158,22 @@ def test_the_owed_watch_files_one_row_per_routine_per_day_across_restarts(tmp_pa
     into 56 health rows, because the once-a-day guard was `self._checked` on the watcher."""
     from datetime import UTC, datetime
 
-    from rsched.daemon.watches import owed_watch
+    from rsched.daemon.watches import owed
 
     home = _home(tmp_path)
     (home / "owes").mkdir(parents=True, exist_ok=True)
     today = datetime.now(UTC).date()
-    monkeypatch.setattr(owed_watch, "overdue",
+    monkeypatch.setattr(owed.owed_work, "overdue",
                         lambda h, t: {"owes": [{"id": "b1", "days": 30, "text": "a thing"}]})
-    monkeypatch.setattr(owed_watch.OwedWatch, "_file_unowned", lambda *a, **k: None)
-    monkeypatch.setattr(owed_watch.OwedWatch, "_file_owed_to_operator", lambda *a, **k: None)
-    monkeypatch.setattr(owed_watch.OwedWatch, "_file_undelivered", lambda *a, **k: None)
+    monkeypatch.setattr(owed.OwedWatch, "_file_unowned", lambda *a, **k: None)
+    monkeypatch.setattr(owed.OwedWatch, "_file_owed_to_operator", lambda *a, **k: None)
+    monkeypatch.setattr(owed.OwedWatch, "_file_undelivered", lambda *a, **k: None)
 
     class _Server:
         routines_home = home
 
     for _ in range(5):                       # five boots, same day, same unmet obligation
-        owed_watch.OwedWatch(_Server()).check(today)
+        owed.OwedWatch(_Server()).check(today)
     rows = _rows(home, event="obligation_overdue")
     assert len(rows) == 1, [r["detail"] for r in rows]
     assert rows[0]["obligations"] == 1

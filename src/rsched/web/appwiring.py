@@ -108,11 +108,11 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # The util-stats snapshot's ONE writer: a debounced recompute per burst of run events,
         # in a thread. Every engine used to do this at its own run end — a library git walk,
         # the whole usage stream and every un-counted transcript, for a file no engine reads
-        # (daemon/watches/util_stats_watch.py). Here rather than on the scheduler's tick because it
-        # reacts to events, not to a clock, and the bus lives in this layer.
-        from rsched.daemon.watches import util_stats_watch
+        # (daemon/watches/util_stats_snapshot.py). Here rather than on the scheduler's tick because
+        # it reacts to events, not to a clock, and the bus lives in this layer.
+        from rsched.daemon.watches import util_stats_snapshot
 
-        utilstats_task = asyncio.create_task(util_stats_watch.bus_listener(server, bus))
+        utilstats_task = asyncio.create_task(util_stats_snapshot.bus_listener(server, bus))
         _observe(utilstats_task, "util-stats snapshot watch")
         # The LLM task manager sink: every instrumented complete() (run in threadpool/to_thread
         # workers) marshals its lifecycle records onto THIS loop, where the task center + bus live.
@@ -150,11 +150,11 @@ def _make_lifespan(server: ServerConfig, bus: EventBus, task_center: TaskCenter,
         # Gated like the scheduler task above, and for a sharper reason: the checklist walks the
         # state homes and asks our own port, so an app built WITHOUT a scheduler — every
         # `make_test_server` client, hundreds per suite run — must never start it.
-        from rsched.daemon.watches import postdeploy_watch
+        from rsched.daemon.watches import boot_checklist
 
         postdeploy_task = None
         if with_scheduler and not os.environ.get("RSCHED_NO_SCHEDULER"):
-            postdeploy_task = asyncio.create_task(postdeploy_watch.after_boot(server))
+            postdeploy_task = asyncio.create_task(boot_checklist.after_boot(server))
             _observe(postdeploy_task, "post-deploy checklist")
         yield
         # F746: the breadcrumb for THIS exit, written on the way out. uvicorn runs the lifespan's

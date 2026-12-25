@@ -1,4 +1,4 @@
-"""OBLIGATIONS (engine/goals/obligations.py) and the owed-work watch (daemon/watches/owed_watch.py)."""
+"""OBLIGATIONS (engine/goals/obligations.py) and the owed-work watch (daemon/watches/owed.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import server_for, transcript_events
 from rsched.core.paths import atomic_write_json
-from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.daemon.watches.owed import OwedWatch
 from rsched.engine.goals import obligations
 from rsched.engine.loop.runtime import run_routine
 from rsched.hooks import store as hookstore

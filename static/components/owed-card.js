@@ -1,6 +1,6 @@
 // The Decisions page's OWED-TO-YOU card — an obligation a routine carries whose next move is the
 // operator's: its last run left it unmet with `b<n> waits on operator: do: <his act>; why: …`
-// (engine/finish/accounting.py), and the daily owed-work sweep filed this card (daemon/watches/owed_watch.py).
+// (engine/finish/accounting.py), and the daily owed-work sweep filed this card (daemon/watches/owed.py).
 // Three decisions, executed by web/pending/api_owed_obligation.py: it is DONE, DROP it (no longer
 // wanted), or STILL WANTED (he will act; the next card waits a week). The first two close the
 // obligation on his word — the routine is told in its inbox — so no run has to.

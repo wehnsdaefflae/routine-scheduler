@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import yaml
 
 from rsched.core.paths import atomic_write_json
-from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.daemon.watches.owed import OwedWatch
 from servers import seeded_server
 
 

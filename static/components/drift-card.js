@@ -1,5 +1,5 @@
 // The Decisions page's LIBRARY-DRIFT card — a library commit newly BLOCKS a routine's setup
-// (daemon/watches/library_watch.py). Nothing to materialize: a drift record is a NOTICE. It links to the
+// (daemon/watches/library_drift.py). Nothing to materialize: a drift record is a NOTICE. It links to the
 // routine whose setup the change broke (where the surface panel shows the same row with its fix)
 // and is dismissed once seen — a dismissal is not a re-notify loop.
 //

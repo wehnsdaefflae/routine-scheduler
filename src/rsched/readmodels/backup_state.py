@@ -1,0 +1,200 @@
+"""Is the nightly state snapshot current? The one reader of what `deploy/backup.sh` leaves behind:
+a stamp per root for the last attempt and the last completion, and a log of what attempts cost.
+
+Each tier is judged on its own stamps, so a fresh local copy never hides a stale off-box one — the
+copy that survives losing this box. A stamp this process cannot read is `unknown`, never `stale`.
+The stamps may sit on a network share, so a read can block: never call this on the event loop.
+"""
+
+from __future__ import annotations
+
+import errno
+import os
+from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Literal, NamedTuple
+
+from rsched.core.paths import read_jsonl
+from rsched.core.stamps import instant
+
+#: How long without a completed snapshot before it is stale. More than one missed night: the timer
+#: has jitter and a host may be off, and a watchdog that cries over that is one nobody reads.
+STALE_AFTER_DAYS = 3
+
+#: The stamp `deploy/backup.sh` writes as its last act on a complete snapshot.
+COMPLETED_STAMP = ".rsched-backup-completed"
+
+#: The stamp it writes as its first act, once it has the lock and the share: the attempt.
+STARTED_STAMP = ".rsched-backup-started"
+
+#: How long one attempt may run before the unit kills it — `TimeoutStartSec` in
+#: deploy/rsched-backup.service, which a test holds this to. An older attempt with no completion
+#: after it did not complete, which needs no word from the killed run. The bound must exceed a
+#: healthy off-box night, or a running backup reads as a failed one.
+ATTEMPT_BOUND_HOURS = 6
+
+#: The roots of the two tiers the shipped unit writes: the local disk, and the off-box share
+#: mirrored from it. `RSCHED_BACKUP_LOCAL` / `RSCHED_MIRROR` override them on a host that moved one.
+DEFAULT_LOCAL_ROOT = "/mnt/usb500/rsched-backup"
+DEFAULT_ROOT = "/mnt/sshd_volume1/rsched-backup"
+
+#: The file `deploy/backup.sh` appends one row per attempt per tier to, under the routines home's
+#: `.control/`, where a sandboxed run can read it: `{at, tier, outcome, elapsed_s}` plus `note` or
+#: `transferred`. `outcome` is `complete`, `failed` (rsync's own exit), `killed` (cut short at the
+#: unit's bound) or `refused` (the target was no mounted disk). A SIGKILL leaves no row.
+ATTEMPTS_FILE = "backup-attempts.jsonl"
+
+#: How a tier's label is spelled in the attempts file.
+_ATTEMPT_TIERS = {"local": "local", "off-box": "offbox"}
+
+#: The errnos that mean "this process may not look", as distinct from "it is not there".
+_REFUSED_ERRNOS = frozenset({errno.EACCES, errno.EPERM})
+
+State = Literal["ok", "stale", "unknown"]
+
+#: The order tiers are reported in: a serious verdict is never masked by a healthier sibling.
+_WORST_FIRST: tuple[State, ...] = ("stale", "unknown", "ok")
+
+
+class Verdict(NamedTuple):
+    """One judgement: `ok` (a snapshot completed inside the window and no attempt since failed),
+    `stale` (it did not), or `unknown` (no stamp could be read, so nothing is claimed) — and why.
+    """
+
+    state: State
+    detail: str
+
+
+class Stamp(NamedTuple):
+    """The newest instant found under a stamp's name and the file that held it, with the roots
+    this process was refused. An absent stamp says the backup did not run; a refused one says
+    only where the reader stands, so the two are never merged.
+    """
+
+    when: datetime | None
+    path: Path | None
+    refused: list[tuple[Path, str]]
+
+
+def backup_roots(env: Mapping[str, str] | None = None) -> list[Path]:
+    """The backup roots, the local tier first; one root when both name the same place."""
+    environ = os.environ if env is None else env
+    return list(dict.fromkeys((
+        Path(environ.get("RSCHED_BACKUP_LOCAL") or DEFAULT_LOCAL_ROOT),
+        Path(environ.get("RSCHED_MIRROR") or DEFAULT_ROOT))))
+
+
+def backup_tiers(env: Mapping[str, str] | None = None) -> list[tuple[str, Path]]:
+    """The tiers to judge, each as (label, root), in `backup_roots` order."""
+    return list(zip(_ATTEMPT_TIERS, backup_roots(env), strict=False))
+
+
+def newest_stamp(name: str, roots: list[Path]) -> Stamp:
+    """The newest `name` stamp under any of `roots`."""
+    newest: datetime | None = None
+    which: Path | None = None
+    refused: list[tuple[Path, str]] = []
+    for root in roots:
+        stamp = root / name
+        try:
+            text = stamp.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            if exc.errno in _REFUSED_ERRNOS:
+                refused.append((root, os.strerror(exc.errno or 0)))
+            continue
+        when = instant(text)
+        if when is not None and (newest is None or when > newest):
+            newest, which = when, stamp
+    return Stamp(newest, which, refused)
+
+
+def staleness(now: datetime | None = None, roots: list[Path] | None = None, *,
+              routines_home: Path | None = None) -> Verdict:
+    """The instance's backup state — the one judgement every surface reads.
+
+    Every tier is judged and the worst reported, naming the others; explicit `roots` are judged as
+    ONE tier. A stale tier's detail also says what its last attempt cost, read from the attempts
+    file of `routines_home`.
+    """
+    if roots is not None:
+        return _judge(now, roots)
+    tiers = backup_tiers()
+    if len(tiers) == 1:         # one target: there is no sibling to tell it from
+        return _judge(now, [tiers[0][1]])
+    judged = [(label, _judge(now, [root])) for label, root in tiers]
+    judged.sort(key=lambda row: _WORST_FIRST.index(row[1].state))
+    label, worst = judged[0]
+    cost = (attempt_detail(label, routines_home)
+            if worst.state == "stale" and routines_home is not None else "")
+    others = "; ".join(f"{other} tier: {verdict.state}" for other, verdict in judged[1:])
+    return Verdict(worst.state, f"{label} tier: {worst.detail}{cost} (also — {others})")
+
+
+def _judge(now: datetime | None, roots: list[Path]) -> Verdict:
+    """One verdict over `roots` read as a single tier."""
+    moment = now or datetime.now(UTC)
+    done = newest_stamp(COMPLETED_STAMP, roots)
+    began = newest_stamp(STARTED_STAMP, roots).when
+    if (began is not None and (done.when is None or began > done.when)
+            and moment - began > timedelta(hours=ATTEMPT_BOUND_HOURS)):
+        last = (f"the last COMPLETE one finished {done.when.isoformat()} ({done.path})"
+                if done.when is not None else "no snapshot has ever completed")
+        return Verdict("stale", (
+            f"the state snapshot attempt that started {began.isoformat()} did not "
+            f"complete within {ATTEMPT_BOUND_HOURS}h, and {last}. What it cost is in "
+            f"`.control/{ATTEMPTS_FILE}`; the unit's own log needs a shell: "
+            "`journalctl --user -u rsched-backup`"))
+    if done.when is None:
+        return Verdict("unknown", _why_unknown(roots, done.refused))
+    age = moment - done.when
+    if age <= timedelta(days=STALE_AFTER_DAYS):
+        return Verdict("ok", f"last complete snapshot {done.when.isoformat()} ({done.path})")
+    days = age.days + (1 if age.seconds >= 43200 else 0)
+    return Verdict("stale", (
+        f"the last COMPLETE state snapshot finished {done.when.isoformat()}, about "
+        f"{days} days ago ({done.path}) — rsched-backup.service has not completed since. "
+        "Read it with `journalctl --user -u rsched-backup`"))
+
+
+def _why_unknown(roots: list[Path], refused: list[tuple[Path, str]]) -> str:
+    """Why no completion stamp could be read: refused here, or nowhere to be seen."""
+    if refused:
+        named = "; ".join(f"{root} ({why})" for root, why in refused)
+        return (f"{COMPLETED_STAMP} could not be read under {named} — this "
+                "process may not look there, which says nothing about the "
+                "backup. Check it from a shell that can: "
+                "`ls -la <root>` and `journalctl --user -u rsched-backup`")
+    looked = ", ".join(str(root) for root in roots)
+    return (f"no readable {COMPLETED_STAMP} under any backup root "
+            f"({looked or 'none'}) — the share may not be mounted where this "
+            "process can see it")
+
+
+def attempts_path(routines_home: Path) -> Path:
+    """Where the attempts file lives: local disk a run may read, never the share itself."""
+    return routines_home / ".control" / ATTEMPTS_FILE
+
+
+def newest_attempt(tier: str, routines_home: Path) -> dict | None:
+    """The last recorded attempt of `tier` ("local" / "offbox"), or None. A torn line — what a
+    killed backup leaves — is skipped, and an unreadable file is no record.
+    """
+    rows = read_jsonl(attempts_path(routines_home))
+    return next((row for row in reversed(rows) if row.get("tier") == tier), None)
+
+
+def attempt_detail(label: str, routines_home: Path) -> str:
+    """One clause saying what the last attempt of the tier labelled `label` cost, to close a stale
+    verdict's detail; empty when none is recorded.
+    """
+    row = newest_attempt(_ATTEMPT_TIERS[label], routines_home)
+    if row is None:
+        return ""
+    parts = [(f"the last recorded attempt was {row.get('outcome', 'unknown')} after "
+              f"{row.get('elapsed_s', '?')}s")]
+    if moved := row.get("transferred"):
+        parts.append(f"moving {moved}")
+    if note := row.get("note"):
+        parts.append(str(note))
+    return ". " + ", ".join(parts) + f" ({ATTEMPTS_FILE})"

@@ -5,11 +5,11 @@ from rsched.health.vocab import BLOCKED_EVENTS, INCIDENT, STANDING, STANDING_EVE
 #: The writers that latch to one row a day (or one per latch window) while one fact holds, with
 #: where the latch lives. A `count` over these rows measures daemon uptime, not severity.
 LATCHED_BY_THE_DAY = {
-    "backup_stale": "daemon/backup_watch `_last_filed` — at most once a day while it holds",
-    "migration_due_soon": "daemon/marker_watch — one row a day while the deadline stands",
-    "migration_expired": "daemon/marker_watch — one row a day while the deadline stands",
-    "obligation_overdue": "daemon/owed_watch — one row per routine per day",
-    "answer_undelivered": "daemon/owed_watch — one row per routine or conversation per day",
+    "backup_stale": "daemon/watches/backup `_last_filed` — at most once a day while it holds",
+    "migration_due_soon": "daemon/watches/migration_deadlines — one row a day while the deadline stands",
+    "migration_expired": "daemon/watches/migration_deadlines — one row a day while the deadline stands",
+    "obligation_overdue": "daemon/watches/owed — one row per routine per day",
+    "answer_undelivered": "daemon/watches/owed — one row per routine or conversation per day",
     "process_overhead_high": "engine/overhead_alarm LATCH_HOURS = 24, read back off the stream",
 }
 

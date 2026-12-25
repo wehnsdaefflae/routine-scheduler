@@ -10,7 +10,7 @@ import yaml
 
 from helpers import util_src
 from library_world import _break_sig, _git, build_world
-from rsched.daemon.watches.library_watch import LibraryWatch
+from rsched.daemon.watches.library import LibraryWatch
 from rsched.git import libgit
 from rsched.messages import pending
 
@@ -23,7 +23,7 @@ def world(tmp_path, monkeypatch):
 def test_first_boot_records_head_without_reporting(world):
     """A fresh install must not announce its whole library as drift."""
     server, _lib, routines = world
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     assert pending.load_all(routines) == []
     assert (routines / ".control" / "library-head.json").is_file()
 
@@ -33,13 +33,13 @@ def test_a_commit_that_breaks_a_holder_queues_a_decision(world):
     the Decisions page already settles on entity ids from the existing vocabulary."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()                                   # baseline
+    watch.check()                                   # baseline
 
     (lib / "utils" / "sig" / "main.py").write_text(util_src("sig", secrets="NEW_PIN"),
                                                    encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "sig: require a PIN")
-    watch._check()
+    watch.check()
 
     recs = pending.load_all(routines)
     assert len(recs) == 1
@@ -53,17 +53,17 @@ def test_the_same_gap_is_queued_once_not_once_per_commit(world):
     """Otherwise a busy library turns one real signal into a list nobody reads."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     (lib / "utils" / "sig" / "main.py").write_text(util_src("sig", secrets="NEW_PIN"),
                                                    encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "one")
-    watch._check()
+    watch.check()
     (lib / "utils" / "sig" / "main.py").write_text(
         util_src("sig", secrets="NEW_PIN") + "# unrelated\n", encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "two")
-    watch._check()
+    watch.check()
     assert len(pending.load_all(routines)) == 1
 
 
@@ -71,14 +71,14 @@ def test_a_library_change_that_closes_the_gap_withdraws_its_record(world):
     """A record whose gap is closed asks for a decision nobody needs to make any more."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
+    watch.check()
     assert len(pending.load_all(routines)) == 1
     (lib / "utils" / "sig" / "main.py").write_text(util_src("sig"), encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "sig: the PIN is optional again")
-    watch._check()
+    watch.check()
     assert pending.load_all(routines) == []
 
 
@@ -88,33 +88,33 @@ def test_a_gap_closed_with_the_library_standing_still_is_withdrawn_at_the_next_s
     new process makes at its first check can see the record is moot."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
+    watch.check()
     (routines / "archived").mkdir()                   # a record for a routine that is gone…
     pending.queue(server, kind="library-drift", routine="archived", run_id="",
                   fields={"entity": "archived:secret:X", "node": {}, "head": ""}, summary="s")
     assert len(pending.load_all(routines)) == 2
     monkeypatch.setattr("rsched.secrets.store.load_secrets", lambda *a, **k: {"NEW_PIN": "1234"})
-    LibraryWatch(server)._check()                     # a new process, the same HEAD
+    LibraryWatch(server).check()                     # a new process, the same HEAD
     assert pending.load_all(routines) == []           # …goes with it
 
 
 def test_a_gap_that_is_still_open_keeps_its_record_through_the_sweep(world):
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     _break_sig(lib)
-    watch._check()
-    LibraryWatch(server)._check()
+    watch.check()
+    LibraryWatch(server).check()
     assert [r["fields"]["entity"] for r in pending.load_all(routines)] == ["holder:secret:NEW_PIN"]
 
 
 def test_an_unchanged_head_does_no_work(world):
     server, _lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
-    watch._check()
+    watch.check()
+    watch.check()
     assert pending.load_all(routines) == []
 
 
@@ -131,7 +131,7 @@ def test_git_reads_go_through_the_one_invoker(world, monkeypatch):
         return real(home, *args, **kw)
 
     monkeypatch.setattr(libgit, "git", spy)
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     assert seen[0] == ("rev-parse", "HEAD")
     assert any(a[:2] == ("log", "-1") for a in seen)
 
@@ -145,7 +145,7 @@ def test_a_missing_git_repo_never_reaches_the_tick_guard(world, monkeypatch):
         raise OSError("git is not installed")
 
     monkeypatch.setattr(libgit, "git", boom)
-    LibraryWatch(server)._check()          # no raise: an empty head is "nothing to compare"
+    LibraryWatch(server).check()          # no raise: an empty head is "nothing to compare"
 
 
 def test_a_non_git_library_is_a_no_op(tmp_path, monkeypatch):
@@ -156,7 +156,7 @@ def test_a_non_git_library_is_a_no_op(tmp_path, monkeypatch):
     routines.mkdir()
     server = SimpleNamespace(libraries_home=lib, permissions_home=lib / "permissions",
                              rules_home=lib / "rules", routines_home=routines, machines={})
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     assert not (routines / ".control" / "library-head.json").exists()
 
 
@@ -165,7 +165,7 @@ def test_only_blocking_rows_queue(world):
     bury the genuine signal."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()
+    watch.check()
     (lib / "rules" / "status-page.md").write_text(
         "---\ntags: [a, b, c]\nexpects:\n  fs-write: ['*']\n---\n# rule: status page — x\n",
         encoding="utf-8")
@@ -174,7 +174,7 @@ def test_only_blocking_rows_queue(world):
          "capabilities": {"utils": []}}), encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "status-page expects a root")
-    watch._check()
+    watch.check()
     assert pending.load_all(routines) == []          # the expects: row is an interrupt
 
 
@@ -182,20 +182,19 @@ async def test_head_is_read_on_its_own_interval_not_once_per_tick(world, monkeyp
     """A `rev-parse` is cheap but it is still a FORK, and the scheduler ticks every 5s — 17k
     subprocesses a day on the loop's shared executor to watch a value that moves a handful of
     times. The boot check still runs immediately; the next one waits out CHECK_EVERY_S."""
-    import time
-
-    from rsched.daemon.watches import library_watch
+    from rsched.daemon.watches import cadence, library, library_git
 
     server, _lib, _routines = world
     reads: list[str] = []
-    real_head = library_watch._head
-    monkeypatch.setattr(library_watch, "_head",
+    real_head = library_git.head
+    monkeypatch.setattr(library_git, "head",
                         lambda repo: reads.append(str(repo)) or real_head(repo))
     watch = LibraryWatch(server)
     await watch.tick()                       # boot: read
     await watch.tick()                       # immediately after: skipped
     assert len(reads) == 1
-    watch._last_check = time.monotonic() - library_watch.CHECK_EVERY_S - 1
+    later = cadence.monotonic() + library.CHECK_EVERY_S + 1
+    monkeypatch.setattr(cadence, "monotonic", lambda: later)
     await watch.tick()
     assert len(reads) == 2
 
@@ -227,9 +226,9 @@ def test_a_library_pattern_that_stopped_parsing_reaches_the_health_stream(world)
     so: the lint knew, and nothing ran it."""
     server, lib, routines = world
     watch = LibraryWatch(server)
-    watch._check()                                   # first boot: record HEAD
+    watch.check()                                   # first boot: record HEAD
     _break_converse(lib, routines)
-    watch._check()
+    watch.check()
     rows = [r for r in _health(routines) if r["event"] == "library_doc_unreadable"]
     assert len(rows) == 1, _health(routines)
     assert "converse.py" in rows[0]["detail"] and rows[0]["docs"] == 1
@@ -241,11 +240,11 @@ def test_the_same_breakage_is_not_refiled_at_every_restart(world):
     day latch re-filed 56 rows for 4 routines across 13 restarts on 2026-11-21. A fresh watcher
     over an unchanged, still-broken library files nothing new."""
     server, lib, routines = world
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     _break_converse(lib, routines)
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     for _ in range(3):                                # three restarts, same broken HEAD
-        LibraryWatch(server)._check()
+        LibraryWatch(server).check()
     rows = [r for r in _health(routines) if r["event"] == "library_doc_unreadable"]
     assert len(rows) == 1, [r["detail"] for r in rows]
 
@@ -255,12 +254,12 @@ def test_a_doc_with_only_style_problems_is_not_reported(world):
     today. Telling the fleet about those would make the signal worthless — only a doc nothing
     can READ is a fleet condition."""
     server, lib, routines = world
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     wdir = lib / "workflows"
     wdir.mkdir(exist_ok=True)
     # parses, but its slug does not match its filename and META is incomplete
     (wdir / "tidy.py").write_text('META = {"name": "T", "slug": "other"}\n', encoding="utf-8")
     _git(lib, "add", "-A")
     _git(lib, "commit", "-qm", "a pattern with style problems only")
-    LibraryWatch(server)._check()
+    LibraryWatch(server).check()
     assert [r for r in _health(routines) if r["event"] == "library_doc_unreadable"] == []

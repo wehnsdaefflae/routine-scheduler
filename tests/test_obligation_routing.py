@@ -7,12 +7,12 @@ from datetime import UTC, datetime, timedelta
 
 from helpers import server_for
 from rsched.core.paths import atomic_write_json
-from rsched.daemon.watches import owed_watch
-from rsched.daemon.watches.owed_watch import OwedWatch
+from rsched.daemon.watches.owed import OwedWatch
 from rsched.engine.finish import accounting
 from rsched.engine.goals import obligations
 from rsched.engine.loop.runtime import run_routine
 from rsched.messages import pending
+from rsched.readmodels import owed_work
 from scripted_endpoint import finish
 from servers import authed_client, seeded_server
 
@@ -63,12 +63,12 @@ def test_only_the_routines_own_moves_are_overdue(tmp_path, make_routine):
     make_routine(slug="builder")
     _owe(d, ("b1", ""), ("b2", "operator"), ("b3", "external"), ("b4", "builder"),
          ("b5", "ghost-routine"))
-    owed = {o["id"] for o in owed_watch.overdue(d.parent, TODAY)["owes"]}
+    owed = {o["id"] for o in owed_work.overdue(d.parent, TODAY)["owes"]}
     # the routine's own, and a move owed by a routine that starts no run (nobody can make it)
     assert owed == {"b1", "b5"}
     # the world gets EXTERNAL_DAYS, then it is the routine's to chase again
-    later = TODAY + timedelta(days=owed_watch.EXTERNAL_DAYS + 1)
-    assert "b3" in {o["id"] for o in owed_watch.overdue(d.parent, later)["owes"]}
+    later = TODAY + timedelta(days=owed_work.EXTERNAL_DAYS + 1)
+    assert "b3" in {o["id"] for o in owed_work.overdue(d.parent, later)["owes"]}
 
 
 def test_what_waits_on_the_operator_becomes_his_card_and_his_word_settles_it(tmp_path,
@@ -78,10 +78,10 @@ def test_what_waits_on_the_operator_becomes_his_card_and_his_word_settles_it(tmp
     d = make_routine(slug="owes")
     _owe(d, ("b1", "operator"), ("b2", "operator"), ("b3", "operator"))
     OwedWatch(server).check(TODAY)
-    cards = [r for r in pending.load_all(home) if r["kind"] == owed_watch.OWED_KIND]
+    cards = [r for r in pending.load_all(home) if r["kind"] == owed_work.OWED_KIND]
     assert {c["fields"]["id"] for c in cards} == {"b1", "b2", "b3"}
     OwedWatch(server).check(TODAY + timedelta(days=1))          # one card each, not two
-    assert len([r for r in pending.load_all(home) if r["kind"] == owed_watch.OWED_KIND]) == 3
+    assert len([r for r in pending.load_all(home) if r["kind"] == owed_work.OWED_KIND]) == 3
     by = {c["fields"]["id"]: c for c in cards}
 
     with authed_client(server) as c:
@@ -96,7 +96,7 @@ def test_what_waits_on_the_operator_becomes_his_card_and_his_word_settles_it(tmp
     assert any("marked it DONE" in m.get("text", "") and "seen it" in m["text"] for m in told)
     # "still wanted" holds the next card off for KEPT_DAYS
     OwedWatch(server).check(TODAY + timedelta(days=2))
-    assert not [r for r in pending.load_all(home) if r["kind"] == owed_watch.OWED_KIND]
+    assert not [r for r in pending.load_all(home) if r["kind"] == owed_work.OWED_KIND]
 
 
 def test_a_run_in_flight_cannot_resurrect_what_he_settled(make_routine, scripted):

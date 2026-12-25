@@ -24,7 +24,7 @@ overhead alarm for a recipe already revised, a due-soon marker already deleted, 
 already met. Each is asked of the reader that decides it:
 
 - `obligation_overdue` — does that routine still hold an obligation past the overdue line
-  (`daemon/owed_watch.overdue`, its own writer's judgement)?
+  (`readmodels/owed_work.overdue`, its own writer's judgement)?
 - `process_overhead_high` — does that routine's reading under its CURRENT recipe still say
   `over` (`readmodels/overhead_reading`)? A revised recipe with no measured run has no reading,
   and the alarm would not file on it either, so the row is over: the recipe it judged is gone,
@@ -45,11 +45,13 @@ from datetime import UTC, date, datetime
 from functools import cache
 
 from rsched.core import migration_markers
-from rsched.daemon.watches import backup_watch, owed_watch
 from rsched.fleet import lanes
 from rsched.measures import overhead_reading
 from rsched.runs import registry
 from rsched.scheduling import answer_pickup, pause
+
+from . import owed_work
+from .backup_state import Verdict
 
 
 @cache
@@ -69,9 +71,9 @@ def checker(state) -> Callable[[str, str], bool | None]:
     owed: list[dict[str, list[dict]]] = []      # one obligations walk per call, like `backup`
 
     def backup_stale() -> bool | None:
-        watch: backup_watch.BackupWatch | None = getattr(sched, "backup", None)
-        verdict = watch.current() if watch is not None else None
-        return {"stale": True, "ok": False}.get(verdict[0]) if verdict else None
+        watch = getattr(sched, "backup", None)
+        verdict: Verdict | None = watch.current() if watch is not None else None
+        return {"stale": True, "ok": False}.get(verdict.state) if verdict else None
 
     def undelivered(slug: str) -> bool | None:
         if sched is None or runner is None:
@@ -106,7 +108,7 @@ def checker(state) -> Callable[[str, str], bool | None]:
         home = server.routines_home
         if event == "obligation_overdue":
             if not owed:
-                owed.append(owed_watch.overdue(home, today) if home.is_dir() else {})
+                owed.append(owed_work.overdue(home, today) if home.is_dir() else {})
             return bool(owed[0].get(subject))
         if event == "process_overhead_high":
             reading = overhead_reading.reading(home, subject) if subject else None

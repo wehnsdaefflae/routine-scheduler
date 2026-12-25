@@ -39,8 +39,8 @@ and it is what makes the checklist testable at all: a test can build the 19-nigh
 root-owned home, without a live instance and without `tests/production_guard.py` having anything
 to object to.
 
-WHAT IS DELIBERATELY NOT RE-DERIVED. `daemon/backup_watch.staleness` is already the ONE reader of
-backup state and `web/assetskew` already publishes the build verdict on `/api/status`; both are
+WHAT IS DELIBERATELY NOT RE-DERIVED. `readmodels/backup_state.staleness` is already the ONE reader
+of backup state and `web/assetskew` already publishes the build verdict on `/api/status`; both are
 consumed here as given. A second implementation of either would be a second thing to keep true.
 
 FATAL vs REPORTED — the choice a post-deploy check lives or dies by. A command that exits non-zero
@@ -51,8 +51,8 @@ a deployment with no git stamp to compare. No check here is advisory about THIS 
 the deploy did not land, and a backup that has not completed means the instance is unprotected
 right now, whichever night it broke.
 
-And the one deliberate divergence from `backup_watch`: a backup record that cannot be READ AT ALL
-is a FAIL here, where the daemon's watch calls it `unknown` and claims nothing. The watch is
+And the one deliberate divergence from the daemon's watch: a backup record that cannot be READ AT
+ALL is a FAIL here, where the watch calls it `unknown` and claims nothing. The watch is
 right for a fleet-wide health event filed off a 5-second tick — a share the daemon cannot see is
 not evidence that a backup failed. This command is a person standing at the box he just deployed,
 and F602's lesson is the opposite one: the indicator was ABSENT, a grep returned zero hits, and
@@ -201,7 +201,7 @@ def build_skew(status: dict | None, checkout_version: str, checkout: str = "") -
 
 
 def backup_freshness(state: str, detail: str) -> Check:
-    """`daemon/backup_watch.staleness`'s verdict, read as a post-deploy finding.
+    """`readmodels/backup_state.staleness`'s verdict, read as a post-deploy finding.
 
     Taken as given, never recomputed: that module is the one reader of backup state, and the
     stamp's name, the window and the wording all belong to it. What this adds is the reading an
@@ -221,7 +221,7 @@ def backup_freshness(state: str, detail: str) -> Check:
                      "one. Mount the backup root (or point `RSCHED_MIRROR` at it) and read "
                      "`journalctl --user -u rsched-backup`")
     return Check(CHECK_NAMES[2], NOTE,
-                 f"backup_watch returned an unrecognised state {state!r}: {detail}")
+                 f"backup_state returned an unrecognised state {state!r}: {detail}")
 
 
 def state_path_ownership(stats: list[PathStat], daemon_uid: int,
