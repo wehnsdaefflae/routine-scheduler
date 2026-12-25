@@ -28,6 +28,7 @@ from . import active_runs, engine_process, runner_reap
 from .active_runs import ActiveRun
 from .events import EventBus
 from .llm_tailer import tail_llm_sidecar
+from .llm_tasks import TaskCenter
 
 log = logging.getLogger("rsched.runner")
 
@@ -75,10 +76,11 @@ class Runner:
     and `draining`, which refuses new runs while the daemon is on its way out.
     """
 
-    def __init__(self, server: ServerConfig, bus: EventBus, center=None):
+    def __init__(self, server: ServerConfig, bus: EventBus,
+                 center: TaskCenter | None = None) -> None:
         self.server = server
         self.bus = bus
-        self.center = center   # llm_tasks.TaskCenter: a run is a process, its LLM calls children
+        self.center = center   # a run is a process there, its LLM calls the children
         self.semaphore = asyncio.Semaphore(server.max_concurrent_runs)
         self._supervisors: set[asyncio.Task[None]] = set()
         self.interactive_semaphore = asyncio.Semaphore(INTERACTIVE_SLOTS)
@@ -275,7 +277,8 @@ class Runner:
         log.info("run_started routine=%s run=%s pid=%s reason=%s",
                  run.slug, run.run_id, proc.pid, reason)
         waiter = asyncio.create_task(self._watch_waiting(run))
-        tailer = (asyncio.create_task(tail_llm_sidecar(run.run_dir, self._llm_recorder(run)))
+        tailer = (asyncio.create_task(
+                      tail_llm_sidecar(run.run_dir, self._llm_recorder(run, self.center)))
                   if self.center is not None else None)
         try:
             return await engine_process.wait_keeping_stderr_tail(proc)
@@ -339,14 +342,15 @@ class Runner:
                 self.bus.publish({"event": "run_state", "routine": run.slug,
                                   "run_id": run.run_id, "state": state})
 
-    def _llm_recorder(self, run: ActiveRun) -> Callable[[dict], None]:
+    @staticmethod
+    def _llm_recorder(run: ActiveRun, center: TaskCenter) -> Callable[[dict], None]:
         """The sidecar tailer's callback: attribute each LLM record to this run and hand it to
         the task center.
         """
         def _on(rec: dict) -> None:
             rec["run_id"] = run.run_id
             rec.setdefault("process_id", run.run_id)   # no engine-call scope: run = process
-            self.center.ingest(rec)
+            center.ingest(rec)
         return _on
 
     async def abort(self, run_id: str, home: str = "") -> bool:
