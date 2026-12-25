@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.784.0] — 2026-12-25
+
+### Fixed
+- `rsched -- <command>` dispatches again. `--` is argparse's end-of-options separator, not a
+  flag, and reading it as one sent the command to a help-only stub: `rsched -- validate` died
+  with `'Namespace' object has no attribute 'fn'`, `rsched -- validate foo` exited 2 on
+  "unrecognized arguments", and `rsched -- lint --help` lost lint's flags. Pinned by comparing
+  the separated form's whole help text with the direct one's — the stub prints the same
+  `usage:` line, so a looser assertion passes under the defect.
+- The command listing's ORDER no longer depends on which command was chosen: each is
+  registered at its place in the table, the chosen module's real parser included, so `--help`
+  and argparse's invalid-choice error read the same for every invocation.
+- `run.py` no longer imports `daemon.py` for one constant: `LOG_FORMAT` moved to
+  `instance.py`, the seam every command already imports, and the engine-run path lost three
+  modules with it. That path now has a RATCHET (464 modules, ceiling 475) — the allowlist
+  alone said nothing about a heavy import added inside `run.py`.
+- The import floor fits the fast suite's duration expectation: one case carrying the whole walk
+  (126-146 s under load) became twelve parametrized chunks xdist spreads, each driver running
+  up to three forks at a time — measured here at ~4 s per chunk, 85 s for the whole walk run
+  serially against 216 s. A chunk that overruns kills its driver's process GROUP, so its forks
+  go with it instead of running on.
+
+### Note
+- 0.781.0's entry overstated the lazy CLI's saving. Measured again: the ten other command
+  modules cost **19 ms and 31 modules**, not the ~500 ms those figures imply —
+  `rsched.engine.loop.runtime` alone pulls in 458 modules, and the earlier numbers compared
+  whole-process wall times dominated by it. The earlier entry stands as written; this is the
+  correction.
+
 ## [0.783.0] — 2026-12-25
 
 ### Fixed
