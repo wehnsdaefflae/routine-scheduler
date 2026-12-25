@@ -80,7 +80,7 @@ def test_an_injection_event_carries_the_channel_that_filed_it(tmp_path):
     supervisor redirecting the run from the person who owns it."""
     loop = _Loop(_Ctx(tmp_path))
     feeds.inject_user_message(loop, {"text": "OVERSIGHT DIRECTIVE (rung 1) — do X",
-                                       "via": "oversight", "source": "rung-1"})
+                                     "via": "oversight", "source": "rung-1"})
     loop.ctx.transcript.close()
     ev = _events(tmp_path / "transcript.jsonl")[0]
     assert ev["type"] == "user_injection"
@@ -110,7 +110,7 @@ def test_an_engine_note_still_reads_as_the_engine_not_as_a_channel(tmp_path):
     message claim to be the engine."""
     loop = _Loop(_Ctx(tmp_path))
     feeds.inject_user_message(loop, {"text": "a report arrived", "via": "report",
-                                       "source": "self-audit", "report": True})
+                                     "source": "self-audit", "report": True})
     loop.ctx.transcript.close()
     payload = _events(tmp_path / "transcript.jsonl")[0]["payload"]
     assert payload["source"] == "self-audit"

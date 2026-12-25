@@ -309,8 +309,13 @@ def test_the_repeat_threshold_is_the_engines_own():
     from rsched.engine.loop import repetition
     from rsched.engine.prompt import tails
 
-    # ONE constant: the tail that warns and the row that is filed read the same name
-    assert tails.REPEAT_WARN is repetition.REPEAT_WARN
+    # ONE constant: `tails` imports the name rather than binding a threshold of its own (two equal
+    # small ints would pass an identity check, so the binding itself is what is read)
+    tree = ast.parse(Path(tails.__file__).read_text(encoding="utf-8"))
+    bound = {n.id for n in ast.walk(tree)
+             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    assert not bound & {"REPEAT_WARN", "REPEAT_FAIL"}, "tails keeps its own copy of a threshold"
+    assert tails.REPEAT_WARN == repetition.REPEAT_WARN
     assert repetition.REPEAT_WARN < repetition.REPEAT_FAIL   # filed at the onset, before the end
 
 

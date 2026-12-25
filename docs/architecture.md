@@ -2928,7 +2928,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   `POST /api/runs/{id}/cancel-action` with the turn, which the web records as control.json
   `cancel_action` — the one intent in that file the engine reads MID-turn, because it is blocked
   inside the very call the cancel must stop and would otherwise apply it at a boundary reached
-  only after that call had ended. `engine/control.cancelled_for_turn` turns it into the
+  only after that call had ended. `engine/loop/control.cancelled_for_turn` turns it into the
   `cancelled` callback `run_jailed` polls on the SAME quarter-second look as the abort check, so
   the hottest process runner in the system grows no second wait. It is KEYED BY TURN and that is
   the correctness: a bare flag is read by whichever call is in flight when the engine next looks,

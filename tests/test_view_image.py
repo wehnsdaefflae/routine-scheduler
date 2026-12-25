@@ -292,7 +292,7 @@ def test_inject_user_message_event_carries_attachments(make_routine, tmp_path, m
     monkeypatch.setattr(mediaops, "media_from_paths", lambda _ctx, _rels: [])
     loop = _loop(make_routine, tmp_path)
     feeds.inject_user_message(loop, {"text": "see the screenshot",
-                                       "attachments": ["attachments/shot.png"]})
+                                     "attachments": ["attachments/shot.png"]})
     feeds.inject_user_message(loop, {"text": "plain", "attachments": []})
     events, _off = read_events(loop.ctx.run_dir / "transcript.jsonl")
     evs = [e for e in events if e["type"] == "user_injection"]

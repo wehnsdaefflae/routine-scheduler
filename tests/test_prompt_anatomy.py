@@ -67,7 +67,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         kickoff_message(ctx).split("Begin run ")[1].split(". ", 1)[1],
         # schema-retry contract line (schema_guard.retry_message)
         retry_message(["x"]).splitlines()[-1],
-        # loop.py tails + control.py feeds + history.py pointer
+        # loop.py tails + feeds.py + history.py pointer
         "converge DELIBERATELY",
         "OBSERVATION (budget spent)",   # the reserved finish turn (finishreserve.reserve)
         "read_file the index and the relevant files before relying on memory",
