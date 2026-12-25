@@ -2,8 +2,8 @@
 
 D288 step 1. The operator's resolution was *"Convert fully"*: `llm` and `decide` stop being
 action kinds and one util carries both capabilities. Removing them is cheap; removing them
-WITHOUT this is a regression dressed as a cleanup, because the retired
-handlers each call `ctx.add_usage(...)` and a util call books NOTHING. Convert
+WITHOUT this is a regression dressed as a cleanup, because the retired handlers each called
+`ctx.add_usage(...)` and a util call books NOTHING. Convert
 the actions away as things stand and every token a run spends on inference disappears from its
 own meter, from the usage stream, and from the per-routine cost the operator reads.
 

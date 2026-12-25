@@ -262,9 +262,8 @@ load, where its spend lands, and who gets it.
   checking only that an answer had arrived — four of the five answers in that batch matched the
   ledger exactly, so a blanket "stale re-delivery" reading would have buried the one contradiction.
 - **A background call's tokens book ON COLLECTION, not from its thread** (D167). A handler knows
-  nothing about having been backgrounded — `do_llm` books through `ctx.add_usage` at five sites
-  (two of its own, three in `engine/models/refusal.py`) and `do_decide` at one — so the deferral lives at
-  the single booking point: `RunContext.add_usage` reads the name of the thread it is running on
+  nothing about having been backgrounded — a util's model spend is folded through `ctx.add_usage`
+  (`engine/actions/utilspend.py`) like any other — so the deferral lives at the single booking point: `RunContext.add_usage` reads the name of the thread it is running on
   (`background_parking_key`, matching `BACKGROUND_THREAD_PREFIX`) and PARKS the reading instead of
   folding it. `background.collect` books it at the turn boundary and records `usage_booked` beside
   the call, so the spend and the observation that caused it arrive together. Booking from the
