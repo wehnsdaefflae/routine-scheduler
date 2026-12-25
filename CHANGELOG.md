@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.779.0] — 2026-12-25
+
+### Changed
+
+- **The read models, the daemon's root and three web packages are reworked**, with no behaviour
+  change beyond what is listed here: `readmodels` (its root, `claims`, `health`, `stats`, `search`,
+  `run_view`), the root modules of `daemon`, the modules of `engine/actions` that read, correct and
+  refuse a reply, and `web/questions`, `web/fleet` and `web/routines`. One module per
+  responsibility, named for it; routes keep their paths. Some daemon logger names follow their
+  modules: `rsched.firemiss` is `rsched.daemon.missed_fires`, `rsched.fleet.lane_runs` is
+  `rsched.daemon.lane_chains`. 14 upward imports between packages remain, of 64.
+- **`deploy/backup.sh` holds a signal until the attempt it is recording is closed**, then acts.
+- **`rsched postdeploy` lives in the `cli` package**; its output and exit codes are unchanged, and
+  `deploy/DOCKER.md` lists its fifth check, `model-chain-depth`.
+- **A withdrawn card answers 409** to an answer, decline, defer, snooze, retract or supersede.
+- **Two texts are corrected**: `hook_stream_diverged` no longer says the week strip serves the
+  spool, and the claim audit's reason for a refused send no longer claims to cover its channel.
+
+### Fixed
+
+- **A malformed reply could end the run**: a util call whose `args` were an object or a number, and
+  a memory note name too long to be a file.
+- **A backup cut short was misrecorded**: a signal just after a row was written recorded a finished
+  attempt again as killed, and one just after the off-box start stamp left no row at all.
+- **A withdrawn card could be answered, where no run would read it**, or withdrawn again over its
+  first stamp; a supersession accepted a settled card as the live one.
+- **The config change log missed or misstated edits**: a `rules` change was recorded as the new set
+  replacing itself, and a root command check switched "from now on" was not recorded; a patch
+  refused over another field, such as its rules, still filed `model_role_cleared`.
+- **A lock met while opening the search index threw a good index away**; it is kept.
+- **An answered ask stayed in a run's attention rows**, and a summary written later was missing.
+- **A lane pass that failed before reaching any lane was only a log line**; it files
+  `scheduler_tick_error`.
+- **The claim audit judged every call of a turn by the turn's first outcome**; `rsched gate-replay`
+  counted engine notes, machine deliveries and messages waiting at boot as user replies.
+- **Prompt rows named the wrong turn** after a slash command or a collected child; the child tree
+  stopped at nine levels; a one-line changelog entry was served with a "…" as if it continued.
+
 ## [0.778.0] — 2026-12-25
 
 ### Changed
