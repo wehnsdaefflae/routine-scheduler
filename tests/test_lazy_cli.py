@@ -92,16 +92,41 @@ def test_the_listing_table_matches_what_each_module_really_registers() -> None:
 @pytest.mark.parametrize("command", ["validate", "lint", "reports"])
 def test_the_end_of_options_separator_still_dispatches(command: str) -> None:
     """`--` is argparse's end-of-options marker, not a flag: `rsched -- validate` dispatched to
-    validate before the lazy table and must still. Reading it as a flag reached a help-only stub
-    and died on `Namespace' object has no attribute 'fn'`."""
+    validate before the lazy table and must still. Reading it as a flag reaches a help-only stub
+    — whose own help prints the same `usage: rsched <command>` line, so the HELP TEXTS are
+    compared whole: the stub carries none of the command's flags, and a bare run past the stub
+    dies on `'Namespace' object has no attribute 'fn'`."""
     probe = (
+        "import rsched.cli\n"
+        f"rsched.cli.main([{command!r}, '--help'])\n"
+    )
+    separated = (
         "import rsched.cli\n"
         f"rsched.cli.main(['--', {command!r}, '--help'])\n"
     )
+    env = {"PYTHONPATH": str(SRC)}
+    direct = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
+                            timeout=120, check=False, env=env)
+    after = subprocess.run([sys.executable, "-c", separated], capture_output=True, text=True,
+                           timeout=120, check=False, env=env)
+    assert after.returncode == direct.returncode == 0, after.stderr
+    assert after.stdout == direct.stdout, (
+        f"`rsched -- {command} --help` rendered a different parser than "
+        f"`rsched {command} --help`:\n{after.stdout}\n---\n{direct.stdout}")
+
+
+@pytest.mark.parametrize("command", ["validate", "reports"])
+def test_a_separated_command_runs_rather_than_dying_on_a_stub(command: str) -> None:
+    """The regression itself, without `--help` to hide it: dispatching to a help-only stub left
+    argparse's namespace with no `fn`, so the process died with an AttributeError."""
+    probe = (
+        "import rsched.cli\n"
+        f"raise SystemExit(rsched.cli.main(['--', {command!r}]))\n"
+    )
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
                           timeout=120, check=False, env={"PYTHONPATH": str(SRC)})
-    assert done.returncode == 0, done.stderr
-    assert f"usage: rsched {command}" in done.stdout, done.stdout
+    assert "AttributeError" not in done.stderr, done.stderr
+    assert "has no attribute 'fn'" not in done.stderr, done.stderr
 
 
 def test_the_listing_order_never_depends_on_which_command_was_chosen() -> None:
