@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.778.0] — 2026-12-25
+
+### Changed
+
+- **The engine is reworked, with no change to what a run is shown**: every sub-package of
+  `engine` except the action handlers (`loop`, `finish`, `prompt`, `observations`, `models`,
+  `context`, `budgets`, `oversight`, `children`, `background`, `jobs`, `reminders`, `asks`,
+  `assists`, `files`, `memory`, `goals`, and the action schema and `create_routine`), plus `cli`,
+  `lint`, `authoring`, `library`, the daemon's `watches`, `reap`, `managers` and `background`,
+  and the `items`, `costs` and `decisions` read models. One module per responsibility, named for
+  it: the finish ladder is one table a gate walks, each observation kind has one renderer in one
+  table, the state digest is its own module. The composed prompt and the action schema were
+  compared before and after and are identical.
+- **`python -m rsched.cli` passes its exit code on.** A run that ended `failed` exits 1 and an
+  aborted one 130; a start the engine refused is recorded as `engine_crash` with its exit code,
+  where it read `no_finish`.
+- **A recipe file is written 0644** by a run and by `rsched scaffold` alike.
+- **The oversight evidence counts every failed observation**, not only a top-level exit code.
+  15 upward imports between packages remain, of 64.
+
+### Fixed
+
+- **A resumed run acted again on a supervise-now request an earlier leg had honoured.**
+- **An `allow once` folder grant was not used up by `delete`, `move` or `mkdir`.**
+- **A backgrounded call that landed while results were collected was dropped**; a due job with
+  no recorded state blocked the finish but never opened; an orphaned child row lost the name its
+  parent gave it; a reminder op that was asked back on a finish never applied when sent again.
+- **A supervisor directive naming no next rung was lost as a failed rung**; it keeps the interval.
+- **A tail read of a converted PDF named the wrong pages**, and a media conversion recorded
+  descriptions that were not its own.
+- **The restart event said "cause unrecorded" after every deliberate restart that orphaned
+  runs**; a malformed trigger ledger row raised on every tick and blocked that routine's events;
+  a stale backup's detail read the attempts record from the wrong home.
+- **The cache-gap view re-read every transcript per request** once more than 512 runs were
+  retained; a malformed turn count crashed the cost profile.
+- **Maintenance items sorted by stamp text**, wrong across a clock change; the item index and
+  the prose-closure memo did not notice changes in two of the streams they read.
+- **`rsched` rendered `oversight_failed` and `memory_read` events as raw rows**; a sibling's
+  non-list `tags:` crashed a lint pass; one wrongly shaped settings pattern broke every pattern
+  listing; the routine drafter's prompt named `spawn`, which is no action kind.
+
 ## [0.777.0] — 2026-12-24
 
 ### Changed
