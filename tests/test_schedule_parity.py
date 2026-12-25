@@ -98,7 +98,7 @@ def test_the_same_request_at_a_different_instant_is_not_a_divergence():
     """The identity is the REQUEST, not the instant: a spool record re-read after a clock skew
     is the same armed one-shot, and the switch this check stages is about which rows exist."""
     only_spool, only_stream = one_shots.compare({"alpha": {"so-1": "09:00"}},
-                                                     {"alpha": {"so-1": "09:01"}})
+                                                {"alpha": {"so-1": "09:01"}})
 
     assert (only_spool, only_stream) == ([], [])
 

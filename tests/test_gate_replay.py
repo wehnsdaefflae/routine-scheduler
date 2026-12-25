@@ -83,6 +83,7 @@ def test_only_the_person_speaking_is_a_user_reply():
     assert after({"text": "/util list", "command": True})
     assert not after({"text": "85% of the budget is spent", "source": "engine"})
     assert not after({"text": "the child is done", "via": "hook"})
+    assert not after({"text": "the task itself", "boot": True}), "the opening prompt, not a reply"
 
 
 # ---- the match targets, as the live layer builds them ---------------------------------------

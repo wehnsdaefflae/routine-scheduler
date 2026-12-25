@@ -139,7 +139,7 @@ def _card(request: Request, info: registry.RoutineInfo, *, monthly: dict,
         "improve": info.cfg.improve, "chain_actions": info.cfg.chain_actions,
         "spend": _spend_line(monthly, info.slug),
         # The token COUNT and where this month's rate lands by month end — the spend line
-        # above says what was spent, which never answers "when do I run out" (readmodels/
+        # above says what was spent, which never answers "when do I run out" (readmodels/stats/
         # token_pace.py; no ceiling is claimed, because per-routine token budgets are unset).
         "token_pace": pace(monthly, info.slug),
     }

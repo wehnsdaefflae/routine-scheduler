@@ -51,7 +51,8 @@ class Turn:
 def user_spoke(event: dict) -> bool:
     """Is this event the person speaking to the run, as the live run counts it
     (`ctx.user_replies`)? An answer and a typed command are, and a delivered message is when its
-    channel is the user's; an engine note, recorded as the same event, never is.
+    channel is the user's. Two that are recorded as the same event never are: an engine note,
+    and what waited in the inbox at boot, which is part of the run's opening prompt.
     """
     if event.get("type") == "answer":
         return True
@@ -59,8 +60,11 @@ def user_spoke(event: dict) -> bool:
         return False
     payload = event.get("payload")
     payload = payload if isinstance(payload, dict) else {}
-    return bool(payload.get("command")) or (
-        payload.get("source") != "engine" and channels.user_authored(str(payload.get("via") or "")))
+    if payload.get("command"):
+        return True
+    if payload.get("boot") or payload.get("source") == "engine":
+        return False
+    return channels.user_authored(str(payload.get("via") or ""))
 
 
 def turns(events: list[dict]) -> list[Turn]:
