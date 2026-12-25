@@ -14,15 +14,30 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from rsched.cli import parser as parser_mod
 from rsched.cli.parser import COMMANDS
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 
+#: What the engine-run path may import of `rsched.cli` itself: the parser, the command, the
+#: config seam and the event renderer. A command module that is not `run` here means the parser
+#: imported something it was not asked for.
+ENGINE_RUN_CLI_MODULES = {"parser", "run", "instance", "render", "__main__"}
+
+#: A RATCHET on the whole import cost of that path, measured at 464 `rsched` modules with a
+#: little slack. Without it the test passes while `run.py` grows a heavy new import — three
+#: were added experimentally and nothing noticed. Shrink it when the number shrinks; a rise
+#: needs a reason in the commit that raises it.
+ENGINE_RUN_MODULE_CEILING = 475
+
+
 def test_the_engine_run_path_imports_no_other_subcommand_and_no_web() -> None:
     """The spawn the daemon pays for every run: neither rsched.web nor any command module other
-    than its own (plus the shared instance/daemon/render helpers run.py itself imports) may
-    load. An over-eager import here is paid hundreds of times a day."""
+    than its own may load, and the whole `rsched` import count stays under its ceiling — the
+    allowlist alone says nothing about a heavy import added INSIDE run.py."""
     probe = (
         "import sys\n"
         "import rsched.cli\n"
@@ -31,15 +46,28 @@ def test_the_engine_run_path_imports_no_other_subcommand_and_no_web() -> None:
         "except SystemExit:\n"
         "    pass\n"
         "assert 'rsched.web' not in sys.modules, 'rsched.web loaded on the engine-run path'\n"
-        "own = {'parser', 'run', 'instance', 'daemon', 'render', '__main__'}\n"
+        f"own = {ENGINE_RUN_CLI_MODULES!r}\n"
         "others = [m for m in sys.modules if m.startswith('rsched.cli.')\n"
         "          and m.rsplit('.', 1)[-1] not in own]\n"
         "assert not others, 'other command modules loaded: ' + repr(others)\n"
+        "loaded = len([m for m in sys.modules if m.startswith('rsched')])\n"
+        f"assert loaded <= {ENGINE_RUN_MODULE_CEILING}, (\n"
+        "    'the engine-run path imports ' + str(loaded) + ' rsched modules, over the "
+        f"ceiling of {ENGINE_RUN_MODULE_CEILING}')\n"
     )
     env = {"PYTHONPATH": str(SRC)}
     done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
                           timeout=120, check=False, env=env)
     assert done.returncode == 0, done.stderr
+
+
+def test_one_commands_logging_format_costs_no_other_commands_module() -> None:
+    """`run.py` imported `daemon.py` for one constant, which pulled three more modules into
+    every run and child spawn. A shared constant belongs with the seam every command already
+    imports."""
+    run_src = (SRC / "rsched/cli/run.py").read_text(encoding="utf-8")
+    assert "from .daemon import" not in run_src
+    assert "LOG_FORMAT" in (SRC / "rsched/cli/instance.py").read_text(encoding="utf-8")
 
 
 def test_the_listing_table_matches_what_each_module_really_registers() -> None:
@@ -59,6 +87,42 @@ def test_the_listing_table_matches_what_each_module_really_registers() -> None:
         for choice in sub._choices_actions:
             assert choice.help == COMMANDS[choice.dest][1], (
                 f"{choice.dest}: the module's help line moved; update COMMANDS")
+
+
+@pytest.mark.parametrize("command", ["validate", "lint", "reports"])
+def test_the_end_of_options_separator_still_dispatches(command: str) -> None:
+    """`--` is argparse's end-of-options marker, not a flag: `rsched -- validate` dispatched to
+    validate before the lazy table and must still. Reading it as a flag reached a help-only stub
+    and died on `Namespace' object has no attribute 'fn'`."""
+    probe = (
+        "import rsched.cli\n"
+        f"rsched.cli.main(['--', {command!r}, '--help'])\n"
+    )
+    done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True,
+                          timeout=120, check=False, env={"PYTHONPATH": str(SRC)})
+    assert done.returncode == 0, done.stderr
+    assert f"usage: rsched {command}" in done.stdout, done.stdout
+
+
+def test_the_listing_order_never_depends_on_which_command_was_chosen() -> None:
+    """The stubs promise a listing that does not move. Registering the chosen command's real
+    parser out of table order would reorder `--help` and the invalid-choice error for that one
+    invocation — visible to a person, invisible to a test that only reads one of them."""
+    orders = []
+    for words in ([], ["validate"], ["census"], ["run-once"], ["nosuch"], ["--", "lint"]):
+        parser = argparse.ArgumentParser(prog="rsched")
+        sub = parser.add_subparsers(dest="cmd", required=True)
+        choice = parser_mod._chosen(words)
+        chosen_module = COMMANDS[choice][0] if choice else None
+        for name, (module, line) in COMMANDS.items():
+            if name in sub.choices:
+                continue
+            if module == chosen_module:
+                importlib.import_module(f"rsched.cli.{module}").add_parser(sub)
+            else:
+                sub.add_parser(name, help=line)
+        orders.append(list(sub.choices))
+    assert all(order == list(COMMANDS) for order in orders), orders
 
 
 def test_an_unknown_command_still_names_every_choice() -> None:

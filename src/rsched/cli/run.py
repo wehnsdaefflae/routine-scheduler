@@ -19,7 +19,6 @@ from rsched.engine.loop import control, runtime
 from rsched.runs.registry import homes_fingerprint
 
 from . import instance
-from .daemon import LOG_FORMAT
 from .render import render_event
 
 #: A finished run's status → the process exit code. A partial run did its job as far as it
@@ -96,7 +95,7 @@ def cmd_engine_run(args: argparse.Namespace) -> int:
     # First, in the daemon's line shape: the daemon re-emits a finished run's stderr by the level
     # name in each line. WARNING, because it re-emits nothing below that and holds the pipe in
     # its memory.
-    logging.basicConfig(level=logging.WARNING, format=LOG_FORMAT)
+    logging.basicConfig(level=logging.WARNING, format=instance.LOG_FORMAT)
     # Before anything is spawned that would inherit the old rank: under memory pressure the
     # kernel then takes a run, never the daemon.
     if problem := oomrank.mark_run_expendable():

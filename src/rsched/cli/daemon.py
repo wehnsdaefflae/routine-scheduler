@@ -21,7 +21,6 @@ log = logging.getLogger("rsched")
 #: The one log line shape: the daemon's own log, and an engine process's stderr, which the
 #: daemon scans for `WARNING`/`ERROR` to re-emit after a clean finish — so the level name has to
 #: be in the line.
-LOG_FORMAT = "%(asctime)s %(name)s %(levelname)s %(message)s"
 
 #: How long a shutdown waits for open requests. The console's WebSocket streams never close on
 #: their own, so an unbounded wait would hang every restart.
@@ -36,7 +35,7 @@ def cmd_daemon(_args: argparse.Namespace) -> int:
 
     from rsched.web.app import create_app
 
-    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+    logging.basicConfig(level=logging.INFO, format=instance.LOG_FORMAT)
     first_boot.ensure_config()   # a fresh deploy gets a config with tokens, so the API is not open
     server, problems = instance.read_config()
     homes = {"libraries_home": server.libraries_home, "routines_home": server.routines_home}

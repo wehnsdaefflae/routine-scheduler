@@ -25,7 +25,7 @@ decided in conversation before any finding exists says so and carries none.
 
 ---
 
-The five entries below were decided in the 1.0 rework session on the operator's order to hand
+The entries below were decided in the 1.0 rework session on the operator's order to hand
 bounded tooling work to the builder; none carries a finding id. For each of them: the source tree
 was reorganized into layered packages in 0.775.0 to 0.779.0 (`tests/test_layers.py` `LAYERS`,
 `docs/architecture.md`), so a path in a recipe, a memory note or `.codemap/` that predates it is

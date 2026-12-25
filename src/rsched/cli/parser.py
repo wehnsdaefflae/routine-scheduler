@@ -1,10 +1,9 @@
 """The `rsched` argument parser: every command named here, none of them imported until chosen.
 
-Importing a command module costs its whole dependency tree, and the parser used to import all
-of them to build the listing — hundreds of modules more than the one chosen command needs, paid
-at every process start, including the daemon's `engine-run` spawn for every run and child. The
-table below carries what the LISTING needs (each command's name and help, in order); the chosen
-command's module is imported only once it is chosen. A command's FLAGS still live beside its
+Importing a command module costs its whole dependency tree, and the listing needs only each
+command's name and help — so the table below carries those, in order, and the chosen command's
+module is imported only once it is chosen. The daemon pays this at every `engine-run` spawn,
+for every run and every child. A command's FLAGS still live beside its
 body in its module's `add_parser`; `--help` and the unknown-command error render from help-only
 stubs, byte-identical to the imported listing (pinned by the lazy-CLI tests).
 """
@@ -43,12 +42,17 @@ COMMANDS: dict[str, tuple[str, str]] = {
 
 
 def _chosen(argv: list[str]) -> str | None:
-    """The command `argv` names, or None — no token, a flag first, or an unknown word. Every
-    None path builds the full help-only listing, so what it renders never depends on this.
+    """The command `argv` names, or None — no token, a flag first, or an unknown word.
+
+    `--` is argparse's END-OF-OPTIONS separator, not a flag: `rsched -- validate` dispatches to
+    validate, so the word after it is the command. Every None path builds the full help-only
+    listing, so what it renders never depends on this.
     """
-    for token in argv:
-        if not token.startswith("-"):
-            return token if token in COMMANDS else None
+    for word in argv:
+        if word == "--":
+            continue
+        if not word.startswith("-"):
+            return word if word in COMMANDS else None
         return None  # a flag before any command: -h/--help, or argparse's own error either way
     return None
 
@@ -59,10 +63,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="rsched", description="LLM agent routine scheduler")
     sub = parser.add_subparsers(dest="cmd", required=True)
     choice = _chosen(words)
-    if choice is not None:
-        importlib.import_module(f".{COMMANDS[choice][0]}", package=__package__).add_parser(sub)
-    for name, (_module, line) in COMMANDS.items():
-        if name not in sub.choices:
+    chosen_module = COMMANDS[choice][0] if choice else None
+    # Registered IN TABLE ORDER, each name at its own place: the chosen command's module is
+    # imported when its first name comes up, and it registers every command it owns (one module
+    # may own several). The listing and argparse's invalid-choice error therefore read the same
+    # whichever command was chosen, which is what the help-only stubs promise.
+    for name, (module, line) in COMMANDS.items():
+        if name in sub.choices:
+            continue                                  # its module registered it a moment ago
+        if module == chosen_module:
+            importlib.import_module(f".{module}", package=__package__).add_parser(sub)
+        else:
             sub.add_parser(name, help=line)
     args = parser.parse_args(words)
     return args.fn(args)

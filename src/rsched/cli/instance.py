@@ -14,6 +14,10 @@ from rsched.config import ServerConfig, load_server_config
 from rsched.core.paths import expand
 from rsched.runs import registry
 
+#: The log line every command writes. It lives HERE, with the seam each command already
+#: imports, so one command's logging format costs no import of another command's module.
+LOG_FORMAT = "%(asctime)s %(name)s %(levelname)s %(message)s"
+
 
 def read_config() -> tuple[ServerConfig, list[str]]:
     """This instance's config and what is wrong with it."""
