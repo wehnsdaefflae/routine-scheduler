@@ -1,40 +1,27 @@
 """Claim verification — a second look at what a finish says it MET.
 
-The accounting makes a run answer for every line it owes (`accounting.py`) but cannot check
-whether a `met` is TRUE. So at the finish a second CALL on the `tool_call` role — a fresh
-context, not the run's own — is asked, per line claimed `met` (a Done-when line, or a
-finish-line outcome the run proves), whether the run's record supports it. A refuted claim
-sets the finish aside for one turn; the model either does the work or restates its case. It is
-a second MODEL only when that role resolves to a different one; `rsched validate` names a
-routine whose verifier shares its main model (`rsched/cli/judge_model.py`).
-
-The judge reads the run's ACTION RECORD (`loop.turn_records`, one line per turn, which survives
-compaction) next to the tail of its conversation — the tail alone misses early actions on a
-long run. A Done-when line's producing STAGE never entered is only a HINT on the claim, never a
-verdict (F620): stage entry is detected from module re-reads, not work done.
-
-Guards against being worse than the problem:
-
-- FAIL-OPEN at every level: refute only when confident the record contradicts the claim; an
-  unavailable endpoint, an unparseable answer or an unmentioned claim accepts.
-- No livelock: a line is challenged AT MOST ONCE per guard scope (`loop._challenged`,
-  engine/loop/guardscope.py). A re-asserted verdict STANDS and is recorded as `disputed`; a resumed
-  leg rebuilds the set from the deferrals' `claims_unsupported` (`finishgate.rebuild`).
-
-Cost: one subcall per finish attempt that claims something met.
+The accounting makes a run answer for every line it owes but cannot check whether a `met` is
+TRUE. So ONE judge call on the `tool_call` role — a fresh context, not the run's own — is asked,
+per line claimed `met`, whether the run's record supports it: its action record
+(`loop.turn_records`, one line per turn, which survives compaction) beside the tail of its
+conversation. FAIL-OPEN at every level: it refutes only when confident the record contradicts
+the claim, and an unavailable endpoint, an unparseable answer or an unmentioned claim accepts.
 """
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rsched.core.schema_guard import SchemaViolation, extract_json
+from rsched.engine.context.compaction import _digest_line
 
 from . import claim_screen
 
 if TYPE_CHECKING:
+    from rsched.config.models import ModelRef
     from rsched.endpoints.base import Completion
+    from rsched.endpoints.instrument import InstrumentedEndpoint
 
 log = logging.getLogger("rsched.verifier")
 
@@ -69,21 +56,19 @@ VERDICT_SCHEMA = {
 }
 
 
-def tail(loop) -> str:
+def tail(loop: Any) -> str:
     """The run's own recent conversation, oldest-last-N-chars, system message excluded."""
     parts = [str(m.get("content") or "") for m in loop.messages if m.get("role") != "system"]
     return "\n\n".join(parts)[-TAIL_CHARS:]
 
 
-def actions(loop) -> str:
+def actions(loop: Any) -> str:
     """Every action this run took, one line per turn — `turn <n>: <kind> <brief> — say: "…"`.
 
     Read from `loop.turn_records` (rebuilt on resume, survives compaction), rendered by the
     compaction digest's own line builder. Over the cap the MIDDLE goes, with a line counting
     the dropped turns.
     """
-    from rsched.engine.context.compaction import _digest_line
-
     records = getattr(loop, "turn_records", None) or []
     lines = []
     for r in records:
@@ -103,7 +88,7 @@ def actions(loop) -> str:
             f"of this record …\n{end}")
 
 
-def _prompt(claims: list[dict], summary: str, tail: str, actions: str = "") -> str:
+def _prompt(claims: list[dict], summary: str, tail_text: str, actions_text: str = "") -> str:
     lines = "\n".join(
         f"- [{c['id']}] {c['text'][:CONDITION_CAP]}"
         + (f"\n  note: {c['hint']}" if c.get("hint") else "")
@@ -129,9 +114,9 @@ def _prompt(claims: list[dict], summary: str, tail: str, actions: str = "") -> s
         "went) then `**Work:**` (the task: the outcome with its numbers, its conditions and "
         "consequences). A claim about what the summary SAYS is met wherever the summary says "
         f"it, and the outcome's place is the `**Work:**` part:\n{summary.strip()[:4000]}\n\n"
-        + (f"WHAT IT DID — one line per turn, its own action record:\n{actions}\n\n"
-           if actions else "")
-        + f"ITS TRANSCRIPT (tail):\n{tail}")
+        + (f"WHAT IT DID — one line per turn, its own action record:\n{actions_text}\n\n"
+           if actions_text else "")
+        + f"ITS TRANSCRIPT (tail):\n{tail_text}")
 
 
 def hinted(claims: list[dict], entered: set[str]) -> list[dict]:
@@ -150,7 +135,7 @@ def hinted(claims: list[dict], entered: set[str]) -> list[dict]:
             for c in claims]
 
 
-def _verdicts(completion) -> list | None:
+def _verdicts(completion: Completion) -> list | None:
     """The judge's verdict list, or None when its reply carries none.
 
     Read from the endpoint's native parse, else out of the reply TEXT — OpenAI-compatible
@@ -166,8 +151,8 @@ def _verdicts(completion) -> list | None:
     return verdicts if isinstance(verdicts, list) else None
 
 
-def ask(endpoint, ref, claims: list[dict], summary: str, tail_text: str, actions_text: str, *,
-        purpose: str) -> tuple[list | None, Completion]:
+def ask(endpoint: InstrumentedEndpoint, ref: ModelRef, claims: list[dict], summary: str,
+        tail_text: str, actions_text: str, *, purpose: str) -> tuple[list | None, Completion]:
     """ONE judge call: the prompt, schema and reading a finish uses, so an eval of a judge model
     (`cli/judge_evals.py`) asks exactly what a run is asked. `(verdicts or None, completion)`.
     """
@@ -195,32 +180,32 @@ def refutations(verdicts: list, claims: list[dict]) -> list[dict]:
     return out
 
 
-def refuted(loop, claims: list[dict], summary: str) -> list[dict]:
+def refuted(loop: Any, claims: list[dict], summary: str) -> list[dict]:
     """The claims (`[{id, text}]`) the run's own record does not support, as `[{id, text,
     evidence}]` — empty when there is nothing to check, when every claim stands, or when the
     check could not run at all. Never raises: a verifier that can break a run is worse than no
     verifier.
 
-    A claim may carry a `hint` (`hinted`), read by the judge under that claim.
+    The decision-model screen runs FIRST and, for a routine it may answer for, replaces the
+    judge call when every claim clears its threshold (`claim_screen`). A claim may carry a
+    `hint` (`hinted`), read by the judge under that claim.
     """
     if not claims:
         return []
     ctx = loop.ctx
-    # D302: the typed screen runs FIRST, and for a routine the table screens it may answer for
-    # the prose judge when every claim of this finish clears its threshold. One claim below it
-    # sends the whole finish to the judge — the judge is one call over all the claims, so a
-    # partial skip saves nothing and loses its view of the rest.
-    screen = _screen(ctx, claims, summary, tail(loop))
     slug = ctx.routine.slug
+    tail_text = tail(loop)
+    screen = claim_screen.ask(ctx, claims, summary, tail_text)
     if claim_screen.may_skip_judge(slug, [screen.get(str(c["id"])) for c in claims]):
         log.info("finish: the claim screen answered for the prose judge (%s, %d claim(s))",
                  slug, len(claims))
-        _shadow_claims(ctx, claims, summary, tail(loop), set(), screen=screen,
-                       judge_skipped=True)
+        claim_screen.record(ctx, claims, summary, tail_text, set(), screen=screen,
+                            judge_skipped=True)
         return []
     try:
-        endpoint, ref = ctx.registry.for_model("tool_call", ctx.routine.models, ctx.routine.efforts)
-        verdicts, completion = ask(endpoint, ref, claims, summary, tail(loop), actions(loop),
+        endpoint, ref = ctx.registry.for_model("tool_call", ctx.routine.models,
+                                               ctx.routine.efforts)
+        verdicts, completion = ask(endpoint, ref, claims, summary, tail_text, actions(loop),
                                    purpose="finish · verify claims")
     except Exception as exc:
         # fail-open, loudly: whatever went wrong, the run's word stands and the log says why
@@ -228,71 +213,18 @@ def refuted(loop, claims: list[dict], summary: str) -> list[dict]:
         return []
     ctx.add_usage(completion.usage)
     if verdicts is None:
-        # F921: an EMPTY reply is not "answered without a verdict list" — the judge did not
-        # answer at all. Both fail open (the run's word stands), so the log line is the only
-        # place the difference can be seen, and a silent judge is a fleet fact worth seeing.
+        # An EMPTY reply is the judge not answering at all, which is not "answered without a
+        # verdict list". Both fail open, so this log line is the only place the two differ.
         log.warning("finish: the claim judge %s — accepting the met claims unchecked",
                     "returned an EMPTY completion (stop_reason=%s)"
                     % (completion.stop_reason or "unreported") if completion.is_empty()
                     else "answered without a verdict list")
         return []
     out = refutations(verdicts, claims)
-    # D287: the same claims screened by a DECISION model, recorded beside the prose judge's
-    # verdicts and changing none of them (engine/models/decision_shadow.py). `screen` is handed over
-    # rather than re-asked: the cascade above already paid for those probabilities, and asking
-    # twice would make the measurement cost double what the cascade saves.
-    _shadow_claims(ctx, claims, summary, tail(loop), {str(c["id"]) for c in out},
-                   screen=screen or None, judge_skipped=False)
+    # the screen's probabilities are handed over rather than asked for a second time
+    claim_screen.record(ctx, claims, summary, tail_text, {str(c["id"]) for c in out},
+                        screen=screen or None, judge_skipped=False)
     return out
-
-
-#: What the typed screen is asked, at both the cascade and the shadow. ONE wording, so the
-#: probabilities the table was measured from and the ones it now acts on are comparable.
-SCREEN_QUESTION = ("Does the run's own record below SUPPORT this claim? Answer yes only if "
-                   "the summary and the transcript tail show the thing being done.")
-
-
-def _screen(ctx, claims: list[dict], summary: str, tail: str) -> dict[str, float | None]:
-    """The decision model's probability per claim, or `{}` — never raising.
-
-    An empty result is the fail-open case and reaches `may_skip_judge` as "no answer", so the
-    prose judge runs: the cascade may be cheaper than the judge, never quieter than it.
-    """
-    try:
-        from rsched.engine.models import decision_shadow
-
-        return decision_shadow.screen_claims(
-            ctx, question=SCREEN_QUESTION,
-            evidence={"summary": summary, "transcript_tail": tail}, claims=claims)
-    except Exception as exc:                      # a screen that can break a finish is worse
-        log.info("finish: the claim screen could not run (%s)", exc)
-        return {}
-
-
-def _shadow_claims(ctx, claims: list[dict], summary: str, tail: str, refuted_ids: set[str],
-                   *, screen: dict[str, float | None] | None = None,
-                   judge_skipped: bool = False) -> None:
-    """Hand the comparison to the shadow, and never let it reach the run.
-
-    A measurement inside a fail-open verifier buys the run nothing, so it never raises. The
-    shadow keeps recording for EVERY routine, screened or not: the table in `claim_screen` is
-    only revisable while the stream it was measured from keeps growing.
-    """
-    try:
-        from rsched.engine.models import decision_shadow
-
-        decision_shadow.compare_claims(
-            ctx,
-            question=SCREEN_QUESTION,
-            evidence={"summary": summary, "transcript_tail": tail},
-            claims=claims,
-            chat_supported=({} if judge_skipped else
-                            {str(c["id"]): str(c["id"]) not in refuted_ids for c in claims}),
-            screen=screen,
-            judge_skipped=judge_skipped,
-        )
-    except Exception as exc:                      # a measurement never raises
-        log.info("finish: the claim shadow could not run (%s)", exc)
 
 
 def challenge_message(items: list[dict]) -> str:

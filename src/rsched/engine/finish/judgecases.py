@@ -1,15 +1,11 @@
-"""The CLAIM JUDGE's past calls, rebuilt as cases a judge model can be measured on (D259, D266).
+"""The CLAIM JUDGE's past calls, rebuilt as cases a judge model can be measured on.
 
-The verifier (`engine/finish/verifier.py`) refutes a finish's `met` lines and is never itself
-measured. Every refutation it made is in the archive: a finish deferral carrying
-`claims_unsupported`, the claim and the judge's objection in its message, and — on the run's next
+Every refutation the verifier made is in the archive: a finish deferral carrying
+`claims_unsupported`, the claim and the judge's objection, and — on the run's next standing
 finish — whether the run conceded the line or re-asserted it (`stopping_update.disputed`). This
-module turns one run's events into those cases, with the judge's INPUTS rebuilt as they stood at
-that moment: the finish summary, the conversation tail and the action record, through the verifier's
-own readers over the replayed conversation, so a re-asked judge reads what the first one read.
-
-Pure: events in, case dicts out. Reading the homes and calling a model are `cli/judge_evals.py`'s.
-A sensor deferral (`checks_failed`, engine/finish/exitchecks.py) is not a judge call and is skipped.
+turns one run's events into those cases, with the judge's INPUTS rebuilt as they stood at that
+moment through the verifier's own readers, so a re-asked judge reads what the first one read.
+Pure: events in, case dicts out. A sensor deferral (`checks_failed`) is not a judge call.
 """
 
 from __future__ import annotations
@@ -21,8 +17,8 @@ from rsched.engine.loop.history import replay_messages
 
 from . import verifier
 
-#: One objection as `verifier.challenge_message` writes it. A deferral recorded before the
-#: payload carried `objections` is read through this; the message is the engine's own output.
+#: One objection as `verifier.challenge_message` writes it — how a deferral whose payload
+#: carries no `objections` list is read; the message is the engine's own output.
 OBJECTION_RE = re.compile(
     r"^- \[(?P<id>[^\]\n]+)\] (?P<text>[^\n]*)\n  objection: (?P<evidence>[^\n]*)$", re.MULTILINE)
 
@@ -38,6 +34,7 @@ def objections(payload: dict) -> list[dict]:
 
 
 def is_judge_deferral(event: dict) -> bool:
+    """Is this event a finish the prose JUDGE set aside (not a sensor's `checks_failed`)?"""
     payload = event.get("payload") or {}
     return (event.get("type") == "observation" and payload.get("kind") == "finish"
             and bool(payload.get("rejected")) and bool(payload.get("claims_unsupported"))

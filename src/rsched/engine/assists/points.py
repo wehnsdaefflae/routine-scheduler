@@ -70,7 +70,7 @@ CARRIERS = ("observation_tail", "engine_note", "held_turn", "prompt_section")
 #: reaches yet — the gap the registry exists to make readable.
 #:
 #: `guard` is the ENGINE's own face, added in step 6: the finish gate's ladder
-#: (`engine/finish/gate.py`) declares its rungs and asks this table whether each may be
+#: (`engine/finish/rungs.py`) declares its rungs and asks this table whether each may be
 #: put to a given finish. It is the first mechanism here that is not an authored hook — which
 #: is the half of the operator's ask the other four could not satisfy, since "extend the
 #: harness² features we already started" means a FEATURE registering at a point, not only a
@@ -142,12 +142,12 @@ POINTS: dict[str, Point] = dict([
     # `guard` joined this row in step 6. The finish gate's ladder was always the mechanism
     # firing MOST at this point — nine rungs, five of them repeating one access policy by hand
     # — and the table named only the two authored faces that ride it.
-    # `engine/finish/gate.py` declares each rung and asks this table whether it may be put
+    # `engine/finish/rungs.py` declares each rung and asks this table whether it may be put
     # to a finish, so the point governs the gate instead of describing it (the step-4 correction,
     # applied to the gate).
     _p("pre-finalize", "a finish was emitted and has not been accepted", ("remind",),
        "held_turn", ("reminder", "rule", "guard"),
-       "engine/finish/gate.py (the gate's ladder, assist.at_finish) "
+       "engine/finish/rungs.py (the gate's ladder, assist.at_finish) "
        "+ engine/loop/loop.py::_finish (remind.at_finish)"),
     _p("question", "the run asked a person something", ("remind", "action"),
        "observation_tail", ("reminder",),
@@ -188,7 +188,7 @@ LIVE_POINTS = tuple(n for n, p in POINTS.items() if p.live)
 #: `state/hooks-design.md` (2026-10-18) says `hold_before_action` is the only delivery that can
 #: change what runs, because "every other moment rides an observation or a prompt section".
 #: That was true when it was written. It is not true of this engine: the pre-finish rung
-#: (`engine/finish/gate.py` asking `assist.at_finish`) SETS THE FINISH ASIDE, so the run takes
+#: (`engine/finish/rungs.py` asking `assist.at_finish`) SETS THE FINISH ASIDE, so the run takes
 #: a turn it would not have taken. It costs a turn and it alters control flow, which is what the
 #: rule is about — building this table is what made the second one visible.
 #:

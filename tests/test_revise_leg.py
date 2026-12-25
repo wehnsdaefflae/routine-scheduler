@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from helpers import health_events, server_for
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.endpoints.base import EndpointError
-from rsched.engine.finish import gate, reviseleg
+from rsched.engine.finish import reviseleg, rungs
 from rsched.engine.loop.runtime import run_routine
 from rsched.messages.inbox import file_message
 from rsched.runs.revise import NARROW, write_revise_marker
@@ -239,9 +239,9 @@ def test_the_task_rungs_are_declared_off_on_a_revise_leg():
                # D200's rung joins them: the leg exists BECAUSE the proposing leg already
                # answered the ask, so asking it again would defer the edit's own finish.
                "recipe_verdict"}
-    for key in gate.RUNG_KEYS:
-        normal = gate.eligible(SimpleNamespace(_finish_reserved=False), ctx, key)
-        leg = gate.eligible(
+    for key in rungs.RUNG_KEYS:
+        normal = rungs.eligible(SimpleNamespace(_finish_reserved=False), ctx, key)
+        leg = rungs.eligible(
             SimpleNamespace(_finish_reserved=False, revise_leg=True), ctx, key)
         assert normal is True
         assert leg is (key not in skipped), key

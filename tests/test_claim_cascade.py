@@ -48,8 +48,8 @@ def _claims(*texts):
 def _screen(monkeypatch, probabilities):
     """Stub the typed screen and capture what the shadow was handed."""
     recorded: list[dict] = []
-    monkeypatch.setattr(verifier, "_screen", lambda *a, **k: dict(probabilities))
-    monkeypatch.setattr(verifier, "_shadow_claims",
+    monkeypatch.setattr(claim_screen, "ask", lambda *a, **k: dict(probabilities))
+    monkeypatch.setattr(claim_screen, "record",
                         lambda *a, **k: recorded.append(dict(k)))
     return recorded
 
@@ -158,6 +158,6 @@ def test_the_screen_and_the_shadow_ask_the_very_same_question(tmp_path):
     probabilities answered to another would compare two different quantities."""
     import inspect
 
-    src = inspect.getsource(verifier)
-    assert src.count("SCREEN_QUESTION") >= 3, (
-        "the screen and the shadow must both use verifier.SCREEN_QUESTION")
+    src = inspect.getsource(claim_screen)
+    assert src.count("question=QUESTION") == 2, (
+        "the screen and the shadow must both use claim_screen.QUESTION")

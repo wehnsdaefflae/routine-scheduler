@@ -1,36 +1,10 @@
-"""STAGE EXIT CHECKS — deterministic sensors a `met` claim meets before the LLM verifier.
+"""STAGE EXIT CHECKS — deterministic sensors a `met` claim meets before the prose judge.
 
-A Done-when line names the stage that produces it (`- d2 · publish — the page is published`),
-and until now the only judge of `met` was a model reading a transcript tail
-(engine/finish/verifier.py), fail-open by design. Where the outcome is a FILE, the proof is
-mechanical: either the page was written this run or it was not. So a stage module may DECLARE its
-outputs in frontmatter, and those declarations are checked without a model call:
-
-    ---
-    outputs:
-      - path: state/signal.json
-        check: written_this_run
-      - path: state/signal.json
-        check: state
-        key: generated
-        equals: today
-        binding: true
-      - check: script
-        name: check_publish
-    ---
-
-    # Step: publish — …
-
-THE ONE RULE, inherited from the run gate's checks (gates/checks.py): a check may refute a claim
-only when it KNOWS the output is missing. A declaration it cannot read, a script that will not
-run, a path it cannot resolve — none of those refute anything; they are recorded as unknown and
-the claim goes to the judge as before. A wrong objection costs the run a turn and teaches it to
-dismiss the gate; a missed one costs nothing that the verifier was catching anyway.
-
-`binding` is the one thing a sensor has that the judge does not: the judge keeps the last word
-(a re-asserted `met` stands as `disputed`), because it reads a tail and can be wrong about work
-it cannot see. A binding check read the filesystem, so a re-asserted `met` over a still-failing
-binding check is recorded `unmet (check failed)` instead.
+A Done-when line names the stage that produces it, and a stage module may DECLARE its outputs
+in frontmatter (`declared`); those are checked with no model call. THE ONE RULE: a check may
+refute a claim only when it KNOWS the output is missing — a declaration it cannot read, a script
+that will not run, a path it cannot resolve refute nothing, because a wrong objection costs the
+run a turn and teaches it to dismiss the gate.
 """
 
 from __future__ import annotations
@@ -49,12 +23,8 @@ from rsched.sandbox import sandbox
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
-# Every import here is at module scope and must stay there (F658, the same rule finishgate.py
-# states and `tests/test_finish_stands.py` pins): this module runs ON the finish path, and a
-# lazy import resolves FRESH FROM DISK — so a run that edits `src/rsched/` would reach its
-# finish with an old caller calling a new module and lose its authored summary. Neither
-# `core.frontmatter`, `fileactivity`, `scripts` nor `sandbox` imports the engine back; measured in
-# both orders when this module was written.
+# Every import here is at module scope and must stay there (the rule `rungs.py` states): this
+# module runs ON the finish path, and a lazy import resolves fresh from disk.
 
 log = logging.getLogger(__name__)
 
@@ -67,10 +37,23 @@ SCRIPT_TIMEOUT_S = 60
 
 def declared(routine_dir: Path, stage: str) -> list[dict]:
     """The `outputs:` a stage module declares, as a list of check dicts — `[]` when the stage
-    declares none, has no module, or carries frontmatter that does not parse.
+    declares none, has no module, or carries frontmatter that does not parse:
 
-    Read with the library's lenient parser (`frontmatter.parse_lenient`), so a hand-edited
-    stage module with broken YAML costs a run nothing.
+        outputs:
+          - path: state/signal.json
+            check: written_this_run
+          - path: state/signal.json
+            check: state
+            key: generated
+            equals: today
+            binding: true
+          - check: script
+            name: check_publish
+
+    `binding` is what a sensor has that the judge has not: a re-asserted `met` over a
+    still-failing binding check is recorded `unmet (check failed)`, because the check read the
+    filesystem rather than a conversation tail. Read with the lenient frontmatter parser, so a
+    hand-edited stage module with broken YAML costs a run nothing.
     """
     if not stage:
         return []
@@ -109,7 +92,7 @@ def matches_path(declared_path: str, recorded: str) -> bool:
 def _written_this_run(check: dict, ctx: RunContext) -> tuple[bool, str]:
     """Did a file ACTION of this run write or edit the declared path?
 
-    Read from the transcript's own account (`readmodels/fileactivity`), children included, so a
+    Read from the transcript's own account (`runs/fileactivity.py`), children included, so a
     write by a child counts for the parent's outcome and a FAILED write does not count at all.
     """
     path = str(check.get("path") or "")
@@ -166,7 +149,7 @@ def _state(check: dict, ctx: RunContext) -> tuple[bool, str]:
 def _script(check: dict, ctx: RunContext) -> tuple[bool, str]:
     """Does the routine's own `scripts/<name>.py` exit 0?
 
-    The run's ordinary script path (`rsched/scripts.run_script`) with the run's own jail, so a
+    The run's ordinary script path (`execution/scripts.run_script`) with the run's own jail, so a
     check script sees exactly what a `script` action of that run would see — and a script that
     cannot be run at all refutes nothing.
     """

@@ -252,9 +252,10 @@ def test_no_claims_is_no_call_and_no_rows(tmp_path, monkeypatch):
 def test_the_finish_verifier_site_is_wired_to_the_shadow():
     import inspect
 
-    from rsched.engine.finish import verifier
+    from rsched.engine.finish import claim_screen, verifier
 
-    assert "compare_claims" in inspect.getsource(verifier)
+    assert "claim_screen.record" in inspect.getsource(verifier.refuted)
+    assert "compare_claims" in inspect.getsource(claim_screen.record)
 
 
 def test_both_named_sites_are_the_ones_the_decision_authorizes():

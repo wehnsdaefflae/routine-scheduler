@@ -72,7 +72,7 @@ One run's life with jobs (`engine/jobs/jobops.py`):
    `summary` that becomes the job's memory of the run, and, when its recipe has a `## Done
    when`, an `accounting` of those lines checked the way a finish's is. The next due job opens
    in the same observation.
-4. **Finish** is set aside while a due job has no checkpoint (`finish/gate._jobs_owed`, before
+4. **Finish** is set aside while a due job has no checkpoint (`finish/rungs._jobs_owed`, before
    the accounting rung). Never on the reserved finish turn, never in a child, never in a
    conversation. One action settles each line, so it cannot trap a run.
 5. **End**: what the run was owed and never checkpointed is CARRIED (`jobs.carry_unprocessed`),

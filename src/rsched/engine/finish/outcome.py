@@ -1,24 +1,17 @@
 """The routine's OUTCOME — what it exists to produce for its principal — measured each run.
 
-Every other judge reads the routine's own account (run `ok`, Done-when met); this one gives a
-NUMBER, every run, that the routine cannot talk its way around. Two halves, owned apart:
-
-- **The declaration is config** — `outcome:` in routine.yaml (`config/outcome.py`): the
-  `principal` and each measure (`id`, `label`, `kind` — `count` running total or `level`
-  current reading — and which way is `better`). No run can redefine its own success.
-- **The computation is the routine's** — `scripts/outcome.py` reads the routine's OWN state and
-  prints `{<measure id>: <number>, …}` on its last line. The engine runs it after the last
-  turn, in the run's jail, with no secret (the util model, `rsched/execution/scripts.py`).
-
-The engine records what was printed, checked only for SHAPE; a failure records `{"error": …}`,
-never a zero. The reading lands in status.json and the usage row (`outcome_measures`), so
-outcome and cost form ONE series (`measures/outcome_series.py`).
+A NUMBER, every run, that the routine cannot talk its way around. The declaration is config
+(`outcome:` in routine.yaml, `config/outcome.py`), so no run can redefine its own success; the
+computation is the routine's own `scripts/outcome.py`, which prints `{<measure id>: <number>}`
+on its last line and is run after the last turn, in the run's jail, with no secret. The engine
+checks only the SHAPE of what was printed; a failure records `{"error": …}`, never a zero.
 """
 
 from __future__ import annotations
 
 import json
 
+from rsched.config import RoutineConfig
 from rsched.engine.loop.run_context import RunContext
 from rsched.execution import scripts
 from rsched.sandbox import sandbox
@@ -28,9 +21,9 @@ SCRIPT = "outcome"
 TIMEOUT_S = 60
 
 
-def declared(cfg) -> list[dict]:
+def declared(cfg: RoutineConfig) -> list[dict]:
     """The routine's declared measures (config/outcome.py), [] when it declares none."""
-    contract = getattr(cfg, "outcome", None)
+    contract = cfg.outcome
     return [m.model_dump() for m in contract.measures] if contract else []
 
 

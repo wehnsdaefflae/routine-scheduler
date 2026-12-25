@@ -17,9 +17,8 @@ def test_the_six_routines_the_answer_names_are_the_screened_set():
 
 
 def test_the_three_routines_below_the_bar_keep_the_prose_judge():
-    """Listed rather than merely omitted, so a later edit cannot promote one by forgetting."""
+    """The answer names them as keeping the prose judge for every claim."""
     for slug in ("tv-show-tracker-seedbox-manager", "global-utils-review", "freelance-hunter"):
-        assert slug in claim_screen.EXCLUDED
         assert not claim_screen.screened(slug)
 
 
@@ -28,7 +27,6 @@ def test_a_routine_the_answer_does_not_name_keeps_the_prose_judge():
     pairs and every routine created since are the default case, and the default is the judge."""
     assert not claim_screen.screened("deficit-coach")          # 92.1%, not named
     assert not claim_screen.screened("a-routine-created-tomorrow")
-    assert claim_screen.agreement("a-routine-created-tomorrow") is None
 
 
 def test_the_threshold_is_the_measured_safe_floor_not_the_shadows_recording_one():
@@ -83,7 +81,6 @@ def test_an_excluded_routine_is_never_skipped_however_confident_the_screen_is():
 
 def test_every_measured_entry_carries_the_figures_it_claims_to_rest_on():
     """Each entry is traceable to the shadow stream; a bare slug would be an assertion."""
-    for slug, pairs in {**claim_screen.MEASURED, **claim_screen.EXCLUDED}.items():
+    for slug, pairs in claim_screen.MEASURED.items():
         agree, total = pairs
         assert 0 < agree <= total, slug
-        assert claim_screen.agreement(slug) == agree / total

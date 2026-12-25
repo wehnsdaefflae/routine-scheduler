@@ -7,7 +7,7 @@ import inspect
 from types import SimpleNamespace
 
 from rsched.engine.assists import dispatch, points
-from rsched.engine.finish import gate
+from rsched.engine.finish import gate, rungs
 from rsched.measures import frictions
 
 
@@ -25,11 +25,11 @@ def test_the_registry_names_the_guard_mechanism_at_pre_finalize():
     same defect routing the reminder layer through this table exposed in step 4.
     """
     assert "guard" in points.MECHANISMS
-    point = points.point(gate.POINT)
+    point = points.point(rungs.POINT)
     assert point is not None
-    assert gate.MECHANISM in point.fires
-    assert "engine/finish/gate.py" in point.site       # the seam, not a guess
-    assert dispatch.live(gate.POINT) is True
+    assert rungs.MECHANISM in point.fires
+    assert "engine/finish/rungs.py" in point.site       # the seam, not a guess
+    assert dispatch.live(rungs.POINT) is True
 
 
 def test_every_rung_delivers_a_payload_the_point_can_carry():
@@ -38,10 +38,10 @@ def test_every_rung_delivers_a_payload_the_point_can_carry():
     `points.allows` refuses the mix in both directions, which is why a rung declaring the wrong
     one would be dropped by the table rather than silently never fire.
     """
-    for rung in gate.RUNGS:
+    for rung in rungs.RUNGS:
         assert rung.payload in points.PAYLOADS
-        assert points.allows(gate.POINT, rung.payload) is True
-    assert points.allows(gate.POINT, "hold") is False
+        assert points.allows(rungs.POINT, rung.payload) is True
+    assert points.allows(rungs.POINT, "hold") is False
 
 
 def _walk(monkeypatch, *, objecting: str = "", loop=None, ctx=None):
@@ -57,7 +57,7 @@ def _walk(monkeypatch, *, objecting: str = "", loop=None, ctx=None):
             return ("set aside", {rung.key: True}) if rung.key == objecting else None
         return dataclasses.replace(rung, ask=ask, after=None)
 
-    monkeypatch.setattr(gate, "RUNGS", tuple(spy(r) for r in gate.RUNGS))
+    monkeypatch.setattr(rungs, "RUNGS", tuple(spy(r) for r in rungs.RUNGS))
     monkeypatch.setattr(gate, "_stand", lambda _finish: "stood")
     loop = loop or SimpleNamespace(_finish_reserved=False, messages=[])
     ctx = ctx or SimpleNamespace(
@@ -73,12 +73,12 @@ def test_the_table_lists_exactly_the_rungs_the_gate_asks(monkeypatch):
     """
     outcome, asked, events = _walk(monkeypatch)
     assert outcome == "stood" and events == []
-    assert set(asked) == set(gate.RUNG_KEYS)
-    assert all(callable(r.ask) for r in gate.RUNGS)
+    assert set(asked) == set(rungs.RUNG_KEYS)
+    assert all(callable(r.ask) for r in rungs.RUNGS)
     # 12 since the browser-tab rung joined `recipe_verdict` (D200) and `checks_failed` (D265):
     # a finish that leaves a tab open in the one browser the whole fleet shares is handed back
     # once, because nothing closes it afterwards
-    assert len(gate.RUNG_KEYS) == len(gate.RUNGS) == 12
+    assert len(rungs.RUNG_KEYS) == len(rungs.RUNGS) == 12
 
 
 def test_the_first_rung_that_objects_sets_the_finish_aside_and_ends_the_walk(monkeypatch):
@@ -87,7 +87,7 @@ def test_the_first_rung_that_objects_sets_the_finish_aside_and_ends_the_walk(mon
     """
     outcome, asked, events = _walk(monkeypatch, objecting="accounting")
     assert outcome is None
-    assert asked == list(gate.RUNG_KEYS[:gate.RUNG_KEYS.index("accounting") + 1])
+    assert asked == list(rungs.RUNG_KEYS[:rungs.RUNG_KEYS.index("accounting") + 1])
     assert events == [{"kind": "finish", "rejected": True, "accounting": True,
                        "message": "set aside"}]
 
@@ -100,10 +100,10 @@ def test_the_gate_keeps_no_hand_written_copy_of_the_access_policy():
     reserved turn and records an error event instead of deferring, so that branch is a
     disposal, not an eligibility test.
     """
-    source = inspect.getsource(gate)
+    source = inspect.getsource(rungs) + inspect.getsource(gate)
     assert source.count("_finish_reserved") == 2
-    assert "_finish_reserved" in inspect.getsource(gate._policy_ok)
-    assert "_finish_reserved" in inspect.getsource(gate._unbacked_claims)
+    assert "_finish_reserved" in inspect.getsource(rungs._policy_ok)
+    assert "_finish_reserved" in inspect.getsource(rungs._unbacked_claims)
     assert "ctx.depth == 0 and not loop._finish_reserved" not in source
     walker = inspect.getsource(gate.check_finish)
     assert "depth" not in walker and "_finish_reserved" not in walker
@@ -115,10 +115,10 @@ def test_a_child_is_asked_only_the_rung_declared_for_it():
     asymmetry was readable before only by noticing which `if` the jobs check sat outside of.
     """
     child = _ctx(depth=1)
-    assert gate.eligible(_loop(), child, "jobs_owed") is True
-    for key in gate.RUNG_KEYS:
+    assert rungs.eligible(_loop(), child, "jobs_owed") is True
+    for key in rungs.RUNG_KEYS:
         if key != "jobs_owed":
-            assert gate.eligible(_loop(), child, key) is False
+            assert rungs.eligible(_loop(), child, key) is False
 
 
 def test_the_reserved_finish_turn_keeps_the_two_rungs_that_may_run_there():
@@ -128,8 +128,8 @@ def test_the_reserved_finish_turn_keeps_the_two_rungs_that_may_run_there():
     (asked there, disposed of as an error event).
     """
     reserved = _loop(reserved=True)
-    allowed = {k for k in gate.RUNG_KEYS
-               if gate.eligible(reserved, _ctx(), k)}
+    allowed = {k for k in rungs.RUNG_KEYS
+               if rungs.eligible(reserved, _ctx(), k)}
     assert allowed == {"jobs_owed", "unbacked_claims"}
 
 
@@ -138,8 +138,8 @@ def test_an_undeclared_rung_is_not_asked_rather_than_asked_blindly():
     the rung is not asked, so a stale caller degrades to the finish STANDING rather than to a
     guard firing on a policy nobody declared.
     """
-    assert gate.eligible(_loop(), _ctx(), "no_such_rung") is False
-    assert gate.eligible(_loop(), _ctx(), "") is False
+    assert rungs.eligible(_loop(), _ctx(), "no_such_rung") is False
+    assert rungs.eligible(_loop(), _ctx(), "") is False
 
 
 def test_a_context_missing_its_attributes_disables_no_guard_silently():
@@ -147,7 +147,7 @@ def test_a_context_missing_its_attributes_disables_no_guard_silently():
     fire" — so a context without `depth` would quietly switch a guard OFF. The defaults are
     explicit for that reason, and they default to the STRICT reading (depth 0, not reserved).
     """
-    assert gate.eligible(SimpleNamespace(), SimpleNamespace(), "accounting") is True
+    assert rungs.eligible(SimpleNamespace(), SimpleNamespace(), "accounting") is True
 
 
 def test_the_friction_counter_reads_the_declaration_instead_of_a_copy():
@@ -158,7 +158,7 @@ def test_the_friction_counter_reads_the_declaration_instead_of_a_copy():
     deferral = {"type": "observation", "payload": {"kind": "finish", "rejected": True,
                                                    "pending_user_input": True}}
     assert not hasattr(frictions, "RUNGS")
-    assert frictions.from_events([deferral], gate.RUNG_KEYS) == {
+    assert frictions.from_events([deferral], rungs.RUNG_KEYS) == {
         "deferral:pending_user_input": 1}
     assert frictions.from_events([deferral], ()) == {"deferral:no_action": 1}
 
@@ -168,7 +168,7 @@ def test_the_declaration_names_the_rungs_in_the_order_check_finish_asks_them(mon
     FIRST key a deferral carries, and the console names the rung from it.
     """
     _outcome, asked, _events = _walk(monkeypatch)
-    assert asked == list(gate.RUNG_KEYS)
+    assert asked == list(rungs.RUNG_KEYS)
 
 
 def test_a_rung_that_may_not_be_asked_of_this_finish_is_skipped_by_the_walk(monkeypatch):

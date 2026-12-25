@@ -453,7 +453,7 @@ entry for what you are about to touch.
   (`notemeta.meta_of` reads them back off the line): a revision that does not restate an expiry
   keeps it, which is what stops an ordinary write silently dropping what an earlier run knew.
   A field nobody sets does nothing, so both places a run is told how to write a note — the
-  `stale_after` description and the review leg's note (`engine/finish/reviewnote.py`) — say to set it
+  `stale_after` description and the review leg's note (`engine/finish/reviewleg.opening_note`) — say to set it
   whenever the note states what will go out of date: a price, a deadline, a version, someone's
   availability. A value the engine cannot render is LEFT OUT, never refused — the note is the payload, and the
   observation names what was recorded. `memory_read` with `args` (words) instead of a `name`
@@ -793,7 +793,7 @@ by a test, by the engine, or by a past incident.
   the existing revise unlock (`runs/revise.py`) and resumes the proposing run with its recipe
   writable rather than writing the recipe from the web — as a NARROW leg (`engine/finish/reviseleg.py`,
   the marker's `leg: "edit"`): the recipe edit kinds + `finish`/`report` only, a 12-turn backstop,
-  a finish that owes nothing (`finish/gate.Rung.on_revise_leg`), no rule assists, and the RUN
+  a finish that owes nothing (`finish/rungs.Rung.on_revise_leg`), no rule assists, and the RUN
   keeps its proposing leg's verdict, health record, outcome reading and `result.md` (the leg's
   summary is APPENDED; its usage row is `leg: "revise"`, folded as spend only). The operator
   approved an edit, not a run — a full leg cost ~7-26 turns of re-orientation and re-accounting.

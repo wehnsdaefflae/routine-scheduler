@@ -42,7 +42,7 @@ MIN_DECLARED = 75
 #: runs somewhere an AttributeError would be SWALLOWED into a wrong answer, so the explicit
 #: default is the behaviour. Keep it short — a long list means the campaign stopped arguing.
 KEPT: dict[tuple[str, str], str] = {
-    ("src/rsched/engine/finish/gate.py", "depth"):
+    ("src/rsched/engine/finish/rungs.py", "depth"):
         "`eligible` runs its predicate inside `dispatch.at`, where an exception means `did not "
         "fire` — a missing attribute would quietly switch a finish GUARD OFF rather than raise. "
         "The explicit default is the strict reading (depth 0), and "

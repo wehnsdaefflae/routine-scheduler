@@ -1,34 +1,26 @@
 """The finish ACCOUNTING — a run's verdict on each thing it answers for, as data.
 
-At its main finish a run carries `accounting`: one entry per line of its recipe's `## Done when`
-(`donewhen.py`), one per open GOAL — what a person asked of the run (`goals.py`; a run the
-operator started with a brief answers for its goals in place of the Done when) — and one per
-open outcome of the routine's finish line (`finishline.py`):
-
-    d1 met: <evidence>
-    d2 unmet: <what remains and what it waits on>
-    d3 not due: <how that was established>
-    b1 met: <evidence>                   (any open goal; `unmet` too, except on a FINAL reply)
-    b2 waits on operator: do: <his act>; why: <context>   (an unmet goal whose next move is
-                                         someone else's — `external` or a routine slug too)
-    g1 distance: <what remains>          (any open outcome)
-    g2 met: <evidence>                   (only an outcome the run proves)
-
-What goes after the verdict is the ACCOUNT, and it has a content floor (`is_placeholder`): a
-clause of fewer than two words, or one made only of words a real account never consists of
-alone (`test`, `tbd`, `n/a`, `ok`, …), is refused with the entry named. The floor is about
-FORM, not truth — truth is the claim verifier's question (`engine/finish/verifier.py`).
-
-It is a field, not prose in the summary, because verdicts read back out of prose get lost. The
-gate checks it once, at the main finish only (a conversation reply owes its goals only when it
-declares itself final), and records it in the run's status, the next run's digest, the finish
-line's distances and the goals' ledger.
+At its main finish a run carries `accounting`: one entry per line of its recipe's `## Done when`,
+per open GOAL (what a person asked of the run) and per open outcome of the routine's finish
+line (the forms are listed below). A field, not prose in the summary, because verdicts read back
+out of prose get lost. This module checks FORM only — presence, shape and a content floor
+(`is_placeholder`); whether a `met` is TRUE is the claim verifier's question (`verifier.py`).
 """
 
 from __future__ import annotations
 
 import re
 
+# The entry forms, by the line each answers for:
+#
+#     d1 met: <evidence>
+#     d2 unmet: <what remains and what it waits on>
+#     d3 not due: <how that was established>
+#     b1 met: <evidence>                   (any open goal; `unmet` too, except on a FINAL reply)
+#     b2 waits on operator: do: <his act>; why: <context>   (an unmet goal whose next move is
+#                                          someone else's — `external` or a routine slug too)
+#     g1 distance: <what remains>          (any open outcome)
+#     g2 met: <evidence>                   (only an outcome the run proves)
 VERDICTS = ("met", "unmet", "not due", "distance")
 _ENTRY_RE = re.compile(rf"^\s*([dgb]\d+)\s+({'|'.join(VERDICTS)})\s*:\s*(.*)$",
                        re.IGNORECASE | re.DOTALL)
@@ -54,12 +46,15 @@ _WAITS_RE = re.compile(r"^\s*(b\d+)\s+waits\s+on\s+([a-z0-9][a-z0-9_.-]*)\s*:\s*
 OPERATOR, EXTERNAL = "operator", "external"
 
 #: An account waiting on the OPERATOR opens with `do:` and his act — it becomes his Decisions
-#: card, so it is an instruction he can follow without reading anything else. FORM only: a
-#: run's narration of its own evidence in that slot left him asking what it wanted.
+#: card, so it is an instruction he can follow without reading anything else. FORM only.
 _DO_RE = re.compile(r"^\s*do\s*:\s*\S", re.IGNORECASE)
 
 
-def parse(entries: object) -> dict[str, tuple[str, str]]:
+#: `{entry id: (verdict, note)}` — an accounting as `parse` reads it.
+Verdicts = dict[str, tuple[str, str]]
+
+
+def parse(entries: object) -> Verdicts:
     """`{id: (verdict, note)}` from the finish field; an entry that does not parse is left out
     (`problems` reports the id it should have covered). A `waits on` entry reads as `unmet`.
     """
@@ -82,7 +77,7 @@ def waits(entries: object) -> dict[str, str]:
 
 
 def arrived(entries: object) -> bool:
-    """Whether an `accounting` FIELD reached the engine at all (F805).
+    """Whether an `accounting` FIELD reached the engine at all.
 
     `parse` flattens a missing key, `null`, `[]` and blanks all to `{}`; a field that never
     arrived needs a different refusal from one whose CONTENT falls short, because the usual
@@ -107,7 +102,7 @@ def owed(done: list[dict], outcomes: list[dict]) -> list[str]:
     return [d["id"] for d in done] + [o["id"] for o in outcomes]
 
 
-def problems(verdicts: dict[str, tuple[str, str]], done: list[dict],
+def problems(verdicts: Verdicts, done: list[dict],
              outcomes: list[dict], *, final: bool = False,
              arrived: bool = True, waits: dict[str, str] | None = None
              ) -> dict[str, list[str]]:
@@ -189,7 +184,7 @@ _OWED_TAIL = ("Carry one entry per line you owe — each line of your recipe's D
 def deferral(found: dict[str, list[str]]) -> str:
     """The one observation a finish is set aside with when its accounting does not answer.
 
-    Two heads, because the two cases need opposite moves (F805): a field that ARRIVED and falls
+    Two heads, because the two cases need opposite moves: a field that ARRIVED and falls
     short is about its CONTENT, and the run fixes the entries; an ABSENT field was eaten by the
     transport, so re-sending fails the same way and the head names the move that works — a
     shorter summary.

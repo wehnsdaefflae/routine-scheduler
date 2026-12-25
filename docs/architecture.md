@@ -268,7 +268,7 @@ the limits (single-writer status.json preserved).
   its neighbouring records, the rest one snippet each: a bounded observation rather than a cold
   transcript read. No model call and no dependency beyond the standard library — Hermes Agent's
   `session_search` is the model, and its own docs had dropped the LLM summary it once added.
-- **The REVIEW LEG** (`engine/finish/reviewleg.py`, `engine/finish/reviewnote.py`): Hermes Agent's learning
+- **The REVIEW LEG** (`engine/finish/reviewleg.py`): Hermes Agent's learning
   loop — after a turn it forks the agent onto the SAME cached prefix with a review prompt and a
   narrow tool allowlist, and lets the fork write memory — fitted to a scheduled run. It runs in
   the close-out every ending shares (`closeout.finish_run`), after the run's authored finish and
@@ -465,10 +465,10 @@ the limits (single-writer status.json preserved).
   **The ENGINE's own face (D152 step 6).** The other half of his ask — "the hook system also
   should allow to extend the implementation of parts of the harness² features we already
   started" — means a FEATURE registering at a point, not only a routine's reminder or a
-  library rule's assist. The finish gate is the first: `engine/finish/gate.py` declares its
+  library rule's assist. The finish gate is the first: `engine/finish/rungs.py` declares its
   rungs (`RUNGS`, keyed by the name each one records on its deferral) with the question each
   asks and the access policy each carries — top-level only, skipped on the reserved finish turn,
-  asked on a revise leg — and `check_finish` walks that table in order, asking
+  asked on a revise leg — and `gate.check_finish` walks that table in order, asking
   `eligible(loop, ctx, key)` instead of writing that policy out again. `guard` is the mechanism's name in `points.MECHANISMS`. What it removed: five
   hand-written copies of `ctx.depth == 0 and not loop._finish_reserved`, one per rung, where a
   copy that dropped the reserved half would silently lose a budget-exhausted run the authored
@@ -2610,7 +2610,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   capability at that moment" half of the same constraint, through one unlock path rather than a
   second that can drift. The leg it arms is NARROW (`engine/finish/reviseleg.py`, the marker's
   `leg: "edit"`): recipe edit kinds + `finish`/`report`, a 12-turn backstop, a finish that owes no
-  accounting, job checkpoint, verifier challenge or rule assist (`finish/gate.Rung.on_revise_leg`),
+  accounting, job checkpoint, verifier challenge or rule assist (`finish/rungs.Rung.on_revise_leg`),
   and an ending that changes only the recipe and the leg's own record — the run keeps its
   proposing leg's verdict, health record and outcome reading, `result.md` gains the leg's line
   instead of losing the run's summary, and the usage fold reads the leg's `leg: "revise"` row as

@@ -49,6 +49,7 @@ def test_the_finish_gate_imports_the_whole_finish_path_at_module_scope():
     anything that imports the gate back, so there was never a cycle to avoid.
     """
     assert _lazy_imports("finish/gate.py") == []
+    assert _lazy_imports("finish/rungs.py") == []
 
 
 def test_goal_check_imports_its_verifier_at_module_scope():

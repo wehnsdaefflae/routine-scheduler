@@ -1,14 +1,11 @@
 """A finishing run's own RECIPE REVISIONS — asked by the engine, answered in the summary, filed
 as one proposal.
 
-- **The ask** sits in the FINISH block of the state digest (`engine/prompt/finish_digest.py`),
-  said once per run — not in the harness, whose engine contract is held to a shrink-only budget.
-- **The answer** rides the finish summary: one line per revision beginning `RECIPE REVISION:`,
-  or `RECIPE REVISION: none — <why>`. It is owed every run, because silence leaves a recipe
-  nobody judged indistinguishable from one judged fine; the finish gate reads it here.
-- **The proposal** is filed by the close-out, as ONE card on the operator's Decisions page: a
-  scheduled run holds no `write_recipe`, and approving the card arms the revise flow
-  (`runs/revise.py`). A run that already holds recipe self-write files no card.
+The ask sits in the digest's FINISH block (`digest_ask`). The answer rides the summary — one
+line per revision beginning `RECIPE REVISION:`, or `RECIPE REVISION: none — <why>` — and is owed
+every run, because silence leaves a recipe nobody judged indistinguishable from one judged fine.
+The close-out files the revisions as ONE card on the operator's Decisions page: a scheduled run
+holds no `write_recipe`, and approving the card arms the revise flow (`runs/revise.py`).
 """
 
 from __future__ import annotations

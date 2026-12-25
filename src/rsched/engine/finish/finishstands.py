@@ -1,12 +1,10 @@
 """The finish gate's own safety net: a guard that RAISES must not cost the run its summary.
 
-`gate.check_finish` is a set of guards over an ending the run has already authored. An exception
-inside it is the mechanism failing, not a verdict on the ending, so the run FINISHES on its own
-authored status and summary and the failure becomes a `finish_gate_failed` health event —
-distinct from a gate that rejected (which defers) and from an engine crash. `RunAborted`,
-`KeyboardInterrupt` and `SystemExit` are not caught: those are the engine being stopped on
-purpose. The classic cause is BUILD SKEW (a release landing mid-run), so the gate is also
-pinned at run start (`pin`).
+`gate.check_finish` guards an ending the run has already authored, so an exception inside it is
+the mechanism failing, not a verdict on the ending: the run FINISHES on its own authored status
+and summary, and the failure becomes a `finish_gate_failed` health event. `RunAborted`,
+`KeyboardInterrupt` and `SystemExit` pass through — the engine being stopped on purpose. The
+classic cause is a release landing mid-run, so the gate is also pinned at run start (`pin`).
 """
 
 from __future__ import annotations

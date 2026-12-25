@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from rsched.engine.finish import gate, recipeproposal
+from rsched.engine.finish import recipeproposal, rungs
 
 MARKER = recipeproposal.MARKER
 
@@ -41,12 +41,12 @@ def test_a_no_change_verdict_still_files_no_proposal(line):
 
 def test_the_rung_is_declared_and_asked_in_check_finish(tmp_path):
     """A guard the ladder does not declare is a guard the console cannot name."""
-    assert "recipe_verdict" in gate.RUNG_BY_KEY
-    rung = gate.RUNG_BY_KEY["recipe_verdict"]
+    assert "recipe_verdict" in rungs.RUNG_BY_KEY
+    rung = rungs.RUNG_BY_KEY["recipe_verdict"]
     assert rung.on_revise_leg is False, "the proposing leg already answered the ask"
-    assert rung in gate.RUNGS, "declared but never asked in the ladder"
+    assert rung in rungs.RUNGS, "declared but never asked in the ladder"
     # one deferral per guard scope, so it can never trap a run
-    finish = gate.Finish(SimpleNamespace(), _ctx(tmp_path),
+    finish = rungs.Finish(SimpleNamespace(), _ctx(tmp_path),
                          {"kind": "finish", "summary": "**Work:** shipped two fixes."})
     message, keys = rung.ask(finish)
     assert keys == {"recipe_verdict": True} and MARKER in message
@@ -84,11 +84,11 @@ def test_only_a_run_with_a_recipe_of_its_own_is_asked_for_a_verdict(tmp_path, mo
     and a child's task is its parent's brief, so neither may be held for a verdict ("never
     suggest recipe improvements for anything else but routine runs", operator 2026-10-30).
     """
-    assert "recipeproposal.asks_for_revisions" in inspect.getsource(gate._recipe_verdict), (
+    assert "recipeproposal.asks_for_revisions" in inspect.getsource(rungs._recipe_verdict), (
         "the guard must ask the ask's own predicate, or it holds conversations too")
     silent = {"kind": "finish", "summary": "**Work:** shipped two fixes."}
     monkeypatch.setattr(recipeproposal, "asks_for_revisions", lambda _ctx: False)
-    assert gate._recipe_verdict(gate.Finish(SimpleNamespace(), _ctx(tmp_path), silent)) is None
+    assert rungs._recipe_verdict(rungs.Finish(SimpleNamespace(), _ctx(tmp_path), silent)) is None
 
 
 def test_a_loop_without_the_once_field_is_not_an_exception_on_the_finish_path(tmp_path):
@@ -96,8 +96,8 @@ def test_a_loop_without_the_once_field_is_not_an_exception_on_the_finish_path(tm
     once-field is read with an explicit default, like every other access policy on the ladder.
     """
     loop = SimpleNamespace()        # a hand-built loop that never ran `configure`
-    finish = gate.Finish(loop, _ctx(tmp_path), {"kind": "finish", "summary": "no verdict"})
-    assert gate._recipe_verdict(finish) is not None
+    finish = rungs.Finish(loop, _ctx(tmp_path), {"kind": "finish", "summary": "no verdict"})
+    assert rungs._recipe_verdict(finish) is not None
     assert loop._recipe_asked is True
 
 

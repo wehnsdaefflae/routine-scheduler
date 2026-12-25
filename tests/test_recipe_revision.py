@@ -294,9 +294,10 @@ def test_the_proposal_is_filed_from_the_close_out_every_ending_shares(make_routi
     have learned something about its own recipe."""
     import inspect
 
-    from rsched.engine.finish import closeout, gate
+    from rsched.engine.finish import closeout, gate, rungs
 
     assert "recipeproposal.maybe_propose" in inspect.getsource(closeout)
+    assert "maybe_propose" not in inspect.getsource(rungs)
     assert "recipeproposal.maybe_propose" not in inspect.getsource(gate)
 
 

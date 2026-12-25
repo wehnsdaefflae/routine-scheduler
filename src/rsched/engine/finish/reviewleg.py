@@ -1,26 +1,11 @@
 """The REVIEW LEG — a routine run that had something to learn from looks back once, at its end.
 
-Curation that would otherwise cost the task turns (memory upkeep, the D200 recipe ask, a
-self-set reminder) moves to a short leg after the task — Hermes Agent's review loop fitted to a
-scheduled run:
-
-- **When.** Not on a counter (Hermes turns its own review OFF for cron). Only when the run's OWN
-  RECORD gave a reason (`triggers`): failed actions, a held action, refused replies, a repeat or
-  cycle warning, a person writing in mid-run, a `partial` or authored `failed` ending, or notes
-  unread for `notereads.UNREAD_RUNS` runs. Never when the run kept its own notes, was aborted,
-  spent a budget, or is a child, a conversation, a detached task, a revise leg or an admin leg.
-  The instance switch is `ServerConfig.review_leg`.
-- **Where.** In `loopend.finish_run`, BEFORE the finish event, the ledger entry and the
-  autocommit — so its notes are committed with the run, and a RECIPE REVISION it names joins the
-  task's lines on ONE D200 card. Same message list, model and action schema, so the prefix is
-  served from cache; the narrow allowlist is enforced at VALIDATION (`loop.allowed_tools`),
-  never by changing what is sent.
-- **What it may do.** `LEG_KINDS`, at most `REVIEW_TURNS` turns and `REVIEW_MAX_S` seconds,
-  stopping at once on an abort or a spent budget. An existing note is revised only after this
-  leg READ it, and deleted only once read AND folded into a note written this leg.
-- **What it costs the record.** Every event carries `review_leg`, so `overhead`/`frictions` leave
-  it out of the TASK's measurement; spend is the run's, `ctx.review` feeds `quality.review`. A
-  leg that fails costs the run nothing but the leg.
+Memory curation moves to a short leg after the task, run by the close-out BEFORE the finish
+event and the autocommit, so its notes are committed with the run. It runs only when the run's
+OWN RECORD gave a reason (`triggers`), never on a counter. Same message list, model and schema,
+so the prefix is served from cache: the narrow allowlist (`LEG_KINDS`) is enforced at
+VALIDATION, never by changing what is sent. Every event carries `review_leg`, so the task's
+measures leave it out, and a leg that fails costs the run nothing but the leg.
 """
 
 from __future__ import annotations
@@ -30,6 +15,7 @@ import logging
 import os
 import time
 from pathlib import Path
+from typing import Any
 
 from rsched.endpoints.base import EndpointError
 from rsched.engine.actions import actionroute, sidefields
@@ -45,7 +31,7 @@ from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import live_observation, with_tails
 from rsched.engine.reminders import remind
 
-from . import recipeproposal, reviewnote, reviseleg
+from . import recipeproposal, reviseleg
 
 log = logging.getLogger(__name__)
 
@@ -68,12 +54,17 @@ UNREAD_MIN = 3
 CHAIN_REASON = "the review leg runs one action per reply"
 
 
-def _kinds(loop) -> set[str]:
+def _kinds(loop: Any) -> set[str]:
+    """What the leg may emit: `LEG_KINDS` within the routine's own `tools:` narrowing."""
     allowed = getattr(loop, "allowed_tools", None)
     return set(LEG_KINDS) if allowed is None else (set(LEG_KINDS) & set(allowed)) | {"finish"}
 
 
-def _excluded(loop, status: str, *, authored: bool, aborted: bool) -> bool:
+def _excluded(loop: Any, status: str, *, authored: bool, aborted: bool) -> bool:
+    """Runs that get no review leg whatever their record says: aborted or engine-failed, a
+    child, conversation, detached task, revise or admin leg, a short run, one that spent a
+    budget, and one that already kept its own notes.
+    """
     ctx = loop.ctx
     return bool(
         aborted or status == "aborted" or (status == "failed" and not authored)
@@ -87,7 +78,7 @@ def _excluded(loop, status: str, *, authored: bool, aborted: bool) -> bool:
         or not (_kinds(loop) - {"finish"}))
 
 
-def triggers(loop, status: str, *, authored: bool, aborted: bool) -> list[str]:
+def triggers(loop: Any, status: str, *, authored: bool, aborted: bool) -> list[str]:
     """Why this run gets a review leg, in words for its note — [] when it does not."""
     if _excluded(loop, status, authored=authored, aborted=aborted):
         return []
@@ -111,9 +102,9 @@ def triggers(loop, status: str, *, authored: bool, aborted: bool) -> list[str]:
     return reasons
 
 
-def maybe_run(loop, status: str, summary: str, *, authored: bool, aborted: bool) -> str:
-    """From `loopend.finish_run`: run the leg when the run earned one; return what the run's
-    summary gains — the leg's line, and its RECIPE REVISION lines for the one D200 card.
+def maybe_run(loop: Any, status: str, summary: str, *, authored: bool, aborted: bool) -> str:
+    """Run the leg when the run earned one; return what the run's summary gains — the leg's
+    line, and its RECIPE REVISION lines for the one proposal card. Called by the close-out.
     """
     reasons = triggers(loop, status, authored=authored, aborted=aborted)
     if not reasons:
@@ -134,17 +125,20 @@ def maybe_run(loop, status: str, summary: str, *, authored: bool, aborted: bool)
     ctx.review = {k: v for k, v in rec.items() if k != "summary"}
     revisions = [line for line in recipeproposal.extract(rec["summary"])
                  if line not in summary]
-    return reviewnote.result_line(rec) + "".join(
+    return result_line(rec) + "".join(
         f"\n{recipeproposal.MARKER} {line}" for line in revisions)
 
 
-def _drive(loop, status: str, rec: dict) -> None:
+def _drive(loop: Any, status: str, rec: dict) -> None:
+    """The leg's own turns: one action per reply, under the narrowed allowlist, until its
+    finish or a backstop. Fills `rec` as it goes.
+    """
     ctx = loop.ctx
     loop.allowed_tools = _kinds(loop)
     loop.assists = []
     loop.review_leg = True
     mem_dir = work_dir(ctx) / ".memory"
-    enginenote.append(loop, reviewnote.note(
+    enginenote.append(loop, opening_note(
         status, rec["reasons"], kinds=sorted(loop.allowed_tools), turns=REVIEW_TURNS,
         unread=notereads.unread(Path(ctx.routine.dir) / ".memory"),
         revisions=recipeproposal.asks_for_revisions(ctx),
@@ -184,7 +178,10 @@ def _drive(loop, status: str, rec: dict) -> None:
 
 
 def _gate(action: dict, mem_dir: Path, read: set[str], rec: dict) -> dict | None:
-    """The leg's two note guards — an error observation, or None to dispatch."""
+    """The leg's two note guards — an error observation, or None to dispatch: an existing note
+    is revised only after this leg READ it, and deleted only once read AND folded into a note
+    written this leg.
+    """
     if action.get("kind") != "memory_write":
         return None
     name = str(action.get("name") or "")
@@ -201,6 +198,7 @@ def _gate(action: dict, mem_dir: Path, read: set[str], rec: dict) -> dict | None
 
 
 def _account(action: dict, obs: dict, read: set[str], rec: dict) -> None:
+    """Book a landed action: which notes this leg has read, written and deleted."""
     if is_failure(obs):
         return
     name = str(action.get("name") or "")
@@ -208,3 +206,59 @@ def _account(action: dict, obs: dict, read: set[str], rec: dict) -> None:
         read.add(name)
     elif action.get("kind") == "memory_write":
         (rec["deleted"] if obs.get("deleted") else rec["wrote"]).append(name)
+
+
+def opening_note(status: str, reasons: list[str], *, kinds: list[str], turns: int,
+                 unread: list[str], revisions: bool, reminders: bool) -> str:
+    """The ENGINE NOTE that opens the leg (prompt surface, docs/prompt-anatomy.md).
+
+    "Nothing to keep" is stated as a complete answer on purpose: a leg pressed to always write
+    something produces the bookkeeping the overhead measurement exists to catch.
+    """
+    why = "; ".join(reasons)
+    text = (
+        f"REVIEW LEG. This run has FINISHED (status {status}); its result stands and nothing "
+        f"you do now changes it. Before it closes, look back over this run once — because {why} "
+        "— for what a LATER run of this routine should know and would otherwise learn the hard "
+        "way again: a trap that cost turns, a route that finally worked, a constraint nobody "
+        f"wrote down. You hold only {', '.join(kinds)}, for at most {turns} turns, and none of "
+        "it counts against the task. Keep it in your notes, and keep it well:\n"
+        "- only what this run SHOWED — a result or an error you can point to; never a guess, "
+        "and never one request turned into a standing rule;\n"
+        "- as a general rule with one clause of why — no dates, run ids or ticket numbers; the "
+        "same lesson twice is ONE rule;\n"
+        "- in the note that already covers it — memory_read it first (a note you have not read "
+        "in this leg cannot be overwritten) and correct it in place, never by appending an "
+        "'update:' line;\n"
+        "- with `stale_after` set when it states what will go out of date — a price, a deadline, "
+        "a version, someone's availability — so a later run checks it instead of trusting it;\n"
+        "- never that a tool or source CANNOT do something because it failed once here — that "
+        "hardens into a refusal later runs cite against themselves — and never an unresolved "
+        "failure written up as a working method.")
+    if unread:
+        text += ("\nNo run has read these notes in many runs: " + ", ".join(unread[:12])
+                 + ". Where one is covered by another note, fold it in: read both, write the "
+                 "note that keeps what it held, then delete it. Otherwise leave it.")
+    if reminders:
+        text += ("\nA caution about one specific action of yours belongs in `remind`, not in "
+                 "a note.")
+    if revisions:
+        text += ("\nIf your RECIPE cost this run turns and your summary did not already say so, "
+                 "end this leg's finish summary with one `RECIPE REVISION: <file> — <change>` "
+                 "line per revision, each a general rule with its reason.")
+    return text + ("\nNothing worth keeping is a complete answer: then finish at once, status ok, "
+                   "summary 'nothing to keep'.")
+
+
+def result_line(rec: dict) -> str:
+    """What the run's summary gains — the engine's record of the leg, one line."""
+    parts = [f"{rec['turns']} turn{'s' if rec['turns'] != 1 else ''}"]
+    if rec.get("wrote"):
+        parts.append("notes written: " + ", ".join(dict.fromkeys(rec["wrote"])))
+    if rec.get("deleted"):
+        parts.append("folded and deleted: " + ", ".join(dict.fromkeys(rec["deleted"])))
+    if not rec.get("wrote") and not rec.get("deleted"):
+        parts.append("nothing kept")
+    if stopped := rec.get("stopped"):
+        parts.append(f"stopped: {stopped}")
+    return f"\n[Review leg ({'; '.join(rec['reasons'])}): {'; '.join(parts)}.]"

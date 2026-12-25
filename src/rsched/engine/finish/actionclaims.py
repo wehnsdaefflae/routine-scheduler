@@ -1,14 +1,9 @@
 """Action claims a finish summary makes that the run's record does not back.
 
-A summary stating a high-signal action the run never took is narrated unperformed work: the run
-must take the action or drop the claim before it may finish. The check is deliberately NARROW —
-a false reject blocks a legitimate finish, so precision beats recall:
-
-- Only side-effecting kinds whose ENGINE TOKEN essentially never appears in prose except as a
-  deliberate claim (`report`, `ask_user`, `schedule_run`, `create_routine`), matched as the
-  literal token, never as a paraphrase ("asked the user").
-- The token must sit within a short window of an affirmative completion verb, with no negation
-  just before it ("did not file a report" is fine).
+A summary stating a high-signal action the run never took is narrated unperformed work. The
+check is deliberately NARROW — a false reject blocks a legitimate finish: only side-effecting
+kinds whose ENGINE TOKEN never appears in prose except as a deliberate claim, matched as the
+literal token within a short window of an affirmative completion verb, with no negation before.
 """
 from __future__ import annotations
 

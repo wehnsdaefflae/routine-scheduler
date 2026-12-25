@@ -286,9 +286,9 @@ def test_the_sensor_rung_is_declared_in_the_ladder():
     deferral key off this declaration, so a rung that defers under a key the ladder does not
     carry is counted as the fabrication rung instead of itself.
     """
-    from rsched.engine.finish import gate
+    from rsched.engine.finish import rungs
 
-    keys = list(gate.RUNG_KEYS)
+    keys = list(rungs.RUNG_KEYS)
     assert keys.index("checks_failed") < keys.index("claims_unsupported")
 
 

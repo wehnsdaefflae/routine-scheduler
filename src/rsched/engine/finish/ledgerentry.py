@@ -1,22 +1,16 @@
-"""The engine's LEDGER entry for one finished routine run leg (P1, `rsched/runs/ledger.py`).
+"""The engine's LEDGER.md entry for one finished routine run leg (`rsched/runs/ledger.py`).
 
-Called once from the close-out every ending shares (`engine/loopend.finish_run`), after
-`result.md` is written and before the autocommit, so the entry is committed with the run it
-records. Built ONLY from what the run already produced — the summary as result.md has it, the
-accounting the finish gate stored on the context, the revision lines the summary named — so the
-record costs the run no turn and says nothing the run did not say.
-
-Who keeps one: a depth-0 ROUTINE run. A child's record is its hand-back, a conversation's its
-own transcript, a detached task's its delivered result. `recipeproposal.asks_for_revisions` is
-that same predicate (a run with a recipe of its own), so it is read rather than restated.
-
-Best-effort like every store write at an ending: a failure becomes a transcript `error`, never a
-failed run.
+Written by the close-out after `result.md` and before the autocommit, so the entry is committed
+with the run it records. Built ONLY from what the run already produced — its summary, the
+accounting the finish gate stored, the revision lines the summary named — so the record costs
+the run no turn and says nothing the run did not say. A depth-0 ROUTINE run keeps one (the
+predicate `recipeproposal.asks_for_revisions`): a child's record is its hand-back, a
+conversation's its transcript. Best-effort: a failure is a transcript `error`, never a failed run.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from rsched.core.paths import read_jsonl
 from rsched.runs import ledger
@@ -27,7 +21,7 @@ if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
 
-def _leg(loop) -> int:
+def _leg(loop: Any) -> int:
     """Which leg of its run this is: 1 for a fresh run, otherwise the number of `finish`
     events its transcript now holds (this leg's included) — at least 2, because a resumed leg
     whose predecessor was killed before it finished left no finish behind.
@@ -52,7 +46,7 @@ def entry(ctx: RunContext, *, status: str, summary: str, leg: int = 1) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def record(loop, status: str, summary: str) -> None:
+def record(loop: Any, status: str, summary: str) -> None:
     """Append this leg's entry to the routine's LEDGER.md (and rotate it) — routine runs only."""
     ctx = loop.ctx
     if not recipeproposal.asks_for_revisions(ctx):

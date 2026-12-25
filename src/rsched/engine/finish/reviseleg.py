@@ -1,29 +1,16 @@
 """The NARROW revise leg: approving a recipe-revision card buys an EDIT, not another run.
 
-D200 resumes the proposing run with its recipe writable (`web/pending/api_recipe_revision.py` →
-`runs/revise.py`); the operator approved an edit, so the leg the card arms (`leg: edit`,
-`revise.NARROW`) is shaped by the ENGINE to be one:
-
-- **what it may emit** — `LEG_KINDS` only, under the one-leg unlock (`recipe_unlocked`).
-- **what it is told about the files** — a heading-and-line index of them (`file_index`, D334):
-  holding no search kind, a leg editing a long recipe would otherwise range-read toward its
-  anchor, and three runs in one day reached for a search capability and were refused.
-- **how long** — `LEG_TURNS`, a backstop, never a pace; the reserved finish turn still applies.
-- **what its finish owes** — nothing: no accounting, job checkpoint, verifier or rule assist
-  (`finish_rungs.Rung.on_revise_leg`); the rules are cleared at boot, as they govern the TASK.
-- **what its ending changes** — only the recipe and the leg's own record. The RUN's verdict
-  stays the proposing leg's (`run_status`: status.json, usage status, health stream), the
-  leg's summary is APPENDED to `result.md` (`result_text`), outcome/obligations/telemetry are
-  not re-run, and its usage row is marked `usage_stream.REVISE_LEG` (spend only).
-
-Not narrow: a D198 invitation (the target's next scheduled run also does its task) and the run
-view's "editable recipe" checkbox (it carries whatever the operator typed). A narrow leg leaves
-a waiting D198 invitation for that next fire.
+Approving the card resumes the proposing run with its recipe writable (`runs/revise.py`, `leg:
+edit`), and the ENGINE shapes that leg to be an edit: it may emit `LEG_KINDS` only, for
+`LEG_TURNS` turns at most; it is handed a heading index of the files (it holds no search kind);
+its finish owes nothing about the TASK (`rungs.Rung.on_revise_leg`); and its ending changes only
+the recipe — the RUN keeps the proposing leg's verdict and gains one line in `result.md`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from rsched.library.stages import STAGES_DIR
 
@@ -33,9 +20,8 @@ LEG_KINDS = ("read_file", "edit_file", "write_file", "finish", "report")
 #: The leg's per-window turn backstop.
 LEG_TURNS = 12
 
-#: How many index entries the leg's note carries across every file it may edit. The biggest
-#: recipe in the live fleet holds 124 headings over 943 lines when this was measured, so the cap
-#: is reachable; the tail is NAMED rather than dropped, so a leg can still see that it was cut.
+#: How many index entries the leg's note carries across every file it may edit. A long recipe
+#: reaches it; the tail is NAMED rather than dropped, so a leg can still see that it was cut.
 INDEX_MAX_ENTRIES = 90
 
 
@@ -44,7 +30,7 @@ def _headings(text: str) -> list[tuple[int, str]]:
 
     FENCE-AWARE on purpose: recipes are full of shell and JSON fences whose comment lines
     start with `#`, and an index that offered those as headings would send the leg to the
-    wrong span — which is exactly the blind hunting D334 exists to end.
+    wrong span.
     """
     out: list[tuple[int, str]] = []
     fenced = False
@@ -61,17 +47,12 @@ def _headings(text: str) -> list[tuple[int, str]]:
 
 
 def file_index(routine_dir: Path) -> str:
-    """The heading-and-line index of the files this leg may edit (D334).
+    """The heading-and-line index of the files this leg may edit, "" when there are none.
 
-    The leg holds no search kind, so a leg whose whole job is one anchored edit in a long
-    recipe had to range-read toward its anchor — on one day three runs reached for a search
-    capability or a shell grep and were refused. The STRUCTURE answers the same question and
-    costs no new kind and no tool access: every heading with the line it sits on, so the one
-    `read_file` the leg spends lands on the span it means to edit.
-
-    A heading-POOR file still gets its line count, which is the other half of the answer: one
-    fleet recipe carries a single heading across 278 lines, and for that file the range is the
-    only orientation there is. Never raises — a leg must not lose its approved edit to an
+    The leg holds no search kind, so the STRUCTURE answers "where is my anchor" instead: every
+    heading with the line it sits on, so the one `read_file` the leg spends lands on the span
+    it means to edit. A heading-poor file still gets its line count — for it the range is the
+    only orientation there is. Never raises: a leg must not lose its approved edit to an
     unreadable sibling.
     """
     files: list[Path] = []
@@ -118,9 +99,6 @@ def waiting_answers(routine_dir: Path) -> list[str]:
     A narrow leg does not consume answers (`consumes_answers`), so the answer files survive it
     — and a leg told nothing about them would describe the operator's decisions as still
     awaiting him, in a summary appended to the run's result, where HE reads it.
-
-    Read straight off the directory rather than through `messages/inbox`: this is one glob, and
-    the module holding a leg's framing note should not grow an import of the drain it declines.
     """
     try:
         files = sorted((routine_dir / "inbox").glob("answer-*.json"))
@@ -137,24 +115,18 @@ def answers_note(qids: list[str]) -> str:
             "context it takes to act on them.")
 
 
-def consumes_answers(loop) -> bool:
+def consumes_answers(loop: Any) -> bool:
     """May THIS leg mark deferred answers consumed? Every leg but the narrow revise one.
 
-    The operator's rule: *"i mean either if a non-recipe-revision leg of the run is still
-    active. otherwise at the start of the next run"*. A still-working leg consumes answers as
-    it always did — a blocking question answered mid-run must still unblock its own run. The
-    narrow leg may act on nothing but its approved edit list, so consuming there DESTROYS the
-    answer: it is marked read by the one leg structurally unable to do anything about it, and
-    the next fresh run never sees it.
-
-    Measured in one live run: it finished at 22:22, two deferred answers were consumed at
-    22:39 by the revise leg that finished at 22:40, and one of them — a standing instruction
-    about the deliverable's form — reached no run and no recipe.
+    A still-working leg consumes answers — a blocking question answered mid-run must unblock
+    its own run. The narrow leg may act on nothing but its approved edit list, so consuming
+    there DESTROYS the answer: it is marked read by the one leg structurally unable to do
+    anything about it, and the next fresh run never sees it.
     """
     return not active(loop)
 
 
-def configure(loop, *, narrow: bool) -> None:
+def configure(loop: Any, *, narrow: bool) -> None:
     """At init: mark the leg and narrow what it may emit. Called after every other widening of
     `allowed_tools` (creation kinds, `decide`), so nothing re-adds a kind behind it.
     """
@@ -164,12 +136,12 @@ def configure(loop, *, narrow: bool) -> None:
         loop.allowed_tools = set(LEG_KINDS)
 
 
-def active(loop) -> bool:
+def active(loop: Any) -> bool:
     """Is this loop a narrow revise leg? (`getattr`: a loop double never ran `configure`.)"""
     return bool(getattr(loop, "revise_leg", False))
 
 
-def boot(loop, prior_finish: dict) -> str:
+def boot(loop: Any, prior_finish: dict) -> str:
     """On the resume: keep the run's verdict, drop the task's rules, cap the window — and
     return the engine note framing the leg (in place of the follow-up note).
     """
@@ -182,17 +154,13 @@ def boot(loop, prior_finish: dict) -> str:
     if budgets.max_total_turns >= 0:   # the run-spanning cap must not refuse the approved edit
         budgets.max_total_turns = max(budgets.max_total_turns,
                                       ctx.budget_base_turn + budgets.max_turns)
-    # …and the STRUCTURE of what it may edit (D334), because the leg holds no search kind:
-    # the operator chose the index over permitting one, so it rides the note the leg already
-    # reads rather than costing a kind or a tool.
     routine_dir = Path(getattr(ctx.routine, "dir", "") or ".")
-    index = file_index(routine_dir)
     parts = [note(loop.revise_prior_status or "unknown")]
-    # …and the answers this leg declines to consume, NAMED rather than silently withheld: its
-    # summary is appended to the run's result, where calling them "awaiting him" reaches HIM.
+    # the answers this leg declines to consume are NAMED rather than silently withheld
     if waiting := waiting_answers(routine_dir):
         parts.append(answers_note(waiting))
-    if index:
+    # the structure of what it may edit rides the note, because the leg holds no search kind
+    if index := file_index(routine_dir):
         parts.append(index)
     return "\n\n".join(parts)
 
@@ -207,7 +175,7 @@ def note(prior_status: str) -> str:
             "appended to that result — say only what you changed.")
 
 
-def run_status(loop, leg_status: str) -> str:
+def run_status(loop: Any, leg_status: str) -> str:
     """The status the RUN records for this ending: the proposing leg's, on a narrow leg."""
     return (getattr(loop, "revise_prior_status", "") or leg_status) if active(loop) else leg_status
 
