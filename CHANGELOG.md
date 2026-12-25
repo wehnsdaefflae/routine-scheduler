@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.783.0] — 2026-12-25
+
+### Fixed
+- `deploy/backup.sh`'s off-box tier marks its attempt BEFORE the far end is touched. The
+  prepare step is an ssh round trip that writes the far end's `.rsched-backup-started`, and the
+  in-flight marker went up only after it returned — so a kill in between (systemd's
+  `TimeoutStartSec`, the way this host's nights end) left the trap with nothing to record: the
+  far end said an attempt had started and the night's record held no off-box row at all. The
+  refusal path clears the marker it now sets. Two guards: one drives the real script to a
+  SIGTERM inside the prepare window through an ssh stub that hangs there, the other reads the
+  ORDER out of the source, so a later step that grows a round trip ahead of the marker reds
+  even while the first test passes.
+- `tests/test_backup_run_age.py`'s off-box root is a fixture whose finalizer removes it, so a
+  failing test no longer leaks an `rsched-offbox-test-*` directory into `/dev/shm`, which is
+  RAM. Two had collected on this host.
+
 ## [0.782.0] — 2026-12-25
 
 ### Fixed
