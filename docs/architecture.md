@@ -1137,15 +1137,16 @@ and the capabilities digest's catalog listing):
   ONE run of a routine costs (`typical`), the compared windows behind the flag with their runs,
   and `trend` passed through verbatim so the profile can never disagree with the page. It adds no
   cost vocabulary — same `usage_runs` fold, same `volume`/`notional_cost`, same window pair — and
-  it reports its own trustworthiness: a depth-0 run reporting less volume than its own
-  `<parent>#sub<n>` child rows sum to was understated by the accounting defect closed in 0.494.0
-  (R3112), detected by arithmetic rather than by a release date, counted in `integrity` and named
-  per side in `mixed_accounting`. Served by `GET /changes/{slug}/cost` (`web/fleet/api_changes.py`,
-  beside that view's other per-routine read models) and read by the **Per-run cost** panel of a
-  routine's development view (#/changes/<slug>, `static/components/cost-panel.js`), where a window
-  the read model calls understated is marked as mixed in the warn tone wherever its median is
-  read and `integrity.detail` is printed verbatim — a median shown as a clean figure when the
-  reader itself calls it a floor is the one way that surface could mislead.
+  **every window it serves is BOUNDED**: `typical` is a median over the routine's last
+  `TYPICAL_WINDOW` (10) runs, served beside `typical_window` and `typical.runs` so a consumer can
+  say how much history the figure rests on. An unbounded median answered for every release a
+  routine ever had, and so carried forward whatever an old defect wrote; a bounded one leaves
+  that behind as the routine runs, which is why the R3112 integrity vocabulary is gone from the
+  payload rather than converged. Served by
+  `GET /changes/{slug}/cost` (`web/fleet/api_changes.py`, beside that view's other per-routine
+  read models) and read by the **Per-run cost** panel of a routine's development view
+  (#/changes/<slug>, `static/components/cost-panel.js`), which states the window beside the
+  median rather than showing a figure whose span the reader cannot see.
   `POST /routines/{slug}/recipe/revert` is the one-click rollback (recipe files only — never
   `POST /routines/{slug}/recipe/revert` is the one-click rollback (recipe files only — never
   routine.yaml or state; queued while a run is active and applied when it ends, D78-A).

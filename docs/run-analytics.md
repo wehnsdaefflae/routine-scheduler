@@ -176,9 +176,9 @@ READER ONLY — it introduces no cost quantity of its own. The runs are `usage_s
 `trend` is `recent_trend` called and passed through VERBATIM, over the same window pair — so
 the profile and the routine page can never disagree about whether a routine is flagged
 (`tests/test_cost_profile.py::test_median_agrees_with_the_flags_median` pins the medians
-together). Shape: `{slug, runs, typical, baseline, recent, trend, mixed_accounting, integrity}`,
-where `typical` is the median over EVERY run and `baseline`/`recent` are the compared windows
-with their `runs_detail`.
+together). Shape: `{slug, runs, typical, typical_window, baseline, recent, trend}`, where
+`typical` is the median over the routine's last `typical_window` runs (carrying its own `runs`)
+and `baseline`/`recent` are the compared windows with their `runs_detail`.
 
 **It also reports whether its own figures can be trusted.** Until 0.494.0 a run that spawned
 children under-reported its tree by up to 40% (R3112, two causes, both closed:
@@ -204,15 +204,11 @@ costs to produce (`static/components/cost-panel.js`, styled in `static/dev.css`)
 `typical` figure with the run count behind it, the `baseline`/`recent` pair as the two rows the
 trend flag compares, and the flag's own `reasons` when it fired.
 
-The integrity verdict is rendered, not dropped: `integrity.detail` is printed VERBATIM, an
-understated history raises a `panel warn` saying the figures span two different quantities, and
-every window named in `mixed_accounting` carries a "· mixed" mark in the warn tone *beside its own
-median* — the sound side is deliberately left unmarked, because the mark names a side rather than
-disclaiming the panel. A flagged trend across that boundary says in words that part of the fall or
-rise is the 0.494.0 accounting fix. `tests/ui/test_cost_panel.py` loads the page and asserts each
-of those elements is present before asserting what it says, and reads the mark's computed colour
-against a `var(--warn)` probe so the rule is proven to reach the class;
-`tests/test_api_cost_profile.py` pins the route, including that a MIXED window is served as mixed.
+The window is stated, not implied: the panel prints the `typical` median with the run count
+behind it and the span it covers, so a reader can never take a figure for more history than it
+has. `tests/ui/test_cost_panel.py` loads the page and asserts each element is present before
+asserting what it says; `tests/test_api_cost_profile.py` pins the route, including that the
+served `typical.runs` never exceeds `typical_window`.
 
 #### Whose regression is it — attribution before the finding names anyone
 

@@ -6,9 +6,9 @@
 //   Outcome      — what the routine EXISTS to produce against what it cost (components/
 //                  outcome-panel.js): first, because every reading below is about process.
 //   Per-run cost — what ONE run of it costs (components/cost-panel.js, D163): the median over
-//                  every run, the window pair behind the trend flag, and the accounting-integrity
-//                  verdict — a window the read model calls understated is marked as mixed where
-//                  its median is read, never shown as a clean figure.
+//                  the routine's last few runs, with the span it covers stated beside it, and
+//                  the window pair behind the trend flag. Every window is bounded, so a figure
+//                  answers for how the routine behaves now rather than for its whole history.
 //   Weeks        — the routine's own weeks as small multiples (components/sparkline.js): volume
 //                  and turns against its usual, lines met, interventions per run.
 //   Changes      — newest first, one row each: when · what changed · runs before → after · the

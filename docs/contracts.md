@@ -1109,19 +1109,18 @@ by a test, by the engine, or by a past incident.
   gave: `monthly_spend` averages 30 runs into a calendar cell, `recent_trend` reduces two
   windows to a boolean. It adds NO cost vocabulary — same `usage_runs` fold, same `volume`, same
   window pair, and `trend` is `recent_trend` passed through VERBATIM so the profile and the
-  routine page can never disagree about a flag. The part worth copying: **a cost surface over a
-  stream that was once mis-accounted must say so, per window.** Runs before 0.494.0 understated
-  a spawning run's tree by up to 40% (R3112), those rows are still on disk, and a 5-run window
-  straddling the fix reads as a cost improvement nobody made — so understatement is detected by
-  ARITHMETIC (a depth-0 run reporting less volume than its own `<parent>#sub<n>` rows sum to),
-  never by a hard-coded release date, and `mixed_accounting` names the contaminated side. A
-  consumer rendering those medians without reading it renders a mixture as one quantity.
-  It is served by `GET /changes/{slug}/cost` and read by the **Per-run cost** panel of a routine's
-  development view (#/changes/<slug>, `static/components/cost-panel.js`), which prints
-  `integrity.detail` verbatim and marks every window `mixed_accounting` names — in the warn tone,
-  beside that window's own median — rather than showing it as a clean figure. That integrity
-  half is temporary: its module declares an expiry of 2027-01-15, by which the pre-0.494.0 rows
-  have aged out of every window, and `tests/test_policy.py` forces its deletion then.
+  routine page can never disagree about a flag. The part worth copying: **a reading over an
+  append-only stream is BOUNDED, and says what it rests on.** `typical` is a median over the
+  routine's last `TYPICAL_WINDOW` (10) runs, served beside `typical_window` and `typical.runs`.
+  An unbounded median answered for every release a routine ever had, so whatever an old defect
+  wrote stayed in the figure forever — runs before 0.494.0 understated a spawning run's tree by
+  up to 40% (R3112) and those rows are still on disk. The first answer to that was to DETECT the
+  contamination and mark it per window, on the premise that the old rows would age out; measured
+  over the live home, they do not (the usage stream has no rotation at all, and 239 of 247 parent
+  runs with child rows are understated). A bounded window leaves them behind as the routine runs,
+  needs no vocabulary of its own, and cannot go stale. It is served by `GET /changes/{slug}/cost`
+  and read by the **Per-run cost** panel of a routine's development view (#/changes/<slug>,
+  `static/components/cost-panel.js`), which states the window beside the median.
 - **What a run COSTS is its VOLUME, never `tokens`.** `tokens` (fresh input + output) is what a
   token BUDGET meters — adapters keep cache traffic out of it — and a subscription's `cost` is
   0.0 on every call, so ranking by either put freelance-radar (33M cached tokens a run) among the
