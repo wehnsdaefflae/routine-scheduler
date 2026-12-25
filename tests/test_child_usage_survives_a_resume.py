@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from rsched.engine.children.subsalvage import spend_reached, turns_reached
+from rsched.engine.children.orphans import spend_reached, turns_reached
 from rsched.engine.loop.history import prior_usage
 
 

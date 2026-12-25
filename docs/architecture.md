@@ -375,7 +375,7 @@ the limits (single-writer status.json preserved).
   read/write/edit counts from the same transcript's OBSERVATION events — so subruns and user slash
   commands count — feeding the rail's files card on the run view and the conversation.
 - **Consequence reminders hold an action BEFORE it runs** (`rsched/reminders/` +
-  `engine/reminders/remind.py`, gated by the `reminders` capability). A run leaves itself a
+  `engine/reminders/layer.py`, gated by the `reminders` capability). A run leaves itself a
   `(regex → consequence)` reminder on the same turn it notices an action had an unintended effect
   (`remind`, a no-turn side field like `note`); thereafter an action whose canonical string
   (`actionschema.canon`) matches is HELD — not executed — and the caution is put in front of the
@@ -979,7 +979,7 @@ and the capabilities digest's catalog listing):
   `stages/`, sealed as recipe; its state files, scripts and `.memory/`) and the engine-owned
   store holding the tasks, their checkpoints and the current run's processing ledger. An OPEN
   task's workspace is the run's working directory (`run_context.work_dir`), and
-  `engine/jobs/jobops.py` holds the run's finish until every task due in it has a checkpoint.
+  `engine/jobs/ledger.py` holds the run's finish until every task due in it has a checkpoint.
 - `scripts/<name>.py` (`rsched/execution/scripts.py`) — the routine's OWN persistent helper scripts:
   PEP 723 + the util docstring-header standard minus the catalog lines. There is no model
   channel — a judgment call belongs in the recipe — but the library IS reachable: the utils
@@ -1166,7 +1166,7 @@ and the capabilities digest's catalog listing):
   vocabulary the prompt copy renders (`mode_noun`) and `runs/handback.py` the hand-back path (`dirname`),
   so the three surfaces — kind copy, observations, docs — cannot drift apart again.
   The in-engine modes are materialized from a workflow pattern and run recursively
-  (`engine/children/childrun.py` `build_child`, tree on disk under `runs/<ts>/sub/<n>/`), differing only
+  (`engine/children/build.py` `build_child`, tree on disk under `runs/<ts>/sub/<n>/`), differing only
   in SCHEDULING and budget. A child's fs roots EXTEND the
   parent's — the parent routine dir and every configured/granted root stay reachable from
   `sub/<n>` (F185; capabilities stay off, resources inherit). Both are NON-BLOCKING background
@@ -1211,7 +1211,7 @@ and the capabilities digest's catalog listing):
   handler is tiny — reject unless a root conversation (depth 0, under `conversations_home`), else drop an
   intent in `background_home/.requests/`; the daemon's **`DetachedManager`** (`daemon/background/detached.py`, single
   writer of `background_home`, ticked from `scheduler.run_forever` after the cron loop + a boot reconcile)
-  owns the lifecycle — materialize (`childrun.materialize_to_disk`) + `runner.fire` on a third
+  owns the lifecycle — materialize (`build.materialize_to_disk`) + `runner.fire` on a third
   `BACKGROUND_SLOTS` pool → poll `status.json` (the `EventBus` is lossy) → on terminal, DELIVER
   (idempotent via `delivered.json` + a deterministic msg filename): copy `artifacts/` → owner, write a
   durable `<owner>/inbox/` message, then WAKE (`runner.resume` if idle, else the live reply drains it)
@@ -1240,8 +1240,8 @@ and the capabilities digest's catalog listing):
   `actionroute.dispatch_action` runs the kind's CALL-TIME GATE first and synchronously
   (`_gate_for_background` → the D39 secret gate for `util`/`script`, which a thread cannot run
   because it files a blocking ask and a thread has no turn to block on — F633), then hands the
-  action to `engine/background/background.py`, which runs the ordinary dispatch path for that kind in a daemon
-  thread (`background._runner`: `executor.do_script` for `script`, `executor.dispatch` otherwise —
+  action to `engine/background/calls.py`, which runs the ordinary dispatch path for that kind in a daemon
+  thread (`engine/background/calls.runner`: `executor.do_script` for `script`, `executor.dispatch` otherwise —
   the same callable `actionroute._route` runs behind the gate in the foreground)
   and returns a *started* observation (a handle,
   the kind, a note) at once, so the turn ends and the conversation keeps its speaking turn. The
@@ -1251,7 +1251,7 @@ and the capabilities digest's catalog listing):
   in-flight model calls closed via `instrument.abandon_open_calls`) and names BOTH losses in the
   run's summary — in two deliberately different sentences, because the abandoned call's result is
   gone while the landed one's sits unread in the transcript and need only be read
-  (`engine/background_summary.settle_note`; F715/D195, the hidden-pending-call case a run cannot
+  (`engine/background/wording.settle_note`; F715/D195, the hidden-pending-call case a run cannot
   flag for itself because it was never shown it). A run that read everything gets no line. A run that no longer wants a result CANCELS it — `kill handle=bg1` (D176 option (a):
   `n` stays the sub-workflow namespace, `handle` addresses a background call) routes to
   `background.cancel`, which drops the Pending from the live list AT ONCE, so `collect` cannot
@@ -1467,8 +1467,8 @@ and the capabilities digest's catalog listing):
   which is also where a departure comes from, since a row leaving is a fact about the report
   that omitted it rather than about the row. An item is addressed to its OWNER, so findings,
   decisions and reports fold by recipient through one reading. The reminder layer and the
-  injection path still own their stores and MIRROR their writes here (`engine/remind_write`,
-  `engine/loop/feeds.inject_user_message` through `engine/hookmirror`), best-effort — including
+  injection path still own their stores and MIRROR their writes here (`engine/reminders/write.py`,
+  `engine/loop/feeds.inject_user_message` through `engine/reminders/mirror.py`), best-effort — including
   the target's disposition of a foreign hook, which is a later row about the same id. A
   reminder's DEFINITION is read from the stream alone (`reminders/liveset.py`), joined with the
   tally only `state/reminders.json` carries; a reminder the store names and the stream does not
@@ -1621,7 +1621,7 @@ meet. A conversation's spine is its own **working plan**
   `lineage` existed keeps working on its single `branched_from` cut (`rewind._fork_turns` reads
   both). The sibling worry about child NUMBERING needed no fix and is pinned instead: a branch
   copies no `runs/` (`branches.COPIED_TREES` is `state` and `attachments`), and
-  `childrun.claim_child` numbers from the highest child directory ON DISK rather than from the
+  `build.claim_child` numbers from the highest child directory ON DISK rather than from the
   transcript, so an inherited `child_start` event can never collide with a real child.
   **Merging is deliberately a HAND-BACK, not a transcript merge** — two divergent histories cannot
   be interleaved into one coherent conversation. `hand_back` copies the branch's `artifacts/` into

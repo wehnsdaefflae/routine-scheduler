@@ -1,12 +1,5 @@
-"""What a run READS about its jobs: the digest section, and the briefing a job opens with.
-
-Split out of `engine/jobs/jobops.py` when D174 renamed the layer (the ≤350-line house bar — the
-module held both the ACTION and everything the run is TOLD, and the two change for different
-reasons: a verb's semantics versus the wording a run is briefed in).
-
-Everything here is pure READING — it never edits the store. `jobops` owns the verbs, the
-ledger and the gates, and calls in here for the prose; nothing in here calls back, so the
-dependency runs one way (jobops → jobbrief).
+"""What a run READS about its jobs: the boot digest's section, and the briefing a job opens
+with. Pure reading: nothing here edits the store.
 """
 
 from __future__ import annotations
@@ -16,15 +9,18 @@ from pathlib import Path
 from rsched.core.paths import read_json
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notes
+from rsched.engine.prompt.composer import _dir_listing, _plan_text
 from rsched.fleet import jobs
 from rsched.library import donewhen
 
+#: How much of a job's recipe, ledger and memory index a briefing carries.
 RECIPE_MAX_CHARS = 24_000
 LEDGER_TAIL = 20
 MEMORY_INDEX_LINES = 40
 
 
 def job_line(job: dict) -> str:
+    """One job as every list names it: id, title, when it was last processed, its own clock."""
     last = job.get("last") or {}
     seen = (f"last processed {str(last.get('at'))[:10]} ({last.get('outcome')})"
             if last.get("at") else "never processed")
@@ -65,9 +61,8 @@ def digest_section(doc: dict) -> str:
     return "\n".join(out)
 
 
-# ── the briefing a job opens with ────────────────────────────────────────────────────────
-
 def recipe_text(ws: Path) -> str:
+    """The job's own recipe, clipped — "" for a job that has none."""
     try:
         text = (ws / "main.md").read_text(encoding="utf-8").strip()
     except OSError:
@@ -80,8 +75,6 @@ def recipe_text(ws: Path) -> str:
 
 def job_digest(ws: Path) -> str:
     """The job's own state, the way a routine's boot digest shows a routine's."""
-    from rsched.engine.prompt.composer import _dir_listing, _plan_text
-
     parts = []
     phase = read_json(ws / "state" / "phase.json")
     if phase:
@@ -112,6 +105,9 @@ def job_digest(ws: Path) -> str:
 
 
 def open_briefing(ctx: RunContext, job: dict, ledger: dict) -> str:
+    """What the run reads when a job opens: why it is due, its brief, its workspace, what was
+    carried, its last checkpoint, its recipe, its state, and what closing it takes.
+    """
     ws = jobs.workspace(ctx.routine.dir, job)
     rel = jobs.workspace_rel(job)
     due = [d.get("id") for d in ledger.get("due") or []]
@@ -145,4 +141,3 @@ def open_briefing(ctx: RunContext, job: dict, ledger: dict) -> str:
             if owed else "")
     out.append(f"Close it with job verb=checkpoint id={job['id']} (outcome, summary{acct}).")
     return "\n\n".join(out)
-

@@ -127,7 +127,7 @@ def test_a_finish_whose_accounting_field_did_not_arrive_is_told_exactly_that(mak
 # ---- the job checkpoint inherits it ------------------------------------------------------------
 
 def test_a_job_checkpoint_whose_accounting_did_not_arrive_is_told_so_too(make_routine, scripted):
-    """`jobops._checkpoint` answers for the JOB recipe's Done when through the same
+    """`jobs/ops._checkpoint` answers for the JOB recipe's Done when through the same
     `accounting.problems`/`gaps` seam, so it inherits the distinction without its own rule."""
     d = make_routine(slug="absentjob")
     cfg = yaml.safe_load((d / "routine.yaml").read_text())

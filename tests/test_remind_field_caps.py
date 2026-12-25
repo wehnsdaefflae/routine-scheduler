@@ -1,7 +1,7 @@
 """A cap a run can only learn by being refused (F680), and the one cap that no longer refuses: an over-long `remind.description` is CLIPPED and the author told, because the field rides the action at no turn cost and a refusal charged exactly the turn it exists to avoid (D329)."""
 
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
-from rsched.engine.reminders import remindfields
+from rsched.engine.reminders import fields
 from rsched.reminders import checks
 from rsched.reminders.checks import MAX_DESCRIPTION_CHARS, MAX_REGEX_CHARS
 
@@ -83,7 +83,7 @@ def test_the_engine_does_not_refuse_an_over_long_description():
     whole point of the item — the same text that refuses a stored record passes here."""
     action = {"say": "s", "kind": "do_nothing",
               "remind": {"op": "add", "regex": "^shell: rm ", "description": _over_cap()}}
-    assert remindfields.field_problems(action, None) == []
+    assert fields.field_problems(action, None) == []
 
 
 def test_a_record_already_on_disk_is_still_refused_past_the_cap():
@@ -94,22 +94,13 @@ def test_a_record_already_on_disk_is_still_refused_past_the_cap():
     assert checks.description_problem(_over_cap(), cap=False) is None
 
 
-def test_the_op_is_applied_with_the_clipped_caution_and_the_notice_rides_it():
-    """Both halves in one claim: what the applier receives is the CUT text (so the store can
-    never hold the whole of it), and the notice is returned beside the op's own note."""
-    seen: list[dict] = []
-
-    def apply(loop, op, poll_s):
-        seen.append(op)
-        return "added rem-x"
-
+def test_an_over_long_op_is_clipped_and_the_notice_says_so():
+    """Both halves in one claim: what is applied carries the CUT text (so the store can never
+    hold the whole of it), and the notice comes back beside it."""
     op = {"op": "add", "regex": "^shell: rm ", "description": _over_cap()}
-    notes = remindfields.apply_clipped(None, op, 0.0, apply)
-    assert len(seen) == 1
-    assert seen[0]["description"] == "y" * MAX_DESCRIPTION_CHARS
-    assert seen[0]["regex"] == "^shell: rm "          # the rest of the op is untouched
-    assert notes[0] == "added rem-x"
-    assert "kept the first" in notes[1]
+    applied, notice = fields.clipped(op)
+    assert applied == {**op, "description": "y" * MAX_DESCRIPTION_CHARS}
+    assert "kept the first" in notice
 
 
 def test_a_run_authoring_an_over_long_caution_keeps_its_turn(make_routine, scripted):
@@ -149,12 +140,5 @@ def test_a_run_authoring_an_over_long_caution_keeps_its_turn(make_routine, scrip
 
 def test_an_op_within_the_cap_is_applied_untouched_and_rides_no_notice():
     """The layer's licence to say anything at all is that it fires only on a real clip."""
-    seen: list[dict] = []
-
-    def apply(loop, op, poll_s):
-        seen.append(op)
-        return "added rem-y"
-
     op = {"op": "add", "regex": "^shell: rm ", "description": "short"}
-    assert remindfields.apply_clipped(None, op, 0.0, apply) == ["added rem-y"]
-    assert seen == [op]
+    assert fields.clipped(op) == (op, "")

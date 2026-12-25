@@ -9,7 +9,7 @@
    ordinary nonzero exit is deliberately NOT styled — lives at `.obs-collapse` in views.css.
    Colour here is a token and nothing else; the console's own rule.
 
-   CANCELLED (F723) — the run called `kill handle=…` and `engine/background/background.py` recorded the
+   CANCELLED (F723) — the run called `kill handle=…` and `engine/background/calls.py` recorded the
    call rather than dropping it. SIGNAL, because this is the machine at work and nothing waits
    on a person, and the same palette `.ev.cancelled` already uses for a stopped call.
    SOLID, which is the whole distinction from `.obs-running` and `.obs-lost`: this system draws

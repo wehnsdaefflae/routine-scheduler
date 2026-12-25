@@ -247,7 +247,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "is an action this run ALREADY had refused at turn",
         "The labels: could_not",
         "fired and is STILL unlabelled",
-        # The JOB layer (engine/jobs/jobops.py + jobbrief.py, docs/jobs.md): the working-directory
+        # The JOB layer (engine/jobs/ops.py + ledger.py + brief.py, docs/jobs.md): the working-directory
         # exception, the digest section, the briefing an open job answers with, the finish rung
         # that holds a run to its due jobs, and the carry line a run's summary gains
         "except while a JOB is open",

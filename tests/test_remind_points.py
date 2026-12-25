@@ -6,7 +6,7 @@ import re
 from types import SimpleNamespace
 
 from rsched.engine.assists import points
-from rsched.engine.reminders import remind_points
+from rsched.engine.reminders import layer
 from rsched.reminders import store
 
 
@@ -16,7 +16,7 @@ def _reminder(rid: str, kind: str, pattern: str) -> store.Reminder:
 
 
 def _loop(*rems: store.Reminder) -> SimpleNamespace:
-    return SimpleNamespace(reminders=list(rems))
+    return SimpleNamespace(reminders=layer.ReminderState(live=list(rems)))
 
 
 def test_every_trigger_kind_reaches_its_point_with_a_payload_the_point_allows():
@@ -27,7 +27,7 @@ def test_every_trigger_kind_reaches_its_point_with_a_payload_the_point_allows():
     for kind in store.KINDS:
         name = points.for_trigger(kind)
         assert name, f"{kind!r} maps to no point"
-        payload = remind_points.payload_of(kind)
+        payload = layer.payload_of(kind)
         assert points.allows(name, payload), (
             f"{kind!r} delivers {payload!r} at {name!r}, which does not allow it")
 
@@ -36,24 +36,24 @@ def test_only_the_holding_kind_delivers_a_hold():
     """`store.HOLDING_KINDS` is the authority; this layer derives its payload from it
     rather than keeping a second list that could disagree.
     """
-    assert remind_points.payload_of("action") == "hold"
+    assert layer.payload_of("action") == "hold"
     for kind in store.KINDS:
         if kind != "action":
-            assert remind_points.payload_of(kind) == "remind", kind
-    assert remind_points.payload_of("nonsense") == "remind"
+            assert layer.payload_of(kind) == "remind", kind
+    assert layer.payload_of("nonsense") == "remind"
 
 
 def test_the_first_turn_point_carries_what_the_engine_actually_delivers():
     """REGRESSION, found by routing. `run-start` declared `("note", "action")` with the
     `engine_note` carrier, while the only mechanism firing there — a `turn:first` reminder — is
-    evaluated and delivered by `remind.at_observation` on the FIRST turn's observation tail. So
+    evaluated and delivered by `layer.at_observation` on the FIRST turn's observation tail. So
     the table described a delivery nothing performs, and `points.allows` would have dropped
     every `turn:first` reminder as soon as the layer consulted it.
     """
     point = points.point("run-start")
     assert point.carrier == "observation_tail"
     assert points.allows("run-start", "remind") is True
-    assert remind_points.matching_at(
+    assert layer.matching_at(
         _loop(_reminder("rem-1", "turn:first", "^turn:first")), "turn:first",
         "turn:first\nthe first observation") != []
 
@@ -73,8 +73,8 @@ def test_a_reminder_of_another_kind_never_fires_at_this_point():
     observation, so the subjects are never crossed.
     """
     loop = _loop(_reminder("rem-a", "action", "util:x"), _reminder("rem-r", "result", "util:x"))
-    assert [r.id for r in remind_points.matching_at(loop, "action", "util:x --json")] == ["rem-a"]
-    assert [r.id for r in remind_points.matching_at(loop, "result", "util:x --json")] == ["rem-r"]
+    assert [r.id for r in layer.matching_at(loop, "action", "util:x --json")] == ["rem-a"]
+    assert [r.id for r in layer.matching_at(loop, "result", "util:x --json")] == ["rem-r"]
 
 
 def test_a_pattern_that_raises_does_not_fire_and_does_not_fail_the_turn():
@@ -90,7 +90,7 @@ def test_a_pattern_that_raises_does_not_fire_and_does_not_fail_the_turn():
     bad = _Exploding(id="rem-bad", regex="x", description="boom", kind="result",
                      scope="local", created_run="20261101-140001", stats={})
     loop = _loop(bad, _reminder("rem-ok", "result", "exit 1"))
-    assert [r.id for r in remind_points.matching_at(loop, "result", "exit 1")] == ["rem-ok"]
+    assert [r.id for r in layer.matching_at(loop, "result", "exit 1")] == ["rem-ok"]
 
 
 def test_an_unmapped_kind_fires_nothing_rather_than_matching_anyway():
@@ -98,8 +98,8 @@ def test_an_unmapped_kind_fires_nothing_rather_than_matching_anyway():
     is the defect this step fixes.
     """
     loop = _loop(_reminder("rem-1", "result", ".*"))
-    assert remind_points.matching_at(loop, "no-such-kind", "anything") == []
-    assert remind_points.matching_at(_loop(), "result", "anything") == []
+    assert layer.matching_at(loop, "no-such-kind", "anything") == []
+    assert layer.matching_at(_loop(), "result", "anything") == []
 
 
 def test_the_order_of_the_live_set_is_preserved():
@@ -107,13 +107,13 @@ def test_the_order_of_the_live_set_is_preserved():
     not reorder what it returns."""
     loop = _loop(_reminder("rem-1", "result", "e"), _reminder("rem-2", "result", "x"),
                  _reminder("rem-3", "result", "i"))
-    assert [r.id for r in remind_points.matching_at(loop, "result", "exit")] == [
+    assert [r.id for r in layer.matching_at(loop, "result", "exit")] == [
         "rem-1", "rem-2", "rem-3"]
 
 
 def test_the_regex_still_decides_which_ones_match():
     """Routing must not change WHAT matches — only where the decision is made."""
     loop = _loop(_reminder("rem-1", "result", r"^exit 1\b"), _reminder("rem-2", "result", "nope"))
-    assert [r.id for r in remind_points.matching_at(loop, "result", "exit 1 — failed")] == [
+    assert [r.id for r in layer.matching_at(loop, "result", "exit 1 — failed")] == [
         "rem-1"]
     assert re.search(r"^exit 1\b", "exit 1 — failed")

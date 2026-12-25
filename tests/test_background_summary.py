@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched.engine.background import background_summary
+from rsched.engine.background import wording
 from rsched.engine.loop.runtime import run_routine
 from rsched.runs.transcript import read_events
 from scripted_endpoint import finish, util
@@ -35,15 +35,15 @@ def _call(handle, kind, brief):
 def test_nothing_unread_and_nothing_abandoned_is_no_line_at_all():
     """The ordinary run. A summary that carried a bracket about background calls on every run
     would teach every reader to skip the brackets."""
-    assert background_summary.settle_note(unread=[], abandoned=[]) == ""
+    assert wording.settle_note(unread=[], abandoned=[]) == ""
 
 
 def test_the_two_losses_get_two_different_sentences():
     """The abandoned call's result is GONE; the landed one's result EXISTS and nobody read it.
     A surface folding them could not tell an operator which of the two happened."""
-    unread_only = background_summary.settle_note(
+    unread_only = wording.settle_note(
         unread=[_call("bg1", "util", "websearch")], abandoned=[])
-    abandoned_only = background_summary.settle_note(
+    abandoned_only = wording.settle_note(
         unread=[], abandoned=[_call("bg2", "llm", "summarise")])
 
     assert UNREAD_PHRASE in unread_only
@@ -59,7 +59,7 @@ def test_the_two_losses_get_two_different_sentences():
 
 
 def test_each_line_names_how_many_and_which_handles():
-    note = background_summary.settle_note(
+    note = wording.settle_note(
         unread=[_call("bg1", "util", "websearch"), _call("bg3", "read_file", "docs/x.md")],
         abandoned=[_call("bg2", "script", "crunch")])
     assert "2 background action(s)" in note, note
@@ -70,7 +70,7 @@ def test_each_line_names_how_many_and_which_handles():
 
 
 def test_both_losses_in_one_run_are_two_lines_not_one():
-    note = background_summary.settle_note(
+    note = wording.settle_note(
         unread=[_call("bg1", "util", "a")], abandoned=[_call("bg2", "util", "b")])
     lines = note.splitlines()
     assert len(lines) == 2, note
@@ -181,7 +181,7 @@ def test_a_landed_call_and_a_running_one_are_reported_as_two_separate_losses(
     """Both can happen in one run, and the summary must say both — one result exists unread,
     the other is gone. `SETTLE_SECONDS` is shortened so the still-running call is abandoned
     promptly; nothing about the ORDER depends on that number."""
-    import rsched.engine.background.background as background_mod
+    import rsched.engine.background.calls as background_mod
 
     monkeypatch.setattr(background_mod, "SETTLE_SECONDS", 0.2)
     d = make_routine(slug="bgboth")

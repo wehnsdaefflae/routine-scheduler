@@ -1,34 +1,31 @@
-"""RUN-TREE hook addressing — messages between a run and its children (D152).
+"""RUN-TREE messages — a `report` whose target is the run's own parent or one of its children.
 
-Adds NO action kind and NO store: a run-tree hook is the `report` action with a run-tree
-`target`, recorded in `.control/hooks.jsonl` and delivered through the inbox.
-
-- **CHILD→PARENT, mid-flight:** `target: "parent"`.
-- **PARENT→CHILD, after the spawn:** `target: "child:<label>"`.
-
-SIBLING→SIBLING stays closed ON PURPOSE: *the run tree is the only addressing scheme*. A child
-names `parent` and the parent re-addresses downward, so no run reaches a run it does not own.
-
-Nothing blocks, polls or wakes anyone: the addressee picks freight up at its next turn boundary
-(`feeds.drain_injections`), so a messaged child stays killable and buys no turns. `resolve`
-refuses an exited child, which would never drain again.
-
-A run-tree hook is NOT an `R<n>` ledger row: both parties are gone in minutes, so a row would
-sit open forever. It gets a hook row (`hk-…`) and no `R` id.
+`target: "parent"` goes up, `target: "child:<label>"` down, and the run tree is the only
+addressing scheme: a sibling is reached by naming `parent` and letting the parent re-address, so
+no run reaches a run it does not own. A message is a hook row (`hk-…`) and an inbox file, never
+a ledger row, which would outlive both parties. Nothing blocks or wakes anyone: the addressee
+picks it up at its next turn boundary, so an exited child is refused.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from rsched.hooks import mirror
 from rsched.hooks.model import addressee as hook_addressee
 from rsched.messages import inbox
 
-#: The delivery channel. On `channels.MACHINE_VIAS`, so a hook from another run is never counted
-#: as the user talking to this one (`ctx.user_replies`, the `user-spoke` assist predicate).
+if TYPE_CHECKING:
+    from rsched.engine.loop.loop import EngineLoop
+
+    from .build import Subrun
+
+#: The delivery channel, one of `channels.MACHINE_VIAS`: a message from another run is never
+#: counted as the user talking to this one.
 VIA = "hook"
 
-#: The addressee a CHILD may name: its parent. Bare, like the design's `parent`.
+#: The addressee a CHILD may name: its parent.
 PARENT = "parent"
 #: The prefix a PARENT uses for one of its own children: `child:<label>`.
 CHILD = "child:"
@@ -37,8 +34,7 @@ CHILD = "child:"
 def is_runtree(target: str) -> bool:
     """Is this `report` target an address in the run tree rather than a routine slug?
 
-    A routine slug can never collide with either spelling: `parent` is a reserved word checked
-    against the live tree below, and `child:` carries a colon, which `ids.is_slug` rejects.
+    `parent` is a reserved word, and `child:` carries a colon, which no slug may.
     """
     t = str(target or "").strip()
     return t == PARENT or t.startswith(CHILD)
@@ -62,7 +58,7 @@ def _child_label(target: str) -> str:
     return str(target or "").strip()[len(CHILD):].strip()
 
 
-def resolve(loop, target: str) -> tuple[Path | None, str, str]:
+def resolve(loop: EngineLoop, target: str) -> tuple[Path | None, str, str]:
     """Where a run-tree hook goes: `(directory, addressee, refusal)`.
 
     Exactly one of `directory` and `refusal` is set. A refusal names what the run CAN address,
@@ -95,7 +91,7 @@ def resolve(loop, target: str) -> tuple[Path | None, str, str]:
     return sub.ctx.routine.dir, hook_addressee("child", label), ""
 
 
-def _live_labels(subs: list) -> str:
+def _live_labels(subs: list[Subrun]) -> str:
     live = [s.label for s in subs if not s.done.is_set()]
     if not live:
         return "This run has no child still running."
@@ -120,7 +116,7 @@ def message_text(*, sender: str, title: str, detail: str) -> str:
                    '`target: "child:<label>"`); it is not an item and owes the ledger nothing.')
 
 
-def drain_child(loop) -> None:
+def drain_child(loop: EngineLoop) -> None:
     """A CHILD's turn boundary: take the run-tree hooks addressed to it, and nothing else.
 
     Narrowed to `VIA` on purpose: the operator's channels and the deferred-answer bridge belong
@@ -132,10 +128,11 @@ def drain_child(loop) -> None:
         inject_message(loop, m)
 
 
-def inject_message(loop, m: dict) -> None:
+def inject_message(loop: EngineLoop, m: dict) -> None:
     """Put one drained hook into the child's conversation, stamped `VIA`: a hook is NOT the user
     talking, so it must not advance `ctx.user_replies` or count as an intervention.
     """
+    # deferred: feeds imports this module
     from rsched.engine.loop.feeds import inject_user_message
 
     inject_user_message(loop, {**m, "via": VIA})
@@ -167,14 +164,13 @@ def ignored_disposal(disposal: dict | None) -> str:
             "`report` with `target: <slug>` (or no target for triage)")
 
 
-def send(loop, *, target: str, title: str, detail: str, disposal: dict | None = None) -> dict:
+def send(loop: EngineLoop, *, target: str, title: str, detail: str,
+         disposal: dict | None = None) -> dict:
     """File a run-tree hook, or refuse it. The observation for the `report` action, either way.
 
     Ledger-disposal fields in `disposal` are NAMED back (`ignored_disposal`). Best-effort on the
     WRITE: a failed delivery reports `delivered: False` and never aborts the sending run.
     """
-    from rsched.hooks import mirror
-
     ctx = loop.ctx
     directory, address, refusal = resolve(loop, target)
     if directory is None:
@@ -194,8 +190,6 @@ def send(loop, *, target: str, title: str, detail: str, disposal: dict | None = 
                           title=title, delivered=delivered)
     note = ("delivered at that run's next turn boundary; it is a hook, not an item, so "
             "it has no R id and nothing is owed to the ledger")
-    # The warning rides the EXISTING note, which `observations.reports` renders
-    # verbatim — no new key.
     if warning := ignored_disposal(disposal):
         note = f"{note}. {warning}"
     return {"kind": "report", "target": target, "runtree": True, "delivered": delivered,

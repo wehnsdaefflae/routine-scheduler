@@ -60,7 +60,7 @@ run only under `write_recipe`.
 
 ## Gated processing
 
-One run's life with jobs (`engine/jobs/jobops.py`):
+One run's life with jobs (`engine/jobs/ops.py`):
 
 1. **Boot** decides which jobs are DUE — once, at a fresh boot; a resumed leg reads the same
    ledger back (`state/jobs.json` → `run`), open job included. The digest's `JOBS` section
@@ -77,7 +77,7 @@ One run's life with jobs (`engine/jobs/jobops.py`):
    conversation. One action settles each line, so it cannot trap a run.
 5. **End**: what the run was owed and never checkpointed is CARRIED (`jobs.carry_unprocessed`),
    and the summary says so. A run killed before its close-out is caught at the next boot
-   (`jobops._orphaned`).
+   (`ledger._carry_orphaned`).
 
 A run may open a job that is not due when it finds work for it, and may create, reword, pause
 or delete jobs as its duties change. Deleting keeps the workspace on disk and the record in the

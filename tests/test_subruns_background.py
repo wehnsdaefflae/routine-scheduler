@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from helpers import server_for, set_capabilities
-from rsched.engine.background import background_status
-from rsched.engine.background.background import Pending
+from rsched.engine.background.calls import BackgroundCalls, Pending
 from rsched.engine.loop.runtime import run_routine
 from rsched.engine.observations.children import children
 from rsched.runs.transcript import read_events
@@ -17,11 +17,11 @@ from scripted_endpoint import finish, util
 TS = "20260708-090000"
 
 
-class _Loop:
-    """Only what the status rows read: the live pending list."""
-
-    def __init__(self, pendings):
-        self._background = list(pendings)
+def _rows(*pendings: Pending) -> list[dict]:
+    """The status rows of a run holding exactly these calls."""
+    calls = BackgroundCalls(SimpleNamespace())
+    calls.pending = list(pendings)
+    return calls.rows()
 
 
 def _pending(handle: str, kind: str, alive: bool, *, turn: int = 3) -> tuple[Pending, threading.Event]:
@@ -36,7 +36,7 @@ def _pending(handle: str, kind: str, alive: bool, *, turn: int = 3) -> tuple[Pen
 def test_the_rows_name_every_in_flight_background_call():
     running, release = _pending("bg1", "script", alive=True)
     try:
-        rows = background_status.status_rows(_Loop([running]))
+        rows = _rows(running)
         assert [r["handle"] for r in rows] == ["bg1"], rows
         row = rows[0]
         assert row["kind"] == "script"
@@ -52,13 +52,13 @@ def test_a_landed_call_is_reported_as_landed_not_as_running():
     mid-turn is still in the list when `subruns` runs — reporting it as running would be a
     second false claim in place of the first."""
     landed, _ = _pending("bg2", "llm", alive=False)
-    rows = background_status.status_rows(_Loop([landed]))
+    rows = _rows(landed)
     assert rows[0]["state"] == "landed", rows
     assert rows[0]["stoppable"] is False, "an llm thread has no interruption point"
 
 
 def test_no_background_work_means_no_rows():
-    assert background_status.status_rows(_Loop([])) == []
+    assert _rows() == []
 
 
 def test_the_observation_does_not_claim_nothing_was_started():

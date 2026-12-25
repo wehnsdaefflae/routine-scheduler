@@ -141,7 +141,7 @@ def test_a_finish_whose_accounting_is_a_placeholder_is_set_aside(make_routine, s
 # ---- the job checkpoint inherits it ------------------------------------------------------------
 
 def test_a_job_checkpoint_refuses_a_placeholder_too(make_routine, scripted):
-    """`jobops._checkpoint` answers for the JOB recipe's Done when through the same
+    """`jobs/ops._checkpoint` answers for the JOB recipe's Done when through the same
     `accounting.problems`/`gaps` seam, so it inherits the floor without its own rule."""
     d = make_routine(slug="floorj")
     cfg = yaml.safe_load((d / "routine.yaml").read_text())

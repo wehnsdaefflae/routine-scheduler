@@ -14,7 +14,7 @@ from __future__ import annotations
 from rsched.engine.memory import notes
 from rsched.engine.models import roleswap
 from rsched.engine.models.roleswap import field_problems as _roleswap_problems
-from rsched.engine.reminders.remindfields import field_problems as _reminder_problems
+from rsched.engine.reminders.fields import field_problems as _reminder_problems
 
 from .sayfields import problems as _say_problems
 

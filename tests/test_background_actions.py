@@ -229,7 +229,7 @@ def test_a_call_still_running_at_finish_is_named_in_the_summary(
 
 # ---- F633: the flag goes through the SAME per-kind routing the foreground goes through ---------
 #
-# `actionroute.dispatch_action` took the background branch BEFORE `_route`, and `background.start`
+# `actionroute.dispatch_action` took the background branch BEFORE `_route`, and `BackgroundCalls.start`
 # called `executor.dispatch` for every kind. Two of the eight backgroundable kinds are owned by
 # `_route` rather than by `executor.DISPATCH`, both because they need the D39 call-time secret
 # gate: `script` is absent from DISPATCH entirely (so a backgrounded one raised
@@ -257,16 +257,16 @@ def test_the_background_runner_matches_the_foreground_routing_table():
     `executor.DISPATCH` has no entry for it on purpose, because `_route` puts the secret gate in
     front of it, so a runner that consults DISPATCH alone cannot run it at all."""
     from rsched.engine.actions import executor
-    from rsched.engine.background import background
+    from rsched.engine.background import calls
 
     assert "script" not in executor.DISPATCH, (
         "DISPATCH gained a `script` entry — that fixes the crash and CEMENTS the gate bypass, "
         "which is exactly why the table omits it; route through actionroute._route instead")
-    assert background._runner("script") is executor.do_script
+    assert calls.runner("script") is executor.do_script
     for kind in BACKGROUNDABLE_KINDS:
         if kind == "script":
             continue
-        assert background._runner(kind) is executor.dispatch, kind
+        assert calls.runner(kind) is executor.dispatch, kind
         # D290: an alias RUNS AS the util call it spells, so DISPATCH must hold what it BECOMES
         runs_as = normalize_action({"say": "x", "kind": kind, "args": ["q"]})["kind"]
         assert runs_as in executor.DISPATCH, f"{kind} is backgroundable and runs as {runs_as!r} — not in DISPATCH and no runner of its own: it would raise KeyError the moment a run backgrounds it"
@@ -278,12 +278,12 @@ def test_there_is_no_concurrency_cap():
     """D166 asked how many background calls one run may hold in flight and the operator answered
     **(c) unbounded**: "simplest, and the run's own turn budget is already the practical limit".
     """
-    from rsched.engine.background import background
+    from rsched.engine.background import calls
 
-    assert not hasattr(background, "MAX_CONCURRENT"), (
+    assert not hasattr(calls, "MAX_CONCURRENT"), (
         "MAX_CONCURRENT is back: D166 chose unbounded, and a constant here is the cap "
         "returning as a 'tuning knob'")
-    assert not hasattr(background, "refuse_at_capacity"), (
+    assert not hasattr(calls, "refuse_at_capacity"), (
         "the capacity refusal is back; D166's answer leaves nothing to refuse")
 
 
@@ -369,18 +369,18 @@ def test_a_backgroundable_refusal_renders_without_reading_a_result_field():
 def test_the_parking_key_and_the_thread_name_are_one_constant():
     """The two halves of the deferral agree on a STRING, and nothing else binds them: the
     handler that books knows nothing about being backgrounded, so the only thing that can tell
-    is the thread's name. If `background.start` ever names its threads differently from what
+    is the thread's name. If `BackgroundCalls.start` ever names its threads differently from what
     `run_context.background_parking_key` reads, every background booking silently goes back to
     racing mid-turn folds — no error, just a budget that is wrong again."""
-    from rsched.engine.background import background
+    from rsched.engine.background import calls
     from rsched.engine.loop.run_context import BACKGROUND_THREAD_PREFIX, background_parking_key
 
-    assert background.THREAD_PREFIX is BACKGROUND_THREAD_PREFIX
+    assert calls.booking.parking_key("bg7") == f"{BACKGROUND_THREAD_PREFIX}bg7"
     assert background_parking_key() is None, "the main thread must never park its spend"
 
     seen: list[str | None] = []
     t = threading.Thread(target=lambda: seen.append(background_parking_key()),
-                         name=f"{BACKGROUND_THREAD_PREFIX}bg7")
+                         name=calls.booking.parking_key("bg7"))
     t.start()
     t.join()
     assert seen == [f"{BACKGROUND_THREAD_PREFIX}bg7"], seen
@@ -800,7 +800,7 @@ def test_the_stoppable_kinds_are_exactly_the_subprocess_ones():
     are the kinds `process.run_jailed` runs, and it is the only place in the engine that polls a
     cancel check inside a wait and ends a process group. Every other backgroundable kind runs
     inside the interpreter, where Python offers no interruption point."""
-    from rsched.engine.background.background import STOPPABLE_KINDS
+    from rsched.engine.background.calls import STOPPABLE_KINDS
 
     assert set(STOPPABLE_KINDS) == {"util", "script", "shell"}
     assert set(STOPPABLE_KINDS) <= set(BACKGROUNDABLE_KINDS), (

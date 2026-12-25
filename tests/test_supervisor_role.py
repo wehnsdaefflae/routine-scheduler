@@ -46,7 +46,7 @@ def test_the_role_is_one_of_the_chat_roles():
 
 def _resolved(registry, models):
     """What a supervisory child actually runs on: the rule, then the ordinary role resolve —
-    the same two steps childrun and list_models take."""
+    the same two steps a child build and list_models take."""
     return registry.for_model(supervisor_role(models), models, {})[1].name
 
 

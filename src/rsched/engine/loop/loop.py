@@ -20,7 +20,6 @@ from rsched.engine.actions import actionroute, chain, eventmarks, sidefields
 from rsched.engine.actions.actionschema import brief_value
 from rsched.engine.actions.replyactions import unexecuted_note, unexecuted_row
 from rsched.engine.assists import assist
-from rsched.engine.background import background
 from rsched.engine.context.compaction import turn_record
 from rsched.engine.files import mediaops
 from rsched.engine.finish import closeout, donothing, finishstands, verdicts
@@ -30,7 +29,8 @@ from rsched.engine.observations.outcome import failure_tally_key
 from rsched.engine.observations.render import live_observation, with_tails
 from rsched.engine.oversight.ladder import at_boundary as _ladder_at_boundary
 from rsched.engine.prompt import tails
-from rsched.engine.reminders import remind
+from rsched.engine.reminders import layer as reminders
+from rsched.engine.reminders import ops as reminder_ops
 from rsched.library.assists import Assist
 from rsched.permissions.admin import log_admin_action
 from rsched.redaction import commandscreen
@@ -50,7 +50,9 @@ from .switches import (
 )
 
 if TYPE_CHECKING:
+    from rsched.engine.background.calls import BackgroundCalls
     from rsched.engine.children.subruns import SubrunManager
+    from rsched.engine.reminders.layer import ReminderState
     from rsched.permissions.grantpolicy import GrantPolicy
 
 
@@ -128,14 +130,7 @@ class EngineLoop:
     _tabs_asked: bool
     revise_leg: bool
     revise_prior_status: str
-    reminders: list
-    reminders_level: str
-    reminder_replayed: set[str]
-    reminder_asked_back: bool
-    reminder_pending: list[str]
-    reminder_owed: dict[str, int]
-    reminder_nudge: int
-    reminder_user_replies: int
+    reminders: ReminderState
     assists: list[Assist]
     assists_fired: set[str]
     assist_finish_deferred: bool
@@ -148,8 +143,7 @@ class EngineLoop:
     _recall_after: int
     _memrecalled: set[str]
     _memrecall_after: int
-    _background: list
-    _background_seq: int
+    background: BackgroundCalls
 
     def __init__(self, ctx: RunContext, workflow_body: str, instruction: str,
                  abort_event: threading.Event | None = None,
@@ -231,7 +225,7 @@ class EngineLoop:
         announce_started_subruns(self)   # the `spawn` assist point: once per child
         assist.at_boundary(self)     # rule assists whose moment arrived, as ENGINE NOTEs
         archival.collect(self)       # a background archival landed since the last turn
-        background.collect(self)     # backgrounded actions whose observation has landed
+        self.background.collect()    # backgrounded actions whose observation has landed
 
     def _land(self, action: dict, usage: dict | None = None, *, chained: bool = False) -> None:
         """The accepted action becomes the turn: counted, recorded with its phase (and an alias
@@ -282,9 +276,9 @@ class EngineLoop:
         """
         # The reminder side fields ride a finish as `note` does; a `did`/`didnt` label is often
         # owed on exactly this turn.
-        remind_note = remind.apply_ops(self, action, poll_s=POLL_S, replayable=True)
+        remind_note = reminder_ops.apply_ops(self, action, poll_s=POLL_S, replayable=True)
         # `turn:finish` fires here: a finish has no ordinary observation tail to ride.
-        remind_note += remind.at_finish(self, action)
+        remind_note += reminders.at_finish(self, action)
         # Actions written after the finish did not run either, if a guard sets it aside.
         remind_note += unexecuted_note(
             [unexecuted_row(a) for a in self.unexecuted],

@@ -14,6 +14,7 @@ from helpers import seed_local_reminders, server_for, set_capabilities, transcri
 from rsched.endpoints.base import EndpointError
 from rsched.engine.loop import guardscope, hold
 from rsched.engine.loop.runtime import run_routine
+from rsched.engine.reminders.layer import ReminderState
 from rsched.reminders import assist_stats
 from rsched.reminders import store as rem_store
 from rsched.reminders.store import Reminder
@@ -279,7 +280,8 @@ def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
         _act(5, finish()),
         _obs(5, kind="finish", rejected=True, claims_unsupported=["d1", "g2"], message="m"),
     ]
-    loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=False))
+    loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=False),
+                           reminders=ReminderState())
     guardscope.rebuild(loop, events)
     spent = hold.reminder_key("rem-1", "write_file path=state/x.txt")   # until that one runs
     assert loop.holds == {("reminder", spent), ("rule", "write_file path=/p/repo/a.py")}
@@ -289,22 +291,23 @@ def test_each_ledger_is_rebuilt_from_what_its_events_record(tmp_path):
     assert loop.assist_undo_points == {Path("/q/repo")}
     assert loop._challenged == {"d1", "g2"}
     assert loop._evict_warned is True
-    assert loop.reminder_owed == {"rem-1": 1}
+    assert loop.reminders.owed == {"rem-1": 1}
     # the next reply of a conversation reads none of it
-    loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=True))
+    loop = SimpleNamespace(ctx=_ctx(tmp_path, conversation=True),
+                           reminders=ReminderState())
     guardscope.rebuild(loop, [*events, _fin(authored=True)])
-    assert (loop.holds, loop.assists_fired, loop._challenged, loop.reminder_owed) == (
+    assert (loop.holds, loop.assists_fired, loop._challenged, loop.reminders.owed) == (
         set(), set(), set(), {})
     assert loop.assist_finish_deferred is False and loop._evict_warned is False
 
 
 def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
     """Nothing extra is recorded for a label — it rides its action — so the rebuild has to
-    settle each one exactly as `remind._apply_feedback` did: against a hold still owed, after
+    settle each one exactly as `reminders/ops._apply_feedback` did: against a hold still owed, after
     the hold of that very action, once per finish payload, and never for an action the
     reserved finish turn refused to run."""
     from rsched.engine.actions.chain import RESERVED_REFUSAL
-    from rsched.engine.reminders import remind_ledger
+    from rsched.engine.reminders import resume
 
     def act(turn, rid=""):
         fb = {"remind_feedback": {"id": rid, "label": "did"}} if rid else {}
@@ -321,14 +324,14 @@ def test_the_label_ledger_replays_in_the_order_the_live_turn_applies_it():
         act(4, "rem-3"), held(4, "rem-3"),                       # held, then labelled
         act(5, "rem-2"), _obs(5, kind="write_file", rejected=True, reason=RESERVED_REFUSAL),
     ]
-    loop = SimpleNamespace()
-    remind_ledger.rebuild(loop, events)
-    assert loop.reminder_owed == {"rem-2": 1}
+    loop = SimpleNamespace(reminders=ReminderState())
+    resume.rebuild(loop, events)
+    assert loop.reminders.owed == {"rem-2": 1}
     labelled = {**finish(), "remind_feedback": {"id": "rem-2", "label": "did"}}
     events += [_act(6, labelled), _obs(6, kind="finish", rejected=True, message="m"),
                _act(7, labelled)]                                # the gate handed it back
-    remind_ledger.rebuild(loop, events)
-    assert loop.reminder_owed == {} and len(loop.reminder_replayed) == 1
+    resume.rebuild(loop, events)
+    assert loop.reminders.owed == {} and len(loop.reminders.replayed) == 1
 
 
 def test_the_eviction_warning_is_given_once_across_a_resume(make_routine):
@@ -352,3 +355,21 @@ def test_the_eviction_warning_is_given_once_across_a_resume(make_routine):
     assert resumed._evict_warned is False
     boot(resumed)
     assert resumed._evict_warned is True
+
+
+def test_a_resumed_leg_applies_the_op_an_asked_back_finish_carried():
+    """The live run withdraws an asked-back op from the replay ledger; the rebuild has to as
+    well, or the finish that carries it again after a restart applies nothing."""
+    from rsched.engine.reminders import resume
+    from rsched.engine.reminders.fields import replay_key
+
+    op = {"op": "add", "regex": "^x", "description": "c", "scope": "global"}
+    events = [{"type": "assistant_action", "turn": 1,
+               "payload": {"kind": "finish", "remind": op}},
+              {"type": "observation", "turn": 1,
+               "payload": {"kind": "finish", "rejected": True, "asked_back": True}}]
+    loop = SimpleNamespace(reminders=ReminderState())
+    resume.rebuild(loop, events[:1])
+    assert loop.reminders.replayed == {replay_key("remind", op)}
+    resume.rebuild(loop, events)
+    assert loop.reminders.replayed == set()

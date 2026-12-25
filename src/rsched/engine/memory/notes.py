@@ -78,7 +78,7 @@ def append_line(ctx, text: str, *, source: str) -> None:
     stamp = f"[{ctx.run_ts} · turn {ctx.turn} · {ctx.phase or '—'} · {source}]"
     from rsched.engine.loop.run_context import work_dir
 
-    # an open TASK's notes go to its own workspace (engine/jobs/jobops.py), where its next
+    # an open TASK's notes go to its own workspace (engine/jobs/ops.py), where its next
     # briefing reads their tail — the stamp's run id still addresses this run's transcript
     path = work_dir(ctx) / "state" / NOTES_FILE
     try:

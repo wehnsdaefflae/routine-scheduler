@@ -1,16 +1,22 @@
-"""The semantic checks for the two reminder side fields — `remind` and `remind_feedback`.
-
-PURE: reads the action dict and the grant policy and returns problem strings — no loop, no
-store write. Called inside the schema-retry cycle, so a malformed op never becomes a turn.
+"""The two reminder side fields, `remind` and `remind_feedback`: their grammar and checks, and
+how a payload is normalized. PURE — no loop, no store write. The checks run inside the
+schema-retry cycle, so a malformed op never becomes a turn.
 """
 
 from __future__ import annotations
 
+import json
+from typing import TYPE_CHECKING
+
+from rsched.core.ids import is_slug
 from rsched.reminders import checks, store
 from rsched.reminders.store import LABEL_HELP
 
+if TYPE_CHECKING:
+    from rsched.permissions.grantpolicy import GrantPolicy
 
-def field_problems(action: dict, grants) -> list[str]:
+
+def field_problems(action: dict, grants: GrantPolicy | None) -> list[str]:
     """Semantic checks for the two side fields (`actions.validate_action`).
 
     The capability check lives here, not in `GrantPolicy.deny`'s kind gate, because these
@@ -28,27 +34,34 @@ def field_problems(action: dict, grants) -> list[str]:
     return problems
 
 
-def apply_clipped(loop, op: object, poll_s: float, apply) -> list[str]:
-    """Apply ONE `remind` op with its caution CUT to the cap, and the notice that says so.
+def clipped(op: dict) -> tuple[dict, str]:
+    """`op` with its caution CUT to the cap, and the notice that says so ("" when it fits).
 
-    The cap is a bound on what a FIRE may show, not a reason to lose the turn the rider rode
-    on: `remind` is advertised as costing no turn, so refusing the whole action over an
-    over-long description charged exactly the turn the field exists to avoid — the commonest
-    schema refusal in the fleet, and in several runs their first error. The op is applied with
-    the clipped caution and the author is told what did not reach the store, on the same
-    observation, which is how the sibling `note` field settles it (`engine/notes.clip_notice`).
-
-    `apply` is the applier (`remind._apply_op`), passed in: the clip belongs beside the checks
-    that own the cap, and this module is imported BY the runtime rather than the other way.
+    The cap bounds what a FIRE may show. It never refuses the op: the field rides its action at
+    no turn cost, and a refusal would charge exactly the turn it exists to avoid.
     """
-    written = op.get("description") if isinstance(op, dict) else None
-    if not (notice := checks.clip_notice(written) if isinstance(written, str) else ""):
-        return [apply(loop, op, poll_s)]
-    clipped = {**op, "description": checks.clip_description(written)}   # type: ignore[dict-item]
-    return [apply(loop, clipped, poll_s), notice]
+    written = op.get("description")
+    notice = checks.clip_notice(written) if isinstance(written, str) else ""
+    if not notice:
+        return op, ""
+    return {**op, "description": checks.clip_description(written)}, notice
 
 
-def _remind_problems(op: object, grants) -> list[str]:
+def replay_key(field: str, payload: object) -> str:
+    """One side field's payload as the replay ledger keeps it: a re-driven finish applies each
+    payload once.
+    """
+    return json.dumps([field, payload], sort_keys=True)
+
+
+def feedback_entries(written: object) -> list:
+    """`remind_feedback`'s entries — one object reads as a list of one. The one definition,
+    because a reader handling only the object leaves a multi-fire turn's labels unsettled.
+    """
+    return list(written) if isinstance(written, list) else [written]
+
+
+def _remind_problems(op: object, grants: GrantPolicy | None) -> list[str]:
     if not isinstance(op, dict):
         return ['`remind` must be an object: {"op": "add|revise|delete", ...}']
     verb = str(op.get("op") or "")
@@ -66,10 +79,8 @@ def _remind_problems(op: object, grants) -> list[str]:
         return [p]          # every further check depends on which moment this watches
     kind = kind if isinstance(kind, str) and kind in store.KINDS else store.DEFAULT_KIND
     # the TARGET: another routine's slug. Never with `revise` (a foreign hook's wording is its
-    # holder's); `dead`/`delete` are the curator's disposal of a row there (D231).
+    # holder's); `dead`/`delete` are the curator's disposal of a row there.
     if (target := op.get("target")) is not None:
-        from rsched.core.ids import is_slug
-
         if verb == "revise":
             problems.append("`remind.target` belongs to `op=add` (setting a hook on another "
                             "routine) or to `op=dead`/`op=delete` (the curator retiring a row "
@@ -83,7 +94,7 @@ def _remind_problems(op: object, grants) -> list[str]:
                             "global reminder already reaches every routine it is curated for, "
                             "so a target would mean nothing")
     # `dead` names whose store, which row, and WHY (the reason is stored with the annotation).
-    # The dial is asked engine-side (`remind_write.curate`); only the grammar is settled here.
+    # The dial is asked engine-side (`write.curate`); only the grammar is settled here.
     if verb == "dead":
         if op.get("target") is None:
             problems.append("`remind.op=dead` needs the `target` whose store holds the row — "
@@ -93,8 +104,7 @@ def _remind_problems(op: object, grants) -> list[str]:
             problems.append("`remind.op=dead` needs a `description`: the REASON the row is "
                             "retired, stored with the annotation so a later pass can read why")
     if verb == "add":
-        # `cap=False` throughout this module: an over-long caution is CLIPPED and the author
-        # told (`apply_clipped`), never refused — the field rides the action at no turn cost.
+        # `cap=False` throughout this module: an over-long caution is `clipped`, never refused
         problems += [p for p in (checks.regex_problem(op.get("regex"), kind),
                                  checks.description_problem(op.get("description"),
                                                             cap=False)) if p]
@@ -120,25 +130,9 @@ def _remind_problems(op: object, grants) -> list[str]:
     return problems
 
 
-def feedback_entries(written: object) -> list:
-    """`remind_feedback`'s entries — one object reads as a list of one (F925).
-
-    One definition, because three places iterate it and each settles ONE label against one owed
-    hold: the dispatch point (`remind.apply_ops`) and the two replay ledgers that rebuild those
-    owed counts from a transcript. A reader that handled only the object left the other labels
-    of a multi-fire turn unsettled, which is the same turn being nudged for labels it carried.
-    """
-    return list(written) if isinstance(written, list) else [written]
-
-
 def _feedback_problems(fb: object) -> list[str]:
-    """One entry, or a LIST of them when several reminders fired on the same turn (F925).
-
-    A turn has no cap on concurrent fires and the engine asks for every one to be labelled, so
-    the single-object field made a run with one action and two holds drop evidence or spend a
-    turn being refused. Each entry is judged exactly as one object was; two entries for the SAME
-    id stay refused, because a label answers one hold once and the second would be evidence
-    about nothing.
+    """One entry, or a LIST when several reminders fired on one turn, each judged alone. The same
+    id twice is refused: a label answers one fire once.
     """
     if isinstance(fb, list):
         problems = [p for entry in fb for p in _feedback_problems(entry)]

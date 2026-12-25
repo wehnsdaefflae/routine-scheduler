@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from helpers import run_context, server_config
-from rsched.engine.children.childrun import _sub_routine
+from rsched.engine.children.build import _sub_routine
 from rsched.engine.files.fileops import do_read_file, do_write_file
 from rsched.engine.files.fsops import do_delete, do_move
 from rsched.engine.files.mediaops import do_view_image
@@ -44,7 +44,7 @@ def _top(d, tmp_path) -> RunContext:
 
 
 def _child(parent: RunContext, n: int = 1) -> RunContext:
-    """A child exactly as `childrun.build_child` wires one: its workspace under the parent's
+    """A child exactly as `build.build_child` wires one: its workspace under the parent's
     run dir, the parent's roots extended by the parent's dir, capabilities off."""
     sub = parent.run_dir / "sub" / str(n)
     (sub / "state").mkdir(parents=True)

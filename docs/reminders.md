@@ -91,7 +91,7 @@ observation-moment rule assist does, and they still count a `fires` and still as
 
 Each kind is tested at a **hook point** — `rsched/engine/assists/points.py`, the one table naming every
 moment the engine fires at, which the rule assists share (`docs/rule-assists.md`). The mapping is
-`points.TRIGGER_POINTS`, and the layer READS it: `engine/remind_points.matching_at` resolves the
+`points.TRIGGER_POINTS`, and the layer READS it: `engine/reminders/layer.matching_at` resolves the
 kind to its point and asks `hooks/dispatch.at`, so a kind whose delivery the point cannot carry
 fires nothing instead of silently never matching, and a pattern that raises while being applied
 is one reminder that did not fire rather than a broken turn. A trigger kind and a hook point are
@@ -185,7 +185,7 @@ a dead row's tally, which is what keeps a retired pattern citable as evidence af
 not tallied, and not shown as in force on the routine's Recipe health section — in the holder's own
 runs as much as anywhere else. The marker is a SIDECAR key rather than a field on the record, so
 the row itself is never rewritten and the tally has no path through which it could be lost; the
-holder's own later writes carry the annotation forward (`engine/remind_write.save_local`), exactly
+holder's own later writes carry the annotation forward (`engine/reminders/write.save_local`), exactly
 as they carry a `mute`.
 
 **Authorization is the dial that already exists.** `capabilities.reminders: global` — "the
@@ -384,8 +384,8 @@ otherwise.
 
 `rsched/reminders/store.py` is the routine's own store — the record, the vocabulary, the tally;
 `curated.py` is the shared library store and `liveset.py` the union a run actually holds.
-`engine/reminders/remind.py` is the runtime — interception, the ops, the approval gate — with
-`engine/reminders/remindfields.py` holding the write gate's own checks, which need no run state. The two side fields
+`engine/reminders/layer.py` is the runtime — what fires and what a fire shows —
+`engine/reminders/ops.py` the ops and the approval gate, with `engine/reminders/fields.py` holding the write gate's own checks, which need no run state. The two side fields
 are `remind` (`{op: add|revise|delete|dead, id?, regex?, description?, scope?, reach?, target?}`) and `remind_feedback`
 (`{id, label}`, or a LIST of those when several reminders fired on one turn — F925: there is no cap
 on concurrent fires and every one is asked for its own label), both modelled on `note`: optional on
@@ -422,7 +422,7 @@ applied, before that gate — the last turn of a run is very often the one the e
 `did`/`didnt` label on; dropping it there would throw away the evidence the layer exists to
 collect. If a finish guard sets the finish aside, the engine note rides the guard's own message.
 The model re-emits that finish with its side fields intact, so each field's payload is applied
-at most once per run (`remind.apply_ops`, keyed per FIELD) — except an op whose curated approval
+at most once per run (`engine/reminders/ops.apply_ops`, keyed per FIELD) — except an op whose curated approval
 got an ask-back (below): nothing was applied, so the finish that carries it again re-submits it.
 And such a finish never STANDS over the operator's question: a finish that stands carries no
 observation for their words to ride, so the finish gate sets it aside like a user message that
@@ -431,7 +431,7 @@ finish turn, which ends the run with the approval left open as deferred.
 
 **Who owns the tally.** `store.record` is the only writer of a stat and works off DISK, doing
 its own read-modify-write; the engine's in-memory set owns the DEFINITIONS, because this run's ops
-are what changed them. `engine/remind._save_local` keeps the halves apart when it rewrites the
+are what changed them. `engine/reminders/write.save_local` keeps the halves apart when it rewrites the
 file. Collapsing them either way loses data: writing memory's stats back rolls every fire this run
 recorded back to its boot-time value, while reading definitions from disk would discard the op that
 prompted the write.

@@ -14,7 +14,7 @@ from rsched.engine.actions.fieldshapes import canonical
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions.grantpolicy import load_policy
 from rsched.reminders import store
-from scripted_endpoint import finish, util
+from scripted_endpoint import finish, util, write_file
 
 TS = "20260712-070000"
 
@@ -133,3 +133,19 @@ def test_normalize_keeps_a_list_through_the_action_seam():
                                                 {"id": "rem-2", "label": "didnt"}]})
     assert out["remind_feedback"] == [{"id": "rem-1", "label": "did"},
                                       {"id": "rem-2", "label": "didnt"}]
+
+
+def test_labels_carried_as_a_list_are_not_asked_for_again(make_routine, scripted):
+    """The nudge is for a fire nobody labelled: a list settles every id it names."""
+    d = make_routine(slug="nudge")
+    set_capabilities(d, reminders="local")
+    seed_local_reminders(d, [reminder(rid="rem-a", regex="^util:danger", desc="one"),
+                             reminder(rid="rem-b", regex="^util:danger", desc="two")])
+    ep = scripted([
+        util("danger"),
+        {**write_file("state/a.txt"), "remind_feedback": [
+            {"id": "rem-a", "label": "would_have"}, {"id": "rem-b", "label": "would_have"}]},
+        write_file("state/b.txt"), write_file("state/c.txt"), write_file("state/d.txt"),
+        finish()])
+    run_routine(d, server_for(d), run_ts=TS)
+    assert "STILL unlabelled" not in prompt_text(ep)

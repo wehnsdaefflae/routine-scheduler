@@ -8,7 +8,7 @@ fleet drawing its progress bar against 120 s, with no test anywhere to notice (D
 
 So the values are built HERE, from the constants the executor actually applies — `/api/status`
 serves them and the console reads them. This module adds no numbers of its own: every entry is
-an import, and the one default that had no name got one (`waitop.WAIT_DEFAULT_TIMEOUT_S`).
+an import, and the one default that had no name got one (`wait.WAIT_DEFAULT_TIMEOUT_S`).
 
 Only the kinds that run with a deadline belong in the map. Engine work inside the turn itself
 (a read, a write, an `llm` call) has no operation limit, and the console says so rather than
@@ -17,7 +17,7 @@ inventing one — which is why an absent kind is meaningful and nothing fills th
 
 from __future__ import annotations
 
-from rsched.engine.children.waitop import WAIT_DEFAULT_TIMEOUT_S
+from rsched.engine.children.wait import WAIT_DEFAULT_TIMEOUT_S
 from rsched.engine.files.fileops import UTIL_DEFAULT_TIMEOUT_S
 from rsched.execution.scripts import SCRIPT_TIMEOUT_S
 from rsched.execution.shellrun import SHELL_DEFAULT_TIMEOUT_S
@@ -27,5 +27,5 @@ LIMITS: dict[str, int] = {
     "util": UTIL_DEFAULT_TIMEOUT_S,          # engine/executor.do_util
     "script": SCRIPT_TIMEOUT_S,              # engine/executor.do_script
     "shell": SHELL_DEFAULT_TIMEOUT_S,        # engine/executor.do_shell
-    "wait": WAIT_DEFAULT_TIMEOUT_S,          # engine/waitop.wait
+    "wait": WAIT_DEFAULT_TIMEOUT_S,          # engine/children/wait.wait
 }

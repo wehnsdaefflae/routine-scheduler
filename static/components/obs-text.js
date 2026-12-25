@@ -168,7 +168,7 @@ export function observationText(o) {
     // "sub-workflow #undefined terminated" — see components/obs-background.js killText.
     text = killText(o);
   } else if (o.kind === "wait") {
-    // a wait also covers BACKGROUND calls (engine/children/waitop.py): a landing ends it, by handle
+    // a wait also covers BACKGROUND calls (engine/children/wait.py): a landing ends it, by handle
     const rows = (o.finished || []).map((f) =>
       `#${f.n} "${f.label}" finished (${f.status}, ${f.turns} turns):\n${f.summary}`)
       .concat((o.background_landed || []).map((h) => `background call ${h} landed`));

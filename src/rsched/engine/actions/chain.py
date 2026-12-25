@@ -50,7 +50,7 @@ RESERVED_REASON = ("this is the reserved finish turn, which executes one action 
 #: (ALWAYS_KINDS, not a copy). A reserved turn never chains.
 RESERVED_TURN_KINDS = frozenset(ALWAYS_KINDS)
 #: The refusal of anything else there. An action refused with it ran nothing, not even its side
-#: fields, which is how `remind_ledger.rebuild` tells it apart.
+#: fields, which is how `reminders/resume.rebuild` tells it apart.
 RESERVED_REFUSAL = ("the reserved finish turn executes nothing but `finish` (or "
                     + " / ".join(f"`{k}`" for k in ALWAYS_KINDS if k != "finish")
                     + ") — the budget is spent")

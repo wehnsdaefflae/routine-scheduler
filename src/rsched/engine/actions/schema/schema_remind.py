@@ -114,13 +114,13 @@ _FEEDBACK_ENTRY = {
 #: an object and `items` only to an array, so each shape is still constrained — and the entry's
 #: description prose is emitted ONCE. A `oneOf` rendered it twice, which measured +1,568 chars
 #: on the always-on prompt contract (the shrink-only ratchet caught it) for a field that says
-#: the same thing either way. The entries of a LIST are judged by `remindfields`, which judges
-#: every entry exactly as it judges a lone object.
+#: the same thing either way. The entries of a LIST are judged by `reminders/fields.py`,
+#: which judges every entry exactly as it judges a lone object.
 REMIND_FEEDBACK_FIELD = {
     **_FEEDBACK_ENTRY,
     "type": ["object", "array"],
     # No `items`/`minItems`/`maxItems`: they render ~46 chars of the always-on schema dump to
-    # say what `remindfields` already enforces better — it judges EVERY entry exactly as it
+    # say what `reminders/fields.py` already enforces better — it judges EVERY entry exactly as it
     # judges a lone object and refuses a repeated id, which no JSON Schema keyword can express.
     "description": "OPTIONAL, on any action: label how a reminder's HOLD turned out — one "
                    "{id, label}, or a LIST of them when SEVERAL fired on one turn (each fire "

@@ -8,7 +8,7 @@ memory_write / read_rule — memops.py) and list_models (models/listmodels.py; r
 model is a util capability, so no EFFECT kind buys inference).
 `script`, the third way a run executes code, is here but reached through
 actionroute.py, which puts the call-time secret gate in front of it and of `util`. Every other
-kind has its own handler there — the child-run kinds in subruns.py (`wait` in waitop.py),
+kind has its own handler there — the child-run kinds in subruns.py (`wait` in wait.py),
 ask_user in interact.py, the library authoring kinds in authoring.py — and `finish` never leaves
 the loop. Each observation dict feeds the transcript event and the next user message.
 """

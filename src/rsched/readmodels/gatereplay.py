@@ -122,8 +122,8 @@ def turns(events: list[dict]) -> list[Turn]:
 def targets(turn: Turn) -> list[tuple[str, str]]:
     """`(trigger kind, match target)` for every reminder kind this turn offered a target to.
 
-    The kinds and their targets are `reminders.store.KINDS` as `engine/remind` builds them: the
-    canonical action string before the action runs, the rendered observation after it, the
+    The kinds and their targets are `reminders.store.KINDS` as `engine/reminders/layer.py` builds
+    them: the canonical action string before the action runs, the rendered observation after it, the
     turn's own prose, and the special moments as `turn:<moment>` plus that text. A finish
     produces no ordinary observation, so it offers its action string and `turn:finish` only.
     """

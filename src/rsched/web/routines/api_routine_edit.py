@@ -267,12 +267,13 @@ def delete_local_reminder(request: Request, slug: str, rid: str) -> dict:
 
     Refused (409) while a run is active. A live run holds its reminders in memory and keeps
     holding actions on them, and its next `remind` rewrites the file with the definitions it
-    holds (`engine/remind._save_local`) — so a delete landing mid-run reached nothing and was
-    then silently undone, under a 200.
+    holds (`engine/reminders/write.save_local`) — so a delete landing mid-run reached
+    nothing and was then silently undone, under a 200.
 
     IT ALSO APPENDS THE REMOVAL TO THE HOOK STREAM (D152). Every other act on a reminder
-    reaches that stream — the run's own write and delete (`hookmirror.reminder_written`,
-    `reminder_removed`), the target's say over a foreign hook (`reminder_disposed`), the
+    reaches that stream — the run's own write and delete
+    (`engine/reminders/mirror.reminder_written`, `reminder_removed`), the target's say over
+    a foreign hook (`reminder_disposed`), the
     curator's disposal of a row in another store (`reminder_curated`) — and the console's
     delete was the one that wrote the raw row and nothing else. Now that the reminder half of
     the campaign SERVES definitions from the stream, a deletion missing there would be served
@@ -280,7 +281,7 @@ def delete_local_reminder(request: Request, slug: str, rid: str) -> dict:
     keep holding actions. A reminder decides whether an action is HELD, so that is a change to
     what binds a run, not a stale row.
 
-    `hooks.mirror.record_reminder` is used DIRECTLY rather than through `engine/hookmirror`,
+    `hooks.mirror.record_reminder` is used DIRECTLY rather than through `engine/reminders/mirror`,
     whose writers all take a run `loop` for its routine/run id — the web layer has no loop.
     The origin is therefore the routine whose store it is, with no run id: the honest record of
     "the console deleted this", and `reminders/liveset.py` subtracts on `remove` whatever the

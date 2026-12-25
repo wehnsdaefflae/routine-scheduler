@@ -9,7 +9,7 @@ TS = "20261019-010000"
 
 
 def _child_ctx(parent_ctx, *, n: int, label: str, depth: int = 1):
-    """A child's RunContext as `childrun._sub_routine` builds one: its routine dir IS its
+    """A child's RunContext as `children/build._sub_routine` builds one: its routine dir IS its
     `sub/<n>/` run dir, which is why the inbox machinery addresses it at all.
     """
     import copy

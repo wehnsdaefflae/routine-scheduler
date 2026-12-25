@@ -7,9 +7,9 @@ A child has its own directory, budget and context and hands work back through it
 
 from __future__ import annotations
 
-from rsched.engine.background import background_status
+from rsched.engine.background import wording
 from rsched.engine.children import child
-from rsched.engine.children.subsalvage import STATE as ORPHANED
+from rsched.engine.children.orphans import STATE as ORPHANED
 from rsched.runs import handback
 
 
@@ -44,7 +44,7 @@ def detach(obs: dict) -> str:
 
 def children(obs: dict) -> str:
     """The child runs this leg knows, plus the background calls in flight."""
-    bg_rows = background_status.lines(obs.get("background") or [])
+    bg_rows = wording.status_lines(obs.get("background") or [])
     if not obs.get("rows"):
         # Never "none spawned": the registry is in-memory, so a RESUMED leg knows only this
         # leg's children; and background work in flight is named, not denied.

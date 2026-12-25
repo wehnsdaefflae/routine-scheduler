@@ -145,7 +145,7 @@ def test_the_second_door_carves_too_without_a_run_behind_it(tmp_path):
 
 def test_wrap_drops_the_routine_dir_from_the_wholesale_roots_mount(tmp_path):
     """A granted root EQUAL to the routine dir would re-grant read beneath it and undo the
-    carve — and every child run holds exactly that root (F185/childrun.py). Rights are
+    carve — and every child run holds exactly that root (F185/children/build.py). Rights are
     additive downward, so the carve only holds if that root is not also mounted `ro`.
     """
     import json

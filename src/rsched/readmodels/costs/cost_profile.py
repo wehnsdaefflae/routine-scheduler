@@ -80,7 +80,7 @@ def _child_volume(records: list[dict]) -> dict[str, float]:
     """Volume reported by the CHILD rows of each parent run, keyed by the parent's run_id.
 
     A subrun's run_id is `<parent>#sub<n>` (`engine/children/subruns.py`,
-    `engine/children/childrun.py`), at depth > 0. Nested children (`<parent>#sub<n>#sub<m>`) fold
+    `engine/children/build.py`), at depth > 0. Nested children (`<parent>#sub<n>#sub<m>`) fold
     onto their nearest parent AND onto the root, which is what a tree total means; partitioning on
     the FIRST separator is what makes that true.
     """

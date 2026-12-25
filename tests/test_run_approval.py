@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from rsched.engine.actions import authoring
-from rsched.engine.children.childrun import inheritable_resources
+from rsched.engine.children.build import inheritable_resources
 from rsched.permissions.grantpolicy import GrantPolicy
 
 BODY = '''"""sample — test.

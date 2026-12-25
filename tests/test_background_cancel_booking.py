@@ -134,7 +134,7 @@ def test_the_run_total_carries_a_cancelled_calls_tokens(
     assert total.get("in", 0) >= PARKED["in"], (
         f"the run's own usage does not carry the cancelled call's tokens: {total}. "
         "'what it spent still books against your budget' is the promise in the `handle` "
-        "field's schema description, in background.py's docstring and in cancel's own "
+        "field's schema description, in background/calls.py's docstring and in cancel's own "
         "observation note")
 
 

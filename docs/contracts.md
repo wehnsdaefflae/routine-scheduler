@@ -205,7 +205,7 @@ entry for what you are about to touch.
   projection (`rsched/messages/reports/ledger.py`) — and since step 9 the stream is also what every report
   surface READS (`rsched/messages/reports/ledger.py`, behind `ledger.read_reports` — the stream is the
   only read source; the ledger is still written for readers outside the engine). The reminder and
-  injection paths still mirror theirs through `engine/hookmirror`. Two rules bound the mechanism: the run
+  injection paths still mirror theirs through `engine/reminders/mirror.py`. Two rules bound the mechanism: the run
   tree is the only addressing scheme, and `hold_before_action` is the only delivery moment that
   can change what runs. `read_file` batches
   related reads via `paths` (one turn, one
@@ -282,7 +282,7 @@ entry for what you are about to touch.
   them names the paths rather than a count. Collection lives in `subruns._collect`, the child's
   single finalization point: two paths report an exit (`wait` and the turn boundary), so anything
   that must happen once per child belongs there and not in a reporter. One child-task executor,
-  `engine/children/childrun.py`; a child picks its pattern from the catalog and never drafts one — a
+  `engine/children/build.py`; a child picks its pattern from the catalog and never drafts one — a
   pattern is drafted only when a person picks `generate` while creating a routine.
   **`report` is the ONE channel for work that is not the run's own task** — ungated, held by
   every routine. What varies is whether the run can name an owner. UNADDRESSED goes to the
@@ -535,20 +535,20 @@ entry for what you are about to touch.
   read or a fetch defers** (`actions.BACKGROUNDABLE_KINDS`): its only effect is its observation,
   so no later action can read state a deferred call has not written yet — every file, memory,
   util and rule WRITE runs synchronously. And `wait` COVERS background calls
-  (`engine/children/waitop.py`): with no `n` it ends on the next child exit OR background landing, `all`
+  (`engine/children/wait.py`): with no `n` it ends on the next child exit OR background landing, `all`
   waits for both, and with no child it waits for the calls instead of refusing — it saw children
   only, and one run burned 20 minutes on it. **There is NO
   concurrency cap** (D166 answered (c), unbounded: the run's own turn budget is the practical limit).
   0.392.0 read a cap of 3 at that seam; the decision row had recorded the option the operator did
   not choose, so 0.408.1 removed the mechanism rather than widening the number (F650) — the
-  reasoning for a cap, heard and decided against, is a comment in `engine/background/background.py` so it is
+  reasoning for a cap, heard and decided against, is a comment in `engine/background/calls.py` so it is
   not rebuilt as an obvious improvement. **A backgrounded call's model spend books ON COLLECTION** (D167):
   `RunContext.add_usage` parks a reading made on a background thread and `background.collect` books
   it at the turn boundary, because folding into `ctx.usage` from the thread both races the loop's
   own fold and makes a turn's budget check depend on thread timing.
   **A background result the run NEVER READ is said in `result.md`, both ways** (F715/D195):
   `background.settle` returns the line `closeout.finish_run` appends, and
-  `engine/background_summary.settle_note` renders TWO distinct sentences — a call still running
+  `engine/background/wording.settle_note` renders TWO distinct sentences — a call still running
   has lost its result, one that landed after the last turn has a result nobody read, sitting in
   the transcript as an `unread` observation. Keep them distinct (the reader's next move differs:
   re-run versus read) and keep the silent case silent. The landed case used to say nothing at

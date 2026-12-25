@@ -154,7 +154,7 @@ def test_a_branchs_first_child_cannot_reuse_an_inherited_number(server):
     """E3.7(a), verified rather than built — the order said "fix it, or delete this half if it
     does not", and it does not.
     """
-    from rsched.engine.children import childrun
+    from rsched.engine.children import build
 
     assert "runs" not in branches.COPIED_TREES, branches.COPIED_TREES
 
@@ -165,7 +165,7 @@ def test_a_branchs_first_child_cannot_reuse_an_inherited_number(server):
     run_dir = next((bdir / "runs").iterdir())
     # a fresh branch run has no child directories, so the first child is 1 — and would be 1
     # even if the inherited transcript claimed children, which is the point
-    assert childrun._highest_child_number(run_dir) == 0
+    assert build._highest_child_number(run_dir) == 0
 
     (run_dir / "sub" / "1").mkdir(parents=True)
-    assert childrun._highest_child_number(run_dir) == 1, "the DISK is the record"
+    assert build._highest_child_number(run_dir) == 1, "the DISK is the record"

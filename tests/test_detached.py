@@ -73,11 +73,11 @@ async def test_intake_and_gc_disk_work_runs_off_the_event_loop(tmp_path, monkeyp
     import threading
 
     import rsched.daemon.background.detached as detached_mod
-    from rsched.engine.children import childrun
+    from rsched.engine.children import build
 
     loop_thread = threading.current_thread().name
     seen: dict[str, str] = {}
-    real_materialize = childrun.materialize_to_disk
+    real_materialize = build.materialize_to_disk
 
     def recording_materialize(*a, **k):
         seen["materialize"] = threading.current_thread().name
@@ -86,7 +86,7 @@ async def test_intake_and_gc_disk_work_runs_off_the_event_loop(tmp_path, monkeyp
     def recording_rmtree(path, **k):
         seen["rmtree"] = threading.current_thread().name
 
-    monkeypatch.setattr(childrun, "materialize_to_disk", recording_materialize)
+    monkeypatch.setattr(build, "materialize_to_disk", recording_materialize)
     monkeypatch.setattr(detached_mod.shutil, "rmtree", recording_rmtree)
     server = _server(tmp_path)
     owner = _owner(server)

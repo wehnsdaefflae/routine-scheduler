@@ -14,10 +14,9 @@ from typing import Any
 from rsched.core.paths import atomic_write
 from rsched.engine.asks import closingasks
 from rsched.engine.assists import assist
-from rsched.engine.background import background
 from rsched.engine.budgets import turnwindow
 from rsched.engine.goals import obligations
-from rsched.engine.jobs import jobops
+from rsched.engine.jobs import ledger as job_ledger
 from rsched.engine.loop import archival
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.memory import notereads
@@ -137,7 +136,7 @@ def _settle(loop: Any, status: str, summary: str) -> tuple[str, int]:
     ctx = loop.ctx
     summary = normalize_escaped_newlines(summary)
     archival.settle(loop)   # an archive already in flight gets a moment to land
-    if unread_note := background.settle(loop):
+    if unread_note := loop.background.settle():
         summary += "\n" + unread_note
     killed = loop.subruns.kill_all(reason=f"parent run finished ({status})")
     if killed:
@@ -165,8 +164,8 @@ def _with_ending_lines(loop: Any, status: str, summary: str, *, leg: bool, autho
     if ctx.depth == 0 and not leg:   # a revise leg owes no job and proposes no revision
         summary += reviewleg.maybe_run(loop, status, summary, authored=authored,
                                        aborted=by_abort)
-        # job work never checkpointed is carried to the next run (engine/jobs/jobops.py)
-        summary += jobops.close_out(ctx, status)
+        # job work never checkpointed is carried to the next run (engine/jobs/ledger.py)
+        summary += job_ledger.close_out(ctx, status)
         if card := recipeproposal.maybe_propose(ctx, summary):
             summary += ("\n[Recipe revision(s) proposed to the operator — he applies them on "
                         f"the Decisions page ({card}).]")

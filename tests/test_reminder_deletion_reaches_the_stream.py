@@ -191,13 +191,14 @@ def test_a_holders_disposition_does_not_take_over_a_foreign_hooks_ownership(make
 
 def test_only_a_local_deletion_is_mirrored_as_this_routines_own(make_routine):
     """A curated reminder lives in the library, which every routine reads, so its deletion is
-    recorded where that store's history is — the library git commit `remind_write.commit`
+    recorded where that store's history is — the library git commit `reminders/write.commit`
     makes. A `self`-addressed hook row for it would make one routine's view of a SHARED store
     read as its own local fact.
     """
     from types import SimpleNamespace
 
-    from rsched.engine.reminders import remind_write
+    from rsched.engine.reminders import write
+    from rsched.engine.reminders.layer import ReminderState
 
     d = make_routine(slug="curator")
     glob = store.Reminder(id="rem-20260101-010101-9", regex="^shell: curl",
@@ -208,14 +209,14 @@ def test_only_a_local_deletion_is_mirrored_as_this_routines_own(make_routine):
     reminders_home.mkdir(parents=True, exist_ok=True)
     curated.write_global(reminders_home, glob)
     loop = SimpleNamespace(
-        reminders=[glob],
+        reminders=ReminderState(live=[glob]),
         ctx=SimpleNamespace(routine=SimpleNamespace(slug="curator", dir=d),
                             server=SimpleNamespace(routines_home=d.parent,
                                                    reminders_home=reminders_home),
                             run_id="curator:20260905-090000"))
 
-    remind_write.remove(loop, glob)
+    write.remove(loop, glob)
 
-    assert loop.reminders == []
+    assert loop.reminders.live == []
     assert [h for h in hookstore.read_hooks(d.parent) if h.source == "reminder"] == [], (
         "a GLOBAL reminder's deletion was recorded as this routine's own local hook")

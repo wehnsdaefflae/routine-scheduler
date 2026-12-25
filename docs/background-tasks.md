@@ -38,7 +38,7 @@ spawning conversation). The daemon's **`DetachedManager`** (`daemon/background/d
 `background_home`, ticked from the scheduler after the cron-fire loop) runs the whole lifecycle, all on
 disk so it is restart-safe:
 
-1. **intake** — drains `.requests/*.json`, materializes the task dir (`childrun.materialize_to_disk`),
+1. **intake** — drains `.requests/*.json`, materializes the task dir (`build.materialize_to_disk`),
    writes its `routine.yaml` (owner + permissions/capabilities/models/fs-roots copied from the owner —
    the folders the person ALLOWED the conversation for its run included, which the `detach` intent
    carries as `granted_roots` because they live in the run's grant overlay, not its config; never a
@@ -163,19 +163,19 @@ cannot offer.
   `mkdir`, `write_util`, `write_rule`): a later action must not read state a deferred write has
   not performed yet. A backgrounded `shell` or `util` CAN write and declares no target, so
   ordering what it writes stays the run's own.
-- **`wait` COVERS background calls** (`engine/children/waitop.py`): the any-mode wait returns on the next
+- **`wait` COVERS background calls** (`engine/children/wait.py`): the any-mode wait returns on the next
   child exit OR background landing (naming the handle; the observation itself follows at that
   turn boundary through `collect`), `all` waits for every child and every call, and with no child
   at all it waits for the calls instead of refusing. Before, it saw children only: with none it
   answered "no sub-workflows have been spawned" at once (one run asked 8 times on one
   backgrounded gate), and with some it never woke on a landing, so a verdict that came back in
   two minutes sat unread through a 20-minute timeout.
-- **The mechanics** live in `engine/background/background.py`, shaped on `engine/loop/archival.py` rather than on
+- **The mechanics** live in `engine/background/calls.py`, shaped on `engine/loop/archival.py` rather than on
   the detached machinery above: `configure` / `start` / `collect` / `settle`. `actionroute.dispatch_action`
   intercepts the flagged action; `loop._turn_boundary` calls `collect`, which appends the real
   observation where every other boundary feed appends; `closeout.finish_run` calls `settle`.
 - **The thread runs the ORDINARY dispatch path for the kind**, read off the same routing table the
-  foreground consults (`background._runner`), so a backgrounded call is the same call it would have
+  foreground consults (`engine/background/calls.runner`), so a backgrounded call is the same call it would have
   been synchronously. Two kinds are NOT `executor.dispatch`: `script` is dispatched by
   `executor.do_script` (it has no `DISPATCH` entry, on purpose — see the next bullet), and the
   asymmetry is asserted by `tests/test_background_actions.py::test_the_background_runner_matches_the_foreground_routing_table`.
@@ -193,7 +193,7 @@ cannot offer.
   run end is recorded `abandoned: true`, its in-flight model calls closed through
   `instrument.abandon_open_calls`.
 - **And no spend vanishes either — including a CANCELLED call's** (F722).
-  `engine/background/background_booking.py` is the one place that books what a background call parked, and
+  `engine/background/booking.py` is the one place that books what a background call parked, and
   it also keeps the ledger a cancel needs: a model call parks its reading only once the provider
   ANSWERS, so a call cancelled while still running had parked nothing at `cancel` time, and the
   reading that arrived afterwards sat in a parking slot whose `Pending` had already left the live
@@ -207,7 +207,7 @@ cannot offer.
   estimate the provider never confirmed.
 - **And nothing the run never read is silent in `result.md`** (F715, authorized by D195). Both
   losses reach the summary, in two DELIBERATELY different sentences rendered by
-  `engine/background_summary.settle_note` and appended by `closeout.finish_run`: a still-running
+  `engine/background/wording.settle_note` and appended by `closeout.finish_run`: a still-running
   call's result *is lost — nothing in this run read them, and nothing recorded them*, while one
   that *LANDED after this run's last turn and was never read* has a result that is **not** lost —
   it is in the transcript as an `unread` observation, and only the run's own reading of it is
@@ -249,7 +249,7 @@ load, where its spend lands, and who gets it.
   of which are about that call and not about how many others are running. The argument for a cap is
   real and was heard — every pending call is a live thread whose spend books against the same run's
   budgets (D167) — and the decision went the other way: a run that fans out more than it has turns
-  left to read pays for that in its own turn budget. `background.py` carries that reasoning as a
+  left to read pays for that in its own turn budget. `engine/background/calls.py` carries that reasoning as a
   comment so the cap is not reintroduced as an obvious improvement; reopening it means reopening
   D166.
 

@@ -5,7 +5,7 @@ from types import ModuleType
 
 from helpers import health_events, run_context, server_for, set_capabilities
 from rsched.engine.finish import finishstands, gate
-from rsched.engine.jobs import jobops
+from rsched.engine.jobs import ledger
 from rsched.engine.loop import buildskew
 from rsched.engine.loop.runtime import run_routine
 from rsched.fleet import jobs
@@ -31,7 +31,7 @@ def _held_policy_run(make_routine, slug, *, jobs_setting="on"):
 
 
 class _Loop:
-    """Only what `jobops.finish_owed` reads of a loop."""
+    """Only what `ledger.finish_owed` reads of a loop."""
 
     def __init__(self, ctx):
         self.ctx = ctx
@@ -41,12 +41,12 @@ class _Loop:
 # ---- the gate keeps WORKING under the mismatch -------------------------------------------
 
 def test_a_policy_held_from_the_old_build_does_not_crash_the_jobs_gate(make_routine):
-    """jobops.py:43 read `ctx.grants.jobs_on` off the held object and raised — at the finish
+    """The jobs gate read `ctx.grants.jobs_on` off the held object and raised — at the finish
     turn, inside the gate, where it cost three runs their judging."""
     _d, ctx = _held_policy_run(make_routine, "skewon")
 
     assert ctx.grants.tasks_on is True          # the stand-in answers the name 0.415.x knew
-    assert jobops.enabled(ctx) is True          # answered from config, not from the stale object
+    assert ledger.enabled(ctx) is True          # answered from config, not from the stale object
 
 
 def test_the_jobs_gate_still_reads_off_when_the_routine_keeps_no_jobs(make_routine):
@@ -54,7 +54,7 @@ def test_the_jobs_gate_still_reads_off_when_the_routine_keeps_no_jobs(make_routi
     without the job layer still has no job gate."""
     _d, ctx = _held_policy_run(make_routine, "skewoff", jobs_setting="off")
 
-    assert jobops.enabled(ctx) is False
+    assert ledger.enabled(ctx) is False
 
 
 def test_the_jobs_gate_still_holds_a_run_to_its_due_jobs_under_the_mismatch(make_routine):
@@ -66,7 +66,7 @@ def test_the_jobs_gate_still_holds_a_run_to_its_due_jobs_under_the_mismatch(make
         "run": {"run_id": ctx.run_id, "due": [{"id": "alpha", "why": ["due by its clock"]}],
                 "done": {}, "open": ""}})
 
-    owed = jobops.finish_owed(_Loop(ctx))
+    owed = ledger.finish_owed(_Loop(ctx))
 
     assert owed is not None
     assert "GATED PROCESSING" in owed and "alpha" in owed
@@ -77,7 +77,7 @@ def test_the_mismatch_is_recorded_once_naming_the_object_and_the_attribute(make_
     the run's own record, naming WHAT disagreed, not just that something did."""
     _d, ctx = _held_policy_run(make_routine, "skewrec")
 
-    jobops.boot(ctx)
+    ledger.boot(ctx)
 
     events, _ = read_events(ctx.run_dir / "transcript.jsonl")
     skews = [e for e in events if e["type"] == "error" and e["payload"].get("build_skew")]

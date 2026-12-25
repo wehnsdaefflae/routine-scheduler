@@ -76,7 +76,7 @@ def state_digest(routine_dir: Path, deferred_qa: list[dict], open_qs: list[dict]
     from rsched.fleet.sharedstores import digest_section as notes_section
     if notes_block := notes_section(store_notes or []):
         parts.append(notes_block)
-    # The jobs this run owes (engine/jobs/jobops.py), before the phase ("" for most runs).
+    # The jobs this run owes (engine/jobs/ledger.py), before the phase ("" for most runs).
     parts.append(jobs_section)
     phase = read_json(routine_dir / "state" / "phase.json")
     parts.append(f"Current phase: {json.dumps(phase, ensure_ascii=False)}" if phase

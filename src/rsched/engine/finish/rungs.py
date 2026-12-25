@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from rsched.engine.assists import assist, dispatch
 from rsched.engine.goals import goals
-from rsched.engine.jobs import jobops
+from rsched.engine.jobs import ledger as job_ledger
 from rsched.engine.loop.feeds import drain_injections
 from rsched.library import donewhen
 from rsched.messages import channels, inbox
@@ -121,7 +121,7 @@ def _asked_back(finish: Finish) -> Deferral | None:
     """The operator replied to the approval this finish's `remind` op filed WITHOUT deciding
     (engine/asks/askback.py): a finish that stood would leave his question unanswered.
     """
-    if not finish.loop.reminder_asked_back:
+    if not finish.loop.reminders.asked_back:
         return None
     message = ("OBSERVATION (finish deferred): the user replied to the approval this finish "
                "asked for WITHOUT deciding — their words are in the reminder note below. "
@@ -148,10 +148,10 @@ def _final_undeclared(finish: Finish) -> Deferral | None:
 
 
 def _jobs_owed(finish: Finish) -> Deferral | None:
-    """Gated processing (engine/jobs/jobops.py): a task due this run has no checkpoint. Asked
+    """Gated processing (engine/jobs/ledger.py): a task due this run has no checkpoint. Asked
     before the accounting, because the routine's own Done when is answered once its jobs are.
     """
-    message = jobops.finish_owed(finish.loop)
+    message = job_ledger.finish_owed(finish.loop)
     return None if message is None else (message, {"jobs_owed": True})
 
 

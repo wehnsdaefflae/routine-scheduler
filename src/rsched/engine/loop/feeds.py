@@ -26,7 +26,7 @@ from rsched.engine.finish import reviseleg
 from rsched.engine.models import refusal
 from rsched.engine.observations.render import format_observation, live_observation
 from rsched.engine.observations.truncation import truncate
-from rsched.engine.reminders import hookmirror
+from rsched.engine.reminders import mirror as run_mirror
 from rsched.messages import channels, inbox, questions
 from rsched.messages.reports import ledger
 from rsched.runs import handback
@@ -74,7 +74,7 @@ def inject_user_message(loop, m: dict) -> None:
     loop.messages.append(msg)
     # An injection is one configuration of a hook, mirrored AFTER the message is in the
     # conversation, so the row records a delivery and not an intent.
-    hookmirror.injection_delivered(loop, m)
+    run_mirror.injection_delivered(loop, m)
 
 
 def command_message(text: str, obs: dict, ctx=None) -> str:

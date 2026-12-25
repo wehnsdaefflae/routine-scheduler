@@ -106,7 +106,7 @@ def test_list_models_names_the_configured_endpoints():
 
 
 def test_a_child_run_cannot_take_an_endpoint_spec():
-    """A child is configured with `models["main"] = <catalog name>` (engine/children/childrun.py), so an
+    """A child is configured with `models["main"] = <catalog name>` (engine/children/build.py), so an
     endpoint spec is a name it cannot find at its first turn — refused with the catalog."""
     ctx = SimpleNamespace(registry=_Registry(), routine=SimpleNamespace(models={}, efforts={}),
                           server=_server())

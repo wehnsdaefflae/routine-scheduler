@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 # Sentinel default for "argument not passed" where None is a meaningful value.
 _UNSET: Any = object()
 
-#: The prefix `engine/background/background.py` names its threads with (`background-<handle>`).
+#: The prefix `engine/background/calls.py` names its threads with (`background-<handle>`).
 #: Not imported: `add_usage` is on every model call's hot path and must not pull the executor.
 #: A test pins the two together.
 BACKGROUND_THREAD_PREFIX = "background-"
@@ -42,7 +42,7 @@ def background_parking_key() -> str | None:
     """The key a BACKGROUND thread's spend parks under, or None on any other thread.
 
     Background spend books on collection; the handler cannot know it is backgrounded, so the
-    thread name (set by `background.start`) is what tells.
+    thread name (`background/booking.parking_key`) is what tells.
     """
     name = threading.current_thread().name
     return name if name.startswith(BACKGROUND_THREAD_PREFIX) else None
@@ -57,7 +57,7 @@ def _never_aborted() -> bool:
 
 def work_dir(ctx: RunContext) -> Path:
     """Where a run's RELATIVE paths resolve right now: the OPEN task's workspace
-    (engine/jobs/jobops.py), or the routine's own dir. Seals stay anchored on the routine's dir.
+    (engine/jobs/ops.py), or the routine's own dir. Seals stay anchored on the routine's dir.
     A free function so lighter context stand-ins work too.
     """
     return getattr(ctx, "job_dir", None) or ctx.routine.dir
@@ -94,7 +94,7 @@ class RunContext(RunMetering):
     sub_label: str = ""
     sub_counter: list[int] = field(default_factory=lambda: [0])  # shared across the whole tree
     # Guards sub_counter: parallel spawn threads allocate child numbers concurrently.
-    # Shared tree-wide like the counter itself (childrun passes both to every child ctx).
+    # Shared tree-wide like the counter itself (children/build passes both to every child ctx).
     sub_lock: threading.Lock = field(default_factory=threading.Lock)
     # The run's grant policy, set by EngineLoop from the routine's capabilities mapping
     # (+ the library's requires: index for denial wording). None (constructed directly) = open.
@@ -138,7 +138,7 @@ class RunContext(RunMetering):
     mounted_shares: set[str] = field(default_factory=set)
     unavailable_shares: dict[str, str] = field(default_factory=dict)
     usage: dict = field(default_factory=lambda: {"in": 0, "out": 0})
-    # Background spend PARKED per thread, booked by `background.collect` at the turn boundary:
+    # Background spend PARKED per thread, booked by `BackgroundCalls.collect` at the turn boundary:
     # folding from a thread races the loop's fold and makes the budget check depend on thread
     # timing.
     _deferred_usage: dict = field(default_factory=dict)
@@ -208,7 +208,7 @@ class RunContext(RunMetering):
     claims_disputed: int = 0
     holds: int = 0
     interventions: int = 0
-    # The OPEN task (engine/jobs/jobops.py) and its workspace (`work_dir`). Empty / None otherwise.
+    # The OPEN task (engine/jobs/ops.py) and its workspace (`work_dir`). Empty / None otherwise.
     job_id: str = ""
     job_dir: Path | None = None
     # User UTTERANCES this leg; NOT carried across legs — `create_routine` reads it to tell
@@ -318,7 +318,7 @@ class RunContext(RunMetering):
 
         The one place that keeps background spend off the live meter, for every handler: on a
         background thread the reading is PARKED under the thread's name for
-        `background.collect`; otherwise it folds straight in, under the lock.
+        `BackgroundCalls.collect`; otherwise it folds straight in, under the lock.
         """
         if (parked := background_parking_key()) is not None:
             with self._usage_lock:

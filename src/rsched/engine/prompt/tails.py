@@ -23,7 +23,8 @@ from rsched.engine.budgets import turnwindow
 from rsched.engine.loop import repetition
 from rsched.engine.loop.repetition import REPEAT_FAIL, REPEAT_WARN
 from rsched.engine.memory import notes, recall
-from rsched.engine.reminders import remind
+from rsched.engine.reminders import layer as reminders
+from rsched.engine.reminders import ops as reminder_ops
 from rsched.library.assists import Assist
 from rsched.playground import runtime as playground_runtime
 
@@ -36,9 +37,9 @@ def compose(loop: Any, action: dict, obs: dict, fired: list[Assist], *,
     """Everything that rides THIS observation. "" when nothing applies."""
     # `remind` side fields, applied AFTER the hold check so a reminder authored this turn
     # can never hold the action it rode on.
-    text = remind.apply_ops(loop, action, poll_s=poll_s)
+    text = reminder_ops.apply_ops(loop, action, poll_s=poll_s)
     # Reminders on non-action triggers (`result`, `prose`, `turn:*`) cannot hold; they ride.
-    text += remind.at_observation(loop, action, obs)
+    text += reminders.at_observation(loop, action, obs)
     text += assist.tail(fired)   # observation-moment assists, asked in `_observe`
     # What this turn's `note` LOST to the cap (engine/memory/notes.py): the truncation used to be
     # silent, so a runaway note reached the next run's digest as a fraction of itself with the

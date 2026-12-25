@@ -3,10 +3,10 @@
 The note a restart resume files used to tell the leg that "any CHILD RUN that was in flight
 did not survive, so re-issue what you still need" — a sentence composed without looking. The
 dead child's directory is sitting in the same run dir (`sub/<n>/transcript.jsonl`, appended
-turn by turn by `engine/children/childrun.py`), so the leg can be told how far each child actually
+turn by turn by `engine/children/build.py`), so the leg can be told how far each child actually
 got and where to read it, instead of being sent to redo work that is on disk.
 
-SALVAGE, not recovery, in exactly the sense `engine/children/subsalvage.py` means it for a resumed
+SALVAGE, not recovery, in exactly the sense `engine/children/orphans.py` means it for a resumed
 leg: nothing is re-adopted, nothing new is stored, the directories are the record. This is the
 DAEMON's side of the same event — it composes one note before the resume, not the `children` rows a
 live leg reads, so it lives here.
@@ -63,7 +63,7 @@ def _progress(child_dir: Path) -> tuple[int, str, bool]:
     """(highest turn recorded, the `say` of that turn, whether the child finished).
 
     An orphan is never collected, so its own transcript is the only record of either number —
-    the same reason `subsalvage.spend_reached` reads spend from there.
+    the same reason `orphans.spend_reached` reads spend from there.
     """
     turns, say, finished = 0, "", False
     for ev in _events(child_dir / "transcript.jsonl"):

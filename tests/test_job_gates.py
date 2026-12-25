@@ -1,4 +1,4 @@
-"""GATED PROCESSING end to end (engine/jobs/jobops.py): a routine with the job layer on opens each
+"""GATED PROCESSING end to end (engine/jobs/): a routine with the job layer on opens each
 due job, works in its workspace, checkpoints it — and cannot finish until every due job is
 checkpointed; whatever it was owed and never checkpointed is carried to the next run.
 """
@@ -188,3 +188,24 @@ def test_the_job_kind_exists_only_with_the_setting():
     denied = validate_action(action, grants=GrantPolicy())
     assert denied and "switched OFF in this routine's settings" in denied[0]
     assert not GrantPolicy().allows_kind("job") and GrantPolicy(jobs="on").allows_kind("job")
+
+
+def test_a_due_job_with_no_recorded_state_opens_when_the_finish_gate_names_it(
+        make_routine, scripted):
+    """An absent `state` reads as active everywhere: the gate that owes a job a checkpoint and
+    the `open` that serves the next due one share one reading, or the run is sent back and forth.
+    """
+    d = _job_routine(make_routine)
+    doc = jobs.load(d)
+    doc["jobs"] = [{"id": "alpha", "title": "Alpha project", "brief": "steward alpha"}]
+    jobs.save(d, doc)
+    scripted([
+        finish(summary="nothing to do"),                       # refused: alpha is owed
+        _job("open"),
+        _job("checkpoint", id="alpha", outcome="advanced", summary="moved alpha"),
+        finish(summary="processed"),
+    ])
+    status, run_dir = _run(d)
+    assert status == "ok"
+    opened = next(o for o in _observations(run_dir) if o.get("verb") == "open")
+    assert opened.get("message", "").startswith("JOB OPEN — alpha"), opened

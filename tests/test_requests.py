@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from request_loops import TS, _answer_when_asked, _ask, _loop, _once_loop, _reserve_discord
 from rsched.core.paths import atomic_write_json, read_json
 from rsched.engine.loop.runtime import run_routine
+from rsched.engine.reminders.layer import ReminderState
 from rsched.permissions.availability import request_denial
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.runs.transcript import read_events
@@ -350,7 +351,7 @@ def test_consume_once_fs_spent_by_file_action_under_root_or_any_util(tmp_path):
 def test_child_inheritance_excludes_once_armed_resources():
     """A once-armed grant is narrower than the run, so it never flows to a child run
     (which would spend 'one action' many times over) — D76."""
-    from rsched.engine.children.childrun import inheritable_resources
+    from rsched.engine.children.build import inheritable_resources
 
     granted = {"secret:FOO_KEY", "fs-read:/tmp/x", "util:discord"}
     assert inheritable_resources(granted, set()) == {"secret:FOO_KEY", "fs-read:/tmp/x"}
@@ -510,7 +511,7 @@ def test_reserved_finish_schema_survives_a_drain_time_decision(tmp_path):
                           granted_once=set(), grant_args={}, run_dir=tmp_path)
     loop = SimpleNamespace(ctx=ctx, base_grants=GrantPolicy(), allowed_tools=None,
                            action_schema=sentinel, _finish_reserved=True,
-                           reminders=[], reminders_level="none")
+                           reminders=ReminderState())
     rebuild_policy(loop)
     assert loop.action_schema is sentinel          # the narrowed grammar survived
     assert "discord" in loop.grants.utils          # the grant itself still landed

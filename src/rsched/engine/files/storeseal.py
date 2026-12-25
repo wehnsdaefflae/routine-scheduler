@@ -32,7 +32,7 @@ def _keeps_jobs(ctx) -> bool:
     """Does this routine keep jobs — answered so that only POSITIVE knowledge of "off" unseals.
 
     With no policy nothing says the layer is off, so the seal stays (`_write_gate` applies it
-    ABOVE its `grants is None` return). `jobops.enabled` is the wrong question: it is False for
+    ABOVE its `grants is None` return). `jobs/ledger.enabled` is the wrong question: it is False for
     a policy-less context and a child run too.
 
     Read through `engine/loop/buildskew.py`, which survives a policy held across a release (F677).

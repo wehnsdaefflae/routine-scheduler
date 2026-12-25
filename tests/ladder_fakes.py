@@ -74,7 +74,7 @@ class _Subs:
         self.result = result
         self.calls: list[dict] = []
 
-    def _start_child(self, action, *, mode, prefix, overrides=None):
+    def start_child(self, action, *, mode, prefix, overrides=None):
         self.calls.append({"action": action, "mode": mode, "prefix": prefix,
                            "overrides": overrides})
         return self.result

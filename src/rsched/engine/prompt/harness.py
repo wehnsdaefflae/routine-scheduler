@@ -125,7 +125,7 @@ def harness_contract(ctx: RunContext, kinds: list[str] | None = None) -> str:
             'HELD before it runs so you decide again. Label every hold with "remind_feedback": '
             "that tally is what tells you which patterns to tighten and which to delete.")
     # The one exception to "relative paths resolve in the working directory": an OPEN job
-    # (engine/jobs/jobops.py) lends the run its workspace until the job is checkpointed.
+    # (engine/jobs/ops.py) lends the run its workspace until the job is checkpointed.
     job_dir_line = (" — except while a JOB is open: then they resolve in that job's "
                     "workspace (the `job` action)") if g is not None and g.jobs_on else ""
     level = ctx.deliberation or r.deliberation

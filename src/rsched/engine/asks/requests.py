@@ -46,7 +46,7 @@ def rebuild_policy(loop) -> None:
     schema. Always base+overlay, never stacked.
     """
     from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
-    from rsched.engine.reminders import remind
+    from rsched.engine.reminders import layer as reminders
 
     from . import grantoverlay
 
@@ -54,7 +54,7 @@ def rebuild_policy(loop) -> None:
     loop.grants = ctx.grants = loop.base_grants.with_overlay(ctx.granted_now,
                                                              ctx.denied_now)
     grantoverlay.save(ctx)   # the whole run keeps it, its later legs included
-    remind.refresh(loop)   # a reminders:* grant raises the level the store was read at
+    reminders.refresh(loop)   # a reminders:* grant raises the level the store was read at
     if loop._finish_reserved:
         # the reserved finish turn keeps its finish-only grammar (the policy still updates)
         return

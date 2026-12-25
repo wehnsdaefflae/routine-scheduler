@@ -1,25 +1,26 @@
-"""The CHILD RUN executor — materialize a child routine from a workflow pattern and wire its
-EngineLoop. One builder for every in-engine scheduling MODE: parallel and sequential, the
-`mode` of one `child` action. They are the same thing — a child run, as `engine/children/child.py`
-defines it — differing only in how the parent schedules it and how its budget is sliced.
+"""BUILDING a child run: its directory and files on disk, its context, its engine loop.
 
-Each child is a REAL routine on disk under `runs/<ts>/sub/<n>/` while it runs, so its reads
-resolve under its own dir and it can itself decompose. `sub_counter` COUNTS the children
-admitted this leg against `max_child_runs`; `n` NAMES one, unique across every leg
-(`claim_child`). Lifecycle (start/monitor/announce/kill) stays in `SubrunManager`
-(subruns.py); this module only builds a child, not its thread.
+One builder for every in-engine mode (`child.py`): they differ only in how the parent schedules
+them and how the budget is sliced. While it runs a child is a real routine under
+`runs/<ts>/sub/<n>/`, so its reads resolve under its own dir and it can itself decompose.
+Starting, watching and collecting it is `subruns.py`'s.
 """
 
 from __future__ import annotations
 
+import copy
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rsched.authoring import recipe
 from rsched.config.base import supervisor_role
+from rsched.core.paths import atomic_write
 from rsched.engine.loop.run_context import RunContext
+from rsched.health.log import log_health_event
 from rsched.permissions import entities
 from rsched.runs import abortmark
 from rsched.runs.transcript import Transcript
@@ -27,10 +28,16 @@ from rsched.runs.transcript import Transcript
 from . import child
 
 if TYPE_CHECKING:
+    from rsched.config.routine import RoutineConfig
     from rsched.engine.loop.loop import EngineLoop
 
-# Fallback body when the library (or the requested recipe) is unavailable — keeps child tasks
-# functional on library-less installs and in tests.
+#: The pattern a child runs when its action names none.
+DEFAULT_WORKFLOW = "general-task"
+#: The `model` overrides that are ROLES resolved through the routine's own model map; any other
+#: value but `uncensored` (which may be unconfigured) is a catalog name.
+MODEL_ROLES = ("main", "tool_call", "supervisor")
+
+#: The recipe a child runs when the library, or the pattern it asked for, is unavailable.
 FALLBACK_SUB_BODY = """## Run flow
 1. Read your instruction carefully; orient with the cheapest possible looks.
 2. Do the work it describes, step by step. Prefer `gu` utils; verify what you produce.
@@ -44,13 +51,11 @@ FALLBACK_SUB_BODY = """## Run flow
 
 
 def inheritable_resources(granted_now: set[str], granted_once: set[str]) -> set[str]:
-    """The parent grants a child run inherits: RESOURCE entities only (sub-workflows run
-    with capabilities off; entities.is_resource is that line) — and never a once-armed
-    one (D76): "one action" must not become a child's whole-run grant.
+    """The parent grants a child run inherits: RESOURCE entities only, and never a once-armed
+    one — "one action" must not become a child's whole-run grant.
 
-    REACH IS NOT AUTHORITY (F589): a child REACHES what the routine reaches (its `scripts/`,
-    roots, plain utils) but holds NO reserved capability — no `shell`, reserved util or verb,
-    authoring permission. Brief a child in terms of reach; keep reserved acts in the parent.
+    Reach is not authority: a child REACHES what the routine reaches (its `scripts/`, roots,
+    plain utils) but holds no reserved capability.
     """
     return {e for e in granted_now
             if entities.is_resource(e) and e not in granted_once}
@@ -58,28 +63,27 @@ def inheritable_resources(granted_now: set[str], granted_once: set[str]) -> set[
 
 @dataclass
 class Subrun:
-    """One in-engine CHILD RUN: its own RunContext + EngineLoop running in a thread, tracked
-    until its exit is announced to the parent and its usage folded in. `mode` (child.PARALLEL
-    or child.SEQUENTIAL) says only how the parent SCHEDULES it — what it is, and what it owes
-    its parent on exit, is the same either way (engine/children/child.py).
+    """One in-engine child run: its context and loop, and what its parent still owes it — an
+    exit announced once, a hand-back and usage collected once. `mode` says only how the parent
+    SCHEDULES it.
     """
 
     n: int
     label: str
     workflow: str
     ctx: RunContext
-    loop: EngineLoop                   # the child EngineLoop
-    abort_event: abortmark.AbortEvent    # set with the REASON the parent stopped it (F751)
+    loop: EngineLoop
+    abort_event: abortmark.AbortEvent    # set with the REASON the parent stopped it
     started_mono: float
     mode: str = child.PARALLEL         # a child.MODE_NOUN key — the scheduling mode only
     parent_dir: Path | None = None     # where the hand-back lands (handback.dirname)
-    collected_paths: tuple = ()        # what actually landed there, parent-relative
+    collected_paths: tuple[str, ...] = ()   # what actually landed there, parent-relative
     note: str = ""                     # e.g. "recipe X unavailable — builtin fallback"
     status: str = "running"            # running | ok | partial | failed | aborted
     summary: str = ""
     ended_mono: float | None = None    # when its thread finished — freezes `elapsed_s`
     announced: bool = False            # parent notified of exit?
-    announced_start: bool = False      # the `spawn` hook point fired for it? (one boundary only)
+    announced_start: bool = False      # the `spawn` hook point fired for it?
     collected: bool = False            # usage folded into the parent?
     done: threading.Event = field(default_factory=threading.Event)
 
@@ -108,9 +112,9 @@ def claim_child(parent_ctx: RunContext) -> int:
     """Count one more child against the tree's allowance and claim its NUMBER and directory.
     The caller holds `parent_ctx.sub_lock` and has checked the allowance under it.
 
-    The number is one past the highest any child of this RUN has ever used — never the
-    admission counter, which restarts at zero on every resumed leg while earlier legs' child
-    directories remain on disk (a reused number would share a directory and transcript).
+    `sub_counter` counts the children admitted this LEG; the number is one past the highest any
+    child of this RUN has used. Never the counter itself: it restarts at zero on a resumed leg
+    while earlier legs' directories remain, and a reused number would share a transcript.
     """
     parent_ctx.sub_counter[0] += 1
     n = _highest_child_number(parent_ctx.root_run_dir) + 1
@@ -123,73 +127,71 @@ def claim_child(parent_ctx: RunContext) -> int:
         return n
 
 
-def materialize_to_disk(server, slug: str, sub_dir, prompt: str, *,
+def materialize_to_disk(server, slug: str, sub_dir: Path, prompt: str, *,
                         parent_slug: str = "", parent_run_id: str = "") -> tuple[str, str]:
-    """Write the child's files into sub_dir (main.md + instruction.md) so it is a real on-disk
-    routine while it runs. Returns (effective slug, note). Permissions stay OFF — a child
-    reports through its finish summary; it keeps no LEDGER/audit of its own.
+    """Write the child's recipe and instruction into `sub_dir`; returns (effective slug, note).
 
-    `parent_slug`/`parent_run_id` only name WHO asked, for the health event a degrade files;
-    they are optional so a caller outside a run (the detached task builder) needs neither.
+    A pattern that cannot be read DEGRADES to the builtin body instead of failing, and files a
+    health event: the child runs and nothing fails, so a broken library pattern would otherwise
+    degrade every spawn on the instance in silence. `parent_slug`/`parent_run_id` name who
+    asked, in that event; a caller outside a run (the detached task builder) has neither.
     """
-    from rsched.core.paths import atomic_write
+    effective, note = slug, ""
     try:
-        from rsched.authoring.recipe import materialize
-
-        # a child is not decomposed (no per-spawn LLM) — the whole workflow is its main.md
-        main_content = materialize(server.libraries_home, slug)
-        atomic_write(sub_dir / "main.md", main_content)
-        atomic_write(sub_dir / "instruction.md", prompt)
-        return slug, ""
-    except Exception as exc:  # missing library/recipe/params → degrade, don't fail
-        atomic_write(sub_dir / "main.md",
-                     "---\nname: Fallback\nslug: fallback\n"
-                     "materialized_from: {slug: fallback, commit: '', version: 0}\n---\n\n"
-                     + FALLBACK_SUB_BODY + "\n")
-        atomic_write(sub_dir / "instruction.md", prompt)
-        # Never only in the note (F939): the note is one aside in an observation nobody reads
-        # twice, and the child RUNS, so a routine that asked for a specialised harness gets the
-        # generic one and nothing fails. A broken library pattern can therefore degrade every
-        # spawn on the instance in silence. Same shape as `wizard_build_degraded`: a degraded
-        # build that still produced something.
-        from rsched.health.log import log_health_event
+        # a child is not decomposed (no per-spawn LLM call) — the whole workflow is its main.md
+        main_md = recipe.materialize(server.libraries_home, slug)
+    except Exception as exc:
+        main_md = ("---\nname: Fallback\nslug: fallback\n"
+                   "materialized_from: {slug: fallback, commit: '', version: 0}\n---\n\n"
+                   + FALLBACK_SUB_BODY + "\n")
+        effective = "(builtin-fallback)"
+        note = f"recipe {slug!r} unavailable ({exc}) — builtin fallback"
         log_health_event(server.routines_home, "child_recipe_unavailable",
                          routine=parent_slug, run_id=parent_run_id,
                          detail=f"{slug}: {exc}", recipe=slug)
-        return "(builtin-fallback)", f"recipe {slug!r} unavailable ({exc}) — builtin fallback"
+    atomic_write(sub_dir / "main.md", main_md)
+    atomic_write(sub_dir / "instruction.md", prompt)
+    return effective, note
+
+
+def _model_ref(parent_ctx: RunContext, selector: str):
+    """The catalog model a child runs on: a ROLE of the parent's routine, or a catalog name.
+    The caller has already refused a selector nothing can serve (`subruns._model_reason`).
+    """
+    models, efforts = parent_ctx.routine.models, parent_ctx.routine.efforts
+    registry = parent_ctx.registry
+    if selector == "uncensored":
+        target = registry.for_uncensored(models, efforts)
+        _, ref = target if target is not None else registry.for_model("main", models, efforts)
+    elif selector in MODEL_ROLES:
+        # `supervisor` resolves through MAIN while none is configured
+        role = supervisor_role(models) if selector == "supervisor" else selector
+        _, ref = registry.for_model(role, models, efforts)
+    else:
+        _, ref = registry.for_name(selector)
+    return ref
 
 
 def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mode: str,
-                alloc_overrides: dict | None = None, emit) -> Subrun:
-    """Materialize + wire ONE child task (not started) into the directory `claim_child` made
-    for number `n`. `mode` selects the scheduler and how the budget is sliced
-    (`alloc_overrides` pins e.g. a subtask's explicit `turns` cap; otherwise the child gets
-    half the parent's remainder). `emit` records the `child_start` event on the PARENT
-    transcript (single writer). The caller starts + tracks the returned Subrun.
+                alloc_overrides: dict | None = None,
+                emit: Callable[[str, dict], object]) -> Subrun:
+    """Materialize and wire ONE child, not started, into the directory `claim_child` made for
+    number `n`. `alloc_overrides` pins part of its budget (an explicit `turns`); otherwise it
+    gets half the parent's remainder. `emit` records `child_start` on the PARENT's transcript.
     """
-    recipe_slug = action.get("workflow") or "general-task"
+    # deferred: loop imports this package at module level
+    from rsched.engine.loop.loop import EngineLoop
+    from rsched.engine.loop.runtime import load_workflow
+
     sub_dir = parent_ctx.run_dir / "sub" / str(n)
-    recipe_slug, note = materialize_to_disk(parent_ctx.server, recipe_slug, sub_dir,
+    recipe_slug, note = materialize_to_disk(parent_ctx.server,
+                                            action.get("workflow") or DEFAULT_WORKFLOW, sub_dir,
                                             action["prompt"],
                                             parent_slug=parent_ctx.routine.slug,
                                             parent_run_id=str(parent_ctx.run_id))
     transcript = Transcript(sub_dir / "transcript.jsonl")
-    # The optional `model` override: a ROLE (main/tool_call/uncensored/supervisor) or a
-    # CATALOG NAME. Default MAIN — a child continues the routine's work. The subruns caller
-    # pre-validates the override, so it never crashes the build here.
-    sel = str(action.get("model") or "main")
-    if sel == "uncensored":
-        target = parent_ctx.registry.for_uncensored(parent_ctx.routine.models,
-                                                    parent_ctx.routine.efforts)
-        _, sub_ref = target if target is not None else parent_ctx.registry.for_model(
-            "main", parent_ctx.routine.models, parent_ctx.routine.efforts)
-    elif sel in ("main", "tool_call", "supervisor"):
-        # `supervisor` (D164) resolves through MAIN while none is configured.
-        _, sub_ref = parent_ctx.registry.for_model(
-            supervisor_role(parent_ctx.routine.models) if sel == "supervisor" else sel,
-            parent_ctx.routine.models, parent_ctx.routine.efforts)
-    else:
-        _, sub_ref = parent_ctx.registry.for_name(sel)
+    # default MAIN: a child continues the routine's own work
+    sub_ref = _model_ref(parent_ctx, str(action.get("model") or "main"))
     child_budgets = parent_ctx.child_budgets(overrides=alloc_overrides)
     child_ctx = RunContext(
         routine=_sub_routine(parent_ctx.routine, sub_dir, sub_ref,
@@ -205,7 +207,7 @@ def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mod
         grant_args={e: v for e, v in parent_ctx.grant_args.items()
                     if entities.is_resource(e)},
         # Share mounts are provisioned once for the whole run tree; a child inherits which
-        # ones are live along with the roots that reach them (R514).
+        # ones are live along with the roots that reach them.
         mounted_shares=set(parent_ctx.mounted_shares),
         unavailable_shares=dict(parent_ctx.unavailable_shares),
     )
@@ -213,11 +215,7 @@ def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mod
                       workflow={"slug": recipe_slug, "commit": "", "version": 0},
                       orchestrator={"endpoint": sub_ref.endpoint, "model": sub_ref.model},
                       depth=parent_ctx.depth + 1, parent=parent_ctx.run_id)
-    from rsched.engine.loop.loop import EngineLoop  # local import: loop imports this module
-    from rsched.engine.loop.runtime import load_workflow
-
     body, _prov, tools = load_workflow(sub_dir, child_ctx.routine)
-    # Carries WHY the parent set it (F751), so the child's close-out can name the actor.
     abort_event = abortmark.AbortEvent()
     # The workflow's `tools:` allowlist binds the child exactly as it binds a top-level run.
     child_loop = EngineLoop(child_ctx, body, action["prompt"], abort_event=abort_event,
@@ -235,16 +233,15 @@ def build_child(parent_ctx: RunContext, action: dict, *, n: int, label: str, mod
     return sub
 
 
-def _sub_routine(routine, sub_dir, ref, *, deliberation: str = ""):
+def _sub_routine(routine: RoutineConfig, sub_dir: Path, ref, *,
+                 deliberation: str = "") -> RoutineConfig:
     """A child's config: its OWN dir, the parent's fs roots inherited, the RESOLVED child
     model as its main (other roles inherited), permissions and capabilities off (a child
     holds nothing gated), and the parent's LIVE deliberation level.
     """
-    import copy
-
     r = copy.copy(routine)
     r.dir = sub_dir
-    # Moving r.dir to sub/ must not drop the parent dir from the allowed roots (F185).
+    # Moving r.dir to sub/ must not drop the parent dir from the allowed roots.
     # Extend — never replace — so configured extra roots still apply.
     r.fs_read_roots = [*routine.fs_read_roots, routine.dir]
     r.fs_write_roots = [*routine.fs_write_roots, routine.dir]

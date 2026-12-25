@@ -16,7 +16,7 @@ from run_builders import mk_run
 
 def _child(run_dir, n, *, turns=0, says=(), finished=False):
     """A child directory as the killed leg left it: its own transcript, appended turn by turn
-    by `engine/children/childrun.py`, with `finished=True` for one that got where it was going."""
+    by `engine/children/build.py`, with `finished=True` for one that got where it was going."""
     d = run_dir / "sub" / str(n)
     d.mkdir(parents=True)
     rows: list[dict] = [{"type": "header", "run_id": f"r:ts#sub{n}", "depth": 1}]

@@ -131,12 +131,13 @@ def before_dispatch(loop, action: dict) -> dict | None:
     """
     # each source imports this module for its ledger
     from rsched.engine.assists import assist
-    from rsched.engine.reminders import provenance, remind
+    from rsched.engine.reminders import layer as reminders
+    from rsched.engine.reminders import provenance
 
     script = thenscript.riding(action)
     for part in (action, script) if script is not None else (action,):
         rendered = canon(part)
-        for source in (remind, assist, provenance):
+        for source in (reminders, assist, provenance):
             obs = source.hold(loop, part, rendered)
             if obs is not None:
                 loop.ctx.holds += 1      # a quality signal (engine/finish/runrecord.py)

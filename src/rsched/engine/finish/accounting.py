@@ -153,7 +153,7 @@ def problems(verdicts: Verdicts, done: list[dict],
 
 def gaps(found: dict[str, list[str]]) -> str:
     """What `problems` found, as one clause list — shared by the finish's deferral and a task
-    checkpoint's refusal (engine/jobs/jobops.py), which account for Done-when lines alike.
+    checkpoint's refusal (engine/jobs/ops.py), which account for Done-when lines alike.
     """
     parts = []
     if found.get("absent"):

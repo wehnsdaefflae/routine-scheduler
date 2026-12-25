@@ -179,7 +179,7 @@ class DetachedManager:
         """Write the task dir and its routine.yaml; the loaded config, or None when there is
         nothing to run (a broken dir is not retried: the request is consumed).
         """
-        from rsched.engine.children.childrun import materialize_to_disk
+        from rsched.engine.children.build import materialize_to_disk
 
         owner = req["owner"]
         owner_dir = Path(owner["dir"])

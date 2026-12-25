@@ -122,7 +122,7 @@ def test_the_hold_table_names_each_layers_own_source():
     """`is_hold` and the ledger's rebuild read one table, so a kind cannot be recognised by
     one and keyed differently by the other — and the key is the layer's own."""
     from rsched.engine.assists import assist
-    from rsched.engine.reminders import remind
+    from rsched.engine.reminders import layer
 
-    assert hold.HOLD_SOURCES == {"reminder_hold": remind.SOURCE, "assist_hold": assist.SOURCE,
+    assert hold.HOLD_SOURCES == {"reminder_hold": layer.SOURCE, "assist_hold": assist.SOURCE,
                                  provenance.KIND: provenance.SOURCE}

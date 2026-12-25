@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from helpers import prompt_text, seed_local_reminders, server_for, set_capabilities
 from rsched.engine.loop.runtime import run_routine
-from rsched.engine.reminders import remind
+from rsched.engine.reminders import layer
 from rsched.hooks.model import TURN_MOMENTS
 from rsched.readmodels import gatereplay
 from rsched.reminders import store
@@ -22,9 +22,9 @@ def _rem(rid: str, kind: str, regex: str, desc: str) -> store.Reminder:
 
 
 def _loop(turn: int, *, user_reply: bool = False) -> SimpleNamespace:
-    """The three loop fields `_turn_moments` reads, and nothing else."""
+    """The three loop fields `turn_moments` reads, and nothing else."""
     return SimpleNamespace(ctx=SimpleNamespace(turn=turn, user_replies=1 if user_reply else 0),
-                           reminder_user_replies=0)
+                           reminders=layer.ReminderState())
 
 
 def test_a_turn_first_reminder_fires_on_the_opening_observation_and_no_later_one(
@@ -69,7 +69,7 @@ def test_a_turn_moment_reminder_cannot_hold_the_action_it_rides(make_routine, sc
 
 
 def test_the_engine_and_the_replay_read_the_same_moments_from_the_same_turn():
-    """Two implementations decide which moments a turn WAS — the engine's `_turn_moments`, which
+    """Two implementations decide which moments a turn WAS — the engine's `turn_moments`, which
     fires them, and the replay's `moments`, which re-derives them for a curator — so a case
     either one answers alone is a drift the suite would otherwise carry."""
     ask = {"kind": "ask_user", "question": "which?"}
@@ -80,8 +80,7 @@ def test_the_engine_and_the_replay_read_the_same_moments_from_the_same_turn():
              (4, plain, bad, False), (4, plain, ok, True), (1, ask, bad, True)]
 
     for index, action, obs, reply in cases:
-        engine_said = [m for m, _text in remind._turn_moments(_loop(index, user_reply=reply),
-                                                              action, obs)]
+        engine_said = layer.turn_moments(_loop(index, user_reply=reply), action, obs)
         replayed = gatereplay.moments(gatereplay.Turn(index=index, action=action,
                                                       observation=obs, user_reply=reply))
         assert engine_said == replayed, (index, action, obs, reply)
@@ -95,9 +94,9 @@ def test_the_answer_moment_fires_once_per_reply_rather_than_once_per_turn():
     plain = {"kind": "util", "name": "x"}
     ok = {"kind": "util", "name": "x", "exit": 0}
 
-    first = [m for m, _t in remind._turn_moments(loop, plain, ok)]
-    again = [m for m, _t in remind._turn_moments(loop, plain, ok)]
+    first = layer.turn_moments(loop, plain, ok)
+    again = layer.turn_moments(loop, plain, ok)
     loop.ctx.user_replies = 2
-    third = [m for m, _t in remind._turn_moments(loop, plain, ok)]
+    third = layer.turn_moments(loop, plain, ok)
 
     assert first == ["answer"] and again == [] and third == ["answer"]

@@ -2983,7 +2983,7 @@ def test_build_child_carries_tools_allowlist(make_routine, monkeypatch):
     its EngineLoop — the restriction must not be dropped between materialize and the loop."""
     from rsched.authoring import recipe
     from rsched.engine.budgets.ledger import Budgets
-    from rsched.engine.children.childrun import build_child, claim_child
+    from rsched.engine.children.build import build_child, claim_child
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.transcript import Transcript
 
@@ -3043,7 +3043,8 @@ def test_a_missing_child_refusal_names_the_action_that_lists_them(tmp_path):
                           done=threading.Event(), announced=False, collected_paths=(),
                           ctx=SimpleNamespace(turn=1))
     stub = SimpleNamespace(subruns={1: sub}, exit_event=threading.Event(),
-                           parent=SimpleNamespace(ctx=SimpleNamespace(depth=1, run_dir=tmp_path)))
+                           parent=SimpleNamespace(ctx=SimpleNamespace(depth=1, run_dir=tmp_path),
+                                                  background=SimpleNamespace(pending=[])))
     err = SubrunManager.kill(stub, 3)["error"]
     assert "no sub-workflow 3" in err and "`children` action lists" in err
     err = SubrunManager.wait(stub, {"n": 3, "timeout_s": 0}, poll_s=0.01,
@@ -3067,7 +3068,8 @@ def test_wait_timeout_reports_timed_out():
                           ctx=SimpleNamespace(turn=1))
 
     stub = SimpleNamespace(subruns={1: sub}, exit_event=threading.Event(),
-                           parent=SimpleNamespace(ctx=SimpleNamespace(depth=1)))
+                           parent=SimpleNamespace(ctx=SimpleNamespace(depth=1),
+                                                  background=SimpleNamespace(pending=[])))
     def take():
         out = [x for x in stub.subruns.values() if x.done.is_set() and not x.announced]
         for x in out:

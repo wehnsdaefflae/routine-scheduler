@@ -8,7 +8,7 @@ THE RECORD is `.memory/.reads.json`, engine-owned like `INDEX.md` beside it (`.m
 from every generic write and the jail): the number of routine runs counted, and per note the run
 number it was first seen at, the last run that read it and how many runs read it. A run counts
 a note READ when its `memory_read` returned that note from the routine's own notebook — not a
-job workspace's (`engine/jobs/jobops.py` lends a run its own), and not the INDEX. Updated once per
+job workspace's (`engine/jobs/ops.py` lends a run its own), and not the INDEX. Updated once per
 depth-0 routine run at the close-out, deterministically, before the autocommit commits it.
 
 THE READING is `unread`: a note no run has read in the last `UNREAD_RUNS` counted runs, its age

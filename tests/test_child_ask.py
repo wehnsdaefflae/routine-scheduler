@@ -17,7 +17,7 @@ def _ctx(routine_dir, *, depth: int) -> RunContext:
     run_dir = routine_dir / "runs" / TS
     if depth:
         run_dir = run_dir / "sub" / "4"
-        cfg.dir = run_dir          # exactly what childrun._sub_routine does
+        cfg.dir = run_dir          # exactly what build._sub_routine does
     run_dir.mkdir(parents=True)
     return RunContext(routine=cfg, server=ServerConfig(), registry=None, run_ts=TS,
                       run_dir=run_dir, transcript=Transcript(run_dir / "transcript.jsonl"),

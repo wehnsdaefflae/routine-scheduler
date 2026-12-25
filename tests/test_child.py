@@ -229,7 +229,8 @@ def test_a_finished_childs_elapsed_is_how_long_it_ran(tmp_path):
     counting the time since the child STARTED, so a child that ran 3 s read as running for as
     long as the parent kept going.
     """
-    mgr = subruns.SubrunManager(SimpleNamespace(ctx=SimpleNamespace(run_dir=tmp_path)))
+    mgr = subruns.SubrunManager(SimpleNamespace(ctx=SimpleNamespace(run_dir=tmp_path),
+                                               background=SimpleNamespace(rows=list)))
     done = threading.Event()
     done.set()
     mgr.subruns[1] = SimpleNamespace(n=1, label="x", workflow="general-task", mode="parallel",

@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from rsched.engine.actions import actionlimits
-from rsched.engine.children import waitop
-from rsched.engine.children.waitop import WAIT_DEFAULT_TIMEOUT_S
+from rsched.engine.children import wait
+from rsched.engine.children.wait import WAIT_DEFAULT_TIMEOUT_S
 from rsched.engine.files.fileops import UTIL_DEFAULT_TIMEOUT_S
 from rsched.execution.scripts import SCRIPT_TIMEOUT_S
 from rsched.execution.shellrun import SHELL_DEFAULT_TIMEOUT_S
@@ -25,7 +25,7 @@ def test_the_served_limits_are_the_engines_own_constants():
         "wait": WAIT_DEFAULT_TIMEOUT_S,
     }
     # the `wait` default is NAMED, where the other three already had names and this one was a
-    # literal in the middle of an expression (engine/waitop.wait)
+    # literal in the middle of an expression (engine/wait.wait)
     assert WAIT_DEFAULT_TIMEOUT_S == 600
     assert all(isinstance(v, int) and v > 0 for v in actionlimits.LIMITS.values())
 
@@ -44,7 +44,8 @@ class _Subs:
         self.subruns = {1: _Sub()}
         self.exit_event = threading.Event()
         # depth 1: a child run does not drain the routine inbox, so no state home is needed
-        self.parent = SimpleNamespace(ctx=SimpleNamespace(depth=1), _background=[])
+        self.parent = SimpleNamespace(ctx=SimpleNamespace(depth=1),
+                                      background=SimpleNamespace(pending=[]))
 
     def finished_rows(self, rows):
         return []
@@ -58,8 +59,8 @@ def test_the_named_wait_default_is_the_deadline_wait_applies(monkeypatch):
     """The served name is the one `wait` really uses: with it at 0 the call returns at once,
     which it cannot do while the deadline comes from a literal in the expression.
     """
-    monkeypatch.setattr(waitop, "WAIT_DEFAULT_TIMEOUT_S", 0)
-    out = waitop.wait(_Subs(), {}, poll_s=0.01, aborted=lambda: False)
+    monkeypatch.setattr(wait, "WAIT_DEFAULT_TIMEOUT_S", 0)
+    out = wait.wait(_Subs(), {}, poll_s=0.01, aborted=lambda: False)
     assert out["kind"] == "wait" and out["timed_out"] is True
     assert out["still_running"] == [1]
 

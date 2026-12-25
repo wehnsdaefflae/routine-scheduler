@@ -1,7 +1,7 @@
 """The `job` action's GRAMMAR — the shape a job turn must have, nothing about the store.
 
 Kept beside `validate_action` like the other kinds' `field_problems`. Whether the job EXISTS,
-is open or is due is `engine/jobs/jobops.py`'s to judge against the store.
+is open or is due is `engine/jobs/ops.py`'s to judge against the store.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from datetime import date
 
 from rsched.core.ids import is_slug
 
-#: The `job` action's verbs (engine/jobs/jobops.py) — the shared `verb` property's enum carries
+#: The `job` action's verbs (engine/jobs/ops.py) — the shared `verb` property's enum carries
 #: manage_lane's too, so the per-kind check is what holds a task turn to its own.
 JOB_VERBS = ("list", "create", "update", "open", "checkpoint", "delete")
 

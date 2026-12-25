@@ -65,7 +65,7 @@ their own context window, pattern and finish summary. Decomposition is **recursi
 decompose again (bounded by `max_child_depth`).
 
 A child's number `n` NAMES that directory, so it is unique across every leg of the run — read
-off the child directories already there (`childrun.claim_child`) — while the `max_child_runs`
+off the child directories already there (`build.claim_child`) — while the `max_child_runs`
 allowance COUNTS the children of the current leg and starts afresh with each one. The two were
 one counter until a conversation's second reply numbered its first child `#1` again: it ran
 inside the first reply's child directory, appended to its transcript, and handed that child's
@@ -106,7 +106,7 @@ wait is **responsive**: it wakes on the child's completion (the finished-hook) b
 moment a user message arrives, handing control back so the parent can reply, then you `wait` again.
 Its completion is delivered by the turn-boundary `CHILD RUN FINISHED` hook
 (`announce_finished_subruns`) whether you are waiting or doing other work. A wait without `n` also
-ends on a backgrounded call's landing, and `all` waits for those calls too (`engine/children/waitop.py`,
+ends on a backgrounded call's landing, and `all` waits for those calls too (`engine/children/wait.py`,
 docs/background-tasks.md) — the run's two kinds of in-flight work, one wait. Unlike a plain workflow
 step, a child run gets its own fresh context window and pattern; unlike the `parallel` mode
 (disjoint outputs) the `sequential` one is meant to run one-at-a-time with results forwarded.
@@ -115,7 +115,7 @@ step, a child run gets its own fresh context window and pattern; unlike the `par
 
 A child's OWN dir is `runs/<ts>/sub/<n>/` — its materialized `main.md`, its instruction, its
 scratch files — but its allowed fs roots **extend** the parent's rather than replace them
-(`childrun._sub_routine`): the parent routine dir and every configured or one-time-granted
+(`children/build._sub_routine`): the parent routine dir and every configured or one-time-granted
 read/write root stay reachable, and the extension chains for grandchildren. A child briefed on
 the parent's `state/` files therefore reads and writes them directly — before this (F185, R13:
 ards sub/1, 2026-07-24) moving the child's dir to `sub/<n>` silently dropped the routine dir
@@ -288,7 +288,7 @@ The **registry** (`SubrunManager.subruns`) is in-memory too, so a resumed leg st
 one while every `sub/<n>/` directory the earlier leg made is still on disk — one of them possibly
 holding a finished hand-back in `artifacts/`. `children` therefore reports those directories as
 rows in state `orphaned-by-resume`, each naming its path and what landed in its `artifacts/`
-(`engine/children/subsalvage.py`), and `wait`/`kill` on such a number refuse with that reason instead of
+(`engine/children/orphans.py`), and `wait`/`kill` on such a number refuse with that reason instead of
 "no sub-workflow N" — which read as "it never existed" and sent a run off to redo finished work.
 This is **salvage, not recovery**: the thread died with its leg, so nothing will be announced or
 collected, and the directory is the deliverable. Because children die with the

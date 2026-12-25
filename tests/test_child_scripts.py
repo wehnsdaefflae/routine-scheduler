@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from helpers import run_context, server_config
 from rsched.config import ServerConfig
 from rsched.engine.actions.executor import available_scripts, script_home
-from rsched.engine.children.childrun import _sub_routine
+from rsched.engine.children.build import _sub_routine
 from rsched.engine.files.reach import routine_root
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.runtime import run_routine
@@ -27,7 +27,7 @@ def _routine(make_routine):
 
 
 def _child(parent: RunContext, n: int = 1) -> RunContext:
-    """A child exactly as `childrun.build_child` wires one (tests/test_fileops_reach.py)."""
+    """A child exactly as `build.build_child` wires one (tests/test_fileops_reach.py)."""
     sub = parent.run_dir / "sub" / str(n)
     (sub / "state").mkdir(parents=True)
     return RunContext(routine=_sub_routine(parent.routine, sub, SimpleNamespace(name="m")),

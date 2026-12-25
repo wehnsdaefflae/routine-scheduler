@@ -142,7 +142,7 @@ def test_missing_stores_are_not_a_fire(tmp_path):
 
 def test_a_run_whose_relative_paths_resolve_in_a_task_workspace_is_read_there(tmp_path):
     """`run_context.work_dir` is where both stores hang — an open task's workspace, not the
-    routine dir (engine/jobs/jobops.py)."""
+    routine dir (engine/jobs/ops.py)."""
     job = tmp_path / "job"
     _memory(job, INDEX_BOUND + 5, written="20261201-090000")
     _memory(tmp_path, 1, written="20261201-090000")

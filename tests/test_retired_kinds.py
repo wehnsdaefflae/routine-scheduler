@@ -43,8 +43,7 @@ RENDERS_RECORDS: dict[str, str] = {
     "engine/observations/floor.py": "OWN_ERRORS: whose renderer words an `error` result — floor 1 runs "
                            "BEFORE the per-kind chain, so a recorded error of a retired kind "
                            "would otherwise be re-worded by the generic wording on a replay",
-    "engine/children/subsalvage.py": "a dead child's usage, summed from its RECORDED observations",
-    "engine/loop/history.py": "a prior leg's usage, summed from its RECORDED observations",
+    "engine/loop/history.py": "a prior leg's or a dead child's usage, summed from its RECORDED observations",
 }
 
 #: The console's counterpart of RENDERS_RECORDS: JS modules that render a RECORDED transcript.

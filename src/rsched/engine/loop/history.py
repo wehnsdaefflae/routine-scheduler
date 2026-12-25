@@ -11,6 +11,7 @@ an earlier leg consumed. Where a transcript may be CUT is `runs/rewind.py`.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 
 from rsched.core.paths import resolve_rel
 from rsched.endpoints.usage import fold_usage
@@ -155,7 +156,7 @@ def orphaned_children(events: list[dict]) -> list[dict]:
     return [info for n, info in started.items() if n not in ended]
 
 
-def prior_usage(events: list[dict]) -> dict:
+def prior_usage(events: Iterable[dict]) -> dict:
     """Token spend recorded across ALL prior legs of a run's transcript — the resume base,
     since a resume starts a fresh budget window.
 

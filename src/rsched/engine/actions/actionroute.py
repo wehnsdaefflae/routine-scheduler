@@ -7,11 +7,11 @@ from collections.abc import Callable
 from typing import Any
 
 from rsched.engine.asks import askbatch, interact, secretgate
-from rsched.engine.background import background
+from rsched.engine.background.calls import runner
 from rsched.engine.children import detach
 from rsched.engine.finish import donothing
 from rsched.engine.goals import goalops
-from rsched.engine.jobs import jobops
+from rsched.engine.jobs import ops as jobops
 from rsched.engine.loop.control import POLL_S, RunAborted
 
 from . import admin_handlers, authoring, childfields, executor, manage_lane, pathecho, thenscript
@@ -31,15 +31,15 @@ def dispatch_action(loop, action: dict, ctx) -> dict:
     """
     try:
         if action.get("background"):
-            # A backgrounded call (engine/background/background.py); `validate_action` already
+            # A backgrounded call (engine/background/calls.py); `validate_action` already
             # judged the kind deferrable. Every call-time gate the foreground applies runs HERE, on
             # the starting turn (F633) — a gate in one path and not the other is one a flag walks
             # around. A refusal or pending request becomes this turn's observation. No concurrency
-            # cap, by decision (D166; see `background.py`).
+            # cap, by decision (D166; see `calls.py`).
             gated = _gate_for_background(loop, action)
             if gated is not None:
                 return gated
-            return background.start(loop, action, ctx)
+            return loop.background.start(action, ctx)
         # A relative path can resolve into a GRANTED ROOT rather than the working directory
         # (`paths.resolve_rel(prefer_existing=True)`), and the observation echoed the relative
         # string back unchanged — so a util handed that same string, launched with the working
@@ -123,7 +123,7 @@ def _route(loop, action: dict, ctx) -> dict:  # noqa: PLR0911 — one exit per k
     if (gate := _SECRET_GATES.get(kind)) is not None:
         # D39: per-routine secret exposure is decided at CALL time — the gate asks/refuses/
         # passes; None means the call proceeds on the executor the background thread uses too.
-        return gate(loop, action, poll_s=POLL_S) or background._runner(kind)(action, ctx)
+        return gate(loop, action, poll_s=POLL_S) or runner(kind)(action, ctx)
     if (script := thenscript.riding(action)) is not None:
         # a write or edit carrying the script that checks it: the change, then that script
         # behind the SAME secret gate as the branch above (engine/actions/thenscript.py)
@@ -138,6 +138,6 @@ def _route(loop, action: dict, ctx) -> dict:  # noqa: PLR0911 — one exit per k
         # Two namespaces (D176): `handle` is a background call, `n` a sub-workflow;
         # `validate_action` already refused neither-and-both.
         if str(action.get("handle") or "").strip():
-            return background.cancel(loop, str(action["handle"]).strip())
+            return loop.background.cancel(str(action["handle"]).strip())
         return loop.subruns.kill(action["n"])
     return executor.dispatch(action, ctx)

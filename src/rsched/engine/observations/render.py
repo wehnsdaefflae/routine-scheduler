@@ -14,7 +14,7 @@ from collections.abc import Callable
 from rsched.engine.actions import thenscript
 from rsched.engine.actions.replyactions import unexecuted_note
 from rsched.engine.goals.goalops import format_goal
-from rsched.engine.jobs.jobops import format_job
+from rsched.engine.jobs.ops import format_job
 from rsched.engine.loop.unknownoutcome import format_unknown
 from rsched.engine.models.listmodels import format_models
 

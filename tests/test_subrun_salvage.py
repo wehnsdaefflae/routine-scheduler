@@ -6,6 +6,7 @@ import json
 import threading
 from types import SimpleNamespace
 
+from rsched.engine.background.calls import BackgroundCalls
 from rsched.engine.children import subruns
 from rsched.engine.observations.children import children
 
@@ -15,15 +16,21 @@ def _ctx(run_dir):
 
 
 def _mgr(run_dir):
-    return subruns.SubrunManager(SimpleNamespace(ctx=_ctx(run_dir)))
+    loop = SimpleNamespace(ctx=_ctx(run_dir))
+    loop.background = BackgroundCalls(loop)
+    return subruns.SubrunManager(loop)
 
 
 def _child_dir(run_dir, n, *, label="worker", workflow="general-task", artifacts=()):
     d = run_dir / "sub" / str(n)
     d.mkdir(parents=True)
     (d / "instruction.md").write_text(f"brief for {label}\n")
-    (d / "transcript.jsonl").write_text(
-        json.dumps({"type": "run_started", "label": label, "workflow": workflow}) + "\n")
+    # the shapes a real spawn leaves: the child's header names no label, its parent's event does
+    (d / "transcript.jsonl").write_text(json.dumps(
+        {"type": "header", "workflow": {"slug": workflow, "commit": "", "version": 0}}) + "\n")
+    with (run_dir / "transcript.jsonl").open("a") as fh:
+        fh.write(json.dumps({"type": "child_start", "payload": {
+            "n": n, "label": label, "workflow": workflow}}) + "\n")
     if artifacts:
         (d / "artifacts").mkdir()
         for name in artifacts:
@@ -51,6 +58,15 @@ def test_an_orphaned_row_names_its_directory(tmp_path):
     row = _mgr(tmp_path).status_table()["rows"][0]
     assert row["dir"].endswith("sub/1")
     assert row["artifacts"] == ["report.md"]
+
+
+def test_an_orphaned_row_carries_the_name_its_parent_gave_it(tmp_path):
+    """The label is how the parent recognises the work; only its own `child_start` records it."""
+    _child_dir(tmp_path, 1, label="survey", workflow="maintain-a-codebase")
+    _child_dir(tmp_path, 2, label="build")
+    rows = _mgr(tmp_path).status_table()["rows"]
+    assert [(r["label"], r["workflow"]) for r in rows] == [
+        ("survey", "maintain-a-codebase"), ("build", "general-task")]
 
 
 def test_a_live_child_is_not_duplicated_by_its_own_directory(tmp_path):
@@ -124,6 +140,6 @@ def test_kill_refuses_an_orphaned_child_with_the_reason(tmp_path):
 
 
 def test_wait_with_nothing_in_flight_keeps_a_plain_error(tmp_path):
-    # no child AND no background call (a background call alone is waited for — waitop.py)
+    # no child AND no background call (a background call alone is waited for — children/wait.py)
     err = _mgr(tmp_path).wait({}, poll_s=0.01, aborted=lambda: False)["error"]
     assert "nothing to wait for" in err and "no child runs" in err

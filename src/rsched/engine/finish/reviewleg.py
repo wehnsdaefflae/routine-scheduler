@@ -28,7 +28,7 @@ from rsched.engine.memory import notereads
 from rsched.engine.models.completion import next_action
 from rsched.engine.observations.outcome import is_failure
 from rsched.engine.observations.render import live_observation, with_tails
-from rsched.engine.reminders import remind
+from rsched.engine.reminders import ops as reminder_ops
 
 from . import recipeproposal, reviseleg
 
@@ -169,7 +169,7 @@ def _drive(loop: Any, status: str, rec: dict) -> None:
             obs = {**obs, "not_executed": [unexecuted_row(a) for a in queued],
                    "chain_stopped": CHAIN_REASON}
         _account(action, obs, read, rec)
-        tails = remind.apply_ops(loop, action, poll_s=POLL_S)
+        tails = reminder_ops.apply_ops(loop, action, poll_s=POLL_S)
         ctx.transcript.event("observation", with_tails(mediaops.without_bytes(obs), tails),
                              turn=ctx.turn, review_leg=True)
         loop.messages.append({"role": "user", "content": live_observation(obs, ctx) + tails})

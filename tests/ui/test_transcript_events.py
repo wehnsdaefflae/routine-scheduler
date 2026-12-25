@@ -91,7 +91,7 @@ EVENTS = [
     {"type": "assistant_action", "turn": 14,
      "payload": {"kind": "ask_user", "say": "one thing", "question": "Ship it?"}},
     {"type": "observation", "turn": 14, "payload": {"kind": "ask_user"}},
-    # a wait that ENDED on a background call's landing (engine/children/waitop.py): no child finished,
+    # a wait that ENDED on a background call's landing (engine/children/wait.py): no child finished,
     # so without the handle the row read "nothing new finished" about the one thing that did
     {"type": "assistant_action", "turn": 15, "payload": {"kind": "wait", "say": "the gate"}},
     {"type": "observation", "turn": 15,

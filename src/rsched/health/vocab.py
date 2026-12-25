@@ -378,7 +378,7 @@ EVENTS: dict[str, Event] = {
         fields=("docs",)),
     "child_recipe_unavailable": Event(
         "A child run asked for a library workflow pattern that could not be materialized and "
-        "got the BUILTIN fallback instead (`engine/children/childrun`); `recipe` is the "
+        "got the BUILTIN fallback instead (`engine/children/build`); `recipe` is the "
         "pattern asked for. The child still runs, and one unparseable pattern degrades every "
         "spawn that names it.",
         fields=("recipe",)),

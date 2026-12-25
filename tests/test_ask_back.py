@@ -259,6 +259,23 @@ def test_a_finish_whose_approval_is_asked_back_is_set_aside_for_the_answer(make_
     assert not _pending(d)              # the asked-back record superseded, the new one settled
 
 
+def test_an_over_long_caution_asked_back_on_a_finish_still_applies_when_carried_again(
+        make_routine, scripted):
+    """The replay ledger withdraws the key of what the finish CARRIED: the applied op is the
+    clipped one, and withdrawing that key left the re-sent op reading as already applied."""
+    d = make_routine(slug="finishlong")
+    set_capabilities(d, reminders="global", remind_confirm="always")
+    _reply(d, 1)
+    _reply(d, 2, "approve", ask_back=False)
+    long_op = {**REMIND, "description": "y" * 5000}
+    first = {**finish(status="partial", summary="caution proposed"), "remind": long_op}
+    scripted([first, {**first, "say": "answered them — carrying it again"}])
+    run_routine(d, server_for(d), run_ts=TS)
+    filed = [json.loads(p.read_text(encoding="utf-8"))
+             for p in server_for(d).reminders_home.glob("*.json")]
+    assert [r["regex"] for r in filed] == [REMIND["regex"]]
+
+
 @pytest.mark.parametrize(("qtype", "answer", "held"), [
     ("util-approval", {"text": "Bin hier"}, True),           # names neither option (D38)
     ("rule-approval", {"text": "hmm, maybe"}, True),

@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from rsched.core.paths import read_json
 from rsched.engine.asks import askback, requests
-from rsched.engine.children import subsalvage
+from rsched.engine.children import orphans as orphan_dirs
 from rsched.engine.files import mediaops
 from rsched.engine.finish import recipeproposal, reviseleg
 from rsched.engine.finish.donothing import grounding_from
 from rsched.engine.goals import goals, obligations
-from rsched.engine.jobs import jobops
+from rsched.engine.jobs import ledger as job_ledger
 from rsched.engine.prompt import gate_digest, promptfloor, promptsegments
 from rsched.engine.prompt.composer import (
     join_sections,
@@ -126,7 +126,7 @@ def _drain_and_digest(loop, events: list[dict], *, resuming: bool) -> tuple[list
     # shared-store notes for this routine — read and DELETED: delivered exactly once
     store_notes = sharedstores.drain(ctx.server.routines_home, ctx.routine.slug,
                                      list(ctx.routine.fs_write_roots))
-    jobs_section = jobops.boot(ctx)   # the job ledger, read before the digest that names it
+    jobs_section = job_ledger.boot(ctx)   # the job ledger, read before the digest that names it
     # GOALS: carried obligations + the brief on a fresh routine run; the transcript's last
     # word on a resumed one (a conversation's outlive every reply)
     ctx.goals = goals.replay(events, ctx.brief, carried=(
@@ -204,7 +204,7 @@ def _resume(loop, system: dict, events: list[dict], msgs: list[dict]) -> None:
     _mark_orphans_dead(ctx, orphans)
     if orphans:
         # names each child's work still on disk under sub/<n>/
-        enginenote.append(loop, subsalvage.resume_note(ctx.run_dir, orphans), replay=False)
+        enginenote.append(loop, orphan_dirs.resume_note(ctx.run_dir, orphans), replay=False)
     fin = next((e for e in reversed(events) if e.get("type") == "finish"), None)
     fin_payload = (fin.get("payload") or {}) if fin else {}
     # an authored finish means the model handed the speaker turn back to the user — a
@@ -230,20 +230,20 @@ def _mark_orphans_dead(ctx, orphans: list[dict]) -> None:
     """Record every child that did not survive the interruption, with WHAT IT SPENT.
 
     The payload shape is `subruns._collect`'s, so every `child_end` consumer reads one shape.
-    Spend and turns come from the child's OWN transcript (`subsalvage`): an uncollected child
+    Spend and turns come from the child's OWN transcript (`children/orphans.py`): an uncollected child
     was never folded into the parent's counter. What the disk records, never an estimate —
     `{}` means "nothing recorded there".
     """
     for o in orphans:
         child_dir = ctx.run_dir / "sub" / str(o["n"])
-        spent = subsalvage.spend_reached(child_dir)
+        spent = orphan_dirs.spend_reached(child_dir)
         if spent:
             ctx.add_usage(spent)
         ctx.transcript.event("child_end", {
             "n": o["n"], "label": o["label"], "workflow": o.get("workflow", ""),
             "mode": o["mode"], "status": "aborted",
             "summary": "did not survive the run's interruption",
-            "turns": subsalvage.turns_reached(child_dir), "usage": spent})
+            "turns": orphan_dirs.turns_reached(child_dir), "usage": spent})
 
 
 def _setup_gap_note(loop) -> None:

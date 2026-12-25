@@ -302,7 +302,7 @@ def test_nothing_in_the_ladder_can_end_the_run(tmp_path):
     """`at_boundary` is the loop's only entry point into the ladder, and it is wrapped: an
     oversight mechanism that takes the run down with it is worse than no oversight."""
     class _Exploding(_Subs):
-        def _start_child(self, action, *, mode, prefix, overrides=None):
+        def start_child(self, action, *, mode, prefix, overrides=None):
             raise RuntimeError("the supervisor's thread could not start")
 
     ctx = _Ctx(tmp_path, turn=99, ladder={"enabled": True})
@@ -314,7 +314,7 @@ def test_nothing_in_the_ladder_can_end_the_run(tmp_path):
 def test_a_mechanism_that_raised_is_not_recorded_as_a_rung_that_declined(tmp_path):
     """A RAISE and a DECLINE are different facts and must never share an event."""
     class _Exploding(_Subs):
-        def _start_child(self, action, *, mode, prefix, overrides=None):
+        def start_child(self, action, *, mode, prefix, overrides=None):
             raise AttributeError("'EngineLoop' object has no attribute 'subs'")
 
     settings = {"enabled": True, "turn_interval": 15, "rung_height": 3, "oversight_turns": 15}
@@ -326,7 +326,7 @@ def test_a_mechanism_that_raised_is_not_recorded_as_a_rung_that_declined(tmp_pat
     assert "oversight_failed" in broke.transcript.kinds()
     assert "oversight_skipped" not in broke.transcript.kinds()
 
-    # The decline: `_start_child` hands back a REASON STRING, which is not an error at all.
+    # The decline: `start_child` hands back a REASON STRING, which is not an error at all.
     declined = _Ctx(tmp_path / "declined")
     ladder.escalate(_Loop(declined, _Subs("child-task budget exhausted")), "interval", settings)
     assert "oversight_skipped" in declined.transcript.kinds()

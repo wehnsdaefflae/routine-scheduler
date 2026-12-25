@@ -87,7 +87,7 @@ def write(ctx: RunContext) -> None:
         # WHAT THE RUN PRODUCED, collected at the close-out by the engine and never declared by
         # the model (engine/finish/deliverables.py). A live run has no answer yet, so no key at all.
         **({"deliverables": produced} if (produced := deliverables.recorded(ctx)) else {}),
-        # the job being worked on right now (engine/jobs/jobops.py): the live tail's "where is it"
+        # the job being worked on right now (engine/jobs/ops.py): the live tail's "where is it"
         **({"job": ctx.job_id} if ctx.job_id else {}),
         # peak resident memory of the engine process (kB), read at close-out for an OOM
         "vm_hwm_kb": _vm_hwm_kb(),

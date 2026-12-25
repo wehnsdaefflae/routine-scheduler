@@ -9,7 +9,7 @@ keeps the reminder layer's refusal.
 The reminder layer's two rules about EVIDENCE are mirrored here:
 
 - **a label answers one hold, once.** `loop.assist_owed` counts the holds not yet labelled, as
-  `loop.reminder_owed` does — a label with no hold behind it is evidence about nothing.
+  `loop.reminders.owed` does — a label with no hold behind it is evidence about nothing.
 - **the tally is disk-owned.** `assist_stats.record` is the one writer, off disk, so a fire and
   a later label cannot overwrite each other.
 
@@ -20,13 +20,14 @@ so a label for a hold from before a restart lands.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
-from rsched.engine.reminders.remindfields import feedback_entries
+from rsched.engine.reminders.fields import feedback_entries
 from rsched.reminders import assist_stats
 from rsched.reminders.store import LABELS
 
 #: The hold kinds whose label routes here: a rule assist's, and outside content's provenance hold,
-#: whose `<rule>/<id>`-shaped key (engine/provenance.KEY) is tallied beside the assists'.
+#: whose `<rule>/<id>`-shaped key (engine/reminders/provenance.KEY) is tallied beside the assists'.
 LABELLED_HOLDS = ("assist_hold", "provenance_hold")
 
 
@@ -40,8 +41,8 @@ def rebuild_owed(loop, events: list[dict]) -> None:
     (engine/loop/guardscope.py).
 
     A hold IS its observation (naming the assists it spent) and a label rides its action. An
-    assist fires at most once per run, so — unlike a reminder (engine/remind_ledger) — the live
-    turn's inner order cannot change the count.
+    assist fires at most once per run, so — unlike a reminder (engine/reminders/resume.py) —
+    the live turn's inner order cannot change the count.
     """
     loop.assist_owed = {}
     for ev in events:
@@ -60,7 +61,7 @@ def rebuild_owed(loop, events: list[dict]) -> None:
     loop.assist_owed = {key: n for key, n in loop.assist_owed.items() if n > 0}
 
 
-def apply(loop, fb: dict, reminder_path: Callable[[object, dict], str]) -> str:
+def apply(loop, fb: dict, reminder_path: Callable[[Any, dict], str]) -> str:
     """Record one label — against a hold of this assist, in this run, not labelled yet.
 
     `reminder_path` is what an id of the OTHER shape is handed to, unchanged: every label a

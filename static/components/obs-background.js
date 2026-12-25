@@ -1,5 +1,5 @@
 // A BACKGROUND call's rows, and the kill confirmation that ends one (D118, D176) — the one
-// place the console turns `engine/background/background.py`'s payloads into sentences.
+// place the console turns `engine/background/calls.py`'s payloads into sentences.
 //
 // Its own module for two reasons. `transcript.js` is over the repo's 350-line house bar and
 // frozen at its ratchet ceiling, so an addition belongs in a new file (CLAUDE.md Standards,
@@ -30,7 +30,7 @@ function cancelEnding(o) {
     : "only its delivery stopped; the work runs to its own end unread";
 }
 
-// The cancelled call's OWN observation row (engine/background/background.py `cancel`, the `observation`
+// The cancelled call's OWN observation row (engine/background/calls.py `cancel`, the `observation`
 // event it writes). Before F723 this payload matched no background branch and fell through to
 // the ordinary util branch, where it rendered `undefined → exit undefined` — a row that existed,
 // carried no state, and told the reader nothing true: not that the call was cancelled, not which

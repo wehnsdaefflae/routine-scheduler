@@ -1,34 +1,23 @@
-"""UNTRUSTED-CONTENT PROVENANCE — the third source of the pre-execution hold seam (D259).
+"""UNTRUSTED-CONTENT provenance — the third source of the pre-execution hold seam.
 
-A util that declares `ingests:` (rsched/utils/ingests.py) hands the run content from outside: a web
-page, a mail, a chat. Text like that can carry instructions, and the moment they would do harm
-is when the run next acts OUTWARD. So the FIRST outbound action after outside content entered
-the run is HELD once (engine/loop/hold.py), with the content's origin named, and the run decides
-again whether that action is its own task's or something the content asked for. Re-emitting it
-runs it; one hold per guard scope, so a run that legitimately fetches and then sends pays one
-turn, never one per send.
-
-OUTBOUND is read off what already says "this acts outward", never a list of util names:
-
-- a util VERB that sends — `send`, `post`, `push` (the same verbs the claim audit reads as a
-  send attempt, readmodels/claims/claim_transport.py);
-- a util or verb a permission doc RESERVES (`GrantPolicy.gated_verbs` / `gated_utils`): the
-  permission layer reserves exactly the channels that reach outward — a reserved util that
-  itself ingests (a browser) is a source, not a channel out;
-- a `shell` command, which runs with the network open.
-
-An outbound call never INGESTS: a send's answer is the transport's, not outside content.
-
-The hold asks for the same four-way outcome label as a rule assist's, tallied in the same store
-(`assist_stats`, key `KEY`), so whether this hold earns its turn is measured before anything
-stricter — an access request — is built on it.
+Text a util fetched from outside (`ingests:`, rsched/utils/ingests.py) can carry instructions,
+and they do harm when the run next acts OUTWARD. So the FIRST outbound action after such content
+entered is held once per guard scope, naming where the content came from; re-emitting it runs
+it. OUTBOUND is read off what already says so, never a list of util names: a verb that sends, a
+util or verb a permission doc reserves, or a `shell` command, which has the network. The hold is
+labelled and tallied like a rule assist's, so whether it earns its turn is measured.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from rsched.engine.loop import hold as hold_seam
 from rsched.reminders import assist_stats
 from rsched.utils import ingests
+
+if TYPE_CHECKING:
+    from rsched.engine.loop.loop import EngineLoop
 
 SOURCE = "provenance"
 KIND = "provenance_hold"
@@ -39,13 +28,13 @@ KEY = "provenance/outbound"
 SEND_VERBS = frozenset({"send", "post", "push"})
 
 
-def configure(loop) -> None:
+def configure(loop: EngineLoop) -> None:
     """Nothing has entered yet: `loop.ingested` is the FIRST ingesting call, or None."""
     loop.ingested = None
 
 
-def rebuild(loop, events: list[dict]) -> None:
-    """A resumed leg's counterpart: the first observation inside the scope marked `ingested`."""
+def rebuild(loop: EngineLoop, events: list[dict]) -> None:
+    """A resumed leg's counterpart of `configure`: the first observation marked `ingested`."""
     loop.ingested = next(((ev.get("payload") or {})["ingested"] for ev in events
                           if ev.get("type") == "observation"
                           and isinstance((ev.get("payload") or {}).get("ingested"), dict)),
@@ -53,19 +42,23 @@ def rebuild(loop, events: list[dict]) -> None:
 
 
 def _verb(action: dict) -> str:
+    """A util call's verb: its first argument."""
     args = action.get("args") or []
     return str(args[0]) if args and isinstance(args[0], str) else ""
 
 
-def _sources(loop, name: str) -> tuple[str, ...]:
+def _sources(loop: EngineLoop, name: str) -> tuple[str, ...]:
+    """The kinds of outside content this util declares it brings in."""
     try:
         return ingests.of_util(loop.ctx.server.libraries_home, name)
     except (OSError, ValueError):
         return ()      # an unreadable library is not evidence of outside content
 
 
-def is_outbound(loop, action: dict) -> bool:
-    """Does this action reach outward (the module docstring's three readings)?"""
+def is_outbound(loop: EngineLoop, action: dict) -> bool:
+    """Does this action reach outward? A reserved util that itself ingests (a browser) is a
+    source, not a channel out.
+    """
     kind = action.get("kind")
     if kind == "shell":
         return True
@@ -82,9 +75,10 @@ def is_outbound(loop, action: dict) -> bool:
     return name in grants.gated_utils and not _sources(loop, name)
 
 
-def observe(loop, action: dict, obs: dict) -> None:
+def observe(loop: EngineLoop, action: dict, obs: dict) -> None:
     """After an action ran: when it is the first util call to bring outside content in, mark
-    its observation (`ingested`, the payload extension `rebuild` reads) and remember it.
+    its observation (`ingested`, the payload extension `rebuild` reads) and remember it. An
+    outbound call never ingests: a send's answer is the transport's.
     """
     if loop.ingested is not None or action.get("kind") != "util" or "exit" not in obs:
         return
@@ -96,11 +90,11 @@ def observe(loop, action: dict, obs: dict) -> None:
         obs["ingested"] = loop.ingested
 
 
-def hold(loop, action: dict, rendered: str) -> dict | None:
+def hold(loop: EngineLoop, action: dict, rendered: str) -> dict | None:
     """This source's answer for the shared seam: the first outbound action once outside
     content is in the run, once per guard scope.
     """
-    if getattr(loop, "ingested", None) is None or hold_seam.held_before(loop, SOURCE, KEY):
+    if loop.ingested is None or hold_seam.held_before(loop, SOURCE, KEY):
         return None
     if not is_outbound(loop, action):
         return None

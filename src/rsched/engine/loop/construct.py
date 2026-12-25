@@ -17,13 +17,14 @@ from rsched.engine.actions import chain
 from rsched.engine.actions.kindsurface import effective_kinds, schema_for_kinds
 from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
-from rsched.engine.background import background
+from rsched.engine.background import calls as background_calls
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.finish import finishstands, opentabs, reviseleg
 from rsched.engine.memory import recall
 from rsched.engine.observations import routines
 from rsched.engine.prompt import schemaindex
-from rsched.engine.reminders import provenance, remind
+from rsched.engine.reminders import layer as reminders
+from rsched.engine.reminders import provenance
 from rsched.messages import inbox, recipe_invitations
 from rsched.permissions.admin import admin_marker, clear_admin_marker
 from rsched.permissions.grantpolicy import load_policy
@@ -34,8 +35,8 @@ from . import archival, freightnote, hold, repetition, switches, turndebris
 from .run_context import RunContext
 
 #: The per-loop layers, in the order each builds its own state.
-_LAYERS = (hold, remind, assist, provenance, recall, archival, background, repetition, opentabs,
-           freightnote, turndebris)
+_LAYERS = (hold, reminders, assist, provenance, recall, archival, background_calls, repetition,
+           opentabs, freightnote, turndebris)
 
 
 def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,

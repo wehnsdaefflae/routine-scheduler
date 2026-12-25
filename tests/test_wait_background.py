@@ -1,4 +1,4 @@
-"""`wait` covers BACKGROUNDED calls, not only child runs (engine/children/waitop.py)."""
+"""`wait` covers BACKGROUNDED calls, not only child runs (engine/children/wait.py)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ import threading
 import time
 from types import SimpleNamespace
 
-from rsched.engine.background.background import Pending
-from rsched.engine.children import waitop
+from rsched.engine.background.calls import BackgroundCalls, Pending
+from rsched.engine.children import wait
 from rsched.engine.children.subruns import SubrunManager
 from rsched.engine.observations.render import format_observation
 
@@ -20,8 +20,9 @@ def _call(release: threading.Event, handle: str = "bg1") -> Pending:
 
 
 def _subs(children: dict | None = None, background: list | None = None):
-    """A SubrunManager's surface as `waitop.wait` reads it — children plus the parent loop."""
-    parent = SimpleNamespace(ctx=SimpleNamespace(depth=1), _background=background or [])
+    """A SubrunManager's surface as `wait.wait` reads it — children plus the parent loop."""
+    parent = SimpleNamespace(ctx=SimpleNamespace(depth=1),
+                             background=SimpleNamespace(pending=background or []))
     subs = SimpleNamespace(subruns=children or {}, exit_event=threading.Event(), parent=parent)
     subs.take_finished_unannounced = list
     subs.finished_rows = SubrunManager.finished_rows
@@ -29,7 +30,7 @@ def _subs(children: dict | None = None, background: list | None = None):
 
 
 def _wait(subs, **action):
-    return waitop.wait(subs, action, poll_s=0.01, aborted=lambda: False)
+    return wait.wait(subs, action, poll_s=0.01, aborted=lambda: False)
 
 
 def test_with_no_child_a_wait_waits_for_the_background_call_and_names_its_landing():
@@ -78,3 +79,33 @@ def test_with_nothing_in_flight_the_wait_says_so_at_once():
     obs = _wait(_subs(), timeout_s=60)
     assert "nothing to wait for" in obs["error"]
     assert format_observation(obs).startswith("OBSERVATION (wait FAILED): nothing to wait for")
+
+
+def test_a_call_that_lands_while_the_boundary_collects_is_kept_for_the_next_one():
+    """A thread may finish at any instant, so `collect` decides who landed ONCE: a call that
+    finishes while the boundary is at work is delivered at the next one, never dropped."""
+    class _LandsWhileAsked:
+        """Running the first time it is asked, finished ever after."""
+
+        def __init__(self) -> None:
+            self.asked = 0
+
+        def is_alive(self) -> bool:
+            self.asked += 1
+            return self.asked == 1
+
+    recorded: list[dict] = []
+    loop = SimpleNamespace(messages=[], ctx=SimpleNamespace(
+        turn=3, take_deferred_usage=lambda _key: {}, routine=SimpleNamespace(dir=None),
+        transcript=SimpleNamespace(event=lambda _type, payload, turn: recorded.append(payload))))
+    calls = BackgroundCalls(loop)
+    ended = threading.Thread(target=lambda: None)
+    calls.pending = [
+        Pending(handle="bg1", kind="shell", brief="a", turn=1, thread=ended,
+                result={"kind": "kill", "error": "x"}),
+        Pending(handle="bg2", kind="shell", brief="b", turn=1, thread=_LandsWhileAsked(),
+                result={"kind": "kill", "error": "y"})]
+    calls.collect()
+    assert [p.handle for p in calls.pending] == ["bg2"]
+    calls.collect()
+    assert calls.pending == [] and [r["handle"] for r in recorded] == ["bg1", "bg2"]

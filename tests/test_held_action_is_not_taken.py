@@ -93,9 +93,9 @@ def test_a_resumed_leg_rebuilds_the_kinds_behind_its_count(make_routine, scripte
 
 
 def test_the_two_attributes_their_layers_set_are_declared_on_the_loop():
-    """`assist.configure` sets `assist_undo_points` and `remind.configure` sets
-    `reminder_owed`; neither was in the class's annotations, so the contract the other
+    """`assist.configure` sets `assist_undo_points` and `reminders/layer.configure` sets
+    `reminders`; neither was in the class's annotations, so the contract the other
     attributes keep did not cover them.
     """
-    for name in ("assist_undo_points", "reminder_owed"):
+    for name in ("assist_undo_points", "reminders"):
         assert name in EngineLoop.__annotations__, f"{name} is set by a layer but undeclared"

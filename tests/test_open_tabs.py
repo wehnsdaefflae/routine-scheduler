@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from helpers import run_context, server_config
 from rsched.engine.finish import gate, opentabs, rungs
+from rsched.engine.reminders.layer import ReminderState
 from scripted_endpoint import NULL_VERDICT
 
 TS = "20260101-000000"
@@ -23,7 +24,7 @@ def _loop(ctx, **over):
     """Every loop attribute the finish path reads, in one place — as `test_exit_checks._loop`."""
     fields = {"ctx": ctx, "messages": [], "_challenged": set(), "executed_actions": 3,
               "executed_kinds": {"util"}, "_finish_reserved": False,
-              "reminder_asked_back": False, "leg_after_authored": False, "final_summary": "",
+              "reminders": ReminderState(), "leg_after_authored": False, "final_summary": "",
               "revise_leg": False, "assists": [], "assists_fired": set(),
               "assist_finish_deferred": False, "assist_owed": [], "assist_undo_found": False,
               "assist_undo_points": [], "assist_user_replies": [], "_tabs_asked": False,

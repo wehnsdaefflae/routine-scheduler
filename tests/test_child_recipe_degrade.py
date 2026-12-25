@@ -53,7 +53,7 @@ def test_a_pattern_that_materializes_files_nothing(tmp_path, monkeypatch):
     unprovable through them, while the materializer is the shared seam both callers go through.
     """
     from rsched.authoring import recipe
-    from rsched.engine.children import childrun
+    from rsched.engine.children import build
 
     server = tmp_server(tmp_path)
     (Path(server.routines_home) / ".control").mkdir(parents=True, exist_ok=True)
@@ -61,7 +61,7 @@ def test_a_pattern_that_materializes_files_nothing(tmp_path, monkeypatch):
     sub = tmp_path / "sub" / "1"
     sub.mkdir(parents=True)
 
-    slug, note = childrun.materialize_to_disk(server, "general-task", sub, "do the thing",
+    slug, note = build.materialize_to_disk(server, "general-task", sub, "do the thing",
                                               parent_slug="nodegrade", parent_run_id="r1")
     assert (slug, note) == ("general-task", ""), "a pattern that materialized is not a degrade"
     assert "# the pattern" in (sub / "main.md").read_text(encoding="utf-8")

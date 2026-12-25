@@ -134,7 +134,7 @@ def test_a_local_reminder_can_be_deleted_and_a_curated_one_cannot(api_client, ma
 
 def test_a_local_reminder_is_not_deleted_under_a_live_run(api_client, make_routine):
     """A live run holds its reminders in memory and keeps holding actions on them, and its
-    next `remind` rewrites the store from what it holds (engine/remind._save_local) — so a
+    next `remind` rewrites the store from what it holds (engine/reminders/write.save_local) — so a
     delete landing mid-run reached nothing and was then silently undone, under a 200."""
     from rsched.reminders import store
     from run_builders import mk_run
