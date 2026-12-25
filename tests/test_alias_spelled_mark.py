@@ -6,7 +6,8 @@ import json
 
 from helpers import server_for
 from rsched.endpoints.base import Completion
-from rsched.engine.actions.kindaliases import Spelled, event_mark, spelled_kind
+from rsched.engine.actions import eventmarks, kindaliases
+from rsched.engine.actions.kindaliases import spelled_kind
 from rsched.engine.loop.history import replay_messages
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run
@@ -74,8 +75,9 @@ def test_the_mark_names_the_kind_and_declines_what_is_not_rewritten():
     assert spelled_kind({"kind": "websearch", "args": ["x"]}) == "websearch"
     assert spelled_kind({"kind": "websearch"}) is None          # no payload: not rewritten
     assert spelled_kind({"kind": "util", "name": "websearch", "args": ["x"]}) is None
-    marked = Spelled({"kind": "util", "name": "websearch"}, "websearch")
+    marked = kindaliases.stamp({"kind": "util", "name": "websearch"},
+                               written={"kind": "websearch", "args": ["x"]})
     assert marked == {"kind": "util", "name": "websearch"}      # a plain dict to every reader
     assert json.loads(json.dumps(marked)) == dict(marked)
-    assert event_mark(marked) == {"spelled": "websearch"}
-    assert event_mark(dict(marked)) == {}
+    assert eventmarks.of(marked) == {"spelled": "websearch"}
+    assert eventmarks.of(dict(marked)) == {}

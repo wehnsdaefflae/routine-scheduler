@@ -1,31 +1,11 @@
-"""Whether a modal write CREATES its target — the fact `canon` cannot derive (D342).
+"""Whether a whole-content `memory_write` CREATES its note — the one write form the action alone
+cannot say, stamped as the `creates` mark so `canon` renders `mode=create` for it.
 
-`memory_write` with `content` REPLACES a whole note and never appends, which is how two routines
-lost mature notes, one of 418 lines, recovered only from git. A shared reminder guards exactly
-that, and its regex can only match what `actionbrief.canon` renders — but `canon` is a pure
-function of the action dict, so nothing in it can know whether `.memory/<name>.md` exists. The
-row therefore holds on a FIRST CREATION too, where `content` can destroy nothing: measured
-across three censuses, 23 of 26 holds were labelled by the routines themselves as cases where the
-caution could not apply, about seven interrupts a day across the instance.
-
-`canon` MUST NOT read the disk, and that is not a preference:
-
-* `hold.rearm` re-renders an action AFTER it ran, when the note now EXISTS. The hold would be
-  keyed on one string and cleared on another, so the key would never clear and a SECOND
-  whole-note write in the same run would go UNHELD — inverting the protection.
-* `canon` is replayed over archived turns (gatereplay, hold.rebuild, notes, replyactions), long
-  after the file's existence has changed. One turn would render two different strings over time.
-
-So the fact is stamped ONCE, at the single seam every action passes through
-(`models/judge.judge`), and travels with that action — the house's own precedent,
-`kindaliases.Spelled`. An attribute alone does not survive, because the transcript records
-`screened_action(action)`, a plain dict copy; so it is also recorded as an EVENT key, and
-`restore` puts it back on a replayed payload. Payload keys stay the model's own: what is
-recorded, replayed to the model and sent back is the action it actually wrote.
-
-One place it is deliberately NOT restored: `rulereplay` compares a recorded turn against a
-FRESH model action, and a stamp on one side only would make every note creation read as a
-changed decision.
+`canon` must stay a pure function of the action: a hold is re-rendered AFTER its action ran, when
+the note exists, and archived turns are replayed long after the disk changed — a rendering that
+read the disk would arm a hold on one string and clear it on another. So the fact is read ONCE,
+at the judge seam, travels on the action (`eventmarks`), is recorded as an event key, and
+`restored` puts it back on a replayed payload.
 """
 
 from __future__ import annotations
@@ -33,31 +13,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-#: The event key (and the attribute) carrying the fact — named for what it says about the write,
-#: not for the kind, since `MODAL_KINDS` may grow.
+from rsched.engine.loop.run_context import work_dir
+
+from . import eventmarks
+
+#: The event key carrying the fact — named for what it says about the write, not for the kind.
 CREATES_KEY = "creates"
 
 #: The `mode=` a creating write renders as, beside `replace` / `edit` / `delete` / `install`.
 CREATE_MODE = "create"
-
-
-class Form(dict[str, Any]):
-    """A modal write whose target did not exist — a plain dict to every reader, plus the
-    `creates` attribute `loop._land` records as the event's mark.
-
-    An attribute, not a key: the payload stays what the model wrote.
-    """
-
-    def __init__(self, action: dict, creates: bool = True) -> None:
-        super().__init__(action)
-        self.creates = creates
-
-
-def note_path(work: Path, name: str) -> Path:
-    """Where a memory note lives — the spelling `notebook.do_memory_write` uses, from the same
-    `work_dir`, so the stamp and the write can never read different directories.
-    """
-    return work / ".memory" / f"{name}.md"
 
 
 def creates(action: dict, work: Path | None) -> bool:
@@ -73,38 +37,41 @@ def creates(action: dict, work: Path | None) -> bool:
     if action.get("content") is None:
         return False
     name = str(action.get("name") or "")
-    return bool(name) and not note_path(work, name).exists()
+    return bool(name) and not _note_path(work, name).exists()
+
+
+def _note_path(work: Path, name: str) -> Path:
+    """Where the notebook keeps a note, from the same working directory — so the stamp and the
+    write never read different directories.
+    """
+    return work / ".memory" / f"{name}.md"
 
 
 def stamp(action: dict, ctx: Any) -> dict:
-    """`action` carrying the fact when it creates, else `action` unchanged — the judge seam's
-    one call, mirroring `kindaliases.Spelled`.
+    """`action` marked as creating its target when it does, else `action` unchanged.
 
-    Best-effort by design: a context without a routine dir, or a dir that cannot be read, leaves
-    the action unstamped and the rendering exactly as it was before this existed.
+    Best-effort: a context without a routine dir, or a dir that cannot be read, leaves the
+    action unstamped and its rendering `mode=replace`.
     """
     try:
-        from rsched.engine.loop.run_context import work_dir
-
         work = work_dir(ctx)            # a lighter context stand-in carries it too
     except (AttributeError, OSError, TypeError):
         return action
-    return Form(action) if creates(action, work) else action
+    return eventmarks.mark(action, **{CREATES_KEY: True}) if creates(action, work) else action
 
 
-def event_mark(action: dict) -> dict[str, bool]:
-    """The `assistant_action` event key naming this write's form — `{}` for most actions."""
-    return {CREATES_KEY: True} if getattr(action, CREATES_KEY, False) else {}
+def is_stamped(action: dict) -> bool:
+    """Whether `action` carries the mark — what `canon` reads instead of the disk."""
+    return bool(eventmarks.of(action).get(CREATES_KEY))
 
 
 def restored(event: dict) -> dict:
-    """The action of one `assistant_action` EVENT, with its stamp — what every replay consumer
-    calls instead of reading `event["payload"]` raw.
+    """The action of one `assistant_action` EVENT, with its stamp — what a replay consumer reads
+    instead of the raw payload, so a replayed turn renders the string the live turn rendered.
 
-    The event carries the mark beside the payload, so a replay that read the payload alone would
-    render `mode=replace` for a turn the live run rendered `mode=create`, and a regex tuned on
-    one would then match the other.
+    Not for a consumer that compares a recorded turn against a FRESH model action: a stamp on
+    one side only would make every note creation read as a changed decision.
     """
     payload = event.get("payload")
     payload = payload if isinstance(payload, dict) else {}
-    return Form(payload) if event.get(CREATES_KEY) else payload
+    return eventmarks.mark(payload, **{CREATES_KEY: True}) if event.get(CREATES_KEY) else payload

@@ -69,12 +69,12 @@ the step down the chain), with `engine/loop/wrongturn.py` the MEASUREMENT beside
 well-formed and WRONG files `wrong_turn_detected` (every net in `engine/models/degrade.py` answers a
 turn that failed to ARRIVE; a wrong one is, to that ladder, a success), changing no effort, no
 model and no retry: R2652's first increment is the trigger alone, so the rate can justify the
-ladder rather than the other way round. `engine/actions/schemamemo.py` is what that rate then bought
+ladder rather than the other way round. `engine/actions/rejectionmemo.py` is what that rate then bought
 (F736): it remembers the rejection MESSAGES this run has already earned, so a repeat earns a
 correction naming the field in the contract's own words plus the turn that first earned it, and
 that retry sheds the provider grammar instead of re-sending the identical ask — within the same
 three attempts, and never by ending the run, which the measured specimens show would cost more
-than the retries it saves. `engine/actions/denialmemo.py` is its sibling for the other half (F762): a
+than the retries it saves. Its `answer_refusal` is the sibling for the other half (F762): a
 CAPABILITY refusal is deterministic and permanent for the whole run — only the user switches a
 capability on — yet the refusal is corrected inside the retry cycle and dropped as debris with
 it, so the next turn's prompt held no trace and `vodafone-outage-claims:20261023-024513`

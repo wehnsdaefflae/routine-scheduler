@@ -1,44 +1,37 @@
 """A tool parameter that SWALLOWED the ones written after it, put back before validation.
 
-The defect: the model closes a long parameter with a mismatched tag (`</summary>` instead of
-`</parameter>`), the provider's pseudo-XML reader runs on to the next real `</parameter>`, and
-the following fields arrive glued inside the carrier and ABSENT on the action. The run is then
-told a field it can see in its own reply is missing, and burns turns bisecting it. Rare, and
-expensive when it happens, so it is repaired rather than merely counted — beside
-`normalize_action`'s other transport-debris repairs, before the semantic validator.
-
-THREE CONDITIONS, all required, because a false repair eats text the model meant to write:
-
-1. The closer must name the field CARRYING it, immediately followed (whitespace aside) by
-   `<parameter name="…">` — prose quoting the broken shape must survive untouched.
-2. Every restored name must be a REAL action field (`ACTION_SCHEMA`'s properties).
-3. The field being restored must be EMPTY on the action; the salvage only fills a hole.
-
-Any failure abandons the WHOLE repair and returns the action untouched, by identity.
-
-Each repair files `tool_param_salvaged`, one row per run. It is NOT blocked work
-(`health.vocab.BLOCKED_EVENTS`) nor a `wrong_turn_detected` reason: the action ran.
+The model closes a long parameter with a mismatched tag (`</summary>` for `</parameter>`), the
+provider's reader runs on to the next real closer, and the following fields arrive glued inside
+the carrier and absent on the action — the run is then told a field it can see in its own reply
+is missing. A false repair would eat text the model meant to write, so `repair` demands three
+conditions and abandons the WHOLE repair, returning the action by identity, if any fails. Each
+run that needed one files a `tool_param_salvaged` row: the action ran, so it is not blocked work.
 """
 
 from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
+
+from rsched.health.log import log_health_event
+from rsched.health.stream import health_records
 
 from .actionschema import ACTION_SCHEMA
 
 if TYPE_CHECKING:                                  # pragma: no cover - typing only
     from rsched.engine.loop.run_context import RunContext
 
-#: The health event this module files. In the machine-checked `health.vocab.EVENTS`.
+#: The health event this module files.
 EVENT = "tool_param_salvaged"
 
-#: Every real action field name — condition 2. A name outside this set is prose, not a field.
+#: Every real action field name. A restored name outside this set is prose, not a field.
 _FIELDS: frozenset[str] = frozenset(ACTION_SCHEMA.get("properties") or {})
 
 #: `</carrier>` + whitespace + the next parameter's opening tag. The carrier's own name is
-#: filled in per field, which is condition 1: a closer naming some OTHER tag is not this defect.
+#: filled in per field: a closer naming some OTHER tag is not this defect, and prose quoting
+#: the broken shape must survive untouched.
 _SWALLOW = '</{0}>[ \t\r\n]*(?=<parameter name=")'
 
 #: The opening tag of a parameter the carrier swallowed, anchored at the start of what is left.
@@ -100,8 +93,9 @@ def carrier(action: dict) -> str:
 def repair(action: dict) -> tuple[dict, list[str]]:
     """`action` with any swallowed parameters put back, and the names that were restored.
 
-    Returns the action ITSELF (same object, empty list) when nothing is wrong or any condition
-    fails — the hot path allocates nothing.
+    The closer must name the field carrying it and be followed by a parameter opener; every
+    restored name must be a real action field; and each must be EMPTY on the action — the
+    salvage only fills a hole. Otherwise the action ITSELF comes back with an empty list.
     """
     hit = _carrier_match(action)
     if hit is None:
@@ -113,7 +107,7 @@ def repair(action: dict) -> tuple[dict, list[str]]:
         return action, []
     for name, _ in pairs:
         if name not in _FIELDS or action.get(name) not in ("", None, [], {}):
-            return action, []                      # conditions 2 and 3: abandon the whole repair
+            return action, []
     fixed = {**action, key: text[:split.start()].rstrip()}
     for name, body in pairs:
         fixed[name] = _value(body)
@@ -122,11 +116,7 @@ def repair(action: dict) -> tuple[dict, list[str]]:
 
 def _already_filed(ctx: RunContext) -> bool:
     """Whether this run already filed a salvage row. Fails OPEN, so it never silences the log."""
-    from pathlib import Path
-
     try:
-        from rsched.health.stream import health_records
-
         return any(rec.get("event") == EVENT and rec.get("run_id") == ctx.run_id
                    for rec in reversed(health_records(Path(ctx.server.routines_home))))
     except Exception:
@@ -139,15 +129,11 @@ def record(ctx: RunContext, before: dict, fields: list[str]) -> None:
     One row per run, not per turn: the per-turn record is the landed action on the transcript.
     Best-effort: a measurement must never cost the turn it measures.
     """
-    from pathlib import Path
-
     if not fields:
         return
     try:
         if _already_filed(ctx):
             return
-        from rsched.health.log import log_health_event
-
         named = ", ".join(fields)
         log_health_event(
             Path(ctx.server.routines_home), EVENT,

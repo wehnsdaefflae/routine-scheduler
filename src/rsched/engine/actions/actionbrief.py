@@ -66,7 +66,7 @@ def write_mode(action: dict) -> str:
         return "install"
     if action.get("content") is None:
         return ""
-    return writeform.CREATE_MODE if getattr(action, writeform.CREATES_KEY, False) else "replace"
+    return writeform.CREATE_MODE if writeform.is_stamped(action) else "replace"
 
 
 def brief_value(action: dict) -> str:

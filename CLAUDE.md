@@ -124,7 +124,7 @@ Long form: `docs/contracts.md` § Core contracts.
   actions run IN ORDER in one turn and stop at the first failure; what did not run is named NOT
   EXECUTED with the reason (`engine/actions/replyactions.py`, `engine/actions/chain.py`, D203). Never let a parser
   keep a later action over an earlier one, or drop one silently. A kind that RETIRED into a util
-  capability (`llm`, `decide`) is corrected by `engine/renamedkinds.RETIRED`; a kind merely
+  capability (`llm`, `decide`) is corrected by `engine/actions/retiredkinds.RETIRED`; a kind merely
   RENAMED away (`task`, `spawn`/`subtask`/`subruns`) gets no correction at all — nothing on disk
   spells one, so the register was removed. `tests/test_retired_kinds.py` refuses every one of
   those words in every kind table under `src/` and `static/`

@@ -241,7 +241,7 @@ def test_doc_pins_the_canonical_engine_strings(make_routine, tmp_path):
         "one hold per action string per run",
         "holds every other or later action it matches",
         "[REMINDERS: ",
-        # A CAPABILITY refusal survives the retry cleanup (engine/actions/denialmemo.py): the
+        # A CAPABILITY refusal survives the retry cleanup (engine/actions/rejectionmemo.py): the
         # permanence phrase the engine note and the repeat answer share, and the repeat's
         # opening — the prose §3d guards, and the only trace the turn AFTER a refusal reads
         "permanent for this run",

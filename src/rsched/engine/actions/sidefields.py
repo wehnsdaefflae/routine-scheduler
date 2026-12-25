@@ -1,41 +1,71 @@
-"""The SIDE FIELDS' checks, dispatched together — `note`, `remind`, `remind_feedback`, `role_swap`.
+"""The SIDE FIELDS — `note`, `remind`, `remind_feedback`, `role_swap` — which ride every action
+kind beside `say`: which they are, their checks, and what an accepted action's fields do.
 
-`sidefieldset.SIDE_FIELDS` names the fields that ride EVERY kind alongside `say`, each a no-turn
-side effect the engine files rather than an argument to the action — valid on any kind, required
-by none. `problems` is pure (no I/O, problems as strings for the schema-retry cycle); `land` is what
-the engine DOES with an accepted action's fields.
-
-`remind` and `remind_feedback` land elsewhere on purpose: in `loop._tails` / `loop._finish`,
-AFTER the interception check, so a reminder authored this turn never holds the action it rode on.
+A side field is a turn-free effect the engine files, never an argument to the action: valid on
+any kind, required by none. Every reader derives from the tuples here, so a new side field is
+one line. `remind` and `remind_feedback` are applied by the loop AFTER its interception check,
+so a reminder authored this turn never holds the action it rode on.
 """
 
 from __future__ import annotations
 
+import re
+from typing import TYPE_CHECKING, Any
+
 from rsched.engine.memory import notes
 from rsched.engine.models import roleswap
-from rsched.engine.models.roleswap import field_problems as _roleswap_problems
-from rsched.engine.reminders.fields import field_problems as _reminder_problems
+from rsched.engine.reminders import fields as reminderfields
 
-from .sayfields import problems as _say_problems
+if TYPE_CHECKING:
+    from rsched.permissions.grantpolicy import GrantPolicy
+
+#: The two that ride every kind only while the `reminders` capability is on.
+REMINDER_FIELDS = ("remind", "remind_feedback")
+#: The side fields the engine FILES — a note, a reminder, a label on one. Each is ABOUT the
+#: action, so two actions differing only in these are one action written twice.
+FILED_FIELDS = ("note", *REMINDER_FIELDS)
+#: …plus `role_swap`, the one that STEERS: which model answers the next turn.
+SIDE_FIELDS = (*FILED_FIELDS, "role_swap")
+
+#: A whole ELEMENT named after a filed side field — `<note>…</note>`, attributes allowed. Neither
+#: tag alone qualifies: a run quoting `<note>` in a sentence is describing the channel, and a
+#: check firing on a bare mention would leave the engine unable to describe itself.
+_ELEMENT_IN_SAY = re.compile(r"<(" + "|".join(FILED_FIELDS) + r")(?:\s[^>]*)?>.*?</\1\s*>",
+                             re.IGNORECASE | re.DOTALL)
 
 
-def problems(action: dict, grants=None) -> list[str]:
-    """Every side field's problems, in one call.
+def problems(action: dict, grants: GrantPolicy | None = None) -> list[str]:
+    """Every side field's problems, as sentences for the schema-retry cycle. Pure.
 
-    `grants` reaches the reminder checks alone (a capability). `note` has no checker: its
-    length is truncated, never refused (`notes.NOTE_MAX_CHARS`).
+    `grants` reaches the reminder checks alone (a capability). `note` has no check of its own:
+    its length is truncated, never refused.
     """
-    return (_reminder_problems(action, grants)
-            + _say_problems(action)        # a side field written inside `say` as markup (F679)
-            + _roleswap_problems(action))  # D185: the run's own model swap
+    return (reminderfields.field_problems(action, grants)
+            + _markup_problems(action)
+            + roleswap.field_problems(action))
 
 
-def land(loop, action: dict) -> None:
-    """The side-field effects of an action that became a turn — called from `loop._land`.
+def _markup_problems(action: dict) -> list[str]:
+    """A filed side field written INSIDE `say` as markup. `say` is published verbatim, so the
+    markup would reach the reader and the field would never be filed; refused before the action
+    becomes a turn, the run re-emits with the text in the real field and nothing is lost.
+    """
+    say = str(action.get("say") or "")
+    if not (hit := _ELEMENT_IN_SAY.search(say)):
+        return []
+    field = hit.group(1).lower()
+    return [(f"`say` contains a <{field}> tag. `say` is PROSE and is published verbatim, so "
+             f"the markup would appear to the reader and the {field} would never be filed. "
+             f"Put that text in the action's own `{field}` field (it rides any action at no "
+             f"turn cost) and leave `say` as the narration.")]
 
-    Best-effort: a failure to file a side field never fails the turn (the transcript keeps the
-    raw field). `note` is stamped into state/notes.md; `role_swap` re-points the `main` role for
-    the NEXT completion.
+
+def land(loop: Any, action: dict) -> None:
+    """Apply the side fields of an action that became a turn: `note` is stamped into
+    `state/notes.md`, `role_swap` re-points the `main` role for the NEXT completion.
+
+    Best-effort: a side field that cannot be filed never fails the turn, and the transcript
+    keeps the raw field.
     """
     notes.capture(loop.ctx, action)
     roleswap.apply(loop, action)

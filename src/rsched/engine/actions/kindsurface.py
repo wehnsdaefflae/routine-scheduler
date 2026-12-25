@@ -1,26 +1,25 @@
-"""The per-kind PROMPT surface: which action kinds a run may actually use, and the
-projection of ACTION_SCHEMA onto them.
+"""The per-kind PROMPT surface: which action kinds a run may actually use, and the projection
+of `ACTION_SCHEMA` onto them: a run permitted 8 of the 33 kinds is not sent all 33 in the schema.
 
-`actions.py` stays the source of truth; this module only NARROWS what the model is shown to
-what the engine would accept anyway (a run permitted 8 of the 33 kinds was once sent
-all 33 in the schema). Derived from `actions.KIND_FIELDS` — the map `validate_action` uses — so
-the shown schema and the enforced contract cannot drift.
-
-Two consumers: the composed prompt and the constrained-decoding schema
-(completion.next_action), where a disallowed kind becomes UNGENERATABLE. Validation keeps the
-FULL schema, so a disallowed action gets a teaching denial, not a parse error. The matching
-prose bullets are `engine/actions/schema/kindprose.py`.
+Derived from `KIND_FIELDS` — the map `validate_action` enforces — so the shown schema and
+the enforced contract cannot drift. Two consumers: the composed prompt, and the constrained-
+decoding schema, where a disallowed kind becomes UNGENERATABLE. Validation keeps the FULL schema,
+so a disallowed action gets a teaching denial, not a parse error.
 """
 
 from __future__ import annotations
 
 import copy
+from typing import TYPE_CHECKING
 
 from . import thenscript
 from .actions import ALWAYS_KINDS, KIND_FIELDS
 from .actionschema import ACTION_SCHEMA, KINDS
 from .kindaliases import ALIAS_KINDS
-from .sidefieldset import REMINDER_FIELDS, SIDE_FIELDS
+from .sidefields import REMINDER_FIELDS, SIDE_FIELDS
+
+if TYPE_CHECKING:
+    from rsched.permissions.grantpolicy import GrantPolicy
 
 # Fields every kind carries: `say`, `kind` and the side fields — less the reminder pair, which
 # rides every kind only while the reminders capability is on (projected out, not
@@ -30,7 +29,8 @@ _UNIVERSAL_FIELDS = tuple(f for f in ("say", "kind", *SIDE_FIELDS) if f not in R
 _CLAUSE_SEP = " · "
 
 
-def effective_kinds(allowed_kinds: set[str] | None = None, grants=None) -> list[str]:
+def effective_kinds(allowed_kinds: set[str] | None = None,
+                    grants: GrantPolicy | None = None) -> list[str]:
     """The kinds this run may actually emit: workflow `tools:` ∩ (base ∪ capabilities),
     plus ALWAYS_KINDS. In KINDS order, so every surface lists them the same way.
 
@@ -44,8 +44,8 @@ def effective_kinds(allowed_kinds: set[str] | None = None, grants=None) -> list[
 def _permitted(kind: str) -> set[str]:
     """The allowlist entries that make `kind` available — itself, or what it is a SPELLING of.
 
-    D290's alias kinds are rewritten into a util call before any gate, so permitting `util`
-    permits them; it never fails open — without `util` no alias is reachable.
+    An alias kind is rewritten into a util call before any gate, so permitting `util` permits
+    it; it never fails open — without `util` no alias is reachable.
     """
     return {kind, "util"} if kind in ALIAS_KINDS else {kind}
 

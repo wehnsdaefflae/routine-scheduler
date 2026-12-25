@@ -1,15 +1,11 @@
-"""`finish`'s optional-field GRAMMAR: `final`'s type, and `attention` — the run's MARK on what
-the operator must hear that nothing records (D289).
+"""`finish`'s optional-field grammar: `final`'s type, and `attention` — the run's own MARK on
+what the operator must hear that no record shows.
 
-The attention read model (`readmodels/attention.py`) DERIVES four of the operator's seven
-classes from what the engine already records, and can only READ the other three — (c) a
-message sent or received, (f) a change of method or strategy, (g) a confirmed dead end — from
-what the run itself declares. This is that declaration's grammar: a list of `{class, text,
-detail}`, judged at the action seam by the same rule the read model applies on read, so a mark
-in a derived class is REFUSED in the observation rather than silently dropped later.
-
-`detail` holds the content itself, because every row must be readable without opening
-anything else; an id alone is the failure this exists to prevent.
+The attention read model derives most of the operator's classes from what the engine already
+records; the classes in `MARKED` it can only read from what the run declares, and this is that
+declaration's grammar. A mark in a derived class is REFUSED here, in the observation, rather
+than silently dropped on read. `detail` holds the content itself: every row must be readable
+without opening anything else.
 """
 
 from __future__ import annotations

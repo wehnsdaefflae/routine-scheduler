@@ -24,7 +24,7 @@ IDENTITY = {"path": "state/x.md", "name": "x", "handle": "bg-1", "slug": "x", "n
 def test_the_renderer_table_names_real_kinds_and_no_kind_twice():
     """The family tables are merged by key, so a kind two of them claim would silently lose one
     wording, and a misspelled one would read as raw JSON."""
-    from rsched.engine.actions.renamedkinds import RETIRED
+    from rsched.engine.actions.retiredkinds import RETIRED
     from rsched.engine.observations import (
         asks,
         children,
@@ -77,7 +77,7 @@ def test_the_own_errors_list_names_only_real_kinds():
     RECORDED results are still rendered and floor 1 runs before the per-kind chain, so dropping its
     name here would make an old error read differently than it did live; the guard keeps its force,
     since the set may hold no name that is not one or the other."""
-    from rsched.engine.actions.renamedkinds import RETIRED
+    from rsched.engine.actions.retiredkinds import RETIRED
 
     assert set(KINDS) | set(RETIRED) >= floor.OWN_ERRORS
     assert floor.OWN_ERRORS & set(RETIRED) == {"llm", "decide"}

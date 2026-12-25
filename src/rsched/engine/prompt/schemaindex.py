@@ -15,7 +15,7 @@ import json
 from collections.abc import Iterable
 
 from rsched.engine.actions.actions import KIND_FIELDS
-from rsched.engine.actions.sidefieldset import SIDE_FIELDS
+from rsched.engine.actions.sidefields import SIDE_FIELDS
 from rsched.engine.loop import enginenote, turndebris
 from rsched.engine.loop.run_context import RunContext
 

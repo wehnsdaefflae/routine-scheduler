@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 import shlex
 
-from . import renamedkinds
+from . import retiredkinds
 
 
 class CommandError(ValueError):
@@ -143,10 +143,10 @@ def parse_command(text: str) -> dict:
     parser = _PARSERS.get(kind)
     if parser is None:
         known = ", ".join(f"/{k}" for k, _u, _s in COMMAND_HELP)
-        if kind in renamedkinds.RETIRED:
+        if kind in retiredkinds.RETIRED:
             # A command whose KIND was retired: say where the capability went, not merely
             # that the word is unknown. `/util` takes what the util itself takes.
-            capability, _why = renamedkinds.RETIRED[kind]
+            capability, _why = retiredkinds.RETIRED[kind]
             raise CommandError(
                 f"/{kind} is retired — {capability} is a util capability now, so it is "
                 f"reached with /util <name> …; /util list shows the catalog. Available "

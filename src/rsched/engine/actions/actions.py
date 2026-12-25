@@ -25,8 +25,8 @@ from . import childfields, fieldshapes, thenscript
 from .actionschema import KINDS, PSEUDO_UTILS
 from .finishfields import field_problems as finish_field_problems
 from .kindaliases import rewrite as alias_rewrite
+from .sidefields import SIDE_FIELDS  # the fields riding EVERY kind beside `say`
 from .sidefields import problems as side_field_problems
-from .sidefieldset import SIDE_FIELDS  # the fields riding EVERY kind beside `say`
 
 # Kinds available on EVERY turn regardless of the workflow's `tools:` allowlist and the
 # capability layer: `finish` so a run can always end, `report` so work that is not the run's

@@ -6,7 +6,7 @@ import json
 
 from rsched.core.schema_guard import validate
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.actions.renamedkinds import hint
+from rsched.engine.actions.retiredkinds import hint
 from rsched.engine.models.judge import diagnose
 from rsched.fleet import jobs
 from rsched.permissions.capabilities import effective_settings, normalize_capabilities

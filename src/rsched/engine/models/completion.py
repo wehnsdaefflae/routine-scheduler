@@ -17,7 +17,7 @@ from rsched.core.schema_guard import SchemaViolation, retry_message
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.transport import retry_base_delay
 from rsched.endpoints.usage import fold_usage
-from rsched.engine.actions import schemamemo
+from rsched.engine.actions import diagnosis, rejectionmemo
 from rsched.engine.actions.schema.kindexamples import KIND_EXAMPLES
 from rsched.engine.loop import turndebris, wrongturn
 from rsched.engine.prompt import schemaindex
@@ -78,7 +78,7 @@ def _record_rejection(loop, rejection: _Rejection) -> str:
     """
     ctx, provider = loop.ctx, rejection.completion.provider
     message = "; ".join(rejection.problems)
-    recalled = schemamemo.recall(loop, rejection.problems, turn=ctx.turn + 1)
+    recalled = rejectionmemo.recall(loop, rejection.problems, turn=ctx.turn + 1)
     ctx.transcript.event("error", {"where": "schema", "attempt": rejection.attempt,
                                    "message": message[:500], "raw": rejection.raw[:1500],
                                    **({"recalled": True} if recalled else {}),
@@ -107,7 +107,7 @@ def _correct(loop, rejection: _Rejection, recalled: str, schema: dict | None) ->
             example=KIND_EXAMPLES.get(kind) if isinstance(kind, str) else None,
             repeated=rejection.repeated,
             diagnosis=diagnose(rejection.completion.parsed or {}, loop),
-            help_text=schemamemo.field_help(rejection.problems),
+            help_text=diagnosis.field_help(rejection.problems),
             recalled=recalled)})
     return None if (recalled or rejection.attempt == MAX_SCHEMA_ATTEMPTS - 1) else schema
 

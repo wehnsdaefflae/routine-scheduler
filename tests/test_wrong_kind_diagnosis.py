@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.actions.shiftedfields import unkind_diagnosis
+from rsched.engine.actions.diagnosis import unkind_diagnosis
 from rsched.engine.models.judge import diagnose
 
 

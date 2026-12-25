@@ -128,7 +128,8 @@ def test_the_marks_seam_carries_every_source(tmp_path):
     """
     from rsched.engine.actions import kindaliases
 
-    spelled = kindaliases.Spelled({"kind": "util", "name": "websearch"}, "websearch")
+    spelled = kindaliases.stamp({"kind": "util", "name": "websearch"},
+                                written={"kind": "websearch", "args": ["q"]})
     assert eventmarks.of(spelled) == {"spelled": "websearch"}
     assert eventmarks.of({"kind": "read_file", "path": "x"}) == {}
 

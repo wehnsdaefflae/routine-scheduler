@@ -35,10 +35,10 @@ from rsched.sandbox.jailnotes import jail_notes as _jail_notes
 from rsched.utils import catalog, library
 from rsched.utils.header import USAGE_ERROR_EXIT
 
+from .diagnosis import could_be_util
 from .exec_env import _extra_secrets, _unbound_connection_request
 from .readrule import do_read_rule
 from .shellaction import do_shell
-from .shiftedfields import could_be_util
 from .utilspend import run_and_book
 
 

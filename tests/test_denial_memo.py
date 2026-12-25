@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from helpers import server_for
-from rsched.engine.actions.denialmemo import PERMANENCE_MARK, answer
+from rsched.engine.actions.rejectionmemo import PERMANENCE_MARK, answer_refusal
 from rsched.engine.loop.runtime import run_routine
 from rsched.permissions.grantpolicy import GrantPolicy
 from rsched.runs.transcript import read_events
@@ -228,18 +228,18 @@ def test_the_verdict_is_re_asked_of_the_live_policy_never_replayed():
     assert refusal, "the unlocked-recipe gate is the premise of this test"
 
     loop = _fake_loop(locked)
-    assert answer(loop, RECIPE_WRITE, [refusal]) == [refusal]   # first refusal, unchanged
+    assert answer_refusal(loop, RECIPE_WRITE, [refusal]) == [refusal]   # first refusal, unchanged
     assert loop.messages, "the first capability refusal posts its durable line"
     assert loop.recorded, "the durable line is RECORDED too, or a resumed leg loses it"
 
-    repeat = answer(loop, RECIPE_WRITE, [refusal])
+    repeat = answer_refusal(loop, RECIPE_WRITE, [refusal])
     assert PERMANENCE_MARK in repeat[0], repeat
 
     granted = locked.with_overlay({"action:write_recipe"}, set())
     assert granted.deny(RECIPE_WRITE) is None, "the one-run grant unlocks the recipe"
     loop.grants = granted
     # the action is legal now: validate_action yields no problems, and the memo adds none
-    assert answer(loop, RECIPE_WRITE, []) == []
+    assert answer_refusal(loop, RECIPE_WRITE, []) == []
     # …and an unrelated problem on the same action is not dressed up as a capability repeat
     other = ["path: 'main.md' is not valid under any of the given schemas"]
-    assert answer(loop, RECIPE_WRITE, other) == other
+    assert answer_refusal(loop, RECIPE_WRITE, other) == other

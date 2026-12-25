@@ -752,8 +752,8 @@ stages/ or tuning.yaml), so a recipe revision RESETS the window: on 2026-11-06 e
 cut of its bookkeeping in one sweep, and a window still reading the old recipe's runs would have
 told each repaired routine to propose revisions for bookkeeping already gone — new bookkeeping. The bar is CALIBRATED, not chosen: run over the hand-classified runs
 themselves, the classifier's medians put 11 of the 12 bookkeeping-dominated routines at 0.277 or
-above and all 8 healthy ones at 0.263 or below, and 0.27 is the middle of that gap (the module
-docstring carries the table, the one miss — self-audit, whose item ledger is named as nothing —
+above and all 8 healthy ones at 0.263 or below, and 0.27 is the middle of that gap (the table
+below, with the one miss — self-audit, whose item ledger is named as nothing —
 and four rules measured and rejected; re-measured 2026-11-19 over the same runs after the
 whole-word and child-work rules, two figures moving by ≤0.003). A fifth rule is held back: reading
 the run's own spilled `.util_outputs/` as the purpose of the call that produced it drops two
@@ -763,6 +763,33 @@ reports — is invisible to a conservative classifier, and routine-improver's ou
 routine whose outcome series stays flat while its runs finish `ok`) is the complementary net. The usage stream is the ONE source: a run whose row
 carries no `overhead` is unmeasured and left out, never recomputed from a transcript and never a
 zero. The kept runs before this release were measured once, at boot, from their transcripts.
+
+The calibration itself — the median of per-run shares, as the invariant reads it, against a hand
+classification of the same runs:
+
+```
+    judged bookkeeping-dominated (hand task %)   median   |  judged healthy (hand task %)  median
+    library-sync (25)                             0.583   |  voice-model-trainer (66)       0.263
+    token-lab (49)                                0.467   |  funscript-trainer (65)         0.255
+    rules-review (43)                             0.411   |  global-utils-review (65)       0.232
+    moltbook-heartbeat (48)                       0.409   |  deficit-coach (77)             0.216
+    vodafone-outage-claims (43)                   0.396   |  scheduler-improvement-res (61) 0.204
+    predatory-publisher-tarpit (38)               0.380   |  scheduler-builder (68)         0.160
+    llmsectest-weekday (42)                       0.350   |  folder-reorg (80)              0.155
+    config-optimizer (48)                         0.344   |  routine-improver (71)          0.136
+    uncensored-model-radar (43)                   0.335   |
+    fau (42)                                      0.308   |  borderline (not scored):
+    tv-show-tracker-seedbox-manager (39)          0.277   |  doppelcheck 0.267, freelance 0.263,
+    self-audit (45)                               0.206   |  grant-hunter 0.244, website 0.223
+```
+
+library-sync's row predates a fix; its runs now land four actions (`MIN_ACTIONS`). Re-run after
+the classifier learned to resolve the own dir NAMED (`cd <dir> &&`): eight medians rose, none
+crossed the bar either way, so the midpoint stands — but a share recorded by the earlier
+classifier for a routine whose shells carried that prefix is not comparable with one taken since.
+Measured and rejected, each because it put a healthy routine over the bar: counting
+`report`/`ask_user` as process, counting every `state/` read, not counting the finish, and
+`changelog` outside the own dir.
 
 Where the reading goes, over the bar:
 

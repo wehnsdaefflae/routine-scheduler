@@ -29,7 +29,7 @@ def append(loop, *messages: dict) -> None:
 def head_index(loop) -> int | None:
     """Where THIS turn's debris begins in the live prompt, or None while there is none.
 
-    An engine note the retry loop posts must land BEFORE the debris: `schemamemo` reads the
+    An engine note the retry loop posts must land BEFORE the debris: `rejectionmemo` reads the
     correction as the LAST user message. Found by identity, like `drop`.
     """
     for position, message in enumerate(loop.messages):

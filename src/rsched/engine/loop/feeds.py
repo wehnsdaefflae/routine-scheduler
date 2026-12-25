@@ -16,8 +16,8 @@ from rsched.engine.actions import actionroute
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.commands import CommandError, parse_command
-from rsched.engine.actions.renamedkinds import hint as renamed_kind_hint
-from rsched.engine.actions.shiftedfields import util_rejection_outcome
+from rsched.engine.actions.diagnosis import util_rejection_outcome
+from rsched.engine.actions.retiredkinds import hint as retired_kind_hint
 from rsched.engine.asks import grantoverlay
 from rsched.engine.assists import assist
 from rsched.engine.children import child, runtree
@@ -123,7 +123,7 @@ def run_user_command(loop, m: dict) -> None:
             if counted is not None:
                 ctx.count_util(*counted)
             raise CommandError("; ".join([*problems,
-                                          *filter(None, [renamed_kind_hint(action)])]))
+                                          *filter(None, [retired_kind_hint(action)])]))
         obs = actionroute.dispatch_action(loop, action, ctx)
     except CommandError as exc:
         obs = {"kind": "user_command", "error": str(exc)}

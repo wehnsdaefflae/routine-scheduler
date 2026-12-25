@@ -35,7 +35,7 @@ from typing import TypeGuard
 from rsched.core.schema_guard import SchemaViolation, extract_json
 
 from .actionschema import KINDS, canon
-from .sidefieldset import FILED_FIELDS
+from .sidefields import FILED_FIELDS
 
 #: Fields that narrate an action rather than define it: two objects equal but for these are one
 #: action written twice.

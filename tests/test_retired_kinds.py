@@ -11,7 +11,7 @@ import pytest
 from rsched.core.schema_guard import validate
 from rsched.engine.actions.actions import KIND_FIELDS
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
-from rsched.engine.actions.renamedkinds import RETIRED, hint
+from rsched.engine.actions.retiredkinds import RETIRED, hint
 from rsched.engine.models.judge import diagnose
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,7 +21,7 @@ STATIC = ROOT / "static"
 #: (file relative to src/rsched, retired word) pairs where the word is NOT the retired kind.
 NOT_THE_KIND: frozenset[tuple[str, str]] = frozenset()
 #: Files whose whole job is the retired spelling: the register itself and the D241 migration.
-REGISTERS = frozenset({"engine/actions/renamedkinds.py", "migrate_child_kind.py"})
+REGISTERS = frozenset({"engine/actions/retiredkinds.py", "migrate_child_kind.py"})
 
 #: Kind names that were RENAMED away (D174, D241) and must never key a table or a comparison
 #: again. They live HERE and not in a src register: the register existed to CORRECT a run

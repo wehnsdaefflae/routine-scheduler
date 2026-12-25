@@ -145,6 +145,6 @@ def test_every_alias_names_a_real_kind_and_every_spelling_resolves():
 
 def test_rewrite_leaves_every_other_kind_untouched():
     """A diagnosis or a rewrite that fires on ordinary actions teaches the model to ignore it —
-    `shiftedfields.field_shift_diagnosis` says the same of its own signature."""
+    `diagnosis.field_shift_diagnosis` says the same of its own signature."""
     for kind in ("util", "script", "shell", "read_file", "finish", "report", "llm"):
         assert rewrite({"say": "x", "kind": kind, "name": "n", "args": ["a"]}) is None

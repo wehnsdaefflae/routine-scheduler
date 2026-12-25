@@ -1,57 +1,11 @@
-"""How much of a run went to its TASK, and how much to its own PROCESS — counted, every run.
+"""How much of a run went to its TASK and how much to its own PROCESS — a deterministic reading
+of the run's landed actions and their observations, the same for a live run and a kept transcript.
 
-A routine whose runs are mostly its own bookkeeping is a critical failure (P4). This is the
-detector: a deterministic reading of the run's LANDED actions and their observations, so it
-measures a live run and a kept transcript the same.
-
-Every landed action is one of three:
-
-- FRICTION — a turn the harness took: a HELD action, a deferred finish, an `error`
-  observation, a `script`/`util` exiting non-zero (a `shell`'s non-zero may be grep's "no
-  match"), every schema-rejected reply and every chain element NOT EXECUTED.
-- PROCESS — the run working on itself: `memory_*`, `read_rule`, `goal`, `job`, the finish, the
-  outcome script; a file action whose every target is a process artefact (recipe at any depth,
-  notebook, inbox, past runs, `.util_outputs/`, the engine's `state/` files, anything NAMED as
-  a record by a whole word); a script/util whose every named path, or whose PROGRAM, is one;
-  and a `shell` over nothing but such artefacts and the own `state/` (hand-keeping records).
-  Outside the own dir only a ledger/backlog/journal/worklog counts.
-- TASK — everything else, including the current run's children's work (`runs/<ts>/sub/`,
-  `artifacts/from-…`), product data a file action or script writes under `state/`, and
-  `report`/`ask_user` (for some routines they ARE the product).
-
-`process_share` is (process + friction) / all — the share NOT spent on the task.
-
-**Calibration** against a hand classification of the same runs (median of per-run shares, as
-the invariant reads it):
-
-    judged bookkeeping-dominated (hand task %)   median   |  judged healthy (hand task %)  median
-    library-sync (25)                             0.583   |  voice-model-trainer (66)       0.263
-    token-lab (49)                                0.467   |  funscript-trainer (65)         0.255
-    rules-review (43)                             0.411   |  global-utils-review (65)       0.232
-    moltbook-heartbeat (48)                       0.409   |  deficit-coach (77)             0.216
-    vodafone-outage-claims (43)                   0.396   |  scheduler-improvement-res (61) 0.204
-    predatory-publisher-tarpit (38)               0.380   |  scheduler-builder (68)         0.160
-    llmsectest-weekday (42)                       0.350   |  folder-reorg (80)              0.155
-    config-optimizer (48)                         0.344   |  routine-improver (71)          0.136
-    uncensored-model-radar (43)                   0.335   |
-    fau (42)                                      0.308   |  borderline (not scored):
-    tv-show-tracker-seedbox-manager (39)          0.277   |  doppelcheck 0.267, freelance 0.263,
-    self-audit (45)                               0.206   |  grant-hunter 0.244, website 0.223
-
-(library-sync's row predates a fix; its runs now land four actions — see `MIN_ACTIONS`.)
-
-`THRESHOLD` = 0.27, the midpoint of the gap between the highest healthy median (0.263) and the
-lowest flagged one (0.277): 11 of 12 flagged, 0 of 8 healthy. Re-run after `_relative` learned
-to resolve the own dir NAMED (`cd <dir> &&`): eight medians rose, none crossed the bar either
-way, so the midpoint stands — but a share recorded by the earlier classifier for a routine
-whose shells carried that prefix is not comparable with one taken since. Never move it
-without re-running the calibration. The miss (self-audit) is a known LIMIT: bookkeeping on a
-DOMAIN-named store, through the routine's own tooling or as reports, reads as task here; and
-the outcome series
-(measures/outcome_series.py) is the complementary net. Measured and rejected: counting
-`report`/`ask_user` as process, counting every `state/` read, not counting the finish, and
-`changelog` outside the own dir — each put a healthy routine over the bar. Treating
-`.util_outputs/` reads as the producing call's purpose is held back pending re-calibration.
+Every landed action is FRICTION (a turn the harness took: a hold, an error, a failed tool call,
+a rejected reply, a chain element not executed), PROCESS (the run working on itself: notebook,
+rules, goals, jobs, recipe, records), BY_RULE (what the engine or the recipe requires of it) or
+TASK — everything else. `process_share` is (process + friction) / all, read against a fleet bar
+CALIBRATED on hand-classified runs: never move it, or a rule here, without re-running that.
 """
 
 from __future__ import annotations
@@ -176,11 +130,13 @@ def _bucket(path: str, routine_dir: str, run_ts: str) -> str:
 
 
 def _in_state(path: str, routine_dir: str) -> bool:
+    """Is `path` under the routine's own `state/` dir?"""
     rel = _relative(path, routine_dir)
     return rel is not None and PurePosixPath(rel).parts[:1] == ("state",)
 
 
 def _file_targets(action: dict) -> list[str]:
+    """The paths a file action names: its `paths`, else whichever of `path`/`src`/`dest` it has."""
     paths = action.get("paths")
     if isinstance(paths, list) and paths:
         return [str(p) for p in paths if p]
@@ -191,8 +147,7 @@ def _is_stage_read(action: dict, routine_dir: str) -> bool:
     """A read of the run's OWN stage module (or `main.md`) — the recipe ORDERING the read.
 
     A recipe that says "read the stage module for the stage you are on" makes that read part of
-    following the instruction, not discretionary bookkeeping: counting it as removable asked a
-    recipe to stop reading itself.
+    following the instruction, not bookkeeping a revision could remove.
     """
     for target in _file_targets(action):
         rel = _relative(target, routine_dir)
@@ -205,10 +160,10 @@ def _is_stage_read(action: dict, routine_dir: str) -> bool:
 
 
 #: A leading `cd <dir> &&` says where the command RUNS, which is not one of the things it is
-#: about: counting it as an operand made the identical one-liner score `task` with the prefix and
-#: `process` without it (tv-show-tracker, 44% vs 34%, D331). It is not noise either — every
-#: RELATIVE path after it resolves THERE — so it is the BASE for those tokens rather than
-#: dropped: `cd <another routine> && cat state/plan.md` stays the task's work.
+#: about: counted as an operand, the identical one-liner would score `task` with the prefix and
+#: `process` without it. It is not noise either — every RELATIVE path after it resolves THERE —
+#: so it is the BASE for those tokens rather than dropped: `cd <another routine> && cat
+#: state/plan.md` stays the task's work.
 _LEADING_CD = re.compile(r"^\s*cd\s+('[^']*'|\"[^\"]*\"|\S+)\s*&&\s*")
 
 
@@ -238,6 +193,9 @@ def _call_tokens(action: dict) -> list[str]:
 
 
 def _call_is_process(action: dict, routine_dir: str, run_ts: str) -> bool:
+    """Is this shell, script or util call the run working on its own process? Conservative: it
+    must name at least one path, and what it names decides.
+    """
     name = str(action.get("name") or "")
     if (action.get("kind") == "script" and name == "outcome") or is_record_name(name):
         return True

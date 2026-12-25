@@ -128,7 +128,7 @@ to *convert fully*: reaching a model — free-text or typed — is a util capabi
 keeps one way of buying inference instead of two. The GRAMMAR below is unchanged, because it is
 the decision wire's, not the action's; what changed is that a run spells it as a util call and
 reads the util's own usage for the exact flags. A retired kind is refused with a correction
-naming the capability (`engine/renamedkinds.RETIRED`), so a recipe still saying `decide` is
+naming the capability (`engine/actions/retiredkinds.RETIRED`), so a recipe still saying `decide` is
 told where to go rather than merely refused.
 
 - a question + options asks a **choice**; each option is `value: what it means` and the answer

@@ -1,34 +1,17 @@
-"""WHERE a relative path actually landed, when it was not the working directory.
+"""WHERE a relative path actually landed, when that was not the working directory.
 
-A file action's `path` may be relative, and `paths.resolve_rel(prefer_existing=True)` —
-`run_context.resolve_action_path`, the one funnel every file action goes through — looks for it
-in the run's granted roots in order: the first root that already holds the path, else the first
-that holds its PARENT directory, else the working directory. That rule exists so a relative path
-can reach a file sitting in a granted root, which the schema's own promise ("path relative to
-your working directory, or an allowed root") had always implied and the resolver did not do.
-
-But the OBSERVATION echoed the relative string back unchanged, so a resolution into another root
-was invisible — and the next step reads that string as if it meant the working directory:
-
-* a UTIL is launched with the working directory as its cwd, so the same relative path it was
-  handed resolves somewhere else and the util reports the file MISSING. The failure arrives as
-  `FileNotFoundError`, indistinguishable from a wrong path, so the natural response is to doubt
-  the path and retry variants — which is three turns spent on a correct call;
-* and a path handed on to anything else — a script, a report, a later absolute read — carries
-  the same wrong assumption about where the bytes are.
-
-So every file action now says where the path went whenever that is NOT under the working
-directory. One annotation at the dispatch funnel rather than at each action's return: the
-actions differ in what they do and not in this, and six copies of one sentence is how five of
-them come to disagree.
-
-`shell` already does exactly this with its own `cwd` key when a command ran somewhere other
-than the working directory, and this is that idea for the path a file action resolved.
+A file action's relative `path` is looked for in the run's granted roots in order — the first
+root that already holds it, else the first holding its parent, else the working directory — so
+it may resolve somewhere the relative string does not show. A util is launched with the working
+directory as its cwd, so handed the same relative path it reports the file missing. Every file
+action therefore says where the path went whenever that is not under the working directory: one
+annotation at the dispatch funnel, since the actions do not differ in this.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from rsched.engine.loop import run_context
 
@@ -44,14 +27,12 @@ ELSEWHERE_NOTE = ("this RELATIVE path resolved in a granted root rather than in 
                   "path, not the relative one")
 
 
-def _resolved(ctx, rel: object, *, write: bool) -> Path | None:
+def _resolved(ctx: Any, rel: object, *, write: bool) -> Path | None:
     """Where `rel` resolved, or None when it is not a relative path this can speak about.
 
-    FAILS OPEN on anything the context cannot answer. This runs before every dispatch, and
-    callers hand in context STAND-INS carrying only what their own subject needs: a hard
-    `ctx.write_roots()` / `ctx.routine.dir` read here would be an AttributeError that kills
-    an action which has nothing to do with path resolution. An annotation is a diagnostic,
-    and a diagnostic may never be the reason a working action fails.
+    FAILS OPEN on anything the context cannot answer: this runs on every routed action, and
+    callers hand in context stand-ins carrying only what their own subject needs. An annotation
+    is a diagnostic, and a diagnostic may never be the reason a working action fails.
     """
     if not isinstance(rel, str) or not rel or Path(rel).is_absolute():
         return None
@@ -61,7 +42,7 @@ def _resolved(ctx, rel: object, *, write: bool) -> Path | None:
         return None
 
 
-def _elsewhere(ctx, rel: object, *, write: bool) -> str:
+def _elsewhere(ctx: Any, rel: object, *, write: bool) -> str:
     """The absolute path `rel` landed on when that is OUTSIDE the working directory, else "".
 
     Resolved on BOTH sides (`work_dir` too): the working directory reached through a symlink
@@ -78,15 +59,12 @@ def _elsewhere(ctx, rel: object, *, write: bool) -> str:
     return "" if resolved.is_relative_to(work) else str(resolved)
 
 
-def annotate(action: dict, obs: dict, ctx) -> dict:
+def annotate(action: dict, obs: dict, ctx: Any) -> dict:
     """Add `resolved_path` (and `resolved_src` / `resolved_dst` for a move) to `obs` when a
     relative path landed outside the working directory. Returns the same dict.
 
-    Total by construction rather than by a `try`: this runs on EVERY routed action, so it must
-    not be able to fail — and the only thing here that CAN is the context, which is why the
-    fail-open lives in `_resolved` (callers hand in stand-ins carrying only what their own
-    subject needs). Everything else reads two optional keys off a dict a handler built, and a
-    belt-and-braces guard over those was dead code that mypy correctly refused.
+    Total by construction: the only thing here that can fail is the context, and that fail-open
+    lives in `_resolved`.
     """
     kind = str(action.get("kind") or "")
     write = kind != "read_file"

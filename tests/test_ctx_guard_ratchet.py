@@ -67,7 +67,7 @@ KEPT: dict[tuple[str, str], str] = {
         "and the loop-less contexts above. Splitting the pair would leave half a guard.",
     ("src/rsched/engine/loop/run_context.py", "job_dir"):
         "`work_dir` is a FREE FUNCTION precisely so a lighter context works too — its own "
-        "docstring says so, engine/actions/writeform.py:89 repeats it at the call site, and it is read "
+        "docstring says so, engine/actions/writeform.py repeats it at the call site, and it is read "
         "on every path resolution in the engine. The job layer is optional, so `job_dir` is "
         "absent on contexts built without it.",
 }

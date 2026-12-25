@@ -1,4 +1,4 @@
-"""Observations of RETIRED kinds (`engine/actions/renamedkinds.RETIRED`), which no action can
+"""Observations of RETIRED kinds (`engine/actions/retiredkinds.RETIRED`), which no action can
 produce any more.
 
 Their records are replayed by a resumed leg, found by past-run search and opened in the console

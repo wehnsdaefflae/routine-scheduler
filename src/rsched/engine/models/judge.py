@@ -7,17 +7,17 @@ hole in the permission model.
 from __future__ import annotations
 
 from rsched.core.schema_guard import validate
-from rsched.engine.actions import denialmemo, kindaliases, paramsalvage, writeform
+from rsched.engine.actions import kindaliases, paramsalvage, rejectionmemo, writeform
 from rsched.engine.actions.actions import normalize_action, validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.actions.authoring import recreate_denial
-from rsched.engine.actions.renamedkinds import hint as renamed_kind_hint
-from rsched.engine.actions.replyactions import reply_actions
-from rsched.engine.actions.shiftedfields import (
+from rsched.engine.actions.diagnosis import (
     field_shift_diagnosis,
     unkind_diagnosis,
     util_rejection_outcome,
 )
+from rsched.engine.actions.replyactions import reply_actions
+from rsched.engine.actions.retiredkinds import hint as retired_kind_hint
 from rsched.permissions.availability import request_denial
 from rsched.permissions.grantpolicy import REQUEST_ROUTE_MARK
 
@@ -43,9 +43,8 @@ def judge(loop, action: dict) -> tuple[dict, list]:
     repaired, salvaged = paramsalvage.repair(action)
     if salvaged:
         paramsalvage.record(loop.ctx, action, salvaged)
-    candidate = normalize_action(repaired)
-    if (spelled := kindaliases.spelled_kind(repaired)) is not None:
-        candidate = kindaliases.Spelled(candidate, spelled)   # the mark `loop._land` records
+    # how the model spelled it is the mark `loop._land` records
+    candidate = kindaliases.stamp(normalize_action(repaired), written=repaired)
     # Whether this write creates its target is read here once: the hold rendered for it and the
     # one its execution clears must agree.
     candidate = writeform.stamp(candidate, loop.ctx)
@@ -54,7 +53,7 @@ def judge(loop, action: dict) -> tuple[dict, list]:
                                    grants=loop.grants)
                 or recreate_denial(loop, candidate)
                 or request_denial(loop, candidate))
-    problems = denialmemo.answer(loop, candidate, problems)
+    problems = rejectionmemo.answer_refusal(loop, candidate, problems)
     if problems and any(REQUEST_ROUTE_MARK in str(p) for p in problems):
         loop.ctx.last_denial_turn = loop.ctx.turn + 1   # the turn this refusal is costing
     if problems and isinstance(candidate, dict):
@@ -71,5 +70,5 @@ def diagnose(action: dict, loop=None) -> str:
     retired kind, a kind that is really a field or a util, a field shift. With `loop` the util
     reading asks the live catalog instead of guessing.
     """
-    return "\n\n".join(part for part in (renamed_kind_hint(action), unkind_diagnosis(action, loop),
+    return "\n\n".join(part for part in (retired_kind_hint(action), unkind_diagnosis(action, loop),
                                          field_shift_diagnosis(action)) if part)

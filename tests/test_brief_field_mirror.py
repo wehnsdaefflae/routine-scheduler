@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 
 from rsched.engine.actions.actionschema import BRIEF_FIELD
-from rsched.engine.actions.renamedkinds import RETIRED
+from rsched.engine.actions.retiredkinds import RETIRED
 
 JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript.js")
 
@@ -34,7 +34,7 @@ def test_transcript_js_brief_field_mirrors_python():
 
 def test_the_only_extra_entries_are_retired_kinds():
     """The one asymmetry, and it is deliberate: the console renders runs recorded at ANY
-    version, so a kind that RETIRED (`engine/renamedkinds.RETIRED`) keeps its entry there
+    version, so a kind that RETIRED (`engine/actions/retiredkinds.RETIRED`) keeps its entry there
     while the engine's map holds live kinds only. Anything else is a typo rendering a brief
     for an action nobody can emit.
     """
