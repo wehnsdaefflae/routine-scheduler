@@ -236,6 +236,71 @@ def test_an_offbox_attempt_killed_while_it_writes_its_stamp_is_recorded(home, tm
         shutil.rmtree(base, ignore_errors=True)
 
 
+#: An ssh stub that runs the far-end snippet HERE (dropping ssh's flags and the host, as the
+#: off-box ssh suite's stub does) and then hangs inside the PREPARE session — after that snippet
+#: has written the far end's `.rsched-backup-started`, which is the moment an off-box attempt
+#: exists. Later sessions run normally, so only the prepare window is held open.
+HANGING_PREPARE_SSH = """#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|-i) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+shift
+if [ "$1" = "sh" ] && [ ! -e "${PREPARE_HELD}" ]; then
+  "$@"
+  rc=$?
+  : > "${PREPARE_HELD}"
+  sleep 300
+  exit $rc
+fi
+exec "$@"
+"""
+
+
+def test_an_offbox_attempt_killed_during_its_ssh_prepare_is_recorded(home, tmp_path):
+    """THE REMAINING RACE. The prepare step is an ssh round trip that STAMPS the far end, and the
+    in-flight marker used to go up only after it returned — so a kill in between left the handler
+    with nothing to record and the night with no off-box row at all, exactly the blindness the
+    killed row exists to end. The far end says an attempt started; the record must agree."""
+    base, local, offbox = _roots(tmp_path)
+    attempts, held = tmp_path / "attempts.jsonl", tmp_path / "prepare-held"
+    proc = _start(home, local, attempts,
+                  stubs={"ssh": HANGING_PREPARE_SSH},
+                  overrides={"MIRROR_ROOT": str(offbox), "MIRROR_SSH": "nas-under-test",
+                             "PREPARE_HELD": str(held)})
+    try:
+        assert _wait_for((offbox / ".rsched-backup-started").is_file), \
+            "the off-box prepare never stamped the far end, so the signal lands elsewhere"
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        rows = _rows(attempts)
+        killed = [r for r in rows if r["outcome"] == "killed"]
+        assert killed, f"a night killed inside the off-box prepare recorded no row: {rows}"
+        assert killed[-1]["tier"] == "offbox", killed
+        assert "SIGTERM" in killed[-1]["note"], killed
+    finally:
+        _stop(proc)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_the_offbox_marker_goes_up_before_the_far_end_is_touched():
+    """The ORDER itself, read off the source: every far-end contact in `mirror_offbox_ssh` comes
+    after its in-flight marker, so no reachable kill can fall between the two. A test that only
+    drives the prepare window would stay green if a later step grew a new round trip ahead of
+    the marker."""
+    body = BACKUP_SH.read_text(encoding="utf-8")
+    body = body[body.index("mirror_offbox_ssh() {"):]
+    body = body[:body.index("\n}\n")]
+    marker = body.index('ATTEMPT_IN_FLIGHT_TIER="offbox"')
+    for contact in ("offbox_remote_prepare", "offbox_remote_promote", "rsync -a --delete"):
+        assert body.index(contact) > marker, (
+            f"`{contact}` reaches the far end before the in-flight marker is set, so a kill "
+            f"between the two records no off-box attempt at all")
+
+
 def test_a_refused_offbox_target_is_recorded_rather_than_silent(home, tmp_path):
     """An unmounted share is refused before any rsync, and that refusal had no record site: the
     file then reads exactly as it does for a night where no off-box tier was configured. A reader

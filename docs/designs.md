@@ -49,17 +49,4 @@ something has not converged, converge it in the same release and then delete.
 
 **First increment.** Both, one release.
 
-## A backup attempt killed while the off-box session prepares still leaves a row
 
-**Problem.** `deploy/backup.sh` records each attempt so a killed night is told apart from one
-that never ran. Two signal races in that record were closed in 0.779.0. A third remains:
-`mirror_offbox_ssh` stamps the far end before it sets its in-flight marker, so a kill between the
-two leaves no row. Separately, a backup test leaves its `rsched-offbox-test-*` directories behind
-in `/dev/shm`; more than a hundred had collected on one machine.
-
-**Shape.** The marker is set before the far-end stamp, as the local tier now does it, pinned by
-a test that fails on the old order in the manner of the two existing race tests. The test that
-creates the off-box directories removes them, also when it fails.
-
-**First increment.** Both, one release. The script is production: prove the new order with the
-test, and change nothing else in it.

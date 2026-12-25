@@ -951,6 +951,12 @@ mirror_offbox_ssh() {
   local root="$1" newest="$2" rc=0 out started_at elapsed prepared mount base rsh sent
   offbox_ssh_init
   started_at=$(date +%s)
+  # The marker goes up BEFORE the first far-end contact, as the local tier's does: the prepare
+  # step is an ssh round trip that stamps the far end, so a kill between the stamp and a marker
+  # set afterwards left the trap with nothing to record and the night with no off-box row at
+  # all. Every exit below clears it, and the refusal path records its own attempt.
+  ATTEMPT_IN_FLIGHT_TIER="offbox"
+  ATTEMPT_IN_FLIGHT_AT="${started_at}"
   prepared=""
   if ! prepared="$(offbox_remote_prepare "${root}" 2>&1)"; then
     mount="$(printf '%s\n' "${prepared}" | awk '/^MOUNT/ {print $2; exit}')"
@@ -960,6 +966,8 @@ mirror_offbox_ssh() {
     printf '%s\n' "${prepared}" | grep -v '^MOUNT ' | head -4 | sed 's/^/      /' >&2
     record_attempt offbox refused "${started_at}" "" \
                    "${MIRROR_SSH}:${root} refused (remote mount ${mount:-unknown})"
+    ATTEMPT_IN_FLIGHT_TIER=""
+    ATTEMPT_IN_FLIGHT_AT=""
     return 1
   fi
   base="$(printf '%s\n' "${prepared}" | awk '/^SNAP/ {print $2}' | LC_ALL=C sort | tail -1)"
@@ -971,8 +979,6 @@ mirror_offbox_ssh() {
   if [ "${base}" = "${newest}" ]; then
     echo "  off-box already holds ${newest} — refreshing it in place"
   fi
-  ATTEMPT_IN_FLIGHT_TIER="offbox"
-  ATTEMPT_IN_FLIGHT_AT="${started_at}"
   local excludes=()
   if [ -n "${RUNS_EXCLUDE_FILE}" ]; then
     excludes+=("--exclude-from=${RUNS_EXCLUDE_FILE}")

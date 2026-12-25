@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -75,22 +76,29 @@ def _run_dirs(copied: set[str], prefix: str = "routines/aged/runs/") -> set[str]
     return {p[len(prefix):].split("/")[0] for p in copied if p.startswith(prefix)}
 
 
-def _offbox_root(tmp_path: Path) -> Path:
+@pytest.fixture
+def offbox_root(tmp_path) -> Iterator[Path]:
     """An off-box tier root beside the local one, on the same second filesystem the local root
-    uses (`share_root`): both tiers refuse a target on the HOME's own device."""
+    uses (`share_root`): both tiers refuse a target on the HOME's own device. A FIXTURE, so its
+    finalizer removes the directory however the test ends — `/dev/shm` is RAM, and a failing
+    test that leaked one left it there for the next boot."""
     if not SHM.is_dir() or not os.access(SHM, os.W_OK) \
             or SHM.stat().st_dev == tmp_path.stat().st_dev:
         pytest.skip("needs a writable filesystem apart from tmp_path for the off-box root")
-    return Path(tempfile.mkdtemp(prefix="rsched-offbox-test-", dir=SHM)) / "rsched-backup"
+    base = Path(tempfile.mkdtemp(prefix="rsched-offbox-test-", dir=SHM))
+    try:
+        yield base / "rsched-backup"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
 
 
 def test_a_run_older_than_the_window_is_not_mirrored_off_box_and_a_recent_one_is(home, root,
-                                                                               tmp_path):
+                                                                                offbox_root):
     """The cut itself, at the default seven days, ON THE TIER THAT HAS THE COST: the 8- and
     30-day runs are absent from the off-box snapshot, the 2-day and today's are whole (their
     `sub/` included — excluding the directory excludes the tree).
     """
-    offbox = _offbox_root(tmp_path)
+    offbox = offbox_root
     proc = _backup(home, root, SNAPSHOT_DAY, overrides={"MIRROR_ROOT": str(offbox)})
     _ok(proc)
     carried = _run_dirs(_copied(offbox))
@@ -141,12 +149,12 @@ def test_zero_carries_every_run_directory(home, root):
     assert "every run directory is carried" in proc.stdout, proc.stdout
 
 
-def test_an_offbox_mirror_drops_what_an_earlier_one_had_already_copied(home, root, tmp_path):
+def test_an_offbox_mirror_drops_what_an_earlier_one_had_already_copied(home, root, offbox_root):
     """The off-box mirror converges on the local snapshot MINUS the aged-out runs, even when an
     older off-box snapshot still holds one — `--delete --delete-excluded` is what makes the
     mirror a projection of tonight's local snapshot rather than an accumulation.
     """
-    offbox = _offbox_root(tmp_path)
+    offbox = offbox_root
     stale = offbox / "snapshots/.in-progress/routines/aged/runs" / _run_id(30)
     stale.mkdir(parents=True)
     (stale / "transcript.jsonl").write_text("copied before the cut existed", encoding="utf-8")
