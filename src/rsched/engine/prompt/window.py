@@ -1,10 +1,10 @@
 """Making the turn FIT — the model's window, the token calibration and the archive pass.
 
-The one prompt module allowed to rewrite the message list: the composed prompt is a CACHING
-CONTRACT — appended-to, never mutated — and compaction is a sanctioned exception that
-invalidates the provider cache deliberately. Every gate sizes in the engine's ESTIMATED tokens,
-against the window restated in that currency. A run never stalls on compaction: the middle is
-elided at once behind a deterministic digest and archived off the hot path. Recovery from a
+From turn one on, the only prompt module allowed to rewrite the message list (`floor` does so
+before the first request): the composed prompt is a CACHING CONTRACT — appended-to, never
+mutated — and compaction is a sanctioned exception. Every gate sizes in the engine's ESTIMATED
+tokens, against the window restated in that currency. A run never stalls on compaction: the
+middle is elided behind a deterministic digest and archived off the hot path. Recovery from a
 provider's overflow refusal builds on this (`engine/models/overflow.py`).
 """
 

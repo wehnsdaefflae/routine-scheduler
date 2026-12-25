@@ -1,7 +1,7 @@
 """The always-on prompt's SECTION TEXTS, written once per leg — so the whole prompt can be read.
 
 `history` and `observations` are already on disk in the transcript; this records the rest for
-the console. Re-composing at read time is no alternative: building the digest has side effects.
+the console. Re-composing at read time is no alternative: boot drains what the digest shows.
 The bounds are the contract: ONCE at boot, never per turn (the always-on prompt is re-sent
 verbatim); in the run dir, under the run's own retention; reading the composer's tuples and
 returning nothing the prompt path consumes; and never read back by the engine, which
