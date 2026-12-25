@@ -8,9 +8,9 @@ the finish gate, or dispatch → observation. Which handler owns which kind is a
 (ask_user in interact.py, library authoring in authoring.py, the effect kinds in
 executor.dispatch). Construction is loopsetup.py; the initial message list (kickoff or resume
 rehydration) boot.py; the between-turn feeds control.py and switches.py; the run's nudges
-loopnudge.py; how a run ends — finish/verdicts.py and the one close-out, finish/closeout.py; the top-level
-entry (run_routine) runtime.py. Sub-workflows run in parallel threads (subruns.py) and never
-outlive the parent.
+loopnudge.py; how a run ends — finish/verdicts.py and the one close-out, finish/closeout.py; the
+top-level entry (run_routine) runtime.py. Sub-workflows run in parallel threads (subruns.py) and
+never outlive the parent.
 """
 
 from __future__ import annotations
@@ -265,7 +265,8 @@ class EngineLoop:
 
     def _finish(self, action: dict) -> str | None:
         """The status when the finish stands, None when a guard set it aside for a turn — via
-        engine/finish/finishstands.py, never the gate itself: a RAISING guard must not cost the summary.
+        engine/finish/finishstands.py, never the gate itself: a RAISING guard must not cost the
+        summary.
         """
         # The reminder side fields ride a finish as `note` does; a `did`/`didnt` label is often
         # owed on exactly this turn.

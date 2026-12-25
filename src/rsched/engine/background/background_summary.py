@@ -4,8 +4,8 @@ A run may background a read or a fetch and get its turn back at once. Two of tho
 reach the model: one still RUNNING when the run ends, whose result is lost, and one that LANDED
 after the last turn boundary, whose result exists and sits in the transcript unread.
 `engine/background.settle` records both as observation events; this module turns them into the
-line `engine/finish/closeout.finish_run` appends to the summary — the one surface the operator and the
-next run actually read.
+line `engine/finish/closeout.finish_run` appends to the summary — the one surface the operator and
+the next run actually read.
 
 **The landed case speaks too**: the run concluded without evidence it was never shown, and a
 run cannot flag what it never saw (D195), so the engine has to.
