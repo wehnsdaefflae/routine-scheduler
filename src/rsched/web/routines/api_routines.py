@@ -13,10 +13,10 @@ from pydantic import BaseModel
 
 from rsched.config import ROUTINE_MODEL_ROLES, rolechecks, schedule, timezone
 from rsched.config.base import DEFAULT_LADDER, DEFAULT_TURN_INTERVAL
-from rsched.engine.budgets.turnwindow import run_row
 from rsched.engine.oversight.ladder import oversight_turns_for
 from rsched.fleet import lanes
 from rsched.machines import privilege
+from rsched.readmodels.run_view.rows import run_row
 from rsched.readmodels.stats.stats import monthly_spend
 from rsched.runs.gate_history import verdict as gate_verdict
 from rsched.scheduling import triggers as triggers_mod
@@ -153,7 +153,7 @@ def routine_detail(request: Request, slug: str) -> dict:
         "ledger_tail": ledger_tail,
         "files": files,
         "questions": info.open_questions,
-        # each row carries the WINDOW its turn count belongs to (engine/turnwindow.run_row,
+        # each row carries the WINDOW its turn count belongs to (readmodels/run_view/rows.run_row,
         # F564/D155) + the GATE verdict that decided that fire (runs/gate_history, R2764) —
         # None for a fire no gate judged
         "runs": [{**run_row(r), "gate": gate_verdict(r.dir)} for r in info.runs[:50]],

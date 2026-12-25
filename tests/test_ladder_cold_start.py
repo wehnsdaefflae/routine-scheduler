@@ -28,14 +28,14 @@ def _with_repeats(loop: _Loop, repeats: list) -> _Loop:
 
 
 def test_the_width_judgement_is_one_pure_predicate():
-    """It lives in the ladder's PURE half (`oversight`) because that is what it is — and the
+    """It lives in the ladder's PURE half (`dispatch`) because that is what it is — and the
     trigger has one call to it, so there is no second opinion about which windows are vacuous.
     """
-    from rsched.engine.oversight import oversight
+    from rsched.engine.oversight import dispatch
 
-    assert oversight.worth_a_rung(0) is False
-    assert oversight.worth_a_rung(1) is True
-    assert oversight.worth_a_rung(40) is True
+    assert dispatch.worth_a_rung(0) is False
+    assert dispatch.worth_a_rung(1) is True
+    assert dispatch.worth_a_rung(40) is True
 
 
 def test_a_person_s_escalation_at_turn_zero_does_not_dispatch_an_empty_window():

@@ -52,7 +52,7 @@ def pointed(ctx, name: str) -> None:
     its pointer FOLLOWED" — a layer whose pointers nobody reads is spending the run's attention,
     which is the scarce thing the tail shares with every other free layer. A DECLARED field on
     RunContext since F1063 step 3 — it was an undeclared attribute only because run_context.py
-    was at its size ceiling, which the metering split (engine/budgets/run_metering.py) paid off.
+    was at its size ceiling, which the metering split (engine/budgets/metering.py) paid off.
     """
     ctx.notes_pointed.add(name)
 

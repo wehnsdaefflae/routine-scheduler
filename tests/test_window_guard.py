@@ -85,7 +85,7 @@ def test_second_overflow_never_loops(make_routine):
 def test_stated_max_at_or_above_config_declines(make_routine):
     # 250,000 stated tokens = the configured window, so THIS guard declines: the catalog
     # entry is truthful and there is nothing to correct. The prompt is still over the wall,
-    # though, and since 2026-09-21 the oversize net (_recover_oversize_prompt) owns that
+    # though, and since 2026-09-21 the oversize net (shrink_prompt) owns that
     # case — it re-runs the shrink path under the provider's own figure. Here the prompt is
     # a single short message with no middle to elide and no body over the clamp minimum, so
     # shrinking is impossible and the turn dies LOUDLY naming its size, which is the point:

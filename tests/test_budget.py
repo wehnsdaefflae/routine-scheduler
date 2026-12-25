@@ -1,6 +1,6 @@
-"""The unified budget primitive (engine/budgets/budget.py): Budget + BudgetLedger + allocate."""
+"""The unified budget primitive (engine/budgets/ledger.py): Budget + BudgetLedger + allocate."""
 
-from rsched.engine.budgets.budget import Budget, BudgetLedger
+from rsched.engine.budgets.ledger import Budget, BudgetLedger
 
 
 def test_budget_limit_semantics():

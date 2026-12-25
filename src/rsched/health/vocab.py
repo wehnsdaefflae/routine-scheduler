@@ -255,7 +255,7 @@ EVENTS: dict[str, Event] = {
 
     # ---- a role's models --------------------------------------------------------------------
     "model_chain_exhausted": Event(
-        "A role's WHOLE fallback chain was unusable mid-turn (`engine/models/degrade`): ahead "
+        "A role's WHOLE fallback chain was unusable mid-turn (`engine/models/fallback`): ahead "
         "of the failure every member failed hard or is cooling, behind it every member is "
         "cooling or out of an allowance no cooldown restores. `model` is the chain HEAD (the "
         "key a sweep groups by), `last_model` the member that failed last; `chain_members` "
@@ -266,7 +266,7 @@ EVENTS: dict[str, Event] = {
         blocked="a role's WHOLE fallback chain was unusable — no model was "
                 "reachable ahead of the failure or behind it, so the turn could "
                 "not be taken: the detail names the chain head and the last model "
-                "tried (engine/models/degrade.py)"),
+                "tried (engine/models/fallback.py)"),
     "model_failover": Event(
         "One rung of a role's fallback chain failed hard mid-turn and the next served the "
         "turn. The run finishes `ok`, so nothing else says the primary stopped serving. "

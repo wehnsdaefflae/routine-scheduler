@@ -6,7 +6,7 @@ import pytest
 
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
 from rsched.engine.actions.shiftedfields import unkind_diagnosis
-from rsched.engine.models.completion import diagnose
+from rsched.engine.models.judge import diagnose
 
 
 def test_a_field_name_used_as_a_kind_is_named_as_a_field():
@@ -127,7 +127,7 @@ def test_a_real_kind_is_never_looked_up_even_if_a_util_shares_its_name(tmp_path)
 
 
 def test_the_seam_carries_the_loop_so_the_live_catalog_reaches_the_retry(tmp_path):
-    """`completion.diagnose` is the single composer every schema rejection reads. If it did
+    """`models/judge.diagnose` is the single composer every schema rejection reads. If it did
     not forward the loop, the catalog branch would be dead code in production."""
     loop = _catalog(tmp_path, "immich")
     assert "immich" in diagnose({"kind": "immich"}, loop)
@@ -141,7 +141,7 @@ def test_nothing_is_said_when_there_is_nothing_specific_to_say(kind):
 
 
 def test_the_one_seam_carries_it_so_every_rejection_path_gets_it():
-    """`completion.diagnose` is the single composer every schema rejection reads (the renamed
+    """`models/judge.diagnose` is the single composer every schema rejection reads (the renamed
     kind, the field shift). A diagnosis wired anywhere else would reach one path only."""
     assert "code-search" in diagnose({"kind": "code-search"})
     assert "field" in diagnose({"kind": "note", "note": "x"}).lower()

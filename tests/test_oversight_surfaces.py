@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from rsched.engine.loop import control
-from rsched.engine.oversight import ladder, oversight
+from rsched.engine.oversight import directive, ladder
 from rsched.runs.transcript import EVENT_TYPES, Transcript
 
 #: Every event type the ladder writes, read off the module rather than restated: a new record
@@ -239,7 +239,7 @@ def test_a_rendered_directive_is_the_text_the_injection_carries():
     """The prose half of the surface: what `render_directive` produces is what the console
     labels as the rung's, so the rung number has to be IN the text as well as on the record —
     a transcript read without the payload must still say who spoke."""
-    text = oversight.render_directive(
+    text = directive.render_directive(
         {"verdict": "off_track", "disposition": "redirect",
          "instruction": ["gate what you have"], "next_look": "", "next_rung_in": 6}, rung=1)
     assert "OVERSIGHT DIRECTIVE (rung 1)" in text

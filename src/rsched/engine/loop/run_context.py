@@ -18,8 +18,8 @@ from rsched.core.ids import run_id as make_run_id
 from rsched.core.paths import read_json, resolve_rel
 from rsched.endpoints import EndpointRegistry
 from rsched.endpoints.usage import fold_usage
-from rsched.engine.budgets.budgets_config import Budgets
-from rsched.engine.budgets.run_metering import RunMetering
+from rsched.engine.budgets.ledger import Budgets
+from rsched.engine.budgets.metering import RunMetering
 from rsched.runs.transcript import Transcript
 
 from . import status_snapshot

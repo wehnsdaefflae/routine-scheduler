@@ -1,5 +1,6 @@
 """D118 phase 1 — a read or a fetch marked `background: true`."""
 
+import re
 import threading
 import time
 
@@ -540,17 +541,16 @@ def test_every_add_usage_in_the_engine_goes_through_the_one_booking_point():
     import rsched.engine.loop.run_context as rc_mod
 
     # What is forbidden is folding into the RUN's usage from outside `add_usage` — not folding
-    # at all: `endpoints/completion.py` and `engine/loop/history.py` legitimately fold into their
+    # at all: `engine/models/completion.py` and `engine/loop/history.py` legitimately fold into their
     # OWN local totals (a per-completion sum, a replayed-leg total), which no budget reads and
-    # no background thread touches. An earlier version of this guard flagged those three lines
-    # and said nothing true; the claim is about the destination, so it names the destination.
+    # no background thread touches. The claim is about the destination, so it reads that alone.
     package = pathlib.Path(rc_mod.__file__).parents[2]
     offenders = []
     for path in sorted(package.rglob("*.py")):
         if path.name == "run_context.py":
             continue
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if "fold_usage(" in line and (".usage" in line or "ctx.usage" in line):
+            if re.search(r"fold_usage\([^,]*\.usage\b", line):   # its first argument: where to
                 offenders.append(f"{path.name}:{i}: {line.strip()}")
     assert not offenders, (
         "something folds into a run's usage outside RunContext.add_usage — background spend "

@@ -35,11 +35,10 @@ def test_the_three_questions_are_named_as_the_rungs_own_work(tmp_path):
 def test_worker_says_is_the_newest_tail_of_the_same_lines_not_a_second_source(tmp_path):
     """The relation the honest wording rests on, pinned so the two-source story cannot be
     re-invented: every `worker_says` line is also a `says` line of the interval."""
-    ctx = _Ctx(tmp_path, ladder={"enabled": True})
-    subs = _Subs(_Sub(summary=json.dumps(_directive())))
     lines = ["one.", "two.", "three.", "four."]
-    loop = _Loop(ctx, subs, lines, "Ship the thing.")
-    assert ladder._worker_answers(loop) == lines[-3:]
+    brief = _prompt_for(tmp_path, lines)
+    dispatch = json.loads(brief.split("```json\n")[1].split("\n```")[0])
+    assert dispatch["worker_says"] == lines[-3:]
 
 
 def test_the_counts_stay_the_evidence_when_the_two_disagree(tmp_path):

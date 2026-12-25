@@ -189,7 +189,7 @@ the entry must be re-pointed, graduated or removed rather than left to rot.
 
 ## The `decide` models have no person-labelled eval set
 
-- **Not covered:** the judge eval set measures the claim verifier only; the decision models are compared against the chat judge (`engine/models/decision_shadow.py`), never against a person.
+- **Not covered:** the judge eval set measures the claim verifier only; the decision models are compared against the chat judge (`engine/models/screening.py`), never against a person.
 - **Evidence:** the D259 order's corpus — disputed entries and `claims_unsupported` deferrals — is the verifier's record; the decision models leave no person-reviewable disagreement of their own.
 - **Declared:** 0.701.0 (2026-12-09)
 - **Clause:** "the `decide` models have no person-labelled eval set of their own"

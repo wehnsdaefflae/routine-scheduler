@@ -268,7 +268,7 @@ def test_effort_overrides_parse_per_role_and_refuse_junk():
 
 
 def test_the_engine_applies_an_effort_switch_without_touching_the_model(make_routine):
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.loop import EngineLoop
     from rsched.engine.loop.run_context import RunContext
     from rsched.engine.loop.switches import apply_model_switch

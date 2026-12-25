@@ -11,7 +11,7 @@ Two callers, ONE conversion (`_convert_media_to_text`) and ONE transcript record
 * `apply_media_fallback` — AFTER a provider refused the images (`engine/models/degrade.py`), so the
   retry is text-only and the content still reaches the model.
 * `media_preflight` — BEFORE a request whose serving model is not multimodal
-  (`engine/turntakeover.adopt_takeover`, the uncensored takeover), so the round-trip that
+  (`engine/models/serving.hand_over`, the uncensored takeover), so the round-trip that
   would be refused is never spent.
 
 Rewriting the message list breaks the prompt-CACHING contract deliberately; see window.py's
@@ -105,7 +105,7 @@ def media_preflight(loop, ref) -> bool:
     all. True when the prompt was converted, and then the transcript says WHY before the
     request rather than after a 400: the model named here is reading a description.
 
-    The uncensored takeover is the caller (`engine/turntakeover.adopt_takeover`): its model is
+    The uncensored takeover is the caller (`engine/models/serving.hand_over`): its model is
     bound non-multimodal on every routine here, while the refused turn may well carry media.
     `apply_media_fallback` recovered that case correctly, but only after the provider had
     already answered "does not support image inputs".

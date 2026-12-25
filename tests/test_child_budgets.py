@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from rsched.config import DEFAULT_BUDGETS, load_routine
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 
 OLD = ("max_subruns", "max_subrun_depth")
 NEW = ("max_child_runs", "max_child_depth")

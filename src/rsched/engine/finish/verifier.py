@@ -14,7 +14,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from rsched.core.schema_guard import SchemaViolation, extract_json
-from rsched.engine.context.compaction import _digest_line
+from rsched.engine.context.compaction import digest_line
 
 from . import claim_screen
 
@@ -73,7 +73,7 @@ def actions(loop: Any) -> str:
     lines = []
     for r in records:
         try:
-            lines.append(_digest_line(r))
+            lines.append(digest_line(r))
         except (KeyError, TypeError):
             continue        # a malformed record is not evidence; it must not break the judge
     if not lines:

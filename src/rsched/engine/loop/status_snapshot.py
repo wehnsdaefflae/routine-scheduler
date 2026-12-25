@@ -2,17 +2,32 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rsched.core import pidident
 from rsched.core.ids import now_iso
 from rsched.core.paths import atomic_write_json
 from rsched.engine.budgets import turnwindow
-from rsched.engine.budgets.budgets_config import _vm_hwm_kb
 from rsched.engine.finish import deliverables
 
 if TYPE_CHECKING:
     from .run_context import RunContext
+
+
+def _vm_hwm_kb() -> int | None:
+    """This engine process's peak resident memory in kB, or None where `/proc` cannot say.
+
+    Sampled by every status write, so the last one before the kernel kills a run says how close
+    to the host's memory it got.
+    """
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
 
 
 def write(ctx: RunContext) -> None:

@@ -4,8 +4,8 @@ DISPATCH covers the EFFECT kinds: util (the util runner lives here), shell (the 
 command — shellaction.py, which also screens the command text it RECORDS), the file
 kinds (read_file / write_file / edit_file — fileops.py; delete / move /
 mkdir — fsops.py), view_image (mediaops.py), the name-addressed stores (memory_read /
-memory_write / read_rule — memops.py) and list_models (llmaction.py, whose `llm` handler left
-with D288: reaching a model is a util capability, so no EFFECT kind buys inference any more).
+memory_write / read_rule — memops.py) and list_models (models/listmodels.py; reaching a
+model is a util capability, so no EFFECT kind buys inference).
 `script`, the third way a run executes code, is here but reached through
 actionroute.py, which puts the call-time secret gate in front of it and of `util`. Every other
 kind has its own handler there — the child-run kinds in subruns.py (`wait` in waitop.py),
@@ -26,7 +26,7 @@ from rsched.engine.files.reach import routine_root
 from rsched.engine.loop.control import cancelled_for_turn
 from rsched.engine.loop.run_context import RunContext, work_dir
 from rsched.engine.memory.memops import do_memory_read, do_memory_write, do_read_rule
-from rsched.engine.models.llmaction import do_list_models
+from rsched.engine.models.listmodels import do_list_models
 from rsched.engine.observations.capture import command_output
 from rsched.engine.observations.truncation import truncate
 from rsched.execution import process, utils_run

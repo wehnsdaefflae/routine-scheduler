@@ -7,7 +7,7 @@ import pytest
 from rsched.endpoints import errorsignal
 from rsched.endpoints.base import EndpointError
 from rsched.endpoints.transport import raise_for_status
-from rsched.engine.models import degrade, overflow
+from rsched.engine.models import fallback, overflow
 
 #: A billing cap whose MESSAGE carries overflow vocabulary. `error.code` says what it is.
 BILLING_400 = ('prov: HTTP 400: {"error":{"code":"billing_hard_limit_reached","message":'
@@ -36,14 +36,14 @@ def test_a_billing_cap_quoting_context_words_is_not_an_overflow() -> None:
     """`error.code` is a declared enum and says `billing_hard_limit_reached`. Under the phrase
     list this 400 WAS an overflow, so the window guard would shrink the run to 8,192 tokens on
     the strength of a sentence about a payment plan."""
-    assert overflow._is_overflow_text(BILLING_400) is False
+    assert errorsignal.is_overflow(errorsignal.of(BILLING_400)) is False
     assert overflow.parse_overflow_limit(BILLING_400) is None
 
 
 def test_a_vendor_overflow_no_phrase_covers_is_still_an_overflow() -> None:
     """The 2026-09-21 mode, structurally: `error.type` names the fault and the message states
     the pair. None of the four hint phrases appear, so the phrase list missed it entirely."""
-    assert overflow._is_overflow_text(STRUCTURED_OVERFLOW_400) is True
+    assert errorsignal.is_overflow(errorsignal.of(STRUCTURED_OVERFLOW_400)) is True
     assert overflow.parse_overflow_pair(STRUCTURED_OVERFLOW_400) == (1_200_000, 1_000_000)
 
 
@@ -51,7 +51,7 @@ def test_a_provider_quoting_the_engines_own_words_is_classed_by_its_status() -> 
     """`_FAILOVER_REASONS` matched the engine's OWN sentences — "refused the turn", "empty
     completion" — in whatever prose arrived, so a 500 that mentioned them was filed as a
     classifier refusal. A 500 is a server fault whatever its body says."""
-    assert degrade._failover_reason(EndpointError(MIMIC_500)) == "server"
+    assert fallback._failure_class(EndpointError(MIMIC_500)) == "server"
 
 
 def test_the_engine_declares_its_own_failure_class() -> None:
@@ -62,8 +62,8 @@ def test_the_engine_declares_its_own_failure_class() -> None:
                             signal=errorsignal.ErrorSignal(engine="refusal"))
     empty = EndpointError("empty completion x2",
                           signal=errorsignal.ErrorSignal(engine="empty"))
-    assert degrade._failover_reason(refused) == "refusal"
-    assert degrade._failover_reason(empty) == "empty"
+    assert fallback._failure_class(refused) == "refusal"
+    assert fallback._failure_class(empty) == "empty"
 
 
 def test_a_402_with_nothing_structured_is_retryable() -> None:

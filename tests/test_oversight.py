@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from rsched.engine.oversight import oversight
+from rsched.engine.oversight import directive, dispatch
 
 
 def _write_transcript(path, events):
@@ -33,7 +33,7 @@ def test_dispatch_carries_raw_say_lines_not_a_summary(tmp_path):
         _action(3, "write_file", "Writing the result."),
     ])
 
-    d = oversight.build_dispatch(t, goal="Ship the thing.", since_turn=0, turn=3,
+    d = dispatch.build_dispatch(t, goal="Ship the thing.", since_turn=0, turn=3,
                                 budget={"turns_left": 97, "max_turns": 100})
 
     assert d["says"] == ["Looking at the config.", "Reading the other half.",
@@ -50,7 +50,7 @@ def test_dispatch_histogram_counts_action_kinds(tmp_path):
         _action(3, "read_file", "c"), _action(4, "util", "d"),
     ])
 
-    d = oversight.build_dispatch(t, goal="g", since_turn=0, turn=4, budget={})
+    d = dispatch.build_dispatch(t, goal="g", since_turn=0, turn=4, budget={})
 
     assert d["histogram"] == {"read_file": 3, "util": 1}
 
@@ -61,7 +61,7 @@ def test_dispatch_covers_only_turns_since_the_last_rung(tmp_path):
     t = tmp_path / "transcript.jsonl"
     _write_transcript(t, [_action(n, "read_file", f"say {n}") for n in range(1, 8)])
 
-    d = oversight.build_dispatch(t, goal="g", since_turn=4, turn=7, budget={})
+    d = dispatch.build_dispatch(t, goal="g", since_turn=4, turn=7, budget={})
 
     assert d["says"] == ["say 5", "say 6", "say 7"]
     assert d["since_turn"] == 4
@@ -78,7 +78,7 @@ def test_dispatch_flags_an_action_string_repeated_more_than_twice(tmp_path):
         _action(4, "read_file", "Something else."),
     ])
 
-    d = oversight.build_dispatch(t, goal="g", since_turn=0, turn=4, budget={})
+    d = dispatch.build_dispatch(t, goal="g", since_turn=0, turn=4, budget={})
 
     assert d["repetition"], "a 3x identical action must raise a repetition signal"
     assert any("3" in s and "web-request" in s for s in d["repetition"])
@@ -98,9 +98,28 @@ def test_dispatch_flags_a_failed_call_retried_unchanged(tmp_path):
          "payload": {"ok": False, "text": "exit=2: usage: gu web-request ..."}},
     ])
 
-    d = oversight.build_dispatch(t, goal="g", since_turn=0, turn=2, budget={})
+    d = dispatch.build_dispatch(t, goal="g", since_turn=0, turn=2, budget={})
 
     assert any("unchanged" in s for s in d["repetition"]), d["repetition"]
+
+
+def test_a_util_that_exited_nonzero_is_a_failed_call(tmp_path):
+    """The shape a util, script or shell observation really has: `exit`, and no `ok` flag."""
+    t = tmp_path / "transcript.jsonl"
+    call = {"name": "web-request", "args": ["http://x"]}
+    failed = {"kind": "util", "name": "web-request", "exit": 2, "stdout": "", "stderr": "usage"}
+    _write_transcript(t, [
+        _action(1, "util", "Fetch.", **call),
+        {"type": "observation", "turn": 1, "payload": failed},
+        _action(2, "util", "Fetch again.", **call),
+        {"type": "observation", "turn": 2, "payload": {**failed, "exit": 0}},
+        _action(3, "util", "And again, though it worked.", **call),
+    ])
+
+    d = dispatch.build_dispatch(t, goal="g", since_turn=0, turn=3, budget={})
+
+    assert [s for s in d["repetition"] if "unchanged" in s] == [
+        "a util:web-request action failed at turn 1 and was retried unchanged at turn 2"]
 
 
 def test_dispatch_needs_no_model_and_no_network(tmp_path):
@@ -109,9 +128,10 @@ def test_dispatch_needs_no_model_and_no_network(tmp_path):
     t = tmp_path / "transcript.jsonl"
     _write_transcript(t, [_action(1, "read_file", "x")])
 
-    d = oversight.build_dispatch(t, goal="g", since_turn=0, turn=1, budget={})
+    d = dispatch.build_dispatch(t, goal="g", since_turn=0, turn=1, budget={})
 
-    assert set(oversight.DISPATCH_KEYS) <= set(d)
+    assert {"goal", "since_turn", "turn", "says", "histogram", "repetition", "stopping", "budget",
+            "worker_questions"} <= set(d)
     # the worker's three questions are ASKED here and answered by the worker itself
     assert d["worker_questions"] and len(d["worker_questions"]) == 3
 
@@ -122,7 +142,7 @@ def test_dispatch_on_an_empty_interval_is_still_a_dispatch(tmp_path):
     t = tmp_path / "transcript.jsonl"
     _write_transcript(t, [_action(1, "read_file", "x")])
 
-    d = oversight.build_dispatch(t, goal="g", since_turn=9, turn=9, budget={})
+    d = dispatch.build_dispatch(t, goal="g", since_turn=9, turn=9, budget={})
 
     assert d["says"] == []
     assert d["histogram"] == {}
@@ -134,7 +154,7 @@ def test_valid_directive_round_trips():
     ok = {"verdict": "drifting", "disposition": "redirect",
           "instruction": ["Stop re-reading the config.", "Write the file."],
           "next_look": "Whether a write_file actually happened.", "next_rung_in": 10}
-    assert oversight.validate_directive(ok, cap=20) == ok
+    assert directive.validate_directive(ok, cap=20) == ok
 
 
 @pytest.mark.parametrize(("bad", "why"), [
@@ -153,14 +173,14 @@ def test_malformed_directive_is_refused(bad, why):
     """Every rejection names the field. A supervisor whose output is silently coerced is a
     supervisor whose authority nobody can audit."""
     with pytest.raises(ValueError):
-        oversight.validate_directive(bad, cap=20)
+        directive.validate_directive(bad, cap=20)
 
 
 def test_continue_may_not_carry_instruction():
     """Constraint 1 of the design, enforced at the schema rather than at the injection site:
     'a continue verdict must inject NOTHING'. Fails if a continue can smuggle prose down."""
     with pytest.raises(ValueError):
-        oversight.validate_directive(
+        directive.validate_directive(
             {"verdict": "on_track", "disposition": "continue",
              "instruction": ["Keep going but also do this."]}, cap=20)
 
@@ -168,14 +188,14 @@ def test_continue_may_not_carry_instruction():
 def test_next_rung_in_is_capped_at_n():
     """A supervisor may shorten its own next interval; it may never lengthen it past the
     operator's n. Fails if a supervisor can switch itself off by answering 9999."""
-    d = oversight.validate_directive(
+    d = directive.validate_directive(
         {"verdict": "on_track", "disposition": "continue", "next_rung_in": 9999}, cap=15)
     assert d["next_rung_in"] == 15
 
 
 def test_directive_renders_for_the_worker_only_when_it_says_something():
     """The rendering is what the worker reads, so it is tested as prose, not as a dict."""
-    text = oversight.render_directive(
+    text = directive.render_directive(
         {"verdict": "stalled", "disposition": "narrow",
          "instruction": ["Drop the browser probe.", "Land the parser test."],
          "next_look": "Whether the parser test exists.", "next_rung_in": 8}, rung=1)
@@ -183,5 +203,5 @@ def test_directive_renders_for_the_worker_only_when_it_says_something():
     assert "Drop the browser probe." in text and "Land the parser test." in text
     assert "rung 1" in text.lower()
 
-    assert oversight.render_directive(
+    assert directive.render_directive(
         {"verdict": "on_track", "disposition": "continue"}, rung=1) == ""

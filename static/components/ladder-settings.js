@@ -20,7 +20,7 @@ import { el } from "/static/util.js";
 //: fewer turns than this hands back nothing, which reads as `continue`.
 const MIN_TURNS = 4;
 
-/** n // 2 + 1, floored — engine/ladder.oversight_turns_for, so the hint cannot drift from it. */
+/** n // 2 + 1, floored — engine/oversight/ladder.oversight_turns_for, so the hint cannot drift from it. */
 export function derivedTurns(interval) {
   return Math.max(Math.floor(interval / 2) + 1, MIN_TURNS);
 }

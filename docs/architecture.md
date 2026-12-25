@@ -60,9 +60,10 @@ The turn loop (`engine/loop/loop.py`) is the heart — `EngineLoop.run` spells t
 one place, each step's body a method named for it; `engine/loop/runtime.py` is the entry above it
 (`run_routine`, workflow loading/decomposition), `engine/loop/boot.py` the initial message list
 (kickoff or resume rehydration — the once-only guards included, in the scope
-`engine/loop/guardscope.py` defines), `engine/models/completion.py` the get-one-valid-action side (schema
-retries, model failover incl. classifier refusals, refusal clarification, media fallback, the
-compaction gate), with `engine/loop/wrongturn.py` the MEASUREMENT beside it — a turn that comes back
+`engine/loop/guardscope.py` defines), `engine/models/completion.py` the get-one-valid-action side (the
+schema retries; `models/serving.py` which model answers the turn, `models/judge.py` the checks its
+reply must pass, `models/degrade.py` what recovers a turn that brought none, `models/fallback.py`
+the step down the chain), with `engine/loop/wrongturn.py` the MEASUREMENT beside it — a turn that comes back
 well-formed and WRONG files `wrong_turn_detected` (every net in `engine/models/degrade.py` answers a
 turn that failed to ARRIVE; a wrong one is, to that ladder, a success), changing no effort, no
 model and no retry: R2652's first increment is the trigger alone, so the rate can justify the
@@ -104,15 +105,15 @@ user (`schedule_run`, `report`) beside their renderers `observations/routines.py
 `engine/finish/donothing.py` the `do_nothing` action (D186) — a run's first-class statement that
 nothing was due and why, whose `grounds_a_finish` predicate is also the one both the live loop
 and `boot`'s resume rebuild ask before counting an observation towards the fabrication guard, and `engine/models/overflow.py` the
-provider-overflow vocabulary and the two request-fault nets (`_shrink_window_to_provider`,
-`_recover_oversize_prompt`) that sit under the compaction gate in `engine/prompt/window.py`. Each turn:
+provider-overflow vocabulary and the two request-fault nets (`shrink_window`,
+`shrink_prompt`) that sit under the compaction gate in `engine/prompt/window.py`. Each turn:
 check budgets → pause gate → drain injected user messages (`inbox.py`) → announce finished subruns →
 get ONE valid action from the model (3 attempts: up to 2 schema-retries) → dispatch → append the observation →
 repeat until `finish`. A `finish` emitted while an undrained user message waits (the message landed
 AFTER this turn's drain — the finish-window race, R108) is deferred, not executed: the loop rejects
 it as an observation and delivers the message as the next turn, so no instruction needs a manual
 "resume" to be seen; only the spent reserved-finish turn ends anyway, its summary naming the
-still-queued message (delivered by the next leg's boot drain). **Budgets are one unified primitive** (`engine/budgets/budget.py`: a `Budget` = a stop
+still-queued message (delivered by the next leg's boot drain). **Budgets are one unified primitive** (`engine/budgets/ledger.py`: a `Budget` = a stop
 condition over a resource, a `BudgetLedger` over them, `allocate()` for child slices) shared by the run,
 a conversation reply window, a subtask, and a subrun — `RunContext` holds the live meter, the ledger holds
 the limits (single-writer status.json preserved).
@@ -616,7 +617,7 @@ declares `allow_empty`. It deliberately holds no retry, failover or schema repai
 policies the callers differ on, and folding them in would make one site's recovery another site's
 surprise. One policy is shared on top of it: `endpoints/askjson.py` asks the system model for a
 schema-valid object with one repair round and never raises, for the flows a person is waiting on (a
-new routine's description, a settings recommendation). A run's TURN completion is not a subcall — it keeps `engine/models/completionrequest.py`,
+new routine's description, a settings recommendation). A run's TURN completion is not a subcall — it keeps `engine/models/completion.py`,
 which carries the contract delivery the retry loop needs.
 
 Whether that caching is actually WORKING is a measured reading, not an assumption:
@@ -659,7 +660,7 @@ the system model (`config.base.uncensored_model`; `off` refers nothing for one r
 generation/suggestion). `system_tool_call_model` SHIPS EMPTY, so nothing moved at the release:
 before it existed there was no instance default for the role at all, and 31 of 32 routines
 therefore resolved `main` and `tool_call` to one model — a `role_swap: cheap` turn saved exactly
-nothing while the run believed it did. The swap itself (`engine/roleswap._resolve`) therefore
+nothing while the run believed it did. The swap itself (`engine/models/roleswap._resolve`) therefore
 takes the routine's own `tool_call` only when it DIFFERS from `main`, and otherwise the instance's
 tool-call default — a routine shipping `tool_call == main` still swaps down (F886). A single `child` call may override its model per call
 (`model:` a role — main|tool_call|uncensored — or a CATALOG model name; D81, extended by
@@ -686,7 +687,7 @@ Editing a catalog model updates every routine that names it. **Failover** (`endp
 is two-level: a hard EndpointError anywhere (marked centrally in `InstrumentedEndpoint`) puts that
 (endpoint, model id) in a 5-min process-local COOLDOWN, and every role resolution
 (`for_model`/`for_uncensored`/`for_system`) picks the first not-cooling chain member — while the
-engine's turn completion (`completion.py`) additionally advances down the chain MID-TURN on a hard
+engine's turn completion (`models/fallback.py`) additionally advances down the chain MID-TURN on a hard
 failure, logging the switch as a transcript `error` event with a `failover` payload (never a new
 event type) and stamping each turn's `usage.model` with the model that actually served it, so
 status.json (`ctx.main_model`) and spend attribution stay truthful. Advancing is forward-only
@@ -857,7 +858,7 @@ and the capabilities digest's catalog listing):
   them; a child run picks its pattern from the catalog and never drafts one),
   `budgets:` (max_turns — ONE resume WINDOW, which a resume re-bases (`budget_base_turn`), so it
   is NOT a ceiling on a run / max_total_turns — the RUN-SPANNING cap over every window, which
-  defaults to 3x max_turns (`engine/turnwindow`) rather than unlimited, an explicit value
+  defaults to 3x max_turns (`engine/budgets/ledger`) rather than unlimited, an explicit value
   winning, `-1` included / wall_clock_min /
   total_tokens / max_cost (whole-$ ceiling on NOTIONAL spend — `endpoints/usage.dollars_spent`:
   `usage["notional"]`, stamped on every completion at the pricing seam whatever transport carried
@@ -873,7 +874,7 @@ and the capabilities digest's catalog listing):
   its watcher, never as a reserved name), validated in `rsched/scheduling/triggers.py`, added, edited and removed in the routine
   page's Triggers section and saved by its one accept (never by a run; the library-sync
   routine's export REDACTS trigger tokens).
-  `ladder:` — the ESCALATION LADDER's user half (`engine/oversight/ladder.py`, `engine/oversight/oversight.py`):
+  `ladder:` — the ESCALATION LADDER's user half (`engine/oversight/ladder.py`, `dispatch.py`, `directive.py`):
   `enabled` (default **false**, so no live routine is supervised until someone opts it in) and
   `rung_height` (default 3 — the ladder's HEIGHT IN RUNGS, i.e. the recursion limit; a SEMANTIC
   ceiling: by the third rung the distinct questions are exhausted, and it is additionally floored

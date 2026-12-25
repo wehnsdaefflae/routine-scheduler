@@ -229,14 +229,14 @@ def test_the_composed_section_is_the_full_dump_on_an_unenforced_wire():
 
 
 def test_the_turn_head_is_wired_to_send_it():
-    """The predicate proves nothing if no turn asks it. `turntakeover.serve_turn_head` is the
+    """The predicate proves nothing if no turn asks it. `serving.serve_turn_head` is the
     one function that knows which endpoint is about to serve, so both of its branches — the
     ordinary chain and the uncensored takeover — go through the same check.
     """
-    from rsched.engine.models import turntakeover
-    source = Path(turntakeover.__file__).read_text(encoding="utf-8")
-    assert source.count("_contract_if_unenforced(loop, endpoint)") == 3, (
-        "both branches of serve_turn_head must ask, and the helper must exist: a turn served "
+    from rsched.engine.models import serving
+    source = Path(serving.__file__).read_text(encoding="utf-8")
+    assert source.count("_contract_if_unenforced(loop, serving.endpoint)") == 2, (
+        "both branches of serve_turn_head must ask: a turn served "
         "with no grammar and only the field index has no statement of the contract at all")
     assert "schemaindex.send_the_contract" in source
 

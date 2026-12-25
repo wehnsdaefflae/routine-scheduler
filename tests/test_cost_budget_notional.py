@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 
 

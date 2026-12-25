@@ -37,7 +37,7 @@ def test_each_turn_is_recorded(make_routine, scripted):
     # the orchestrator turns are kind "turn" on the scripted endpoint. A well-formed action
     # buys NO refusal classification: a refusal is prose, while a reply carrying a JSON object
     # is at worst a malformed action, and classifying those cost a serial model round-trip per
-    # malformed reply (`completion._is_prose_reply`). So this run's stream is turns only.
+    # malformed reply (`refusal.is_prose`). So this run's stream is turns only.
     turns = [r for r in started if r["kind"] == "turn"]
     assert len(turns) >= 2 and all(r["endpoint"] == "scripted" for r in turns)
     assert not any("refusal" in r["purpose"] for r in started)

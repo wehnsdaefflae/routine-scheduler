@@ -13,7 +13,7 @@ import yaml
 
 from helpers import pid_alive, server_for
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.control import request_abort
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.runtime import run_routine

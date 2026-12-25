@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from ladder_fakes import _Ctx, _directive, _Loop, _Sub, _Subs
+from rsched.engine.loop import switches
 from rsched.engine.oversight import ladder
 
 
@@ -48,7 +49,7 @@ def test_the_request_names_the_person_as_the_reason_so_a_reader_can_tell_who_ask
 
     dispatch = [p for k, p in ctx.transcript.events if k == "oversight_dispatch"]
     assert dispatch, ctx.transcript.kinds()
-    assert dispatch[0]["reason"] == ladder.REQUESTED_BY_PERSON, dispatch[0]
+    assert dispatch[0]["reason"] == switches.REQUESTED_BY_PERSON, dispatch[0]
 
 
 def test_one_ask_is_one_rung(tmp_path):

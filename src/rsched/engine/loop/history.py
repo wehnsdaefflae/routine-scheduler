@@ -267,7 +267,7 @@ def prior_counters(status: dict) -> dict:
 
 
 #: How many prior legs' windows status.json keeps: a resume chain is bounded at three windows
-#: (`turnwindow.TOTAL_TURN_MULTIPLE`), plus the one that re-armed it.
+#: (`budgets/ledger.TOTAL_TURN_MULTIPLE`), plus the one that re-armed it.
 MAX_PRIOR_LEGS = 4
 
 

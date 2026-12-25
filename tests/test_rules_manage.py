@@ -252,7 +252,7 @@ def test_user_bound_rule_reaches_a_live_run_once(make_routine, tmp_path, lib):
     """
     from rsched.config import ServerConfig, load_routine
     from rsched.core.paths import atomic_write_json
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
     from rsched.engine.loop.switches import apply_rule_additions
     from rsched.runs.transcript import Transcript, read_events

@@ -17,7 +17,7 @@ caution could not apply, about seven interrupts a day across the instance.
   after the file's existence has changed. One turn would render two different strings over time.
 
 So the fact is stamped ONCE, at the single seam every action passes through
-(`completion.judge`), and travels with that action — the house's own precedent,
+(`models/judge.judge`), and travels with that action — the house's own precedent,
 `kindaliases.Spelled`. An attribute alone does not survive, because the transcript records
 `screened_action(action)`, a plain dict copy; so it is also recorded as an EVENT key, and
 `restore` puts it back on a replayed payload. Payload keys stay the model's own: what is

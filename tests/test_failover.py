@@ -198,7 +198,7 @@ def test_resolve_chain_follows_fallbacks_transitively(tmp_path):
     declared `[Opus high]`, `Opus high` declared nothing, and both sat on the same cliproxy
     endpoint — so the chain was two models in one failure domain. One credential expiry on
     2026-09-14 killed eight routines at turn 0, and the same empty walk ends a run on a
-    classifier refusal (engine/degrade walks this chain for both).
+    classifier refusal (engine/models/fallback walks this chain for both).
     """
     reg = EndpointRegistry(_nested_server(tmp_path / "routines"))
     names = [ref.name for _, ref in reg.resolve_chain("astra")]

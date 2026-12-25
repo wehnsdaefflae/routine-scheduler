@@ -8,33 +8,34 @@ from chain_registry import VALID, _ChainRegistry
 from loop_endpoints import _FakeEndpoint, _loop
 from rsched.endpoints import failover
 from rsched.endpoints.base import Completion, EndpointError
-from rsched.engine.models.completion import _adopt_model, _is_prose_reply, next_action
+from rsched.engine.models import serving
+from rsched.engine.models.completion import next_action
+from rsched.engine.models.refusal import is_prose
 
 
 def test_a_switched_to_model_gets_the_prompt_re_fit_to_its_window(monkeypatch):
-    from rsched.engine.models import completion as completion_mod
-
     fitted = []
-    monkeypatch.setattr(completion_mod, "compact_if_needed",
+    monkeypatch.setattr(serving, "compact_if_needed",
                         lambda _loop, endpoint, ref: fitted.append((endpoint, ref.model)))
-    monkeypatch.setattr(completion_mod, "_override_window", lambda _loop, ref: ref)
+    monkeypatch.setattr(serving, "_override_window", lambda _loop, ref: ref)
 
     loop = SimpleNamespace(ctx=SimpleNamespace(main_model=""))
     small = SimpleNamespace(endpoint="openrouter", model="glm-5.2-free", context_tokens=32_768)
 
-    endpoint, ref = _adopt_model(loop, ("ep2", small))
+    turn = serving.Serving([], "ep1", SimpleNamespace(endpoint="otari", model="big"))
+    serving.adopt(loop, turn, ("ep2", small))
 
-    assert (endpoint, ref) == ("ep2", small)
+    assert (turn.endpoint, turn.ref) == ("ep2", small)
     assert fitted == [("ep2", "glm-5.2-free")], "the new model's window must re-fit the prompt"
     assert loop.ctx.main_model == "openrouter/glm-5.2-free"
 
 
 def test_only_a_prose_reply_reaches_the_refusal_classifier():
-    assert _is_prose_reply("I can't help with that. It would be unsafe.") is True
-    assert _is_prose_reply("") is True
+    assert is_prose("I can't help with that. It would be unsafe.") is True
+    assert is_prose("") is True
     # a JSON object that merely failed VALIDATION is a malformed action, not a decline
-    assert _is_prose_reply('{"kind": "util", "say": "go"}') is False
-    assert _is_prose_reply('Sure:\n```json\n{"kind": "finish"}\n```') is False
+    assert is_prose('{"kind": "util", "say": "go"}') is False
+    assert is_prose('Sure:\n```json\n{"kind": "finish"}\n```') is False
 
 
 def test_a_compaction_mid_turn_still_drops_the_turns_retry_debris(make_routine, monkeypatch):
@@ -44,8 +45,6 @@ def test_a_compaction_mid_turn_still_drops_the_turns_retry_debris(make_routine, 
     used to cut at, which the compacted list no longer reached, so all three rode along for
     the rest of the run and were re-read on every turn.
     """
-    from rsched.engine.models import completion as completion_mod
-
     malformed = Completion(text='{"kind": "util", "say": "no name"}', parsed=None,
                            usage={"in": 1, "out": 1})
     head = _FakeEndpoint([malformed, EndpointError("head: HTTP 503 overloaded")])
@@ -61,7 +60,7 @@ def test_a_compaction_mid_turn_still_drops_the_turns_retry_debris(make_routine, 
         if ref.model == "tail-model":
             lp.messages = [lp.messages[0], digest, *lp.messages[-3:]]
 
-    monkeypatch.setattr(completion_mod, "compact_if_needed", refit)
+    monkeypatch.setattr(serving, "compact_if_needed", refit)
     try:
         action, _usage = next_action(loop)
     finally:

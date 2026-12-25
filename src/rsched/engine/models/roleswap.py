@@ -1,18 +1,9 @@
-"""The RUN-CHOSEN ROLE SWAP — a run drops itself to the cheap model, and climbs back (D185).
+"""The model swap a run makes on itself: down to the cheap model for mechanical work, and back.
 
-The run itself decides when, because a stage- or turn-count rule is wrong for any run whose hard
-thinking comes late. It is a SIDE FIELD like `note` and `remind`, not an action KIND: a
-dedicated action would spend a full turn of the expensive model asking to become cheap.
-
-The swap is the mechanism of the console's mid-run switch (`switches.apply_model_switch`):
-assign `ctx.routine.models["main"]`. `endpoints.for_model` re-resolves the role every turn, so
-model, window and effort self-correct at the next completion; the run is told by an ENGINE NOTE.
-
-`cheap` serves `main` from the `tool_call` role: the routine's own when it differs from `main`,
-else the instance's default (`config.base.role_default_model`); `strong` restores the model
-configured for `main`. Both positions name a model the OPERATOR configured, so a run cannot
-escalate onto one nobody chose. The per-turn model stamp on the transcript makes every swap
-auditable after the fact.
+Only the run knows when its hard thinking is over, so it decides, through a side field that costs
+no turn. The swap reassigns `ctx.routine.models["main"]`, which every turn resolves afresh, as the
+console's mid-run switch does. Both positions name models the operator configured, so a run can
+never move onto one nobody chose.
 """
 
 from __future__ import annotations
@@ -25,11 +16,10 @@ from rsched.engine.loop import enginenote
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
 
-#: The two positions — deliberately not a free-text model name: a run picks a POSITION on its
-#: routine's configured pair, never an arbitrary model.
+#: What a run may ask for: a position on the pair its operator configured, never a model name.
 POSITIONS = ("cheap", "strong")
 
-#: The `role_swap` side field — the micro-doc the model reads is this description.
+#: The `role_swap` side field; the model reads this description.
 ROLE_SWAP_FIELD = {
     "type": "string", "enum": list(POSITIONS),
     "description": (
@@ -45,33 +35,26 @@ ROLE_SWAP_FIELD = {
 
 
 def field_problems(action: dict) -> list[str]:
-    """Reject a `role_swap` value that is not a position, inside the schema-retry cycle.
-
-    The schema enum's check for a provider that does not constrain decoding. Whether the
-    position can be SERVED is decided at apply time: that is a config fact, and refusing the
-    action for it would cost a turn the run cannot fix.
+    """The schema enum's check, for a provider that does not constrain decoding. Whether the
+    position can be served is `apply`'s to say: the run could not fix that by asking again.
     """
     want = action.get("role_swap")
-    if want is None:
+    if want is None or want in POSITIONS:
         return []
-    if want not in POSITIONS:
-        return [f"role_swap must be one of {list(POSITIONS)}"]
-    return []
+    return [f"role_swap must be one of {list(POSITIONS)}"]
 
 
-#: Why a position could not be served — the two causes `cheap_model` collapses into None, kept
-#: apart so the engine note names the one that fired (their fixes are opposite).
-UNSET = "unset"   # the role resolves to nothing: no routine model, no instance default
-SAME = "same"     # every candidate resolves to the model `main` is already being served from
+# Why there is no cheap model to swap to. Kept apart because their fixes are opposite.
+UNSET = "unset"   # neither the routine nor the instance names a tool-call model
+SAME = "same"     # every one that is named is the model `main` already resolves to
 
 
 def _resolve(ctx: RunContext) -> tuple[str | None, str]:
-    """(the distinct cheap model, or None; the cause when None — `UNSET` or `SAME`).
+    """`(cheap model, "")`, or `(None, UNSET | SAME)`.
 
-    Candidates in order: the routine's own `tool_call`, then the instance's tool-call default
-    (`role_default_model`). The first that DIFFERS from what `main` resolves to wins, so a
-    routine whose own pair is degenerate (`tool_call == main`, as settings patterns ship it)
-    still swaps down to the instance's cheap model instead of to itself.
+    The routine's own `tool_call` comes before the instance's default, and the first that differs
+    from what `main` resolves to wins: a routine whose own pair is one model still swaps down to
+    the instance's cheap one.
     """
     models = ctx.routine.models
     server = ctx.server
@@ -86,20 +69,18 @@ def _resolve(ctx: RunContext) -> tuple[str | None, str]:
 
 
 def cheap_model(ctx: RunContext) -> str | None:
-    """The DISTINCT cheap model this run's turns can be served from, or None when there is none."""
+    """The cheap model this run's turns can be served from, or None when none differs from main."""
     return _resolve(ctx)[0]
 
 
 def cheap_unservable(ctx: RunContext) -> str:
-    """Which cause made `cheap_model` answer None — `UNSET`, `SAME`, or "" when it found one."""
+    """Why `cheap_model` answered None (`UNSET` or `SAME`), or "" when it found one."""
     return _resolve(ctx)[1]
 
 
 def _target(ctx: RunContext, want: str) -> str | None:
-    """The catalog model NAME `main` should resolve to for `want`, or None if it already does.
-
-    `ctx.configured_main` records what the routine configured for `main` before any swap — set
-    by the first swap, because `ctx.routine.models` is what gets mutated.
+    """The catalog model `main` should name for this position, or None when there is none. The
+    strong one is what the first swap recorded, since a swap overwrites the routine's own.
     """
     if want == "cheap":
         return cheap_model(ctx)
@@ -107,24 +88,21 @@ def _target(ctx: RunContext, want: str) -> str | None:
 
 
 def apply(loop, action: dict) -> None:
-    """Honour an accepted action's `role_swap`. Called where `note` is filed (loop._land), so
-    the swap lands on the NEXT completion and never on the turn that asked for it.
+    """Honour an accepted action's `role_swap`: the next completion is the first it changes.
 
-    Best-effort by construction: a swap that cannot be served must not cost the run a turn, so
-    an unserveable position is NAMED to the run as an engine note and otherwise ignored. The run
-    keeps its context; only the model answering changes.
+    A position that cannot be served must not cost the run a turn, so the run is told and nothing
+    else happens.
     """
     want = str(action.get("role_swap") or "")
     if want not in POSITIONS:
         return
     ctx = loop.ctx
     models = ctx.routine.models
-    if ctx.configured_main is None:      # recorded ONCE, and "" is a recorded value
+    if ctx.configured_main is None:      # recorded once; "" records that none was configured
         ctx.configured_main = models.get("main") or ""
     target = _target(ctx, want)
     if not target:
-        # `strong` with no recorded main climbs back out of a swap on a routine that configures
-        # no `main`: REMOVING the override restores the instance default, as before the swap.
+        # The routine configures no `main`: removing the override restores the instance default.
         if want == "strong" and "main" in models:
             models.pop("main")
             enginenote.append(
@@ -135,7 +113,6 @@ def apply(loop, action: dict) -> None:
         tail = ("so your turns continue on the model that is answering them. "
                 "Do not retry the swap.")
         if want == "cheap" and cheap_unservable(ctx) == SAME:
-            # Configured, but equal to `main` — not "configures no tool_call model".
             enginenote.append(
                 loop, f"role_swap={want} could not be served: this routine's tool_call model "
                       f"and this instance's default for it are both the same model as its "
@@ -147,7 +124,7 @@ def apply(loop, action: dict) -> None:
                       f"sets no fleet default for it, {tail}")
         return
     if models.get("main") == target:
-        return   # already there — a repeated swap is not an error and needs no note
+        return   # already there: a repeated swap needs no note
     models["main"] = target
     enginenote.append(
         loop, f"role_swap={want}: your turns are now answered by `{target}` (the "

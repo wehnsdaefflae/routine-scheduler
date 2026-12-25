@@ -10,7 +10,7 @@ from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.actionschema import ACTION_SCHEMA
 from rsched.engine.asks import askbatch
 from rsched.engine.asks.interact import handle_ask
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import Transcript
 

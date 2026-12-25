@@ -10,7 +10,7 @@ implementation, ONE permission path, ONE telemetry row.
 THE SPELLING IS STILL MEASURABLE. The landed `assistant_action` event carries `spelled: <alias
 kind>` beside `turn` and `phase` — an EVENT key, never a payload key, so the action recorded,
 replayed and sent back to the model is the util call alone — which is how `rsched census` counts
-an alias kind it could otherwise never see. `completion.judge` wraps the normalized action in
+an alias kind it could otherwise never see. `models/judge.judge` wraps the normalized action in
 `Spelled`; the mark travels WITH that one action to `loop._land`, so each element of a chain
 carries its own.
 

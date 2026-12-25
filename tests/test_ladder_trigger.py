@@ -14,7 +14,7 @@ from ladder_fakes import (
     _Sub,
     _Subs,
 )
-from rsched.engine.oversight import ladder, oversight
+from rsched.engine.oversight import directive, ladder
 
 # -- the knobs ---------------------------------------------------------------------------
 
@@ -217,9 +217,9 @@ def test_the_supervisor_runs_on_its_own_pattern_never_the_generic_one(tmp_path):
     ladder.escalate(_Loop(ctx, subs), "interval",
                     {"enabled": True, "turn_interval": 15, "rung_height": 3, "oversight_turns": 15})
     prompt = subs.calls[0]["action"]["prompt"]
-    for verdict in oversight.VERDICTS:
+    for verdict in directive.VERDICTS:
         assert verdict in prompt
-    for disposition in oversight.DISPOSITIONS:
+    for disposition in directive.DISPOSITIONS:
         assert disposition in prompt
 
 
@@ -258,6 +258,18 @@ def test_a_supervisors_next_rung_in_shortens_its_own_interval_but_cannot_lengthe
     ladder.escalate(_Loop(ctx, subs), "interval",
                     {"enabled": True, "turn_interval": 15, "rung_height": 3, "oversight_turns": 15})
     assert ctx.next_rung_in == 15
+
+
+def test_a_directive_that_names_no_next_rung_keeps_the_configured_interval(tmp_path):
+    """`next_rung_in` is optional in a valid directive; leaving it out must not lose the rest."""
+    ctx = _Ctx(tmp_path)
+    answer = _directive()
+    del answer["next_rung_in"]
+    ladder.escalate(_Loop(ctx, _Subs(_Sub(summary=json.dumps(answer)))), "interval",
+                    {"enabled": True, "turn_interval": 15, "rung_height": 3, "oversight_turns": 15})
+    assert ctx.next_rung_in == 15
+    assert ctx.transcript.kinds() == ["oversight_dispatch", "oversight_directive"]
+    assert len(list((tmp_path / "inbox").glob("msg-*.json"))) == 1
 
 
 # -- oversight may never fail the worker -------------------------------------------------

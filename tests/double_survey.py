@@ -27,7 +27,7 @@ NOT_SUITE = frozenset({"double_survey.py", "test_double_conformance.py"})
 IMPERSONATED: dict[str, tuple[Path, str]] = {
     "loop": (SRC / "engine" / "loop" / "loop.py", "EngineLoop"),
     "ctx": (SRC / "engine" / "loop" / "run_context.py", "RunContext"),
-    "budgets": (SRC / "engine" / "budgets" / "budgets_config.py", "Budgets"),
+    "budgets": (SRC / "engine" / "budgets" / "ledger.py", "Budgets"),
     "transcript": (SRC / "runs" / "transcript.py", "Transcript"),
     # `routine` is the pydantic RoutineConfig, and it is checkable by exactly the same `ast`
     # pass: pydantic POPULATES an instance from a dict, but the SURFACE is declared in the file
@@ -168,7 +168,7 @@ def _inherited(cls: ast.ClassDef, path: Path) -> set[str]:
     """What `cls` inherits from a base declared beside it under `src/rsched`.
 
     A class the suite impersonates may be SPLIT — `RunContext` carries its budget metering in
-    `engine/run_metering.RunMetering` since F1063 step 3 — and the methods that moved are still
+    `engine/budgets/metering.RunMetering` since F1063 step 3 — and the methods that moved are still
     part of the surface a double must be able to carry. Read from the class body alone, the
     split made seven honest doubles (`ctx.tokens_remaining = …`) read as F644 violations, which
     is a conformance floor failing on correct code: the direction this file's own prose gives

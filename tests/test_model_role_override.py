@@ -124,7 +124,7 @@ def test_list_models_reports_roles_and_catalog():
     """The discovery half of the per-call override: resolved role bindings + every
     catalog name a `model` field may carry; an unset uncensored role reads as None
     (honest), never as an invented binding."""
-    from rsched.engine.models.llmaction import do_list_models
+    from rsched.engine.models.listmodels import do_list_models
 
     obs = do_list_models(_ctx(_Registry(unc=False)))
     assert obs["kind"] == "list_models"
@@ -141,7 +141,7 @@ def test_list_models_reports_an_unresolvable_uncensored_role_instead_of_raising(
     uncensored role resolved unguarded, so naming a model the catalog no longer carries made
     the always-available discovery action raise — and an exception there ends the RUN."""
     from rsched.endpoints.base import EndpointError
-    from rsched.engine.models.llmaction import do_list_models
+    from rsched.engine.models.listmodels import do_list_models
 
     class _GoneUncensored(_Registry):
         def for_uncensored(self, models, efforts):

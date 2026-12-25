@@ -182,7 +182,7 @@ def configure(loop, ctx: RunContext, workflow_body: str, instruction: str,  # no
     loop.action_schema = schema_for_kinds(effective_kinds(loop.allowed_tools, ctx.grants),
                                           reminders=bool(ctx.grants and ctx.grants.reminders_on))
     # When the prompt carries only the field index, a turn served with no grammar is handed the
-    # full contract once as an ENGINE NOTE (`turntakeover._contract_if_unenforced`).
+    # full contract once as an ENGINE NOTE (`serving._contract_if_unenforced`).
     from rsched.engine.prompt import schemaindex
     loop._schema_is_index = schemaindex.wire_enforces(ctx)
     loop._schema_contract_sent = False

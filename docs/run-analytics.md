@@ -941,7 +941,7 @@ Measured on 2026-09-16: 11 of 13 fleet runs opened with `All credentials for mod
 gpt-6-astra are cooling down` (81 errors across the fleet); all 13 finished `ok`, and the
 health stream for that window held exactly one event, about an unrelated oversize file.
 
-- `engine/models/degrade.py` emits `model_failover` on EVERY switch — the event that answers "what
+- `engine/models/fallback.py` emits `model_failover` on EVERY switch — the event that answers "what
   is the fleet actually running on today". It carries `model` (the chain HEAD, the key to
   group by), `from_model`, `to_model` and a `reason` (`rate_limit` · `auth` · `server` ·
   `refusal` · `empty` · `other`) as structured fields. Over ten days in September 2026 there
@@ -1129,8 +1129,8 @@ object at all). The ROW is durable and the specimen it describes is not: the rej
 itself lives only on the run's transcript, which retention removes with the run directory past
 `keep_runs`, so a study of this corpus could recover the action for a fifth of the rows it
 counted and designed its fix from that fraction. The field is what a later study reads instead
-of the run directory. The seam it closes is a documented one — `engine/models/degrade.py` is headed *"when a turn comes
-back WRONG"* and carries four ordered nets (two window shrinks, a media fallback, a chain advance),
+of the run directory. The seam it closes is a documented one — `engine/models/degrade.py` recovers a
+turn that did not come back as an action and carries four ordered nets (two window shrinks, a media fallback, a chain advance),
 and **all four fire on a turn that failed to ARRIVE**. A reply that arrives whole and is wrong is,
 to that ladder, a success: the engine rejects it, corrects the model, re-drives the same turn, and
 the run finishes `ok`. The only trace was a transcript `error` event plus two per-run counters

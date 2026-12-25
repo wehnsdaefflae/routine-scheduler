@@ -153,7 +153,7 @@ entry for what you are about to touch.
   a countdown; runs converged at the ceiling whether or not their job was done. **What is LEFT,
   by contrast, is a standing FACT and rides every observation** (D227, operator 2026-10-31:
   *"Why not just remaining turns, minutes, tokens (if limited)?"*) — `[BUDGET LEFT: 47 of 60
-  turns · 38 of 45 min]`, rendered by `engine/turnwindow.budget_left` from
+  turns · 38 of 45 min]`, rendered by `engine/budgets/turnwindow.budget_left` from
   `turnwindow.budget_block`, the SAME reading status.json's `budgets` records; never a second
   computation of the same numbers, and never in the harness contract or the state digest, which
   are composed once at run start and would freeze it at turn 1. Remainders only — no cost

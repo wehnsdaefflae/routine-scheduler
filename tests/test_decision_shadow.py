@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
 from ctx_builders import make_ctx
 from helpers import server_config
 from rsched.endpoints.decisions import Decision, DecisionAnswer
-from rsched.engine.models import decision_shadow as shadow
+from rsched.engine.models import screening as shadow
 
 
 def _ctx(home: Path, *, models: dict | None = None):
@@ -247,6 +248,22 @@ def test_no_claims_is_no_call_and_no_rows(tmp_path, monkeypatch):
     assert _rows(tmp_path) == []
 
 
+def test_a_finish_with_one_claim_is_booked_as_the_verifier_like_any_other(tmp_path, monkeypatch):
+    """The usage record names the call by its purpose; one claim must not be filed under the
+    positional name its question travels by."""
+    purposes: list[str] = []
+
+    def _decide(_ep, _ref, _evidence, _images, questions, *, timeout, purpose):
+        purposes.append(purpose)
+        return _batch(*[0.9 for _ in questions])
+
+    monkeypatch.setattr(shadow, "pick_decision_model", lambda *a, **k: ("ep", "ref"))
+    monkeypatch.setattr(shadow, "decide", _decide)
+    for claims in ([{"id": "d1", "text": "x"}], [{"id": "d1", "text": "x"}, {"id": "d2"}]):
+        shadow.screen_claims(_ctx(tmp_path), question="q", evidence="e", claims=claims)
+    assert purposes == ["shadow · verify claims"] * 2
+
+
 # ---- both sites are wired, or the measurement measures nothing ---------------------------
 
 def test_the_finish_verifier_site_is_wired_to_the_shadow():
@@ -262,7 +279,7 @@ def test_both_named_sites_are_the_ones_the_decision_authorizes():
     """`refusal · classify reply` (34 calls/month) and `finish · verify claims` (184 calls,
     24.5 s, $11.15) are the two sites the operator's answer names. A third would be scope the
     decision does not carry."""
-    assert set(shadow.SITES) == {"refusal", "finish"}
+    assert set(get_args(shadow.Site)) == {"refusal", "finish"}
 
 
 def test_the_stream_is_the_durable_instance_wide_one():

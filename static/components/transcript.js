@@ -80,7 +80,7 @@ export function splitRef(text) {
   return m ? { ref: m[1], body: (text || "").slice(m[0].length) } : { ref: null, body: text || "" };
 }
 
-// The operator's ⚑ on a conversation reply (engine/refusal.record_operator_flag), in ONE
+// The operator's ⚑ on a conversation reply (engine/models/refusal.record_operator_flag), in ONE
 // sentence for the chat's line and the run view's transcript alike.
 export function operatorFlagText(p) {
   return `⚑ you flagged the reply at turn ${p.turn ?? "?"}${p.model ? ` (${p.model})` : ""} `

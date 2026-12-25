@@ -34,7 +34,7 @@ def test_apply_model_switch(make_routine):
     """The engine applies a mid-run model switch from control.json, edge-triggered on its ts, and
     ignores an unknown endpoint. for_model re-resolves every turn, so the next turn uses it."""
     from rsched.config import ModelConfig, load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.loop import EngineLoop
     from rsched.engine.loop.run_context import RunContext
     from rsched.engine.loop.switches import apply_model_switch
@@ -2160,7 +2160,7 @@ def test_second_shed_disables_provider_schema_for_the_run(make_routine, scripted
 def test_unlimited_token_budget_never_trips():
     """max_total_tokens = -1 (the default) disables the token ceiling: no violation, no 85%
     warning, no compaction pressure — and a child inherits unlimited, not garbage halves."""
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)   # only budget fields matter here
@@ -2190,7 +2190,7 @@ def test_unlimited_time_and_cost_budgets_honor_minus_one():
     finite time/cost caps still trip exactly as before."""
     import time as _t
 
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)
@@ -2229,7 +2229,7 @@ def test_conversation_total_turn_budget_caps_the_whole_conversation():
     conversation's whole life), independent of the per-reply max_turns window."""
     import time as _t
 
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)
@@ -2270,7 +2270,7 @@ def test_unlimited_turn_budget_honors_minus_one():
     finite max_turns still trips exactly as before."""
     import time as _t
 
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
 
     ctx = RunContext.__new__(RunContext)
@@ -2296,7 +2296,7 @@ def test_unlimited_turn_budget_honors_minus_one():
 def test_usage_accounting_cache_keys_and_resume_base(tmp_path):
     """add_usage folds cache traffic in (kept out of "in" so token budgets keep meaning);
     usage_total() adds earlier legs' spend — budgets stay on the fresh window."""
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
 
     # A REAL context (F1063 step 3 removed the two accessors that let `RunContext.__new__` book
     # at all); only the budgets are pinned, because the ceiling is what this test is about.
@@ -2470,7 +2470,7 @@ def test_compaction_antithrash(make_routine, monkeypatch):
     costs a full-prompt LLM call (seen live: 4 compactions/run, the last saving 5k chars)."""
     import rsched.engine.prompt.window as window_mod
     from rsched.config import load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
     from rsched.engine.loop.loop import EngineLoop
     from rsched.engine.loop.run_context import RunContext
@@ -2522,7 +2522,7 @@ def test_failed_archival_degrades_without_error_card(make_routine, monkeypatch):
     takes the pass and the reason rides the neutral `compaction` event; no red `error`
     event may be emitted for it."""
     from rsched.config import load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.context.compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS
     from rsched.engine.loop.loop import EngineLoop
     from rsched.engine.loop.run_context import RunContext
@@ -2881,7 +2881,7 @@ def test_revise_marker_unlocks_recipe_for_the_leg(make_routine):
     leg (one-shot, cleared on read); an ordinary run keeps its recipe sealed, and routine.yaml
     stays sealed even under revise (config is never recipe)."""
     from rsched.config import load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.loop import EngineLoop
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.revise import REVISE_MARKER, write_revise_marker
@@ -2982,7 +2982,7 @@ def test_build_child_carries_tools_allowlist(make_routine, monkeypatch):
     """A child materialized from a pattern with a `tools:` allowlist gets that allowlist on
     its EngineLoop — the restriction must not be dropped between materialize and the loop."""
     from rsched.authoring import recipe
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.children.childrun import build_child, claim_child
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.transcript import Transcript

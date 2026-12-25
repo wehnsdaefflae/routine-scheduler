@@ -14,7 +14,7 @@ from rsched.core.paths import read_json
 from rsched.engine.actions.actions import validate_action
 from rsched.engine.actions.executor import dispatch
 from rsched.engine.actions.shiftedfields import util_rejection_outcome
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.engine.loop.runtime import run_routine
 from rsched.execution import utils_run

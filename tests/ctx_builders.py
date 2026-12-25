@@ -21,7 +21,7 @@ from typing import Any
 from helpers import server_config
 from rsched.config import RoutineConfig, ServerConfig
 from rsched.endpoints import EndpointRegistry
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import Transcript
 

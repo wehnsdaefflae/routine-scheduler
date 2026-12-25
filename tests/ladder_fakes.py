@@ -1,5 +1,5 @@
 """Fakes for the escalation ladder's trigger: a run context, its sub-run registry and a loop
-just deep enough for `engine/ladder` and `engine/oversight` to fire a rung against."""
+just deep enough for `engine/oversight` to fire a rung against."""
 
 from __future__ import annotations
 

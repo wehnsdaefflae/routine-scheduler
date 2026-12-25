@@ -227,7 +227,7 @@ export function renderHead(head, detail, stateChip,
     delib.node));
   // The ESCALATION LADDER (D216 part d): whether this thread's replies are supervised, how high
   // the ladder may go, and its two turn knobs. The engine never gated it on being a routine —
-  // `engine/ladder.ladder_settings` reads the config object composed at each reply's boot, and a
+  // `engine/oversight/ladder.ladder_settings` reads the config object composed at each reply's boot, and a
   // conversation IS a RoutineConfig — so only this surface and the PATCH vocabulary were missing.
   // Saves on commit (no accept bar here) and reaches the NEXT reply, like every other field on
   // this panel. One panel, the routine page's own controls, so the floors cannot drift.

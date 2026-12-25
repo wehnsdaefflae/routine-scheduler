@@ -13,7 +13,7 @@ DEFAULT_BUDGETS = {
     # bounds ONE resume window; a resume re-bases it
     "max_turns": 60,
     # the cumulative ceiling across every resume window: 0 = derived from max_turns
-    # (engine/budgets/turnwindow.TOTAL_TURN_MULTIPLE), -1 = deliberately unlimited
+    # (engine/budgets/ledger.TOTAL_TURN_MULTIPLE), -1 = deliberately unlimited
     "max_total_turns": 0,
     "max_wall_clock_min": 45,
     # -1 = unlimited, which max_wall_clock_min and max_cost honour too, so each ceiling lifts
@@ -76,7 +76,7 @@ DEFAULT_DELIBERATION = "standard"
 DEFAULT_LADDER = {"enabled": False, "rung_height": 3}
 LADDER_KEYS = frozenset(DEFAULT_LADDER)
 #: The ladder's turn interval: turns between escalations, a ceiling and never a metronome. A
-#: rung's own turn cap is derived from it (engine/oversight/oversight.oversight_turns_for).
+#: rung's own turn cap is derived from it (engine/oversight/ladder.oversight_turns_for).
 DEFAULT_TURN_INTERVAL = 50
 #: The floor under a rung's own turn budget, and under both turn knobs a PATCH may set: a rung
 #: with fewer turns reads and finishes with nothing, which reads as `continue` — invisibly.

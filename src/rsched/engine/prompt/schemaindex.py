@@ -69,7 +69,7 @@ def attempt_was_enforced(schema: dict | None, endpoint) -> bool:
 def chain_carries(chain) -> bool:
     """True when EVERY member of a failover chain carries it.
 
-    The whole chain, not the serving head: `engine/models/degrade.py` advances down it mid-turn and
+    The whole chain, not the serving head: `engine/models/fallback.py` advances down it mid-turn and
     the composed prompt cannot be rewritten afterwards (caching contract,
     `engine/prompt/window.py`). An empty or unreadable chain answers False, so the fallback is
     always the full text.
@@ -115,7 +115,7 @@ def turn_needs_the_contract(loop, endpoint) -> bool:
       rest of the run (`loop._repeat_warning`);
     * `loop._shed_schema_turns` — the next reply alone runs schema-free.
 
-    Asked at the head of every turn (`turntakeover.serve_turn_head`). Answers False once the
+    Asked at the head of every turn (`models/serving.serve_turn_head`). Answers False once the
     note has been appended — it stays in the prompt, and re-appending every turn would cost
     what the index saves.
     """

@@ -10,7 +10,8 @@ loop: `messages = [system, kickoff, action₁, obs₁, action₂, obs₂, …]`.
 Code: `engine/prompt/composer.py` (system-prompt composition; the CAPABILITIES section in
 `engine/prompt/capabilities.py`), `engine/observations/render.py` (observation → next user message),
 `engine/loop/loop.py` (what gets appended when), `engine/loop/boot.py` (kickoff / resume rehydration),
-`engine/models/completion.py` (schema retries, refusal clarification, the compaction gate), `engine/loop/control.py`
+`engine/models/completion.py` (schema retries), `engine/models/degrade.py` (refusal clarification),
+`engine/models/serving.py` (the contract note, the compaction gate's call), `engine/loop/control.py`
 (between-turn feeds), `engine/loop/history.py` (compaction pointer, resume replay),
 `schema_guard.py` (retry messages). **This page is contract documentation: when
 any of those change the prompt surface, revise it** — `tests/test_prompt_anatomy.py` pins
@@ -610,10 +611,10 @@ grammar). Neither mechanism ever ends the run: what is refused is the ASK.
 **A refusal is PROSE, and only prose is classified.** The refusal classifier
 (`refusal.is_refusal`: a decision-model screen, then a `tool_call` subcall only on a reply the
 screen flags at `FLAG_THRESHOLD` or above, D287) runs only on a reply carrying no JSON object at
-all (`completion._is_prose_reply`). A JSON object that merely failed VALIDATION is a malformed
+all (`refusal.is_prose`). A JSON object that merely failed VALIDATION is a malformed
 action, not a decline, and sending one to the classifier bought a serial round trip per
 malformed reply for nothing. A classified refusal is clarified once per turn
-(`refstate["referral_tried"]`) and the clarification's output never becomes the turn's action.
+(`Serving.takeover_tried`) and the clarification's output never becomes the turn's action.
 
 ### 3e · Access requests — the ask_user `request` field
 

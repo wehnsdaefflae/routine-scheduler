@@ -2,6 +2,8 @@
 the escalation ladder's overseer.
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from rsched.config import (
@@ -13,6 +15,7 @@ from rsched.config import (
 )
 from rsched.config.base import supervisor_role
 from rsched.endpoints import EndpointRegistry
+from rsched.engine.models.listmodels import do_list_models
 
 
 @pytest.fixture
@@ -101,13 +104,13 @@ def test_the_ladder_asks_for_the_role_rather_than_pinning_a_model():
     assert '"model": "main"' not in src
 
 
-def test_list_models_reports_the_binding_and_whether_it_is_configured():
+def test_list_models_reports_the_binding_and_whether_it_is_configured(registry):
     """A role a run cannot see is a role nobody configures. `list_models` carries the resolved
     binding plus `configured`, so a run can tell an inherited main from a chosen overseer."""
-    import inspect
-
-    from rsched.engine.models import llmaction
-
-    src = inspect.getsource(llmaction.do_list_models)
-    assert 'roles["supervisor"]' in src
-    assert '"configured"' in src
+    ctx = SimpleNamespace(registry=registry, server=registry.server,
+                          routine=SimpleNamespace(models={"main": "worker"}, efforts={}))
+    inherited = do_list_models(ctx)["roles"]["supervisor"]
+    assert (inherited["catalog"], inherited["configured"]) == ("worker", False)
+    ctx.routine.models["supervisor"] = "overseer"
+    chosen = do_list_models(ctx)["roles"]["supervisor"]
+    assert (chosen["catalog"], chosen["configured"]) == ("overseer", True)

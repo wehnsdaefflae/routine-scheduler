@@ -82,7 +82,7 @@ def test_recreate_denial_matrix(tmp_path):
 def test_denial_rides_the_schema_retry_cycle(tmp_path):
     """action_candidate reports the denial as a validation problem — corrected in-cycle,
     never dispatched, exactly like a capability denial."""
-    from rsched.engine.models.completion import action_candidate
+    from rsched.engine.models.judge import action_candidate
 
     _seed_deleted_util(tmp_path)
     # A REAL Completion, not a hand-built stand-in: `reply_actions` reads every field an

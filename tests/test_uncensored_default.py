@@ -54,7 +54,7 @@ def test_a_new_routine_is_born_with_the_fleet_uncensored_role(tmp_path):
 
 def test_the_born_role_resolves_to_an_endpoint_and_model(tmp_path):
     """The whole point: the refusal path has a target. `for_uncensored` returned None for a
-    routine created with `models: {}`, so `degrade._handle_refusal` could not re-drive the turn.
+    routine created with `models: {}`, so `degrade.handle_refusal` could not re-drive the turn.
     """
     server = _server(tmp_path)
     _fleet_member(server, "alpha", {"uncensored": "GLM 5.3 uncensored"})

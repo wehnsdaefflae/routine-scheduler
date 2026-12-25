@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from rsched.engine.models import decision_shadow
+from rsched.engine.models import screening
 
 if TYPE_CHECKING:
     from rsched.engine.loop.run_context import RunContext
@@ -83,7 +83,7 @@ def ask(ctx: RunContext, claims: list[dict], summary: str,
     An empty result reaches `may_skip_judge` as "no answer", so the prose judge runs.
     """
     try:
-        return decision_shadow.screen_claims(
+        return screening.screen_claims(
             ctx, question=QUESTION, evidence=_evidence(summary, tail), claims=claims)
     except Exception as exc:                      # a screen that can break a finish is worse
         log.info("finish: the claim screen could not run (%s)", exc)
@@ -99,7 +99,7 @@ def record(ctx: RunContext, claims: list[dict], summary: str, tail: str, refuted
     asks the decision model once. With `judge_skipped` there is no chat verdict to compare.
     """
     try:
-        decision_shadow.compare_claims(
+        screening.compare_claims(
             ctx,
             question=QUESTION,
             evidence=_evidence(summary, tail),

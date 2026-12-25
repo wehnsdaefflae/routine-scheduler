@@ -55,7 +55,7 @@ def test_an_oversize_prompt_never_advances_the_fallback_chain(make_routine):
 
 
 def test_an_oversize_prompt_never_cools_a_healthy_model(make_routine):
-    """`_switch_to_fallback` marks the abandoned model failed for 300 s. The model did
+    """`fallback.fall_back` marks the abandoned model failed for 300 s. The model did
     nothing wrong — the engine over-composed the prompt — and every other run resolving
     in that window paid for it."""
     head = _FakeEndpoint([EndpointError(ANTHROPIC_400), VALID])

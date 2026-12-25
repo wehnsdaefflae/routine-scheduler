@@ -12,7 +12,7 @@ from rsched.core.schema_guard import validate
 from rsched.engine.actions.actions import KIND_FIELDS
 from rsched.engine.actions.actionschema import ACTION_SCHEMA, KINDS
 from rsched.engine.actions.renamedkinds import RETIRED, hint
-from rsched.engine.models.completion import diagnose
+from rsched.engine.models.judge import diagnose
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "rsched"

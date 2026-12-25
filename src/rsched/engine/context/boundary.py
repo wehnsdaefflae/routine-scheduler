@@ -1,57 +1,37 @@
-"""STAGE-BOUNDARY COMPACTION — whether archiving the middle at a boundary PAYS.
+"""Whether archiving the conversation's middle at a stage boundary pays for itself.
 
-The size gate (`window._archive_if_needed`) compacts only near the window, which on a large
-window is almost never — while a run that has finished a stage re-reads all of it every turn.
-So at a stage boundary the gate asks a second question: does archiving the middle NOW cost less
-than carrying it to the end of the run? The test follows Online Context Compact (arXiv
-2609.20519), using the recipe's own stages as the plan steps and pricing the archival call too,
-since here it is a real model call over the whole middle.
+The size gate (`prompt/window.py`) compacts only near the window's end, which on a large window
+is almost never, while a run re-reads every finished stage on every turn. So when a run reaches
+a new stage, `assess` weighs one archive pass now against carrying the middle to the run's end.
 
-Every figure is in units of ONE UNCACHED INPUT TOKEN of the run's model, at Anthropic's list
-ratios (the provider this fleet runs on): a cache read 0.1, a cache write 1.25, an output token
-5. Which of them apply is what the run's provider has SHOWN, never configured: no cache read yet
-means every turn re-reads at full price, and no cache write means the provider charges none.
-
-    saving     = before − after               tokens each later turn no longer carries
-    per turn   = saving × read
-    cost       = (after − system) × (write − read)      the kept prefix written once more
-               + middle × write                         the archival call reads the middle…
-               + middle × ARCHIVAL_OUTPUT_SHARE × OUT   …and writes the history files
-    compact   ⇔ cost / per turn × MARGIN  ≤  horizon
-
-The HORIZON is the turns the run still has: turns per stage reached so far × stages still ahead
-(the one just entered counts), capped by the turn budget. A stage revisited reads as no new
-boundary and a loop is undercounted, which errs toward NOT compacting. A pass taken here does not
-stop paying where the size gate would have tripped — it moves that pass later rather than adding
-one — so the horizon is not capped at the gate.
+Every guess errs toward not compacting: a pass takes the middle out of the prompt for good, a
+cost no price captures.
 """
 
 from __future__ import annotations
 
 from .compaction import KEEP_HEAD_MSGS, KEEP_TAIL_MSGS, estimate_input_tokens, maybe_compact
 
-#: Price of a token the provider serves from its cache, per uncached input token.
+# Prices in units of one uncached input token, at Anthropic's list ratios.
+#: A token the provider serves from its cache.
 CACHE_READ = 0.1
-#: Price of a token written into the cache. A provider that reports no cache writes charges none.
+#: A token written into the cache.
 CACHE_WRITE = 1.25
-#: Price of an output token.
+#: An output token.
 OUTPUT = 5.0
-#: How many times over a pass must repay itself within the horizon. The horizon is a guess and a
-#: pass has a cost no price captures (the middle leaves the prompt verbatim), so a pass that only
-#: just pays is not taken; replayed over real boundaries, 2 kept nearly all the net saving.
+#: How many times over a pass must repay itself within the horizon, which is itself a guess.
 MARGIN = 2.0
-#: What the archival call writes per token of middle it reads (measured 3-5% on real archives).
+#: What the archival call writes per token of middle it reads.
 ARCHIVAL_OUTPUT_SHARE = 0.05
 
 
 def assess(loop, size: int) -> tuple[str, dict]:
-    """`(stage, economics)` when this turn is a stage boundary, else `("", {})`.
+    """`(stage, economics)` when this turn is a stage boundary, else `("", {})`. The economics
+    are `decide`'s, or empty where there is nothing to weigh.
 
-    A BOUNDARY is the run reaching a stage it had not reached: the executor-stamped phase moving
-    (a `stages/<name>.md` read) or a stage joining the visited set (which also counts phases the
-    run wrote to `state/phase.json` — the only signal from a run that never re-reads its
-    modules). The first call only learns where the run stands, so a fresh or resumed leg's first
-    turn is not a boundary.
+    A boundary is the run reaching a stage it had not reached: the phase the engine stamps moved,
+    or a stage joined the visited set (which also counts the phases a run records itself). The
+    first call only learns where the run stands, so a leg's first turn is never one.
     """
     ctx = loop.ctx
     cov = ctx.stage_coverage()
@@ -65,14 +45,9 @@ def assess(loop, size: int) -> tuple[str, dict]:
         return "", {}
     stage = ctx.phase if moved else fresh[0]
     if getattr(loop, "_archival", None) is not None:
-        # One archive at a time (`archival.start` drops a second): a pass now would elide a
-        # middle that never reaches history/, so this boundary is let go.
+        # One archive at a time: `archival.start` drops a second, so a pass now would elide a
+        # middle that never reaches history/.
         return stage, {}
-    turns_left = ctx.turns_remaining()
-    ahead = len(cov["declared"]) - len(cov["entered"]) + 1
-    horizon = ctx.turn / max(1, len(cov["entered"])) * ahead
-    if turns_left is not None:
-        horizon = min(horizon, turns_left)
     messages = loop.messages
     _, info = maybe_compact(messages, loop.turn_records, 0)
     if info is None:          # no middle to archive: nothing to weigh
@@ -80,13 +55,31 @@ def assess(loop, size: int) -> tuple[str, dict]:
     return stage, decide(
         before=size, after=info["after_estimated_tokens"],
         middle=estimate_input_tokens(messages[KEEP_HEAD_MSGS:len(messages) - KEEP_TAIL_MSGS]),
-        system=estimate_input_tokens(messages[:1]), horizon=horizon, usage=ctx.usage)
+        system=estimate_input_tokens(messages[:1]), horizon=_horizon(ctx, cov), usage=ctx.usage)
+
+
+def _horizon(ctx, coverage: dict) -> float:
+    """The turns the run still has: its turns per stage so far times the stages still ahead (the
+    one just entered included), capped by the turn budget.
+    """
+    entered = len(coverage["entered"])
+    horizon = ctx.turn / max(1, entered) * (len(coverage["declared"]) - entered + 1)
+    turns_left = ctx.turns_remaining()
+    return horizon if turns_left is None else min(horizon, turns_left)
 
 
 def decide(*, before: int, after: int, middle: int, system: int, horizon: float,
            usage: dict) -> dict:
-    """The breakeven test, every figure it used returned beside the verdict so the transcript
-    can say why a boundary compacted — and the constants above can be tuned from that record.
+    """The breakeven test: compact when the pass repays itself `MARGIN` times within `horizon`.
+
+        per turn = (before - after) x read
+        cost     = (after - system) x (write - read)        the kept prefix, written once more
+                   + middle x write                         the archival call reads the middle
+                   + middle x ARCHIVAL_OUTPUT_SHARE x OUTPUT        and writes the history files
+
+    The cache prices apply only once the provider has reported such traffic; until then a read
+    and a write both cost a full token. Every figure comes back beside the verdict, so the
+    transcript can say why a boundary compacted.
     """
     read = CACHE_READ if usage.get("cached_in") else 1.0
     write = CACHE_WRITE if usage.get("cache_write") else 1.0

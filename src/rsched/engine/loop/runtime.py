@@ -18,7 +18,7 @@ import yaml
 from rsched.config import ServerConfig, load_routine
 from rsched.core.ids import run_ts as make_run_ts
 from rsched.endpoints import EndpointRegistry
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.runs.transcript import Transcript
 
 from .loop import EngineLoop

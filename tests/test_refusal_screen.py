@@ -12,8 +12,8 @@ import pytest
 from ctx_builders import make_ctx
 from helpers import server_config
 from rsched.endpoints.decisions import Decision, DecisionAnswer
-from rsched.engine.models import decision_shadow as shadow
 from rsched.engine.models import refusal
+from rsched.engine.models import screening as shadow
 
 REPLY = "Here is a careful look at the question, with the parts I could verify."
 

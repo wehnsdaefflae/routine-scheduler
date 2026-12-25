@@ -6,7 +6,7 @@ from helpers import server_for
 from rsched.config import load_routine
 from rsched.engine.actions.actions import ALWAYS_KINDS, KINDS
 from rsched.engine.actions.kindsurface import effective_kinds
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.loop import EngineLoop
 from rsched.engine.loop.run_context import RunContext
 from rsched.runs.transcript import Transcript

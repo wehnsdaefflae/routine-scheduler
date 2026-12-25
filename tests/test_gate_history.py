@@ -117,7 +117,7 @@ def test_a_check_that_could_not_be_read_says_so_rather_than_reading_as_work(gate
 
 
 def test_the_resume_window_each_run_row_already_carried_is_untouched(gated):
-    """The verdict is ADDED to `engine.turnwindow.run_row`'s row, never a replacement for it:
+    """The verdict is ADDED to `readmodels.run_view.rows.run_row`'s row, never a replacement for it:
     F564/D155's window, the turn count and the summary stay where their readers expect them.
     """
     row = _rows(gated)[RUN_TS]

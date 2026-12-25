@@ -181,7 +181,7 @@ def test_the_stand_in_scan_cannot_pass_vacuously() -> None:
 
 
 def test_the_surface_follows_a_split_classs_base() -> None:
-    """An impersonated class may be SPLIT, and what moved is still surface a double must carry. `RunContext` keeps its budget metering in `engine/run_metering.RunMetering` since F1063 step 3; read from the class body alone, that split made seven honest doubles (`ctx.tokens_remaining = …`, tests/gate_loops.py:32 and four more) read as F644 violations — a floor failing on correct code, pointing its reader at the production name."""
+    """An impersonated class may be SPLIT, and what moved is still surface a double must carry. `RunContext` keeps its budget metering in `engine/budgets/metering.RunMetering` since F1063 step 3; read from the class body alone, that split made seven honest doubles (`ctx.tokens_remaining = …`, tests/gate_loops.py:32 and four more) read as F644 violations — a floor failing on correct code, pointing its reader at the production name."""
     real = surface("ctx")
     for moved in ("meter", "budget_spent", "budget_warning", "tokens_remaining",
                   "turns_remaining"):

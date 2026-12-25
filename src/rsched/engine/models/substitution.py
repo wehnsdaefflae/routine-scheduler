@@ -1,18 +1,8 @@
-"""What a SUBSTITUTED model is told about its own situation (F539, D146-B).
+"""What a substituted model is told about its own situation: who it is, and what it has lost.
 
-`engine/prompt/capabilities.py` states the context window ONCE, at boot, for the BOUND model. A
-fallback chain may step DOWN in window (`failover.fits` prefers a fitting rung but never vetoes
-one), so after a downward switch that standing figure is false, and the prompt is append-only.
-
-Two things are said at a switch, with different lifetimes:
-
-* WHO is serving (`_notice`) — turn debris, steering only the inherited reply.
-* WHAT THE RUN NOW HAS TO BUDGET AGAINST (`_window_correction`) — a durable engine note,
-  emitted only when the window shrank against the BOUND model's figure and further than the
-  run has already been told.
-
-Never a veto: this module only appends prose. A floor exceeding the window is handled by the
-boot-time hard compaction (D223, `engine/prompt/promptfloor.py`).
+The prompt states the context window once, for the model the routine was bound to, and is only
+ever appended to. A fallback may serve a smaller window, and from then on that figure is false.
+This module only adds prose; it never vetoes a switch.
 """
 
 from __future__ import annotations
@@ -28,14 +18,11 @@ def announce(loop, chain, failed_ref, new_ref, exc: EndpointError) -> None:
 
 
 def _notice(loop, failed_ref, new_ref, exc: EndpointError) -> None:
-    """Tell the MODEL that is now serving that it is the fallback (D146-B).
-
-    One appended line at the switch (the model change already invalidated the cache). It is
-    turn debris (`turndebris`); the transcript's failover event is the durable record.
+    """Tell the model now serving that it is the fallback. Turn debris: it steers only the reply
+    it inherits, and the transcript's failover event is the durable record.
     """
     rungs = loop.ctx.failover_rungs
     step = "one rung" if rungs == 1 else f"{rungs} rungs"
-    # one naming convention ("<endpoint>/<model>") for all three models in the sentence
     failed = f"{failed_ref.endpoint}/{failed_ref.model}"
     serving = f"{new_ref.endpoint}/{new_ref.model}"
     configured = loop.ctx.configured_model or failed
@@ -54,9 +41,8 @@ def _notice(loop, failed_ref, new_ref, exc: EndpointError) -> None:
 def _step_down(loop, bound: int, serving: int) -> bool:
     """Whether this substitution costs the run window it has not already been told about.
 
-    Measured against the BOUND model (the chain HEAD, whose figure CAPABILITIES states), never
-    the last failed rung — 200k → 200k → 32k has no shrinking step but a 168k loss. Latched at
-    the smallest window announced so far, so a correction is never repeated.
+    Measured against the bound model, whose figure CAPABILITIES states, and never against the
+    rung that failed. Latched at the smallest window announced, so no correction is repeated.
     """
     if not (bound and serving) or serving >= bound:
         return False
@@ -68,11 +54,8 @@ def _step_down(loop, bound: int, serving: int) -> bool:
 
 
 def rebuild(loop, events: list[dict]) -> None:
-    """The guard scope's resume seed (engine/loop/guardscope.py): a window already announced in this
-    leg stays announced.
-
-    Read back from the replayed note's payload rather than recomputed from a chain the resumed
-    leg may resolve differently.
+    """The guard scope's resume seed (engine/loop/guardscope.py): a window already announced stays
+    announced. Read from the note itself, since the resumed leg may resolve another chain.
     """
     floors = [int(payload["substitution_floor"])
               for ev in events if ev.get("type") == "user_injection"
@@ -82,10 +65,8 @@ def rebuild(loop, events: list[dict]) -> None:
 
 
 def _window_correction(loop, chain, new_ref) -> None:
-    """Correct the run's standing window figure — durably, because it plans against it.
-
-    The numbers ride as numbers and the CAPABILITIES section is named, so the run can resolve
-    the contradiction with its stale figure.
+    """Correct the run's standing window figure, durably, because it plans every read against it.
+    The section holding the stale figure is named, so the run can settle the contradiction.
     """
     bound = chain[0][1] if chain else new_ref
     if not _step_down(loop, bound.context_tokens, new_ref.context_tokens):

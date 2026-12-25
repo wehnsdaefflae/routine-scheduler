@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from rsched.config import ServerConfig, load_routine
-from rsched.engine.budgets.budgets_config import Budgets
+from rsched.engine.budgets.ledger import Budgets
 from rsched.engine.loop.run_context import RunContext
 from rsched.hooks.model import Hook, addressee
 from rsched.messages.reports import ledger

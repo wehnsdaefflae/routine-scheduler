@@ -15,7 +15,7 @@ from rsched.endpoints import routine_env
 from rsched.endpoints.base import Completion
 from rsched.engine.actions.exec_env import _decision_env, _extra_secrets, _llm_env
 from rsched.engine.children.subruns import SubrunManager
-from rsched.engine.models.llmaction import do_list_models
+from rsched.engine.models.listmodels import do_list_models
 from rsched.execution import childenv
 from rsched.secrets import store as secrets
 

@@ -553,7 +553,7 @@ def test_deferred_decision_applies_at_next_boot(make_routine, scripted):
 
 def test_run_context_effective_roots_carry_fs_grants(tmp_path):
     from rsched.config import ServerConfig
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.transcript import Transcript
 
@@ -590,7 +590,7 @@ def test_with_overlay_folds_capability_entities():
 
 def test_capabilities_digest_teaches_once_grants_and_tombstones(make_routine, tmp_path):
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
     from rsched.engine.prompt.capabilities import capabilities_digest
     from rsched.runs.transcript import Transcript
@@ -618,7 +618,7 @@ def test_capabilities_digest_names_write_rule_with_its_own_dial(make_routine, tm
     was not, so a routine holding only rule-authoring read "(none beyond the base kinds)", and
     nothing said which approval its writes would wait on."""
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.loop.run_context import RunContext
     from rsched.engine.prompt.capabilities import capabilities_digest
     from rsched.runs.transcript import Transcript
@@ -664,7 +664,7 @@ def test_a_mid_leg_write_recipe_grant_actually_unlocks_the_recipe():
 def test_a_mid_leg_write_recipe_grant_reaches_the_file_write_gate(make_routine, tmp_path):
     """The unlock is only real if the gate that refuses recipe writes sees it."""
     from rsched.config import ServerConfig, load_routine
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.engine.files.fileops import _write_gate
     from rsched.engine.loop.run_context import RunContext
     from rsched.runs.transcript import Transcript

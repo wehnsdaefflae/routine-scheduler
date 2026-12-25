@@ -111,7 +111,7 @@ def unkind_diagnosis(obj: dict, loop=None) -> str:
     that is both a real kind and a field name (`delete`) is never diagnosed. Returns "" for
     anything else.
 
-    The three diagnoses cannot overlap, so `completion.diagnose` composes them in reading
+    The three diagnoses cannot overlap, so `models/judge.diagnose` composes them in reading
     order: a retired kind is in `renamedkinds.RETIRED`, an unkind is NOT in `KINDS`, and a
     field shift requires `kind == "util"`.
     """

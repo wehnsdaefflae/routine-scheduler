@@ -297,8 +297,8 @@ engine instead **fails over**:
   sees it, and re-sending the refused prompt to the same model usually just earns another
   refusal. Behind a gateway that forwards provider errors verbatim (Otari), the same decline
   arrives as an HTTP **400** whose message is the provider's own refusal prose:
-  `endpoints/errorsignal.py` reads its enum only (R3108), `engine/refusal.is_refusal` judges
-  the forwarded message, and `engine/degrade._recover_transport` arms the takeover BEFORE
+  `endpoints/errorsignal.py` reads its enum only (R3108), `engine/models/refusal.is_refusal` judges
+  the forwarded message, and `engine/models/degrade.recover_transport` arms the takeover BEFORE
   the chain — walking censored members to refuse the same content again burns the rungs the
   `uncensored` binding exists to serve.
   The engine therefore never blind-retries a refusal: it logs a transcript `error` with a
@@ -355,7 +355,7 @@ engine instead **fails over**:
   (images become `vision`-util text, an oversize prompt is compacted into the new member's
   window).
 - **The uncensored TAKEOVER does not select on fit — it converts first instead** (D315,
-  `engine/turntakeover.adopt_takeover`). A refusal takeover has a chain of its own and picks
+  `engine/models/serving.hand_over`). A refusal takeover has a chain of its own and picks
   with `failover.pick`, never `fits`: every routine here binds a non-multimodal uncensored
   model, so weighing media would reject every member and leave a refused image turn with no
   takeover at all. So the media is converted on the way IN instead — a turn whose prompt
@@ -826,7 +826,7 @@ window 1 again). A refusal BY the uncensored model is an honest dead end - recor
 never a back-off rung - so the two models never ping-pong a refusal between them.
 
 When a model refuses, the engine runs the **refusal-takeover process**
-(engine/models/refusal.py + engine/models/turntakeover.py) at the agent turn loop (children run the same
+(engine/models/refusal.py + engine/models/serving.py) at the agent turn loop (children run the same
 loop and are covered identically). Until D288 there was a second seam — the `llm` action
 re-issued a refused SUB-CALL — and it went with that kind: the back-off episode below is
 RunContext state the turn loop owns, so a util buying inference cannot join it, and a

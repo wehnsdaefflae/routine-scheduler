@@ -18,7 +18,7 @@ def _child_ctx(parent_ctx, *, n: int, label: str, depth: int = 1):
     sub_dir.mkdir(parents=True, exist_ok=True)
     cfg = copy.copy(parent_ctx.routine)
     cfg.dir = sub_dir
-    from rsched.engine.budgets.budgets_config import Budgets
+    from rsched.engine.budgets.ledger import Budgets
     from rsched.runs.transcript import Transcript
     return SimpleNamespace(
         routine=cfg, server=parent_ctx.server, run_dir=sub_dir, depth=depth, sub_n=n,

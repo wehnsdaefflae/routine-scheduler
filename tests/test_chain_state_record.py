@@ -66,7 +66,7 @@ def test_the_exhaustion_event_carries_the_members_and_the_usable_count(tmp_path)
     """
     from types import SimpleNamespace
 
-    from rsched.engine.models import degrade
+    from rsched.engine.models import fallback
 
     failover.reset()
     chain = [_ref("head"), _ref("mid"), _ref("tail")]
@@ -76,7 +76,7 @@ def test_the_exhaustion_event_carries_the_members_and_the_usable_count(tmp_path)
     home = tmp_path / "routines"
     (home / ".control").mkdir(parents=True)
     loop = SimpleNamespace(ctx=make_ctx(home, slug="probe", run_ts="20260717-080000"))
-    degrade._log_chain_exhausted(loop, chain, chain[0][1],
+    fallback._log_chain_exhausted(loop, chain, chain[0][1],
                                  Exception("provider rejected the request"))
     import json
     rows = [json.loads(line) for line

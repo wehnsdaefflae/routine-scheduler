@@ -13,7 +13,7 @@
 What a chain must not quietly undo:
 
 1. *The permission model.* Every later element goes through the SAME checks as the first
-   (`completion.judge`); a refused element stops the chain instead of running.
+   (`models/judge.judge`); a refused element stops the chain instead of running.
 2. *The write-grounding gate.* A read EARLIER IN THE SAME CHAIN has not been seen by the model,
    so it must not ground a later element's overwrite/delete; the chain's paths are held back
    until it ends (`_hold_grounding`).
@@ -196,7 +196,7 @@ def _next_unfit(loop) -> str | None:
     A refused element is not retried — a schema retry would re-run the actions before it — and
     the reason lets the run re-emit it correctly.
     """
-    from rsched.engine.models.completion import judge
+    from rsched.engine.models.judge import judge
 
     nxt = loop.chain_queue[0]
     if nxt.get("kind") in CLAIM_KINDS:

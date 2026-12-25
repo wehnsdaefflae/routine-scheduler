@@ -130,7 +130,7 @@ def test_the_recorded_row_says_the_judge_was_skipped(tmp_path, monkeypatch):
     import json
 
     from rsched.endpoints.decisions import Decision, DecisionAnswer
-    from rsched.engine.models import decision_shadow as shadow
+    from rsched.engine.models import screening as shadow
 
     high = claim_screen.THRESHOLD + 0.01
     answered = Decision(

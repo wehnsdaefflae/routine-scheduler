@@ -247,7 +247,7 @@ def test_a_rejection_served_without_a_grammar_says_so(make_routine, scripted):
 FORBIDDEN_CALLS = frozenset({
     "for_model", "for_model_chain", "for_name", "for_uncensored", "for_system",
     "resolve", "resolve_chain", "pick", "complete", "note_prompt_size",
-    "apply_model_switch", "_adopt_model", "_override_window",
+    "apply_model_switch", "adopt", "_override_window",
 })
 
 #: Attributes whose ASSIGNMENT would move what a turn runs at. Reading any of them is the
@@ -260,7 +260,7 @@ FORBIDDEN_ASSIGNMENTS = frozenset({
 #: Modules that CHANGE a turn rather than record one. A measurement module importing any of
 #: them is the shape this increment must not have.
 FORBIDDEN_IMPORTS = frozenset({"degrade", "switches", "endpoints", "registry", "completion",
-                               "turntakeover", "refusal", "window"})
+                               "serving", "fallback", "overflow", "refusal", "window"})
 
 
 def _module_ast() -> ast.Module:

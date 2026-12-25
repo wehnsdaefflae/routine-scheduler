@@ -21,7 +21,7 @@ def _injections(run_dir):
 def test_a_switch_armed_on_a_dead_run_serves_the_resumed_legs_first_turn(make_routine, scripted,
                                                                          monkeypatch):
     # every catalog name resolves to the one scripted endpoint, so the model each COMPLETION
-    # asked for is read where a turn resolves its chain (`turntakeover`), not from boot-time
+    # asked for is read where a turn resolves its chain (`models/serving.py`), not from boot-time
     # resolutions (CAPABILITIES, the prompt floor) that run before any turn boundary.
     #
     # One of those boot-time readers now resolves the MAIN CHAIN too (0.535.0,

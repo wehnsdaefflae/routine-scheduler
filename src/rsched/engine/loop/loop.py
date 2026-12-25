@@ -3,8 +3,9 @@
 Turn cycle, spelled out in order in `EngineLoop.run`: abort → budget check (the reserved
 finish turn) → the turn boundary (pause gate, control.json switches, inbox drain, finished
 children, boundary assists, a landed archive) → one completion (schema-validated, ≤2 retries —
-completion.py, which also owns the compaction gate) → the turn lands → the fail-fast verdicts →
-the finish gate, or dispatch → observation. Which handler owns which kind is actionroute.py
+completion.py; the compaction gate runs where serving.py adopts a model) → the turn lands →
+the fail-fast verdicts → the finish gate, or dispatch → observation. Which handler owns
+which kind is actionroute.py
 (ask_user in interact.py, library authoring in authoring.py, the effect kinds in
 executor.dispatch). Construction is loopsetup.py; the initial message list (kickoff or resume
 rehydration) boot.py; the between-turn feeds control.py and switches.py; the run's nudges

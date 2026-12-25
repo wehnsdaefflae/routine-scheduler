@@ -1,4 +1,4 @@
-"""A util's MODEL SPEND is booked against the run that called it (D288 step 1, engine/actions/utilspend.py). The operator's resolution was "Convert fully" — `llm` and `decide` stop being action kinds and one util carries both capabilities — and `llmaction.do_llm`/`decideaction.do_decide` each call `ctx.add_usage`, while a util call booked nothing: converting without this would make every run's inference spend vanish from its own meter, from the usage stream and from the per-routine cost the operator reads, which is a regression dressed as a cleanup."""
+"""A util's MODEL SPEND is booked against the run that called it (D288 step 1, engine/actions/utilspend.py). The operator's resolution was "Convert fully" — `llm` and `decide` stop being action kinds and one util carries both capabilities — and their retired handlers each call `ctx.add_usage`, while a util call booked nothing: converting without this would make every run's inference spend vanish from its own meter, from the usage stream and from the per-routine cost the operator reads, which is a regression dressed as a cleanup."""
 
 from __future__ import annotations
 

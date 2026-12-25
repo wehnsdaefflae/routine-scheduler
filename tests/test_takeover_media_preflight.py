@@ -15,7 +15,7 @@ from helpers import run_context
 from rsched.config import ModelRef
 from rsched.endpoints.base import Completion, EndpointError
 from rsched.engine.files import mediaops
-from rsched.engine.models import turntakeover
+from rsched.engine.models import serving
 from rsched.runs.transcript import read_events
 
 ANSWER_TEXT = '{"say": "served", "kind": "do_nothing"}'
@@ -85,8 +85,9 @@ def test_a_refused_image_turn_posts_no_images_to_the_uncensored_model(
     ep = _Ep()
     loop = _loop_with_an_image(make_routine, _Reg(ep), tmp_path)
 
-    _chain, endpoint, ref, on_takeover = turntakeover.serve_turn_head(loop)
-    assert on_takeover is True, "a window is open, so the uncensored model must serve the turn"
+    turn = serving.serve_turn_head(loop)
+    endpoint, ref = turn.endpoint, turn.ref
+    assert turn.role == "uncensored" and turn.keeps_episode, "a window is open, so the uncensored model must serve the turn"
     assert ref.multimodal is False, "the fixture's uncensored model is the non-multimodal one"
 
     endpoint.complete(loop.messages, model=ref.model)
@@ -108,7 +109,7 @@ def test_the_transcript_records_the_pre_request_conversion(
     monkeypatch.setattr(mediaops, "vision_describe", lambda _ctx, _path, _prompt: "DESCRIBED")
     loop = _loop_with_an_image(make_routine, _Reg(_Ep()), tmp_path)
 
-    turntakeover.serve_turn_head(loop)
+    serving.serve_turn_head(loop)
 
     events, _off = read_events(loop.ctx.run_dir / "transcript.jsonl")
     media = [e for e in events
@@ -132,8 +133,8 @@ def test_a_multimodal_takeover_target_keeps_its_media(make_routine, tmp_path, mo
     seeing = ModelRef("nano gpt", "glm-vision", name="GLM vision", multimodal=True)
     loop = _loop_with_an_image(make_routine, _Reg(_Ep(), ref=seeing), tmp_path)
 
-    _chain, _endpoint, ref, on_takeover = turntakeover.serve_turn_head(loop)
-    assert on_takeover is True and ref.multimodal is True
+    turn = serving.serve_turn_head(loop)
+    assert turn.role == "uncensored" and turn.ref.multimodal is True
     assert loop.messages[0].get("media"), "a model that can see the image must be handed it"
     events, _off = read_events(loop.ctx.run_dir / "transcript.jsonl")
     assert not [e for e in events
