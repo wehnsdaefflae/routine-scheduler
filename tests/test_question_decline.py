@@ -117,7 +117,7 @@ def test_a_blocking_record_can_be_declined_too(client):
     ans = read_json(routines / "apir" / "inbox" / "answer-q-blk.json")
     assert ans["decision"] == "declined"
     # the head word of the phrase is an explicit decline, so a blocking APPROVAL record is
-    # SETTLED by it rather than held as chatter (engine/asks/protocol._DECLINE_WORDS)
+    # SETTLED by it rather than held as chatter (engine/asks/replies._DECLINE_WORDS)
     assert ans["text"].split()[0].strip(".,") == "declined"
 
 

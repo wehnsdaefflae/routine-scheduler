@@ -126,7 +126,7 @@ def test_what_the_model_reads_enumerates_no_declined_name(make_routine, scripted
 def test_a_decline_at_the_ask_withholds_exactly_as_a_recorded_one_does(make_routine, scripted,
                                                                        monkeypatch):
     """One word, one meaning: a decline given AT THE EXPOSURE ASK is the same user intent as
-    a `grants:` false row, so it withholds and the call proceeds too. `requests._seed` puts
+    a `grants:` false row, so it withholds and the call proceeds too. `grantoverlay._seed` puts
     the entity in `ctx.denied_now` before this gate resumes, which is why one code path can
     serve both.
     """

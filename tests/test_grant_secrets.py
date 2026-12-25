@@ -202,7 +202,7 @@ def test_the_exposure_gate_still_answers_about_rows_never_about_a_util_grant(tmp
     util_only = _ctx(home, granted_now={"util:probe"})
     assert exposure.secret_state(util_only, "PROBE_TOKEN") == "undecided"
     ids, _q = exposure.widen(util_only, ["util:probe"], "May I call probe?")
-    decided = _ctx(home, granted_now=ids)          # what requests._seed does with the decision
+    decided = _ctx(home, granted_now=ids)          # what grantoverlay._seed does with the decision
     assert exposure.secret_state(decided, "PROBE_TOKEN") == "granted"
     loop = SimpleNamespace(ctx=decided)
     assert secretgate.gate_util_secrets(loop, {"kind": "util", "name": "probe"}, 0.01) is None

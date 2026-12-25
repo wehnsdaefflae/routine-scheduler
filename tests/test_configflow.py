@@ -22,7 +22,7 @@ def test_every_patch_field_declares_its_half():
 
 
 #: The authority fields a mid-run ACCESS REQUEST reaches even though a config EDIT does not:
-#: `requests._seed` folds the decided entity into `ctx.granted_now` and `rebuild_policy`
+#: `grantoverlay._seed` folds the decided entity into `ctx.granted_now` and `rebuild_policy`
 #: re-projects the action schema, so the grant is usable on the next turn — including
 #: `allow_forever`, which the web layer additionally writes to the config.
 GRANTABLE_MID_RUN = ("permissions", "capabilities", "machines", "fs_read_roots",
