@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import yaml
 from fastapi import HTTPException
 
 from rsched.config import load_routine, write_tuning
@@ -11,7 +12,6 @@ from rsched.engine.oversight.ladder import ladder_settings, oversight_turns_for
 from rsched.settings import fields
 from rsched.settings.patch_merge import apply_ladder, validate_tuning
 from rsched.settings.patchmodels import RoutinePatch
-from rsched.web.routines import patch
 
 LADDER_FIELDS = ("ladder", "ladder_turn_interval", "oversight_turns")
 
@@ -39,8 +39,23 @@ def test_the_patch_model_declares_every_tuning_key():
     """The import-time assert in routines/patch, restated as a test: a tuning key missing
     from RoutinePatch is dropped by pydantic before `apply_updates` sees it, and the page
     reports success for a save that did nothing."""
-    assert set(patch.TUNING_KEYS) == set(TUNING_KEYS)
     assert not set(TUNING_KEYS) - set(RoutinePatch.model_fields)
+
+
+def test_the_patch_route_saves_every_tuning_key_to_the_tuning_file(api_client, make_routine):
+    """The route takes its tuning keys from the engine's vocabulary: one it did not know would
+    fall through to routine.yaml, where nothing reads it."""
+    c, _ = api_client
+    d = make_routine(slug="tuned")
+    sent = {"deliberation": "terse", "ladder_turn_interval": 30, "oversight_turns": 12}
+    assert set(sent) == set(TUNING_KEYS)
+    before = (d / "routine.yaml").read_text(encoding="utf-8")
+    r = c.patch("/api/routines/tuned", json=sent)
+    assert r.status_code == 200, r.text
+    assert set(r.json()["updated"]) == set(TUNING_KEYS)
+    stored = yaml.safe_load((d / "tuning.yaml").read_text(encoding="utf-8"))
+    assert {k: stored[k] for k in TUNING_KEYS} == sent
+    assert (d / "routine.yaml").read_text(encoding="utf-8") == before
 
 
 def test_the_old_knob_names_are_gone_everywhere_no_alias(tmp_path):

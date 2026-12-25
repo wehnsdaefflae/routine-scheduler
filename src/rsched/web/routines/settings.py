@@ -97,8 +97,8 @@ class ApplyBody(BaseModel):
     pattern: str | None = None
 
 
-def _checked_patch(changes: dict, pattern: str | None, *, in_lane: bool) -> dict:
-    """The routine.yaml part of an accept, in the PATCH route's shape and through its model."""
+def _patch_of(changes: dict, pattern: str | None, *, in_lane: bool) -> dict:
+    """The routine.yaml part of an accept, in the PATCH route's shape: not yet judged."""
     patch = dict(fields.patch_shape(key, value, in_lane) for key, value in changes.items()
                  if key not in ("triggers", "finish_line"))
     if pattern is not None:
@@ -139,7 +139,7 @@ def accept(app: FastAPI, slug: str, body: ApplyBody) -> dict:
     if wanted or pattern is not None:
         held_accepts.hold_or_refuse(app, info, changes=wanted, pattern=body.pattern,
                                     base={k: saved.get(k) for k in wanted})
-    patch = _checked_patch(wanted, pattern, in_lane=lane_managed(server, slug) is not None)
+    patch = _patch_of(wanted, pattern, in_lane=lane_managed(server, slug) is not None)
     try:
         updates = patch_updates(RoutinePatch.model_validate(patch))
     except ValidationError as exc:

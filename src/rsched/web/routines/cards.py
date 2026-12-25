@@ -76,7 +76,7 @@ def _schedule_fields(info: registry.RoutineInfo, lane: dict | None, *,
 
 
 def routine_card(request: Request, info: registry.RoutineInfo, *, monthly: dict,
-          lane_of: dict[str, dict], attention: dict[str, list[dict]] | None = None) -> dict:
+                 lane_of: dict[str, dict], attention: dict[str, list[dict]] | None = None) -> dict:
     """One routine's card. `monthly`, `lane_of` (`lanes.scheduled_lane_by_member`) and
     `attention` (`attention_for_runs`, keyed by run dir) are the caller's, read once for all.
     """
