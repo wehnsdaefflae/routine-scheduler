@@ -8,10 +8,10 @@ from __future__ import annotations
 from tests.class_survey import reachable, selectors_naming, survey
 
 #: The console's STATE vocabulary — the words that mean "what has become of this thing", which is
-#: the whole subject of the palette (base.css:455-485 `.chip.*`, views.css:594-597 `.dot.*`,
-#: views.css:296-302 `.ev.*`, views.css:1336-1338 + 1387 the surface's severities, dev.css the
-#: outcome panel's). A word here is checked by rule B wherever a module mounts it; one no module
-#: mounts is never checked, so the list may name the whole vocabulary.
+#: the whole subject of the palette (base.css `.chip.*`, views.css `.dot.*`, `.ev.*` and the
+#: surface's severities, dev.css the outcome panel's). A word here is checked by rule B wherever a
+#: module mounts it; one no module mounts is never checked, so the list may name the whole
+#: vocabulary.
 SEVERITY = frozenset({
     "ok", "bad", "warn", "err", "error", "failed", "failing", "finished", "aborted", "partial",
     "idle", "deferred", "paused", "running", "starting", "queued", "active", "waiting_user",
@@ -28,18 +28,17 @@ SEVERITY = frozenset({
 #: `unservable` this check was written to find.
 ALLOWLIST: dict[str, frozenset[str]] = {
     # A class that exists to be LOCATED, not painted: the browser suite selects on it.
-    # views/routine/settings/held-accept.js:12 says so in its own words — "the `.held-accept` hook exists
-    # for the tests, not as the place the meaning lives".
     "a DOM hook the browser suite selects on": frozenset({
         "activity-panel",    # tests/ui/test_activity_feed.py:26, test_activity_panel_moved.py:14
         "att-file",          # tests/ui/test_transcript_events.py:216
         "avail-fold",        # tests/ui/test_setup_check.py:315
         "chg-table",         # tests/ui/test_view_teardown.py:306, test_bus_budget.py:52
+        "cooldown-in",       # tests/ui/test_triggers.py
         "delib",             # tests/ui/test_flows.py:598
         "fit-table",         # tests/ui/test_changes.py:193
         "gate-cell",         # tests/ui/test_gate_history.py:61
         "handback-card",     # tests/ui/test_handback_card.py — the card wears `ev subrun`
-        "held-accept",       # views/routine/settings/held-accept.js:12
+        "held-accept",       # tests/ui/test_held_accept.py
         "hist",              # tests/ui/test_flows.py:259 (`.file-row.hist`)
         "inbox",             # tests/ui/test_routine_page.py:30 (`.msg-item.inbox`)
         "ladder-set",        # tests/ui/test_ladder_settings.py:51
@@ -47,6 +46,7 @@ ALLOWLIST: dict[str, frozenset[str]] = {
         "oneshot-reason",    # tests/ui/test_schedule_once.py:49
         "oneshot-row",       # tests/ui/test_schedule_once.py:29
         "operator-flag",     # tests/ui/test_refusal_flag.py:163
+        "read",              # tests/ui/test_routine_page.py (`.msg-item.read`)
         "runs-box",          # tests/ui/test_routine_page.py:270
         "tab-pane",          # components/ui/page-tabs.js — `[data-tab-pane]` shows or hides it
         "triggers-body",     # tests/ui/test_triggers.py:55

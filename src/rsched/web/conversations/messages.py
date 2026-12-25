@@ -96,8 +96,8 @@ async def _wake(request: Request, cfg: RoutineConfig, last: RunInfo | None) -> s
     runner refuses.
 
     A valid admin token makes the resumed leg an ADMIN leg through the one-shot marker in the
-    run dir. The marker goes again when the wake fails: left behind, it would hand a later,
-    tokenless leg the full toolset.
+    run dir. The marker goes again when the wake fails or raises: left behind, it would hand
+    a later, tokenless leg the full toolset.
     """
     runner = request.app.state.runner
     if last is None:
@@ -106,9 +106,12 @@ async def _wake(request: Request, cfg: RoutineConfig, last: RunInfo | None) -> s
         admin = admin_token_valid(request.headers.get(ADMIN_HEADER))
         if admin:
             write_admin_marker(last.dir)
-        rid = await runner.resume_terminal(cfg, reason="converse")
-        if admin and not rid:
-            clear_admin_marker(last.dir)
+        rid = None
+        try:
+            rid = await runner.resume_terminal(cfg, reason="converse")
+        finally:
+            if admin and not rid:
+                clear_admin_marker(last.dir)
     if not rid:
         raise HTTPException(
             409, "could not wake the conversation (draining, or a reply just started)")

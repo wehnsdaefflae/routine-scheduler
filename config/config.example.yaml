@@ -43,11 +43,10 @@ registry_rescan_s: 30
 # scoped to the run's permissions, with declared-only secrets and per-util network.
 #   permissive (default) — jail when the kernel supports Landlock; warn + run bare when not
 #   strict               — refuse to run utils unsandboxed instead of warning
-#   "off"                — never wrap (secrets scoping still applies). Keep the quotes: YAML
-#                          reads a bare off as false, which the loader refuses.
+#   off                  — never wrap (secrets scoping still applies)
 sandbox: permissive
 # The escalation above that jail: a per-call micro-VM for the calls that need one, with the
-# same three values. "off" keeps every call on the jail.
+# same three values. off keeps every call on the jail.
 # vm_isolation: "off"
 
 # Chat-completion endpoints — model TRANSPORTS only; this scheduler's engine is the one and only

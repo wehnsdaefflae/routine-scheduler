@@ -1,23 +1,16 @@
-// The Admin toggle — one button that both conversation composers mount: the per-conversation
-// one (D63) and the create composer (D66, because reply #1 fires on create, so admin has to be
-// armable before the conversation exists). It holds the admin token for THIS browser session and
-// sends it with each request, so the leg runs with capability gating lifted. The server
-// re-validates the token on every request and never stores it; turning admin off forgets it. The
-// button reads as `danger` while armed — the one unmistakable signal that this conversation can
-// reach the full toolset.
-//
-// It lives here because the two composers have to AGREE on two literals whose other halves are
-// elsewhere: the sessionStorage key (one arming covers both composers within a browser session —
-// two spellings would silently split that into two independent switches) and the header name,
-// which pairs with `ADMIN_HEADER` in permissions/admin.py. The four strings around them differ by
-// design and are passed in: the create composer talks about STARTING a conversation with the
-// full toolset, the per-conversation one about the messages that follow.
+// The Admin toggle, mounted by both conversation composers. It holds the admin token for THIS browser
+// session and sends it with each request, so that reply runs with capability gating lifted; the server
+// re-validates it every time and never stores it, and turning admin off forgets it. One module, because
+// both composers must agree on the storage key (arming one arms the other) and on the header name,
+// `ADMIN_HEADER` in rsched/permissions/admin.py.
 
 import { promptDialog } from "/static/components/ui/dialog.js";
 import { el, session, toast } from "/static/lib/util.js";
 
 const ADMIN_KEY = "rsched_admin_token";
 
+/** `{ node, headers }`: the button, `danger` while armed, and the request headers it adds. `title`,
+ *  `prompt`, `onMsg` and `offMsg` word it for the composer it sits in. */
 export function adminToggle({ title, prompt, onMsg, offMsg }) {
   let token = session.get(ADMIN_KEY) || "";
   const node = el("button", { class: "btn small ghost", title }, "admin");

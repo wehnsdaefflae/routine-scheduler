@@ -1,8 +1,6 @@
 /* The console's two typefaces, served from its own origin (static/fonts/SOURCES.md): Atkinson
-   Hyperlegible Next for everything read, its Mono for code, paths and ids. Chosen because the
-   console is full of ids (R2884, F1026, CP-002) where 1/l/I and 0/O must never blur. The
-   latin and latin-ext subsets are split by unicode-range so a page loads only what it shows;
-   a glyph neither covers falls through to the next family in the --f- token. */
+   Hyperlegible Next for everything read, its Mono for code, paths and ids, where 1/l/I and 0/O must
+   never blur. Each is split by unicode-range, so a page loads only what it shows. */
 @font-face {
   font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 200 800;
   font-display: swap; src: url(/static/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format("woff2");

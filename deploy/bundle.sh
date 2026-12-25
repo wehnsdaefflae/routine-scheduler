@@ -4,17 +4,16 @@
 #
 #   deploy/bundle.sh [OUTFILE]
 #
-# This is a ONE-SHOT MIGRATION tool, not a backup. The archive is a frozen snapshot, and
-# `routines` and `conversations` are rewritten by every run — DOCKER.md's flow ends by
-# decommissioning the source host, which is the only reason staleness does not matter there.
-# For recurring protection use deploy/backup.sh, which keeps dated snapshots of the same
-# inventory, each costing only what changed since the one before.
+# A ONE-SHOT MIGRATION tool, not a backup: every run rewrites the homes, so the archive is stale at
+# once, and that is harmless only because the migration ends by decommissioning the source host. For
+# recurring protection use deploy/backup.sh, which reads the same inventory.
 #
 # WARNING: the archive carries SECRETS — config.yaml's bearer tokens and the Secrets store in
 # ~/.config/routine-scheduler/, the linked messenger sessions, the `claude /login` token, and
-# ~/.credentials where it is used. Move it over scp/ssh only; never commit it or put it
-# anywhere world-readable.
+# ~/.credentials where it is used. It is written readable by its owner alone; move it over scp/ssh
+# only, and never commit it.
 set -euo pipefail
+umask 077
 
 OUT="${1:-${HOME}/rsched-migration-$(date +%Y%m%d-%H%M%S).tgz}"
 
@@ -29,12 +28,12 @@ WARNFILE="$(mktemp)"
 trap 'rm -f "${WARNFILE}"' EXIT
 
 echo "bundling state → ${OUT}"
+# The umask covers a new file; one being overwritten keeps the mode it has.
+if [ -f "${OUT}" ]; then chmod 600 "${OUT}"; fi
 
-# tar exits 1 for WARNINGS and >=2 for a real failure, and on a live instance warnings are the
-# NORM: the chrome sidecar rewrites its profile continuously, so files change or vanish between
-# tar's stat and its read. Under `set -e` that turned a complete archive into a failed run that
-# printed no summary. Distinguish the two — and never let a warning pass unremarked, because a
-# file that moved under tar is a file whose copy may be torn.
+# tar exits 1 for WARNINGS and >=2 for a real failure, and on a live instance a file that changes
+# between tar's stat and its read is the norm. So only the second ends the script, and the first is
+# reported below: a file that moved under tar is one whose copy may be torn.
 set +e
 tar czf "${OUT}" -C "${HOME}" "${TAR_EXCLUDES[@]}" "${STATE_PATHS[@]}" 2>"${WARNFILE}"
 rc=$?

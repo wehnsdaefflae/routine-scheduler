@@ -1,11 +1,18 @@
-/* The conversation rail's BACKGROUND rows (D308 pt 2) and the composer's ⇥ control.
-   Its own file for rail.css's reason: base.css and views.css are both over the repo's
-   350-line house bar and frozen at their ratchet ceilings, so new CSS ships as a new
-   stylesheet. Loaded after views.css, which keeps the .bg-task rules it already had — these
-   add the second line each row now carries. Colour and type come from tokens only
-   (tests/test_stylesheet_tokens.py). */
+/* The conversation rail's background tasks and the composer's ⇥ control. */
+.bg-tasks { display: flex; flex-direction: column; gap: 4px; font-family: var(--f-display); }
+.bg-task { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.bg-task-label {
+  color: var(--ink-2); flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bg-cancel {
+  flex: none; border: 1px solid var(--rule-2); background: transparent; color: var(--ink-3);
+  border-radius: 5px; font-size: 11px; line-height: 1; padding: 2px 5px; cursor: pointer;
+}
+.bg-cancel:hover { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
+.bg-cancel:disabled { opacity: 0.5; cursor: default; }
 
-/* One task = a two-line card: state + label + cancel, then what the task IS doing or DID. */
+/* One task is a two-line card: state, label and cancel, then what the task IS doing or DID. */
 .bg-task-card {
   display: flex;
   flex-direction: column;
@@ -26,12 +33,11 @@
   color: var(--ink-3);
 }
 
-/* Elapsed time ticks while the task runs — a number that moves, so it reads as live. */
+/* elapsed time ticks while the task runs */
 .bg-task-elapsed { font-family: var(--f-display); }
 
 /* Whether the result reached this conversation. Awaiting delivery is a GAP the reader has to
-   notice (the run ended, the hand-back has not landed), so it wears the warning colour;
-   delivered is simply done and stays quiet. */
+   notice, so it is warn; delivered is quiet. */
 .bg-task-delivery { color: var(--warn); }
 .bg-task-delivery.on { color: var(--ok); }
 

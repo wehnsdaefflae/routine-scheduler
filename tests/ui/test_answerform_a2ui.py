@@ -1,12 +1,7 @@
-"""The ONE answer form RENDERED THROUGH A2UI — D321 step 1, in the browser, where the claim can
-actually be made: the Decisions card's own form is an A2UI surface drawn by the protocol's
-renderer rather than DOM built by hand, its options are host-catalog components whose click posts
-to the one answer route every surface posts through, the field it hands its host survives the
-repaint the renderer performs on every write to the data model (which is what lets the returned
-`{node, input, submit, setSettled}` contract stay intact for all six hosts), the one-answer-in-
-flight lock travels as DATA so every control that could start a second answer goes dead together,
-and a host slot naming a node the host never provided is reported in place instead of drawing an
-empty row where the answer box belongs.
+"""The ONE answer form RENDERED THROUGH A2UI: the Decisions card's form is a surface drawn by the
+protocol's renderer, its options post to the one answer route, the field it hands its host
+survives every repaint, the one-answer-in-flight lock travels as DATA, and a host slot naming a
+node the host never provided is reported in place.
 """
 
 from __future__ import annotations
@@ -22,11 +17,9 @@ ANSWER = re.compile(r"/api/questions/q-af1/answer$")
 
 
 def test_the_decisions_card_draws_its_answer_form_as_an_a2ui_surface(ui, ui_page):
-    """The conversion itself, asserted on the surface the operator actually answers on: the card's
-    form is drawn by the protocol's renderer (an `.a2-surface` inside the form's own node, its
-    option buttons `.a2-node` components of the host catalog rather than hand-built DOM), and
-    clicking one still reaches `POST /api/questions/{qid}/answer` — the one answer route, because
-    a second answer shape is the thing this whole campaign is held to not creating."""
+    """The card's form is an `.a2-surface` inside the form's own node, its option buttons are
+    `.a2-node` components of the host catalog, and clicking one reaches `POST
+    /api/questions/{qid}/answer`, the one answer route."""
     ui.seed_question("uir", "q-af1", "Which way should the form render?",
                      options=["through A2UI", "by hand"])
     ui_page.goto(f"{ui.url}/#/questions")
@@ -52,15 +45,11 @@ def test_the_decisions_card_draws_its_answer_form_as_an_a2ui_surface(ui, ui_page
 
 
 def test_the_renderers_repaint_leaves_the_hosts_own_answer_field_alone(ui, ui_page):
-    """WHY THE CONVERSION COULD KEEP ITS CONTRACT, measured rather than argued. The renderer
-    repaints a whole surface on every write to the data model, so an A2UI-drawn `TextField` is a
-    new element after each write — and six hosts hold this field across its lifetime (the
-    Decisions page keeps it in its arrow-key order and reads its value for a decline reason, form
-    persistence keys the draft on its `data-persist`, the phone rule sizes it by its class). So it
-    is mounted through a host slot: this marks the live element, holds the answer POST open so the
-    `/sending` write repaints the surface mid-flight, and asserts the very same element is still
-    there with the typed text in it — while the option buttons, disabled by that one write to the
-    data model rather than by a loop over controls, are dead."""
+    """The renderer repaints the whole surface on every write to the data model, while the form's
+    hosts hold its field for its lifetime (focus order, draft key, value). So the field is mounted
+    through a host slot: this marks the live element, holds the answer POST open so the `/sending`
+    write repaints mid-flight, and asserts the very same element is there with its text while the
+    option buttons are dead."""
     ui.seed_question("uir", "q-af1", "Which way should the form render?",
                      options=["through A2UI", "by hand"])
     ui_page.goto(f"{ui.url}/#/questions")
@@ -89,12 +78,9 @@ def test_the_renderers_repaint_leaves_the_hosts_own_answer_field_alone(ui, ui_pa
 
 @pytest.mark.renders_errors
 def test_a_host_slot_with_no_host_node_says_so_where_the_field_belongs(ui, ui_page):
-    """A host slot is the one component whose content the host owns, so a surface naming a slot
-    that was never registered (or whose node has been collected) is a composition defect — and
-    the renderer reports it in place, with its code, rather than drawing an empty row. An empty
-    row is the one state a reader cannot tell from "this question takes no typed answer", which
-    would hide the defect for as long as the surface is drawn; the code is in a data attribute so
-    this can assert on it rather than on prose."""
+    """A slot never registered, or whose node has been collected, is a composition defect and is
+    reported in place with its code: an empty row cannot be told from a question that takes no
+    typed answer."""
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
     out = ui_page.evaluate("""async () => {
@@ -131,12 +117,9 @@ def test_a_host_slot_with_no_host_node_says_so_where_the_field_belongs(ui, ui_pa
 
 
 def test_the_answer_form_draws_its_send_as_the_bands_one_commit(ui, ui_page):
-    """The role vocabulary at the call site it matters most (b13): the form says what each of its
-    controls MEANS and the host catalog decides the paint, so the send is the band's ONE commit
-    and therefore the only coloured control, while the options beside it are compact choices.
-    Asserted as the class the console's stylesheet actually reads, because that is the whole
-    claim — a surface naming `primary` or `smallPrimary` could pick its own look, and after the
-    conversion the nearest a surface can come is saying which control does the thing."""
+    """The form says what each control MEANS and the catalog decides the paint, so the send is the
+    band's ONE commit and the only coloured control, while the options beside it are compact
+    choices. Asserted as the class the stylesheet reads."""
     ui.seed_question("uir", "q-af5", "Which control is the one act of this band?",
                      options=["the send", "an option"])
     ui_page.goto(f"{ui.url}/#/questions")

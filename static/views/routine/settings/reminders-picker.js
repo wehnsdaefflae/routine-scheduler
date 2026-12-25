@@ -1,13 +1,6 @@
-// SHARED REMINDERS — which of the library's curated cautions this routine takes on.
-//
-// A routine's own reminders need no list: a run leaves them for itself and they hold its own
-// actions. A SHARED one is a caution another routine learned and the library curated — a
-// (pattern → consequence) pair that HOLDS a matching action before it runs, so the run decides
-// again with the caution in front of it. Taking one on is a choice, which is why it is a list
-// here: the pattern proposes the ones that fit its kind of work; the person ticks.
-//
-// Each row shows what the reminder DOES — the action pattern it matches and the consequence it
-// names — because an id says nothing a person can decide on.
+// Which of the library's SHARED REMINDERS this routine takes on. A shared reminder holds an action
+// matching its pattern before it runs, so the run decides again with the consequence in front of
+// it. Each row shows that pattern and consequence: an id says nothing a person can decide on.
 
 import { el } from "/static/lib/util.js";
 
@@ -17,13 +10,12 @@ import { el } from "/static/lib/util.js";
  * description}); `value` the draft list of ids; `set(ids)` reports an edit.
  */
 export function remindersPicker({ available = [], value = [], set }) {
-  const chosen = new Set(value || []);
+  const chosen = new Set(value);
   const known = new Set(available.map((r) => r.id));
-  const report = () => set([...chosen]);
   const rowFor = (r, missing = false) => {
     const box = el("input", { type: "checkbox", checked: chosen.has(r.id) ? "" : null,
       "data-nopersist": true,
-      onchange: () => { if (box.checked) chosen.add(r.id); else chosen.delete(r.id); report(); } });
+      onchange: () => { if (box.checked) chosen.add(r.id); else chosen.delete(r.id); set([...chosen]); } });
     return el("label", { class: `rem-row${missing ? " missing" : ""}`, "data-reminder": r.id },
       box,
       el("div", { class: "rem-main" },

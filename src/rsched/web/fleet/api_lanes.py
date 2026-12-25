@@ -9,7 +9,6 @@ table is followed by a rescan.
 
 from __future__ import annotations
 
-from collections.abc import Collection
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -78,20 +77,17 @@ def _rescan(request: Request) -> None:
 
 
 def _validate_members(request: Request, members: list[MemberSpec],
-                      *, already: Collection[str] = ()) -> list[dict]:
-    """The store's member records, once every slug the caller ADDS names a real routine — a
-    disabled one is allowed. The store validates shape only; existence is checked here.
-
-    `already`, the slugs the lane holds today, is exempt: routines are deleted out of band, and
-    an editor sends the members it keeps along with the one it changes, so a stale member would
-    otherwise lock the lane against every edit. `rsched validate` names the stale ones.
+                      lane: dict | None = None) -> list[dict]:
+    """The store's member records, once every slug the caller adds to `lane` names a real
+    routine (`lanes.unknown_members`) — a disabled one is allowed. The store validates shape
+    only; existence is checked here. `rsched validate` names the stale members a lane holds.
     """
     if not members:
         return []
-    known = set(registry.scan(request.app.state.server)) | set(already)
-    unknown = [m.slug for m in members if m.slug not in known]
+    unknown = lanes.unknown_members([m.slug for m in members],
+                                    registry.scan(request.app.state.server), lane)
     if unknown:
-        raise HTTPException(400, f"unknown routine(s): {', '.join(sorted(unknown))}")
+        raise HTTPException(400, f"unknown routine(s): {', '.join(unknown)}")
     return [{"slug": m.slug} for m in members]
 
 
@@ -166,8 +162,7 @@ def update_lane(request: Request, lane_id: str, body: LanePatch) -> dict:
     home = _routines_home(request)
     members = None
     if body.members is not None:
-        held = lanes.member_slugs(lanes.get(home, lane_id) or {})
-        members = _validate_members(request, body.members, already=held)
+        members = _validate_members(request, body.members, lanes.get(home, lane_id))
     sched = _schedule_to_cron(body.schedule)
     cron, tz = sched or (None, None)
     try:

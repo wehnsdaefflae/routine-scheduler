@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 
 from playwright.sync_api import expect
 
-from .helpers import start_conversation
+from .helpers import hold_requests, release, start_conversation, until
 
 
 def _queued(conv_dir):
@@ -63,3 +64,48 @@ def test_a_queued_message_can_be_withdrawn_before_the_model_reads_it(ui, ui_page
 
     expect(ui_page.locator(".msg.user.pending")).to_have_count(0)
     assert _queued(conv_dir) == [], "the delivery is gone — the model never sees it"
+
+
+def test_a_message_read_while_its_revision_is_saved_reports_no_error(ui, ui_page):
+    """The model can pick the message up while the revision is on its way: the bubble is gone by the
+    time the server answers, and that answer is still a success."""
+    ui_page.goto(f"{ui.url}/#/help")
+    ui_page.wait_for_selector("#view h1")
+    held = hold_requests(ui_page, re.compile(r"/api/conversations/c/messages/m1$"))
+    ui_page.evaluate("""async () => {
+      const { createEcho } = await import('/static/views/conversations/echo.js');
+      const echo = window.__echo = createEcho('c');
+      document.querySelector('#view').append(echo.node);
+      echo.show('teh train', 'm1');
+    }""")
+    bubble = ui_page.locator(".msg.user.pending")
+    bubble.get_by_role("button", name="revise").click()
+    bubble.locator("textarea").fill("the train")
+    bubble.get_by_role("button", name="save").click()
+    until(lambda: held, what="the revision", page=ui_page)
+    ui_page.evaluate("""() => window.__echo.settle(
+      { type: 'user_injection', payload: { text: 'teh train' } })""")
+    expect(bubble).to_have_count(0)
+    held[0].fulfill(json={"ok": True})
+    expect(ui_page.locator("#toast")).to_contain_text("revised")
+    expect(ui_page.locator("#toast.err")).to_have_count(0)
+    expect(bubble).to_have_count(0)
+
+
+def test_ctrl_enter_twice_sends_one_message(ui, ui_page):
+    """The box keeps its text until the server has it, so a second Ctrl+Enter meanwhile sent the
+    same message again."""
+    _slug, conv_dir = start_conversation(ui, ui_page, "Plan the trip.")
+    sends = re.compile(r"/api/conversations/[^/]+/message$")
+    held = hold_requests(ui_page, sends)
+    composer = ui_page.locator(".conv-composer textarea")
+    composer.fill("book the train")
+    composer.press("Control+Enter")
+    until(lambda: held, what="the send", page=ui_page)
+    composer.press("Control+Enter")
+    ui_page.wait_for_timeout(300)
+    sent = len(held)
+    release(ui_page, sends, held)        # before the assertion: a held request blocks the teardown
+    assert sent == 1
+    expect(ui_page.locator(".msg.user.pending")).to_be_visible()
+    assert len(_queued(conv_dir)) == 1

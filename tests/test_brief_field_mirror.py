@@ -11,23 +11,23 @@ from pathlib import Path
 from rsched.core.actionkinds import BRIEF_FIELD
 from rsched.engine.actions.retiredkinds import RETIRED
 
-JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript" / "transcript.js")
+JS = (Path(__file__).resolve().parents[1] / "static" / "components" / "transcript" / "turn-box.js")
 
 
 def _js_map() -> dict[str, str]:
     m = re.search(r"const BRIEF_FIELD = \{(.*?)\};", JS.read_text(encoding="utf-8"), re.DOTALL)
-    assert m, "transcript.js lost its BRIEF_FIELD map"
+    assert m, "turn-box.js lost its BRIEF_FIELD map"
     return dict(re.findall(r'(\w+): "(\w+)"', m.group(1)))
 
 
-def test_transcript_js_brief_field_mirrors_python():
+def test_the_console_brief_field_mirrors_python():
     """The web transcript keeps its own copy (static/ is no-build, so it cannot import the
     Python map); a kind missing there silently renders an EMPTY turn brief — the 2026-08-21
     hygiene sweep found the copy 10 kinds behind.
     """
     parsed = _js_map()
     assert set(BRIEF_FIELD) - set(parsed) == set(), (
-        "a live kind is missing from transcript.js: its turns render an EMPTY brief")
+        "a live kind is missing from turn-box.js: its turns render an EMPTY brief")
     assert {k: v for k, v in parsed.items() if k in BRIEF_FIELD} == BRIEF_FIELD, (
         "the two maps disagree about which field identifies a turn")
 
@@ -48,5 +48,5 @@ def test_a_retired_kind_keeps_its_brief_in_the_console():
     parsed = _js_map()
     for kind in RETIRED:
         assert kind in parsed, (
-            f"{kind!r} retired but left transcript.js, so every recorded {kind} turn in the "
+            f"{kind!r} retired but left turn-box.js, so every recorded {kind} turn in the "
             "console now renders without its brief")

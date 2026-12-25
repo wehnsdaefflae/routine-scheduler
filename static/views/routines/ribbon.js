@@ -1,206 +1,166 @@
-// The watch ribbon — the 24-hour glance at the top of the Routines page.
-//
-// Work happens while nobody is watching, so the fleet page opens on "did anything happen?". The
-// ribbon is a single band of the last 24 hours and the next 6: every run that ran, marked by how
-// it ended, and every fire still to come, hollow. A hairline marks now.
-//
-// It is deliberately not the week strip. The week strip on the Routines page is a SCHEDULING tool
-// — one row per routine or fire lane, drag a bar to move a fire. This is a GLANCE: a single band
-// with everything on it, no interaction beyond following a mark to its run. Collapsing them into
-// one control would make the glance heavy and the tool cramped.
-//
-// Cheap by construction: two endpoints the console already polls, one refetch per bus event
-// coalesced into a window, a resize repainted from what it holds, and nothing at all while it
-// is collapsed.
+// The watch ribbon: one band of the last 24 hours and the next 6 at the head of the Routines page —
+// every run, marked by how it ended, and every fire to come, hollow. A glance, not a tool: changing
+// when something fires is the week strip's.
 
-import { api } from "/static/data/api.js";
-import { fmtAbs, toDate } from "/static/lib/format.js";
-import { el, storage, svgEl } from "/static/lib/util.js";
 import { slugColor } from "/static/components/ui/charts.js";
+import { api } from "/static/data/api.js";
+import { fmtAbs, plural, toDate } from "/static/lib/format.js";
+import { newestRead } from "/static/lib/latest.js";
 import { WORKING } from "/static/lib/states.js";
+import { el, storage, svgEl } from "/static/lib/util.js";
 
 const HOUR_MS = 3_600_000;
-const BACK_H = 24;                 // hours of history in view
-const AHEAD_H = 6;                 // hours of schedule in view
-const H = 26, LANE_Y = 7, LANE_H = 9, MIN_W = 3;
-const COLLAPSE_KEY = "rsched_ribbon_collapsed";
-const REFRESH_MIN_MS = 20_000;
+const BACK_H = 24, AHEAD_H = 6, RULE_H = 6;
+const H = 26, BAND_Y = 7, BAND_H = 9, MIN_W = 3, MIN_TRACK_W = 240;
+const COLLAPSED_KEY = "rsched_ribbon_collapsed";
+const RUNS_MIN_MS = 20_000;       // the least time between two run reads the bus asks for
+const WEEK_EVERY_MS = 120_000;
 
-// The run index speaks the registry's vocabulary (ok / partial / failed / aborted) and the live
-// states on top of it; anything still moving reads as live, whatever it is called.
+// The only bus events that move a run on the band.
+const RUN_EVENTS = new Set(["run_started", "run_state", "run_finished", "reconnect"]);
+
 const isLive = (state) => WORKING.has(state) || state === "waiting_user";
-const outcome = (state) => (isLive(state) ? "live"
-  : state === "ok" || state === "finished" ? "ok"
-  : state === "failed" ? "failed" : "partial");
-
-/** Runs in view, newest first, each with a start and an end in epoch ms. */
-function runSpans(runs, from, to) {
-  const out = [];
-  for (const r of runs) {
-    const started = toDate(r.ts || r.started);
-    if (!started) continue;
-    const t0 = started.getTime();
-    const t1 = Math.min(to, t0 + Math.max(60, r.elapsed_s || 60) * 1000);
-    if (t1 < from) continue;
-    out.push({ t0: Math.max(from, t0), t1: isLive(r.state) ? Date.now() : t1,
-               slug: r.routine || r.slug || "", run: r, kind: outcome(r.state) });
-  }
-  return out;
+function ending(state) {
+  if (isLive(state)) return "live";
+  if (state === "ok" || state === "finished") return "ok";
+  return state === "failed" ? "failed" : "partial";
 }
 
-/** Every upcoming cron fire in view, from the same payload the week strip reads. */
-function fireTimes(week, from, to) {
-  const rows = [...(week.routines || []), ...(week.lanes || [])];
-  const out = [];
-  for (const row of rows) {
-    for (const iso of [...(row.fires || []), ...(row.one_shots || [])]) {
-      const t = toDate(iso)?.getTime();
-      if (t != null && t >= from && t <= to) out.push({ t, label: row.slug || row.name });
-    }
-  }
-  return out;
+/** The runs in view, each with its start and end cut to the band. */
+function runSpans(runs, { from, now, to }) {
+  return runs.flatMap((run) => {
+    const start = toDate(run.ts || run.started)?.getTime();
+    if (start == null) return [];
+    const end = isLive(run.state) ? now
+      : Math.min(to, start + Math.max(60, run.elapsed_s || 60) * 1000);
+    return end < from ? [] : [{ run, slug: run.routine || run.slug || "", kind: ending(run.state),
+                                start: Math.max(from, start), end }];
+  });
 }
 
+/** The fires to come in view, a lane's under the lane's name. */
+function fireTimes(week, { now, to }) {
+  return [...(week.routines || []), ...(week.lanes || [])].flatMap((row) =>
+    [...(row.fires || []), ...(row.one_shots || [])]
+      .map((iso) => ({ at: toDate(iso)?.getTime(), label: row.slug || row.name }))
+      .filter(({ at }) => at >= now && at <= to));
+}
+
+function drawBand(spans, fires, { from, now, to }, width) {
+  const x = (t) => ((t - from) / (to - from)) * width;
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${H}`, preserveAspectRatio: "none",
+                             role: "img", "aria-label": "runs in the last day" });
+  const ruleMs = RULE_H * HOUR_MS;
+  for (let t = Math.ceil(from / ruleMs) * ruleMs; t < to; t += ruleMs) {
+    const hour = svgEl("text", { class: "rb-tick", x: x(t) + 3, y: H - 1 });
+    hour.textContent = `${String(new Date(t).getHours()).padStart(2, "0")}:00`;
+    svg.append(svgEl("line", { class: "rb-hour", x1: x(t), x2: x(t), y1: 0, y2: H - 9 }), hour);
+  }
+  for (const { at, label } of fires) {
+    svg.append(svgEl("rect", { class: "rb-fire", x: x(at) - 1.5, y: BAND_Y, width: 3, height: BAND_H },
+      `${label} · scheduled ${fmtAbs(new Date(at).toISOString())}`));
+  }
+  for (const { run, slug, kind, start, end } of spans) {
+    const link = svgEl("a", { class: "rb-mark", href: `#/run/${run.run_id}` });
+    link.append(svgEl("rect", { class: `rb-run ${kind}`, x: x(start), y: BAND_Y,
+      width: Math.max(MIN_W, x(end) - x(start)), height: BAND_H,
+      ...(kind === "ok" ? { fill: slugColor(slug) } : {}) },
+    `${slug} · ${run.state} · ${fmtAbs(run.ts || run.started)}`));
+    svg.append(link);
+  }
+  svg.append(svgEl("line", { class: "rb-now", x1: x(now), x2: x(now), y1: 1, y2: H - 8 }));
+  return svg;
+}
+
+/** The band in words. A count that names runs links to the newest of them: a mark a few pixels wide
+ *  is a poor way in. */
+function summaryParts(spans) {
+  const count = (kind, word, title) => {
+    const some = spans.filter((s) => s.kind === kind);
+    if (!some.length) return [];
+    const newest = some.reduce((a, b) => (b.start > a.start ? b : a));
+    return [el("span", { class: "faint" }, " · "),
+            el("a", { href: `#/run/${newest.run.run_id}`, title }, `${some.length} ${word}`)];
+  };
+  return [el("span", {}, `${plural(spans.length, "run")} in 24h`),
+    ...count("failed", "failed", "open the most recent failed run"),
+    ...count("live", "running", "open the run that started most recently")];
+}
+
+/** Mount the ribbon in `host`; returns its teardown. Folded away — remembered per browser — it asks
+ *  the server for nothing. */
 export function mountRibbon(host) {
-  let collapsed = storage.get(COLLAPSE_KEY) === "1";
-  let timer = null, last = 0, pending = false;
+  let collapsed = storage.get(COLLAPSED_KEY) === "1";
+  let mounted = true;
+  let week = {};              // the schedule last read
+  let runs = null;            // the run list last read
+  let runsAskedAt = 0, queued = null;
+  const reads = newestRead();
 
-  const label = el("span", { class: "ribbon-label" }, "Last 24 hours");
-  const summary = el("span", { class: "ribbon-summary" }, "");
+  const summary = el("span", { class: "ribbon-summary" });
   const track = el("div", { class: "ribbon-track" });
-  const toggle = el("button", {
-    class: "ribbon-toggle", type: "button",
-    title: "show or hide the watch ribbon (remembered on this browser)",
-  }, collapsed ? "show" : "hide");
+  const toggle = el("button", { class: "ribbon-toggle", type: "button",
+    title: "show or hide the watch ribbon (remembered on this browser)" }, collapsed ? "show" : "hide");
   const bar = el("div", { class: `ribbon${collapsed ? " collapsed" : ""}` },
-    label, track, summary, toggle);
+    el("span", { class: "ribbon-label", title: `the last ${BACK_H} hours and the next ${AHEAD_H}` },
+      "Last 24 hours"),
+    track, summary, toggle);
   host.replaceChildren(bar);
 
-  toggle.onclick = () => {
-    collapsed = !collapsed;
-    storage.set(COLLAPSE_KEY, collapsed ? "1" : "0");
-    bar.classList.toggle("collapsed", collapsed);
-    toggle.textContent = collapsed ? "show" : "hide";
-    if (!collapsed) refreshWeek();
-  };
-
-  function paint(runs, fires) {
+  function paint() {
+    if (collapsed || !runs) return;
     const now = Date.now();
-    const from = now - BACK_H * HOUR_MS, to = now + AHEAD_H * HOUR_MS;
-    const width = Math.max(240, track.clientWidth || 240);
-    const x = (t) => ((t - from) / (to - from)) * width;
-
-    const svg = svgEl("svg", { viewBox: `0 0 ${width} ${H}`, preserveAspectRatio: "none",
-                               role: "img", "aria-label": "runs in the last day" });
-
-    // hour rules every 6h, labelled — enough to read "overnight" off the band
-    for (let t = Math.ceil(from / (6 * HOUR_MS)) * 6 * HOUR_MS; t < to; t += 6 * HOUR_MS) {
-      svg.append(svgEl("line", { class: "rb-hour", x1: x(t), x2: x(t), y1: 0, y2: H - 9 }));
-      const d = new Date(t);
-      const tick = svgEl("text", { class: "rb-tick", x: x(t) + 3, y: H - 1 });
-      tick.textContent = `${String(d.getHours()).padStart(2, "0")}:00`;
-      svg.append(tick);
-    }
-
-    for (const f of fireTimes(fires, now, to)) {
-      const m = svgEl("rect", { class: "rb-fire", x: x(f.t) - 1.5, y: LANE_Y, width: 3, height: LANE_H });
-      m.append(svgEl("title", {}, `${f.label} · scheduled ${fmtAbs(new Date(f.t).toISOString())}`));
-      svg.append(m);
-    }
-
-    const spans = runSpans(runs, from, to);
-    for (const s of spans) {
-      const a = svgEl("a", { class: "rb-mark", href: `#/run/${s.run.run_id}` });
-      const rect = svgEl("rect", {
-        class: `rb-run ${s.kind}`, x: x(s.t0), y: LANE_Y,
-        width: Math.max(MIN_W, x(s.t1) - x(s.t0)), height: LANE_H,
-      });
-      if (s.kind === "ok") rect.setAttribute("fill", slugColor(s.slug));
-      const t = svgEl("title", {});
-      t.textContent = `${s.slug} · ${s.run.state} · ${fmtAbs(s.run.ts || s.run.started)}`;
-      rect.append(t);
-      a.append(rect);
-      svg.append(a);
-    }
-
-    svg.append(svgEl("line", { class: "rb-now", x1: x(now), x2: x(now), y1: 1, y2: H - 8 }));
-    track.replaceChildren(svg);
-
-    // "1 failed · 2 running" rides every page in the console and used to be dead text, so the
-    // only way to the run it counts was to find its 6px red tick in a 900px band. Each count
-    // that names runs is the NEWEST of them; the ticks stay for the others. The colour does not
-    // change with it — a failed run is not SUMMONS, it asks nothing of anybody.
-    const newest = (list) => list.reduce((a, b) => (b.t0 > a.t0 ? b : a));
-    const failed = spans.filter((s) => s.kind === "failed");
-    const live = spans.filter((s) => s.kind === "live");
-    const sep = () => el("span", { class: "faint" }, " · ");
-    const parts = [el("span", {}, `${spans.length} run${spans.length === 1 ? "" : "s"} in 24h`)];
-    if (failed.length) {
-      parts.push(sep(), el("a", { href: `#/run/${newest(failed).run.run_id}`,
-        title: "open the most recent failed run" }, `${failed.length} failed`));
-    }
-    if (live.length) {
-      parts.push(sep(), el("a", { href: `#/run/${newest(live).run.run_id}`,
-        title: "open the run that started most recently" }, `${live.length} running`));
-    }
-    summary.replaceChildren(...parts);
-    label.title = `the last ${BACK_H} hours and the next ${AHEAD_H}`;
+    const view = { from: now - BACK_H * HOUR_MS, now, to: now + AHEAD_H * HOUR_MS };
+    const spans = runSpans(runs, view);
+    track.replaceChildren(drawBand(spans, fireTimes(week, view), view,
+      Math.max(MIN_TRACK_W, track.clientWidth)));
+    summary.replaceChildren(...summaryParts(spans));
   }
 
-  // The two halves move on DIFFERENT clocks, and conflating them is what put a week-schedule
-  // computation (cron expansion over every routine and every lane) on the bus-event path —
-  // one of the endpoints CLAUDE.md names as never belonging there. Run rectangles change on
-  // run events; upcoming FIRES change when someone edits a schedule, which no bus event
-  // announces, so the week rides the slow timer and is repainted from cache in between.
-  let week = { routines: [], lanes: [] };
-  let runs = null;   // the run list last painted — what a resize repaints
-  let seq = 0;       // stale-response guard: two reads in flight land in the order they were asked
-
-  async function refreshRuns() {
+  // A failed read keeps what is painted: the daemon lamp says the link is down.
+  async function readRuns() {
     if (collapsed) return;
-    last = Date.now();
-    const mine = ++seq;
+    const isNewest = reads.begin();
+    runsAskedAt = Date.now();
     try {
       const fresh = await api("/api/runs?limit=200");
-      if (mine !== seq) return;
-      runs = Array.isArray(fresh) ? fresh : [];
-      paint(runs, week);
-    } catch {
-      // The daemon lamp already says the link is down; a broken ribbon says it twice and
-      // steals the row. Leave whatever was last painted.
-    }
+      if (!isNewest()) return;
+      runs = fresh;
+      paint();
+    } catch { /* see above */ }
   }
 
-  async function refreshWeek() {
+  // The schedule moves when a person edits it, which no bus event announces, and it is dear to
+  // compute: it keeps to the slow timer, and run events repaint from the one last read.
+  async function readWeek() {
     if (collapsed) return;
-    try { week = await api("/api/schedule/week?days=1"); } catch { /* keep the last fires */ }
-    await refreshRuns();
+    try { week = await api("/api/schedule/week?days=1"); } catch { /* the last fires stand */ }
+    if (mounted) await readRuns();
   }
 
-  // Coalesce: the bus can storm during a busy run, and the ribbon is a glance, not a monitor.
-  function schedule() {
-    if (pending) return;
-    const wait = Math.max(0, REFRESH_MIN_MS - (Date.now() - last));
-    pending = true;
-    setTimeout(() => { pending = false; refreshRuns(); }, wait);
-  }
+  const onBus = ({ detail }) => {
+    if (!RUN_EVENTS.has(detail?.event) || queued) return;
+    queued = setTimeout(() => { queued = null; readRuns(); },
+      Math.max(0, RUNS_MIN_MS - (Date.now() - runsAskedAt)));
+  };
+  toggle.onclick = () => {
+    collapsed = !collapsed;
+    storage.set(COLLAPSED_KEY, collapsed ? "1" : "0");
+    bar.classList.toggle("collapsed", collapsed);
+    toggle.textContent = collapsed ? "show" : "hide";
+    readWeek();
+  };
 
-  // Only the three run-lifecycle events move anything on this band. llm_task/llm_process fire
-  // several times a second while a run works; question_answered belongs to the badge.
-  const RUN_EVENTS = new Set(["run_started", "run_state", "run_finished", "reconnect"]);
-  const onBus = (ev) => { if (RUN_EVENTS.has(ev.detail?.event)) schedule(); };
   window.addEventListener("rsched-bus", onBus);
-  // A resize changes the band's geometry and nothing it shows, so it repaints what is held. It
-  // used to queue a refetch instead — coalesced to 20 s, during which the band stayed drawn for
-  // the old width (its SVG scales without keeping its aspect) — and asked for 200 runs to do it.
-  const onResize = () => { if (!collapsed && runs) paint(runs, week); };
-  window.addEventListener("resize", onResize);
-  timer = setInterval(refreshWeek, 120_000);
-  refreshWeek();
-
+  window.addEventListener("resize", paint);
+  const timer = setInterval(readWeek, WEEK_EVERY_MS);
+  readWeek();
   return () => {
+    mounted = false;
+    reads.dispose();
     window.removeEventListener("rsched-bus", onBus);
-    window.removeEventListener("resize", onResize);
+    window.removeEventListener("resize", paint);
     clearInterval(timer);
+    clearTimeout(queued);
   };
 }

@@ -99,7 +99,7 @@ class DetachedManager:
             task_dir = self.home / taskid
             try:
                 if (self._already_fired(taskid, task_dir)
-                        or await self._materialize_and_fire(taskid, task_dir, req)):
+                        or await self._materialize_and_fire(req_path, task_dir, req)):
                     req_path.unlink(missing_ok=True)
             except Exception:
                 log.exception("detached: intake of %s failed — leaving request for retry", taskid)
@@ -114,12 +114,19 @@ class DetachedManager:
         return runs.is_dir() and any((d / "status.json").exists()
                                      for d in runs.iterdir() if d.is_dir())
 
-    async def _materialize_and_fire(self, taskid: str, task_dir: Path, req: dict) -> bool:
-        """True once the request is handled: fired, or dropped as unrunnable. The disk work runs
-        in a thread, because on the loop thread it stalls every request and tick.
+    async def _materialize_and_fire(self, req_path: Path, task_dir: Path, req: dict) -> bool:
+        """True once the request is handled: fired, or dropped as unrunnable or withdrawn. The
+        disk work runs in a thread, because on the loop thread it stalls every request and tick.
         """
+        taskid = str(req["taskid"])
         cfg = await asyncio.to_thread(self._materialize, taskid, task_dir, req)
         if cfg is None:
+            return True
+        # A cancel withdraws the request from this same loop thread, and nothing is awaited
+        # between this check and the fire: whoever was told "cancelled" never gets a run.
+        if not req_path.exists():
+            log.info("detached: %s was withdrawn while it was being made", taskid)
+            await asyncio.to_thread(shutil.rmtree, task_dir, ignore_errors=True)
             return True
         rid = await self.runner.fire(cfg, reason="detached")
         if rid is None:

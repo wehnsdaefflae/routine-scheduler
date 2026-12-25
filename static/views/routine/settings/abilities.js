@@ -1,12 +1,9 @@
-// Routine settings — ABILITIES: what this routine may do (conduct permissions, the capabilities
-// they switch on, and the settings no doc switches on: run history and the reminder layer) and
-// how it works (the general rules it practises). Behind "more": the library's shared reminders
-// it takes on and the effective surface — the read-only join of everything the setup resolves to.
+// The ABILITIES group: what this routine may do (permissions, the capabilities they switch on, and
+// the settings no doc switches on) and how it works (the general rules it practises). Behind
+// "more": the shared reminders it takes on, and the effective surface.
 //
-// A conduct doc and the capabilities it presumes are ONE decision — ticking a doc switches its
-// requirements on, and a capability a held doc requires has no off switch of its own (only the
-// card of capabilities no held doc requires drops one) — so the ability cards edit the two
-// fields together, as one change.
+// A conduct doc and the capabilities it requires are ONE decision, so the ability cards edit both
+// fields as one change.
 
 import { el, skeleton } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
@@ -30,8 +27,7 @@ export function abilitiesGroup(ctx) {
       onChange: (v) => set({ permissions: v.active, capabilities: v.capabilities }),
     }).node;
   }, { labels: { permissions: "conduct permissions", capabilities: "capabilities" }, noWas: true });
-  // the cards hang each resolved need under the ability that owns it: a fresh surface or a
-  // fresh conduct-doc catalogue is a fresh set of cards
+  // the cards hang each resolved need under the ability that owns it
   ctx.onDetail(() => abilities.redraw());
   ctx.onSurface(() => abilities.redraw());
 
@@ -50,7 +46,8 @@ export function abilitiesGroup(ctx) {
   });
 
   const surfaceHost = el("div", {});
-  ctx.setSurfacePanel(surfaceView(surfaceHost, slug, d.surface));
+  const surfacePanel = surfaceView(surfaceHost, slug, d.surface);
+  ctx.onSurface(surfacePanel.refresh);
 
   return settingsGroup({
     form, title: "Abilities", hint: "what it may do · how it works",
@@ -65,17 +62,13 @@ export function abilitiesGroup(ctx) {
          "has one — who approves a util change, who approves a rule change. Below the cards sit ",
          "the SETTINGS no doc switches on: how far back a run reads its earlier runs, the ",
          "consequence-reminder layer, — at global — who approves a reminder it writes to the ",
-         "library, and the JOB layer: on, the routine keeps its standing work as tasks it ",
-         "creates and manages itself, and a run may not end until every task due in it is ",
-         "processed (the list shows under Tasks above). Enforcement reads the capabilities, not the conduct doc, so an ability whose ",
+         "library, and the JOB layer: on, the routine keeps its standing work as jobs it ",
+         "creates and manages itself, and a run may not end until every job due in it is ",
+         "processed (the list shows under Jobs on the Activity tab). Enforcement reads the capabilities, not the conduct doc, so an ability whose ",
          "requirements are not all switched on fails closed — its card says so, with the switch ",
          "that fixes it inside that card. Only you can change any of this — a routine can never ",
          "grant itself anything. Takes effect at the next run."],
         abilities.node),
-      // Binding and unbinding both reach a LIVE run when they are sent through the rules
-      // endpoint (control.json add_rules / drop_rules, engine/loop/switches.py) — the conversation
-      // header's picker does that. This page sends neither: a rule set here rides the one
-      // accept, which the server refuses while a run is active (routines/settings.accept).
       ...settingsSection({ title: "General rules", id: "general-rules" },
         ["the rules this routine reads before the situations they govern. Each states a ",
          "principle the run applies to its own case; the prose lives once in the library, so ",

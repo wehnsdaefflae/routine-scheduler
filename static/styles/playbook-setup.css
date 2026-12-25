@@ -1,15 +1,8 @@
-/* The setup a picked playbook PROPOSES (views/conversations/playbook-setup.js, D313), read and confirmed
-   before anything applies. Its own file because playbook.css is at the 350-line bar; colour is
-   a token and nothing else (tests/test_stylesheet_tokens.py). */
+/* The setup a picked playbook PROPOSES (views/conversations/playbook-setup.js), read and confirmed
+   before anything applies. */
 
-/* D313's panel: the setup a picked playbook PROPOSES, read before it is confirmed
-   (views/conversations/playbook-setup.js). It sits between the cards and the message box, describing the
-   card just clicked, so it reads as that card's consequence rather than as a settings section —
-   the pre-start settings are a separate disclosure further down the page.
-
-   The affirmative tint the selected card wears, for the same reason: this block belongs to the
-   selection. Nothing here is a severity, because nothing has gone wrong — an unconfirmed
-   proposal is the ordinary state of the panel, and the sentence beside the button says so. */
+/* The panel sits between the cards and the message box in the selected card's tint, as that card's
+   consequence. Nothing here is a severity: an unconfirmed proposal is its ordinary state. */
 .pb-setup {
   margin-bottom: var(--s3);
   padding: var(--s2) var(--s3);
@@ -18,7 +11,7 @@
   border-radius: var(--r2);
 }
 
-/* "This playbook needs" — the same quiet caption the picker's own head uses. */
+/* "This playbook needs", in the picker's own quiet caption */
 .pb-setup-head {
   margin-bottom: var(--s2);
   font-size: var(--t-s);
@@ -26,7 +19,7 @@
   color: var(--ink-3);
 }
 
-/* One proposed field: its label above, its values below. */
+/* one proposed field: its label above, its values below */
 .pb-setup-field { margin-bottom: var(--s2); }
 
 .pb-setup-label {
@@ -35,8 +28,7 @@
   color: var(--ink);
 }
 
-/* Why the field matters, on the label's own line: a reader deciding whether to untick
-   `permissions: shell` needs to know what the row is before the slug means anything. */
+/* why the field matters, on the label's own line */
 .pb-setup-why {
   font-weight: 400;
   color: var(--ink-2);
@@ -49,7 +41,7 @@
   margin-top: var(--s1);
 }
 
-/* A value and its tick — a real checkbox, so unticking is the refusal the option rules in. */
+/* a value and its tick, a real checkbox: unticking is the refusal */
 .pb-setup-item {
   display: flex;
   gap: var(--s1);
@@ -59,15 +51,15 @@
   color: var(--ink);
 }
 
-/* The playbook's own note, the parameters it left unresolved, and anything the library does not
-   hold: prose about the proposal, never a control. */
+/* the playbook's own note, the parameters it left unresolved, and what the library does not hold:
+   prose, never a control */
 .pb-setup-note {
   margin-top: var(--s1);
   font-size: var(--t-s);
   color: var(--ink-2);
 }
 
-/* The confirmation line: the button and the sentence that says what has and has not happened. */
+/* the confirmation line: the button, and the sentence that says what has and has not happened */
 .pb-setup-foot {
   display: flex;
   gap: var(--s2);
@@ -76,18 +68,18 @@
   margin-top: var(--s2);
 }
 
-/* The one explicit confirmation the operator chose — a plain small button, already styled. */
+/* the one explicit confirmation, a plain small button */
 .pb-setup-confirm,
 .pb-setup-skip { flex: 0 0 auto; }
 
-/* "nothing is applied yet", and after the click what the ticked settings will do. The whole
-   guarantee of this panel is in this sentence, so it is as readable as the values above it. */
+/* "nothing is applied yet", and after the click what the ticked settings will do: as readable as
+   the values above it */
 .pb-setup-state {
   flex: 1 1 auto;
   font-size: var(--t-s);
   color: var(--ink-2);
 }
 
-/* The start was HELD on an unanswered proposal: the one state here that needs the reader now. */
+/* the start was HELD on an unanswered proposal: the one state here that needs the reader now */
 [data-pb-setup-state="unanswered"] .pb-setup { border-color: var(--warn); background: var(--warn-dim); }
 [data-pb-setup-state="unanswered"] .pb-setup-state { color: var(--warn); font-weight: 600; }

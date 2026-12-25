@@ -702,11 +702,12 @@ def test_removing_a_reminder_refuses_a_bad_id_and_a_missing_one(api_client):
 def test_every_library_kind_the_api_returns_is_a_kind_the_page_shows():
     """The Library page is the whole library or it is misleading: a kind that rides the payload
     with no section of its own is a kind nobody sees."""
-    view = (Path(__file__).resolve().parents[1] / "static/views/library/page.js").read_text(
-        encoding="utf-8")
+    library = Path(__file__).resolve().parents[1] / "static/views/library"
+    view = (library / "page.js").read_text(encoding="utf-8")
+    sections = (library / "catalogue.js").read_text(encoding="utf-8")
     listed = {"workflows", "rules", "permissions", "playbooks", "utils", "reminders"}
     for kind in listed:
-        assert f"data.{kind}" in view, f"the library page never reads data.{kind}"
+        assert f"data.{kind}" in sections, f"the library page has no section over data.{kind}"
     # and the counts index names each one, so the page says what it holds before you scroll —
     # and, since the declutter, each count is also the jump to that kind's own section, which is
     # the only way into a catalogue eleven thousand pixels tall.

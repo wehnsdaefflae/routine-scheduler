@@ -3,7 +3,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from .helpers import answered_row
+from .helpers import answered_row, visible_toast
 
 pytestmark = pytest.mark.ui
 
@@ -74,3 +74,52 @@ def test_a_withdrawn_card_is_not_counted_among_what_waits_on_the_operator(ui, ui
 
     expect(ui_page.locator(".q-count")).to_have_text("Nothing waits on you.")
     expect(ui_page.locator(".q-history-link")).to_contain_text("1 answered")
+
+
+def test_the_rails_badge_leaves_a_withdrawn_card_out_while_history_is_open(ui, ui_page):
+    """The answered view brings settled rows into the store the badge reads, a withdrawn one among
+    them, carrying no answer: it is history there too, and only the open card is counted."""
+    ui.seed_question("uir", "q-wd5", "Taken back?")
+    ui.seed_question("uir", "q-wd6", "Still open?")
+    ui_page.goto(f"{ui.url}/#/questions")
+    badge = ui_page.locator("#q-badge")
+    expect(badge).to_have_text("2")
+
+    _withdraw(ui, ui_page, "q-wd5", "retract", {"reason": "premise gone"})
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    ui_page.reload()
+    expect(answered_row(ui_page)).to_contain_text("Taken back?")
+    expect(badge).to_have_text("1")
+
+
+def test_a_withdrawn_card_offers_no_apply_for_the_change_it_proposed(ui, ui_page):
+    """A card taken back takes no further act: approving its patch would PATCH the config first and
+    only then be refused, leaving a live change on record nowhere."""
+    ui.seed_question("uir", "q-wd4", "Raise the turn budget to 600?",
+                     extra={"config_patch": {"budgets": {"max_turns": 600}}})
+    ui_page.goto(f"{ui.url}/#/questions")
+    expect(ui_page.get_by_role("button", name="approve & apply")).to_have_count(1)
+
+    _withdraw(ui, ui_page, "q-wd4", "retract", {"reason": "premise gone"})
+    ui_page.goto(f"{ui.url}/#/questions?view=answered")
+    settled = answered_row(ui_page)
+    expect(settled).to_contain_text("Raise the turn budget to 600?")
+    expect(settled.locator("[data-config-proposal]")).to_have_count(0)
+    expect(settled.get_by_role("button", name="approve & apply")).to_have_count(0)
+
+
+def test_answering_a_card_withdrawn_meanwhile_takes_the_card_away(ui, ui_page):
+    """While an answer is typed the page holds its repaint back, so a card withdrawn in that time is
+    still on screen. The refused answer must not leave its buttons standing for another try."""
+    ui.seed_question("uir", "q-wd5", "Should we rebuild the exporter?")
+    ui_page.goto(f"{ui.url}/#/questions")
+    box = ui_page.locator('textarea[data-persist="answer-q-wd5"]')
+    box.fill("yes, rebuild it")
+    _withdraw(ui, ui_page, "q-wd5", "retract", {"reason": "premise gone"})
+    ui_page.wait_for_timeout(500)
+    expect(box).to_have_value("yes, rebuild it")        # nobody took it from under the typing
+
+    box.press("Enter")
+    expect(visible_toast(ui_page)).to_contain_text("was withdrawn")
+    expect(ui_page.locator(".question-item")).to_have_count(0)
+    expect(ui_page.locator(".q-count")).to_have_text("Nothing waits on you.")

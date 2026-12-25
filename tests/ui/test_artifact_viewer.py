@@ -119,3 +119,60 @@ def test_a_live_artifact_opens_in_the_live_renderer(ui, ui_page):
                    == "drawn by the artifact" for f in ui_page.frames if f.parent_frame)
 
     until(drawn, what="the live artifact's own document", page=ui_page)
+
+
+def test_a_list_read_that_lands_late_does_not_undo_a_newer_one(ui, ui_page):
+    """List reads overlap: a write's refresh and the reader's own. The older answer arriving last
+    must not take away the file the newer one brought."""
+    _artifacts(ui, {"old.md": "# old"})
+    ui_page.goto(f"{ui.url}/#/run/uir:{RUN}")
+    expect(ui_page.locator(".art-item", has_text="old.md")).to_be_visible()
+
+    ui_page.evaluate("""async () => {
+      const {createArtifacts} = await import('/static/components/files/artifacts.js');
+      const box = document.createElement('div'); box.id = 'late'; document.body.append(box);
+      const real = window.fetch;
+      const answers = [];
+      window.fetch = (url, init) => String(url).endsWith('/artifacts')
+        ? new Promise((resolve) => answers.push((names) => resolve(new Response(JSON.stringify(
+            names.map((name) => ({name, path: `artifacts/${name}`, size: 9, mtime: 1}))),
+            {status: 200, headers: {'content-type': 'application/json'}}))))
+        : real(url, init);
+      const panel = createArtifacts(box, {slug: 'uir', base: 'routines'});
+      const newer = panel.refresh();
+      while (answers.length < 2) await new Promise((r) => setTimeout(r, 10));
+      answers[1](['a.md', 'b.md']);
+      await newer;
+      answers[0](['a.md']);
+      await new Promise((r) => setTimeout(r, 200));
+      window.fetch = real;
+    }""")
+    expect(ui_page.locator("#late .art-item .art-name")).to_have_text(["a.md", "b.md"])
+
+
+def test_a_panel_torn_down_mid_open_keeps_no_object_url(ui, ui_page):
+    """The view's teardown frees the viewer's object URLs, and an open that begins after it — the
+    answer to a list read still in flight — holds none either."""
+    _artifacts(ui, {"kept.txt": "words"})
+    ui_page.goto(f"{ui.url}/#/run/uir:{RUN}")
+    expect(ui_page.locator(".art-item", has_text="kept.txt")).to_be_visible()
+
+    held = ui_page.evaluate("""async () => {
+      const {createArtifacts} = await import('/static/components/files/artifacts.js');
+      const box = document.createElement('div'); document.body.append(box);
+      const live = new Set();
+      const make = URL.createObjectURL.bind(URL), drop = URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL = (b) => { const u = make(b); live.add(u); return u; };
+      URL.revokeObjectURL = (u) => { live.delete(u); drop(u); };
+      const panel = createArtifacts(box, {slug: 'uir', base: 'routines'});
+      await panel.openPath('artifacts/kept.txt');
+      while (!box.querySelector('.art-viewer-head')) await new Promise((r) => setTimeout(r, 10));
+      const open = live.size;
+      const late = panel.refresh();
+      panel.destroy();
+      await late;
+      await new Promise((r) => setTimeout(r, 600));
+      URL.createObjectURL = make; URL.revokeObjectURL = drop;
+      return [open, live.size];
+    }""")
+    assert held == [1, 0], held

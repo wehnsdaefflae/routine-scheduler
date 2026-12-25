@@ -156,41 +156,65 @@ CLAUDE.md's Commands section is the short form.
   the browser suite (through `deploy/uitest/submit.py`) plus one serial re-run of what failed,
   and every pytest it starts runs under `flock /tmp/rsched-gates.lock`. ROOT is the tree under
   test. Run the MAIN checkout's copy against a worktree, so no candidate is judged by a gate it
-  edited. Evidence — logs, progress ledgers, and the `<stamp>.result.json` the merge step reads
-  — lands in the main checkout's `.audit-wt/.gate-evidence/` whichever copy ran
-  (`AUDIT_GATE_EVIDENCE` overrides). Beside it: `gate_progress.py`, the pytest plugin every
-  stage loads, and `gate_evidence_fold.py`, which reads the evidence back.
-  `tests/test_candidate_gate.py` pins the three in the fast suite.
-- `deploy/merge-to-main.py` — the ONE merge path a green candidate takes to `main`, because the
-  gate lock serializes the TEST runs and nothing serialized the MERGES. Three writers ship to
-  this main (`self-audit`, `scheduler-builder`, the operator's sessions) and on 2026-11-21
-  sixteen releases landed in one day, so whoever went green second found main moved: one
-  builder release was overtaken four times, renumbered twice and re-gated three times. The
-  script answers that with three properties. The MERGE assigns the version — the next minor
-  above main's own newest CHANGELOG header, rewritten into the candidate's top header and
-  `__version__` in a commit of its own — so a taken number stops being a conflict anyone
-  resolves by hand. One merger at a time, behind `/tmp/rsched-merge.lock`, which is deliberately
-  NOT the gate lock: a candidate still under test must never block a candidate ready to land.
-  And the re-gate owed after the rebase is CLASSIFIED rather than judged — the files main gained
-  that the candidate never wrote are prose (nothing owed), leaf test modules (those modules plus
-  the quality stage) or anything that reaches every test (a full re-gate from `fast`: `src/`,
-  `static/`, a conftest, a shared helper, the config). Only a `test_*.py` file is a leaf; a
-  `conftest.py` or any builder module under `tests/` is never "test modules only" for exactly
-  that reason. The classification and the stamp covering
-  the merged bytes go into the merge commit's trailer, so which verdict covers which bytes stays
-  answerable later. A stamp is accepted only when its own result says it was green (or `flaky`,
-  which only the gate may declare) over THIS tree: a sibling campaign's verdict says nothing
-  about these bytes. And a stamp must IDENTIFY the bytes it judged: its result records the head
-  commit it gated, the tree's cleanliness and WHICH STAGES RAN, all read BEFORE the first stage
-  and re-checked at the end, so a tree that moves under a running gate is a red rather than a
-  verdict about bytes no stage saw. The merge then refuses a stamp over a dirty tree (and an
-  unreadable git status is UNKNOWN, never clean), one whose gated commit is not the branch's
-  head unless everything since is in a class that owes nothing, and one that did not RUN the
-  stages the candidate's delta owes — prose owes none, a leaf test module owes `quality`, and
-  anything reaching every test owes all three, so neither a ten-second `quality` stamp nor a
-  `release --from ui` resume qualifies a source merge. A stamp missing those fields is refused
-  with the remedy named: re-gate with `deploy/gate/candidate_gate.py`, the copy that records
-  them. `plan` answers all of it without writing anything.
+  edited — the merge holds a stamp to that. Evidence — logs, progress ledgers, and the
+  `<stamp>.result.json` the merge step reads — lands in the main checkout's
+  `.audit-wt/.gate-evidence/` whichever copy ran (`AUDIT_GATE_EVIDENCE` overrides); the result
+  file is written whole or not at all. A verdict IDENTIFIES the bytes it judged: the head
+  commit, the dirty paths, the gate script's own hash and the stages that ran. Commit and dirty
+  paths are read BEFORE the first stage and again at the end, in `release`, `quality` and
+  `tests` alike, and a tree that moved meanwhile — a commit, an edit, or a git status that
+  became unreadable — is `red`: no stage judged the bytes it now holds. Beside it:
+  `gate_progress.py`, the pytest plugin every stage loads, and `gate_evidence_fold.py`, which
+  reads the evidence back. `tests/test_candidate_gate.py` pins the three in the fast suite,
+  the identity checks through the gate's own modes over a throwaway repository.
+- `deploy/merge-to-main.py` — the ONE merge path a green candidate takes to `main`: the gate
+  lock serializes the TEST runs, and this serializes the MERGES of every writer that ships to
+  this main (`self-audit`, `scheduler-builder`, the operator's sessions). `plan` and `merge
+  --dry-run` read local refs only and write nothing — no fetch, no rebase, no lease.
+  - **One merger at a time**, behind `/tmp/rsched-merge.lock`, which is deliberately NOT the
+    gate lock: a candidate still under test must never block a candidate ready to land. Every
+    check that reads `main` is run again once the lease is held and `origin` is fetched, so a
+    main that moved while a merger waited is seen. An `origin/main` holding commits the local
+    `main` lacks, a `main` that already holds the candidate, and a `--tree` holding another
+    branch are each refused before anything moves.
+  - **The merge is all or nothing.** A rebase that conflicts is aborted. If the push fails,
+    local `main` and the candidate branch are put back where they were, so the retry with the
+    same stamp lands the same number. A push git reports as failed is checked against `origin`
+    first, because a connection can drop after the push arrived: that one landed. Only a push
+    that left but cannot be read back from `origin` is reported without being undone.
+  - **The MERGE assigns the version.** A candidate is exactly ONE release: its CHANGELOG adds
+    one `## [x.y.z] — YYYY-MM-DD` header on top of the headers its base holds and changes none
+    below it; a candidate adding none, several, or editing a shipped one is refused. The number
+    that lands is the next minor above main's own newest header, written into that header (with
+    the landing date) and into `__version__` by a commit of the merge's own — so a taken number
+    is never a conflict anyone resolves by hand. The one exception is a release that opens the
+    NEXT MAJOR: a candidate whose own header is `N+1.0.0` while main's newest is `N.y.z`, with
+    `__version__` saying the same, keeps that number. Any other major is refused, and after a
+    major lands the next release is its next minor again.
+  - **The re-gate owed is CLASSIFIED, never judged**, from file names alone. `prose` owes
+    nothing and is only a text file at the repository ROOT other than `CHANGELOG.md` and
+    `CLAUDE.md`: the suite reads those two and everything under `docs/` as data. `tests` is
+    leaf `test_*.py` modules, which owe `quality` plus the stage that runs them — `fast`, or
+    `ui` for a module under `tests/ui/`. Everything else is `source` and owes all three: `src/`,
+    `static/`, `docs/`, a conftest, a builder module under `tests/`, the config. A rename
+    counts as both of its names, so a source file renamed into prose is still source.
+  - **What main gained under the candidate** is every file main changed since the candidate's
+    base, including a file both sides changed: the stamp judged the candidate's version of it,
+    never main's. Anything but `prose` there is refused with the way through named — rebase
+    onto main, re-gate, merge with the new stamp. Every release rewrites `__version__`, so a
+    main that gained a release always owes that.
+  - **A stamp must cover the bytes that merge.** It is accepted only when its own result says
+    `green` (or `flaky`, which only the gate may declare) over THIS tree, clean (an unreadable
+    git status is UNKNOWN, never clean), written by the gate script `main` itself holds (the
+    recorded hash is compared with `main`'s copy; a stamp from another copy is refused with
+    "re-gate with the main checkout's `deploy/gate/candidate_gate.py`"), over a gated commit
+    that is the branch's head or followed only by free prose and this merge's own numbering
+    commit, and only when it RAN every stage the candidate's own delta owes — so neither a
+    ten-second `quality` stamp nor a `release --from ui` resume qualifies a source merge, and a
+    candidate that only adds a test module does not land on a stamp that never ran it.
+  - The class, the stamp and the answer go into the merge commit's trailer, so which verdict
+    covers which bytes stays answerable later.
+
   What makes the queue BIND rather than merely exist is `deploy/post-commit`: it warns when a
   commit advanced `main` without that trailer, because a path every writer MAY take orders
   nobody. The discrimination is the point — a release lands as a fast-forward, which makes no

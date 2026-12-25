@@ -1,34 +1,25 @@
 #!/usr/bin/env bash
 # Turn the NAT64 resolver override on or off for the fleet. See compose.nat64.yml for what it is.
 #
-# The switch is a line in `.env`, never a command-line flag. Compose reads COMPOSE_FILE and
-# COMPOSE_PROFILES from `.env` on every command run in the checkout's root, so the file set this
-# script picks is the one every later `build`, `up -d`, `exec` and `logs` uses as well
-# (deploy/DOCKER.md, "One compose selection per host"). A file list replaces Compose's default —
-# and with it the auto-loading of the host's docker-compose.override.yml — so the list names the
-# override itself whenever the file exists. The first version of this script handed its two
-# files to its own `up` instead. The override was never loaded: every container ran without its
-# memory ceiling from 2026-09-27 until the 0.372.1 deploy.
+# The switch is a line in `.env`, never a command-line flag, because Compose reads COMPOSE_FILE and
+# COMPOSE_PROFILES from there on every command run in the checkout's root (deploy/DOCKER.md, "One
+# compose selection per host"). A file list replaces Compose's default, and with it the
+# auto-loading of the host's docker-compose.override.yml and its memory ceilings — so the list names
+# the override itself whenever that file exists.
 #
-# `off` deletes the line rather than writing the shorter list, so Compose is back on its own
-# default — docker-compose.yml, plus the override whenever it exists — and nothing can go stale.
-# While NAT64 is on, the list is fixed when it is written: run `on` again after creating or
-# deleting the override.
+# `off` deletes the line rather than writing the shorter list, so nothing can go stale. While NAT64
+# is on, the list is fixed when it is written: run `on` again after creating or deleting the
+# override.
 #
-# The profiles are the host's, not this script's: a host that runs the agent desktops keeps
-# COMPOSE_PROFILES=desktop in `.env` (deploy/DOCKER.md, "The agent desktops"). They are checked
-# rather than assumed, because an `up` whose selection leaves out a service that has a container
-# here cannot settle the project's networks — it stops the rest and strands that one, which on
-# 2026-09-27 was the model transport's sidecar. A refusal leaves `.env` exactly as it was.
+# The profiles are the host's, not this script's, and are checked rather than assumed: an `up`
+# whose selection leaves out a service that has a container here cannot settle the project's
+# networks — it stops the rest and strands that one. A refusal leaves `.env` exactly as it was.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-
-# The daemon a compose command reaches is whatever the calling shell sees, and nothing here tied
-# that to the checkout these files come from: run on omen-laptop inside the sshfs mount of the
-# server's checkout, `off` rewrote the SERVER's .env and then built the fleet on the LAPTOP,
-# whose empty container list passed the left_out check below. Refuse before `switch` writes .env
-# and before `status` reports a fleet that is not this host's. See deploy/docker-host-guard.sh.
-. "$(dirname "$0")/docker-host-guard.sh"
+# Resolved before the `cd`, which a relative path would not survive.
+DEPLOY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "${DEPLOY_DIR}/.."
+# shellcheck source=deploy/docker-host-guard.sh
+. "${DEPLOY_DIR}/docker-host-guard.sh"
 
 MARK='# deploy/nat64.sh: NAT64 is on. Every compose command run here reads this file set; deploy/nat64.sh off removes it.'
 NEW=""      # the copy put_env is writing; removed if the script dies before the rename
@@ -61,8 +52,7 @@ default_files() {
 # it; the remaining arguments are what to say once that is known to be safe.
 switch() {
   local before after have chosen left_out
-  # BEFORE put_env: a refusal must leave .env exactly as it was, which is this script's own
-  # promise and the thing the wrong-host run broke (it rewrote the server's .env from a laptop).
+  # Before put_env, so that a refusal leaves .env as it was.
   require_local_docker_host "${ACTION:-on|off}" || exit 4
   before=$(cat .env; printf x); before=${before%x}
   after=$(others; printf x); after=${after%x}
@@ -90,8 +80,7 @@ switch() {
 # is the one the selection gives its service (Compose's own recreate test, the config hash).
 status() {
   local files profiles hashes name svc dns mem hash want verdict
-  # Run from the laptop this listed no containers and reported nothing wrong, which reads as a
-  # healthy fleet. A report about the wrong daemon is worse than no report.
+  # A report about the wrong daemon is worse than no report.
   require_local_docker_host status || exit 4
   files=$(dotenv COMPOSE_FILE)
   profiles=$(dotenv COMPOSE_PROFILES)
@@ -124,7 +113,7 @@ for var in COMPOSE_FILE COMPOSE_PROFILES; do
 done
 [ -f .env ] || { echo "no .env in $PWD: create it first (deploy/DOCKER.md, step 1)" >&2; exit 2; }
 
-ACTION="${1:-}"      # what the refusal tells him to re-run on the right host
+ACTION="${1:-}"      # what a refusal says to re-run on the right host
 case "${1:-}" in
   on)  files="$(default_files):compose.nat64.yml"
        switch "$files" "NAT64 on — the fleet will reach IPv4-only hosts through a public gateway" \

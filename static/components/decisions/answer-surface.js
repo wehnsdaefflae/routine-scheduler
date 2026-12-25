@@ -1,39 +1,11 @@
-// The ONE answer form, COMPOSED AS AN A2UI SURFACE — D321 step 1, the composition half.
-//
-// `answer-form.js` used to build its controls as DOM by hand. It now declares them: this module
-// turns one decision record plus the host's options into a `createSurface` envelope, and the
-// renderer draws it. The form keeps the contract its six hosts read — the module beside this one
-// owns that; here there is no DOM, no fetch and no answer.
-//
-// WHY THE ENVELOPE IS COMPOSED IN THE BROWSER, while a decision's is composed by the server
-// (`web/questions/a2ui.py`, served at `GET /api/questions/{qid}/a2ui`). That composer serves the
-// surface an AGENT would stream — one decision, by qid, fetched. This form is drawn by a host
-// that ALREADY HOLDS the record and appends the node synchronously, in places with no qid to
-// fetch by: a closing ask on a finish banner, a quick strip inline in a transcript, a blocking
-// question published in a run's status. A page of decisions draws one form per card, and a fetch
-// per card is the thing a synchronous composer avoids. So the shape is shared and the
-// transport is not — and because the renderer cannot tell where an envelope came from, nothing in
-// the drawing path forks.
-//
-// WHAT THE SURFACE DOES NOT CARRY. The typed answer is NOT in the data model: it lives in the
-// host's own textarea, mounted through a `HostSlot`, because that element's identity IS the
-// contract (`form.input`, its draft key, the caret, the arrow-key order). The model carries the
-// decision's facts and ONE piece of state — `/sending`, the one-answer-in-flight lock — so a
-// disabled control is a consequence of data rather than of a loop over buttons.
-//
-// EVERY GESTURE IS AN AGENT EVENT. An option, the send, the ask-back, a typed access decision:
-// each is an `action.event` whose context says which. The host routes them; the surface posts
-// nothing. There is still exactly one answer writer, which is the rule this whole campaign is
-// held to.
+// The answer form, composed as an A2UI surface: one decision record plus the host's options in,
+// one envelope out. Every gesture is an event the form routes (answer-form.js); nothing here posts.
+// Composed in the browser because every host already holds the record, and a page of decisions
+// must not fetch an envelope per card; an agent reads its own at GET /api/questions/{qid}/a2ui.
 
-import { BASIC_CATALOG_ID } from "/static/a2ui/render.js";
-import { ANSWER_HOST_CATALOG_ID } from "/static/a2ui/widgets-answer.js";
-import "/static/a2ui/widgets-layout.js";
-import "/static/a2ui/widgets-input.js";
-import "/static/a2ui/widgets-answer.js";
+import { OURS, envelope } from "/static/components/decisions/surface-host.js";
 
-/** The event names this surface sends. The host has a handler for each; one it does not know is
- * reported in place rather than swallowed, exactly as the decision surface's host does it. */
+/** The events this surface sends; the form handles each. */
 export const EVENTS = {
   submit: "submit_answer",
   askBack: "ask_back",
@@ -41,17 +13,9 @@ export const EVENTS = {
   grant: "grant_decision",
 };
 
-//: Every component of the host catalog names it. The surface's DEFAULT stays the Basic Catalog,
-//: so a Column here is the protocol's own component and only the host extensions are marked —
-//: which is what "mixable" has to mean to be worth anything.
-const OURS = { "@catalogId": ANSWER_HOST_CATALOG_ID };
+const SENDING = { "@path": "/sending" };
 
-/** The option buttons, as components: one per option, plus the row holding them.
- *
- * `numbered` is the Decisions page's own affordance (a label carrying its digit key, and the
- * help that says the key works). Clicking one SUBMITS it — the host's handler fills the field and
- * sends, which is where that behaviour has always lived.
- */
+/** The option buttons and the row holding them. `numbered` prints each one's digit key. */
 function optionComponents(options, { numbered }) {
   const ids = options.map((_, i) => `option-${i}`);
   return [
@@ -63,19 +27,15 @@ function optionComponents(options, { numbered }) {
       density: "compact",
       label: numbered ? `${i + 1} · ${option}` : String(option),
       ...(numbered ? { help: `press ${i + 1}` } : {}),
-      disabled: { "@path": "/sending" },
+      disabled: SENDING,
       action: { event: { name: EVENTS.option, context: { option: String(option) } } },
       ...OURS,
     })),
   ];
 }
 
-/** An access request's components: the entity ids it asks for, and the typed decisions.
- *
- * The decisions are the host's list, already filtered to the ones this request may offer — which
- * grant classes are once-grantable and which may never be permanent is the engine's rule, not a
- * rendering concern, so it is decided before composition and never re-derived here.
- */
+/** An access request: the entity ids it asks for and the decisions it may be given, which the
+ *  form has already narrowed to what these entities allow. */
 function requestComponents(request, decisions) {
   const entityIds = request.map((_, i) => `entity-${i}`);
   const decisionIds = decisions.map(([key]) => `decision-${key}`);
@@ -93,60 +53,45 @@ function requestComponents(request, decisions) {
     ...decisions.map(([key, label, help], i) => ({
       id: decisionIds[i],
       component: "ActionButton",
-      //: The permanent grant is the band's COMMIT — the one act the request is for and the only
-      //: one that cannot be taken back by the next run. The narrower decisions are choices
-      //: beside it, and drawn compact because they sit in a card's own row.
+      // the permanent grant is what the request is for; the narrower decisions sit beside it
       role: key === "allow_forever" ? "commit" : "choice",
       ...(key === "allow_forever" ? {} : { density: "compact" }),
       label,
       help,
-      disabled: { "@path": "/sending" },
+      disabled: SENDING,
       action: { event: { name: EVENTS.grant, context: { decision: key } } },
       ...OURS,
     })),
   ];
 }
 
-/** The answer row: the host's field, the send, the ask-back, and the host's extra controls.
- *
- * Both slots are the host's own nodes. `extras` is a slot rather than a list of components
- * because what a host puts beside the send button is ITS business — the Decisions page's brief
- * field and its lifecycle controls are not answer-form vocabulary and must not become it.
- */
+/** The answer row: the form's field, the send, the ask-back, and the host's extra controls. The
+ *  extras slot is declared only when the host lent a node, because a slot nobody registered is
+ *  drawn as an error. */
 function answerRowComponents({ fieldSlot, extrasSlot, askBack }) {
   const children = ["field", "send"];
   if (askBack) children.push("ask-back");
-  // ONLY when the host actually lent a node. Four of this form's five hosts (the run view's
-  // blocking-question panel, a closing ask, a transcript strip, the chat) pass no extra
-  // controls, so no slot is registered for them — and a surface naming a slot that was never
-  // registered is a composition defect the renderer is right to report in place. Declaring the
-  // slot unconditionally is what put `HostSlot: no host node for slot "null"` under the answer
-  // button on every one of those surfaces (seen by the operator on a run view, 2026-12-03);
-  // `null` is the slot key stringified, which is the tell.
   if (extrasSlot) children.push("extras");
   return [
     { id: "answer-row", component: "ConsoleRow", variant: "answer", children, ...OURS },
     { id: "field", component: "HostSlot", slot: fieldSlot, ...OURS },
     { id: "send", component: "ActionButton", role: "commit", label: "answer",
-      disabled: { "@path": "/sending" },
+      disabled: SENDING,
       action: { event: { name: EVENTS.submit, context: { intermediate: false } } }, ...OURS },
     ...(askBack ? [{
       id: "ask-back", component: "ActionButton", role: "alternate", label: "ask back",
       help: "send as a follow-up question / thought — the model replies and the question "
         + "stays open",
-      disabled: { "@path": "/sending" },
+      disabled: SENDING,
       action: { event: { name: EVENTS.askBack, context: { intermediate: true } } }, ...OURS,
     }] : []),
     ...(extrasSlot ? [{ id: "extras", component: "HostSlot", slot: extrasSlot, ...OURS }] : []),
   ];
 }
 
-/** The `createSurface` message for one answer form.
- *
- * `surfaceId` is per FORM and not per question: two forms for the same decision live on one page
- * (a card's own, and one a view mounts beside it), and a shared id is an INTEGRITY_ERROR the
- * store is right to raise.
- */
+/** The envelope for one answer form, holding the parts this record has in reading order. The typed
+ *  answer is not in the data model — it lives in the form's own field; `/sending` is, so every
+ *  control that could start a second answer is drawn disabled by one write. */
 export function answerSurface(q, {
   surfaceId,
   fieldSlot,
@@ -160,9 +105,7 @@ export function answerSurface(q, {
   quick = false,
 }) {
   const body = [];
-  const components = [
-    { id: "root", component: "Column", children: "body-list" },
-  ];
+  const components = [];
   if (request.length) {
     body.push("access");
     components.push(...requestComponents(request, decisions));
@@ -180,22 +123,7 @@ export function answerSurface(q, {
     body.push("answer-row");
     components.push(...answerRowComponents({ fieldSlot, extrasSlot, askBack }));
   }
-  // The root's children are the parts this record actually has, in the order a reader meets
-  // them. A STATIC list, deliberately: a ChildList template instantiates ONE component id per
-  // item of an array, so it expresses a repetition and not a sequence of different parts — using
-  // it here would draw the first part as many times as there are parts.
-  components[0] = { id: "root", component: "Column", children: body };
-  return {
-    version: "1.0",
-    createSurface: {
-      surfaceId,
-      catalogId: BASIC_CATALOG_ID,
-      metadata: { qid: String(q.qid ?? "") },
-      // `sending` is the ONE piece of state the surface holds: the one-answer-in-flight lock,
-      // read by every control that could start a second one. The typed answer is not here — it
-      // lives in the host's field, for the reason this module's header gives.
-      dataModel: { sending: false },
-      components,
-    },
-  };
+  const root = { id: "root", component: "Column", children: body };
+  return envelope({ surfaceId, components: [root, ...components],
+                    data: { sending: false }, metadata: { qid: String(q.qid ?? "") } });
 }

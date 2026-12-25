@@ -1,137 +1,91 @@
-// The conversation rail's BACKGROUND section: one row per detached task this conversation
-// owns (the `detach` action, or the composer's ⇥ background control), live while it runs and
-// carrying its DELIVERY once it has one.
-//
-// D308 pt 2. It lived inside views/conversations/page.js as a paint + a 15 s poll, which is why
-// the row said only "state · label": a task's elapsed time, whether its result ever reached
-// this conversation (`delivered`, served all along by
-// web/conversations/background.background_rows and rendered nowhere), the task's own run page
-// and the files it landed under `artifacts/from-bg-<taskid>/` were all invisible. That file is frozen at its ratchet
-// ceiling, so the section moved out whole rather than growing there.
-//
-// REFRESH IS EVENT-DRIVEN, not timed. The poll was armed by CONTENT (rows that exist, or a
-// run that could create some) and still asked a question nobody had an answer to every 15 s
-// for as long as a task ran. The daemon already publishes `run_started` / `run_finished` for
-// a detached run exactly as for any other (daemon/runner.py), so the rail listens for the
-// ones that belong to it and reads once, when something actually changed. The only timer left
-// is the one that makes a live row's elapsed time TICK — it writes to the DOM and asks the
-// server nothing, and it stops the moment no row is live.
+// The rail's BACKGROUND section: one row per detached task this conversation owns — its state and
+// running time while it goes, then whether its result was handed back, and the files that landed.
+// It reads when a run of one of its tasks starts or finishes, never on a timer; the only timer makes a
+// live row's running time tick, and stops with the last live row.
 
 import { api } from "/static/data/api.js";
 import { fmtDur, toDate } from "/static/lib/format.js";
 import { chip, el, toast, toastError } from "/static/lib/util.js";
 
-//: Task states that mean the job is still going — a row with one gets the cancel control and
-//: a ticking elapsed time. Mirrors the conversation view's own live/terminal vocabulary
-//: (static/lib/states.js) for a TASK, whose "pending" (no run yet) and "queued" (no dir yet) are
-//: not run states at all.
+//: The task states that mean the job is still going. Not lib/states.js: a task's `pending` (no run
+//: yet) and `queued` (no directory yet) are not run states.
 const LIVE = new Set(["pending", "queued", "starting", "running", "waiting_user", "paused"]);
 
-/** True when `runId` names a run of one of `slugs`, or of a task this conversation OWNS.
- *
- * A run id is `<slug>:<ts>` (ids.run_id). The known slugs come from the rows already read, so
- * a task the rail has never seen — the one a reply detached a moment ago — would not match
- * any of them; its id still names its owner, because `ids.background_task_id` builds every
- * taskid as `bg-<owner slug>-<random>`. Matching both is what makes the first event about a
- * new task arrive instead of waiting for something else to trigger a read.
- */
-export function ownsRun(runId, slugs, ownerSlug) {
+//: how long after a cancel the task's new state has to be there
+const AFTER_CANCEL_MS = 800;
+
+/** True when `runId` (`<slug>:<ts>`) is a run of one of the tasks `taskids`, or of one this section has
+ *  not seen yet: a task's id names its owner, `bg-<owner slug>-<random>`. */
+function ownsRun(runId, taskids, ownerSlug) {
   const slug = String(runId || "").split(":")[0];
-  if (!slug) return false;
-  return slugs.includes(slug) || slug.startsWith(`bg-${ownerSlug}-`);
+  return Boolean(slug) && (taskids.includes(slug) || slug.startsWith(`bg-${ownerSlug}-`));
 }
 
-/** The rail's background section, mounted into `body` (the rail body) and shown only once
- * there is a task.
- *
- * `rail` is the shared rail component (components/rail/rail.js) — the section hides itself again
- * when the last task is gone. `openArtifact(path)` opens ONE landed file in the artifacts
- * panel, the same way a hand-back card's file chip does (views/conversations/handback-card.js): the
- * file route needs the console's auth header, so a plain anchor cannot fetch it.
- */
+function paintElapsed(node) {
+  node.textContent = fmtDur((Date.now() - Number(node.dataset.since)) / 1000);
+}
+
+function elapsedNode(task) {
+  const since = toDate(task.started);
+  if (!since) return null;
+  const node = el("span", { class: "bg-task-elapsed", title: "running for" });
+  node.dataset.since = String(since.getTime());
+  paintElapsed(node);
+  return node;
+}
+
+/** Whether the RESULT arrived, which "finished" does not say: the hand-back is a later step. */
+function deliveryNode(task) {
+  return task.delivered
+    ? el("span", { class: "bg-task-delivery on",
+        title: "its result was handed back into this conversation" }, "delivered")
+    : el("span", { class: "bg-task-delivery",
+        title: "finished — its result has not reached this conversation yet" }, "awaiting delivery");
+}
+
+/** The section, mounted into `body` and shown by `rail` only while there is a task.
+ *  `openArtifact(path)` opens a landed file in the artifacts panel: the file route needs the console's
+ *  auth header, so an anchor cannot. Returns `{ paint, refresh, stop }`. */
 export function createBackgroundTasks(body, { slug, rail, openArtifact }) {
   let rows = [];
   let tick = null;
+  let stopped = false;
 
-  // ---- one row -------------------------------------------------------------------------------
-  function elapsedNode(t) {
-    const since = toDate(t.started);
-    if (!since) return null;
-    const node = el("span", { class: "bg-task-elapsed", title: "running for" });
-    node.dataset.since = String(since.getTime());
-    paintElapsed(node);
-    return node;
-  }
-
-  function deliveryNode(t) {
-    // The flag is about the HAND-BACK, not about the run: a task can finish and still owe its
-    // result to this conversation (the daemon delivers on its next tick, and a delivery whose
-    // owner is gone is recorded as dropped). Saying "finished" for both hid exactly that gap.
-    const delivered = Boolean(t.delivered);
-    return el("span", { class: `bg-task-delivery${delivered ? " on" : ""}`,
-                        title: delivered
-                          ? "its result was handed back into this conversation"
-                          : "finished — its result has not reached this conversation yet" },
-              delivered ? "delivered" : "awaiting delivery");
-  }
-
-  function runLink(t) {
-    if (!t.run_id) return null;
-    return el("a", { class: "bg-task-run", href: `#/run/${t.run_id}`,
-                     title: `the task's own run page (${t.run_id})` }, "run");
-  }
-
-  function fileNodes(t) {
-    return (t.files || []).map((path) => el("button", {
-      type: "button", class: "attach-chip", title: path,
-      onclick: () => openArtifact?.(path),
-    }, "📎 ", String(path).split("/").pop()));
-  }
-
-  function cancelButton(t) {
+  function cancelButton(task) {
     const btn = el("button", { class: "bg-cancel", title: "cancel this background task" }, "✕");
     btn.onclick = async () => {
       btn.disabled = true;
-      try { await api(`/api/conversations/${slug}/background/${t.taskid}/cancel`, { method: "POST" }); }
+      try { await api(`/api/conversations/${slug}/background/${task.taskid}/cancel`, { method: "POST" }); }
       catch (err) { toastError(err); btn.disabled = false; return; }
       toast("cancelling background task…");
-      setTimeout(refresh, 800);
+      setTimeout(refresh, AFTER_CANCEL_MS);
     };
     return btn;
   }
 
-  function taskNode(t) {
-    const live = LIVE.has(t.state);
-    const top = el("div", { class: "bg-task" },
-      chip(t.state, t.state),
-      el("span", { class: "bg-task-label", title: t.summary || "" }, t.label),
-      live ? cancelButton(t) : null);
-    const meta = el("div", { class: "bg-task-meta" },
-      live ? elapsedNode(t) : deliveryNode(t),
-      runLink(t),
-      ...(t.delivered ? fileNodes(t) : []));
-    return el("div", { class: "bg-task-card", "data-taskid": t.taskid }, top, meta);
-  }
-
-  // ---- the ticking elapsed time ---------------------------------------------------------------
-  function paintElapsed(node) {
-    const since = Number(node.dataset.since || 0);
-    node.textContent = since ? fmtDur((Date.now() - since) / 1000) : "";
+  function taskNode(task) {
+    const live = LIVE.has(task.state);
+    const files = task.delivered ? task.files || [] : [];
+    return el("div", { class: "bg-task-card", "data-taskid": task.taskid },
+      el("div", { class: "bg-task" },
+        chip(task.state, task.state),
+        el("span", { class: "bg-task-label", title: task.summary || "" }, task.label),
+        live ? cancelButton(task) : null),
+      el("div", { class: "bg-task-meta" },
+        live ? elapsedNode(task) : deliveryNode(task),
+        task.run_id ? el("a", { class: "bg-task-run", href: `#/run/${task.run_id}`,
+          title: `the task's own run page (${task.run_id})` }, "run") : null,
+        ...files.map((path) => el("button", { type: "button", class: "attach-chip", title: path,
+          onclick: () => openArtifact(path) }, "📎 ", String(path).split("/").pop()))));
   }
 
   function armTick() {
-    const live = rows.some((t) => LIVE.has(t.state) && t.started);
-    if (live && !tick) {
-      tick = setInterval(() => {
-        for (const n of body.querySelectorAll(".bg-task-elapsed")) paintElapsed(n);
-      }, 1000);
-    } else if (!live && tick) {
-      clearInterval(tick);
-      tick = null;
-    }
+    clearInterval(tick);
+    tick = !rows.some((t) => LIVE.has(t.state) && t.started) ? null : setInterval(() => {
+      for (const n of body.querySelectorAll(".bg-task-elapsed")) paintElapsed(n);
+    }, 1000);
   }
 
-  // ---- painting + reading ---------------------------------------------------------------------
   function paint(next) {
     rows = Array.isArray(next) ? next : [];
     body.replaceChildren(...rows.map(taskNode));
@@ -139,32 +93,37 @@ export function createBackgroundTasks(body, { slug, rail, openArtifact }) {
     armTick();
   }
 
+  // One read at a time. A refresh asked for during a read is owed another one after it: the answer in
+  // flight may predate what the event announced. However many were asked, one more is enough.
   let reading = false;
+  let owed = false;
   async function refresh() {
-    if (reading) return;      // a burst of events about the same task is one read
+    if (stopped) return;
+    if (reading) { owed = true; return; }
     reading = true;
-    try { paint(await api(`/api/conversations/${slug}/background`)); }
-    catch { /* transient — the last good render stands */ }
-    finally { reading = false; }
+    try {
+      const next = await api(`/api/conversations/${slug}/background`);
+      if (!stopped) paint(next);
+    } catch { /* transient — the last good render stands */ }
+    reading = false;
+    if (owed) { owed = false; refresh(); }
   }
 
-  // ---- the bus -------------------------------------------------------------------------------
   const onBus = (e) => {
     const ev = e.detail || {};
     if (ev.event !== "run_started" && ev.event !== "run_finished") return;
-    if (!ownsRun(ev.run_id, rows.map((t) => t.taskid), slug)) return;
-    refresh();
+    if (ownsRun(ev.run_id, rows.map((t) => t.taskid), slug)) refresh();
   };
   window.addEventListener("rsched-bus", onBus);
 
   return {
     paint,
     refresh,
-    /** Stop every timer and listener this section owns — the view's teardown calls it. */
+    /** The view's teardown; final — a read still in flight paints nothing and arms no timer. */
     stop() {
+      stopped = true;
       window.removeEventListener("rsched-bus", onBus);
-      if (tick) clearInterval(tick);
-      tick = null;
+      clearInterval(tick);
     },
   };
 }

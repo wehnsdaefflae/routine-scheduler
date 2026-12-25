@@ -1,10 +1,7 @@
-"""The Messages page (#/messages, the Items page renamed in D74): what the routines told you
-(the SUMMARIES, which the page opens on since 0.294.0) and the system-maintenance
-index — findings, decisions and reports as one filterable list, each card carrying its
-status, origin and the changelog rows that addressed it, plus the whole self-audit inbox
-queue ("waiting for the next run") and the note composer, whose message is a PLAIN user
-message in the routine's inbox since D74 (no [AUDIT …] tag). The FILTER BAR's own tests are
-`test_messages_filters.py`, beside the component it tests: this file is the page around the bar.
+"""The Messages page (#/messages) around its filter bar: what the routines told you — the
+summaries it opens on — and the maintenance index of findings, decisions and reports, each card
+carrying its status, origin and the changelog rows that addressed it, plus the whole self-audit
+inbox queue ("waiting for the next run"). The bar's own tests are `test_messages_filters.py`.
 """
 
 import json
@@ -289,3 +286,31 @@ def test_a_settling_reply_names_the_rows_it_finished_on_its_card(ui, ui_page, ma
     expect(ui_page.locator("#ref-R1")).to_contain_text("settled")
     expect(ui_page.locator("#ref-R2")).to_contain_text("settled")
     expect(ui_page.locator("#ref-R2")).to_contain_text("answered by R3 — both of those are done")
+
+
+def test_the_link_to_the_report_that_took_a_row_over_lands_on_its_card(ui, ui_page, make_routine):
+    """The link names a card, so it must open the list that holds it: the page's default list is
+    the unread summaries, where no report can stand."""
+    make_routine(slug="self-audit")
+    seed_reports(ui.routines, [
+        {"id": "R1", "ts": "2026-09-10T08:00:00+00:00", "routine": "uir", "run_id": "uir:1",
+         "target": "self-audit", "title": "the first sighting"},
+        {"id": "R2", "ts": "2026-09-11T08:00:00+00:00", "routine": "uir", "run_id": "uir:2",
+         "target": "self-audit", "title": "the whole problem", "supersedes": ["R1"]},
+        {"id": "R1", "event": "superseded", "ts": "2026-09-11T08:00:00+00:00", "by": "R2",
+         "to": "self-audit"}])
+    ui_page.goto(f"{ui.url}/#/messages?focus=R1")
+    link = ui_page.locator("#ref-R1").get_by_title("the report that took this over")
+    expect(link).to_have_text("R2")
+    link.click()
+    expect(ui_page).to_have_url(re.compile(r"focus=R2"))
+    expect(ui_page.locator("#ref-R2")).to_contain_text("the whole problem")
+
+
+def test_a_self_audit_that_never_ran_names_where_a_message_to_it_is_written(
+        ui, ui_page, make_routine):
+    """This page has no composer, so the empty header must not point at one."""
+    make_routine(slug="self-audit")
+    ui_page.goto(f"{ui.url}/#/messages")
+    note = ui_page.locator(".empty", has_text="Never ran")
+    expect(note).to_contain_text("queue a message on its page")

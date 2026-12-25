@@ -36,7 +36,7 @@ def test_nanogpt_balance_url_lives_on_the_origin():
 def test_endpoint_probe_routes_are_mounted():
     """Each module's router must be wired into the settings package aggregate — otherwise
     /settings/endpoints/{name}/credits and /test 404 while the frontend still calls them
-    (settings/endpoints.js). The handler-only tests above pass either way, so this asserts
+    (settings/endpoint-card.js). The handler-only tests above pass either way, so this asserts
     the wiring in settings/__init__.py directly."""
     from rsched.web.settings import router as settings_router
 

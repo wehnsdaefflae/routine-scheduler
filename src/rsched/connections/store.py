@@ -93,8 +93,15 @@ def list_connections() -> list[dict]:
     return [c.public() for c in sorted(load_connections().values(), key=lambda c: c.key())]
 
 
+def is_label(account: str) -> bool:
+    """Whether the store takes `account` as an account label — asked before a consent starts,
+    so nobody signs in for a connection that cannot be kept.
+    """
+    return _KEY_RE.match(account) is not None
+
+
 def set_connection(conn: Connection) -> None:
-    if not (_KEY_RE.match(conn.provider) and _KEY_RE.match(conn.account)):
+    if not (_KEY_RE.match(conn.provider) and is_label(conn.account)):
         raise ValueError(f"invalid provider/account: {conn.provider!r}/{conn.account!r}")
     with _WRITE_LOCK:
         conns = load_connections()

@@ -2,31 +2,22 @@
 Description=Push a failed rsched state snapshot to the operator's phone (ntfy)
 Documentation=file:%h/git-repos/routine-scheduler/deploy/DOCKER.md
 
-# Started by rsched-backup.service's OnFailure=, so it runs exactly when a snapshot failed —
-# including when the scheduler daemon is down, which is the case the console and the health stream
-# cannot cover and the whole reason this unit exists (F602: the backup failed every night from
-# 2026-09-12 to 2026-10-01 and nothing told anyone).
+# Started by rsched-backup.service's OnFailure=. It needs no scheduler daemon, so a backup that fails
+# while the daemon is down is still reported.
 
 [Service]
 Type=oneshot
 
-# The instance's central secrets store, which already holds NTFY_URL and NTFY_TOPIC for the `ntfy`
-# util. systemd reads it as a plain KEY=VALUE file — which is exactly what it is — so the push needs
-# no second credential path and no secret in this unit. The `-` prefix because a missing file must
-# not turn a backup failure into a failure to REPORT a backup failure: without the topic the unit
-# still runs and says so in the journal.
+# NTFY_URL and NTFY_TOPIC come from the instance's Secrets store, the file the `ntfy` util uses, so no
+# secret is in this unit. The `-` prefix: a missing file must not stop the report — the unit then says
+# in the journal that no push was sent.
 EnvironmentFile=-%h/.config/routine-scheduler/secrets.env
 
-# One POST, no pipeline that could hide its own failure. The journal of the failed run is what the
-# operator reads next, so the push carries the command rather than the log: a push is a WAKE-UP, not
-# a report. `--fail` so a 4xx/5xx is a non-zero exit visible in this unit's own journal instead of a
-# silent success, and short timeouts because a wedged NAS is the likeliest cause of the failure being
-# reported.
-# Every `$` bash must see is written `$$`, and the `%` of `%/` as `%%`: systemd expands `${VAR}`
-# in ExecStart ITSELF before bash runs, and it cannot parse `${NTFY_URL%/}` — it substituted an
-# empty string, so curl got no host and exited 3. The push had never once been delivered: its first
-# real firing (2026-10-29 20:51) is how that was found. Escaped, bash reads the variables from the
-# environment EnvironmentFile= set, which also keeps the topic out of the process's argv.
+# One POST: the push is a wake-up that names the command to read, not a report. `--fail` turns a
+# 4xx/5xx into a failed unit, and the timeouts are short because a wedged network may be the cause.
+# Every `$` bash must see is written `$$`, and `%` as `%%`: systemd expands both in ExecStart before
+# bash runs. Escaped, bash reads the variables from its environment, which also keeps the topic out of
+# the process's argv.
 ExecStart=/bin/bash -c '\
   if [ -z "$${NTFY_URL}" ] || [ -z "$${NTFY_TOPIC}" ]; then \
     echo "NTFY_URL/NTFY_TOPIC not set in ~/.config/routine-scheduler/secrets.env — no push sent" >&2; \

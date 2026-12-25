@@ -1,7 +1,5 @@
-"""A request still in flight much later is read AGAIN, so a long stall is not described by its
-second two alone: the waits recorded server-side reach 44,300 ms and 32,990 ms, and each
-produced exactly ONE snapshot — taken at the 2 s floor, because a request already pointed at a
-snapshot was never due again — so the great majority of those seconds carried no instrument.
+"""A request still in flight much later is read AGAIN: one reading at the floor says nothing
+about the rest of a long stall.
 """
 
 from __future__ import annotations
@@ -19,15 +17,14 @@ from rsched.web.diagnostics.stall_watch import SlowWatch
 
 
 def _watch(tmp_path, **kw):
-    """A watch whose own thread never fires (its cooldown has just started), so each test takes
-    the readings itself and the clock under test is the ladder, not the scheduler."""
+    """A watch whose own thread takes no reading, so each test takes them itself. Two tickers
+    can both find one threshold owed, and which of them wins is the machine's load."""
     app = FastAPI()
     app.state.server = tmp_server(tmp_path)
     app.state.slow_request_s = 2.0
     app.state.in_flight = 0
-    kw.setdefault("tick_s", 0.01)
-    kw.setdefault("idle_ticks", 4)
     watch = SlowWatch(app, **kw)
+    watch._watch = lambda: None
     app.state.slow_watch = watch
     return app, watch
 
@@ -47,8 +44,7 @@ def _age(watch, token: int, seconds: float) -> None:
 
 
 def test_a_long_wait_is_read_at_every_threshold_not_only_at_the_floor(tmp_path):
-    """The item itself: a 44 s wait leaves a reading at 2 s, at 8 s and at 32 s, so the span
-    that was never instrumented is covered by evidence taken DURING it."""
+    """A 44 s wait leaves a reading at 2 s, at 8 s and at 32 s: evidence taken DURING it."""
     app, watch = _watch(tmp_path, cooldown_s=3600.0)
     token = watch.arm("GET", "/api/questions")
     try:
@@ -137,8 +133,8 @@ def test_the_cooldown_still_bounds_a_pile_up_to_one_first_reading(tmp_path):
 
 def test_an_escalation_is_not_gated_by_the_cooldown(tmp_path):
     """The gate that bounds a pile-up would silence the ladder entirely: the first reading sets
-    the cooldown clock, and 8 s arrives 6 s into a 30 s cooldown. Measured on the real default,
-    not a test value — this is the whole feature, and a wrong clock makes it inert.
+    the cooldown clock, and 8 s arrives 6 s into a 30 s cooldown. Read against the real
+    default, not a test value: a wrong clock makes the whole feature inert.
     """
     app, watch = _watch(tmp_path, cooldown_s=stall_watch.SAMPLE_COOLDOWN_S)
     token = watch.arm("GET", "/api/questions")

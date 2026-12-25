@@ -1,11 +1,11 @@
-// One short line per settings value.
-//
-// Four readers need to say a value in a few words rather than show its control: a changed field
-// says what it WAS, an override says what the pattern CARRIES, a closed "more" menu says what it
-// holds, and the Library reads a pattern's settings to a person rather than dumping its JSON.
-// One vocabulary for all four, so a value is spelled the same wherever it is summarised.
+// One short line per settings value, for a reader shown a value rather than its control: what a
+// changed field was, what the pattern carries, what a closed "more" menu holds, what a library
+// pattern sets. One vocabulary, so a value is spelled the same wherever it is summarised.
 
-const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+import { plural } from "/static/lib/format.js";
+import { declinedIds } from "/static/components/settings/declined-access.js";
+import { WEEKDAYS_SHORT } from "/static/components/settings/friendly-spec.js";
+import { exposureRows } from "/static/components/settings/secret-exposure.js";
 
 const BUDGET_WORDS = {
   max_turns: "turns", max_total_turns: "turns overall", max_wall_clock_min: "min",
@@ -15,14 +15,20 @@ const BUDGET_WORDS = {
 
 const JUDGE_WORDS = { run: "the run proves it", you: "you decide", date: "on its date" };
 
-const list = (xs, none = "none", max = 4) => {
-  const items = (xs || []).map(String);
+const list = (values, none = "none", max = 4) => {
+  const items = (values || []).map(String);
   if (!items.length) return none;
   return items.length > max
     ? `${items.slice(0, max).join(", ")} +${items.length - max}` : items.join(", ");
 };
 
-export function scheduleLine(spec) {
+const joined = (parts, none) => parts.filter(Boolean).join(" · ") || none;
+
+/** `key: value` for every entry that holds one. */
+const pairs = (map, none) =>
+  joined(Object.entries(map || {}).map(([key, value]) => value && `${key}: ${value}`), none);
+
+function scheduleLine(spec) {
   const f = spec?.friendly || spec || {};
   switch (f.frequency) {
     case "disabled": return "disabled — no new runs";
@@ -30,127 +36,116 @@ export function scheduleLine(spec) {
     case "hourly": return `hourly at :${String(f.minute ?? 0).padStart(2, "0")}`;
     case "daily": return `daily at ${f.time}`;
     case "weekly":
-      return `weekly on ${(f.weekdays || []).map((d) => WEEKDAY[d] || d).join(", ") || "no day"} `
-        + `at ${f.time}`;
+      return `weekly on ${(f.weekdays || []).map((d) => WEEKDAYS_SHORT[d] || d).join(", ")
+        || "no day"} at ${f.time}`;
     case "monthly": return `monthly on day ${f.day} at ${f.time}`;
     case "custom": return `custom cron ${f.cron}`;
     default: return String(f.frequency);
   }
 }
 
-export function gateLine(gate) {
+function gateLine(gate) {
   const checks = (gate?.checks || []).map((c) => String(c.kind || "?").replaceAll("_", " "));
   if (!checks.length) return "off — every scheduled fire starts a run";
-  return `${gate.enabled ? "on" : "off"} · ${checks.length} check${checks.length === 1 ? "" : "s"}: `
+  return `${gate.enabled ? "on" : "off"} · ${plural(checks.length, "check")}: `
     + `${list(checks)}${gate.enabled ? ` · answers within ${gate.timeout_s}s` : ""}`
     + (gate.enabled && gate.run_written === false ? " · runs do not write the next fire's" : "");
 }
 
-export function triggerLine(t) {
-  return `${t.type} (cooldown ${t.cooldown_s ?? 0}s)`;
+function finishLine(doc) {
+  const outcomes = (doc?.outcomes || []).length;
+  return joined([outcomes && plural(outcomes, "outcome"),
+                 doc?.until && `stops after ${doc.until}`], "none — runs until you switch it off");
 }
 
-export function finishLineLine(doc) {
-  const n = (doc?.outcomes || []).length;
-  if (!n && !doc?.until) return "none — runs until you switch it off";
-  const parts = [];
-  if (n) parts.push(`${n} outcome${n === 1 ? "" : "s"}`);
-  if (doc.until) parts.push(`stops after ${doc.until}`);
-  return parts.join(" · ");
+function budgetLine(budgets) {
+  return Object.entries(BUDGET_WORDS).filter(([key]) => budgets && key in budgets)
+    .map(([key, words]) => {
+      const amount = budgets[key] === -1 ? "∞" : budgets[key];
+      return words === "$" ? `$${amount}` : `${amount} ${words}`;
+    }).join(" · ");
 }
 
-export function budgetLine(b) {
-  return Object.entries(BUDGET_WORDS).filter(([k]) => b && k in b)
-    .map(([k, w]) => (w === "$" ? `$${b[k] === -1 ? "∞" : b[k]}`
-      : `${b[k] === -1 ? "∞" : b[k]} ${w}`)).join(" · ");
+/** The rule and own-config approvals are named only where they depart from `always`, which every
+ *  routine starts from. */
+function capabilitiesLine(caps) {
+  const c = caps || {};
+  const lowered = (label, level) => level && level !== "always" && `${label}: ${level}`;
+  return joined([
+    (c.actions || []).length && `actions ${list(c.actions)}`,
+    (c.utils || []).length && `utils ${list(c.utils)}`,
+    c.confirm && `util approval: ${c.confirm}`,
+    lowered("rule approval", c.rule_confirm),
+    c.runs && `previous runs: ${c.runs}`,
+    c.reminders && `reminders: ${c.reminders}`,
+    // only `global` writes a reminder anyone approves
+    c.reminders === "global" && c.remind_confirm && `reminder approval: ${c.remind_confirm}`,
+    lowered("own config", c.config_confirm),
+    c.jobs === "on" && "keeps jobs",
+  ], "none");
 }
 
-/** The value of one field in a few words. */
-export function describe(key, v) {
-  switch (key) {
-    case "schedule": return scheduleLine(v);
-    case "run_gate": return gateLine(v || {});
-    case "triggers": return (v || []).length ? (v || []).map(triggerLine).join(" · ") : "no triggers";
-    case "improve": return v ? "included in improvement" : "left out of improvement";
-    // D203: default ON, so a missing value reads as chaining — never as "off"
-    case "chain_actions": return v === false ? "one action per reply" : "actions chain";
-    case "permissions": return list(v, "no conduct permissions");
-    case "capabilities": {
-      const c = v || {};
-      return [(c.actions || []).length ? `actions ${list(c.actions)}` : "",
-        (c.utils || []).length ? `utils ${list(c.utils)}` : "",
-        c.confirm ? `util approval: ${c.confirm}` : "",
-        // D252(c): the fifth approval dial, which this line named for none of its life. Its
-        // value always arrived (`rule_confirm` is in capabilities.APPROVAL_DIALS, so
-        // effective_settings carries it), so turning rule approval DOWN — the only direction
-        // that matters, `always` being every routine's default — showed no difference in a
-        // changed-field note, an override note, a closed "more" menu or the Library's pattern
-        // settings. Named on the same rule as the two below: only when it departs.
-        c.rule_confirm && c.rule_confirm !== "always"
-          ? `rule approval: ${c.rule_confirm}` : "",
-        c.runs ? `previous runs: ${c.runs}` : "",
-        c.reminders ? `reminders: ${c.reminders}` : "",
-        // named where its dial is shown: only `global` writes a reminder anyone approves
-        c.reminders === "global" && c.remind_confirm ? `reminder approval: ${c.remind_confirm}` : "",
-        // named only when turned UP: `always` is every routine's default and changes nothing,
-        // so saying it would add a line to every digest that reports no policy at all
-        c.config_confirm && c.config_confirm !== "always"
-          ? `own config: ${c.config_confirm}` : "",
-        // named only when on: a routine without the job layer has nothing to say about it
-        c.jobs === "on" ? "keeps jobs" : "",
-      ].filter(Boolean).join(" · ") || "none";
-    }
-    case "rules": return (v || []).length ? `${v.length} rule${v.length === 1 ? "" : "s"}: ${list(v)}`
-      : "no general rules";
-    case "reminders": return list(v, "no shared reminders");
-    case "grants": {
-      const g = v || {};
-      const secrets = Object.entries(g).filter(([k]) => k.startsWith("secret:"));
-      const exposed = secrets.filter(([, x]) => x).map(([k]) => k.slice(7));
-      const withheld = secrets.filter(([, x]) => !x).map(([k]) => k.slice(7));
-      const declined = Object.entries(g).filter(([k, x]) => !k.startsWith("secret:") && x === false);
-      return [exposed.length ? `exposes ${list(exposed)}` : "",
-        withheld.length ? `withholds ${list(withheld)}` : "",
-        declined.length ? `${declined.length} declined` : ""].filter(Boolean).join(" · ")
-        || "nothing decided — asks on first use";
-    }
-    case "finish_line": return finishLineLine(v);
-    case "budgets": return budgetLine(v || {});
-    case "keep_runs": return `keeps ${v} runs`;
-    case "fs_read_roots": case "fs_write_roots": return list(v, "none", 3);
-    case "connections": return Object.entries(v || {}).map(([p, a]) => `${p}: ${a}`).join(", ")
-      || "no accounts bound";
-    case "machines": return list(v, "no machines");
-    case "root_check": return `root check: ${{ any: "every tool call", off: "off" }[v] || "remote commands"}`;
-    case "models": return Object.entries(v || {}).filter(([, m]) => m)
-      .map(([k, m]) => `${k}: ${m}`).join(" · ") || "system default";
-    case "efforts": return Object.entries(v || {}).filter(([, l]) => l)
-      .map(([k, l]) => `${k}: ${l}`).join(" · ") || "provider default";
-    case "deliberation": return String(v || "standard");
-    // The escalation ladder (engine/oversight/ladder.py). `enabled` is the whole substance — a rung
-    // height nobody is watching under is noise — so the off state says only that.
-    case "ladder": {
-      const l = v || {};
-      return l.enabled ? `supervised, at most ${l.rung_height ?? 3} rungs` : "not supervised";
-    }
-    case "ladder_turn_interval": return `a rung every ${v ?? 50} turns`;
-    // null is not "unset": the engine DERIVES it (n // 2 + 1, floored at 4), so saying "—" here
-    // would read as a knob nobody set rather than one the engine computes.
-    case "oversight_turns": return v ? `${v} turns per rung` : "rung budget derived from the interval";
-    case "tags": return list(v, "no tags");
-    default: return v === null || v === undefined || v === "" ? "—" : String(v);
+function grantsLine(grants) {
+  const secrets = Object.entries(exposureRows(grants));
+  const exposed = secrets.filter(([, granted]) => granted).map(([name]) => name);
+  const withheld = secrets.filter(([, granted]) => !granted).map(([name]) => name);
+  const declined = declinedIds(grants).length;
+  return joined([exposed.length && `exposes ${list(exposed)}`,
+                 withheld.length && `withholds ${list(withheld)}`,
+                 declined && `${declined} declined`], "nothing decided — asks on first use");
+}
+
+const rootsLine = (roots) => list(roots, "none", 3);
+
+const LINES = {
+  schedule: scheduleLine,
+  run_gate: gateLine,
+  triggers: (rows) => joined((rows || []).map((t) => `${t.type} (cooldown ${t.cooldown_s ?? 0}s)`),
+                             "no triggers"),
+  improve: (on) => (on ? "included in improvement" : "left out of improvement"),
+  // on by default, so a missing value reads as chaining
+  chain_actions: (on) => (on === false ? "one action per reply" : "actions chain"),
+  permissions: (slugs) => list(slugs, "no conduct permissions"),
+  capabilities: capabilitiesLine,
+  rules: (slugs) => ((slugs || []).length ? `${plural(slugs.length, "rule")}: ${list(slugs)}`
+    : "no general rules"),
+  reminders: (ids) => list(ids, "no shared reminders"),
+  grants: grantsLine,
+  finish_line: finishLine,
+  budgets: budgetLine,
+  keep_runs: (n) => `keeps ${n} runs`,
+  fs_read_roots: rootsLine,
+  fs_write_roots: rootsLine,
+  connections: (bound) => Object.entries(bound || {}).map(([p, account]) => `${p}: ${account}`)
+    .join(", ") || "no accounts bound",
+  machines: (names) => list(names, "no machines"),
+  root_check: (mode) =>
+    `root check: ${{ any: "every tool call", off: "off" }[mode] || "remote commands"}`,
+  models: (byRole) => pairs(byRole, "system default"),
+  efforts: (byRole) => pairs(byRole, "provider default"),
+  deliberation: (level) => String(level || "standard"),
+  // a rung height nobody is watching under is noise, so the off state says only that
+  ladder: (l) => (l?.enabled ? `supervised, at most ${l.rung_height ?? 3} rungs` : "not supervised"),
+  ladder_turn_interval: (n) => `a rung every ${n ?? 50} turns`,
+  // absent is not "unset": the engine derives it
+  oversight_turns: (n) => (n ? `${n} turns per rung` : "rung budget derived from the interval"),
+  tags: (tags) => list(tags, "no tags"),
+};
+
+/** The value of one field in a few words; a field with no words of its own shows the value. */
+export function describe(key, value) {
+  if (Object.hasOwn(LINES, key)) return LINES[key](value);
+  return value === null || value === undefined || value === "" ? "—" : String(value);
+}
+
+/** Like `describe`, but a list (`shape` "set" in the payload's `meta`) and a finish line's outcomes
+ *  are spelled out in full — for a reader with room for them. */
+export function describeFull(key, value, shape) {
+  if (shape === "set" && (value || []).length) return value.join(", ");
+  if (key === "finish_line" && (value?.outcomes || []).length) {
+    const outcomes = value.outcomes.map((o) =>
+      `${o.text} (${JUDGE_WORDS[o.judge] || o.judge}${o.date ? ` ${o.date}` : ""})`);
+    return `${outcomes.join("; ")}${value.until ? ` · stops after ${value.until}` : ""}`;
   }
-}
-
-export { JUDGE_WORDS };
-
-/** Like `describe`, but a list (`shape` "set" in the payload's `meta`) is spelled out in full —
- *  for a reader with room for it. */
-export function describeFull(key, v, shape) {
-  if (shape === "set") return (v || []).length ? v.join(", ") : describe(key, v);
-  if (key === "finish_line" && (v?.outcomes || []).length) {
-    return `${v.outcomes.map((o) => `${o.text} (${JUDGE_WORDS[o.judge] || o.judge}${o.date ? ` ${o.date}` : ""})`)
-      .join("; ")}${v.until ? ` · stops after ${v.until}` : ""}`;
-  }
-  return describe(key, v);
+  return describe(key, value);
 }

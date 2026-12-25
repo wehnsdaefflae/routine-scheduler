@@ -54,3 +54,11 @@ def test_deleting_a_pattern_leaves_its_followers_values_alone(ui, ui_page):
     assert "pattern" not in after
     assert {k: v for k, v in after.items() if k != "pattern"} == before
     expect(ui_page.locator('.pat[data-pattern="watcher"]')).to_have_count(0)
+
+
+def test_a_patterns_address_shows_it_on_a_phone(ui, ui_page):
+    """A document's address hides the catalogue on a phone, because its editor is drawn below. A
+    pattern has no editor: it unfolds in its own row, which must therefore stay."""
+    ui_page.set_viewport_size({"width": 390, "height": 844})
+    ui_page.goto(f"{ui.url}/#/library/pattern/watcher")
+    expect(ui_page.locator('.pat[data-pattern="watcher"] .pat-body')).to_be_visible()

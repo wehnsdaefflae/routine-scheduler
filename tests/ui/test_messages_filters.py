@@ -1,9 +1,7 @@
 """The Messages page's FILTER BAR on the real console (`static/views/messages/filters.js`):
 the chips that narrow the list, and the contract that makes a chip honest — the number on it is
-the number of rows clicking it yields, counted over the UNFILTERED set. Its own module because
-the bar is: `views/messages/page.js` was at its size ceiling when the PURPOSE axis arrived (the
-operator, 2026-12-23), so the bar was extracted and these are that component's tests, while
-`test_messages_page.py` keeps the page around it — the cards, the composer, the inbox queue.
+the number of rows clicking it yields, counted over the UNFILTERED set. `test_messages_page.py`
+covers the page around the bar: the cards and the inbox queue.
 """
 
 import re
@@ -131,3 +129,18 @@ def test_the_active_chip_separates_the_worklist_from_the_unread_feed(ui, ui_page
     # one unread summary beside the seeded worklist — named apart, not summed
     expect(chip).to_contain_text("unread 1")
     expect(chip).not_to_contain_text("active 0")
+
+
+def test_a_reload_leaves_the_search_box_its_focus(ui, ui_page, make_routine):
+    """The search reloads the list while a word is still being typed, and each reload redraws the
+    bar around the box: losing the focus there would drop the rest of the word."""
+    _seed(ui, make_routine)
+    ui_page.goto(f"{ui.url}/#/messages?status=all&type=all")
+    ui_page.wait_for_selector("#ref-F1")
+    search = ui_page.locator(".filterbar input[type=search]")
+    search.press_sequentially("older")
+    expect(ui_page.locator("#ref-F1")).to_have_count(0)          # the reload has landed
+    expect(ui_page.locator("#ref-F7")).to_be_visible()
+    expect(search).to_be_focused()
+    ui_page.keyboard.type(" thing")
+    expect(search).to_have_value("older thing")

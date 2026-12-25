@@ -1,11 +1,8 @@
-"""The A2UI renderer CORE — D310 step 3: what the layer between the surface store and the widgets
-owns, exercised in the browser it ships to. Catalog resolution (which the spec forbids falling
-back on), an undrawable component replaced in place rather than failing the surface, collection
-scopes through the walk, `@accessibility` mapped to ARIA, `weight` applied by the parent, the
-outward action channel, and the repaint that must not eat the caret — the widgets' own coverage is
-`test_a2ui_widgets.py`, which imports this module's harness. It is a browser test rather than a
-Python one because the modules are served straight from `static/` with no bundler, so a module
-that parses only under a build step would pass a unit test and fail every real user.
+"""The A2UI renderer CORE: what the layer between the surface store and the widgets owns — catalog
+resolution, an undrawable component replaced in place, collection scopes, ARIA, `weight`, the
+outward action channel, and what survives a repaint. The widgets' own coverage is
+`test_a2ui_widgets.py`. It runs in a browser because the modules are served from `static/` with no
+build step.
 """
 
 from __future__ import annotations
@@ -23,10 +20,8 @@ def render_page(ui, ui_page):
 
 @pytest.mark.renders_errors
 def test_a_component_resolving_to_no_catalog_is_refused_rather_than_guessed(render_page):
-    """The spec forbids falling back to the renderer's only registered catalog, in those words,
-    and this is the step where that matters: a component that resolves by luck on a
-    single-catalog renderer breaks the moment a second catalog exists, which is exactly what this
-    campaign adds."""
+    """The spec forbids falling back to the only registered catalog: a component that resolves by
+    luck breaks the moment a second catalog exists."""
     out = drive(render_page, """
         window.__store.apply({createSurface: {surfaceId: "nocat", components: [
             {id: "root", component: "Text", text: "orphan"}]}});
@@ -81,9 +76,9 @@ def test_a_collection_template_draws_one_node_per_item_in_its_own_scope(render_p
 
 
 def test_a_button_sends_its_event_with_the_context_resolved(render_page):
-    """An agent action carries `context` whose values may be bindings, and the agent needs the
-    VALUES — a renderer forwarding `{"@path": "/id"}` would make every agent implement the data
-    model a second time. `userMessage` is resolved to a human-readable string the same way."""
+    """An action's `context` may hold bindings and the agent needs their VALUES, or every agent
+    would have to implement the data model a second time. `userMessage` is resolved to text the
+    same way."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "act", catalogId: "{BASIC}",
             dataModel: {{item: "123"}},
@@ -107,9 +102,8 @@ def test_a_button_sends_its_event_with_the_context_resolved(render_page):
 
 @pytest.mark.renders_errors
 def test_openurl_refuses_a_passive_binding_and_runs_from_a_gesture(render_page):
-    """`openUrl` declares `requiresUserActivation: true`, so the spec requires the renderer to
-    BLOCK it in a passive property binding (reporting EXPRESSION_ERROR) and to run it from a
-    component's action — which is the difference between a catalog function and arbitrary code."""
+    """`openUrl` declares `requiresUserActivation: true`, so a passive property binding to it is
+    BLOCKED with EXPRESSION_ERROR and only a component's action runs it."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "url", catalogId: "{BASIC}",
             components: [
@@ -134,9 +128,8 @@ def test_openurl_refuses_a_passive_binding_and_runs_from_a_gesture(render_page):
 
 
 def test_a_repaint_keeps_the_caret_where_the_user_left_it(render_page):
-    """Every keystroke writes the model, which repaints the surface, so a renderer that rebuilt
-    the DOM without restoring focus would make a bound text field impossible to type in — the
-    defect would look like "the field only takes one character"."""
+    """Every keystroke writes the model, which repaints the surface, so a renderer that did not
+    restore the focus would make a bound field take one character at a time."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "caret", catalogId: "{BASIC}",
             dataModel: {{who: ""}},
@@ -161,9 +154,8 @@ def test_a_repaint_keeps_the_caret_where_the_user_left_it(render_page):
 
 
 def test_the_scheduler_catalog_registers_beside_the_basic_one(render_page):
-    """MIXABLE CATALOGS are the mechanism the operator's `a-rich-plus` answer rests on: the
-    extension catalog is not a replacement, so both ids must be supported at once and a component
-    must resolve by its own `@catalogId` rather than by which registry was loaded last."""
+    """Catalogs are MIXABLE: the extension catalog has an id of its own beside the basic one, and
+    a component resolves by its own `@catalogId`."""
     # `window.__a2` is what the harness exposes; re-importing the module here would re-declare
     # the `render` binding the harness already made, which is a SyntaxError in one page script.
     out = drive(render_page, """
@@ -179,8 +171,7 @@ def test_the_scheduler_catalog_registers_beside_the_basic_one(render_page):
 
 def test_accessibility_intent_becomes_aria_on_the_drawn_node(render_page):
     """A catalog carries the INTENT (a label, a role) rather than ARIA attribute names, so the
-    mapping is the renderer's — once, for every component of every catalog, which is why it is in
-    the core and not in each widget."""
+    renderer maps it, once for every component of every catalog."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "a11y", catalogId: "{BASIC}",
             dataModel: {{who: "Ada Lovelace"}},
@@ -196,9 +187,8 @@ def test_accessibility_intent_becomes_aria_on_the_drawn_node(render_page):
 
 
 def test_weight_is_applied_by_the_parent_rather_than_by_each_widget(render_page):
-    """`weight` is meaningful only on a direct child of a Row or Column and means flex-grow, so it
-    belongs to the walk: a widget that had to know whether its parent is a flex container would be
-    a widget that can forget."""
+    """`weight` is flex-grow on a direct child of a Row or Column, so the walk applies it and no
+    widget has to know what its parent is."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "w", catalogId: "{BASIC}",
             components: [
@@ -213,8 +203,7 @@ def test_weight_is_applied_by_the_parent_rather_than_by_each_widget(render_page)
 
 
 def test_a_surface_whose_root_has_not_arrived_yet_draws_nothing(render_page):
-    """Progressive rendering again, from the other end: a `createSurface` may legitimately arrive
-    before the component with id `root`, and the renderer must wait rather than report an error —
+    """A `createSurface` may arrive before the component with id `root`, and the renderer waits:
     an error here would make every streamed surface flash a failure first."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "early", catalogId: "{BASIC}",

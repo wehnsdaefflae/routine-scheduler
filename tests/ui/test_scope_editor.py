@@ -54,3 +54,12 @@ def test_the_health_connection_says_what_it_may_carry(ui, ui_page, monkeypatch):
     editor = ui_page.locator('[data-scope-editor="google_health"]')
     expect(editor).to_contain_text("only googlehealth.")
     expect(editor).to_contain_text("uses the google OAuth app")
+
+
+def test_a_provider_without_a_scope_rule_prints_no_null(ui, ui_page, monkeypatch):
+    _seed(ui, monkeypatch)
+    ui_page.goto(f"{ui.url}/#/settings?section=connections")
+    ui_page.locator('[data-scopes-of="google"] summary').click()
+    editor = ui_page.locator('[data-scope-editor="google"]')
+    expect(editor.locator("[data-scope-count]")).to_be_visible()
+    expect(editor).not_to_contain_text("null")

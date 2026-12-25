@@ -84,6 +84,37 @@ def test_a_change_is_marked_where_it_sits_and_accepted_with_one_button(ui, ui_pa
     expect(limits.locator("[data-group-changes]")).to_have_count(0)
 
 
+def test_a_re_read_older_than_the_accept_does_not_undo_it_on_the_page(ui, ui_page):
+    """A decision taken elsewhere re-reads the settings. An answer from before an accept that lands
+    after it is dropped: it would show the replaced value as the one the routine holds."""
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    _open_group(ui_page, "Limits & reach", more=True)
+    stale = []
+
+    def answer_late(route):
+        if route.request.method == "GET":
+            stale.append((route, route.fetch()))
+        else:
+            route.continue_()
+
+    ui_page.route("**/api/routines/uir/settings", answer_late)
+    ui_page.evaluate("""() => window.dispatchEvent(new CustomEvent("rsched-bus",
+        { detail: { event: "question_answered", routine: "uir" } }))""")
+    until(lambda: stale, what="the re-read's answer", page=ui_page)
+
+    keep = _field(ui_page, "keep_runs").locator("input[data-keep-runs]")
+    keep.fill("12")
+    keep.press("Tab")
+    _accept_bar(ui_page).locator("[data-accept]").click()
+    expect(_accept_bar(ui_page)).to_be_hidden()
+    route, response = stale[0]
+    with ui_page.expect_response(lambda r: r.request.method == "GET"
+                                 and r.url.endswith("/api/routines/uir/settings")):
+        route.fulfill(response=response)
+    ui_page.wait_for_timeout(300)              # the late answer's own turn to repaint
+    expect(keep).to_have_value("12")
+
+
 def test_revert_and_discard_put_the_saved_value_back(ui, ui_page):
     """Every change can be taken back where it sits — all of them at once from the bar."""
     ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")

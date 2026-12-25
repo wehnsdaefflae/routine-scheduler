@@ -83,7 +83,7 @@ JOBS_REFUSAL = ("state/jobs.json is the engine's job store — change a job with
 RUNS_REFUSAL = ("runs/ is engine-owned and read-only — transcripts and results are written by "
                 "the engine, never by the run.")
 CONFIG_REFUSAL = ("routine.yaml is config (permissions, capabilities, budgets, roots) — no run "
-                  "edits it, not even the routine-improver (machine-tunable knobs live in "
+                  "edits it (machine-tunable knobs live in "
                   "tuning.yaml); file a deferred ask_user instead")
 RECIPE_REFUSAL = ("writing {path!r} would modify this routine's own recipe "
                   "(main.md / stages/ / tuning.yaml), which needs the recipe-authoring "
@@ -98,7 +98,7 @@ RUNS = Seal(RUNS_DIR, "dir", RUNS_REFUSAL, child_workspace_exempt=True)
 CONFIG = Seal(CONFIG_FILE, "file", CONFIG_REFUSAL, by_name=True,
               lexical=("writing {path!r} would change routine config (routine.yaml — "
                        "permissions, capabilities, budgets, roots). Config is the user's: NO "
-                       "run edits it, not even the routine-improver (machine-tunable knobs like "
+                       "run edits it (machine-tunable knobs like "
                        "deliberation live in tuning.yaml). File a deferred ask_user describing "
                        "the change you need."))
 

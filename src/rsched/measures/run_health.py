@@ -77,11 +77,13 @@ class _Bucket:
     def row(self) -> dict:
         """The bucket as served. `overhead_median` is None, never 0, for a version whose runs
         were unmeasured or too short to judge: 0 would read as the best possible figure.
+        `volume_median` IS 0 with no reading, so `volume_runs` says how many it rests on.
         """
         runs = self.runs
         return {**self.version, "current": self.current, "runs": runs, **self.tally,
                 "fail_rate": round(1 - self.tally["ok"] / runs, 3) if runs else None,
                 "turns_median": median(self.turns), "volume_median": median(self.volume),
+                "volume_runs": len(self.volume),
                 "asks_deferred": self.asks_deferred, "inferred_runs": self.inferred_runs,
                 "first_ts": self.first_ts, "last_ts": self.last_ts,
                 "overhead_median": round(median(self.overhead), 3) if self.overhead else None,

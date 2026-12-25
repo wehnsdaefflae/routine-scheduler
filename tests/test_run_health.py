@@ -191,10 +191,22 @@ def test_buckets_by_stamp_and_by_date(tmp_path):
     assert by_commit[v2]["failed"] == 3 and by_commit[v2]["fail_rate"] == 1
     assert by_commit[v2]["asks_deferred"] == 6
     assert by_commit[v2]["current"] and not by_commit[v1]["current"]
+    assert by_commit[v1]["volume_runs"] == by_commit[v2]["volume_runs"] == 3
 
     reg = h["regression"]
     assert reg["evaluated"] and reg["flagged"] and reg["commit"] == v2
     assert any("fail rate" in r for r in reg["reasons"])
+
+
+def test_a_volume_median_says_how_many_runs_it_was_read_off(tmp_path):
+    """Runs without a volume reading leave the median at 0, which only the count beside it tells
+    from a version whose runs cost nothing."""
+    server, d = _setup(tmp_path)
+    write_usage_stream(server.routines_home, [
+        {"routine": "gitr", "run_id": f"gitr:2026070{i}-070000", "depth": 0, "status": "ok",
+         "turns": 8, "volume": None, "ts": f"2026-07-0{i}T07:10:00+00:00"} for i in (2, 3)])
+    (bucket,) = routine_health(server, d, "gitr")["versions"]
+    assert (bucket["runs"], bucket["volume_runs"], bucket["volume_median"]) == (2, 0, 0.0)
 
 
 def test_current_version_shown_even_without_runs(tmp_path):

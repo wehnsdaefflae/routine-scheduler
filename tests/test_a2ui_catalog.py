@@ -1,12 +1,8 @@
-"""The scheduler's A2UI catalog obeys the rules that make it a CATALOG rather than a JSON file —
-D310 step 2, the operator's `a-rich-plus`: our components EXTEND the v1.0 Basic Catalog instead of
-replacing it, so a renderer resolves a component through its `@catalogId` and a validator checks
-our UI trees exactly as it checks basic's; these guards hold the four structural rules the v1.0
-specification states for any catalog (UAX #31 entity names, the strict top-level/`$defs`
-boundary, `ComponentId`/`ChildList` typing for every structural link, and the reserved `Surface`
-name) plus the two this repo adds for itself — every component the catalog declares is reachable
-through `anyComponent`, and nothing here duplicates a component the Basic Catalog already has,
-because a second `Text` would make the two catalogs disagree about the same word.
+"""The scheduler's A2UI catalog obeys the rules that make it a CATALOG: the four structural rules
+the v1.0 specification states for any catalog (UAX #31 entity names, the strict top-level/`$defs`
+boundary, `ComponentId`/`ChildList` typing for every structural link, the reserved `Surface` name)
+plus two of our own — every declared component is reachable through `anyComponent`, and none
+re-declares a component of the Basic Catalog, which ours EXTENDS.
 """
 
 from __future__ import annotations
@@ -144,10 +140,8 @@ def test_every_external_ref_points_into_common_types(catalog):
 
 
 def test_nothing_here_re_declares_a_basic_catalog_component(catalog):
-    """The operator chose to EXTEND the Basic Catalog, not replace it (`a-rich-plus`), so a
-    component of ours sharing a basic name would make the two catalogs disagree about the same
-    word while both are mixed into one surface — and the renderer resolves per component, so the
-    disagreement would be invisible until a tree rendered wrongly."""
+    """Our catalog extends the Basic Catalog, so a component of ours sharing a basic name would
+    make the two disagree about the same word while both are mixed into one surface."""
     clash = BASIC_COMPONENTS & set(catalog["components"])
     assert clash == set(), f"re-declares Basic Catalog components: {sorted(clash)}"
 

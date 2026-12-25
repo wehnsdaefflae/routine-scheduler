@@ -61,7 +61,7 @@ class PersistedFireTable:
                 log_health_event(
                     self.home, event, routine=str(key), run_id="", due=due.isoformat(),
                     detail=f"fire due {due.isoformat()} came while the daemon was down - it is "
-                           "not made up (D237); the next one runs on the cron")
+                           "not made up; the next one runs on the cron")
         return missed
 
 
@@ -71,7 +71,7 @@ def routine_fire_paused(server: ServerConfig, slug: str, cron: str, due: datetim
     log_health_event(
         server.routines_home, "fire_paused", routine=slug, run_id="",
         detail=f"due fire ({due.isoformat()}) skipped because scheduling is paused - it is "
-               f"not made up (D237); {slug} next runs on its cron",
+               f"not made up; {slug} next runs on its cron",
         cron=cron, next_fire=next_fire.isoformat())
 
 
@@ -81,6 +81,6 @@ def lane_fire_paused(server: ServerConfig, lane: dict, due: datetime,
     log_health_event(
         server.routines_home, "lane_fire_paused", routine=lane["id"], run_id="",
         detail=f"{lane.get('name') or lane['id']}: due lane fire ({due.isoformat()}) skipped "
-               f"because scheduling is paused - it is not made up (D237), so the next one is "
+               f"because scheduling is paused - it is not made up, so the next one is "
                f"a whole cron interval away",
         cron=str(lane.get("cron") or ""), next_fire=next_fire.isoformat())

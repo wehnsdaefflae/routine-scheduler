@@ -119,7 +119,7 @@ def test_the_section_is_captured_for_a_person_to_look_at(ui, ui_page):
             # fixed bottom bar — so probing after it alone reports every last element as
             # "covered" whatever the stylesheet does. That artefact nearly became a finding of
             # mine. The real question is whether the page can be scrolled far enough to clear
-            # the bar, which is what `.workspace`'s `padding-bottom: 62px` (base.css:870) is
+            # the bar, which is what `.workspace`'s `padding-bottom: 62px` (base.css) is
             # for; so scroll to the document end first and probe THERE.
             ui_page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
             ui_page.wait_for_timeout(150)
@@ -144,7 +144,7 @@ def test_the_section_is_captured_for_a_person_to_look_at(ui, ui_page):
             print("phone geometry:", reachable)  # noqa: T201 — the measurement, named
             # THE CLAIM: scrolled to the end of the page, a reader can see and touch the last
             # script card — it is not stranded under the fixed bottom bar. That is what
-            # `.workspace { padding-bottom: 62px }` (base.css:870) guarantees, and a new LAST
+            # `.workspace { padding-bottom: 62px }` (base.css) guarantees, and a new LAST
             # rail section is exactly where such a guarantee gets lost unnoticed. `railLast` is
             # kept in the dump as the control: if BOTH read covered, the finding is the rail's,
             # not this section's.

@@ -87,6 +87,36 @@ def test_a_corrected_run_leaves_the_panel_and_its_lane_close_says_so(ui, ui_page
     expect(section).to_contain_text("corrected")
 
 
+def test_the_event_says_whether_its_subject_is_a_lane(ui, ui_page):
+    """A minted lane id has a slug's shape, so its characters cannot tell the two apart: the row of
+    a lane event leads to where lanes live. A daemon pass can fail on anything, so its subject is
+    linked only when it is a routine the instance knows."""
+    _a_counted_run(ui)
+    ts = _now_iso(ui_page)
+    _blocked(ui, [
+        {"ts": ts, "event": "lane_fire_refused", "routine": "lane-3235d2ee", "run_id": "",
+         "detail": "the previous chain is still in flight"},
+        {"ts": ts, "event": "scheduler_tick_error", "routine": "lane-77aa00bb", "run_id": "",
+         "detail": "KeyError"},
+        {"ts": ts, "event": "scheduler_tick_error", "routine": "(daemon)", "run_id": "",
+         "detail": "OSError"},
+        {"ts": ts, "event": "scheduler_tick_error", "routine": "uir", "run_id": "",
+         "detail": "ValueError"},
+    ])
+    ui_page.goto(f"{ui.url}/#/stats")
+    section = ui_page.locator(".stat-section", has=ui_page.get_by_role("heading",
+                                                                      name="Blocked work"))
+    refused = section.locator("tbody tr", has_text="lane_fire_refused")
+    expect(refused.get_by_role("link", name="a lane")).to_have_attribute("href", "#/routines")
+    expect(refused).to_contain_text("lane-3235d2ee")
+    for unknown in ("lane-77aa00bb", "(daemon)"):
+        row = section.locator("tbody tr", has_text=unknown)
+        expect(row).to_have_count(1)
+        expect(row.locator("a")).to_have_count(0)
+    known = section.locator("tbody tr", has_text="ValueError")
+    expect(known.get_by_role("link", name="uir")).to_have_attribute("href", "#/routine/uir")
+
+
 def test_a_lane_subject_is_not_parsed_into_a_route(ui, ui_page):
     """A lane id is opaque by the fold's own contract: the row links to where lanes live, and
     never to a route built out of the id's characters."""

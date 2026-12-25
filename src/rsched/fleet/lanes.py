@@ -11,6 +11,7 @@ module validates SHAPE only, and that a member slug names a real routine is the 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection, Iterable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
@@ -134,6 +135,16 @@ def default_on_failure(routines_home: Path) -> str:
 def member_slugs(lane: dict) -> list[str]:
     """The lane's member slugs in fire order."""
     return [m["slug"] for m in lane.get("members") or []]
+
+
+def unknown_members(slugs: Iterable[str], known: Collection[str],
+                    lane: dict | None = None) -> list[str]:
+    """The slugs that may not JOIN a lane, sorted: they name no `known` routine. What `lane`, the
+    one being edited, already holds is exempt — a routine deleted out of band would otherwise
+    lock its lane against every edit that sends the members it keeps.
+    """
+    held = member_slugs(lane) if lane else ()
+    return sorted(set(slugs) - set(known) - set(held))
 
 
 def lane_of(routines_home: Path, slug: str) -> dict | None:

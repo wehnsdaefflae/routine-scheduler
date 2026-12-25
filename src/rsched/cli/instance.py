@@ -16,6 +16,7 @@ from rsched.runs import registry
 
 #: The log line every command writes. It lives HERE, with the seam each command already
 #: imports, so one command's logging format costs no import of another command's module.
+#: The level name has to be in it: the daemon finds an engine's warnings in its stderr by it.
 LOG_FORMAT = "%(asctime)s %(name)s %(levelname)s %(message)s"
 
 

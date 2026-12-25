@@ -31,7 +31,6 @@ UNCHECKED_SUBJECT = {
 #: Tokens a guide quotes that belong to a foreign system — an allowlist with a stated reason,
 #: never a silent exemption. Each one was checked against the whole tree before landing here.
 NOT_IN_THIS_REPO = {
-    "session_search": "Hermes Agent's tool, the model for our past-run search (architecture.md)",
     "encrypted_key": "a key in Chrome's own `Local State` file (browser-sessions.md)",
     "logged_out": "a flag every `job-inbox` source reports — the util library, not this repo",
     "withheld_coverage": "a field the `rsched` util's export reports — the util library",

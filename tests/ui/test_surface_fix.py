@@ -360,9 +360,9 @@ CASES = (
 
 def _console_fix_kinds() -> set[str]:
     """The kind vocabulary the console can render, read off the map that owns it."""
-    src = (_STATIC / "views" / "routine" / "surface-view.js").read_text(encoding="utf-8")
+    src = (_STATIC / "views" / "routine" / "remedies.js").read_text(encoding="utf-8")
     block = re.search(r"^const FIX = \{$(.+?)^\};$", src, re.DOTALL | re.MULTILINE)
-    assert block, "surface-view.js no longer declares the FIX map as `const FIX = {` … `};`"
+    assert block, "remedies.js no longer declares the FIX map as `const FIX = {` … `};`"
     kinds = set(re.findall(r"^  (\w+): \(", block.group(1), re.MULTILINE))
     assert kinds, "no kinds parsed from the FIX map — keep one key per line, indented two spaces"
     return kinds
@@ -370,7 +370,7 @@ def _console_fix_kinds() -> set[str]:
 
 def test_no_fix_kind_reaches_the_console_without_a_case_here():
     """The guard that ends the pattern. A kind is added in three places — the server emits it,
-    `remedies.py` words it for a terminal, `surface-view.js` maps it to a panel — and the fourth
+    `remedies.py` words it for a terminal, the console's `remedies.js` maps it to a panel — and the fourth
     is the only one that asks whether the panel can perform the act. Adding the kind without
     adding its row here is what let a link ship three times to a place with no control.
     """

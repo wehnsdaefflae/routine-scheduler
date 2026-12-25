@@ -186,7 +186,8 @@ message belongs to the transcript record.
 
 - **Routine page → Messages** (`static/views/routine/messages.js`): the four folders as
   tabs with counts, each message a row whose edit / withdraw / retract show on hover or focus;
-  the inbox composer is the ONE message box at the head of the Activity tab — "Queue for next
+  the inbox composer (`static/views/routine/message-composer.js`) is the ONE message box at the
+  head of the Activity tab — "Queue for next
   run" files it in the inbox, "Run now" starts a run that does the box's one line as its brief
   instead of the recipe's Done when — with its ATTACHMENT picker
   (D275 — the same `components/files/file-picker.js` the chat composer uses: chips, and
@@ -214,28 +215,25 @@ message belongs to the transcript record.
   re-render and in its `destroy()` — a thumbnail holds its decoded image until then.
 - **Run page → a transcript row's 🐞** (F217, `components/transcript/row-tools.js`): the second way a
   message reaches an inbox. Every transcript row carries ⧉ copy and 🐞 report-as-bug; the 🐞
-  opens a PRE-FILLED, editable message — the row's address (run, sub-run, turn, kind), the
-  narration, the brief and the result — and queues it to the routine that owns the run through
-  the same generic `POST /api/routines/{slug}/messages` as the composer above, so it lands in
-  that routine's inbox, editable and withdrawable until a run drains it. It files a MESSAGE and
-  not a report, deliberately: a report is a RUN's utterance (above), and there is no
-  report-filing route in `web/` — this added none. A transcript mounted without a routine (a
+  opens a PRE-FILLED, editable text — the row's address (run, sub-run, turn, kind), the
+  narration, the brief and the result — and files it through
+  `POST /api/routines/{slug}/bug-reports` as a REPORT addressed to the routine that owns the run,
+  from `operator`. It is a report and not a plain message because a bug needs an id, a disposal and
+  an overdue watch; an addressed report is also delivered to the target's inbox, so nothing is
+  filed twice. A transcript mounted without a routine (a
   conversation's work fold) shows no 🐞, there being no inbox to address.
-- **Messages page** (`static/views/messages/page.js`, docs/items.md): the maintenance index,
-  plus self-audit's whole inbox queue ("waiting for the next run" — every queued message,
-  editable and withdrawable until a run consumes it) and the note composer. The note is a
-  PLAIN user message through the generic POST above (D74 phase 4) — no `[AUDIT note]` tag;
-  only the structured feedback kinds (finding comments, decision answers) keep the tagged
-  `api_audit` channel, because their text is re-formatted from fields.
+- **Messages page** (`static/views/messages/page.js`, docs/items.md): the maintenance index, plus
+  self-audit's whole inbox queue ("waiting for the next run", `views/messages/waiting-queue.js` —
+  every queued message, editable and withdrawable until a run consumes it). There is no composer
+  here: a message to self-audit is written on its own routine page. The structured feedback kinds
+  (finding comments, decision answers) go through the tagged `api_audit` channel, because their
+  text is re-formatted from fields; every other queued message is edited through the generic
+  routes above.
 
-  A queued message's ATTACHMENTS are shown back here too (D275 — the operator's scope answer
-  named "the Messages page", and this is the page that lists the whole queue): the row carries
-  the rels (`audit_feedback.queued_messages`) and renders through
-  `views/messages/queued-attachments.js`, which owns the object URLs. Its own module because
-  `views/messages/page.js` is over the size bar and frozen at its ratchet ceiling — and because the
-  LIFETIME is the real work: this page reloads its whole queue on every submit, edit,
-  withdrawal and filter change, so each pass revokes the one before it (`newPass`) and the
-  view's teardown revokes the rest.
+  A queued message's ATTACHMENTS are shown here too: the row carries the rels
+  (`audit_feedback.queued_messages`), and `waiting-queue.js` owns the object URLs of the
+  thumbnails. The page redraws the queue on every submit, edit, withdrawal and filter change, so
+  each drawing revokes the URLs of the one before it and the view's teardown revokes the rest.
 
 ## API summary
 
@@ -243,6 +241,7 @@ message belongs to the transcript record.
 GET    /api/routines/{slug}/messages              the four folders (rsched/web/routines/messages.py)
 POST   /api/routines/{slug}/messages              create an inbox message — MULTIPART
                                                   (text + files), attachments included
+POST   /api/routines/{slug}/bug-reports           file a report to this routine as the operator
 PUT    /api/routines/{slug}/messages/{msg_id}     edit a queued inbox message (text only)
 DELETE /api/routines/{slug}/messages/{msg_id}     withdraw a queued inbox message
 DELETE /api/routines/{slug}/outbox/{report_id}    retract an undelivered addressed report

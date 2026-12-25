@@ -198,8 +198,8 @@ The two halves stay honest apart because the callers share nothing:
 
 - **the routine page** maps one kind to the one panel that owns that dial, opens any fold on the
   way, scrolls the reader onto the control and flashes it; a fix living off the page (Settings → Secrets, the Library)
-  is a link instead. That map has ONE copy — `FIX` in `static/views/routine/surface-view.js` —
-  which the setup-check strip imports; the strip is what an operator reads first, so a row that
+  is a link instead. That map has ONE copy — `FIX` in `static/views/routine/remedies.js` —
+  which the setup-check strip and the effective surface import; the strip is what an operator reads first, so a row that
   offers a way out on one surface and not the other abandons the reader at the top of the page.
   The strip's BAND is weighted by its worst row, in the palette's own terms: `blocks` → err,
   `interrupts` → SUMMONS (a run that will stop and ask a person is the one case coral is for),
@@ -258,8 +258,8 @@ so the vocabulary cannot grow at one end alone:
   both modules and asserts the emitted kinds are exactly the table's base kinds — a
   `kind:variant` entry is a second WORDING of one kind, so each is compared on the kind it
   belongs to. Miss this registration and that test reds on the set difference.
-- **its panel** — the `FIX` map in `static/views/routine/surface-view.js`, which the setup-check
-  strip imports. Bound the same way from the browser side:
+- **its panel** — the `FIX` map in `static/views/routine/remedies.js`, which the setup-check
+  strip and the effective surface import. Bound the same way from the browser side:
   `test_no_fix_kind_reaches_the_console_without_a_case_here` parses the map out of the file and
   asserts its keys are exactly the `REMEDIES` kinds, so missing it reds that test. At RUNTIME an
   unmapped kind renders no offer at all — a row that stays silent beats one pointing somewhere

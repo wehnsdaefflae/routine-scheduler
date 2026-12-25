@@ -17,6 +17,13 @@ INCIDENT = "incident"
 #: A blocked-work row that says one fact stayed true: its magnitude is the span it has stood for.
 STANDING = "standing"
 
+#: What an event's `routine` field names, by the word the blocked fold serves it under. An id says
+#: nothing about itself, so the event has to: `routine` (or a conversation), a `lane` id, a `repo`
+#: by its directory name, an `item` some daemon pass was servicing (a routine, a lane, a
+#: connection; `(daemon)` or `(library)` where it was no single one), or `instance` — the field
+#: is empty.
+SUBJECT_KINDS = ("routine", "lane", "repo", "item", "instance")
+
 
 @dataclass(frozen=True)
 class Event:
@@ -27,7 +34,7 @@ class Event:
     detail). `blocked` is the console's label when the event means WORK THAT WAS DUE DID NOT
     HAPPEN, and marks it as blocked work. `standing` marks a blocked event whose writer latches
     to one row a day while one fact holds. `cooldown_h` keeps a second filing for the same
-    routine quiet for that many hours.
+    routine quiet for that many hours. `subject` is one of `SUBJECT_KINDS`.
     """
 
     doc: str
@@ -35,8 +42,11 @@ class Event:
     blocked: str = ""
     standing: bool = False
     cooldown_h: float | None = None
+    subject: str = "routine"
 
     def __post_init__(self) -> None:
+        if self.subject not in SUBJECT_KINDS:
+            raise ValueError(f"unknown subject kind {self.subject!r}")
         # Only a blocked row has a magnitude to put a unit on.
         if self.standing and not self.blocked:
             raise ValueError("a standing event must be blocked work")
@@ -69,7 +79,8 @@ EVENTS: dict[str, Event] = {
         "A due scheduled lane fire armed nothing because the lane's previous chain is still "
         "in flight. routine = the lane id, run_id empty. One overlap is benign; a run of "
         "them is a wedged chain starving the lane.",
-        blocked="a due lane fire armed nothing — the previous chain is still in flight"),
+        blocked="a due lane fire armed nothing — the previous chain is still in flight",
+        subject="lane"),
     "fire_paused": Event(
         "A routine's own due fire was skipped because global scheduling is paused "
         "(`daemon/missed_fires`). routine = the slug, run_id empty; `cron` and `next_fire` say "
@@ -83,27 +94,29 @@ EVENTS: dict[str, Event] = {
         "`fire_paused` for a lane. routine = the lane id, run_id empty.",
         fields=("cron", "next_fire"),
         blocked="a due lane fire was skipped because scheduling was paused — the fire is "
-                "gone, not deferred, and the next one is a full cron interval away"),
+                "gone, not deferred, and the next one is a full cron interval away",
+        subject="lane"),
     "fire_missed": Event(
         "A routine's own fire came due while the daemon was down, read at boot from the fire "
         "table the previous process persisted (`daemon/missed_fires`). routine = the slug, run_id "
         "empty, `due` the missed time. Recorded, never made up.",
         fields=("due",),
-        blocked="a due fire came while the daemon was down — skipped, never made up "
-                "(D237); the routine next runs on its cron"),
+        blocked="a due fire came while the daemon was down — skipped, never made up; "
+                "the routine next runs on its cron"),
     "lane_fire_missed": Event(
         "A scheduled lane's fire came due while the daemon was down — `fire_missed` for a "
         "lane. routine = the lane id, run_id empty.",
         fields=("due",),
-        blocked="a due lane fire came while the daemon was down — skipped, never made up "
-                "(D237); the next one is a full cron interval away"),
+        blocked="a due lane fire came while the daemon was down — skipped, never made up; "
+                "the next one is a full cron interval away",
+        subject="lane"),
     "oneshot_skipped": Event(
         "A one-shot came due while scheduling was paused or the daemon was down and was "
         "consumed unfired (`daemon/managers/schedule_once`); `reason` says which (paused · "
         "down), `fire_at` when it was due.",
         fields=("reason", "fire_at"),
         blocked="a one-shot came due while scheduling was paused or the daemon was down — it "
-                "was consumed unfired, never made up (D237)"),
+                "was consumed unfired, never made up"),
     "fire_gate_failed": Event(
         "The ADMISSION gate raised and the fire ran anyway (`scheduling/gates/admission`): a "
         "gate that cannot establish its answer has not answered `no work`, so the fire is "
@@ -117,13 +130,15 @@ EVENTS: dict[str, Event] = {
         "record id, detail = how many arm-time members ran, were skipped, were not-ok, went "
         "unreached. The chain's only durable record, and a scheduled lane's HEARTBEAT: its "
         "absence across a schedule period means the lane starved.",
-        fields=("stopped_by",)),
+        fields=("stopped_by",),
+        subject="lane"),
     "lane_chain_stopped": Event(
         "A sequential lane chain ended early, so its remaining members never ran. Same shape "
         "as `lane_chain_done`; `stopped_by` is the run id of the member whose not-ok ending "
         "closed it, which is what a later `run_corrected` of that run is resolved against.",
         fields=("stopped_by",),
-        blocked="a lane chain ended early, so its remaining members never ran"),
+        blocked="a lane chain ended early, so its remaining members never ran",
+        subject="lane"),
     "lane_chain_member_skipped": Event(
         "A chain named a member that is not a routine in any home. routine = the member slug, "
         "detail names the lane and whether the chain stopped or continued past it. A member "
@@ -137,14 +152,16 @@ EVENTS: dict[str, Event] = {
         "`(daemon)` for a whole pass — the scheduler loop, the boot rescan, a manager's pass "
         "that died before any item — otherwise the item one manager could not service. One "
         "row per failure EPISODE, cleared by the next success.",
-        blocked="a scheduler tick raised — whatever that tick owed is late"),
+        blocked="a scheduler tick raised — whatever that tick owed is late",
+        subject="item"),
     "boot_reaped": Event(
         "A boot closed out runs whose engine process was gone (`daemon/reap/boot_event`). "
         "routine = `(daemon)`; `orphans` how many were closed, `resumed` how many of those "
         "were re-opened, `pid1_started` when this process tree's init started — what tells a "
         "replaced container from a daemon that died inside a living one. A boot that reaped "
         "nothing files nothing.",
-        fields=("orphans", "resumed", "pid1_started")),
+        fields=("orphans", "resumed", "pid1_started"),
+        subject="item"),
 
     # ---- how a run ended --------------------------------------------------------------------
     "run_failed": Event(
@@ -199,12 +216,14 @@ EVENTS: dict[str, Event] = {
         "lands takes them.",
         fields=("repo", "step", "lock_age_s"),
         blocked="a commit into a versioned repo did not land — the files are on disk and "
-                "out of its history until a later commit takes them"),
+                "out of its history until a later commit takes them",
+        subject="repo"),
     "git_lock_cleared": Event(
         "A provably stale `index.lock` was removed before a write (`git/indexlock`). Nothing "
         "failed, so it is not blocked work; a run of them is something killing git mid-write "
         "— a stalling disk, the OOM killer, a container stopped mid-commit.",
-        fields=("repo", "lock_age_s")),
+        fields=("repo", "lock_age_s"),
+        subject="repo"),
     "oversize_state_file": Event(
         "The run-end autocommit left a file OUT of the routine's repo because it exceeds "
         "`engine/finish/autocommit.OVERSIZE_BYTES`; detail names path and size. The file "
@@ -218,7 +237,8 @@ EVENTS: dict[str, Event] = {
         "empty: an instance fact. An unreadable stamp claims nothing — unknown is never stale.",
         blocked="the nightly state snapshot is not current — the last attempt did not "
                 "complete, or none has for days — so the instance is running unbacked",
-        standing=True),
+        standing=True,
+        subject="instance"),
     "migration_expired": Event(
         "A `MIGRATION(expires=)` declaration is past its date, which reds the release gate "
         "(`daemon/watches/migration_deadlines`). routine and run_id empty; `markers` how many, "
@@ -227,14 +247,16 @@ EVENTS: dict[str, Event] = {
         blocked="a MIGRATION marker is past its expiry, so the release gate is red on "
                 "files nobody touched: no release can ship until the converged "
                 "migration code is deleted",
-        standing=True),
+        standing=True,
+        subject="instance"),
     "migration_due_soon": Event(
         "A `MIGRATION(expires=)` declaration entered its warning window — filed while there "
         "is still room to act. `markers` how many, `soonest` the nearest date.",
         fields=("markers", "soonest"),
         blocked="a MIGRATION marker expires within the warning window — the deletion "
                 "is owed before that date, or it lands on whoever ships that day",
-        standing=True),
+        standing=True,
+        subject="instance"),
     "item_dropped_live": Event(
         "A finding or decision that self-audit's report carried open or in progress was "
         "rewritten out of it (`daemon/watches/item_records`); `items` names them. The "
@@ -370,12 +392,14 @@ EVENTS: dict[str, Event] = {
         "process: each boot that served the wrong build is its own fact.",
         fields=("checks",),
         blocked="the post-boot deploy checklist FAILED — what this process serves, or "
-                "what it can write or back up, is not what was deployed (F854)"),
+                "what it can write or back up, is not what was deployed",
+        subject="instance"),
     "library_doc_unreadable": Event(
         "A document in the live library no longer parses, so everything materialized from it "
         "fails (`daemon/watches/library`); `docs` how many, detail naming each file and "
         "its first problem. One row per library HEAD while it is broken.",
-        fields=("docs",)),
+        fields=("docs",),
+        subject="item"),
     "child_recipe_unavailable": Event(
         "A child run asked for a library workflow pattern that could not be materialized and "
         "got the BUILTIN fallback instead (`engine/children/build`); `recipe` is the "
@@ -389,7 +413,8 @@ EVENTS: dict[str, Event] = {
         "`stale` (the values differ) or `missing` (the live copy declares none). A "
         "declaration only the live copy has is no divergence. Latched by its writer to one "
         "row a day.",
-        fields=("docs", "keys")),
+        fields=("docs", "keys"),
+        subject="instance"),
     "wizard_build_degraded": Event(
         "A new-routine build's stage generation failed hard and the routine was scaffolded "
         "from the verbatim pattern (`authoring/scaffold`). run_id empty: a build happens in "
@@ -414,7 +439,8 @@ EVENTS: dict[str, Event] = {
         "`<slug>/<request id>`. routine and run_id empty. What fires is unaffected. Cooled "
         "down because the check runs on a polled surface.",
         fields=("only_in_spool", "only_in_stream"),
-        cooldown_h=12),
+        cooldown_h=12,
+        subject="instance"),
 }
 
 #: The events that mean WORK THAT WAS DUE DID NOT HAPPEN, each with the line the console labels
@@ -436,6 +462,11 @@ REPEAT_COOLDOWN_HOURS: dict[str, float] = {
 
 #: Partial finishes, split by whether a budget forced them. Read per routine, never fleet-wide.
 ENDING_EVENTS = ("budget_exhausted", "run_partial")
+
+
+def subject_kind(event: str) -> str:
+    """What the event's `routine` field names (`SUBJECT_KINDS`)."""
+    return EVENTS[event].subject
 
 
 def kind(event: str) -> str:

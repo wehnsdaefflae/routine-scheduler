@@ -1,12 +1,12 @@
-/* The Decisions page: open asks as cards, everything answered as folded rows.
-
-   An OPEN card is a panel — it asks for something — and its question reads at body size in a
-   column of at most 72 characters. An ANSWERED decision is a row: its first line, what became
-   of it, its age; the fold holds the rest. Loaded after views.css, whose `.question-item` rules
-   these narrow. */
+/* The Decisions page: open asks as cards, everything answered as folded rows. An OPEN card is a
+   panel, with its question at body size in a column of at most 72 characters. An ANSWERED decision
+   is a row: its first line, what became of it and its age, with the rest in the fold. */
+.question-item { margin-top: 12px; }
+.question-item:focus-within { border-color: color-mix(in srgb, var(--summons) 45%, transparent); }
+.question-item .q-text { font-family: var(--f-prose); font-size: 15.5px; line-height: 1.55; margin: 10px 0 2px; overflow-wrap: anywhere; }
+.question-item .q-meta { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-2); }
 
 .question-item:not(.answered) .q-text { font-size: var(--t-l); line-height: 1.6; max-width: 72ch; }
-.question-item .q-meta { gap: 4px 12px; }
 .q-meta .q-blocking { order: 9; margin-left: auto; }
 .word.quiet { color: var(--ink-3); }
 
@@ -17,7 +17,6 @@
   border-radius: 0;
   box-shadow: none;
   margin-top: 0;
-  opacity: 1;
   padding: 0;
 }
 .question-item.answered > summary.q-line {
@@ -44,8 +43,8 @@
 .question-item.answered > .q-text { max-width: 72ch; }
 .question-item.answered > .mt { margin-top: 4px; }
 
-/* What you said and the revise control share ONE line: the receipt and the withdrawn note are
-   a flow band, the editor is not, so only a root holding a band becomes a row. */
+/* What you said and the revise control share ONE line. Only a root holding the receipt's band
+   becomes a row: the editor is not one. */
 .question-item.answered .a2-surface > .a2-node:has(> .flow-note) {
   align-items: baseline;
   display: flex;

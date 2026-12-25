@@ -1,5 +1,5 @@
 """The run view's two controls that act on the RUN rather than on its settings
-(`static/views/run/supervise.js`): 👁 supervise a live run, ⟲ rewind a terminal one.
+(`static/views/run/controls.js`): 👁 supervise a live run, ⟲ rewind a terminal one.
 """
 
 import json

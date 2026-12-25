@@ -1,85 +1,100 @@
-// The recipe editor (split from routine/page.js): the navigable tree of the routine's OWN
-// workflow files (main.md + stage modules), a per-file edit/preview pane with
-// save+commit, and heading deep-links. mountRecipe fills the two columns. (A recipe roll-back
-// is made from the development view's Recipe health, never beside this tree: the next visit to
-// this page reads the restored files.)
+// The recipe editor: the tree of the routine's OWN workflow files beside the one that is open, with
+// a preview and a save that takes effect at once.
 
 import { api } from "/static/data/api.js";
-import { act, el, toastError } from "/static/lib/util.js";
+import { newestRead } from "/static/lib/latest.js";
 import { md } from "/static/lib/md.js";
-import { recipeNav } from "/static/views/routine/settings/recipe-nav.js";
 import { setQuery } from "/static/lib/router.js";
+import { act, el, toastError } from "/static/lib/util.js";
+import { recipeNav } from "/static/views/routine/settings/recipe-nav.js";
 
+/** Fill the two columns; `initialFile` is a file the URL names. Returns the teardown: a read that
+ *  lands after it neither paints nor rewrites the URL, which is another page's by then. */
 export function mountRecipe(navCol, editorCol, slug, initialFile) {
-  let recipeTree = null;
+  const treeReads = newestRead(), fileReads = newestRead();
+  let tree = null;
   let currentFile = initialFile || "";
-  function renderNav() {
-    if (recipeTree) navCol.replaceChildren(recipeNav(recipeTree, openFile, currentFile));
+
+  const paintNav = () => {
+    if (tree) navCol.replaceChildren(recipeNav(tree, (path, heading) => openFile(path, { heading }), currentFile));
+  };
+
+  /** Read the tree; false when it could not be read, and the last one then stays. */
+  async function loadTree() {
+    const isNewest = treeReads.begin();
+    try {
+      const next = await api(`/api/routines/${slug}/recipe`);
+      if (isNewest()) { tree = next; paintNav(); }
+    } catch (err) {
+      if (isNewest() && !tree) {
+        navCol.replaceChildren(el("div", { class: "muted" }, `couldn't load recipe: ${err.message}`));
+      }
+      return false;
+    }
+    return isNewest();
   }
-  async function refreshTree() {
-    try { recipeTree = await api(`/api/routines/${slug}/recipe`); renderNav(); } catch { /* keep last */ }
-  }
-  async function openFile(path, heading, silent = false) {
+
+  /** Open a file. The NEWEST pick owns the pane: a slower read of an earlier one would put its text
+   *  under a tree that highlights another file. */
+  async function openFile(path, { heading = "", fromUrl = false } = {}) {
+    const isNewest = fileReads.begin();
     currentFile = path;
-    renderNav();
-    let data;
-    try { data = await api(`/api/routines/${slug}/file?path=${encodeURIComponent(path)}`); }
-    catch (err) { if (path === currentFile) toastError(err); return; }
-    // The NEWEST pick owns the pane. A read that lands after the reader picked another file
-    // would paint over it — under a tree highlighting the other one, so the save beneath it
-    // wrote the file nobody was looking at.
-    if (path !== currentFile) return;
-    editorCol.replaceChildren(fileEditorPane(path, data.content, heading));
-    if (!silent) { setQuery({ file: path }); editorCol.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
-  }
-  api(`/api/routines/${slug}/recipe`).then((t) => {
-    recipeTree = t; renderNav();
-    if (currentFile) openFile(currentFile, null, true);   // restore an open file from the URL
-  }).catch((err) => navCol.replaceChildren(el("div", { class: "muted" }, `couldn't load recipe: ${err.message}`)));
-
-  // One file's editor: an edit/preview toggle (rendered markdown via md()), save + commit through
-  // /file, and — when opened via a heading in the tree — a scroll to that heading.
-  function fileEditorPane(path, content, heading) {
-    const ta = el("textarea", { class: "code recipe-ta" }, content || "");
-    const preview = el("div", { class: "prose recipe-preview", style: "display:none" });
-    const editBtn = el("button", { class: "btn small primary" }, "edit");
-    const prevBtn = el("button", { class: "btn small" }, "preview");
-    const setMode = (previewing) => {
-      if (previewing) preview.replaceChildren(md(ta.value));
-      preview.style.display = previewing ? "" : "none";
-      ta.style.display = previewing ? "none" : "";
-      editBtn.classList.toggle("primary", !previewing);
-      prevBtn.classList.toggle("primary", previewing);
-    };
-    editBtn.onclick = () => setMode(false);
-    prevBtn.onclick = () => setMode(true);
-    const saveBtn = el("button", { class: "btn primary" }, "save");
-    // act(): disabled while the PUT is in flight (a double press was two writes), the queued
-    // wording when a run is active, the console's one failure toast otherwise
-    saveBtn.onclick = async () => {
-      const res = await act(saveBtn, () => api(`/api/routines/${slug}/file`,
-        { method: "PUT", body: { path, content: ta.value } }), `${path} saved`);
-      if (res !== undefined) refreshTree();   // headings may have changed
-    };
-    if (heading) requestAnimationFrame(() => scrollToHeading(ta, heading));
-    return el("div", {},
-      el("div", { class: "row spread", style: "margin-bottom:8px" },
-        el("span", { class: "ref-tag" }, path),
-        el("div", { class: "row" }, editBtn, prevBtn)),
-      ta, preview,
-      el("div", { class: "row mt" }, saveBtn));
+    paintNav();
+    let file;
+    try { file = await api(`/api/routines/${slug}/file?path=${encodeURIComponent(path)}`); }
+    catch (err) { if (isNewest()) toastError(err); return; }
+    if (!isNewest()) return;
+    editorCol.replaceChildren(filePane(slug, path, file.content || "", { heading, onSaved: loadTree }));
+    if (fromUrl) return;
+    setQuery({ file: path });
+    editorCol.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  function scrollToHeading(ta, heading) {
-    const lines = ta.value.split("\n");
-    const needle = heading.trim();
-    const idx = lines.findIndex((l) => /^#{1,4}\s/.test(l)
-      && l.replace(/^#{1,4}\s+/, "").replace(/`/g, "").trim() === needle);
-    if (idx < 0) return;
-    const offset = lines.slice(0, idx).reduce((n, l) => n + l.length + 1, 0);
-    ta.focus();
-    ta.setSelectionRange(offset, offset);
-    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 18;
-    ta.scrollTop = Math.max(0, (idx - 1) * lh);
+  loadTree().then((loaded) => { if (loaded && currentFile) openFile(currentFile, { fromUrl: true }); });
+  return () => { treeReads.dispose(); fileReads.dispose(); };
+}
+
+/** One file, to edit or preview; `onSaved` runs after a save, which may have changed its headings. */
+function filePane(slug, path, content, { heading, onSaved }) {
+  const area = el("textarea", { class: "code recipe-ta" }, content);
+  const preview = el("div", { class: "prose recipe-preview", style: "display:none" });
+  const editBtn = el("button", { class: "btn small primary", onclick: () => show(false) }, "edit");
+  const previewBtn = el("button", { class: "btn small", onclick: () => show(true) }, "preview");
+  const saveBtn = el("button", { class: "btn primary", onclick: save }, "save");
+
+  function show(previewing) {
+    if (previewing) preview.replaceChildren(md(area.value));
+    preview.style.display = previewing ? "" : "none";
+    area.style.display = previewing ? "none" : "";
+    editBtn.classList.toggle("primary", !previewing);
+    previewBtn.classList.toggle("primary", previewing);
   }
+
+  async function save() {
+    const saved = await act(saveBtn, () => api(`/api/routines/${slug}/file`,
+      { method: "PUT", body: { path, content: area.value } }), `${path} saved`);
+    if (saved !== undefined) onSaved();
+  }
+
+  if (heading) requestAnimationFrame(() => scrollToHeading(area, heading));
+  return el("div", {},
+    el("div", { class: "row spread", style: "margin-bottom:8px" },
+      el("span", { class: "ref-tag" }, path),
+      el("div", { class: "row" }, editBtn, previewBtn)),
+    area, preview,
+    el("div", { class: "row mt" }, saveBtn));
+}
+
+/** Put the cursor on `heading` and scroll the textarea to it. The tree names a heading without its
+ *  backticks. */
+function scrollToHeading(area, heading) {
+  const lines = area.value.split("\n");
+  const at = lines.findIndex((line) => /^#{1,4}\s/.test(line)
+    && line.replace(/^#{1,4}\s+/, "").replace(/`/g, "").trim() === heading.trim());
+  if (at < 0) return;
+  const offset = lines.slice(0, at).reduce((n, line) => n + line.length + 1, 0);
+  area.focus();
+  area.setSelectionRange(offset, offset);
+  const lineHeight = parseFloat(getComputedStyle(area).lineHeight) || 18;
+  area.scrollTop = Math.max(0, (at - 1) * lineHeight);
 }

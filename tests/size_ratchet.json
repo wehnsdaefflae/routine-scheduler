@@ -1,9 +1,7 @@
 {
   "bar": 500,
   "over_the_bar": {
-    "static/styles/base.css": 1164,
-    "static/styles/views.css": 1976,
-    "static/views/library/page.js": 564,
-    "static/views/run/page.js": 570
+    "static/styles/base.css": 1007,
+    "static/styles/views.css": 1551
   }
 }

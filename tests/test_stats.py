@@ -8,7 +8,8 @@ from helpers import tmp_server
 from rsched.config import EndpointConfig, ModelConfig, ServerConfig
 from rsched.readmodels.stats.spend import monthly_spend
 from rsched.readmodels.stats.usage import aggregate
-from run_builders import usage_run
+from rsched.runs.usage_stream import log_workflow_usage
+from run_builders import mk_run, usage_run
 
 
 def _server(tmp_path) -> ServerConfig:
@@ -203,10 +204,11 @@ def test_monthly_spend_reads_the_durable_stream(tmp_path):
     assert m["months"] == ["2026-06", "2026-07"]
     assert m["by_routine"]["alpha"]["2026-07"] == {"runs": 1, "tokens": 3000,
                                                    "volume": 300_000, "notional": 1.2,
-                                                   "cost": 1.5, "referrals": 0}
+                                                   "unpriced_runs": 0, "cost": 1.5, "referrals": 0}
     assert m["by_routine"]["alpha"]["2026-06"]["tokens"] == 1000
     assert m["by_routine"]["chat"]["2026-07"] == {"runs": 1, "tokens": 500, "volume": 500,
-                                                  "notional": 0.0, "cost": 0.0,
+                                                  "notional": 0.0, "unpriced_runs": 1,
+                                                  "cost": 0.0,
                                                   "referrals": 0}
     assert list(m["by_routine"]) == ["alpha", "chat"]          # latest-month volume, desc
 
@@ -226,7 +228,31 @@ def test_monthly_spend_counts_a_continued_run_once(tmp_path):
     (ctrl / "workflow-usage.jsonl").write_text(
         "".join(json.dumps(leg) + "\n" for leg in legs), encoding="utf-8")
     assert monthly_spend(s)["by_routine"]["alpha"]["2026-07"] == {
-        "runs": 1, "tokens": 150, "volume": 0, "notional": 0.0, "cost": 0.5, "referrals": 3}
+        "runs": 1, "tokens": 150, "volume": 0, "notional": 0.0, "unpriced_runs": 1,
+        "cost": 0.5, "referrals": 3}
+
+
+def test_a_free_run_and_an_unpriced_one_are_told_apart(tmp_path):
+    """Both add 0 to a slice's `notional`, so each slice also counts the runs nobody priced. A
+    run that ended before its first model call used nothing and is neither."""
+    home = tmp_path / "routines"
+    a = _mk_routine(home, "alpha")
+    free, unpriced, priced = ({"in": 100, "out": 40, "notional": 0.0}, {"in": 100, "out": 40},
+                              {"in": 100, "out": 40, "notional": 0.5})
+    for n, usage in enumerate((free, unpriced, priced, {"in": 0, "out": 0})):
+        mk_run(a, f"2026071{n}-070000", "finished", usage=usage, model="claude/opus")
+    server = _server(tmp_path)
+    agg = aggregate(server)
+    for row in (agg["totals"], agg["by_routine"]["alpha"], agg["by_model"]["opus"],
+                agg["by_kind"]["routine"]):
+        assert (row["runs"], row["unpriced_runs"], row["notional"]) == (4, 1, 0.5)
+    assert [r["unpriced_runs"] for r in agg["runs"]] == [0, 1, 0, 0]
+
+    for n, usage in enumerate((free, unpriced, priced)):
+        log_workflow_usage(home, routine="alpha", run_id=f"alpha:{n}", workflow="w", depth=0,
+                           status="ok", turns=1, usage=usage)
+    (cell,) = monthly_spend(server)["by_routine"]["alpha"].values()
+    assert (cell["runs"], cell["unpriced_runs"], cell["notional"]) == (3, 1, 0.5)
 
 
 def test_monthly_spend_without_stream(tmp_path):

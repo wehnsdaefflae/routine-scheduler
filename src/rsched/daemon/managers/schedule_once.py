@@ -87,7 +87,7 @@ class OneShotManager:
             spool.drop([path], what="schedule-once requests", slug=slug, reason=why)
             log_health_event(self.home, "oneshot_skipped", routine=slug, run_id="",
                              detail=f"one-shot {record.get('id')} due {record.get('fire_at')} was "
-                                    f"skipped, not made up: {why} (D237)",
+                                    f"skipped, not made up: {why}",
                              reason=reason, fire_at=str(record.get("fire_at") or ""))
             # The same fact on the hook stream, which otherwise shows only what is still armed.
             scheduleproj.record_event(self.home, hook_id=str(record.get("id") or ""),

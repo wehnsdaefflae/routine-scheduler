@@ -1,209 +1,48 @@
-// Chat-first transcript renderer for conversations: user messages and the model's replies
-// (finish summaries) are the conversation; the tool work between them folds into one
-// expandable group per reply, rendered at full altitude by the shared transcript component.
-//
-// opts:
-//   answer(qid, text, decision) — inline answering for question events (same contract as
-//                       transcript.js: deferred → full form, blocking → one-click strip)
-//   loadSub(n, off)   — subrun expansion inside the work fold
-//   isLive()          — live-run predicate for subrun polling · slug — this conversation's routine, so a reminder id in a side field links to its row (F591)
-//   openArtifact(path) — open ONE landed file in the artifacts panel: a hand-back card's file
-//                       links (views/conversations/handback-card.js), which cannot be plain anchors
-//   onArtifact(path)  — a write/edit landed in a deliverable dir — artifacts/, reports/ or
-//                       output/, the panel's own rows (artifacts.js isDeliverable) — so
-//                       the panel refreshes while the reply is still working
-//   onFork(title, qt) — the user clicked the [new-topic] fork button (a NEW conversation
-//                       from a topic shift — not a branch; see onBranch)
-//   onBranch(turn)    — the user clicked "⑂ branch from here" on a reply: fork the
-//                       conversation at THAT reply's turn (F325 / R1006)
-//   onRewind(turn)    — "⟲ rewind to here" on a reply (D69 / F416)
-//   onFlag({turn, ts}) — "⚑ flag as refusal" on a reply: redo it on the uncensored model,
-//                       which then carries the conversation (operator decision 2026-10-01)
-//   onRefer({label, snippet}) — "refer to" on any message primes the composer (also passed
-//                       into the work-fold transcripts, so a single step is referable)
+// The chat-first transcript of a conversation: messages and replies are the conversation, the tool
+// work between them folds away (work-fold.js), and questions, hand-backs and command results stand
+// where they happened.
 
-import { createTranscript, operatorFlagText, referButton, splitRef } from "/static/components/transcript/transcript.js";
-import { attachmentRow, revokeBlobs } from "/static/components/files/attachments.js";
-// ⧉ moved to components/transcript/row-tools.js (F217), which a transcript ROW imports too — chat.js
-// cannot be imported from there (it imports transcript.js) and one clipboard call site is
-// enough. The three uses below are unchanged: whole message, per-fence, summary.
-import { copyBtn } from "/static/components/transcript/row-tools.js";
 import { answerForm } from "/static/components/decisions/answer-form.js";
 import { isDeliverable } from "/static/components/files/artifacts.js";
-// Live artifacts: a ```live fence and a `.live.html` document both render inline, each inside
-// its own sandboxed frame — never in this console's origin (components/files/live-frame.js).
-import { isLiveArtifact, liveArtifactCard,
-         mountLiveBlocks } from "/static/components/files/live-frame.js";
+import { revokeBlobs } from "/static/components/files/attachments.js";
+import { isLiveArtifact, liveArtifactCard } from "/static/components/files/live-frame.js";
+import { operatorFlagText, referButton } from "/static/components/transcript/transcript.js";
+import { md } from "/static/components/ui/prose.js";
+import { el } from "/static/lib/util.js";
+import { replyBubble, typedBody, userBubble } from "/static/views/conversations/bubbles.js";
 import { commandResult } from "/static/views/conversations/command-result.js";
 import { handbackCard, isHandback } from "/static/views/conversations/handback-card.js";
-// The reply bubble's own controls (views/conversations/reply-controls.js): ⑂ branch is a LABELLED
-// footer control, ⟲ and ⚑ stay quiet corner glyphs. Their own module because this file is at
-// its size-ratchet ceiling.
-import { branchFromHere, flagBtn, rewindBtn } from "/static/views/conversations/reply-controls.js";
-import { md, mdInline } from "/static/components/ui/prose.js";   // b9: prose with its ids linked
-import { fmtTime, fmtTokens } from "/static/lib/format.js";
-import { el } from "/static/lib/util.js";
+import { workFolds } from "/static/views/conversations/work-fold.js";
 
-const NEW_TOPIC = /^\s*\[new-topic\]\s*(.*)$/;
-const ATTACH_BLOCK = /\n?\n?\[attached files[^\]]*\]\n((?:- .*\n?)+)/;
-
-// The user-TYPED body of a message: the "refer to" line and the attachment block the API
-// appends are stripped, leaving what the composer actually sent. THE one comparison shape
-// for matching an injected transcript event back to a just-typed message (R473: the
-// optimistic echo compared the RAW injected text, so an attachment send never matched and
-// the "✓ sent" bubble stayed beside the real attachment card forever).
-export function typedBody(text) {
-  return splitRef(text || "").body.replace(ATTACH_BLOCK, "").trim();
-}
-
-// F385 (operator order 2026-08-23): every fenced code block in a bubble gets its OWN quiet
-// copy button — copying one command out of a long reply beats copying the whole message and
-// trimming. It reads the fence's source text; the button sits in the <pre> OUTSIDE the
-// <code>, so the copied text never includes the glyph.
-function fenceBtns(bodyNode) {
-  for (const pre of bodyNode.querySelectorAll("pre")) {
-    const code = pre.querySelector("code");
-    pre.append(copyBtn(() => (code || pre).textContent, "copy-fence", "copy code block"));
-  }
-  return bodyNode;
-}
-
-// A user message may LEAD with the reference line a "refer to" send prepended (rendered as
-// a quote chip) and may carry the attachment block the API appended. When the transcript
-// event carries the attachment rels AND the mount a file route, the files render for real
-// (thumbnails / open chips via attachmentRow); otherwise the name-only chips stand in.
-function userNode(text, refBtn, attachments, fileUrl, blobs) {
-  const { ref, body: rest } = splitRef(text);
-  const m = ATTACH_BLOCK.exec(rest);
-  const body = m ? rest.replace(ATTACH_BLOCK, "").trimEnd() : rest;
-  const files = attachmentRow(attachments, fileUrl, blobs);
-  const chips = !files && m ? m[1].trim().split("\n").map((line) => {
-    const p = line.replace(/^- /, "").trim();
-    return el("span", { class: "attach-chip", title: p }, "📎 ", p.split("/").pop());
-  }) : [];
-  return el("div", { class: "msg user" },
-    ref ? el("div", { class: "reply-ref", title: ref }, "↩ ", ref) : null,
-    fenceBtns(el("div", { class: "msg-body" }, md(body))),
-    files || (chips.length ? el("div", { class: "msg-attach" }, chips) : null),
-    refBtn || null,
-    copyBtn(() => body));
-}
-
-// F295: the optimistic echo bubble — the just-sent message, shown by the VIEW the moment
-// the POST lands (with a "✓ sent" hint), because no transcript event carries a post-finish
-// message until the woken leg boots and injects it. The caller owns its lifetime: it
-// re-appends the echo across remounts and removes it when the real user_injection arrives.
-// D139: a queued message is the USER's until the model reads it. A routine's inbox has always
-// allowed revise and withdraw; the chat echo carried no id and therefore no controls, so the
-// only remedy for a typo was a second message correcting the first — which costs the model a
-// turn reading both. The window is routinely minutes: an idle conversation waits for the wake,
-// a live one for the next turn boundary.
-//
-// `ctl` is optional on purpose. Without it this is exactly the bubble F295 introduced; with it
-// the same bubble carries the two acts, and the moment the message is consumed the bubble is
-// replaced by the real transcript event, controls and all.
-export function userEcho(text, ctl) {
-  const node = userNode(text);
-  node.classList.add("pending");
-  const hint = el("div", { class: "pending-hint" }, "✓ sent");
-  if (ctl?.onRevise && ctl?.onWithdraw) {
-    hint.append(
-      el("span", { class: "pending-sep" }, " · "),
-      el("button", { class: "pending-act",
-        title: "rewrite this message — it keeps its place in the queue",
-        onclick: () => {
-          const box = el("textarea", { class: "pending-edit" });
-          box.value = text;
-          const save = el("button", { class: "pending-act",
-            onclick: () => ctl.onRevise(box.value) }, "save");
-          const cancel = el("button", { class: "pending-act",
-            onclick: () => ctl.onCancel?.() }, "cancel");
-          node.replaceChildren(box, el("div", { class: "pending-hint" }, save, cancel));
-          box.focus();
-        } }, "revise"),
-      el("span", { class: "pending-sep" }, " · "),
-      el("button", { class: "pending-act",
-        title: "withdraw it — the model never sees it",
-        onclick: () => ctl.onWithdraw() }, "withdraw"));
-  }
-  node.append(hint);
-  return node;
-}
-
+/** Mount a chat into `container`; feed it transcript events with `add(ev)`.
+ *
+ * Every option may be absent, and its control is then not offered:
+ *   slug, isLive(), loadSub(n, offset), fileUrl(rel)  what the shared transcript and files need
+ *   answer(qid, text, decision)   answer a question where it was asked
+ *   onArtifact(path)              a write landed in a deliverable directory
+ *   openArtifact(path)            open one landed file in the artifacts panel
+ *   onFork(lastUserText)          start a NEW conversation from a topic shift
+ *   onBranch(turn), onRewind(turn), onFlag({ turn, ts })   a reply's own controls
+ *   onRefer({ label, snippet })   "refer to" on a message or a single step
+ */
 export function createChat(container, opts = {}) {
   const root = el("div", { class: "chat" });
   container.append(root);
+  const blobs = [];        // the object URLs of every thumbnail, the folds' included: destroy() frees them
+  let lastUser = "";       // the newest message, which a fork starts from
+  const folds = workFolds(root, { answer: opts.answer, loadSub: opts.loadSub, isLive: opts.isLive,
+    onRefer: opts.onRefer, fileUrl: opts.fileUrl, blobs, slug: opts.slug });
 
-  let fold = null;         // { details, summary, transcript, steps } — the open work group
-  let lastUser = "";       // the newest user message — the fork button pre-fills with it
-  // Object URLs the attachment thumbnails hold open — this chat owns them, work-fold
-  // transcripts included, and destroy() frees them when the view goes (api.js: the caller
-  // owns the URL's lifetime).
-  const blobs = [];
-
-  function ensureFold() {
-    if (fold) return fold;
-    const summary = el("summary", {}, "⚙ working…");
-    const box = el("div", { class: "fold-body" });
-    const details = el("details", { class: "work-fold" }, summary, box);
-    const transcript = createTranscript(box, {
-      answer: opts.answer, loadSub: opts.loadSub, isLive: opts.isLive, onRefer: opts.onRefer,
-      fileUrl: opts.fileUrl, blobs, slug: opts.slug });   // F591: a reminder id links to its row
-    root.append(details);
-    fold = { details, summary, transcript, steps: 0, briefs: [] };
-    return fold;
+  /** Something that stands at chat level: it ends the group of work before it. */
+  function show(node, status) {
+    folds.close(status);
+    root.append(node);
   }
 
-  function closeFold(status) {
-    if (!fold) return;
-    const kinds = fold.briefs.slice(-3).join(" · ");
-    fold.summary.replaceChildren(
-      `${status === "failed" ? "✕" : "⚙"} ${fold.steps} step${fold.steps === 1 ? "" : "s"}`
-      + (kinds ? ` — ${kinds}` : ""));
-    fold = null;
-  }
-
-  function replyNode(ev) {
-    const p = ev.payload || {};
-    let summary = p.summary || "";
-    let topic = null;
-    const m = NEW_TOPIC.exec(summary.split("\n")[0] || "");
-    if (m) {
-      topic = m[1].trim() || "new conversation";
-      summary = summary.split("\n").slice(1).join("\n").trim();
-    }
-    const node = el("div", { class: "msg assistant" },
-      p.reply_to ? el("div", { class: "reply-ref", title: p.reply_to }, "↩ ", p.reply_to) : null,
-      topic ? el("div", { class: "topic-shift" },
-        el("span", {}, "⤴ this looks like a new topic"),
-        opts.onFork ? el("button", { class: "btn small",
-          onclick: () => opts.onFork(topic, lastUser) }, `fork: ${topic}`) : null) : null,
-      // A ```live fence becomes a sandboxed frame (components/files/live-frame.js) BEFORE the copy
-      // buttons go on: what is left a <pre> is code, and what became a diagram is not.
-      fenceBtns(mountLiveBlocks(el("div", { class: "msg-body" },
-                                   md(summary || "(no reply text)")))),
-      el("div", { class: "msg-meta" },
-        p.status && p.status !== "ok" ? el("span", { class: `chip ${p.status}` }, p.status) : null,
-        el("span", {}, `${ev.turns ?? "?"} turns`),
-        ev.usage_total ? el("span", {}, fmtTokens(ev.usage_total)) : null,
-        ev.ts ? el("span", { title: ev.ts }, fmtTime(ev.ts)) : null,
-        // D306 pt 1: ⑂ branch is LABELLED and lives here, in the footer the reader is already
-        // reading — not as a corner glyph a hover had to reveal (and a phone never could).
-        branchFromHere(ev.turns, opts.onBranch)),
-      referButton(opts.onRefer, `your reply${ev.ts ? ` at ${fmtTime(ev.ts)}` : ""}`,
-        (summary || "").split("\n")[0]),
-      copyBtn(() => summary || ""),
-      rewindBtn(ev.turns, opts.onRewind),
-      flagBtn(ev, opts.onFlag));
-    return node;
-  }
-
-  const qforms = new Map();   // qid -> answerForm (inline), settled by the answer event
+  const inlineForms = new Map();   // qid -> its answerForm, until the answer settles it
   function settleQuestion(qid, note) {
-    const f = qforms.get(qid);
-    if (!f) return;
-    qforms.delete(qid);
-    f.setSettled(note);
+    inlineForms.get(qid)?.setSettled(note);
+    inlineForms.delete(qid);
   }
 
   function questionInline(ev) {
@@ -212,126 +51,78 @@ export function createChat(container, opts = {}) {
       el("div", { class: "evlabel" }, "❓"), md(p.question || ""),
       p.default ? el("div", { class: "faint small" }, `↪ without an answer: ${p.default}`) : null);
     if (!opts.answer || !p.qid) return head;
-    if (p.mode !== "deferred") {
-      // BLOCKING: the pinned questionPanel above the composer owns the ONE full form —
-      // free text, ask-back, expires/util-approval chrome — so this bubble must never
-      // duplicate it (F264). But the user reads the CHAT, and an approval whose only
-      // controls live elsewhere sent them hunting through the Decisions tab (R132) — so
-      // the bubble carries the one-click strip: the option / typed-decision buttons,
-      // submitting through the same answer endpoint the Decisions page uses. Free-text
-      // blocking questions stay static here; the panel answers those.
-      if (!(p.options?.length || (Array.isArray(p.request) && p.request.length))) return head;
-      const strip = answerForm(p, {
-        quick: true,
-        defaultLine: false,   // the head already shows the default
-        submitText: (text, _intermediate, decision) => opts.answer(p.qid, text, decision),
-        onSuccess: (text) => settleQuestion(p.qid, `✅ answered: ${text}`),
-      });
-      qforms.set(p.qid, strip);
-      return el("div", {}, head, strip.node);
-    }
-    const form = answerForm(p, {
-      placeholder: "answer… (Ctrl+Enter sends)",
-      defaultLine: false,   // the head already shows the default
+    const common = {
+      defaultLine: false,          // the head already shows the default
       submitText: (text, _intermediate, decision) => opts.answer(p.qid, text, decision),
       onSuccess: (text) => settleQuestion(p.qid, `✅ answered: ${text}`),
-    });
-    qforms.set(p.qid, form);
+    };
+    if (p.mode !== "deferred") {
+      // The panel above the composer owns a blocking question's ONE full form. The bubble adds only
+      // the one-click buttons, where the reader is; a free-text question has none.
+      if (!(p.options?.length || (Array.isArray(p.request) && p.request.length))) return head;
+      const strip = answerForm(p, { ...common, quick: true });
+      inlineForms.set(p.qid, strip);
+      return el("div", {}, head, strip.node);
+    }
+    const form = answerForm(p, { ...common, placeholder: "answer… (Ctrl+Enter sends)" });
+    inlineForms.set(p.qid, form);
     return el("div", {}, head, form.node);
   }
 
-  return {
-    /** The view's teardown: free the attachment thumbnails' object URLs. */
-    destroy() { revokeBlobs(blobs); },
-    add(ev) {
-      const p = ev.payload || {};
-      switch (ev.type) {
-        case "header":
-          return;
-        case "user_injection":
-          // A hand-back is a CHILD's result, not the person speaking: a branch's or a detached
-          // task's delivery arrives on its own `via` and renders as a card (handback-card.js).
-          if (isHandback(p.via)) {
-            closeFold("ok");
-            root.append(handbackCard(p, { openArtifact: opts.openArtifact }));
-          } else if (p.source === "engine") {
-            closeFold("ok");
-            root.append(el("div", { class: "ev system" }, `— ${p.text} —`));
-          } else if (p.command) {
-            // a slash command the user executed directly — mono bubble, result follows
-            closeFold("ok");
-            root.append(el("div", { class: "msg user cmd" },
-              el("div", { class: "msg-body" }, p.text || "")));
-          } else {
-            closeFold("ok");
-            lastUser = typedBody(p.text);
-            root.append(userNode(p.text || "",
-              referButton(opts.onRefer, "my earlier message", lastUser),
-              p.attachments, opts.fileUrl, blobs));
-          }
-          return;
-        case "finish":
-          closeFold(p.status);
-          root.append(replyNode(ev));
-          return;
-        case "assistant_action":
-          if (p.kind === "finish") return;   // the finish EVENT carries the reply
-          {
-            const f = ensureFold();
-            f.steps += 1;
-            f.briefs.push(p.kind === "util" ? (p.name || "util") : p.kind);
-            f.summary.replaceChildren(`⚙ working — ${f.steps} step${f.steps === 1 ? "" : "s"}`
-              + (p.say ? " · " : ""), p.say ? mdInline(String(p.say).slice(0, 110)) : "");
-            f.transcript.add(ev);
-          }
-          return;
-        case "observation":
-          if ((p.kind === "write_file" || p.kind === "edit_file") && !p.error
-              && isDeliverable(p.path) && opts.onArtifact) {
-            opts.onArtifact(p.path);
-            // A LIVE artifact is also shown where it landed: the reader asked for a diagram,
-            // not for a filename in a panel. The panel row still appears, above.
-            if (isLiveArtifact(p.path)) {
-              closeFold("ok");
-              root.append(liveArtifactCard(p.path, opts.fileUrl));
-              return;
-            }
-          }
-          if (p.user_command) {         // the user asked for this result — show it, don't fold it
-            closeFold("ok");
-            root.append(commandResult(p));
-            return;
-          }
-          if (fold) fold.transcript.add(ev);
-          return;
-        case "question":
-          // questions surface at chat level — answerable where the model asked
-          closeFold("ok");
-          root.append(el("div", { class: "msg question-msg" }, questionInline(ev),
-            referButton(opts.onRefer, "your question", p.question)));
-          return;
-        case "refusal":
-          // The operator's own ⚑ is a fact of the CONVERSATION — which reply was discarded and
-          // which model carries on — so it stands between the bubbles. The automatic seams'
-          // refusals are trace detail of one reply's work and stay in its fold.
-          if (p.where === "operator") {
-            closeFold("ok");
-            root.append(el("div", { class: "ev refusal operator-flag" }, operatorFlagText(p)));
-          } else ensureFold().transcript.add(ev);
-          return;
-        case "answer":
-          // the answer line supersedes any inline strip/form for the same question — a
-          // panel/Decisions-page answer must settle the chat controls too (dialog replies
-          // keep the question open, so their form stays live)
-          if (!p.intermediate) settleQuestion(p.qid, "");
-          root.append(el("div", { class: "ev answer" }, p.intermediate
-            ? `💬 you (dialog): ${p.text}` : `✅ you answered: ${p.text}`));
-          return;
-        default:
-          // errors, compaction, child_start/end — trace detail, into the fold
-          ensureFold().transcript.add(ev);
-      }
+  function injection(p) {
+    // a child's result, not the person speaking
+    if (isHandback(p.via)) return handbackCard(p, { openArtifact: opts.openArtifact });
+    if (p.source === "engine") return el("div", { class: "ev system" }, `— ${p.text} —`);
+    if (p.command) {
+      return el("div", { class: "msg user cmd" }, el("div", { class: "msg-body" }, p.text || ""));
+    }
+    lastUser = typedBody(p.text);
+    return userBubble(p.text || "", { onRefer: opts.onRefer, attachments: p.attachments,
+                                      fileUrl: opts.fileUrl, blobs });
+  }
+
+  function observation(ev, p) {
+    const landed = (p.kind === "write_file" || p.kind === "edit_file") && !p.error
+      && isDeliverable(p.path) && opts.onArtifact;
+    if (landed) opts.onArtifact(p.path);
+    // a live artifact is shown where it landed too: the reader asked for a diagram, not a filename
+    if (landed && isLiveArtifact(p.path)) show(liveArtifactCard(p.path, opts.fileUrl));
+    else if (p.user_command) show(commandResult(p));    // asked for by the person: never folded
+    else folds.addIfOpen(ev);
+  }
+
+  //: by event type; a type not named here is trace detail and goes into the fold
+  const handlers = {
+    header() {},
+    user_injection: (_ev, p) => show(injection(p)),
+    finish: (ev, p) => show(replyBubble(ev, { ...opts,
+      onFork: opts.onFork && (() => opts.onFork(lastUser)) }), p.status),
+    assistant_action(ev, p) { if (p.kind !== "finish") folds.step(ev); },   // the finish EVENT is the reply
+    observation,
+    question: (ev, p) => show(el("div", { class: "msg question-msg" }, questionInline(ev),
+      referButton(opts.onRefer, "your question", p.question))),
+    refusal(ev, p) {
+      // the person's own flag is a fact of the conversation; an automatic refusal is one reply's detail
+      if (p.where === "operator") {
+        show(el("div", { class: "ev refusal operator-flag" }, operatorFlagText(p)));
+      } else folds.add(ev);
     },
-    finishOpenFold() { closeFold("ok"); },
+    answer(_ev, p) {
+      // wherever it was given, an answer settles the inline form; a dialog reply keeps it open
+      if (!p.intermediate) settleQuestion(p.qid, "");
+      root.append(el("div", { class: "ev answer" }, p.intermediate
+        ? `💬 you (dialog): ${p.text}` : `✅ you answered: ${p.text}`));
+    },
+  };
+
+  return {
+    add(ev) {
+      if (Object.hasOwn(handlers, ev.type)) handlers[ev.type](ev, ev.payload || {});
+      else folds.add(ev);
+    },
+    /** The reply is over: nothing more joins the open group of work. */
+    finishOpenFold() { folds.close(); },
+    /** The view's teardown. */
+    destroy() { revokeBlobs(blobs); },
   };
 }

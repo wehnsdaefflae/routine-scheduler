@@ -3,7 +3,8 @@
 Keys: `in` (fresh input) and `out` always; `cached_in` (prompt-cache reads) and `cache_write`
 when there was any; `cost`, the dollars the provider REPORTED it billed; `notional`, dollars at
 list price (`catalog.prices`). Cache traffic stays OUT of `in`, so a token budget keeps its
-meaning, and zero and absent are the same thing: a reading carries no key for what it lacks.
+meaning. Zero and absent are the same thing, except for `notional`: 0.0 is a free route, absent
+is one nobody prices.
 """
 
 from __future__ import annotations
@@ -65,7 +66,8 @@ def fold_usage(total: dict, delta: dict) -> None:
         if delta.get(key):
             total[key] = total.get(key, 0) + int(delta[key])
     for key in _DOLLAR_KEYS:
-        if delta.get(key):
+        # a free call folds as a price of 0.0; a billed 0 stays absent, like every other zero
+        if delta.get(key) or (key == "notional" and delta.get(key) is not None):
             total[key] = round(total.get(key, 0.0) + float(delta[key]), 6)
 
 

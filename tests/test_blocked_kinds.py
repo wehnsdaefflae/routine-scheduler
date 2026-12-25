@@ -1,6 +1,31 @@
 """Which blocked-work events are STANDING CONDITIONS, and which are INCIDENTS (R3418)."""
 
-from rsched.health.vocab import BLOCKED_EVENTS, INCIDENT, STANDING, STANDING_EVENTS, kind
+import pytest
+
+from helpers import tmp_server
+from rsched.health.log import log_health_event
+from rsched.health.reads import blocked_fleet
+from rsched.health.vocab import (
+    BLOCKED_EVENTS,
+    EVENTS,
+    INCIDENT,
+    STANDING,
+    STANDING_EVENTS,
+    Event,
+    kind,
+    subject_kind,
+)
+
+#: What each event's `routine` field holds, where it is no routine or conversation.
+NO_ROUTINE = {
+    "lane_fire_refused": "lane", "lane_fire_paused": "lane", "lane_fire_missed": "lane",
+    "lane_chain_stopped": "lane", "scheduler_tick_error": "item", "commit_failed": "repo",
+    "backup_stale": "instance", "migration_expired": "instance",
+    "migration_due_soon": "instance", "postdeploy_failed": "instance",
+    "lane_chain_done": "lane", "boot_reaped": "item", "library_doc_unreadable": "item",
+    "git_lock_cleared": "repo", "seed_declarations_stale": "instance",
+    "hook_stream_diverged": "instance",
+}
 
 #: The writers that latch to one row a day (or one per latch window) while one fact holds, with
 #: where the latch lives. A `count` over these rows measures daemon uptime, not severity.
@@ -67,3 +92,21 @@ def test_an_unknown_event_is_not_silently_standing():
     the reading that was true for every event before this split.
     """
     assert kind("not_an_event") == INCIDENT
+
+
+def test_every_blocked_row_says_what_its_subject_is(tmp_path):
+    """A lane id can look like a slug, so the row carries the kind and no reader has to keep a
+    list of event names."""
+    assert {n: subject_kind(n) for n in EVENTS} == {
+        n: NO_ROUTINE.get(n, "routine") for n in EVENTS}
+    server = tmp_server(tmp_path, create=False)
+    for event in BLOCKED_EVENTS:
+        log_health_event(server.routines_home, event, routine="x", run_id="", detail="d")
+    rows = blocked_fleet(server)["rows"]
+    assert {r["event"]: r["subject_kind"] for r in rows} == {
+        n: subject_kind(n) for n in BLOCKED_EVENTS}
+
+
+def test_a_subject_kind_outside_the_vocabulary_is_refused():
+    with pytest.raises(ValueError, match="subject kind"):
+        Event("doc", subject="lanes")

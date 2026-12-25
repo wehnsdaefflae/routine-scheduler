@@ -1,69 +1,97 @@
-// Settings -> Machines setup WIZARD: a dialog that shows ONE short step at a time.
-//   1 Machine  - host (and the name routines bind); Next scans and pins its host key
-//   2 Account  - a new restricted user, or an existing account; Next saves the machine
-//   3 Key      - the daemon generates the login key into Secrets; type a password once and it
-//                installs the key, or paste one line on the box
-//   4 Done     - the connection a run makes, tested
-// Backend: web/settings/machine_access.py (key / install-command / install) beside the catalog
-// routes in web/settings/machines.py (save / scan / test). A row's "set up access" opens it
-// at step 3.
+// Settings → Machines, the set-up dialog, one short step at a time:
+//   machine  the host and the name routines bind; "next" scans and pins its host key
+//   account  a new restricted user or an existing account; "next" saves the machine
+//   key      the server generates the login key into Secrets, and installs it over one password
+//            login — or the operator pastes one line on the box
+//   done     the connection a run makes, tested
+// A row's "set up access" opens it at the key step. The password is sent once and leaves its field
+// with that request, whatever the answer.
 
 import { api } from "/static/data/api.js";
+import { newestRead } from "/static/lib/latest.js";
+import { pollUntil } from "/static/lib/poll.js";
 import { openModal } from "/static/components/ui/dialog.js";
-import { act, el, toast } from "/static/lib/util.js";
+import { savedToast, showOutcome, takeSecret } from "/static/views/settings/panel.js";
+import { act, el } from "/static/lib/util.js";
 
-const POLL_MS = 5000, POLL_FOR_MS = 180000;   // after a copy: re-test until the key lands
-const TITLES = ["Machine", "Login account", "Install the key", "Done"];
+const POLL_MS = 5000, POLL_FOR_MS = 180_000;   // after a copy: re-test until the key lands
 
-const enc = encodeURIComponent;
-const input = (ph, value = "", extra = {}) => el("input", { type: "text", placeholder: ph, value, style: "width:100%", ...extra });
-const nameFrom = (host) => host.toLowerCase().split(".")[0].replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+const input = (placeholder, value = "") =>
+  el("input", { type: "text", placeholder, value, style: "width:100%" });
+/** A machine name out of a host name: its first label, in the characters a name may hold. */
+const nameFrom = (host) =>
+  host.toLowerCase().split(".")[0].replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 
-/** Open the wizard. `machine` set = an existing catalog row (start at the key step); `onDone`
- *  runs after the dialog closes on a finished setup. */
-export function openMachineWizard({ machine = null, onDone }) {
+/** Open the dialog, for a new machine or on a catalog row (`machine`), whose key step it then
+ *  starts at. `taken` are the names in the catalog: saving a new machine under one would replace
+ *  it. `onChanged` runs once the dialog has closed, if it changed the catalog — and again for a
+ *  save that was still out when it closed. */
+export function openMachineWizard({ machine = null, taken = [], onChanged }) {
   const st = { name: machine?.name || "", host: machine?.host || "", port: machine?.port || 22,
-    user: machine?.user || "agent", mode: machine ? "account" : "agent", admin: "",
-    keyNote: "", finished: false };
-  let polling = false;                          // one re-test loop at a time (see check)
-  const heading = el("strong", {});
+    user: machine?.user || "agent", mode: machine ? "account" : "agent", admin: "", hostKey: "",
+    keyNote: "", changed: false, closed: false };
+  const url = (action = "") => `/api/settings/machines/${encodeURIComponent(st.name)}${action}`;
+  const STEPS = {
+    host: { title: "Machine", draw: hostStep },
+    account: { title: "Login account", draw: accountStep, back: "host" },
+    install: { title: "Install the key", draw: keyStep, back: machine ? null : "account" },
+    done: { title: "Done", draw: doneStep },
+  };
+  // Which face of the dialog is up: what an earlier one was still waiting for changes nothing.
+  const faces = newestRead();
+
+  const heading = el("strong", {}, machine ? `Set up access to ${machine.name}` : "Set up a machine");
   const progress = el("div", { class: "muted small" });
   const body = el("div", { class: "mt" });
-  const fill = (...nodes) => body.replaceChildren(...nodes.filter(Boolean));   // skips absent lines
   const msg = el("div", { class: "small mt", style: "min-height:1.4em", "data-wiz-out": "" });
   const back = el("button", { class: "btn" }, "back");
   const next = el("button", { class: "btn primary", "data-wiz-next": "" }, "next");
-  const xBtn = el("button", { class: "btn small", title: "close" }, "✕");
   const panel = el("div", { class: "panel", style: "width:520px", "data-mach-wizard": machine?.name || "" },
-    el("div", { class: "row", style: "justify-content:space-between" }, heading, xBtn), progress,
-    body, msg, el("div", { class: "row mt", style: "justify-content:space-between" }, back, next));
-  const close = openModal(panel, { label: heading, onCancel: () => finish() });
-  xBtn.onclick = () => finish();
-  show(machine ? 2 : 0);
+    el("div", { class: "row", style: "justify-content:space-between" }, heading,
+      el("button", { class: "btn small", title: "close", onclick: finish }, "✕")),
+    progress, body, msg,
+    el("div", { class: "row mt", style: "justify-content:space-between" }, back, next));
+  const close = openModal(panel, { label: heading, onCancel: finish });
 
-  function finish() { polling = false; close(); if (st.finished) onDone(); }
-  function say(ok, text) {
-    msg.style.color = ok == null ? "" : ok ? "var(--ok)" : "var(--err)";
-    msg.textContent = text;
+  function finish() {
+    faces.dispose();
+    close();
+    st.closed = true;
+    if (st.changed) onChanged();
   }
+  function changed() {
+    st.changed = true;
+    if (st.closed) onChanged();
+  }
+  const say = (ok, text) => showOutcome(msg, ok, text);
+  const fill = (...nodes) => body.replaceChildren(...nodes.filter(Boolean));
 
-  // One step on screen: its fields in `body`, its action on `next`.
-  function show(i, note = "") {
-    heading.textContent = machine ? `Set up access to ${machine.name}` : "Set up a machine";
-    progress.textContent = `Step ${i + 1} of 4 · ${TITLES[i]}`;
-    body.setAttribute("data-wiz-step", ["host", "account", "install", "done"][i]);
+  function show(name, note = "") {
+    const { title, draw, back: before } = STEPS[name];
+    progress.textContent = `Step ${Object.keys(STEPS).indexOf(name) + 1} of 4 · ${title}`;
+    body.setAttribute("data-wiz-step", name);
     say(note ? true : null, note);
-    back.style.visibility = i === 1 || (i === 2 && !machine) ? "" : "hidden";
-    back.onclick = () => { polling = false; show(i - 1); };
-    next.style.display = "";
-    [hostStep, accountStep, keyStep, doneStep][i]();
+    back.style.visibility = before ? "" : "hidden";
+    back.onclick = () => show(before);
+    draw(faces.begin());
   }
 
-  function hostStep() {
+  /** What "next" does on this face: `run` as a button's action, or nothing yet (no `run`). A
+   *  refused request is a toast, and must not leave the line saying it is still under way. */
+  function onNext(isUp, label, run = null) {
+    next.style.display = run ? "" : "none";
+    next.textContent = label;
+    next.onclick = run ? () => act(next, async () => {
+      try { await run(); }
+      catch (err) { if (isUp()) say(null, ""); throw err; }
+    }) : null;
+  }
+
+  function hostStep(isUp) {
     const hostIn = input("host name or IP, e.g. 192.168.0.50", st.host);
     const nameIn = input("name", st.name);
     const portIn = el("input", { type: "number", value: String(st.port), style: "width:90px" });
-    let named = !!st.name;                     // follow the host until the name is typed
+    let named = Boolean(st.name);              // the name follows the host until it is typed
     hostIn.oninput = () => { if (!named) nameIn.value = nameFrom(hostIn.value); };
     nameIn.oninput = () => { named = true; };
     fill(
@@ -72,149 +100,172 @@ export function openMachineWizard({ machine = null, onDone }) {
         el("label", { class: "field", style: "flex:1" }, el("span", {}, "Name routines use"), nameIn),
         el("label", { class: "field" }, el("span", {}, "SSH port"), portIn)));
     hostIn.focus();
-    next.textContent = "next";
-    next.onclick = () => act(next, async () => {
-      st.host = hostIn.value.trim(); st.name = nameIn.value.trim(); st.port = parseInt(portIn.value, 10) || 22;
+    onNext(isUp, "next", async () => {
+      Object.assign(st, { host: hostIn.value.trim(), name: nameIn.value.trim(),
+        port: parseInt(portIn.value, 10) || 22 });
       if (!st.host || !st.name) { say(false, "enter the machine and a name"); return; }
+      if (taken.includes(st.name)) {
+        say(false, `there is already a machine called ${st.name} — choose another name, or use “set up access” on its row`);
+        return;
+      }
       say(null, `looking for ${st.host}…`);
       const r = await api("/api/settings/machines/scan", { method: "POST", body: { host: st.host, port: st.port } });
+      if (!isUp()) return;
       if (!r.ok) { say(false, `✗ ${r.error}`); return; }
       st.hostKey = r.host_key;
-      show(1, `✓ found ${st.host} — its identity is pinned`);
+      show("account", `✓ found ${st.host} — its identity is pinned`);
     });
   }
 
-  function accountStep() {
+  function accountStep(isUp) {
     const userIn = input("account name", st.mode === "agent" ? st.user : "");
     const warn = el("div", { class: "small mt", style: "color:var(--warn)" },
       "Routines will act with this account's full rights. An admin account (sudo or docker) can ",
       "change anything on the box — including the scheduler, if it runs there.");
     const sync = () => { warn.style.display = st.mode === "account" ? "" : "none"; };
-    const choice = (mode, title, detail) => {
-      const rb = el("input", { type: "radio", name: "wiz-mode", "data-wiz-mode": mode, checked: st.mode === mode });
-      rb.onchange = () => { st.mode = mode; userIn.value = mode === "agent" ? "agent" : ""; sync(); userIn.focus(); };
-      return el("label", { class: "row mt", style: "gap:8px;align-items:flex-start" }, rb,
-        el("span", {}, el("strong", {}, title), el("div", { class: "muted small" }, detail)));
-    };
+    const choice = (mode, title, detail) => el("label",
+      { class: "row mt", style: "gap:8px;align-items:flex-start" },
+      el("input", { type: "radio", name: "wiz-mode", "data-wiz-mode": mode, checked: st.mode === mode,
+        onchange: () => {
+          st.mode = mode;
+          userIn.value = mode === "agent" ? "agent" : "";
+          sync();
+          userIn.focus();
+        } }),
+      el("span", {}, el("strong", {}, title), el("div", { class: "muted small" }, detail)));
     fill(el("div", {}, "Which account should the scheduler log in as?"),
       choice("agent", "A new restricted user (recommended)", "No sudo, key-only, its own home. Created for you."),
       choice("account", "An account that already exists", "e.g. your own user."),
       el("label", { class: "field mt" }, el("span", {}, "Account name"), userIn), warn);
     sync();
-    next.textContent = "next";
-    next.onclick = () => act(next, async () => {
+    onNext(isUp, "next", async () => {
       st.user = userIn.value.trim();
       if (!st.user) { say(false, "enter the account name"); return; }
-      const spec = { name: st.name, host: st.host, port: st.port, user: st.user,
-        host_key: st.hostKey, workdir: `/home/${st.user}` };
-      const r = await api(`/api/settings/machines/${enc(st.name)}`, { method: "PUT", body: spec });
-      if (r.problems?.length) toast(r.problems.join("; "), 6000, { error: true });
-      show(2);
+      const r = await api(url(), { method: "PUT", body: { name: st.name, host: st.host, port: st.port,
+        user: st.user, host_key: st.hostKey, workdir: `/home/${st.user}` } });
+      changed();
+      if (r.problems?.length) savedToast(r, `machine ${st.name} saved`);
+      if (isUp()) show("install");
     });
   }
 
-  async function keyStep() {
+  async function keyStep(isUp) {
     fill(el("div", { class: "muted small" }, "creating the login key…"));
-    next.style.display = "none";
-    let k;
-    try { k = await api(`/api/settings/machines/${enc(st.name)}/key`, { method: "POST" }); }
-    catch (err) { say(false, `✗ ${err.message}`); return; }
-    st.keyNote = k.generated ? `A login key was created and saved as the secret ${k.key_var}.`
-                             : `Using the login key saved as ${k.key_var}.`;
-    passwordView();
+    onNext(isUp, "");
+    let key;
+    try { key = await api(url("/key"), { method: "POST" }); }
+    catch (err) { if (isUp()) say(false, `✗ ${err.message}`); return; }
+    changed();
+    st.keyNote = key.generated ? `A login key was created and saved as the secret ${key.key_var}.`
+      : `Using the login key saved as ${key.key_var}.`;
+    if (isUp()) passwordFace();
   }
 
-  // Default: type a password once, the daemon does the rest.
-  function passwordView() {
+  /** The key step's first face: one password login, and the server does the rest. */
+  function passwordFace() {
+    const isUp = faces.begin();
     const agent = st.mode === "agent";
     const adminIn = input("admin account, e.g. mark", st.admin);
-    const pwIn = el("input", { type: "password", placeholder: "password", autocomplete: "new-password", style: "width:100%" });
-    const pasteLink = el("a", { href: "#", "data-wiz-paste": "" }, "I'd rather paste a command on the machine");
-    pasteLink.onclick = (e) => { e.preventDefault(); say(null, ""); pasteView(); };
+    const passwordIn = el("input", { type: "password", placeholder: "password", autocomplete: "new-password", style: "width:100%" });
     fill(el("div", { class: "muted small" }, st.keyNote),
       el("div", { class: "mt" }, agent
         ? `To create ${st.user} on ${st.host}, log in once as an admin who can sudo:`
         : `Log in once as ${st.user} on ${st.host}:`),
       agent ? el("label", { class: "field mt" }, el("span", {}, "Admin account"), adminIn) : null,
-      el("label", { class: agent ? "field" : "field mt" }, el("span", {}, "Password"), pwIn),
+      el("label", { class: agent ? "field" : "field mt" }, el("span", {}, "Password"), passwordIn),
       el("div", { class: "muted small" }, "Used for this one login, then forgotten."),
-      el("div", { class: "mt small" }, pasteLink),
-      machine ? modeToggle(passwordView) : null);
-    (agent ? adminIn : pwIn).focus();
-    next.style.display = ""; next.textContent = "install key";
-    next.onclick = () => act(next, async () => {
+      el("div", { class: "mt small" }, faceLink("I'd rather paste a command on the machine",
+        pasteFace, { "data-wiz-paste": "" })),
+      machine ? modeToggle(passwordFace) : null);
+    (agent ? adminIn : passwordIn).focus();
+    onNext(isUp, "install key", async () => {
       st.admin = adminIn.value.trim();
       if (agent && !st.admin) { say(false, "enter the admin account"); return; }
-      if (!pwIn.value) { say(false, "enter the password"); return; }
+      if (!passwordIn.value) { say(false, "enter the password"); return; }
       say(null, "logging in and installing…");
-      const r = await api(`/api/settings/machines/${enc(st.name)}/install`, { method: "POST",
-        body: { mode: st.mode, password: pwIn.value, login_user: st.admin, coowner: agent ? st.admin : "" } });
-      pwIn.value = "";
+      const r = await api(url("/install"), { method: "POST", body: { mode: st.mode,
+        password: takeSecret(passwordIn), login_user: st.admin, coowner: agent ? st.admin : "" } });
+      if (!isUp()) return;
       if (!r.ok) { say(false, `✗ ${r.error}`); return; }
       say(null, "installed — testing the connection…");
-      await check(false);
+      const tested = await testConnection();
+      if (!isUp()) return;
+      if (tested.ok) show("done");
+      else sayUnreachable(tested);
     });
   }
 
-  // Fallback: one line to paste on the box, then the wizard re-tests until it lands.
-  async function pasteView() {
-    const cmdBox = el("textarea", { class: "code", rows: "3", readonly: true, style: "width:100%;min-height:0", "data-wiz-command": "" });
+  /** Its second face: one line to paste on the box, tested until the key has landed. */
+  async function pasteFace() {
+    const isUp = faces.begin();
+    const commandBox = el("textarea", { class: "code", rows: "3", readonly: true, style: "width:100%;min-height:0", "data-wiz-command": "" });
     const runAs = el("div", { class: "mt" });
-    const pwLink = el("a", { href: "#" }, "use a password instead");
-    pwLink.onclick = (e) => { e.preventDefault(); polling = false; say(null, ""); passwordView(); };
-    fill(el("div", { class: "muted small" }, st.keyNote), runAs, cmdBox,
+    let watching = false;
+    fill(el("div", { class: "muted small" }, st.keyNote), runAs, commandBox,
       el("div", { class: "muted small" }, "One long line — “copy command” takes all of it."),
-      el("div", { class: "mt small" }, pwLink), machine ? modeToggle(pasteView) : null);
-    next.style.display = ""; next.textContent = "copy command";
-    next.onclick = async () => {
-      try { await navigator.clipboard.writeText(cmdBox.value); } catch { cmdBox.select(); }
-      say(null, "copied — paste it on the machine; this window notices when it is done…");
-      check(true);
-    };
+      el("div", { class: "mt small" }, faceLink("use a password instead", passwordFace)),
+      machine ? modeToggle(pasteFace) : null);
+    onNext(isUp, "copy command", async () => {
+      let copied = "copied — paste it";
+      try { await navigator.clipboard.writeText(commandBox.value); }
+      catch { commandBox.select(); copied = "clipboard blocked — press Ctrl-C to copy the line, then paste it"; }
+      say(null, `${copied} on the machine; this window notices when it is done…`);
+      if (watching) return;
+      watching = true;
+      watchForKey(isUp).finally(() => { watching = false; });
+    });
     try {
-      const c = await api(`/api/settings/machines/${enc(st.name)}/install-command?mode=${enc(st.mode)}`);
-      cmdBox.value = c.command;
+      const c = await api(url(`/install-command?mode=${encodeURIComponent(st.mode)}`));
+      commandBox.value = c.command;
       runAs.textContent = `Open a terminal on ${c.host}, ${c.run_as}, and paste this:`;
-    } catch (err) { say(false, `✗ ${err.message}`); }
+    } catch (err) { if (isUp()) say(false, `✗ ${err.message}`); }
   }
 
-  // A catalog row may not know whether its user exists yet: one line to switch.
+  /** A link to another face of the same step. */
+  function faceLink(text, open, attrs = {}) {
+    return el("a", { href: "#", ...attrs,
+      onclick: (e) => { e.preventDefault(); say(null, ""); open(); } }, text);
+  }
+
+  /** A catalog row does not say whether its account exists on the box yet: one line to switch. */
   function modeToggle(redraw) {
-    const a = el("a", { href: "#", "data-wiz-mode-toggle": "" }, st.mode === "account"
-      ? `${st.user} doesn't exist yet? create it as a restricted user`
+    const exists = st.mode === "account";
+    const link = el("a", { href: "#", "data-wiz-mode-toggle": "", onclick: (e) => {
+      e.preventDefault();
+      st.mode = exists ? "agent" : "account";
+      redraw();
+    } }, exists ? `${st.user} doesn't exist yet? create it as a restricted user`
       : `${st.user} already exists? add the key to it instead`);
-    a.onclick = (e) => { e.preventDefault(); st.mode = st.mode === "account" ? "agent" : "account"; redraw(); };
-    return el("div", { class: "small mt" }, a);
+    return el("div", { class: "small mt" }, link);
   }
 
-  // The exact connection a run makes; `poll` keeps trying while the operator pastes.
-  async function check(poll) {
-    if (poll && polling) return;
-    polling = poll;
-    const until = Date.now() + POLL_FOR_MS;
-    for (;;) {
-      if (!panel.isConnected) return;          // the dialog was closed: nothing left to report
-      const r = await api(`/api/settings/machines/${enc(st.name)}/test`, { method: "POST" })
-        .catch((err) => ({ ok: false, error: err.message }));
-      if (!panel.isConnected) return;
-      if (r.ok) { polling = false; show(3); return; }
-      if (!poll || !polling || Date.now() > until) {
-        if (!poll || Date.now() > until) say(false, `✗ not reachable with the key yet: ${r.error}`);
-        polling = false; return;
-      }
-      await new Promise((res) => setTimeout(res, POLL_MS));
-    }
+  /** The very connection a run makes; a request that fails is a connection that does not work. */
+  const testConnection = () => api(url("/test"), { method: "POST" })
+    .catch((err) => ({ ok: false, error: err.message }));
+  const sayUnreachable = (r) => say(false, `✗ not reachable with the key yet: ${r.error}`);
+
+  async function watchForKey(isUp) {
+    let last;
+    const ended = await pollUntil(panel, async () => {
+      if (!isUp()) return true;
+      last = await testConnection();
+      return last.ok || !isUp();
+    }, { everyMs: POLL_MS, forMs: POLL_FOR_MS, immediate: true });
+    if (ended === "gone" || !isUp()) return;
+    if (ended === "done") show("done");
+    else sayUnreachable(last);
   }
 
-  function doneStep() {
-    st.finished = true;
+  function doneStep(isUp) {
     fill(
       el("div", { style: "color:var(--ok)" }, `✓ Connected as ${st.user}@${st.host}`),
       el("div", { class: "mt" }, `To let a routine use ${st.name}: open the routine → `,
         "Limits & reach → more → Machines, tick it and accept."));
-    back.style.visibility = "hidden";
-    next.textContent = "done";
-    next.onclick = () => finish();
+    // an existing row changed too: the test asked the box who its login is
+    changed();
+    onNext(isUp, "done", finish);
     next.focus();
   }
+
+  show(machine ? "install" : "host");
 }

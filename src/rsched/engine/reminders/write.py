@@ -35,18 +35,22 @@ def persist(loop: EngineLoop, reminder: Reminder, message: str) -> None:
     mirror.reminder_written(loop, reminder)
 
 
-def remove(loop: EngineLoop, target: Reminder) -> None:
-    """DELETE one reminder of this routine's own, from the live set and its store.
+def remove(loop: EngineLoop, target: Reminder) -> bool:
+    """DELETE one reminder of this routine's own, from the live set and its store. False, with
+    nothing changed, when the library's file would not go: the reminder is still in force.
 
     Only a LOCAL deletion is mirrored: a global one is recorded by the library commit the
     caller makes, and a `self`-addressed row would claim one routine's view of a shared store.
     """
+    home = loop.ctx.server.reminders_home
+    if (target.scope == "global" and not curated.delete_global(home, target.id)
+            and curated.global_path(home, target.id).exists()):
+        return False
     loop.reminders.drop(target.id)
-    if target.scope == "global":
-        curated.delete_global(loop.ctx.server.reminders_home, target.id)
-        return
-    save_local(loop)
-    mirror.reminder_removed(loop, target)
+    if target.scope != "global":
+        save_local(loop)
+        mirror.reminder_removed(loop, target)
+    return True
 
 
 def dispose(loop: EngineLoop, target: Reminder, disposition: str) -> str:

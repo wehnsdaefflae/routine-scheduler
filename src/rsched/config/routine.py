@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast
+from typing import Annotated, cast
 
 import yaml
 from pydantic import AliasPath, Field, ValidationError, ValidationInfo, field_validator
@@ -32,9 +32,17 @@ from .base import (
     LADDER_KEYS,
     MODEL_KINDS,
     ROUTINE_MODEL_ROLES,
+    UNCENSORED_OFF,
     RootCheck,
 )
-from .lenient import BlankableStr, ConfigModel, HomePath, problem_lines, validate_lenient
+from .lenient import (
+    BareOff,
+    BlankableStr,
+    ConfigModel,
+    HomePath,
+    problem_lines,
+    validate_lenient,
+)
 from .outcome import OutcomeConfig
 from .rungate import RunGateConfig
 from .timezone import default_tz, known_tz
@@ -92,7 +100,7 @@ class RoutineConfig(ConfigModel):
     # the grant.
     machines: list[str] = Field(default_factory=list)
     # while a bound machine logs in as root: which calls are risk-rated first
-    root_check: RootCheck = DEFAULT_ROOT_CHECK
+    root_check: Annotated[RootCheck, BareOff] = DEFAULT_ROOT_CHECK
     # Grant-decision rows (permissions/entities.py ids): deny-forever tombstones for any
     # entity, plus secret exposure, the one class with no native switch (absent = undecided,
     # asked on first use). Written only by the web layer recording a person's decision.
@@ -175,6 +183,14 @@ class RoutineConfig(ConfigModel):
         # a bare `key:` (YAML null) reads as the field's own empty default
         return cls._default_of(info.field_name) if v is None else v
 
+    @field_validator("models", mode="before")
+    @classmethod
+    def _bare_off_declines_the_referral(cls, v: object) -> object:
+        # a bare `uncensored: off` is YAML's false; dropped, the role would take the instance
+        # default and refer what the routine said it must not
+        return ({**v, "uncensored": UNCENSORED_OFF}
+                if isinstance(v, dict) and v.get("uncensored") is False else v)
+
     @field_validator("budgets", mode="before")
     @classmethod
     def _merged_over_defaults(cls, v: object) -> object:
@@ -206,7 +222,7 @@ TOP_KEYS = frozenset((set(RoutineConfig.model_fields) - RUNTIME_FIELDS - {
     | {"schedule", "workflow", "playbook", "retention"})
 _RETIRED_SCHEDULE_KEYS = {
     "disabled": "a routine is switched off by the top-level `enabled: false`",
-    "catchup": "catch-up was removed (D237): a missed fire is skipped, whatever the cause",
+    "catchup": "catch-up was removed: a missed fire is skipped, whatever the cause",
 }
 
 

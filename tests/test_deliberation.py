@@ -175,6 +175,8 @@ def test_routine_yaml_stays_sealed_for_everyone(make_routine, tmp_path):
     denial = GrantPolicy(recipe_unlocked=True).deny(
         {"kind": "write_file", "path": "routine.yaml", "content": "x"})
     assert denial and "tuning.yaml" in denial
+    # a fresh instance has no such routine, so no refusal may name one
+    assert "improver" not in obs["error"] + denial
 
 
 # ---- the wording module ------------------------------------------------------------------

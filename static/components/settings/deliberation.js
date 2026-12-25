@@ -1,10 +1,6 @@
-// The deliberation slider — how much of the model's thinking lands ON PAPER (the
-// persistent say/notes prose channel; a model's `effort` is the ephemeral counterpart).
-// Four named stops, not a continuum: each stop is a qualitatively distinct say contract
-// (engine/prompt/deliberation.py owns the wording the model sees).
-//
-// Dumb by design: paints on drag, fires onCommit on release; the consumer decides what a
-// commit means (PATCH config, POST to a live run, or just read .value at finalize).
+// The deliberation slider: how much of the model's thinking lands on paper, as against `effort`,
+// which is spent and gone. Four named stops, because each is a contract of its own
+// (`engine/prompt/deliberation.py` words what the model reads).
 
 import { el } from "/static/lib/util.js";
 
@@ -16,28 +12,30 @@ const HINTS = {
   "think-on-paper": "writes deliberation to state/notes.md before decisions (~1 extra turn each)",
 };
 
+/** Returns `{ node, value, set(level) }`. It paints while dragged and calls `onCommit(level)` on
+ *  release; what a commit means is the caller's. `set` moves it without committing. */
 export function deliberationControl(initial, { onCommit } = {}) {
-  const idx = Math.max(0, LEVELS.indexOf(initial));
   const name = el("span", { class: "ref-tag", style: "min-width:104px;text-align:center" });
   const hint = el("div", { class: "muted small", style: "margin-top:3px" });
-  const range = el("input", { type: "range", min: "0", max: String(LEVELS.length - 1),
-                              step: "1", value: String(idx), style: "width:150px",
+  const range = el("input", { type: "range", min: 0, max: LEVELS.length - 1, step: 1,
+                              value: Math.max(0, LEVELS.indexOf(initial)), style: "width:150px",
                               "data-nopersist": true, title: "deliberation level" });
+  const level = () => LEVELS[+range.value];
   const paint = () => {
-    const level = LEVELS[+range.value];
-    name.textContent = level;
-    hint.textContent = HINTS[level];
+    name.textContent = level();
+    hint.textContent = HINTS[level()];
   };
   range.oninput = paint;
-  range.onchange = () => onCommit?.(LEVELS[+range.value]);
+  range.onchange = () => onCommit?.(level());
   paint();
   return {
     node: el("div", { class: "delib" },
       el("div", { class: "row", style: "gap:9px;align-items:center" }, range, name), hint),
-    get value() { return LEVELS[+range.value]; },
-    set(level) {
-      const i = LEVELS.indexOf(level);
-      if (i >= 0) { range.value = String(i); paint(); }
+    get value() { return level(); },
+    set(next) {
+      if (!LEVELS.includes(next)) return;
+      range.value = String(LEVELS.indexOf(next));
+      paint();
     },
   };
 }

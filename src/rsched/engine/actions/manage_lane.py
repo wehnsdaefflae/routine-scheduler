@@ -19,11 +19,6 @@ from rsched.runs.runkind import is_root_conversation
 from .validate import LANE_VERBS
 
 
-def _known_slugs(ctx: RunContext) -> set[str]:
-    """Every real routine slug, from the live registry — the set a lane member must be in."""
-    return set(registry.scan(ctx.server).keys())
-
-
 def _reject(reason: str) -> dict:
     return {"kind": "manage_lane", "rejected": True, "reason": reason}
 
@@ -40,24 +35,23 @@ def _slug_list_or_error(action: dict, field: str) -> tuple[list[str] | None, dic
     return list(raw), None
 
 
-def _members_or_error(ctx: RunContext,
-                      action: dict) -> tuple[list[dict] | None, dict | None]:
-    """Wrap the action's flat `members` (ordered slugs) into the store's member RECORDS,
-    validated against the live registry. Returns (records, None) or (None, reject);
-    (None, None) when the field is absent — 'leave unchanged' for update, [] for create. A
-    chain fires each member ONCE, so a flow with an inbound and an outbound end brackets the
-    lane with two members.
+def _members_or_error(ctx: RunContext, action: dict,
+                      lane: dict | None = None) -> tuple[list[dict] | None, dict | None]:
+    """Wrap the action's flat `members` (ordered slugs) into the store's member RECORDS, the
+    ones new to `lane` validated against the live registry. Returns (records, None) or
+    (None, reject); (None, None) when the field is absent — 'leave unchanged' for update, []
+    for create. A chain fires each member ONCE, so a flow with an inbound and an outbound end
+    brackets the lane with two members.
     """
     slugs, err = _slug_list_or_error(action, "members")
     if err:
         return None, err
     if slugs is None:
         return None, None
-    known = _known_slugs(ctx)
-    unknown = [m for m in slugs if m not in known]
+    unknown = lanes.unknown_members(slugs, registry.scan(ctx.server), lane)
     if unknown:
         return None, _reject(
-            f"manage_lane: unknown routine(s) {sorted(unknown)} — a lane may only name "
+            f"manage_lane: unknown routine(s) {unknown} — a lane may only name "
             "routines that exist in the registry")
     return [{"slug": s} for s in slugs], None
 
@@ -182,7 +176,7 @@ def handle_manage_lane(ctx: RunContext, action: dict) -> dict:  # noqa: PLR0911 
         current = lanes.get(home, lane_id)
         if current is None:
             return _reject(f"manage_lane update: no lane {lane_id!r}")
-        members, err = _members_or_error(ctx, action)
+        members, err = _members_or_error(ctx, action, current)
         if err:
             return err
         on_failure = _normalize_on_failure(action) if "on_failure" in action else lanes.UNSET

@@ -92,6 +92,20 @@ def test_unpriced_model_is_counted_never_estimated(tmp_path):
     assert (row["cold"], row["unpriced"], row["premium_usd"]) == (1, 1, 0.0)
 
 
+def test_the_premium_per_cold_fire_is_read_off_the_priced_ones(tmp_path):
+    """An unpriced cold fire adds nothing to the premium, so counting it in the divisor would
+    halve what a cold fire costs; `priced_cold` says how many the figure rests on."""
+    server = stats_server(tmp_path)
+    _prices(server)
+    for ts, model in (("20261025-140002", "proxy/m"), ("20261026-140002", "proxy/unlisted")):
+        _fire(server, "alpha", ts,
+              {"in": 2, "out": 258, "cache_write": 53992, "model": model})
+    out = cache_gap(server)
+    for row in (out["by_routine"]["alpha"], out["totals"]):
+        assert (row["cold"], row["unpriced"], row["priced_cold"]) == (2, 1, 1)
+        assert row["per_cold_fire"] == row["premium_usd"] == 0.310454
+
+
 def test_routines_are_ranked_by_premium(tmp_path):
     """The operator's question is which routine costs the most, so rows come back ordered by
     premium descending — and a run with no metered turn at all is still a FIRE, carried as

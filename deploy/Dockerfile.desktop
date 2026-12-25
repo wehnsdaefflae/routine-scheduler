@@ -2,18 +2,15 @@
 # X11 server that is itself a VNC server (Xvnc), with a control agent inside the X session.
 # See docs/desktop-sessions.md.
 #
-# WHY A VM AND NOT ANOTHER CONTAINER: a desktop is a whole operating system an agent clicks
-# around in — package installs, a browser rendering anything, files from anywhere. A container
-# shares this host's kernel; a KVM guest has its own, which is the boundary E2B, Fly and Lambda
-# put around untrusted workloads. Cloud Hypervisor because it is a small Rust VMM with
-# snapshots and virtio-fs, and because the desktop needs NO display device at all: Xvnc renders
-# into memory inside the guest, so the VMM only has to provide disk, network and a serial line.
+# WHY A VM AND NOT ANOTHER CONTAINER: a desktop is a whole operating system an agent clicks around
+# in, and a container would share this host's kernel with it. Cloud Hypervisor because it is a small
+# VMM with virtio-fs; the desktop needs no display device, since Xvnc renders into memory inside the
+# guest, so the VMM provides only disk, network and a serial line.
 #
 # WHY X11 AND NOT GNOME/WAYLAND: everything a person does reaches an X server as XTEST input
 # (xdotool), window management is EWMH (wmctrl), and the accessibility tree reports SCREEN
-# coordinates. Under Wayland synthesized input needs a portal and a consent dialog, and AT-SPI
-# boxes come back window-relative — the very coordinates the agent needs. GNOME no longer ships
-# an X11 session; XFCE does, and its apps are GTK with a complete accessibility tree.
+# coordinates. Under Wayland synthesized input needs a consent dialog, and AT-SPI boxes come back
+# window-relative — the very coordinates the agent needs.
 #
 # Three stages. `guest` installs the guest OS as an ordinary image. `disk` turns that file tree
 # into an ext4 disk image plus the kernel and initrd the VMM boots directly. The final stage is
@@ -21,7 +18,8 @@
 # SYSTEM disk is rebuilt from this image on every start (so an image upgrade upgrades the
 # desktop); its HOME is a second disk that persists.
 #
-# All three bases are the browser sidecar's pinned Debian (deploy/DOCKER.md says how to bump).
+# Every base is pinned by digest (deploy/DOCKER.md says how to bump): the guest and the stage that
+# makes its disk are bookworm, the guest's own release; the sidecar is trixie, like the other images.
 
 FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251 AS guest
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

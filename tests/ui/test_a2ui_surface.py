@@ -1,10 +1,6 @@
-"""The A2UI surface store, exercised in the browser that will render it — D310 step 1: the six
-envelope messages, JSON-Pointer binding with its two escapes, collection scopes that make a
-relative path mean the item being iterated, two-way binding that writes a path the agent never
-initialized, and the protocol's own refusals (a duplicate surfaceId, an update to a surface that
-was never created, a message carrying no envelope key); it runs as a browser test because the
-module ships to the browser and `static/` is served from the tree, so a module that parses only
-under a bundler would pass a Python test and fail every real user.
+"""The A2UI surface store: the six envelope messages, JSON-Pointer binding with its two escapes,
+collection scopes, two-way binding into a path the agent never initialized, and the protocol's own
+refusals. It runs in a browser because the module is served from `static/` with no build step.
 """
 
 from __future__ import annotations
@@ -107,9 +103,8 @@ def test_an_input_writes_a_path_the_agent_never_initialized(surface_page):
 
 
 def test_a_null_value_deletes_the_key_instead_of_storing_a_null(surface_page):
-    """updateDataModel with an explicit null is how the protocol spells a REMOVAL, so the key
-    must be gone rather than present and null — a renderer that stored the null would show an
-    empty row where the agent removed the row."""
+    """updateDataModel with an explicit null is the protocol's REMOVAL, so the key must be gone
+    rather than present and null."""
     out = _drive(surface_page, """
         window.__store.apply({createSurface: {surfaceId: "s4", dataModel: {a: 1, b: 2}}});
         window.__store.apply({updateDataModel: {surfaceId: "s4", path: "/b", value: null}});
@@ -127,11 +122,11 @@ def test_a_pointer_unescapes_its_two_escapes_in_the_right_order(surface_page):
     makes `~1` and then turns it into `/` — so a model carrying BOTH keys is read wrongly by an
     implementation that reverses them (`/~01` would fetch the value stored at `/`)."""
     out = _drive(surface_page, """
-        const {readPointer} = window.__a2ui;
+        const {resolveInScope} = window.__a2ui;
         const model = {"a/b": 1, "c~d": 2, "~1": 3, "/": 4};
-        return [readPointer(model, "/a~1b"), readPointer(model, "/c~0d"),
-                readPointer(model, "/~01"), readPointer(model, "/~10"),
-                readPointer(model, "/missing")];
+        return [resolveInScope(model, "/a~1b"), resolveInScope(model, "/c~0d"),
+                resolveInScope(model, "/~01"), resolveInScope(model, "/~10"),
+                resolveInScope(model, "/missing")];
     """)
     assert out == [1, 2, 3, None, None]
 

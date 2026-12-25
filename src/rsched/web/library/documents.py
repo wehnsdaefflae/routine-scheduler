@@ -125,7 +125,9 @@ def _delete_curated_reminder(request: Request, rid: str) -> dict:
         raise HTTPException(400, f"not a reminder id: {rid!r}")
     if not curated.global_path(server.reminders_home, rid).is_file():
         raise HTTPException(404, f"no curated reminder {rid!r}")
-    curated.delete_global(server.reminders_home, rid)
+    if not curated.delete_global(server.reminders_home, rid):
+        raise HTTPException(500, f"could not remove the file of {rid!r} — the reminder is still "
+                                 "in force; check that the library is writable")
     libgit.commit(server.libraries_home, f"delete curated reminder {rid} via web",
                   routines_home=server.routines_home, paths=[curated.global_rel(rid)])
     return {"ok": True}

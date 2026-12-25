@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import correction, stream
-from .vocab import BLOCKED_EVENTS, ENDING_EVENTS, INCIDENT, STANDING, kind
+from .vocab import BLOCKED_EVENTS, ENDING_EVENTS, INCIDENT, STANDING, kind, subject_kind
 
 #: How many records `recent_events` hands back by default, and at most: a screenful, and what
 #: one JSON answer can carry without becoming the file it is a view of.
@@ -41,7 +41,8 @@ def blocked_fleet(server: Instance, *, days: int = stream.DEFAULT_WINDOW_DAYS) -
     The payload reports `incident_total` (occurrences across incident rows) and
     `standing_rows` (conditions standing) and no single total; both are 0 on a healthy
     instance. `subject` is the event's `routine` field as written: a routine slug, a lane id
-    (opaque — resolve it against the lane store), or empty for an instance fact.
+    (opaque — resolve it against the lane store), or empty for an instance fact; `subject_kind`
+    says which (`vocab.SUBJECT_KINDS`), so no reader keeps a list of event names.
     """
     days = stream.clamp_days(days)
     opened = stream.since(days)
@@ -58,7 +59,7 @@ def blocked_fleet(server: Instance, *, days: int = stream.DEFAULT_WINDOW_DAYS) -
         row = rows.get(key)
         if row is None:
             rows[key] = {"event": key[0], "means": BLOCKED_EVENTS[key[0]], "subject": key[1],
-                         "kind": kind(key[0]),
+                         "kind": kind(key[0]), "subject_kind": subject_kind(key[0]),
                          "first_ts": ts, "last_ts": ts, "detail": detail,
                          "corrected": bool(rec.get("corrected"))}
             span[key] = (when, when)

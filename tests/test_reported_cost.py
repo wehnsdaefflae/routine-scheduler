@@ -110,6 +110,13 @@ def test_summed_folds_every_key_as_its_own_kind():
     assert summed({}, {}) == {"in": 0, "out": 0}
 
 
+def test_a_free_route_folds_as_a_price_of_zero_not_as_no_price():
+    """A price of 0.0 has to survive the fold: absent means nobody prices the route."""
+    assert summed({"in": 1, "out": 2, "notional": 0.0})["notional"] == 0.0
+    assert "notional" not in summed({"in": 1, "out": 2})
+    assert "cost" not in summed({"in": 1, "out": 2, "cost": 0.0})
+
+
 def _oai(base_url=f"{GATEWAY}/v1"):
     return OpenAICompatEndpoint(EndpointConfig(name="otari-openai", kind="openai",
                                                base_url=base_url, api_key="k",

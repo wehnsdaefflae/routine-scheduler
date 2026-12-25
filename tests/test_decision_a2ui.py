@@ -1,9 +1,7 @@
-"""A decision composed as an A2UI surface and served — D310 step 4's server side: the envelope is
-a valid v1.0 `createSurface` whose every component resolves in a catalog the renderer registers,
-the element types are the RICHER ones the operator asked for rather than the row of buttons the
-console already draws, the shape follows the record (no options means no picker, no default means
-no modal), the answer's submit is an agent EVENT carrying resolved context rather than a bespoke
-POST, and the route 404s a qid no record carries — exactly as every other decision surface does.
+"""A decision composed as an A2UI surface and served: the envelope is a valid v1.0 `createSurface`
+whose every component resolves in a catalog the renderer registers, its shape follows the record
+(no options means no picker, no default means no modal), the submit is an agent EVENT carrying
+resolved context, and the route 404s a qid no record carries.
 """
 
 from __future__ import annotations
@@ -59,10 +57,8 @@ def test_every_component_is_a_basic_catalog_type():
 
 
 def test_the_options_are_a_filterable_chip_picker_not_a_row_of_buttons():
-    """THE CLAIM THE OPERATOR'S ANSWER RESTS ON — "We shouldn't be fixated on the controls we
-    already use. We need to improve to UI/UX with new elements!" The console's card draws one
-    button per option, which stops being usable around six and cannot be narrowed; this is a
-    mutually-exclusive chip picker, bound to the answer being composed."""
+    """A button per option stops being usable around six and cannot be narrowed, so the options
+    are a mutually-exclusive chip picker bound to the answer being composed."""
     pick = _by_id(a2ui.decision_surface(FULL))["pick"]
     assert pick["component"] == "ChoicePicker"
     assert pick["displayStyle"] == "chips"
@@ -82,9 +78,8 @@ def test_a_long_option_list_offers_a_filter_and_a_short_one_does_not():
 
 
 def test_the_without_an_answer_sentence_is_a_modal_the_console_has_no_equivalent_for():
-    """What happens without an answer is material while deciding whether to answer now, and
-    clutter the rest of the time — which is what a modal is for. The console draws that sentence
-    always or never, having no modal at all."""
+    """What happens without an answer is material while deciding whether to answer now and clutter
+    the rest of the time, which is what a modal is for."""
     components = _by_id(a2ui.decision_surface(FULL))
     modal = components["without"]
     assert modal["component"] == "Modal"

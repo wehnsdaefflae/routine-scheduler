@@ -44,6 +44,11 @@ def restart_requested(server: ServerConfig) -> bool:
     return sentinel_path(server).exists()
 
 
+def request(server: ServerConfig, via: str) -> None:
+    """Ask for a restart; `via` says who did, for a person reading the file."""
+    atomic_write_json(sentinel_path(server), {"ts": now_iso(), "via": via})
+
+
 def clear_request(server: ServerConfig) -> None:
     """Withdraw the request; harmless when there is none."""
     sentinel_path(server).unlink(missing_ok=True)

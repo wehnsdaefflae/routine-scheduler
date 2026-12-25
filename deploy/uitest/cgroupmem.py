@@ -1,44 +1,17 @@
-"""The memory high-water mark of the `uitest` CONTAINER'S OWN memory cgroup, for ONE job.
+"""The memory high-water mark of the `uitest` container's OWN cgroup, for one job.
 
-WHAT THIS MEASURES. The browser stage runs in the `uitest` container (docker-compose.yml says
-why), whose memory cgroup is not the engine container's — so the gate process, which lives in
-the engine container, cannot read it: nothing has ever verified that a sibling cgroup is even
-visible from there, and this file does not assume it is. The reading is taken HERE, inside the
-container that does the work, by the runner (runner.py), and travels back to the caller with
-the job's result (protocol.py).
-
-WHAT IT CAN AND CANNOT SAY. It can say "this stage peaked at N GB of its M GB ceiling". It can
-NEVER say "no OOM occurred". A container that is restarted — exactly what the kernel's
-memory-cgroup OOM killer provokes when it takes a container's main process — starts a FRESH
-cgroup, so a mark read after a restart knows nothing of what happened before it, and a kill
-inside a job leaves no trace in these files at all. Only the host settles that question:
-`journalctl -k | grep 'Memory cgroup out of memory'`. Every reading therefore carries
-`proves_no_oom: false`, and that field is never anything else.
-
-HOW THE NUMBER IS TAKEN. The question is always "what did THIS job peak at", so the rule is:
-use the kernel's mark only when it covers this job alone, and sample otherwise.
-  memory.peak    the kernel's own high-water mark — nothing to sample, nothing missed. Writing
-                 "0" resets it (Linux 6.1+), so when the reset SUCCEEDS and this job has the
-                 container to itself the mark covers exactly this job: `bound: "exact"`.
-  memory.current sampled while the job runs, whenever that reset did NOT happen — no
-                 `memory.peak`, a kernel that refuses the write, a read-only cgroup mount, or a
-                 concurrent job. A spike between two samples is missed, so the number bounds
-                 this job from BELOW: `bound: "lower"`.
-  Where a mark was read but not reset, it is carried as `cgroup_lifetime_peak_bytes` next to
-  the sample: it covers the container's whole life, so it bounds this job from above. Reporting
-  it AS the job's peak is what made this instrument useless for its first week — the `uitest`
-  container mounts `/sys/fs/cgroup` read-only, the reset failed on every job, and the gate was
-  handed the container's lifetime mark with `samples: 0`.
-
-The ceiling comes from `memory.max`, which reads `max` on a container with no limit set (this
-repo leaves the `uitest` ceiling to the host's docker-compose.override.yml) — then there is no
-percentage to report and `limit_bytes` is absent rather than guessed.
-
-BEST-EFFORT, ALWAYS. A cgroup this process cannot find, read or write changes a browser stage's
-outcome by exactly nothing: every read is wrapped and the reading is simply absent, which
-protocol.py's reader renders as "not measured" — never as zero. (An earlier instrument in this
-repo once killed the pytest session it was only observing; that is the bar this one is held to.)
+Read here because the caller sits in another container and cannot. It can say "this stage peaked at
+N of its M ceiling" and NEVER "no OOM occurred": a restart starts a fresh cgroup, so only the
+host's `journalctl -k` settles that. Best effort throughout: what cannot be read is absent, never
+zero, and changes no job's outcome.
 """
+# Which number it is, as the reading's `bound` says:
+#   exact  `memory.peak`, reset for this job, which had the container to itself.
+#   lower  `memory.current` sampled while the job ran, because that reset did not happen — as in the
+#          compose service, whose /sys/fs/cgroup is read-only. A spike between samples is missed.
+#          The unreset mark rides along as `cgroup_lifetime_peak_bytes`: the container's whole life,
+#          so a bound from above.
+#   upper  the mark alone, when it covers more than this job and there was nothing to sample.
 from __future__ import annotations
 
 import threading
@@ -48,7 +21,7 @@ from pathlib import Path
 #: in it. Both are arguments everywhere below, so a test can point them at a tree it built.
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 PROC_CGROUP = Path("/proc/self/cgroup")
-#: Seconds between `memory.current` samples — used only where the kernel exposes no memory.peak.
+#: Seconds between `memory.current` samples, taken only where the kernel's mark was not reset.
 SAMPLE_EVERY_S = 0.5
 
 
@@ -60,9 +33,7 @@ def _read_text(path: Path) -> str | None:
 
 
 def _read_int(path: Path) -> int | None:
-    """The integer in a cgroup file, or None — which `max` (no ceiling set) reads as too, since
-    "no ceiling" is not a number and must not be reported as one.
-    """
+    """The integer in a cgroup file, or None — which `max` reads as too: no ceiling is no number."""
     try:
         return int(_read_text(path) or "")
     except ValueError:
@@ -89,14 +60,10 @@ def _candidates(root: Path, proc: Path) -> list[Path]:
 def cgroup_dir(root: Path | None = None, proc: Path | None = None) -> Path | None:
     """This process's own cgroup v2 directory as the kernel exposes it, or None.
 
-    In a cgroup namespace of its own — the default for a container — `/proc/self/cgroup` reads
-    `0::/` and the controller files sit at the mount root; without one it names a sub-path
-    (`0::/docker/<id>`) to be read relative to the mount. Both are tried, most specific first,
-    and the directory that actually carries the memory files wins. Nothing is hardcoded beyond
-    the mount point itself.
-
-    Both paths default to the module's constants, read HERE rather than bound as argument
-    defaults, so a test (and a kernel that mounts the hierarchy elsewhere) can rebind them.
+    In a cgroup namespace of its own — a container's default — `/proc/self/cgroup` reads `0::/` and
+    the files sit at the mount root; without one it names a sub-path of the mount. Both are tried,
+    most specific first. The defaults are read here rather than bound as arguments, so a test can
+    rebind them.
     """
     root = CGROUP_ROOT if root is None else root
     proc = PROC_CGROUP if proc is None else proc
@@ -116,12 +83,9 @@ def _reading(where: Path, peak: int, bound: str, samples: int, overlapped: bool,
                "samples": samples,
                "cgroup": str(where),
                "jobs_overlapped": overlapped,
-               #: Never true, whatever the number is: see this module's docstring.
+               # Never true, whatever the number is.
                "proves_no_oom": False}
-    # The kernel's own mark, carried ALONGSIDE a sampled number rather than instead of it: it
-    # covers the container's whole life (this job and every job before it), so it bounds this
-    # job from above while `peak_bytes` bounds it from below. Both are facts; neither is the
-    # other. Absent when there is no `memory.peak` to read — never defaulted to the sample.
+    # Beside a sampled number, never instead of it: it covers every job this container ever ran.
     if lifetime is not None:
         reading["cgroup_lifetime_peak_bytes"] = lifetime
         if limit:
@@ -132,10 +96,9 @@ def _reading(where: Path, peak: int, bound: str, samples: int, overlapped: bool,
 class Watch:
     """One job's memory reading: opened when the job starts, read back when it exits.
 
-    `exclusive` says this job has the container's cgroup to itself, which is what makes
-    resetting `memory.peak` meaningful. The runner sets `overlapped` on every live Watch when it
-    starts a second job, because this cgroup is the CONTAINER's: a concurrent job's memory is
-    inside it too, and a reading that cannot tell the two apart says so instead of pretending.
+    `exclusive` says this job has the container's cgroup to itself, which is what makes resetting
+    `memory.peak` meaningful. The runner sets `overlapped` on every live Watch when it starts a
+    second job, whose memory is in the same cgroup.
     """
 
     def __init__(self, where: Path | None, exclusive: bool = True) -> None:
@@ -150,13 +113,7 @@ class Watch:
             return
         if (where / "memory.peak").exists():
             self._reset = exclusive and _write_zero(where / "memory.peak")
-        # SAMPLE UNLESS THE RESET ACTUALLY HAPPENED. Only a reset mark covers this job alone;
-        # without one the kernel's mark covers the container's whole life and attributes
-        # nothing to the stage that is being measured. That is not a theoretical branch: it is
-        # THIS deployment. `/sys/fs/cgroup` is mounted `ro` in the `uitest` container, so the
-        # write fails [Errno 30] on every job, and the reading that reached the gate was the
-        # lifetime mark with `samples: 0` — which is why D226's uitest half had produced no
-        # usable number since it shipped, while `memory-peaks.jsonl` carried engine rows only.
+        # Sample unless the reset actually happened: only a reset mark covers this job alone.
         if not self._reset and (where / "memory.current").exists():
             self._thread = threading.Thread(target=self._sample, name="uitest-memory",
                                             daemon=True)

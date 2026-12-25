@@ -1,8 +1,13 @@
-"""The merge step that assigns the version and classifies what main gained under a candidate."""
+"""The merge step, driven through `merge`, `plan` and the CLI in throwaway repositories with a
+local origin: which stamps it accepts, what main may gain under a candidate, the number a
+release lands as, and that a merge which fails leaves both branches where it found them."""
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -87,18 +92,27 @@ def test_a_version_declared_twice_or_never_is_refused():
 # ---- the re-gate rule is code, not judgement --------------------------------------------
 
 def test_a_prose_only_delta_owes_no_re_gate():
-    """Prose no test OPENS: the changelog, the readme, a narrative doc. A document the suite
-    reads as data is not in this class, which is what `PROSE_THE_SUITE_READS` names."""
-    delta = merge_to_main.classify(["CHANGELOG.md", "docs/architecture.md", "README.md"])
+    """Prose no test OPENS: a document at the repository root that the suite holds to no
+    contract. A document the suite reads as data is not in this class."""
+    delta = merge_to_main.classify(["README.md", "NOTES.txt"])
     assert delta.kind == "prose"
     assert "nothing" in delta.owes
+    assert delta.owed_stages == ()
 
 
 def test_leaf_test_modules_owe_only_themselves_and_quality():
-    delta = merge_to_main.classify(["tests/test_loop.py", "tests/ui/test_flows.py", "docs/a.md"])
+    delta = merge_to_main.classify(["tests/test_loop.py", "tests/ui/test_flows.py", "README.md"])
     assert delta.kind == "tests"
     assert delta.modules == ["tests/test_loop.py", "tests/ui/test_flows.py"]
     assert "quality" in delta.owes
+
+
+def test_a_leaf_test_module_owes_the_stage_that_runs_it():
+    """A module nobody ran is not covered by a lint pass: a leaf outside the browser directory
+    owes the fast stage, one inside it the browser stage, and both owe quality."""
+    assert merge_to_main.classify(["tests/test_loop.py"]).owed_stages == ("quality", "fast")
+    assert merge_to_main.classify(["tests/ui/test_flows.py"]).owed_stages == ("quality", "ui")
+    assert merge_to_main.classify(["src/rsched/x.py"]).owed_stages == ("quality", "fast", "ui")
 
 
 @pytest.mark.parametrize("name", [
@@ -200,13 +214,14 @@ def test_a_refusal_prints_its_reason_and_exits_one_rather_than_raising(tmp_path)
 
 # ---- WHICH checkout is the main one -------------------------------------------------------
 #
-# The first real use of this script, 0.588.0's own release, answered 0.589.0 when main had
-# shipped 0.587.0. The script lives in `deploy/`, so the candidate's worktree holds a copy, that
-# copy is what a run calls, and `parents[1]` therefore resolved to the WORKTREE: the next version
-# came from the candidate's own CHANGELOG (the number it had just written), the gate evidence was
-# looked for under a path only the main checkout has, and the fast-forward would have run in a
-# tree that already had the candidate branch checked out — merging nothing while reporting
-# success. These hold the resolution from both ends.
+# The script lives in `deploy/`, so a candidate's worktree holds a copy and that copy is what a
+# run calls. Resolved from the script's own location, the next version would come from the
+# candidate's CHANGELOG, the gate evidence would be looked for where only the main checkout has
+# it, and the fast-forward would run in the tree that already holds the branch. These hold the
+# resolution from both ends.
+
+GATE_SCRIPT = "# the gate this repository ships\n"
+
 
 def _repo_with_worktree(tmp_path: Path) -> tuple[Path, Path]:
     """A real repository with a `main` branch and one worktree on a branch of its own."""
@@ -221,6 +236,9 @@ def _repo_with_worktree(tmp_path: Path) -> tuple[Path, Path]:
     (repo / "src").mkdir()
     (repo / "src/rsched").mkdir()
     (repo / "src/rsched/__init__.py").write_text('__version__ = "0.587.0"\n', encoding="utf-8")
+    (repo / "src/rsched/core.py").write_text("x = 0\n", encoding="utf-8")
+    (repo / "deploy/gate").mkdir(parents=True)
+    (repo / "deploy/gate/candidate_gate.py").write_text(GATE_SCRIPT, encoding="utf-8")
     run("add", "-A")
     run("commit", "--quiet", "-m", "main at 0.587.0")
     tree = repo / ".audit-wt" / "cand"
@@ -274,11 +292,13 @@ def test_a_main_checkout_on_another_branch_is_refused(tmp_path):
 def _covering(repo: Path, branch: str, stages: tuple[str, ...] = ("quality", "fast", "ui"),
               **over) -> dict:
     """A summary of the shape the repo's own gate records: green, clean, naming the branch head
-    as the gated commit and the stages that actually ran."""
+    as the gated commit, the stages that actually ran and the gate script that judged it."""
     head = subprocess.run(["git", "-C", str(repo), "rev-parse", branch], capture_output=True,
                           text=True, check=True, timeout=60).stdout.strip()
+    script = {"path": str(repo / "deploy/gate/candidate_gate.py"),
+              "sha256": hashlib.sha256(GATE_SCRIPT.encode()).hexdigest()}
     return {"verdict": "green", "mode": "release", "dirty": [], "commit": head,
-            "stages_run": list(stages), **over}
+            "stages_run": list(stages), "gate_script": script, **over}
 
 
 def test_a_stamp_over_a_dirty_tree_is_refused(tmp_path):
@@ -309,8 +329,8 @@ def test_a_stamp_covering_the_branch_head_is_accepted(tmp_path):
 
 
 def test_prose_commits_after_the_gated_head_do_not_void_the_stamp(tmp_path):
-    """Prose can change no test outcome — that is `classify`'s own partition — so a CHANGELOG
-    tweak after the gate ran does not force a 25-minute re-gate."""
+    """Free prose can change no test outcome — that is `classify`'s own partition — so a note
+    added after the gate ran does not force a re-gate."""
     repo, tree = _repo_with_worktree(tmp_path)
     summary = _covering(repo, "audit/cand")
     (tree / "NOTES.md").write_text("words\n", encoding="utf-8")
@@ -393,13 +413,22 @@ def test_a_torn_result_file_is_a_refusal_rather_than_a_crash(tmp_path):
         merge_to_main.gate_verdict(tmp_path, "111", tree)
 
 
-def test_prose_the_suite_reads_as_data_is_not_a_free_delta():
-    """"Prose can change no test outcome" is false for the documents tests OPEN: the prompt
-    anatomy is held byte-for-byte against the projection, and the designs file's headings are
-    read as orders. Those owe what a test module owes."""
-    assert merge_to_main.classify(["docs/prompt-anatomy.md"]).kind != "prose"
-    assert merge_to_main.classify(["docs/designs.md"]).kind != "prose"
-    assert merge_to_main.classify(["docs/architecture.md"]).kind == "prose"
+@pytest.mark.parametrize("name", [
+    "docs/prompt-anatomy.md",             # held byte-for-byte against the projection
+    "docs/designs.md",                    # its headings are read as orders
+    "docs/run-gates.md",                  # quoted by the run-gate tests
+    "docs/testing.md",                    # every guide's claims are checked against the source
+    "docs/architecture.md",               # the same corpus-wide check
+    "library-seed/rules/honesty.md",      # the seeded library the product loads
+    "static/fonts/OFL-mono.txt",          # a served asset
+    "CLAUDE.md",                          # held to a line cap
+    "CHANGELOG.md",                       # held to the header grammar and the one version
+])
+def test_prose_the_suite_reads_as_data_is_not_a_free_delta(name):
+    """"Prose can change no test outcome" is false for every document a test opens, and the
+    suite reads whole directories of them — so prose inside a directory is classed with the
+    code beside it, and only a root document under no contract is free."""
+    assert merge_to_main.classify([name]).kind == "source"
 
 
 # ---- a whole merge, against a repository with an origin to push to ----------------------
@@ -409,18 +438,57 @@ def _git(cwd: Path, *args: str) -> str:
                           check=True, timeout=60).stdout.strip()
 
 
-def _landable(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
-    """A repo with an origin and a committed candidate — everything a real merge needs."""
+def _commit(cwd: Path, files: dict[str, str], message: str) -> str:
+    """Write `files` (path → text) in `cwd`, commit them, and return the new head."""
+    for name, text in files.items():
+        (cwd / name).parent.mkdir(parents=True, exist_ok=True)
+        (cwd / name).write_text(text, encoding="utf-8")
+    _git(cwd, "add", "--", *files)
+    _git(cwd, "commit", "--quiet", "-m", message)
+    return _git(cwd, "rev-parse", "HEAD")
+
+
+def _release(version: str, *below: str) -> dict[str, str]:
+    """The two files of a candidate's own release: its CHANGELOG entry on top of the releases
+    main shipped, and the version it declares."""
+    return {"CHANGELOG.md": _changelog(version, *(below or ("0.587.0", "0.586.0"))),
+            "src/rsched/__init__.py": f'__version__ = "{version}"\n'}
+
+
+def _with_origin(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """A repo whose `main` is pushed to a local bare origin, a candidate worktree, and a merge
+    lease of this test's own."""
     monkeypatch.setattr(merge_to_main, "LEASE", tmp_path / "merge.lock")
     repo, tree = _repo_with_worktree(tmp_path)
     origin = tmp_path / "origin.git"
-    _git(tmp_path, "init", "--quiet", "--bare", str(origin))
+    _git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(origin))
     _git(repo, "remote", "add", "origin", str(origin))
     _git(repo, "push", "--quiet", "origin", "main")
-    (tree / "src/rsched/feature.py").write_text("x = 1\n", encoding="utf-8")
-    _git(tree, "add", "-A")
-    _git(tree, "commit", "--quiet", "-m", "the candidate")
     return repo, tree
+
+
+def _pushed_from_elsewhere(tmp_path: Path) -> None:
+    """Move the origin's `main` from a second clone, so the local one is behind it."""
+    other = tmp_path / "elsewhere"
+    _git(tmp_path, "clone", "--quiet", str(tmp_path / "origin.git"), str(other))
+    _git(other, "config", "user.email", "t@t")
+    _git(other, "config", "user.name", "t")
+    _commit(other, {"NOTES.md": "pushed from elsewhere\n"}, "origin moved")
+    _git(other, "push", "--quiet", "origin", "main")
+
+
+def _landable(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
+    """A repo with an origin and a committed candidate — everything a real merge needs: a
+    source change and ONE release of its own, numbered 0.590.0 so the merge has to move it."""
+    repo, tree = _with_origin(tmp_path, monkeypatch)
+    _commit(tree, {"src/rsched/feature.py": "x = 1\n", **_release("0.590.0")}, "the candidate")
+    return repo, tree
+
+
+def _stamped(repo: Path, tree: Path, stamp: str = "111", **over) -> str:
+    """Record a green release stamp covering the candidate's head, and return its id."""
+    _evidence(repo, stamp, {**_covering(repo, "audit/cand"), "root": str(tree), **over})
+    return stamp
 
 
 @pytest.mark.parametrize(("field", "value", "match"), [
@@ -428,6 +496,9 @@ def _landable(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
     ("dirty", None, "unknown is not clean"),
     ("commit", None, "records no commit"),
     ("stages_run", ["ui"], "never ran"),
+    ("gate_script", None, "records no gate script hash"),
+    ("gate_script", {"path": "/private/copy/candidate_gate.py", "sha256": "0" * 64},
+     "not the gate script main holds"),
 ])
 def test_merge_itself_refuses_a_stamp_that_does_not_cover_the_candidate(
         tmp_path, monkeypatch, field, value, match):
@@ -532,3 +603,319 @@ def test_a_merge_lands_whether_or_not_the_number_has_to_move(tmp_path, monkeypat
     assert _git(repo, "log", "-1", "--format=%s", "main") == subject
     assert "Merge-gate-stamp: 111" in _git(repo, "log", "-1", "--format=%b", "main")
     assert '"0.588.0"' in (repo / "src/rsched/__init__.py").read_text(encoding="utf-8")
+
+
+# ---- what the stamp must have RUN, and which gate wrote it --------------------------------
+
+@pytest.mark.parametrize(("module", "stages", "missing"), [
+    ("tests/test_new.py", ("quality",), r"\['fast'\] never ran"),
+    ("tests/ui/test_new.py", ("quality", "fast"), r"\['ui'\] never ran"),
+])
+def test_a_candidate_that_only_adds_a_test_module_does_not_land_on_a_stamp_that_never_ran_it(
+        tmp_path, monkeypatch, module, stages, missing):
+    """A quality stamp runs no test, so a candidate adding a failing test module would land on
+    it. The stamp must have run the stage that runs the module."""
+    repo, tree = _with_origin(tmp_path, monkeypatch)
+    _commit(tree, {module: "def test_x():\n    assert False\n"}, "a test-only candidate")
+    before = _git(repo, "rev-parse", "main")
+    _stamped(repo, tree, stages_run=list(stages))
+    with pytest.raises(merge_to_main.MergeRefused, match=missing):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "rev-parse", "main") == before
+
+
+def test_a_source_file_renamed_into_prose_still_owes_what_source_owes(tmp_path, monkeypatch):
+    """A rename is a deletion under the old name. Read with rename detection the candidate's
+    delta is one prose file, and it lands with no stage run."""
+    repo, tree = _with_origin(tmp_path, monkeypatch)
+    _git(tree, "mv", "src/rsched/core.py", "NOTES.md")
+    _git(tree, "commit", "--quiet", "-m", "source renamed into a note")
+    _stamped(repo, tree, stages_run=[])
+    with pytest.raises(merge_to_main.MergeRefused, match="delta is source"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+
+
+# ---- what main gained under the candidate --------------------------------------------------
+
+def test_a_file_both_sides_changed_is_part_of_what_main_gained(tmp_path, monkeypatch):
+    """The candidate's stamp judged ITS version of a file, never main's change to the same
+    one — so a file both sides touched is in the delta, through `plan` and `merge` alike."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _commit(repo, {"src/rsched/feature.py": "x = 2\n"}, "main changed the same file")
+    _stamped(repo, tree)
+    delta = merge_to_main.plan(repo, tree, "audit/cand")["delta"]
+    assert (delta["kind"], delta["files"]) == ("source", ["src/rsched/feature.py"])
+    with pytest.raises(merge_to_main.MergeRefused, match="main gained source"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+
+
+def test_documentation_main_gained_is_not_free_but_a_root_note_is(tmp_path, monkeypatch):
+    """The suite reads `docs/` as data, so a page main gained owes the candidate a re-gate; a
+    note at the repository root is read by no test, and the candidate lands over it."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _commit(repo, {"docs/guide.md": "a page the suite reads\n"}, "main gained a docs page")
+    _stamped(repo, tree)
+    with pytest.raises(merge_to_main.MergeRefused, match="main gained source"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    _git(repo, "reset", "--quiet", "--hard", "HEAD~1")
+    _commit(repo, {"NOTES.txt": "a note no test reads\n"}, "main gained a root note")
+    landed = merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert (landed["delta"]["kind"], landed["version"]) == ("prose", "0.588.0")
+    assert (repo / "src/rsched/feature.py").exists()
+
+
+def test_a_source_file_main_renamed_into_prose_is_a_source_change(tmp_path, monkeypatch):
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _git(repo, "mv", "src/rsched/core.py", "NOTES.md")
+    _git(repo, "commit", "--quiet", "-m", "main renamed source into a note")
+    delta = merge_to_main.plan(repo, tree, "audit/cand")["delta"]
+    assert delta["kind"] == "source"
+    assert delta["files"] == ["NOTES.md", "src/rsched/core.py"]
+
+
+def test_plan_reads_and_writes_nothing(tmp_path, monkeypatch):
+    """`plan` answers from the refs and objects the repository already holds: it fetches
+    nothing, takes no lease and leaves both trees and every ref exactly as they were."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _pushed_from_elsewhere(tmp_path)
+
+    def state() -> tuple[str, ...]:
+        return (_git(repo, "for-each-ref"), _git(repo, "status", "--porcelain"),
+                _git(tree, "status", "--porcelain"),
+                str(sorted(p.name for p in (repo / ".git").iterdir())))
+
+    before = state()
+    out = merge_to_main.plan(repo, tree, "audit/cand")
+    assert out["version"] == "0.588.0" and out["delta"]["kind"] == "prose"
+    assert state() == before
+    assert not (tmp_path / "merge.lock").exists()
+
+
+def test_a_dry_run_changes_nothing(tmp_path, monkeypatch):
+    """`--dry-run` runs the checks and stops: no rebase of the candidate, no lease, no fetch."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _commit(repo, {"NOTES.md": "words\n"}, "main gained a note")
+    heads = (_git(repo, "rev-parse", "main"), _git(repo, "rev-parse", "audit/cand"))
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111", dry_run=True)
+    assert out["dry_run"] is True and out["version"] == "0.588.0"
+    assert (_git(repo, "rev-parse", "main"), _git(repo, "rev-parse", "audit/cand")) == heads
+    assert not (tmp_path / "merge.lock").exists()
+
+
+def test_main_moving_while_the_merge_waits_for_the_lease_is_seen(tmp_path, monkeypatch):
+    """Every check that reads main runs again once the lease is held: a source change main
+    gained during the wait is not landed on a stamp that never saw it."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    real = merge_to_main.leased
+
+    @contextlib.contextmanager
+    def after_a_wait():
+        _commit(repo, {"src/rsched/other.py": "y = 2\n"}, "main moved during the wait")
+        _git(repo, "push", "--quiet", "origin", "main")
+        with real():
+            yield
+
+    monkeypatch.setattr(merge_to_main, "leased", after_a_wait)
+    with pytest.raises(merge_to_main.MergeRefused, match="main gained source"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "log", "-1", "--format=%s", "main") == "main moved during the wait"
+    assert "the candidate" in _git(tree, "log", "-1", "--format=%s")
+
+
+# ---- a merge that fails leaves both branches where it found them ---------------------------
+
+def test_a_rebase_conflict_is_aborted_and_the_tree_is_as_it_was(tmp_path, monkeypatch):
+    repo, tree = _with_origin(tmp_path, monkeypatch)
+    _commit(tree, {"NOTES.md": "the candidate's words\n", "src/rsched/feature.py": "x = 1\n",
+                   **_release("0.590.0")}, "the candidate")
+    _stamped(repo, tree)
+    head = _git(tree, "rev-parse", "HEAD")
+    _commit(repo, {"NOTES.md": "main's words\n"}, "main wrote the same note")
+    _git(repo, "push", "--quiet", "origin", "main")
+    for _attempt in range(2):
+        with pytest.raises(merge_to_main.MergeRefused, match="The rebase was aborted"):
+            merge_to_main.merge(repo, tree, "audit/cand", "111")
+        assert _git(tree, "rev-parse", "HEAD") == head
+        assert _git(tree, "status", "--porcelain") == ""
+        assert not Path(_git(tree, "rev-parse", "--path-format=absolute", "--git-path",
+                             "rebase-merge")).exists()
+
+
+def test_a_failed_push_puts_main_back_and_the_retry_lands_the_same_number(tmp_path, monkeypatch):
+    """A push the origin rejects must not leave local main ahead: the retry would read the
+    candidate's own number as shipped and land the one above it. Both branches go back, and
+    the same stamp then lands the number the first attempt was assigned."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    heads = (_git(repo, "rev-parse", "main"), _git(repo, "rev-parse", "audit/cand"))
+    hook = tmp_path / "origin.git" / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho refused by the origin >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+    with pytest.raises(merge_to_main.MergeRefused, match="nothing landed"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+
+    assert (_git(repo, "rev-parse", "main"), _git(repo, "rev-parse", "audit/cand")) == heads
+    assert _git(repo, "rev-parse", "origin/main") == heads[0]
+    assert _git(tree, "status", "--porcelain") == ""
+    assert '"0.587.0"' in (repo / "src/rsched/__init__.py").read_text(encoding="utf-8")
+
+    hook.unlink()
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
+
+    assert out["version"] == "0.588.0" and out["commit"] == out["origin"]
+    log = _git(repo, "show", "main:CHANGELOG.md")
+    assert [f"{a}.{b}.{c}" for a, b, c, _ in merge_to_main.HEADER.findall(log)] == [
+        "0.588.0", "0.587.0", "0.586.0"]
+
+
+def test_a_push_that_arrived_before_its_connection_dropped_has_landed(tmp_path, monkeypatch):
+    """Git reports a failure the origin does not share. Putting main back would leave it behind
+    the release it shipped, so the origin's answer decides."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    real = merge_to_main.git
+
+    def dropped(where: Path, *args: str, check: bool = True) -> str:
+        out = real(where, *args, check=check)
+        if args[0] == "push":
+            # The tracking ref is not updated either when the answer never came back.
+            real(where, "update-ref", "refs/remotes/origin/main", "main~2")
+            raise merge_to_main.MergeRefused("git push failed: the remote end hung up")
+        return out
+
+    monkeypatch.setattr(merge_to_main, "git", dropped)
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert out["version"] == "0.588.0"
+    assert out["commit"] == out["origin"] == _git(repo, "rev-parse", "main")
+    assert _git(tmp_path / "origin.git", "rev-parse", "main") == out["commit"]
+
+
+def test_a_candidate_local_main_already_holds_is_recognised_not_renumbered(tmp_path,
+                                                                          monkeypatch):
+    """An attempt that died between the fast-forward and the push leaves the candidate inside
+    local main. Merging it again would number it above itself; it is named instead."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _git(repo, "merge", "--quiet", "--ff-only", "audit/cand")
+    held = _git(repo, "rev-parse", "main")
+    with pytest.raises(merge_to_main.MergeRefused, match="main already holds audit/cand"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "rev-parse", "main") == held
+
+
+def test_an_origin_ahead_of_local_main_is_refused_before_anything_moves(tmp_path, monkeypatch):
+    """With origin ahead, the number would be read from a main that is not the newest and the
+    push would be rejected on every retry — so it is refused up front, with the way through."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _pushed_from_elsewhere(tmp_path)
+    heads = (_git(repo, "rev-parse", "main"), _git(repo, "rev-parse", "audit/cand"))
+    with pytest.raises(merge_to_main.MergeRefused, match="holds commits local main"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert (_git(repo, "rev-parse", "main"), _git(repo, "rev-parse", "audit/cand")) == heads
+
+
+def test_a_tree_holding_another_branch_is_refused(tmp_path, monkeypatch):
+    """The rebase and the numbering commit go to whatever the tree has checked out; on another
+    branch the named one would be fast-forwarded without its number."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    _git(tree, "checkout", "--quiet", "-b", "audit/elsewhere")
+    with pytest.raises(merge_to_main.MergeRefused, match="not audit/cand"):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+
+
+# ---- the number a release lands as ---------------------------------------------------------
+
+def test_a_merge_lands_through_the_command_line(tmp_path, monkeypatch, capsys):
+    """The call shape the callers use: exit 0, the assigned number in the JSON, and the
+    one-line answer when JSON was not asked for."""
+    repo, tree = _landable(tmp_path, monkeypatch)
+    _stamped(repo, tree)
+    argv = ["--repo", str(repo), "--tree", str(tree), "--branch", "audit/cand"]
+    assert merge_to_main.main(["plan", *argv]) == 0
+    assert capsys.readouterr().out.startswith("plan: 0.588.0 · delta prose · owes nothing")
+    assert merge_to_main.main(["merge", *argv, "--gate-stamp", "111", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert (out["version"], out["served_version"], out["gate_stamp"]) == (
+        "0.588.0", "0.588.0", "111")
+    assert out["commit"] == out["origin"] == _git(repo, "rev-parse", "main")
+    assert merge_to_main.main(["merge", *argv, "--gate-stamp", "nosuch"]) == 1
+
+
+def test_a_candidate_opening_the_next_major_keeps_its_number(tmp_path, monkeypatch):
+    """A major is a decision the candidate carries: `1.0.0` over a shipped `0.587.0`, in its
+    one new header and its `__version__` alike, lands as 1.0.0 — never as the next minor."""
+    repo, tree = _with_origin(tmp_path, monkeypatch)
+    _commit(tree, {"src/rsched/feature.py": "x = 1\n", **_release("1.0.0")}, "the 1.0 candidate")
+    _stamped(repo, tree)
+    assert merge_to_main.plan(repo, tree, "audit/cand")["version"] == "1.0.0"
+
+    out = merge_to_main.merge(repo, tree, "audit/cand", "111")
+
+    today = merge_to_main.time.strftime("%Y-%m-%d")
+    assert out["version"] == out["served_version"] == "1.0.0"
+    assert _git(repo, "show", "main:CHANGELOG.md").splitlines()[2] == f"## [1.0.0] — {today}"
+    assert _git(repo, "log", "-1", "--format=%s", "main") == (
+        "The merge records the gate of this candidate, already 1.0.0")
+    assert "Merge-gate-stamp: 111" in _git(repo, "log", "-1", "--format=%b", "main")
+
+
+@pytest.mark.parametrize(("files", "match"), [
+    ({"src/rsched/feature.py": "x = 1\n"}, "adds no release header of its own"),
+    ({"CHANGELOG.md": _changelog("0.589.0", "0.588.0", "0.587.0", "0.586.0"),
+      "src/rsched/__init__.py": '__version__ = "0.589.0"\n'}, "adds 2 release headers"),
+    ({"CHANGELOG.md": _changelog("0.588.0", "0.587.1", "0.586.0"),
+      "src/rsched/__init__.py": '__version__ = "0.588.0"\n'}, "changed the releases below"),
+    ({"CHANGELOG.md": _changelog("2.0.0", "0.587.0", "0.586.0"),
+      "src/rsched/__init__.py": '__version__ = "2.0.0"\n'}, "the one major a merge keeps is 1.0.0"),
+    ({"CHANGELOG.md": _changelog("1.0.0", "0.587.0", "0.586.0"),
+      "src/rsched/__init__.py": '__version__ = "0.588.0"\n'}, "carried by both"),
+])
+def test_a_candidate_that_is_not_exactly_one_release_is_refused(tmp_path, monkeypatch, files,
+                                                               match):
+    """With no header of its own the merge would renumber a release main shipped; with two it
+    would ship one number twice; and a major is kept only as the next one, carried by the
+    header and the version together. Each leaves main unmoved."""
+    repo, tree = _with_origin(tmp_path, monkeypatch)
+    _commit(tree, files, "the candidate")
+    _stamped(repo, tree)
+    before = _git(repo, "rev-parse", "main")
+    with pytest.raises(merge_to_main.MergeRefused, match=match):
+        merge_to_main.merge(repo, tree, "audit/cand", "111")
+    assert _git(repo, "rev-parse", "main") == before
+
+
+def test_the_release_after_a_major_is_its_next_minor():
+    assert merge_to_main.next_version(_changelog("1.0.0", "0.786.0")) == "1.1.0"
+    shipped = _changelog("1.0.0", "0.786.0")
+    assert merge_to_main.landing_version(
+        shipped, shipped, _changelog("0.787.0", "1.0.0", "0.786.0"),
+        '__version__ = "0.787.0"\n') == "1.1.0"
+
+
+#: A `git` that never answers and records the signal that ended it. SIGKILL leaves no record.
+HANGING_GIT = """#!/bin/sh
+trap 'echo TERM >> "$GIT_SIGNALS"; exit 143' TERM
+sleep 30 &
+wait
+"""
+
+
+def test_a_git_call_out_of_time_is_terminated_never_killed_outright(tmp_path, monkeypatch):
+    """Git removes its lock files on SIGTERM and cannot on SIGKILL, so a call that outlives its
+    clock is ended by the first and the merge refuses, naming the call."""
+    repo, tree = _repo_with_worktree(tmp_path)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "git").write_text(HANGING_GIT, encoding="utf-8")
+    (fake / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("GIT_SIGNALS", str(tmp_path / "signals"))
+    monkeypatch.setattr(merge_to_main, "GIT_TIMEOUT_S", 0.3)
+    with pytest.raises(merge_to_main.MergeRefused, match="did not finish in"):
+        merge_to_main.plan(repo, tree, "audit/cand")
+    assert (tmp_path / "signals").read_text(encoding="utf-8") == "TERM\n"

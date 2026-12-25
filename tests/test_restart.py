@@ -43,6 +43,13 @@ def test_sentinel_helpers(tmp_path):
     assert restart.restart_requested(server) is False
 
 
+def test_a_request_is_the_sentinel_file_naming_who_asked(tmp_path):
+    server = server_config(routines_home=tmp_path)
+    restart.request(server, via="web-settings")
+    assert restart.restart_requested(server) is True
+    assert json.loads(restart.sentinel_path(server).read_text())["via"] == "web-settings"
+
+
 def test_runner_active_states_reads_status(tmp_path):
     server = server_config(routines_home=tmp_path)
     runner = Runner(server, EventBus())

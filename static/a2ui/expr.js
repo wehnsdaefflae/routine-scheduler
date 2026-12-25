@@ -1,26 +1,9 @@
-// A2UI's two little LANGUAGES — D310 step 3, the parsing layer under the function library.
-//
-// Two of the Basic Catalog's functions are not computations but PARSERS, and they are the only
-// parts of the catalog with a grammar of their own:
-//   - `regex` evaluates a pattern in the A2UI regex DIALECT: a portable subset of ECMAScript in
-//     Unicode mode, with a static safety check that refuses the shapes whose matching is
-//     super-linear. A pattern is rejected on its SOURCE TEXT, before `RegExp` ever sees it,
-//     because this is a portability contract rather than a parse error — a backreference
-//     compiles perfectly well in V8 and would simply work, which is exactly the problem.
-//   - `formatString` interpolates `${…}` expressions, each a JSON Pointer or a function call
-//     recognised by its parentheses, with literal or NESTED-expression arguments. Nesting is
-//     why this cannot be a regex: `${upper(${now()})}` is one expression, and brace depth is
-//     the only way to know that.
-//
-// They live apart from `functions.js` because that file is a TABLE — fourteen names, each a few
-// lines, read when you want to know what a function does — while this is two parsers read when
-// you want to know what the grammar admits. Changing the safety rules touches nothing in the
-// table, and adding a function touches nothing here.
+// The two members of the Basic Catalog's function library that have a GRAMMAR: the regex dialect and
+// `formatString`'s `${…}` interpolation. The functions themselves are the table in functions.js.
 
 import { resolveInScope } from "./surface.js";
 
-//: Thrown for a local evaluation the protocol forbids or cannot perform. The spec names the code
-//: it carries, and the renderer reports it rather than drawing a half-evaluated property.
+//: A local evaluation the protocol forbids or cannot perform. `code` is the spec's own name for it.
 export class A2uiExpressionError extends Error {
   constructor(message) {
     super(message);
@@ -31,7 +14,8 @@ export class A2uiExpressionError extends Error {
 
 // ---- the regex dialect ------------------------------------------------------------------------
 
-//: Constructs the dialect forbids, each paired with what it is, matched as source text.
+//: What the dialect forbids, matched on the pattern's SOURCE. `RegExp` would accept most of these: the
+//: refusal keeps a pattern portable between renderers, so a pattern that merely compiles is not enough.
 const FORBIDDEN = [
   [/\\[1-9]/, "backreferences"],
   [/\\k</, "named backreferences"],
@@ -43,10 +27,8 @@ const FORBIDDEN = [
   [/\(\?[a-zA-Z]+[:)]/, "inline flags"],
 ];
 
-//: The first characters an alternation branch can begin with, as a set of literal code points.
-//: Approximate ON PURPOSE and only in the safe direction: a branch opening with a class or a
-//: group contributes nothing, so two such branches are never *claimed* to overlap. The check
-//: refuses the patterns that are obviously super-linear; it does not decide the general case.
+//: The literal character a branch opens with, as a set; empty for a class or a group. It errs in one
+//: direction: branches are never CLAIMED to overlap unless they plainly do.
 function firstChars(branch) {
   const text = branch.replace(/^\((\?:)?/, "");
   const first = text[0];
@@ -54,8 +36,8 @@ function firstChars(branch) {
   return new Set([first]);
 }
 
-//: The spec's static safety check: four rules, all about a quantifier that can be entered many
-//: times over text another quantifier can already consume. Returns the reason to reject, or "".
+//: Why a pattern could match in super-linear time, or "": the spec's four static rules, each about a
+//: quantifier entered repeatedly over text another quantifier can already consume.
 function unsafeReason(pattern) {
   if ([...pattern].length > 256) return "longer than 256 code points";
   // Rule 2: a counted quantifier above 1 applied to a group holding an unbounded one.
@@ -81,8 +63,8 @@ function unsafeReason(pattern) {
   return "";
 }
 
-//: A pattern of the dialect as a `RegExp`, or an expression error naming WHY. Unicode mode and no
-//: other flag, which IS the dialect: case-sensitive, no multiline, search semantics.
+//: A pattern of the dialect as a `RegExp` (Unicode mode, no other flag), or an expression error saying
+//: why it is refused.
 export function dialectRegex(pattern) {
   const source = String(pattern ?? "");
   for (const [probe, what] of FORBIDDEN) {
@@ -99,8 +81,8 @@ export function dialectRegex(pattern) {
 
 // ---- formatString's interpolation grammar -----------------------------------------------------
 
-//: Split `${…}` expressions out of a template, respecting NESTING: `${upper(${now()})}` is one
-//: expression, not a truncated one, so brace depth is counted rather than matched by regex.
+//: A template as its literal `{text}` and `{expression}` parts, in order. Braces are counted, because an
+//: expression may nest: `${upper(${now()})}` is one.
 export function expressions(template) {
   const parts = [];
   let plain = "";
@@ -126,8 +108,7 @@ export function expressions(template) {
   return parts;
 }
 
-//: One argument list of a call inside `${…}`, split on commas that are NOT inside a nested
-//: expression or a quoted literal — `format:'a,b'` is ONE argument.
+//: A call's argument list, split on the commas outside quotes and nested expressions.
 function splitArgs(text) {
   const out = [];
   let current = "";
@@ -160,9 +141,8 @@ function literal(raw, context) {
   return resolveInScope(context.model, raw, context.scope);
 }
 
-//: What one `${…}` body is worth: a JSON Pointer, or a call recognised by its parentheses. The
-//: call goes back through `context.call`, so the catalog — not this parser — decides what a name
-//: means, and a nested call inside `${…}` resolves in the catalog the enclosing call resolved to.
+//: What one `${…}` body is worth: a JSON Pointer, or a call recognised by its parentheses. The call goes
+//: back through `context.call`, so the catalog decides what a name means.
 export function evaluate(body, context) {
   const text = body.trim();
   const call = /^([A-Za-z@][\w.]*)\((.*)\)$/s.exec(text);

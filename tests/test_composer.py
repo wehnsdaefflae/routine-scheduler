@@ -985,6 +985,7 @@ def test_harness_contract_recipe_line_follows_unlock(make_routine, tmp_path):
     ctx = _ctx(make_routine, tmp_path, slug="recun")
     ctx.grants = GrantPolicy()                        # sealed — the default for every run
     assert "READ-ONLY to you" in harness_contract(ctx)
+    assert "improver" not in harness_contract(ctx)      # a routine a fresh instance lacks
     ctx.grants = GrantPolicy(recipe_unlocked=True)    # recipe-authoring held (or a revise leg)
     text = harness_contract(ctx)
     assert "IS WRITABLE" in text

@@ -206,3 +206,29 @@ def test_a_new_endpoint_may_be_added_before_its_credential_exists(api_client):
                                                 "base_url": "http://10.0.0.5:8000/v1"})
     assert r.status_code == 200, r.text
     assert _view(c, "vllm")["key_source"]["source"] == "none"
+
+
+# ---- the other fields a save may clear --------------------------------------------------------
+
+def test_a_blanked_limit_or_env_file_is_cleared_and_an_unsent_one_kept(api_client, tmp_path):
+    """The editor sends every field it shows, blank when emptied; the key row sends only the
+    credential fields, and must not drop the rest."""
+    c, tmp = api_client
+    env = tmp_path / "keys.env"
+    env.write_text(f"OPENAI_API_KEY={STORED}\n", encoding="utf-8")
+    fields = {"temperature": 0.2, "max_tokens": 900, "key_env_file": str(env)}
+    assert _put(c, _body(api_key=INLINE, **fields)).status_code == 200
+    assert _put(c, _body()).status_code == 200                            # nothing sent
+    assert {k: _stored(tmp)[k] for k in fields} == fields
+    r = _put(c, _body(temperature=None, max_tokens=None, key_env_file=""))
+    assert r.status_code == 200, r.text
+    assert not set(fields) & set(_stored(tmp))
+
+
+def test_clearing_the_env_file_that_holds_the_only_key_is_refused(api_client, tmp_path):
+    c, tmp = api_client
+    env = tmp_path / "keys.env"
+    env.write_text(f"OPENAI_API_KEY={STORED}\n", encoding="utf-8")
+    assert _put(c, _body(key_env_file=str(env))).status_code == 200
+    assert _put(c, _body(key_env_file="")).status_code == 400
+    assert _stored(tmp)["key_env_file"] == str(env)

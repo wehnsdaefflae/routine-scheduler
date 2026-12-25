@@ -13,6 +13,8 @@ from playwright.sync_api import expect
 from helpers import PRODUCES
 from rsched.core.paths import atomic_write_json
 
+from .helpers import confirm_modal
+
 
 def _queue(ui, *, pid="pc-20260827-030000-aaaaaa", kind="create_routine", routine="uir",
            fields=None, summary="routine 'fau-comms-steward' from pattern 'general-task'",
@@ -71,6 +73,25 @@ def test_discard_confirms_then_tells_the_proposer(ui, ui_page):
     assert not (ui.routines / "fau-comms-steward").exists()
     msg = next((ui.routines / "uir" / "inbox").glob("msg-pending-*.json"))
     assert "discarded" in json.loads(msg.read_text())["text"]
+
+
+def test_a_cancelled_discard_does_nothing_and_says_nothing(ui, ui_page):
+    """Cancelling is a choice, not a failure: no error toast, and both cards keep working."""
+    _queue(ui)
+    _queue(ui, pid="pc-20260827-040000-cccccc", kind="recipe-revision",
+           fields={"lines": ["main.md — tighten step 2"]})
+    ui_page.goto(f"{ui.url}/#/questions")
+    discards = ui_page.get_by_role("button", name="discard")
+    expect(discards).to_have_count(2)
+    for i in range(2):
+        discards.nth(i).click()
+        confirm_modal(ui_page, "cancel")
+        expect(ui_page.locator(".modal-overlay")).to_have_count(0)
+        ui_page.wait_for_timeout(200)
+        # read once: a retrying assertion would outwait an error toast and pass
+        assert not ui_page.locator("#toast").is_visible(), ui_page.locator("#toast").inner_text()
+        expect(discards.nth(i)).to_be_enabled()
+    assert len(list((ui.routines / ".control" / "pending-creations").glob("pc-*.json"))) == 2
 
 
 def test_the_header_badge_counts_a_standing_proposal_until_it_is_decided(ui, ui_page):
@@ -172,6 +193,9 @@ def test_two_gaps_from_one_commit_are_one_card(ui, ui_page):
     expect(card).to_have_count(1)
     expect(card).to_have_attribute("data-drift-count", "2")
     expect(card).to_contain_text("lost 2 permissions")
+    # the heading counts what the reader decides: cards, not the records behind one
+    heading = ui_page.locator(".q-group-head", has_text="Library drift")
+    expect(heading.locator(".q-group-count")).to_have_text("1")
     expect(card).to_contain_text("faf62a6d")
     # both gaps are named on the one card — grouping folds the duplication, not the content
     expect(card).to_contain_text("secret:ZULIP_API_KEY")

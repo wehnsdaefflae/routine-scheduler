@@ -121,7 +121,7 @@ Pinned by `tests/test_global_pause.py` (intake, boot `reconcile`, and the delive
 
 ## Monitor + cancel
 
-- The conversation rail (`static/views/conversations/bg-tasks.js`, mounted by `static/views/conversations/page.js`)
+- The conversation rail (`static/views/conversations/bg-tasks.js`, mounted by `static/views/conversations/rail.js`)
   shows a **background** card per task: its state chip and label, a cancel button while it runs,
   the time it has been running, and — once terminal — whether its result reached this
   conversation (`delivered` / `awaiting delivery`), a link to the task's own run page, and each
@@ -226,10 +226,9 @@ cannot offer.
 - **The console renders those payloads in ONE place** — `static/components/transcript/obs-background.js`,
   which owns every ending a backgrounded call can have (`started`, `cancelled`, `unread`,
   `abandoned`) and the `kill` confirmation that ends one. Its own module because a background
-  call has four endings where every other kind has one, and because `components/transcript/transcript.js`
-  sits at its ratchet ceiling. Each ending has its own row state, and the states are the ones the
-  payload distinguishes rather than a tidier shorter list: `running` (dashed — no verdict exists
-  yet), `lost` (a result nobody read) and `cancelled` (solid — the one ending whose reason is
+  call has four endings where every other kind has one. Each ending has its own row state, and
+  the states are the ones the payload distinguishes rather than a tidier shorter list:
+  `running` (dashed — no verdict exists yet), `lost` (a result nobody read) and `cancelled` (solid — the one ending whose reason is
   known; `static/styles/obs.css`). F723 is what that costs when it is missing: a cancelled call matched
   no branch, fell through to the ordinary util branch, and rendered `undefined → exit undefined`
   with no state at all, while `kill handle=bg1` read **"sub-workflow #undefined terminated"** —

@@ -1,143 +1,68 @@
-// The run rail's JOBS section: which of the routine's jobs THIS run worked, and which one it is
-// working on right now (rsched/fleet/jobs.py, docs/jobs.md). Operator order (F646): "routines with
-// tasks (like the 'fau' routine) need to display the task they're currently working on in the
-// right sidebar" — the run page is where a run is actually watched, and until now the open job
-// was visible only on the ROUTINE page, which shows the store rather than this run.
-//
-// It reads `GET /api/routines/{slug}/jobs`, the same read the routine page's panel makes: the
-// store already carries everything the rail needs — the ledger's open job for the live run, the
-// per-job outcome this run recorded, and each job's own history for a run that has ended. The
-// run's `status.json` carries only the open job's ID and the engine CLEARS it at close-out, so
-// it is the wrong source for a page that is read long after the run.
-//
-// Two shapes, by whose ledger it is:
-//   - the ledger names THIS run → the open job leads, then what is still due, then what this
-//     run checkpointed;
-//   - an older run → each job whose history holds an entry for this run id, with the outcome it
-//     recorded then. A job checkpointed more than five times since is no longer in the served
-//     history and is simply not claimed.
-//
-// Like the oversight strip, the section is ADDED only once there is something in it, and its
-// caption is `jobs` — the same word the routine page's panel uses, so one vocabulary names the
-// layer on both surfaces. A routine without the job layer gains no caption at all: an
-// always-present, always-empty rail card teaches a reader to skip the section.
+// The rail's JOBS section: which of the routine's jobs this run is working on, is owed, or
+// checkpointed (docs/jobs.md). It reads the routine's job store, as the routine page's panel does: the
+// run's own status names only the open job, and the engine clears that when the run ends.
 
 import { api } from "/static/data/api.js";
+import { pollWhileLive } from "/static/lib/poll.js";
 import { chip, el } from "/static/lib/util.js";
 
+const POLL_MS = 5000;
+const LAST_MS = 1500;
 const STATE_CHIP = { active: "idle", paused: "paused", done: "finished" };
 const OUTCOME_CHIP = { advanced: "ok", "no-work": "idle", blocked: "paused", deferred: "partial" };
-// open first — "what is it doing NOW" is the question this section exists to answer.
+// what it is doing NOW leads
 const RANK = { open: 0, due: 1, done: 2 };
 
-/** What this run has to do with each job: `open` / `due` / `done`, or nothing at all. */
-function forThisRun(data, runId) {
-  const ledger = data.run || {};
-  const mine = ledger.run_id === runId;
-  const rows = [];
-  for (const job of data.jobs || []) {
-    if (mine) {
-      if (job.open) rows.push({ job, mark: "open", brief: job.brief, note: job.carry });
-      else if (job.done) rows.push({ job, mark: "done", outcome: job.done,
-                                     note: job.last?.summary });
-      else if (job.due) rows.push({ job, mark: "due", note: (job.why || [])[0] });
-    } else {
-      const was = (job.history || []).find((h) => h.run === runId);
-      if (was) rows.push({ job, mark: "done", outcome: was.outcome, note: was.summary });
-    }
+/** What this run has to do with one job as `{ mark, note, outcome? }`, or null. The store's ledger
+ *  belongs to the routine's LATEST run; an older one is known by the entry it left in the job's
+ *  history, which keeps only the last few. */
+function partOf(job, runId, ledgerIsOurs) {
+  if (!ledgerIsOurs) {
+    const entry = (job.history || []).find((h) => h.run === runId);
+    return entry ? { mark: "done", outcome: entry.outcome, note: entry.summary } : null;
   }
-  return rows.sort((a, b) => RANK[a.mark] - RANK[b.mark]);
+  if (job.open) return { mark: "open", note: job.carry || job.brief };
+  if (job.done) return { mark: "done", outcome: job.done, note: job.last?.summary };
+  return job.due ? { mark: "due", note: job.why?.[0] } : null;
 }
 
-function markChip(r) {
-  if (r.mark === "open") return chip("working on it now", "running");
-  if (r.mark === "due") return chip("due this run", "queued");
-  return chip(r.outcome || "checkpointed", OUTCOME_CHIP[r.outcome] || "");
+function markChip({ mark, outcome }) {
+  if (mark === "open") return chip("working on it now", "running");
+  if (mark === "due") return chip("due this run", "queued");
+  return chip(outcome || "checkpointed", OUTCOME_CHIP[outcome] || "");
 }
 
-function jobNode(r) {
-  const job = r.job;
-  const kids = [
+function jobNode({ job, part }) {
+  return el("div", { "data-run-job": job.id, "data-job-mark": part.mark },
     el("div", { class: "rj-title" }, el("b", {}, job.title || job.id)),
-    el("div", { class: "small" }, markChip(r), " ",
-      chip(job.state, STATE_CHIP[job.state] || "")),
+    el("div", { class: "small" }, markChip(part), " ", chip(job.state, STATE_CHIP[job.state] || "")),
     el("div", { class: "rj-where faint small mono" }, `${job.id} · ${job.workspace || ""}`),
-  ];
-  // The note is the one line that says what this job IS about: the brief while it is open, the
-  // checkpoint summary once it is not, the carry when something was left owed. Full text on
-  // hover — the rail is narrow and a brief is a paragraph.
-  if (r.note) kids.push(el("div", { class: "faint small prose", title: r.note }, r.note));
-  else if (r.mark === "open" && r.brief) {
-    kids.push(el("div", { class: "faint small prose", title: r.brief }, r.brief));
-  }
-  return el("div", { "data-run-job": job.id, "data-job-mark": r.mark }, ...kids);
+    // the rail is narrow and a brief is a paragraph: the whole of it is the tooltip
+    part.note ? el("div", { class: "faint small prose", title: part.note }, part.note) : null);
 }
 
-/**
- * Mount the rail's jobs section. `rail` is the shared rail component, `runId` this run's id and
- * `isLive` the view's own liveness predicate. Returns `{ refresh, stop }`; nothing is added to
- * the rail until a read finds a job this run has something to do with.
- */
+function jobNodes(store, runId) {
+  if (store.enabled === false) return [];
+  const ledgerIsOurs = store.run?.run_id === runId;
+  return (store.jobs || []).map((job) => ({ job, part: partOf(job, runId, ledgerIsOurs) }))
+    .filter(({ part }) => part)
+    .sort((a, b) => RANK[a.part.mark] - RANK[b.part.mark])
+    .map(jobNode);
+}
+
+/** Add the section if the first read finds a job this run has to do with, and then keep it current:
+ *  while the run is live, and once more after it ended, whose close-out settles the open job. Most
+ *  routines keep no jobs; one read tells, and nothing asks again. */
 export function mountRunJob(rail, { slug, runId, isLive }) {
-  let body = null;
-  let timer = null;
-  let stopped = false;
-  let loadedOnce = false;
   const host = el("div", { class: "runjob" });
-
-  function paint(rows) {
-    if (!rows.length) {
-      if (body) rail.toggle("jobs", false);
-      return;
-    }
-    if (!body) {
-      body = rail.add("jobs", host);
-    } else {
-      rail.toggle("jobs", true);
-    }
-    host.replaceChildren(...rows.map(jobNode));
-  }
-
-  async function refresh() {
-    let data;
-    try {
-      data = await api(`/api/routines/${slug}/jobs`);
-    } catch {
-      // A first read that fails says nothing: the overwhelming majority of routines keep no
-      // jobs, so a card reading "jobs could not be read" would be noise on almost every run
-      // page. Once the section exists, a failed refresh keeps the last render instead.
-      return;
-    }
-    loadedOnce = true;
-    if (stopped) return;
-    paint(data.enabled === false ? [] : forThisRun(data, runId));
-  }
-
-  // The poller is self-defending (subrun-tree.js holds the same guard): `isLive` reads a state
-  // variable frozen at whatever it held when the view was torn down, so a forgotten stop()
-  // would leave a GET running for the rest of the browser session.
-  let wasLive = !!(isLive && isLive());
-  function poll() {
-    if (timer) clearTimeout(timer);
-    timer = null;
-    if (stopped || !host.isConnected) return;
-    const live = !!(isLive && isLive());
-    // While the run works, the ledger changes under it — a job opens, another is checkpointed.
-    // Once it ends, ONE more read: close-out clears the open job and carries what was never
-    // checkpointed, so a rail frozen at the last live poll would go on saying "working on it
-    // now" about a run that has finished.
-    if (!live && !wasLive) return;
-    wasLive = live;
-    timer = setTimeout(async () => {
-      if (stopped || !host.isConnected) return;
-      await refresh();
-      poll();
-    }, live ? 5000 : 1500);
-  }
-
-  refresh().then(poll);
-  return {
-    refresh() { if (!stopped) { refresh().then(() => { if (loadedOnce) poll(); }); } },
-    stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; },
-  };
+  return pollWhileLive(host, async (mayPaint) => {
+    const store = await api(`/api/routines/${slug}/jobs`);
+    const added = rail.has("jobs");
+    if (added && !mayPaint()) return;
+    const nodes = jobNodes(store, runId);
+    if (!added && !nodes.length) return;
+    host.replaceChildren(...nodes);
+    if (added) rail.toggle("jobs", nodes.length > 0);
+    else rail.add("jobs", host);
+  }, { isLive, everyMs: POLL_MS, lastMs: LAST_MS });
 }

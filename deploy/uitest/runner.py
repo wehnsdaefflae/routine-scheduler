@@ -1,21 +1,9 @@
-"""The `uitest` service's whole process: run the jobs callers put in the spool (protocol.py).
+"""The `uitest` service's one process: run the jobs callers put in the spool (protocol.py).
 
-Jobs run CONCURRENTLY, each in a process group of its own: serializing the heavy ones is the
-gate lock's job (`flock /tmp/rsched-gates.lock`, held by the caller for as long as its job
-runs), exactly as it was when the gate ran pytest in the engine container — a browser preflight
-must not queue for half an hour behind another gate's browser stage.
-
-A job's environment is the runner's own (HOME, PATH, the image's venv) plus what the caller was
-allowed to carry, with the job's own directory first on PYTHONPATH — that is where a caller puts
-a plugin the job must load from wherever the caller ran (the gate carries its `gate_progress`),
-since this container mounts only the checkout.
-
-Each job also comes back with the PEAK MEMORY of this container's own cgroup for its duration
-(cgroupmem.py, carried in `result.json` — protocol.py): this process is the only one that can
-read that cgroup, since the caller lives in another container. It says "this stage peaked at
-N GB of its M GB ceiling" and it can NEVER say "no OOM occurred" — a restart starts a fresh
-cgroup, so only the host's `journalctl -k` settles that. Measuring is best-effort throughout: it
-cannot change a job's outcome by one bit.
+Jobs run CONCURRENTLY, each in a process group of its own: serializing the heavy ones belongs to the
+gate lock the caller holds. A job's environment is the runner's own plus what the caller may carry,
+with the job's directory first on PYTHONPATH — where a caller puts a module that lives outside the
+checkout. Measuring a job's memory (cgroupmem.py) never changes its outcome.
 """
 from __future__ import annotations
 
@@ -58,12 +46,7 @@ def _end(job: Job) -> None:
 
 
 def _finish(job: Job, code: int) -> None:
-    """Close the job out: its measurements first, then the `exit` file that means "finished".
-
-    That order is the protocol's (protocol.py): a caller which sees `exit` sees a complete
-    result. The measurement is best-effort and `Watch.finish` never raises, so a cgroup that
-    could not be read costs the job nothing — its result simply carries no memory reading.
-    """
+    """Close the job out: its measurements first, then the `exit` file that means "finished"."""
     job.log.close()
     protocol.write_result(job.path, {protocol.MEMORY: job.watch.finish()})
     protocol.write_atomic(job.path / "exit", f"{code}\n")
@@ -72,9 +55,8 @@ def _finish(job: Job, code: int) -> None:
 def start(path: Path, root: Path, exclusive: bool = True) -> Job | None:
     """Start the job in `path`, or finish it at once with exit 2 when it cannot run.
 
-    `exclusive` is False when another job is already running in this container: the memory
-    cgroup belongs to the CONTAINER, not to a job, so a reading taken while two jobs share it
-    cannot be attributed to either and says so rather than pretending (cgroupmem.py).
+    `exclusive` is False when another job is already running here: the memory cgroup is the
+    container's, so neither reading can then be attributed to one job.
     """
     log = (path / "log").open("ab")
     watch: cgroupmem.Watch | None = None
@@ -136,8 +118,7 @@ def pending(root: Path, running: dict[str, Job]) -> list[Path]:
 def step(root: Path, running: dict[str, Job]) -> None:
     """One pass: start what is new, end what was cancelled, record what exited."""
     for path in pending(root, running):
-        # Jobs run concurrently and the memory cgroup is the CONTAINER's: once a second job is
-        # in it, neither reading belongs to one job alone, and both say so (cgroupmem.py).
+        # A second job in the container's one cgroup spoils the first one's reading as well.
         if job := start(path, root, exclusive=not running):
             for other in running.values():
                 other.watch.overlapped = True

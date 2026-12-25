@@ -41,8 +41,8 @@ DEFAULT_ROOT = "/mnt/sshd_volume1/rsched-backup"
 
 #: The file `deploy/backup.sh` appends one row per attempt per tier to, under the routines home's
 #: `.control/`, where a sandboxed run can read it: `{at, tier, outcome, elapsed_s}` plus `note` or
-#: `transferred`. `outcome` is `complete`, `failed` (rsync's own exit), `killed` (cut short at the
-#: unit's bound) or `refused` (the target was no mounted disk). A SIGKILL leaves no row.
+#: `transferred`. `outcome` is `complete`, `failed` (the copy or its promotion), `killed` (cut short
+#: at the unit's bound) or `refused` (the target was no mounted disk). A SIGKILL leaves no row.
 ATTEMPTS_FILE = "backup-attempts.jsonl"
 
 #: How a tier's label is spelled in the attempts file.

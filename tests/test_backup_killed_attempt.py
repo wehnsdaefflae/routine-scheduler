@@ -1,15 +1,8 @@
-"""D299/F931: the backup outcome that HAPPENS is the one that must be recorded. 0.603.0 gave
-`deploy/backup.sh` three record sites — the local tier completing, the off-box tier completing,
-the off-box tier failing with a non-zero rsync — and all three are reached only by a script that
-runs to its own end, while on this host the off-box tier's usual ending is a SIGTERM at the
-unit's `TimeoutStartSec` that kills bash inside rsync before any of them (measured 2026-11-24
-from the unit itself: `Result=timeout`, `ExecMainStatus=15`, started 01:13:20, killed 07:13:20,
-beside a `backup-attempts.jsonl` holding exactly one row for that night, `local complete`) — so
-the record D299 exists for was blind to the failure D299 was filed about, and a reader could not
-tell "killed at its bound" from "never ran at all". These tests signal the process GROUP because
-that is the measured path: systemd's default `KillMode=control-group` kills the rsync and lets
-bash's wait return so the trap runs, while a signal delivered to bash ALONE leaves the trap
-pending behind the foreground child and records nothing.
+"""The backup outcome that HAPPENS is the one that is recorded: a night cut short by the unit's
+own bound leaves a `killed` row, so a reader can tell it from one that never ran.
+These tests signal the process GROUP because that is what systemd's default
+`KillMode=control-group` does: it kills the rsync, bash's wait returns and the trap runs. A signal
+delivered to bash ALONE leaves the trap pending behind the foreground child and records nothing.
 """
 
 from __future__ import annotations
@@ -27,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from backup_builders import REAL_DATE, REAL_RSYNC, SHM
+from backup_builders import REAL_DATE, REAL_RSYNC, SHM, function_body
 from deploy_state_builders import DEPLOY, _env, _home
 from helpers import write_executable
 from rsched.readmodels.backup_state import ATTEMPTS_FILE, attempt_detail
@@ -35,7 +28,7 @@ from rsched.readmodels.backup_state import ATTEMPTS_FILE, attempt_detail
 BACKUP_SH = DEPLOY / "backup.sh"
 
 #: An rsync stub that hands the LOCAL tier's call to the real rsync and HANGS on the off-box
-#: one, so the night is killed where this host's nights are killed. `--delete-excluded` is the
+#: one, so the night is killed inside the off-box copy. `--delete-excluded` is the
 #: off-box call's own flag (the local tier never passes it).
 HANGING_OFFBOX_RSYNC = f"""#!/bin/sh
 for arg in "$@"; do
@@ -103,8 +96,7 @@ def _stop(proc: subprocess.Popen) -> None:
     """End `proc` and CLOSE ITS PIPES. The pipes are the part worth a helper: this suite drives
     the script to a signal rather than to `communicate()`, so the two stream objects are still
     open at teardown — and pytest's `unraisableexception` plugin promotes the resulting
-    `ResourceWarning` into a test failure that names no assertion at all (measured 2026-11-24:
-    two tests red, both for this and not for anything about the backup).
+    `ResourceWarning` into a test failure that names no assertion at all.
     """
     if proc.poll() is None:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -126,7 +118,7 @@ def _wait_for(predicate, timeout: float = 60.0, interval: float = 0.25):
 
 
 def test_a_night_killed_at_the_units_bound_is_recorded_as_killed(home, tmp_path):
-    """THE DEFECT THIS FIXES. The off-box tier is inside its rsync when systemd's timeout fires,
+    """The off-box tier is inside its rsync when systemd's timeout fires,
     and the record must say so — with the tier, the elapsed seconds and the cause — instead of
     holding only the local tier's row and leaving the night indistinguishable from one where the
     off-box step never ran."""
@@ -160,11 +152,9 @@ def test_a_night_killed_at_the_units_bound_is_recorded_as_killed(home, tmp_path)
 def test_the_local_tier_is_not_blamed_for_a_night_killed_off_box(home, tmp_path):
     """One row per tier per attempt: the local tier records its OWN completion and the killed row
     names the tier that was actually running, so a reader is never told the completed local
-    snapshot was cut short. What this does NOT prove, measured red-first on 2026-11-24 rather
-    than assumed: removing the marker-clearing at the LOCAL tier's record site leaves this test
-    green, because the off-box tier overwrites the marker when its own attempt starts — the
-    double-record property is proven by `test_every_record_site_clears_the_in_flight_marker`,
-    which reads the sites themselves, while this one proves the ATTRIBUTION.
+    snapshot was cut short. This proves the ATTRIBUTION only: an attempt left open after its end
+    would pass here, and
+    `test_ending_an_attempt_closes_it_even_when_its_row_could_not_be_written` is what refuses it.
     """
     base, local, offbox = _roots(tmp_path)
     attempts = tmp_path / "attempts.jsonl"
@@ -261,10 +251,8 @@ exec "$@"
 
 
 def test_an_offbox_attempt_killed_during_its_ssh_prepare_is_recorded(home, tmp_path):
-    """THE REMAINING RACE. The prepare step is an ssh round trip that STAMPS the far end, and the
-    in-flight marker used to go up only after it returned — so a kill in between left the handler
-    with nothing to record and the night with no off-box row at all, exactly the blindness the
-    killed row exists to end. The far end says an attempt started; the record must agree."""
+    """The prepare step is an ssh round trip that STAMPS the far end, so a kill before it returns
+    must leave a row too: the far end says an attempt started, and the record must agree."""
     base, local, offbox = _roots(tmp_path)
     attempts, held = tmp_path / "attempts.jsonl", tmp_path / "prepare-held"
     proc = _start(home, local, attempts,
@@ -286,25 +274,66 @@ def test_an_offbox_attempt_killed_during_its_ssh_prepare_is_recorded(home, tmp_p
         shutil.rmtree(base, ignore_errors=True)
 
 
-def test_the_offbox_marker_goes_up_before_the_far_end_is_touched():
-    """The ORDER itself, read off the source: every far-end contact in `mirror_offbox_ssh` comes
-    after its in-flight marker, so no reachable kill can fall between the two. A test that only
-    drives the prepare window would stay green if a later step grew a new round trip ahead of
-    the marker."""
-    body = BACKUP_SH.read_text(encoding="utf-8")
-    body = body[body.index("mirror_offbox_ssh() {"):]
-    body = body[:body.index("\n}\n")]
-    marker = body.index('ATTEMPT_IN_FLIGHT_TIER="offbox"')
-    for contact in ("offbox_remote_prepare", "offbox_remote_promote", "rsync -a --delete"):
-        assert body.index(contact) > marker, (
-            f"`{contact}` reaches the far end before the in-flight marker is set, so a kill "
-            f"between the two records no off-box attempt at all")
+@pytest.mark.parametrize(("tier", "expected"), [
+    ("local", [("local", "killed")]),
+    ("offbox", [("local", "complete"), ("offbox", "killed")]),
+])
+def test_an_attempt_killed_while_its_target_attaches_is_recorded(home, tmp_path, tier, expected):
+    """Reaching the target is already the attempt: an autofs mount attaches on that first access,
+    and a wedged disk or NAS hangs right there, before the mount check and the stamp."""
+    base, local, offbox = _roots(tmp_path)
+    attempts, reached = tmp_path / "attempts.jsonl", tmp_path / "share-reached"
+    target = {"local": local, "offbox": offbox}[tier]
+    hanging_ls = (f'#!/bin/sh\nif [ "$1" = {shlex.quote(str(target.parent))} ]; then\n'
+                  f'  : > {shlex.quote(str(reached))}; sleep 300\nfi\n'
+                  f'exec {shutil.which("ls")} "$@"\n')
+    proc = _start(home, local, attempts, stubs={"ls": hanging_ls},
+                  overrides={"MIRROR_ROOT": str(offbox)})
+    try:
+        assert _wait_for(reached.is_file), "the script never reached for its target"
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        rows = _rows(attempts)
+        assert [(r["tier"], r["outcome"]) for r in rows] == expected, rows
+    finally:
+        _stop(proc)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_a_local_attempt_killed_while_it_writes_its_stamp_is_recorded(home, tmp_path):
+    """The local tier keeps the same order: once its stamp exists, a signal leaves a row."""
+    base, local, _ = _roots(tmp_path)
+    attempts = tmp_path / "attempts.jsonl"
+    hanging_date = (f'#!/bin/sh\n[ "$*" = "+%F" ] && {{ echo 2026-11-24; exit 0; }}\n'
+                    f'[ "$*" = "-Iseconds" ] && sleep 300\nexec {REAL_DATE} "$@"\n')
+    proc = _start(home, local, attempts, stubs={"date": hanging_date})
+    try:
+        assert _wait_for((local / ".rsched-backup-started").is_file), "no attempt was stamped"
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=60)
+        rows = _rows(attempts)
+        assert [(r["tier"], r["outcome"]) for r in rows] == [("local", "killed")], rows
+    finally:
+        _stop(proc)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.parametrize("transport", ["mirror_offbox_share", "mirror_offbox_ssh"])
+def test_the_offbox_attempt_begins_before_anything_else_happens(transport):
+    """The ORDER itself, read off the source: the attempt is opened by the first statement after
+    the declarations, so whatever contact with the far end a later change adds, it cannot come
+    first. Naming the contacts instead would miss the next one."""
+    statements = [line.strip() for line in function_body(transport).splitlines()
+                  if line.strip() and not line.strip().startswith("#")]
+    declarations = [line for line in statements if line.startswith("local ")]
+    assert not any("$(" in line or "`" in line for line in declarations), declarations
+    assert statements[len(declarations)] == "begin_attempt offbox", statements[:4]
 
 
 def test_a_refused_offbox_target_is_recorded_rather_than_silent(home, tmp_path):
-    """An unmounted share is refused before any rsync, and that refusal had no record site: the
-    file then reads exactly as it does for a night where no off-box tier was configured. A reader
-    has to be able to tell "the share was not there" from "there is nothing to say"."""
+    """An unmounted share is refused before any rsync, and the refusal owes a row: without one the
+    file reads exactly as it does for a night where no off-box tier was configured. A reader has
+    to be able to tell "the share was not there" from "there is nothing to say"."""
     base, local, _ = _roots(tmp_path)
     attempts = tmp_path / "attempts.jsonl"
     doomed = tmp_path / "not-a-disk" / "rsched-backup"          # on the HOME's own filesystem
@@ -338,25 +367,17 @@ def test_the_clause_a_run_reads_names_a_cut_short_night_for_what_it_is(tmp_path)
     assert "cut short" in clause
 
 
-def test_every_record_site_clears_the_in_flight_marker():
-    """The marker is what the handler reads, so a site that records a row and leaves the marker
-    set would have the handler record the SAME attempt twice. Four sites write a row for an
-    attempt that is in flight; each must close it."""
-    source = BACKUP_SH.read_text(encoding="utf-8")
-    for call in ('record_attempt local complete "${LOCAL_STARTED_AT}"',
-                 'record_attempt offbox "failed" "${started_at}" "" "rsync exit ${rc}"',
-                 'record_attempt offbox complete "${started_at}" "${sent:-}"'):
-        after = source[source.index(call) + len(call):][:300]
-        assert 'ATTEMPT_IN_FLIGHT_AT=""' in after, (
-            f"the site `{call}` does not clear the in-flight marker, so a signal arriving "
-            f"afterwards records the same attempt a second time")
+def test_ending_an_attempt_closes_it_even_when_its_row_could_not_be_written():
+    """The open attempt is what the signal handler reads, so one left open after its end would be
+    recorded a second time, as killed. The last thing `end_attempt` does is close it,
+    unconditionally."""
+    assert function_body("end_attempt").splitlines()[-1] == '  ATTEMPT_TIER=""'
 
 
 def test_the_handler_re_raises_the_signal_it_handled():
     """A trap that returns normally makes bash exit 0, and systemd would read a killed night as a
     successful one — no OnFailure push, no failed unit, and the health watch left to notice the
     staleness days later. The handler removes itself and re-signals its own process."""
-    source = BACKUP_SH.read_text(encoding="utf-8")
-    body = source[source.index("on_terminated() {"):source.index("trap 'on_terminated TERM' TERM")]
+    body = function_body("on_terminated")
     assert 'trap - "${signal}"' in body
     assert 'kill -"${signal}" "$$"' in body

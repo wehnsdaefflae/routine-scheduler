@@ -1,28 +1,28 @@
-// Routine settings — GOAL: when this routine is finished for good and what one finished run
-// delivers. Open on arrival.
-//
-// The two halves have two owners and the page keeps them apart. The FINISH LINE is a setting —
-// the operator's, edited in the draft and saved by the page's one accept. WHAT A FINISHED RUN
-// DELIVERS is the recipe's `## Done when`, read-only here beside the verdicts the last runs gave
-// each line; it changes where the recipe changes. What a run must never do is neither: it is
-// guarded before the action, by permissions, general rules and reminders.
+// The GOAL group: when this routine is finished for good, and what one finished run delivers. The
+// first is a setting, the operator's, saved by the page's accept; the second is the recipe's and
+// read-only here. What a run must never do is neither: permissions, rules and reminders guard it.
 
 import { api } from "/static/data/api.js";
 import { TERMINAL } from "/static/lib/states.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
 import { fieldBlock, settingsGroup } from "/static/components/settings/field.js";
-import { doneWhenPanel, finishLineEditor } from "/static/views/routine/settings/finish-line.js";
+import { doneWhenPanel } from "/static/views/routine/settings/done-when.js";
+import { finishLineEditor } from "/static/views/routine/settings/finish-line.js";
 
+/** goalGroup(ctx) → { node, reload }; `reload` re-reads what the runs reported. */
 export function goalGroup(ctx) {
   const { slug, d, form } = ctx;
-  let info = null;                           // GET …/finish-line: what the runs reported
+  const reads = newestRead();
+  ctx.addDisposer(reads.dispose);
+  let info = null;                           // the finish-line read: what the runs reported
   const doneHost = el("div", {}, el("div", { class: "muted small" }, "reading the recipe…"));
 
   const finish = fieldBlock(form, "finish_line", (value, set) =>
     finishLineEditor({ value, info, set }), { noWas: true });
 
-  // Revise recipe works from a FINISHED run: the newest one is where the change is asked for.
+  // Revise recipe works from a FINISHED run: the newest one is where the change is asked for
   const reviseHref = () => {
     const done = (d.runs || []).find((r) => TERMINAL.has(r.state));
     return done ? `#/run/${done.run_id}?revise=1` : "";
@@ -35,8 +35,10 @@ export function goalGroup(ctx) {
   }
 
   async function reload() {
-    try { info = await api(`/api/routines/${slug}/finish-line`); }
-    catch { info = null; }
+    const isNewest = reads.begin();
+    const next = await api(`/api/routines/${slug}/finish-line`).catch(() => null);
+    if (!isNewest()) return;
+    info = next;
     finish.redraw();
     paintDone();
   }

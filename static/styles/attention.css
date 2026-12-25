@@ -1,9 +1,4 @@
-/* The attention block (D289): the seven classes, as a labelled lead above the narrative.
- *
- * Its own file because views.css is AT its size ratchet, and the house answer to a file at its
- * bar is a new file rather than prose squeezed out of the old one (static/index.html says so
- * where the sheets are linked). Every value is read from base.css's :root, so the block
- * inherits the palette instead of restating it. */
+/* The attention block: a finish message's seven classes, as a labelled lead above the narrative. */
 
 .att-block {
   display: flex;
@@ -33,11 +28,10 @@
 
 .att-detail { grid-column: 2; margin-top: 2px; white-space: pre-wrap; }
 
-/* The COMPACT register, on a routine card and in the table's last-run cell (D304): one line
- * per class — a coloured label and the run's own words, held to two lines, a click opening the
- * rest. No box per mark: a cell of five bordered boxes outweighed the routine it described.
- * The label's colour is the class's STATE: what needs him is summons, what went wrong is err,
- * what was met is ok. */
+/* The COMPACT register, on a routine card and in the table's last-run cell: one line per class, its
+   label coloured by the class's STATE (what needs a person is summons, what went wrong err, what
+   was met ok) and the run's own words beside it. No box per mark, or the cell would outweigh its
+   routine. */
 
 .att-compact {
   display: grid;
@@ -66,9 +60,7 @@
 .att-mark[data-att-class="e"] .att-mark-label { color: var(--err); }
 .att-mark[data-att-class="f"] .att-mark-label { color: var(--iris); }
 
-/* Two lines, then a click — never an ellipsis on one line, which put the blocked class (the one
- * most likely to need him) out of reach at phone width. The clamp is vertical, so nothing is cut
- * sideways and the whole text stays one click away on any device. */
+/* Two lines, then a click. The clamp is vertical, so nothing is cut sideways on a phone. */
 .att-mark-text {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

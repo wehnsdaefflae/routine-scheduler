@@ -1,16 +1,16 @@
-/* rsched — view-specific styling (dashboard bays, log feed, transcript, decisions, setup…).
-   Design tokens + primitives live in base.css. */
+/* The views' own rules: the fleet, the transcript, conversations, settings, abilities, the Library,
+   stats and the side rails. They build only on base.css's tokens and primitives, and add no colour.
+   A surface with a sheet of its own is styled there. */
 
-/* Action timing stays quiet beside the transcript; motion follows elapsed time. */
+/* An action row's timing line: quiet, and pulsing only while the action runs. */
 .action-time { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; }
 .action-time-bar { width: 100px; height: 5px; accent-color: var(--signal); }
 .action-time-bar::-webkit-progress-bar { background: var(--rule); border-radius: 3px; }
 .action-time-bar::-webkit-progress-value { background: var(--signal); border-radius: 3px; }
 .action-time.running .action-time-bar::-webkit-progress-value { transition: width 250ms linear; }
 .action-time-label { font-variant-numeric: tabular-nums; }
-/* The ✕ that stops the RUNNING call (F586 / D160-C, components/transcript/action-time.js). Quiet until it is
-   reached for: it sits on every running row, so a permanently red button would read as an alarm
-   about ordinary work. The destructive colour arrives on hover/focus, where the intent is. */
+/* The control that stops the RUNNING call sits on every running row, so it is quiet at rest and
+   takes the destructive colour on hover and focus. */
 .action-cancel { margin-left: auto; padding: 0 7px; line-height: 1.6; font-size: 12px;
   background: transparent; color: var(--ink-3); border: 1px solid var(--rule-2);
   border-radius: var(--r2); cursor: pointer; }
@@ -44,15 +44,14 @@
 }
 .card .actions { display: flex; gap: 8px; margin-top: 2px; flex-wrap: wrap; }
 .card .problem { color: var(--err); font-size: var(--t-s); }
-/* run-history heartbeat strip (views/routines/heartbeat.js) — card row + list-view cell */
+/* the run-history strip (views/routines/heartbeat.js): a card's row and a table cell */
 .heartbeat { display: block; width: 147px; max-width: 100%; height: 24px; }
 .heartbeat .hb-ok { fill: var(--ok); } .heartbeat .hb-partial { fill: var(--warn); }
 .heartbeat .hb-failed { fill: var(--err); } .heartbeat .hb-aborted { fill: var(--ink-3); }
 .heartbeat .hb-active { fill: var(--live); } .heartbeat .hb-empty { fill: var(--rule); }
 .heartbeat a.hb-bar:hover rect:last-child { opacity: 0.7; }
 td.hb-cell { min-width: 155px; }
-/* stacked (base.css `table.list.stack`, ≤860px) the row is a flex card and a 155px floor on one
-   line is a column rule with no column to keep */
+/* stacked, the row is a card with no column to keep, so the floor on the cell's width goes */
 @media (max-width: 860px) { table.list.stack td.hb-cell { min-width: 0; } }
 /* live: the left edge breathes signal while a run is in flight */
 .card.live { border-color: color-mix(in srgb, var(--live) 38%, transparent); }
@@ -60,8 +59,7 @@ td.hb-cell { min-width: 155px; }
   content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--signal);
   box-shadow: 0 0 12px 1px var(--live-dim); animation: pulse 1.6s infinite;
 }
-/* blocked on a person: SUMMONS, and the only card that is allowed to shout. It must not read
-   as the same colour as a live run beside it — a run that is working needs nothing from you. */
+/* blocked on a person: SUMMONS, which a live run beside it never wears */
 .card.attention {
   border-color: color-mix(in srgb, var(--summons) 55%, transparent);
   box-shadow: 0 0 0 1px var(--summons-dim), 0 0 30px -12px var(--summons), var(--lift-2);
@@ -81,37 +79,29 @@ td.hb-cell { min-width: 155px; }
 }
 .weekpanel summary:hover { color: var(--ink-2); }
 .weekgrid { margin-top: 8px; position: relative; }
-/* two-day zoom: the name column sits OUTSIDE the scroll area; the seven-day SVG is laid out
-   at true pixel scale inside it, two day columns per visible width */
+/* two-day zoom: the seven-day SVG is laid out at its true scale inside the scroll area, two day
+   columns per visible width, and the name column sits OUTSIDE it */
 .weekgrid .wg-wrap { display: flex; align-items: flex-start; }
-/* The name column's width has ONE definition, here: week-grid.js reads `--wg-names-w` off the
-   grid to lay the SVG out beside it, so the two cannot drift (it used to mirror the number as a
-   JS constant with a comment asking the next person to keep them equal). At the old 120px the
-   fleet's lane names all truncated to their shared prefix — "⛓ Instance · Ni…", "⛓ Instance ·
-   Tr…", "⛓ Professional …" twice — so the column that says WHOSE bars these are said the same
-   thing on four rows. 200px reads them; the phone keeps 120 because there the day span is the
-   scarce thing. */
+/* The name column's width has ONE definition: week-grid.js reads `--wg-names-w` off the grid to lay
+   the SVG out beside it. It holds a lane's name past the prefix the lanes share. */
 .weekgrid { --wg-names-w: 200px; }
 .weekgrid .wg-names { flex: 0 0 var(--wg-names-w); max-width: var(--wg-names-w); min-width: 0; }
 .weekgrid .wg-names-head { height: 22px; }
 @media (max-width: 860px) { .weekgrid { --wg-names-w: 120px; } }
-/* On a phone 120px is eleven characters, so "Professional · Daily" and "Professional ·
-   Weekly" both render as "Professional …" and the column that says whose bars these are
-   says the same thing on four rows. The strip scrolls sideways inside its own box, so the
-   names can take a bigger share of it than the days can. */
+/* The strip scrolls sideways inside its own box, so the names keep the larger share: narrower,
+   every lane reads as its shared prefix. */
 @media (max-width: 560px) { .weekgrid { --wg-names-w: 165px; } }
 .weekgrid .wg-lane-label { display: flex; align-items: center; height: 22px; line-height: 22px;
   font-size: 11px; color: var(--ink-2); text-decoration: none; padding-right: 8px; }
 .weekgrid .wg-lane-label .wg-name { min-width: 0; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 .weekgrid a.wg-lane-label:hover { color: var(--ink); }
-/* The row's identity key: one stripe per member in fire order, shaped like the bars it
-   explains. `flex: 0 0 auto` so the name gives way first — a six-member lane still reads. */
+/* The row's identity key: one stripe per member in fire order, shaped like the bars it explains. It
+   never shrinks, so the name gives way first. */
 .weekgrid .wg-key { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto;
   margin-right: 6px; }
 .weekgrid .wg-key .id-swatch { width: 5px; height: 10px; border-radius: 2px; margin-right: 0; }
-/* a strip row that chains a whole lane is named for the lane, not a routine — iris, the
-   structure colour, with no link (a lane has no page of its own) */
+/* a row that chains a whole lane is named for the lane, which has no page to link to: iris */
 .weekgrid .wg-lane-label.chained { color: var(--iris); }
 .weekgrid .wg-scroll { flex: 1; min-width: 0; overflow-x: auto; }
 .weekgrid svg.wg { display: block; }
@@ -138,18 +128,18 @@ td.hb-cell { min-width: 155px; }
   border: 1px dashed var(--rule); border-radius: 6px; }
 .weekgrid .wg-dropzone.armed { color: var(--err); border-color: var(--err); }
 
-/* the routine's identity color (charts.slugColor) — the same hue its week-strip bars use;
-   with the strip's legend retired, this swatch on the row/card IS the color mapping */
+/* the routine's identity colour, the hue its week-strip bars use: this swatch is the colour's only
+   legend */
 .id-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px;
   margin-right: 7px; flex: 0 0 auto; vertical-align: baseline; }
-/* a paused (disabled) routine reads dimmed — the state column folded into history/row styling */
+/* a paused routine reads dimmed */
 table.list tr.disabled-row td { opacity: 0.55; }
 
 /* ---------- log: stats strip + feed rows ---------- */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 14px 0 6px; }
 /* a prompt-cache read share under half: the prefix is being re-written, not re-read */
 .num.cache-low { color: var(--err); }
-/* a count worth reading twice — e.g. compression rejections outnumbering applications */
+/* a count worth reading twice */
 .num.warn { color: var(--warn); }
 .stat {
   background: var(--plate);
@@ -162,8 +152,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .stat .s { font-size: 11px; color: var(--ink-2); font-family: var(--f-display); margin-top: 3px; }
 .stat.live .v { color: var(--live); } .stat.warn .v { color: var(--warn); }
 .stat.err .v { color: var(--err); }
-/* `amber` is the tone activity-feed.js asks for: worth a look, nothing wrong — which is warn
-   in this palette. Cyan would have read as "this is running". */
+/* `amber` is the tone activity-feed.js asks for: worth a look, nothing wrong */
 .stat.amber .v { color: var(--warn); }
 .logbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .logbar select, .logbar input[type=text] { width: auto; }
@@ -185,14 +174,11 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .logbody { padding: 12px 14px 16px; border-top: 1px solid var(--rule); background: var(--deck-2); }
 
 /* ---------- transcript / conversation ---------- */
-/* Every text surface below carries `overflow-wrap: anywhere`, and it is load-bearing rather than
-   cosmetic. A transcript is full of tokens with no break opportunity — a commit sha, a run id, a
-   base64 blob (a PATH is fine: Chrome breaks after `/`). Without it the token overflows its block
-   and widens the DOCUMENT; on a phone the layout viewport grows to match, and `.topbar` — which is
-   `position: fixed; inset: auto 0 0 0`, i.e. sized against that viewport — is laid out across the
-   wider box, pushing the tail of its nine icons off the physical screen. That is the whole of F439:
-   the bottom bar looked like it was dropping destinations, and was in fact being stretched.
-   tests/ui/test_mobile_nav.py holds the invariant (the document must never scroll sideways). */
+/* Every text surface below carries `overflow-wrap: anywhere`, and it is load-bearing: a transcript
+   is full of tokens with no break opportunity (a sha, a run id, a base64 blob). One that overflowed
+   would widen the DOCUMENT, and on a phone the fixed bottom bar is laid out across that width, its
+   last icons off the screen. `tests/ui/test_mobile_nav.py` holds the page to never scrolling
+   sideways. */
 .transcript { display: flex; flex-direction: column; gap: 11px; }
 .turn { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--plate); }
 .turn .say { padding: 11px 14px; display: flex; gap: 9px; align-items: flex-start; flex-wrap: wrap; }
@@ -200,7 +186,7 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .turn .say .n { color: var(--signal); font-size: var(--t-xs); font-weight: 600; white-space: nowrap; }
 .turn .say .ts { color: var(--ink-3); font-size: var(--t-xs); white-space: nowrap; }
 .turn .say .saytext { flex: 1; min-width: 200px; font-family: var(--f-prose); font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
-/* a captured note (the turn-free `note` field, engine-filed to state/notes.md) */
+/* a captured note: the turn-free `note` field */
 .turn .note {
   padding: 5px 14px 7px; font-size: 12px; color: var(--warn);
   border-top: 1px dashed var(--rule); overflow-wrap: anywhere;
@@ -209,9 +195,8 @@ table.list tr.disabled-row td { opacity: 0.55; }
   padding: 7px 14px; background: var(--deck-2); font-size: var(--t-s); color: var(--signal);
   display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; border-top: 1px solid var(--rule);
 }
-/* the action brief is a 200-char slice of model-chosen text — a path, an id, a hash. `min-width: 0`
-   goes with `anywhere` here because this is a flex row: without it the item cannot shrink at all,
-   with it alone the text still can't break. */
+/* the action brief is model-chosen text (a path, an id, a hash) in a flex row, which cannot shrink
+   below its content without `min-width: 0` */
 .turn .act .muted { min-width: 0; overflow-wrap: anywhere; }
 .turn .obs {
   padding: 10px 14px; color: var(--ink-2); font-size: var(--t-s); white-space: pre-wrap;
@@ -225,36 +210,23 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .obs-collapse[open] > summary::before { content: "▾ "; }
 .obs-collapse > summary:hover { color: var(--ink); }
 
-/* An action row's OUTCOME, read at a glance (operator, 2026-09-28: "different util exit codes
-   should change the color of the response in the ui. also if tool calls are held because of a
-   reminder, this also needs some visual sprucing up").
-
-   The states are distinguished by MEANING, not by exit code, and the tint is carried on the
-   summary line — the part that is visible while the body is collapsed, which is where a reader
-   actually scans. A left edge marks the row; the palette is the one the `.ev.*` rows above
-   already use, so a transcript reads as one surface.
-
-   Deliberately NOT styled: an ordinary nonzero exit. `grep -q`, `test -f` and `diff` answer
-   with exit 1, and colouring those red would make the common case look like a fault — the
-   F506/F523 lesson, twice learned. `ok` is likewise left quiet: the unremarkable case must not
-   compete with the two rows that need the reader. */
+/* An action row's OUTCOME, on the summary line, which is the part a folded row shows. States differ
+   by MEANING, not by exit code. An ordinary nonzero exit is deliberately NOT styled: `grep -q` and
+   `diff` answer with exit 1, and red there would make the common case look like a fault. */
 .obs-collapse > summary { border-left: 3px solid transparent; }
 .obs-ok > summary { border-left-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .obs-error > summary {
   border-left-color: var(--err); color: var(--err);
   background: color-mix(in srgb, var(--err-dim) 60%, var(--deck));
 }
-/* exit 2 — the CALL was wrong, so the util never ran: not a failure of the work, a failure to
-   ask for it. Same weight as an error, different hue, because the repair is in the arguments —
-   and the hue is WARN, not summons: the run repairs its own call, so nothing waits on a person
-   (coral is reserved for that, base.css). */
+/* exit 2: the CALL was wrong and the util never ran. Warn and not summons, because the run repairs
+   its own call. */
 .obs-usage > summary {
   border-left-color: var(--warn); color: var(--warn);
   background: color-mix(in srgb, var(--warn-dim) 60%, var(--deck));
 }
-/* exit 124 — the deadline killed it, so NOTHING is known about the work. Dashed, like the
-   refusal row above: an absence of a verdict, not a verdict. Warn as well — a deadline is the
-   run's to plan around, not a person's to answer. */
+/* exit 124: the deadline killed it, so NOTHING is known about the work. Dashed: the absence of a
+   verdict. */
 .obs-timeout > summary {
   border-left: 3px dashed var(--warn); color: var(--warn);
   background: color-mix(in srgb, var(--warn-dim) 40%, var(--deck));
@@ -263,28 +235,22 @@ table.list tr.disabled-row td { opacity: 0.55; }
   border-left: 3px dashed var(--err); color: var(--err);
   background: color-mix(in srgb, var(--err-dim) 40%, var(--deck));
 }
-/* HELD — the loudest row in the transcript, and the only one that is not history: the action
-   did not run and the run is deciding again. It gets SIGNAL — the machine at work: the RUN
-   decides here, not a person, so it is not SUMMONS — full weight, and the marker that says a
-   decision sits here. */
+/* HELD: the action did not run and the run is deciding again. The loudest row, in signal, because
+   the RUN decides here and not a person. */
 .obs-held > summary {
   border-left-color: var(--signal); color: var(--signal); font-weight: 600;
   background: color-mix(in srgb, var(--signal-dim) 75%, var(--deck));
 }
 .obs-held > summary::before { content: "⦿ "; color: var(--signal); }
 .obs-held[open] > summary::before { content: "⦿ "; }
-/* RUNNING (D118) — a backgrounded read whose turn already came back. SIGNAL, like `held`,
-   because it is the machine at work and nothing waits on a person; DASHED, like `timeout`,
-   because no verdict exists yet — and quiet weight, not full, because unlike `held` the run is
-   not stopped on it: it carried on, which is the entire point of the feature. */
+/* RUNNING: a background call whose turn already came back. Signal, dashed because no verdict exists
+   yet, and quiet because the run is not stopped on it. */
 .obs-running > summary {
   border-left: 3px dashed var(--signal); color: var(--signal);
   background: color-mix(in srgb, var(--signal-dim) 40%, var(--deck));
 }
-/* LOST (D118) — a background result the run never read: it landed after the last turn, or was
-   still running when the run ended. WARN, not error: nothing failed, and the result may be
-   right there in the row — what is wrong is that nothing acted on it, which is the run's own
-   shape to plan around. */
+/* LOST: a background result the run never read. Warn, not error: nothing failed, but nothing acted
+   on it. */
 .obs-lost > summary {
   border-left: 3px dashed var(--warn); color: var(--warn);
   background: color-mix(in srgb, var(--warn-dim) 40%, var(--deck));
@@ -294,38 +260,32 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .ev.question { background: var(--summons-dim); color: var(--ink); border-left: 2px solid var(--summons); border-radius: 0 var(--r2) var(--r2) 0; }
 .ev.answer { background: transparent; color: var(--ink); border-left: 2px solid var(--ok); border-radius: 0 var(--r2) var(--r2) 0; }
 .ev.error { background: var(--err-dim); color: var(--err); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
-/* a flagged refusal is inspection material, not a hard failure — same palette, dashed */
+/* a flagged refusal is inspection material, not a hard failure: dashed */
 .ev.refusal { background: var(--err-dim); color: var(--err); border: 1px dashed color-mix(in srgb, var(--err) 38%, transparent); }
-/* A person stopped ONE call (F586 / D160-C). The INJECTION palette, because that is what it is
-   — somebody outside the run reaching in — and not the error one: nothing failed. Solid, not
-   the refusal's dashed border, which this system uses for "nothing is known about this work";
-   a cancel is the opposite, the one ending we know the reason for. */
+/* A person stopped ONE call: the injection palette, because somebody outside the run reached in.
+   Solid, because this ending has a known reason. */
 .ev.cancelled { background: var(--signal-dim); color: var(--signal); border: 1px solid color-mix(in srgb, var(--signal) 55%, transparent); text-align: center; }
 .ev.subrun { background: var(--plate-3); color: var(--iris); border: 1px solid var(--rule-2); }
 .ev.subrun summary { cursor: pointer; }
 .ev.compaction, .ev.system { background: transparent; color: var(--ink-3); text-align: center; border: none; }
-/* The rail's oversight strip (views/run/ladder-strip.js): what the ladder did to this run.
-   Hidden entirely for a run with no rung — the card is registered for every run and toggled. */
+/* The rail's oversight strip (views/run/ladder-strip.js): what the escalation ladder did to this
+   run. The card exists for every run and is hidden for one without a rung. */
 .ladderstrip { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
 .ladderstrip .ls-last { font-weight: 600; }
-/* The strip's own severity ink. lastLine()/VERDICT_CLASS emit bare `bad`/`warn`/`ok`, which
-   matched NOTHING tree-wide (`.bad` existed only as `.test-result.bad`), so a rung that BROKE
-   rendered in exactly the ink of a rung that declined to run — the very conflation F644 exists
-   to end, surviving on the one surface the fix had not reached. Found by rendering the strip,
-   not by reading it. Held by a machine check since R2885 (tests/test_static_class_contract.py): deleting these three rules reds it, naming ladder-strip.js's bad/warn/ok and the rules that cannot match them — and note what that check had to assert, because widening the old class contract's SCOPE would not have caught this at all (`bad` IS named, by `.test-result.bad` below): REACHABILITY, a state class the module mounting it can actually match. */
+/* The strip's severity ink, for the bare `bad`/`warn`/`ok` it emits: without these rules a rung
+   that BROKE reads as one that declined to run. */
 .ladderstrip .bad { color: var(--err); }
 .ladderstrip .warn { color: var(--warn); }
 .ladderstrip .ok { color: var(--ok); }
-/* the ruling still in force, under a headline reporting something else — secondary, not a
-   second lead (seen in the render: two bold lines read as two competing verdicts) */
+/* the ruling still in force under a headline reporting something else: secondary, or two bold lines
+   read as two competing verdicts */
 .ladderstrip .ls-ruling { opacity: 0.85; }
-/* An escalation ladder's rung speaking (engine/oversight/ladder.py). A rung is a child run, so it takes
-   the subrun palette — but its DIRECTIVE binds the run it supervises, which no other child's
-   output does, so the injection variant keeps the injection's weight and swaps in that colour.
-   A reader must be able to tell a rung redirecting the run from the operator doing it. */
+/* An escalation rung speaking. It takes a subrun's palette, except that its DIRECTIVE binds the run
+   it supervises, so that variant keeps an injection's weight in the rung's colour: a reader must
+   tell a rung redirecting the run from the operator doing it. */
 .ev.oversight { background: var(--plate-3); color: var(--iris); border: 1px solid var(--rule-2); text-align: center; }
 .ev.injection.oversight { background: color-mix(in srgb, var(--iris) 12%, var(--deck)); color: var(--iris); border: 1px solid color-mix(in srgb, var(--iris) 38%, transparent); text-align: left; }
-/* who spoke, above their markdown-rendered message body (injections, answers) */
+/* who spoke, above their message */
 .evlabel { margin-bottom: 3px; opacity: 0.75; }
 /* a subrun's conversation, unfolded in place inside its parent's transcript */
 .subtranscript { margin: 10px 0 4px 12px; padding-left: 12px; border-left: 2px solid var(--rule-2); }
@@ -335,23 +295,22 @@ table.list tr.disabled-row td { opacity: 0.55; }
 .finish-banner.ok { background: var(--ok-dim); border: 1px solid color-mix(in srgb, var(--ok) 38%, transparent); }
 .finish-banner.partial, .finish-banner.aborted { background: var(--warn-dim); border: 1px solid color-mix(in srgb, var(--warn) 38%, transparent); }
 .finish-banner.failed { background: var(--err-dim); border: 1px solid color-mix(in srgb, var(--err) 38%, transparent); }
-/* D212 (b): the closing asks the run left, inside its banner, set off from the summary above */
+/* the closing asks a run left, inside its banner, set off from the summary above */
 .closing-asks { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 10px; }
 .closing-ask { background: var(--plate); border: 1px solid var(--rule); border-radius: var(--r2); padding: 10px 12px; white-space: normal; }
-/* phase grouping: a labeled divider whenever the acting stage changes, so the say stream
-   reads as a story chaptered by the routine's own stages */
+/* a labelled divider wherever the acting phase changes, so the stream reads in chapters */
 .phase-divider {
   display: flex; align-items: center; gap: 9px; margin: 4px 0 -3px; color: var(--signal);
   font-size: var(--t-xs); font-weight: 600;
 }
 .phase-divider::before, .phase-divider::after { content: ""; height: 1px; background: var(--rule-2); flex: 1; }
-/* "refer to" — the messenger reply analog: a hover ↩ on any message primes the composer
-   chip; the sent message renders its leading `> re …` line as a quote chip */
+/* "refer to": a hover control on any message that primes the composer's chip; the sent message
+   draws its leading `> re …` line as a quote chip */
 .turn, .ev, .finish-banner, .msg { position: relative; }
 .refer-btn {
   position: absolute; top: 3px; right: 4px; background: none; border: none; cursor: pointer;
   color: var(--ink-3); font-size: var(--t-m); line-height: 1; padding: 3px 5px;
-  opacity: 0; transition: opacity 0.12s; user-select: none;   /* R3085, as the corner controls */
+  opacity: 0; transition: opacity 0.12s; user-select: none;   /* never selected with the message's text */
 }
 .turn:hover > .refer-btn, .ev:hover > .refer-btn, .finish-banner:hover > .refer-btn,
 .msg:hover > .refer-btn, .refer-btn:focus-visible { opacity: 1; }
@@ -366,10 +325,10 @@ table.list tr.disabled-row td { opacity: 0.55; }
   border-left: 2px solid var(--signal); padding: 2px 8px; margin-bottom: 4px;
 }
 .composer-ref .ref-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* model-authored prose rendered from simple markdown (md.js) — .md block, .mdi inline */
+/* prose rendered from simple markdown (md.js): .md for a block, .mdi inline */
 .md, .turn .obs.md { white-space: normal; }
-/* Markdown is what the agent WROTE, so it reads in the prose voice; its code spans,
-   fences and tables stay machine. */
+/* Markdown is what the agent WROTE, so it reads in the prose voice; its code spans, fences and
+   tables stay machine. */
 .md { font-family: var(--f-prose); font-size: 14.5px; line-height: 1.62; overflow-wrap: anywhere; }
 .md pre, .md code { font-family: var(--f-mono); }
 .md p { margin: 0 0 7px; }
@@ -392,12 +351,8 @@ table.list tr.disabled-row td { opacity: 0.55; }
   color: var(--ink-2);
 }
 .md blockquote > :last-child { margin-bottom: 0; }
-/* GFM pipe tables reuse table.list; tightened for chat/summary surfaces, scroll contained.
-   The wrapper is `overflow-x: auto`, but `table.list { width: 100% }` pinned the table TO that
-   wrapper, so the scroll could never engage and `.md`'s `overflow-wrap: anywhere` broke the
-   cells instead — a four-column table at 340px rendered its headers one letter per line
-   ("T/H/R/E/A/D"). The table sizes to its content and overflows into the scroller; the cells
-   wrap at words like prose does. */
+/* A pipe table sizes to its content and overflows into its scroller: pinned to the wrapper's width
+   it could never scroll, and its cells would break one letter per line. The cells wrap at words. */
 .md .tablewrap { margin: 4px 0 8px; border: 1px solid var(--rule); border-radius: var(--r2); }
 .md table.list { width: auto; min-width: 100%; }
 .md table.list td, .md table.list th {
@@ -411,53 +366,40 @@ details.raw summary {
 details.raw summary::before { content: "{} "; }
 details.raw pre { margin: 0; padding: 10px 14px; overflow-x: auto; background: var(--deck); font-size: 11px; }
 
-/* run view chrome */
+/* a run's head and controls */
 .runbar { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .subbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 
-/* ---------- decisions ---------- */
-.question-item { margin-top: 12px; }
-.question-item:focus-within { border-color: color-mix(in srgb, var(--summons) 45%, transparent); }
-.question-item.answered { opacity: 0.68; }
-.question-item .q-text { font-family: var(--f-prose); font-size: 15.5px; line-height: 1.55; margin: 10px 0 2px; overflow-wrap: anywhere; }
-.question-item .q-meta { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-2); }
+/* a key in a page's keyboard legend (`.kbd-hint` itself is in base.css) */
 .kbd-hint kbd {
   border: 1px solid var(--rule-2); border-bottom-width: 2px; border-radius: var(--r1);
   padding: 0 5px; font-family: var(--f-display); font-size: 10px; background: var(--plate-3);
 }
 
-/* ---------- audit ---------- */
+/* ---------- flow notes: what became of something, or where it would land ---------- */
 .flow-note {
   display: flex; gap: 9px; align-items: baseline; font-size: var(--t-s); color: var(--ink-2);
   padding: 8px 11px; border: 1px dashed var(--rule-2); border-radius: var(--r2); margin-top: 10px;
-  /* WRAP. A flow-note is usually one line of prose, where this never shows — but the config
-     proposal is a flow-note carrying three blocks (the explanation, the patch as JSON, and the
-     `approve & apply` button), and an unwrapped flex row put them in three columns at phone
-     width with the JSON clipped mid-token ("budge, "max_t). Found by LOOKING at the rendered
-     card, not by a width measurement: the <pre> scrolls inside its column, so nothing exceeded
-     the viewport and every assertion passed. */
+  /* A note may carry blocks (the config proposal holds an explanation, a patch and a button), which
+     an unwrapped row would crush into columns on a phone. */
   flex-wrap: wrap;
 }
-/* The patch itself gets the full width of the note once wrapped — a config change is read as a
-   whole, and a horizontally scrolling JSON block in a 390px column is read as nothing. */
+/* a patch is read as a whole, so it gets the note's full width and wraps instead of scrolling */
 .flow-note > pre.doc { flex: 1 1 100%; min-width: 0; overflow-x: auto; }
-.flow-note .arrow { color: var(--signal); }
-/* one queued message (Messages page) / one changelog row on an item card */
+/* one queued message (Messages) or one changelog row on an item card */
 .pending-item, .addressed-item { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
 .pending-item:last-child, .addressed-item:last-child { border-bottom: none; }
 .pending-item .p-text, .addressed-item .p-text { flex: 1 1 240px; font-family: var(--f-prose); font-size: 14px; color: var(--ink); min-width: 0; overflow-wrap: break-word; }
-/* A queued message may be a 40-line report. Two lines here, the rest behind the row's own
-   expander — a list answers "what is waiting", not "what does it say". One rule, because the
-   Messages page's queue and a routine page's own four folders are views of the same files
-   (components/ui/clamped-body.js builds both). */
+/* A queued message may be long: two lines here and the rest behind the row's own expander
+   (components/ui/clamped-body.js). */
 .clamped {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
 /* ---------- library / editors ---------- */
-/* code editor: a highlighted <pre> under a transparent-text <textarea> (components/ui/code.js).
-   The two layers MUST share font metrics, padding, and border box — any drift misaligns the
-   caret from the paint. Both never wrap; JS mirrors the textarea's scroll onto the pre. */
+/* The code editor: a highlighted <pre> under a <textarea> with transparent text
+   (components/ui/code.js). The two layers MUST share font metrics, padding and border box, or the
+   caret drifts from the paint. Neither wraps, and the script mirrors the scroll. */
 .code-editor { position: relative; }
 .code-editor pre.hl {
   position: absolute; inset: 0; margin: 0; padding: 8px 11px; overflow: hidden;
@@ -469,21 +411,18 @@ details.raw pre { margin: 0; padding: 10px 14px; overflow-x: auto; background: v
   color: transparent; caret-color: var(--ink); white-space: pre; resize: vertical;
 }
 .code-editor textarea.code::selection { background: var(--signal-dim); color: transparent; }
-/* CODE is the one place hue is not state: its syntax borrows the series identity palette. */
+/* CODE is the one place hue is not state: its syntax borrows the series palette. */
 .tok-kw { color: var(--series-1); }
 .tok-str { color: var(--series-3); }
 .tok-com { color: var(--ink-3); }
 .tok-num, .tok-const { color: var(--series-5); }
 .tok-dec { color: var(--warn); }
 .tok-def { color: var(--series-1); }
-/* JSON display (the action json fold on every message element): a key must read as the label
-   it is, and the structural punctuation must recede so a 40-line action is scannable. The rest
-   of the classes are shared with the Python highlighter above. */
+/* An action's JSON fold: a key reads as the label it is, and the punctuation recedes. The other
+   classes are shared with the Python highlighter above. */
 .tok-key { color: var(--series-1); }
 .tok-punc { color: var(--ink-3); }
-/* A JSON literal is not a number, and in an action fold the difference carries meaning — `300`
-   is a timeout, `true` is a switch — so a literal wears its own colour (the Python palette lets
-   .tok-num and .tok-const read alike). */
+/* A JSON literal is not a number (`300` is a timeout, `true` is a switch), so here the two differ. */
 pre.hl-json .tok-const { color: var(--warn); }
 
 .save-errors {
@@ -493,18 +432,15 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 
 /* ---------- settings ---------- */
-.proxy-accounts { overflow-wrap: anywhere; }
 .test-result { font-size: var(--t-s); margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .test-result.ok { color: var(--ok); }
 .test-result.bad { color: var(--err); }
 .test-result .dim { color: var(--ink-2); }
 
-/* ---------- audit reference links (ref-links.js: F63/D14 -> the card they name) ---------- */
+/* ---------- reference links: an id in prose, linked to the card it names ---------- */
 .ref-link { text-decoration: underline dotted; text-underline-offset: 2px; }
-/* A concept an action NAMES (a util, a rule, a permission, a reminder) links to the page that
-   holds it. Same dotted underline as an item ref so the two read as one kind of affordance,
-   and it inherits the row's colour: inside a dense `.act` line a coloured link would shout
-   louder than the action kind beside it. */
+/* A concept an action NAMES (a util, a rule, a permission) links to the page that holds it. It
+   inherits the row's colour: in a dense line a coloured link would shout louder than the action. */
 .concept-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
 .concept-link:hover { color: var(--signal); }
 .ref-flash { animation: ref-flash 2.4s ease-out; }
@@ -514,11 +450,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 
 /* ---------- help (generated docs) ---------- */
-/* An index column beside the page, not a row of three dozen chips above it: the chips wrapped
-   into five lines with no visible order and pushed the reading frame off the first screen. The
-   column keeps the server's reading order, sticks while the frame scrolls, and scrolls itself
-   when the guide set outgrows the viewport. Below 861px it folds above the frame — a phone has
-   no second column, and the frame is what the reader came for. */
+/* An index column beside the page, in the server's reading order: it sticks while the frame scrolls
+   and scrolls itself when the guides outgrow the viewport. On a phone it folds above the frame. */
 .help-layout { display: flex; gap: 16px; align-items: flex-start; margin-top: 12px; }
 .help-index {
   flex: 0 0 190px; position: sticky; top: 64px; display: flex; flex-direction: column; gap: 1px;
@@ -527,9 +460,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 .help-index-cap {
   flex: 0 0 auto; font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); padding: 0 8px 4px;
 }
-/* `flex: 0 0 auto` is load-bearing: a flex item with `overflow: hidden` has an automatic
-   minimum size of ZERO, so in a height-capped column the entries shrink away to nothing
-   instead of the column scrolling — which is exactly what the folded phone index did. */
+/* load-bearing: a flex item with `overflow: hidden` has an automatic minimum of ZERO, so in a
+   height-capped column the entries would shrink to nothing instead of the column scrolling */
 .help-entry {
   flex: 0 0 auto; color: var(--ink-2); font-size: 12.5px; line-height: 1.5;
   text-decoration: none; padding: 2px 8px; border-radius: 6px;
@@ -537,7 +469,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .help-entry:hover { color: var(--ink); background: var(--plate-2); text-decoration: none; }
-/* the guide you are READING — signal, the same mark the section index uses */
+/* the guide you are READING: signal, as in the section index */
 .help-entry.on { color: var(--signal); border-left-color: var(--signal); }
 .help-main { flex: 1; min-width: 0; }
 .help-frame {
@@ -550,13 +482,13 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 
 /* ---------- conversations ---------- */
-/* the conversations view reuses the run view's .run-rail layout (defined below): the
-   conversation list rides the LEFT margin rail, state/tasks/artifacts the RIGHT one */
+/* the conversation list rides the LEFT rail and state, tasks and artifacts the RIGHT one, in the
+   grid the run view shares (the rail layout below) */
 .pane-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pane-body input[type="search"] { flex: 1; min-width: 0; }
 .conv-tagsel { width: 100%; font-size: 11px; padding: 3px 6px; color: var(--ink-2); }
 .conv-list { display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 230px); overflow: auto; }
-/* one line per conversation — details live in the hover card */
+/* one line per conversation; the details are in the hover card */
 .conv-item {
   display: flex; align-items: center; gap: 7px; padding: 5px 9px;
   border: 1px solid var(--rule); border-radius: var(--r2);
@@ -578,8 +510,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 .conv-hover-tags .tag { font-size: 9.5px; padding: 1px 6px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ink-3); }
 .dot.running, .dot.starting, .dot.queued { background: var(--live); animation: pulse 1.2s infinite; }
-/* the .chip vocabulary's: waiting on a PERSON is summons, paused is warn — one amber for both
-   was the retired palette's, and made a conversation that needs you read as one that idles */
+/* waiting on a PERSON is summons and paused is warn: one colour for both would make a conversation
+   that needs you read as one that idles */
 .dot.waiting_user { background: var(--summons); }
 .dot.paused { background: var(--warn); }
 .dot.failed { background: var(--err); }
@@ -590,10 +522,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 .conv-h1:focus { background: var(--plate-2); box-shadow: 0 0 0 1px var(--rule-2); }
 .conv-tagline { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .conv-head-row.sub { margin-top: 7px; gap: 16px; }
-/* model · <select> · uncensored · <select> · apply. An inline-flex row sizes to its content and
-   a `<select>` sizes to its widest OPTION, so a catalog with long model names made this span
-   367px wider than the phone it was on — the document scrolled sideways and took the fixed
-   bottom bar with it. It wraps, and its selects may shrink below their options. */
+/* model · <select> · uncensored · <select> · apply. It wraps and its selects may shrink below their
+   options, because a `<select>` sizes to its widest OPTION and would widen the phone's page. */
 .conv-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .conv-model select { flex: 1 1 14ch; min-width: 0; }
 .conv-tagwrap { display: inline-flex; align-items: center; gap: 7px; }
@@ -602,29 +532,23 @@ pre.hl-json .tok-const { color: var(--warn); }
 .conv-opts label { display: flex; flex-direction: column; gap: 4px; font-size: var(--t-s); color: var(--ink-2); }
 .conv-opts label.row { flex-direction: row; align-items: center; }
 
-/* answerForm option buttons: long labels (e.g. full-sentence decision options) wrap
-   inside the button and cap at the container width instead of overflowing right on
-   narrow screens. The .row class already wraps BETWEEN buttons; .btn's white-space:nowrap
-   is what forces a single wide option off-screen, so override it here. */
+/* a decision's options may be whole sentences: they wrap inside the button, where `.btn` alone
+   never wraps */
 .answer-opts .btn { white-space: normal; max-width: 100%; text-align: left; }
 
 .conv-chat { margin-top: 14px; }
 .chat { display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 92%; border-radius: 10px; padding: 10px 13px; border: 1px solid var(--rule); }
-/* The bubble's quiet CORNER CONTROLS, right to left beside the ↩ refer glyph, 24px apart so
-   none sits on another's hit area (overlapping the refer button intercepted refer clicks):
-     ⧉ copy    every bubble; ✓/✕ swaps the glyph for a moment after a click
-     ⟲ rewind  "rewind to here" (D69 / F416, operator msg 2026-09-01)
-     ⚑ flag    "flag as refusal" — redone on the uncensored model (operator, 2026-10-01)
-   Only REPLIES carry the last two: a reply is the clean turn boundary a cut needs. ⑂ branch was
-   the third; D306 pt 1 made it a labelled footer control (`.branch-from`, static/styles/branch.css).
-   Mellowed (operator order 2026-08-23): hover reveals them at HALF strength — full contrast only
-   when the pointer is ON one (or it holds keyboard focus), so they read as affordances, not
-   features. One family, so one rule: they were three copies differing by their offset. */
+/* The bubble's quiet CORNER CONTROLS, right to left beside the refer glyph, 24px apart so that none covers another's hit area:
+     ⧉ copy     every bubble; ✓/✕ takes its place for a moment after a click
+     ⟲ rewind   a reply only: a cut needs a clean turn boundary
+     ⚑ flag     a reply only: redo it on the uncensored model
+   Hover reveals them at HALF strength, and full contrast is for the one the pointer or the
+   keyboard focus is on. */
 .msg :is(.copy-msg, .rewind-msg, .flag-msg) {
   position: absolute; top: 3px; background: none; border: none; cursor: pointer;
   color: var(--ink-3); font-size: 12px; line-height: 1; padding: 3px 5px;
-  opacity: 0; transition: opacity 0.12s; user-select: none;   /* R3085, as above */
+  opacity: 0; transition: opacity 0.12s; user-select: none;   /* never selected with the message's text */
 }
 .msg .copy-msg { right: 28px; font-size: var(--t-s); }
 .msg .rewind-msg { right: 52px; }
@@ -633,28 +557,22 @@ pre.hl-json .tok-const { color: var(--warn); }
 .msg :is(.copy-msg, .rewind-msg, .flag-msg):is(:hover, :focus-visible) {
   opacity: .9; color: var(--ink);
 }
-/* F385: per-fence copy — the bubble button's quieter sibling, pinned to the block corner */
+/* a fence's own copy control, in the block's corner */
 .msg-body pre { position: relative; }
 .msg-body pre .copy-fence {
   position: absolute; top: 4px; right: 4px; background: none; border: none; cursor: pointer;
   color: var(--ink-3); font-size: var(--t-s); line-height: 1; padding: 3px 5px;
-  opacity: 0; transition: opacity 0.12s; user-select: none;   /* R3085: never COPIED with the block */
+  opacity: 0; transition: opacity 0.12s; user-select: none;   /* never COPIED with the block */
 }
 .msg-body pre:hover .copy-fence { opacity: .45; }
 .msg-body pre .copy-fence:hover,
 .msg-body pre .copy-fence:focus-visible { opacity: .9; color: var(--ink); }
-/* Touch pointers cannot hover, so a hover-revealed control can never be revealed on a phone —
-   which is exactly why the copy glyphs read as "missing" there (F433). Where hover is
-   unavailable they show at rest, at the half strength a hover gives: quiet, but seen before
-   they are tapped. ALL the corner controls: ⑂ and ⟲ were left out of F433, and an opacity-0
-   control still takes a tap — a touch on a reply's corner could fork the conversation through
-   a control nobody could see. (⑂ needs this no longer: D306 pt 1 made it a labelled footer
-   control, visible at reading contrast on every pointer.) A mouse keeps the hover affordance. */
+/* Without hover they show at rest, at half strength: a hidden control would still take a tap. */
 @media (hover: none) {
   .msg :is(.copy-msg, .rewind-msg, .flag-msg), .msg-body pre .copy-fence { opacity: .45; }
 }
-/* ⚑'s warning gate: the consequences as short paragraphs, and the message it re-sends quoted
-   VERBATIM — wrapped as written, and scrolled inside the gate when a first message is long */
+/* the flag's warning gate: the consequences as short paragraphs, and the message it re-sends quoted
+   VERBATIM, scrolled inside the gate when it is long */
 .flag-gate p { margin: 0 0 8px; }
 .flag-quote {
   margin: 0 0 10px; padding: 6px 10px; border-left: 3px solid var(--rule-2);
@@ -663,14 +581,13 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 .flag-pick { width: 100%; margin-top: 10px; }
 .msg.user { align-self: flex-end; background: var(--plate-3); border-color: var(--rule-2); }
-/* F295: the optimistic echo of a just-sent message — below the streamed history, dashed
-   until the woken leg's real user_injection event replaces it */
+/* the echo of a just-sent message below the streamed history, dashed until the run's own event
+   replaces it */
 .chat-echo { display: flex; flex-direction: column; gap: 10px; }
 .chat-echo:not(:empty) { margin-top: 10px; }
 .msg.user.pending { border-style: dashed; opacity: .8; }
 .msg.user.pending .pending-hint { margin-top: 6px; font-size: 11px; color: var(--ink-2); text-align: right; }
-/* D139: revise / withdraw live in the bubble's own footer line, at its scale — the acts
-   belong to the message, not to a toolbar somewhere else. */
+/* revise and withdraw live in the bubble's own footer line, because they act on that message */
 .msg.user.pending .pending-sep { color: var(--ink-3); }
 .msg.user.pending .pending-act {
   background: none; border: 0; padding: 0; font: inherit; color: var(--ink-2);
@@ -682,7 +599,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   background: var(--plate); border: 1px solid var(--rule-2); border-radius: 6px; padding: 6px 8px;
 }
 .msg.assistant { align-self: flex-start; background: var(--plate); }
-/* the run asking YOU — summons, as the transcript's own question row (.ev.question) is */
+/* the run asking YOU: summons, as the transcript's question row is */
 .msg.question-msg { align-self: flex-start; background: var(--summons-dim); border-color: color-mix(in srgb, var(--summons) 38%, transparent); }
 .msg-body { font-size: var(--t-m); line-height: 1.55; overflow-wrap: anywhere; }
 .msg-body p { margin: 0 0 6px; }
@@ -711,9 +628,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 .conv-composer { position: sticky; bottom: 0; margin-top: 14px; padding: 10px 0 14px; background: var(--deck); }
 .conv-composer textarea { width: 100%; resize: vertical; margin-bottom: 8px; }
 .conv-new textarea { width: 100%; resize: vertical; }
-/* The composer's pre-start settings (conversations/new.js): eight titled sections behind one
-   disclosure, because flat they were 12 600px of configuration under a page whose one action is
-   at the top. Panel-shaped, so an open one reads as the same kind of object as the task box. */
+/* The composer's pre-start settings (views/conversations/new-settings.js), behind one disclosure.
+   Panel-shaped, so an open one reads as the same kind of object as the task box. */
 .conv-setup > summary { cursor: pointer; list-style: none; }
 .conv-setup > summary::-webkit-details-marker { display: none; }
 .conv-setup > summary::before { content: "▸ "; color: var(--ink-3); }
@@ -723,56 +639,11 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 .conv-setup h2:first-of-type { margin-top: 0; }
 
-.art-list { display: flex; flex-direction: column; gap: 3px; max-height: 168px; overflow: auto; }
-/* In its own sticky column the artifact list keeps its own scroll. Below 760px the rail is a
-   block in the page flow, where a 168px inner scroller is a touch trap: a drag inside it
-   scrolls five rows and stops the page moving at all. */
-@media (max-width: 759px) { .art-list { max-height: none; overflow: visible; } }
-/* A row is the bordered box; inside it two SIBLING buttons — open (the row's body) and delete.
-   Nesting the delete inside the open button made it unreachable by keyboard. */
-.art-row {
-  display: flex; align-items: center; border: 1px solid var(--rule); border-radius: var(--r2);
-  background: var(--plate);
-}
-.art-row:hover { border-color: var(--rule-2); }
-.art-row.on { border-color: var(--rule-2); background: var(--plate-2); }
-.art-item, .art-del {
-  border: 0; background: none; color: var(--ink); cursor: pointer; font: inherit;
-  border-radius: var(--r2); padding: 5px 8px;
-}
-.art-item { display: flex; gap: 7px; align-items: center; text-align: left; flex: 1; min-width: 0; }
-.art-ico { flex: none; }
-.art-item .art-name { flex: 1; min-width: 0; font-size: var(--t-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.art-item .art-time { flex: none; white-space: nowrap; }
-/* delete stays quiet until the row is hovered or focused — a destructive control never
-   competes with the open affordance it sits beside, and a keyboard still finds it */
-.art-del { flex: none; opacity: 0; transition: opacity 120ms; font-size: 11px; }
-.art-row:hover .art-del, .art-row:focus-within .art-del { opacity: 0.75; }
-.art-del:hover, .art-del:focus-visible { opacity: 1; }
-.art-viewer { border: 1px solid var(--rule); border-radius: 9px; background: var(--plate); padding: 10px; }
-/* The name must never dictate layout: nowrap + ellipsis keeps it to one line however long
-   it is, and flex-wrap drops the buttons onto their own row in narrow panels (instead of
-   flex crushing the name into a one-character-per-line column beside them). */
-.art-viewer-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-.art-viewer-head .art-name { flex: 1 1 auto; min-width: 40px; font-size: 12px; font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.art-viewer-head .btn { flex: none; }
-/* the artifact's OWN ground, not this console's: the frame renders a page a routine wrote,
-   which assumes white. It must not follow our theme. */
-.art-frame { width: 100%; height: 62vh; border: 0; border-radius: 6px; background: #fff; }
-.art-frame.tall { height: 76vh; }
-.art-img { max-width: 100%; border-radius: 6px; }
-.art-pre { font-size: 11px; max-height: 62vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.art-scroll { max-height: 62vh; overflow: auto; }
-.art-table { border-collapse: collapse; font-size: 11px; }
-.art-table th, .art-table td { border: 1px solid var(--rule); padding: 3px 7px; white-space: nowrap; }
-.art-table th { background: var(--plate-2); position: sticky; top: 0; }
-
 .attach-chip.removable { cursor: pointer; }
 .attach-chip.removable:hover { border-color: var(--err); color: var(--err); }
 
-
 /* ---------- stats: usage analytics ---------- */
-/* inline message-attachment row (transcript injections + chat user bubbles) */
+/* a message's attachments, in the transcript and in the chat's bubbles */
 .att-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .att-thumb { max-width: 260px; max-height: 200px; border: 1px solid var(--rule);
              border-radius: 8px; cursor: zoom-in; object-fit: contain; }
@@ -783,17 +654,15 @@ pre.hl-json .tok-const { color: var(--warn); }
 .stat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .stat-table th, .stat-table td { padding: 7px 11px; text-align: left; border-bottom: 1px solid var(--rule); }
 .stat-table thead th { color: var(--ink-2); font-size: var(--t-xs); background: var(--plate-2); }
-/* nowrap: a spend cell broke as `7.11M ·` / `$0.00` with a lone separator on the second
-   line, in a table whose whole job is comparable numbers */
+/* nowrap: a spend cell broken over two lines cannot be compared down a column */
 .stat-table td.num, .stat-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Recipe-length bars (F371): instruction mass, deliberately NOT a usage-series colour — iris
-   says "structure", the charts' palette says "spend". A hardcoded hex here could not follow the
-   theme, so it stayed a dark-mode violet on a white sheet. */
+/* Recipe-length bars measure instruction mass, so they are iris (structure) and never a chart
+   series' colour, which would say "spend". */
 .recipe-bar-cell { min-width: 160px; }
 .recipe-bar { height: 10px; border-radius: 3px; background: var(--iris); min-width: 2px; }
 .stat-table tbody tr:last-child td { border-bottom: none; }
 .stat-table tbody tr:hover { background: var(--plate-2); }
-/* the reveal row under a folded table, and the row that stands for what is folded */
+/* the row that reveals the rest of a folded table, and the row that stands for what is folded */
 .stat-table tr.fold-row td { text-align: center; padding: 4px 11px; }
 .stat-table tr.fold-row:hover { background: transparent; }
 .stat-table tr.subtotal td { color: var(--ink-2); font-style: italic; }
@@ -820,155 +689,28 @@ pre.hl-json .tok-const { color: var(--warn); }
 .chip-failed, .chip-aborted { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
 .chip-running { color: var(--live); border-color: color-mix(in srgb, var(--live) 38%, transparent); }
 
-/* ---------- phase graph (run rail + conversation artifact rail) ---------- */
-/* F296/R341: every rail cap doubles as its section's collapse toggle. Unscoped from
-   .conv-view when the run view started rendering the SAME rail component. */
+/* a rail cap doubles as its section's collapse toggle */
 .rail-cap {
   font-size: 10px; color: var(--ink-3);
   margin: 10px 0 4px; cursor: pointer; user-select: none;
 }
 .rail-cap::before { content: "▾ "; color: var(--ink-3); }
 .rail-cap.closed::before { content: "▸ "; }
-/* detached background tasks (the `detach` action): a flat list in the conversation rail */
-.bg-tasks { display: flex; flex-direction: column; gap: 4px; font-family: var(--f-display); }
-.bg-task { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
-.bg-task-label {
-  color: var(--ink-2); flex: 1; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.bg-cancel {
-  flex: none; border: 1px solid var(--rule-2); background: transparent; color: var(--ink-3);
-  border-radius: 5px; font-size: 11px; line-height: 1; padding: 2px 5px; cursor: pointer;
-}
-.bg-cancel:hover { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
-.bg-cancel:disabled { opacity: 0.5; cursor: default; }
-/* The conversation rail's live-browser-session styles are gone with the section itself (F561,
-   operator 2026-10-01): the permanent read-only dock (#browser-dock, base.css) is the one
-   browser preview now. The session API and `gu browser-session` are untouched. */
-.phasegraph { display: flex; flex-direction: column; font-family: var(--f-display); }
-.pg-node {
-  display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2);
-  padding: 2px 4px; border-radius: 6px;
-}
-.pg-node .pg-dot { width: 14px; text-align: center; flex: none; color: var(--ink-3); }
-.pg-node .pg-stats { margin-left: auto; padding-left: 10px; color: var(--ink-2); font-size: var(--t-xs); white-space: nowrap; }
-.pg-foot { margin-top: 6px; color: var(--ink-3); font-size: var(--t-xs); }
-.pg-node.done { color: var(--ink-3); }
-.pg-node.done .pg-dot { color: var(--signal); }
-.pg-node.current {
-  color: var(--ink); background: var(--plate-2); border: 1px solid var(--rule-2);
-  font-weight: 600;
-}
-.pg-node.current .pg-dot { color: var(--signal); }
-.pg-node.skipped .pg-dot, .pg-node.skipped .pg-stats { color: var(--ink-3); font-style: italic; }
-.pg-link { width: 1px; height: 10px; background: var(--rule-2); margin-left: 10px; }
-.pg-link.done { background: var(--signal); opacity: 0.5; }
-
-/* the run page's GOAL rail (views/run/accounting.js): what THIS run reported at its end —
-   one verdict per line it answered for. Deliberately the phase graph's language: a met line
-   reads like a done phase. A verdict is the run's own report, not a state that waits on anyone,
-   so nothing here wears summons. A line still open is plain ink; `distance` — work the
-   routine is still doing — is the machine working. The note is the run's own words: prose. */
-.acct { display: flex; flex-direction: column; gap: 6px; font-family: var(--f-display); }
-.acct-cap {
-  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); margin-top: 4px;
-}
-.acct-row { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; align-items: baseline; }
-.acct-mark { text-align: center; color: var(--ink-3); font-size: 12px; }
-.acct-row.v-met .acct-mark { color: var(--ok); }
-.acct-row.v-unmet .acct-mark { color: var(--err); }
-.acct-row.v-distance .acct-mark { color: var(--signal); }
-.acct-line { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; font-size: 12.5px; }
-.acct-id { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
-.acct-text { color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.acct-verdict { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
-.acct-note {
-  font-size: 13px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; margin-top: 1px;
-}
-
-/* file activity (run rail + conversation artifact rail): which files the run read/wrote —
-   paths truncate LEFT (rtl trick) so the filename end stays visible */
-.filelist { display: flex; flex-direction: column; gap: 1px; font-family: var(--f-display); }
-.file-row {
-  display: flex; align-items: baseline; gap: 8px; font-size: var(--t-s); color: var(--ink-2);
-  padding: 1px 4px; min-width: 0;
-}
-.file-row .file-path {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  direction: rtl; text-align: left;
-}
-.file-row .file-ops { margin-left: auto; padding-left: 8px; color: var(--ink-3);
-  font-size: var(--t-xs); white-space: nowrap; }
-.file-row.err .file-ops { color: var(--err); }
-/* view/download affordances on every row — quiet until hovered (user order 2026-08-12) */
-.file-row .file-act {
-  flex: none; border: none; background: none; color: var(--ink-3); cursor: pointer;
-  font-size: 11px; padding: 0 2px; line-height: 1;
-}
-.file-row .file-act:hover { color: var(--ink); }
-.filelist .rail-sub { margin-top: 6px; padding: 0 4px; font-size: 9.5px; }
-
-/* the recursive sub-run tree: sequential subtasks (→) + parallel subruns (⇉), each with a
-   per-node turn-budget meter (amber ≥85%, red over) and its children nested */
-.subruntree { display: flex; flex-direction: column; gap: 1px; font-family: var(--f-display); }
-.sr-row {
-  display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2);
-  padding: 2px 4px; border-radius: 6px;
-}
-.sr-icon, .sr-mode { width: 12px; text-align: center; flex: none; }
-.sr-mode { color: var(--ink-3); }
-.sr-mode.sr-sequential { color: var(--signal); }
-.sr-label { flex: 1 1 auto; min-width: 0; color: var(--ink); overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; }
-.sr-wf { flex: none; }
-.sr-meter {
-  flex: none; width: 40px; height: 5px; border-radius: 3px;
-  background: var(--plate-2); overflow: hidden;
-}
-.sr-bar { display: block; height: 100%; background: var(--signal); }
-.sr-bar.warn { background: var(--warn); }        /* >=85% of the allotment */
-.sr-bar.over { background: var(--err); }         /* past it */
-.sr-turns { flex: none; width: 40px; text-align: right; }
-.sr-s-running > .sr-icon { color: var(--live); }
-.sr-s-ok > .sr-icon { color: var(--ok); }
-.sr-s-failed > .sr-icon { color: var(--err); }
-.sr-s-aborted > .sr-icon { color: var(--warn); }
-.sr-children { margin-left: 11px; border-left: 1px solid var(--rule-2); padding-left: 6px; }
-
-/* the run + conversations views' side rails: grid columns beside the content wherever the
-   viewport can hold one (the block below), ordinary collapsible blocks in the flow on a phone
-   (.run-rail = the right column, .run-rail.left = the conversation index on the left) */
+/* the run and conversation views' side rails: .run-rail is the right column and .run-rail.left the
+   conversation index. Grid columns wherever the viewport can hold one (the rail layout below),
+   collapsible blocks in the flow on a phone. */
 .run-rail { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; margin-top: 12px; }
 .run-rail > summary { cursor: pointer; color: var(--ink-2); }
-/* the WORKING PLAN strip (D54): the run's living decomposition (state/plan.md), at the top of
-   the run view. Same card idiom as the rail, plus a left accent so it reads as the run's own
-   spine; the body reuses the shared .md prose typography. */
-.plan-strip { border: 1px solid var(--rule); border-left: 3px solid var(--signal);
-              border-radius: 10px; padding: 8px 12px; margin-top: 12px; background: var(--plate); }
-.plan-strip > summary { cursor: pointer; color: var(--ink-2); }
-.plan-strip .plan-body { margin-top: 6px; }
-.plan-strip .plan-body .md { font-size: 12.5px; }
-.plan-strip .plan-body .md :first-child { margin-top: 0; }
-.plan-strip .plan-body .md :last-child { margin-bottom: 0; }
 .run-rail .rail-cap:first-of-type { margin-top: 6px; }
-/* ONE layout for the rails at every width that can hold one (0.335.0, D125). It used to be
-   three: fixed cards parked in the viewport margins beside a centred 1240px reading column
-   at ≥1900px (where dragging a rail moved nothing but the rail — the column was fixed), a real
-   grid at 1100–1899px for the conversation view only, and plain stacked blocks below that,
-   with the run view a stacked block at every width under 1900. The operator's verdict: solved
-   for one page at one tier. Now every view with a rail escapes the reading column and becomes
-   a grid whose column widths ARE the rail width properties resizable.js writes — so the content
-   column takes exactly what the rails leave, a hidden rail gives its column back, and the same
-   pair of properties drives every width. Tiers by what fits: the right rail is a column from
-   760px, the conversation index joins it as a left column from 1100px; below 760 everything
-   stacks and the grips are gone (a rail hidden while wide must come back where there is no
-   grip to recover it, so no hidden rule reaches that range). */
+/* The rail layout, ONE for both views: a grid whose column widths ARE the properties resizable.js
+   writes, so the content takes what the rails leave and a hidden rail gives its column back. The
+   right rail is a column from 760px and the conversation index a left one from 1100px. Below 760px
+   everything stacks and there are no grips, so no rule that hides a rail may reach that range. */
 :root { --runrail-l-set: 218px; --runrail-r-set: 280px; }
 
-/* the grips: a SIBLING of its rail, never a child — a rail is its own scroll container
-   (`overflow-y: auto`), which clips anything on its border, so a grip inside one is invisible
-   and unclickable. Outside it, the grip is positioned by the rail's own width property, so it
-   holds its place when the rail is hidden and is what brings it back. */
+/* A grip is a SIBLING of its rail, never a child: a rail is a scroll container and would clip it.
+   It is placed by the rail's width property, so it stays put when the rail is hidden and brings it
+   back. */
 .sb-grip.runrail-l, .sb-grip.runrail-r {
   display: none; width: 8px; z-index: 6; cursor: col-resize; touch-action: none;
 }
@@ -979,7 +721,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 .sb-grip.runrail-l:hover::before, .sb-grip.runrail-l:focus-visible::before,
 .sb-grip.runrail-r:hover::before, .sb-grip.runrail-r:focus-visible::before { opacity: 0.7; }
 .sb-grip.runrail-l:focus-visible, .sb-grip.runrail-r:focus-visible { outline: none; }
-/* hidden: the grip stays put as the re-show target, tinted to invite it */
+/* hidden: the grip stays put as the way back, tinted to invite it */
 :root.sb-hidden-runrail-l .sb-grip.runrail-l::before,
 :root.sb-hidden-runrail-r .sb-grip.runrail-r::before { opacity: 0.6; background: var(--signal); }
 
@@ -987,8 +729,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 @media (min-width: 760px) {
   :root { --runrail-r-w: var(--runrail-r-set); }
   :root.sb-hidden-runrail-r { --runrail-r-w: 0px; }
-  /* the view escapes the centred reading column: the grid, not `main`, decides the width.
-     `main:has(...)`, not `main.…`: the class goes on the per-navigation box INSIDE main. */
+  /* the grid decides the width, not `main`. The selector is `main:has(…)` because the view's class
+     goes on the per-navigation box INSIDE main. */
   main:has(.conv-view), main:has(.run-view) { max-width: none; }
   .conv-view, .run-view {
     display: grid; position: relative; gap: var(--s4); align-items: start;
@@ -1000,15 +742,15 @@ pre.hl-json .tok-const { color: var(--warn); }
     max-height: calc(100vh - 190px); overflow-y: auto;
   }
   .conv-view > .run-rail > summary, .run-view > .run-rail > summary { display: none; }
-  /* the conversation index has no column of its own yet: it spans the row above the chat */
+  /* the conversation index has no column of its own yet, so it spans the row above the chat */
   .conv-view > .run-rail.left { grid-column: 1 / -1; position: static; max-height: none; }
-  /* the right grip sits on the grid's inner column edge, half a gap in from the rail */
+  /* the grip sits half a gap in from the rail */
   .conv-view > .sb-grip.runrail-r, .run-view > .sb-grip.runrail-r {
     display: block; position: absolute; top: 0; bottom: 0;
     right: var(--runrail-r-w); margin-right: calc(var(--s4) / 2 - 4px);
   }
-  /* a hidden rail leaves the grid rather than holding a zero-width cell, so the template
-     drops the column with it — otherwise the content would be auto-placed into the empty one */
+  /* the template drops a hidden rail's column with it, or the content would be placed into the
+     empty cell */
   :root.sb-hidden-runrail-r .conv-view > .run-rail:not(.left),
   :root.sb-hidden-runrail-r .run-view > .run-rail { display: none; }
   :root.sb-hidden-runrail-r .conv-view, :root.sb-hidden-runrail-r .run-view,
@@ -1038,21 +780,20 @@ pre.hl-json .tok-const { color: var(--warn); }
     grid-template-columns: minmax(0, 1fr); }
 }
 
-/* the routine page's recipe file-tree: main.md + stage modules (run-flow order), each
-   expandable to its heading outline; a nav | editor two-column that stacks narrow */
+/* the routine page's recipe tree: main.md and the stage modules in run order, each opening to its
+   outline, beside the editor; stacked where it is narrow */
 .recipe-wrap { display: flex; gap: 14px; align-items: flex-start; }
 .recipe-navcol { flex: 0 0 var(--pagenav-w); max-width: var(--pagenav-w);
   border-right: 1px solid var(--rule);
   padding-right: 10px; max-height: 560px; overflow-y: auto; }
 .recipe-editorcol { flex: 1 1 auto; min-width: 0; }
-/* F441 surface 2. The grip is a flex SIBLING on the column's own border, so it keeps its place
-   when the column is hidden and stays the re-show target. (The finding also named the settings
-   nav; that one is a horizontal `.filterbar`, not a column, so there is nothing to resize.) */
+/* The grip is a flex SIBLING on the column's border, so it keeps its place when the column is
+   hidden. */
 :root { --pagenav-w-set: 236px; --pagenav-w: var(--pagenav-w-set); }
 :root.sb-hidden-pagenav .recipe-navcol { display: none; }
 .sb-grip.pagenav {
-  /* the 8px grip straddles the column's border and the negative margins give back exactly the
-     two extra 14px flex gaps it would otherwise add, so the gutter is unchanged */
+  /* the grip straddles the column's border: the negative margins give back the two flex gaps it
+     adds */
   display: block; align-self: stretch; flex: 0 0 8px; margin: 0 -7px 0 -15px;
   position: relative; cursor: col-resize; touch-action: none;
 }
@@ -1067,7 +808,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   .recipe-wrap { flex-direction: column; }
   .recipe-navcol { flex: none; max-width: none; width: 100%; border-right: 0; padding-right: 0;
     border-bottom: 1px solid var(--rule); padding-bottom: 8px; max-height: 240px; }
-  /* stacked: no grip to click, so a column hidden on a wide screen must come back */
+  /* stacked there is no grip to click, so a column hidden on a wide screen comes back */
   .sb-grip.pagenav { display: none; }
   :root.sb-hidden-pagenav .recipe-navcol { display: block; }
 }
@@ -1094,7 +835,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   font-family: var(--f-mono); font-size: 12px; line-height: 1.55; resize: vertical; }
 .recipe-preview { max-height: 520px; overflow-y: auto; padding: 4px 2px; }
 
-/* ---------- chat slash commands (conversations composer) ---------- */
+/* ---------- chat slash commands (the conversation composer) ---------- */
 .cmd-anchor { position: relative; }
 .cmd-suggest {
   position: absolute; bottom: calc(100% + 4px); left: 0; right: 0; z-index: 60;
@@ -1114,11 +855,11 @@ pre.hl-json .tok-const { color: var(--warn); }
 .ev.cmd-result pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 320px; overflow: auto; font-family: var(--f-display); }
 .ev.cmd-result.err pre { color: var(--err); }
 
-/* filesystem-root picker (components/settings/dir-picker.js) + the root list (components/settings/fs-roots.js) */
+/* the folder picker (components/settings/dir-picker.js) and the list of roots
+   (components/settings/fs-roots.js) */
 .modal-overlay .panel.dirpicker { width: 560px; display: flex; flex-direction: column; gap: 10px; }
-/* A FIXED height, not a range: the list is the one part of the dialog whose length depends on
-   the folder. A dialog that grows and shrinks with every click moves its own buttons out from
-   under the pointer. The list scrolls instead; the dialog stays where it opened. */
+/* A FIXED height: a dialog that grew and shrank with every folder would move its buttons out from
+   under the pointer. The list scrolls instead. */
 .dirpicker-list { border: 1px solid var(--rule); border-radius: 8px;
   height: min(46vh, 420px); overflow-y: auto; background: var(--deck-2); }
 .dp-row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; cursor: pointer;
@@ -1138,8 +879,7 @@ pre.hl-json .tok-const { color: var(--warn); }
   text-overflow: ellipsis; white-space: nowrap; max-width: 560px; }
 
 /* ── routine page: collapsible config groups ────────────────────────────────────────────
-   The groups fold the ~15 config sections into labeled, scannable, collapsible units, so the
-   Settings tab is an overview first with every detail one fold away. */
+   The Settings tab is an overview first, with every detail one fold away. */
 .rgroups { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
 .rgroup {
   border: 1px solid var(--rule); border-radius: 9px; background: var(--deck-2);
@@ -1163,13 +903,12 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 .rgroup-hint { font-size: 11px; color: var(--ink-3); }
 .rgroup-body { padding: 0 16px 16px; border-top: 1px solid var(--rule); }
-/* the section h2s are now secondary labels inside their group's summary */
+/* a section's h2 is a secondary label inside its group */
 .rgroup-body h2 { font-size: 10px; margin: 22px 0 10px; opacity: 0.9; }
 .rgroup-body h2:first-child { margin-top: 16px; }
 
-/* A group's "more" menu: the rarely needed sections, folded under a one-line digest of what is
-   inside — the digest IS the reason to open it or not. Dashed, because it is a fold within a
-   fold rather than a group of its own. */
+/* A group's "more" menu: the rarely needed sections under a one-line digest of what is inside.
+   Dashed, because it is a fold within a fold. */
 .rmore { margin-top: 20px; border: 1px dashed var(--rule-2); border-radius: 8px; }
 .rmore-head {
   display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; cursor: pointer;
@@ -1188,8 +927,8 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 .rmore-body { padding: 0 12px 12px; border-top: 1px dashed var(--rule-2); }
 
-/* A group head says what it hides: a change waiting to be accepted is SUMMONS, a value that
-   departs from the pattern is IRIS. Both ride the head, so a closed fold still says it. */
+/* A group's head says what a closed fold hides: a change waiting to be accepted is SUMMONS, a value
+   that departs from the pattern IRIS. */
 .sf-counts { display: inline-flex; gap: 6px; margin-left: auto; flex: none; align-self: center; }
 .sf-count {
   font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 8px;
@@ -1204,11 +943,11 @@ pre.hl-json .tok-const { color: var(--warn); }
   border-color: color-mix(in srgb, var(--iris) 42%, transparent);
 }
 
-/* ---- library-doc expander (permissions & practice-module rows, F178) ------------------ */
+/* ---------- library-doc expander: the rows of permissions and rules ---------- */
 .doc-expand-btn {
   background: none; border: 0; padding: 0; margin-top: 3px; cursor: pointer;
   font: 500 11px var(--f-display); color: var(--ink-3); text-decoration: underline dotted;
-  white-space: nowrap;      /* an auto column let it wrap to "▸ full / description" */
+  white-space: nowrap;      /* an auto column let the label wrap */
 }
 .doc-expand-btn:hover { color: var(--signal); }
 .doc-expand-body {
@@ -1218,7 +957,7 @@ pre.hl-json .tok-const { color: var(--warn); }
 }
 .doc-expand-body code { color: var(--ink); }
 
-/* ---- routine page: the four message folders (D74) -------------------------------------- */
+/* ---------- routine page: the four message folders ---------- */
 .msg-tabs { display: flex; gap: var(--s4); flex-wrap: wrap; }
 .msg-tab { background: none; border: 0; padding: 2px 0; font: inherit; color: var(--ink-3); cursor: pointer; }
 .msg-tab:hover, .msg-tab[aria-pressed="true"] { color: var(--ink); }
@@ -1227,38 +966,32 @@ pre.hl-json .tok-const { color: var(--warn); }
 .msg-composer { margin: 8px 0 12px; }
 .msg-composer textarea { width: 100%; }
 .msg-empty { color: var(--ink-3); padding: 10px 2px; }
-/* a message is a row between hairlines: who, when, its first lines; what it can do on hover */
+/* a message is a row between hairlines: who, when and its first lines, with what it can do on hover */
 .msg-list { display: flex; flex-direction: column; margin-top: 8px; }
 .msg-item { border-bottom: 1px solid var(--rule); padding: 10px 2px; }
 .msg-head { display: flex; gap: 8px 12px; align-items: baseline; flex-wrap: wrap; font-size: var(--t-s); color: var(--ink-3); }
 .msg-head .msg-src { color: var(--ink-2); }
 .msg-head .msg-ops { margin-left: auto; display: flex; gap: 6px; }
-/* the body is rendered through mdInline, which turns the message's own newlines into <br>:
-   `pre-wrap` on top of that doubled every blank line */
+/* the body comes from mdInline, which already turned its newlines into <br>: `pre-wrap` would
+   double every blank line */
 .msg-text:not(.clamped) { display: block; }   /* a clamped body keeps .clamped's line box */
 .msg-text { margin-top: 4px; font-family: var(--f-prose); font-size: var(--t-m); line-height: 1.55; overflow-wrap: anywhere; max-width: 88ch; }
 .msg-title { margin-top: 4px; font-size: var(--t-m); }
 .msg-item .msg-detail { margin-top: 3px; color: var(--ink-2); font-family: var(--f-prose); font-size: var(--t-m); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* A filter bar's rarely-used half, folded into the bar itself: the summary sits in the flex
-   row like a chip, and its chips drop below when opened. */
+/* A filter bar's rarely used half: the summary sits in the bar like a chip, and its chips drop
+   below when opened. */
 .filter-more > summary { cursor: pointer; color: var(--ink-3); font-size: var(--t-s); }
 .filter-more > summary:hover { color: var(--ink); }
 .filter-more { flex-basis: 100%; }
 .filter-more-body { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
-/* --- setup check (views/routine/setup-check.js) -----------------------------------------------
-   The severity STRIPE carries the reading, not the row background: a page of tinted rows is a
-   page you stop seeing. And it is weighted by the WORST row, in the palette's own terms:
-
-     tone-blocks      err      — a call will be rejected outright
-     tone-interrupts  SUMMONS  — the run will stop and ask a person. That is the whole meaning
-                                 of the coral, and this is the strip's one case for it.
-     tone-note        none     — nothing is missing; the row states how the routine is set.
-                                 A note-only strip is a folded <details>, because two of the
-                                 fleet's healthy routines wore the identical amber band as the
-                                 one about to park on a blocking secret, which taught the
-                                 reader that the band means nothing. */
+/* ---------- setup check (views/routine/setup-check.js) ----------
+   The STRIPE carries the severity, not the row's background: a page of tinted rows is a page you
+   stop seeing. It is weighted by the WORST row:
+     tone-blocks       err: a call will be rejected outright
+     tone-interrupts   SUMMONS: the run will stop and ask a person
+     tone-note         none: nothing is missing, and the strip is a folded <details> */
 .setup-check {
   border: 1px solid var(--rule); border-left: 3px solid var(--rule-2);
   border-radius: 3px; background: var(--plate-2); margin-top: 14px;
@@ -1300,17 +1033,12 @@ summary.setup-head::-webkit-details-marker { display: none; }
   .setup-row { grid-template-columns: 1fr; gap: 3px; }
 }
 
-/* --- effective surface: the fix affordance (views/routine/surface-view.js, setup-check.js) -----
-   The table edits nothing, so an unmet row holds one thing to press — the line that names the
-   act and lands you on the control that performs it. SIGNAL, because that is the colour of
-   something to click; a satisfied row carries none, so the affordance is also the reading
-   "this one is on you". A row with two honest remedies leads with the one whose blast radius
-   is this routine and offers the wider one after .fix-or, which is a word and not a control:
-   the reader chooses between the two by reading them, so the second must not read as the
-   first's continuation. Leaving the routine page is a different act from a jump within it;
-   .fix-away is marked as one. The cell around it is `.prose` — the reading face, because the
-   diagnosis above is written ABOUT this routine. An instruction to the operator is the
-   console's own voice, so the line speaks in the interface face. */
+/* ---------- effective surface: the way to fix a row (views/routine/remedies.js) ----------
+   An unmet row holds one thing to press: the line that names the act and leads to the control that
+   performs it, in SIGNAL. A satisfied row carries none. With two remedies the narrower leads and
+   the wider follows .fix-or, which is a word and not a control. .fix-away marks one that leaves the
+   routine's page. The line is an instruction to the operator, so it speaks in the interface face
+   inside a `.prose` cell. */
 .fix-line {
   display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap; margin-top: 5px;
   font-family: var(--f-display); line-height: 1.45;
@@ -1329,13 +1057,10 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .fix-where { font-size: 11px; color: var(--ink-3); }
 .fix-or { font-size: 11px; color: var(--ink-3); font-style: italic; }
 
-/* --- ability cards + catalogue (components/abilities/panel.js) ---------------------------------
-   Held abilities are CARDS with their whole requirement stack; everything else is a compact
-   catalogue row. An ability that is off has nothing outstanding, so it gets no stack and no
-   status dots — painting its requirements red said the opposite of the truth.
-   A card's states are the surface's own (setup/nodes.py), read in the setup
-   strip's palette: `blocks` is err, `interrupts` — the run will stop and ask a person — is
-   SUMMONS. The strip moved interrupts from amber to coral in 0.365.0; the cards here had not. */
+/* ---------- ability cards and catalogue (components/abilities/) ----------
+   A held ability is a CARD with its whole requirement stack; any other is a one-line catalogue row,
+   with no stack and no status dot, because an ability that is off has nothing outstanding. A card's
+   states are the setup surface's own, in the setup strip's palette. */
 .ability-panel .lbl { margin: 16px 0 8px; }
 .ability-panel .lbl:first-child { margin-top: 0; }
 .abilities {
@@ -1351,14 +1076,11 @@ summary.setup-head::-webkit-details-marker { display: none; }
   align-items: start; padding: 11px 13px; cursor: pointer;
 }
 /* the two cards whose head is no checkbox: the uncovered capabilities, and the settings no doc
-   switches on (components/abilities/settings.js) */
+   switches on */
 .ability.orphan .ability-head, .ability.ab-settings .ability-head { cursor: default; }
 .ability-name { font-size: var(--t-m); color: var(--ink); }
-/* The card's VERDICT in its head ("will fail" · "needs a decision" · "ready"; the uncovered
-   card's count). The markup has named it `.pill` from the start and no rule ever defined one,
-   so the one reading a closed card gives sat beside the name as plain body ink — the state in
-   the markup and nowhere on screen. Coloured by the CARD's state class, which speaks the
-   surface's vocabulary; the count on the uncovered card is no state at all. */
+/* The card's VERDICT in its head ("will fail", "needs a decision", "ready"), coloured by the CARD's
+   state class. The count on the uncovered card is no state. */
 .pill {
   font-family: var(--f-display); font-size: var(--t-xs); padding: 1px 8px;
   border-radius: 20px; border: 1px solid var(--rule-2); white-space: nowrap;
@@ -1396,8 +1118,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .ab-row .ent { min-width: 0; }            /* let the grid shrink it instead of the select */
 .ab-row .ent-id { color: var(--ink); word-break: break-all; }
 .ab-row.has-control select { width: 100%; max-width: 260px; }
-/* the settings card spans the panel, so its dials size to their longest line of help rather
-   than clipping it at a card column's width */
+/* the settings card spans the panel, so a dial sizes to its longest line instead of clipping it */
 .ab-settings .ab-row.has-control select { width: auto; max-width: 100%; }
 .ability-more > summary {
   cursor: pointer; list-style: none; padding: 5px 13px; font-size: var(--t-s);
@@ -1423,28 +1144,25 @@ summary.setup-head::-webkit-details-marker { display: none; }
 @media (max-width: 620px) {
   .ab-row { grid-template-columns: 9px 1fr; }
   .ab-row .kind { grid-column: 2; padding-top: 0; }
-  /* the entity/control belongs UNDER the kind in the 1fr column; auto-placement otherwise
-     drops it into the 9px dot column, where a value like `detach` wraps one letter per line. */
+  /* the entity belongs UNDER the kind in the 1fr column: auto-placed it lands in the 9px dot column
+     and wraps one letter per line */
   .ab-row .ent { grid-column: 2; }
   .avail-row { grid-template-columns: auto 1fr; }
   .avail-row .muted { grid-column: 2; }
-  /* the on/off/when block spans the full width on its own row — auto-placement otherwise
-     drops it into the narrow checkbox column, crushing the sentence to one word per line. */
+  /* the on/off/when block spans the row: auto-placed it lands in the narrow checkbox column */
   .avail-row .effect-line { grid-column: 1 / -1; }
 }
 
-/* --- general rules (components/abilities/rule-picker.js) ---------------------------------------------
-   Same shape as the ability panel: what the routine PRACTISES reads as a short list, and the
-   rest is a grouped catalogue. Twenty equal checkboxes answered a question nobody asks. */
+/* ---------- general rules (components/abilities/rule-picker.js) ----------
+   As the ability panel: what the routine PRACTISES is a short list, and the rest a grouped
+   catalogue. */
 .rulepicker .lbl { margin: 0 0 8px; }
 .rulepicker .lbl.mt { margin-top: 18px; }
 .rule-bounds { border: 1px solid var(--rule-2); border-radius: 3px; overflow: hidden; }
 .rule-bound { border-top: 1px solid var(--rule); background: var(--plate); }
 .rule-bound:first-child { border-top: 0; }
 .rule-line {
-  /* checkbox · name · description · expander — the template MUST line up with those four,
-     and it did not: `190px` was landing on the checkbox and the description got an `auto`
-     column, which sizes to max-content and collapsed the name on top of it. */
+  /* checkbox · name · description · expander: the template MUST line up with those four */
   display: grid; grid-template-columns: auto 190px minmax(0, 1fr) auto; gap: 10px;
   align-items: baseline;
   padding: 8px 12px; font-size: 12px;
@@ -1456,20 +1174,16 @@ summary.setup-head::-webkit-details-marker { display: none; }
   margin-bottom: 5px;
 }
 @media (max-width: 620px) {
-  /* checkbox · name on the top row; the on/off/when block and the "full description"
-     expander each take the FULL width below. The old `1fr auto` kept the expander in an
-     auto side column that sized to "▸ full description" (~150px) and left the effect text
-     barely a third of the row, wrapping it to one word per line. */
+  /* checkbox and name on the top row; the on/off/when block and the expander each take the FULL
+     width below, because an auto side column would leave the text a third of the row */
   .rule-line { grid-template-columns: auto 1fr; }
   .rule-line .muted { grid-column: 1 / -1; }
   .rule-line .effect-line { grid-column: 1 / -1; }
   .rule-line .doc-expand-btn { grid-column: 1 / -1; justify-self: start; }
 }
 
-/* Staged, not yet saved. A toggle marks its row and leaves the layout alone — restructuring
-   under the pointer both destroyed the control being clicked and threw away the diff these
-   panels exist to show. SUMMONS: a staged change waits on the person who accepts it — the
-   same colour the settings page marks every changed value with. */
+/* Staged, not yet saved: SUMMONS, because a staged change waits on the person who accepts it. A
+   toggle marks its row and moves nothing, or it would take the control away under the pointer. */
 .avail-row.pending, .rule-bound.pending, .ability.pending {
   background: var(--summons-dim); border-left: 2px solid var(--summons);
 }
@@ -1478,7 +1192,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .ability.pending { border-color: color-mix(in srgb, var(--summons) 38%, transparent); }
 
-/* what a staged rule change will actually DO — the two directions are not symmetric */
+/* what a staged rule change will actually DO: the two directions are not symmetric */
 .rule-why { display: block; color: var(--summons); padding: 0 12px 7px 34px; }
 .rule-why:empty { display: none; }
 .avail-row .rule-why { grid-column: 2 / -1; padding: 2px 0 0; }
@@ -1489,25 +1203,24 @@ summary.setup-head::-webkit-details-marker { display: none; }
   border: 1px solid var(--rule-2); border-radius: 3px; background: var(--plate-2);
 }
 
-/* --- effective surface: one heading per provenance group (the doc or util behind the rows) --- */
+/* ---------- effective surface: one heading per provenance group (the doc or util behind the rows)
+   ---------- */
 .surface-group-head {
   font-size: 11px; color: var(--ink-3);
   margin: 16px 0 6px; font-weight: 600;
 }
 
-/* --- library blast radius: who holds this doc; what a change costs them -------------- */
+/* ---------- library blast radius: who holds this doc, and what a change costs them ---------- */
 .impact-panel { padding: 11px 14px; }
 .impact-breaks { border-top: 1px solid var(--rule); padding-top: 8px; }
 .impact-break { margin-top: 6px; font-size: 12px; }
 .impact-gains { margin: 4px 0 0; padding-left: 18px; }
 .impact-gains li { margin-bottom: 4px; }
 
-/* --- what a toggle MEANS: on / off / when, beside every ability and rule checkbox --------
-   `minmax(0, 1fr)` on the TEXT column, never a bare `1fr`: a grid item defaults to
-   min-width:auto, so a bare 1fr refuses to shrink below its longest line and the sentence is
-   clipped at the card edge instead of wrapping (which is exactly what shipped). The label
-   column is sized for the longest label — which is why the labels are one short word each:
-   "hold it when" overran its column and butted straight against the text with no gap. */
+/* ---------- what a toggle MEANS: on, off and when, beside every ability and rule ----------
+   `minmax(0, 1fr)` on the TEXT column: a grid item's automatic minimum is its content, so a bare
+   `1fr` clips the sentence at the card's edge instead of wrapping it. The label column holds one
+   short word. */
 .effect-line { font-size: var(--t-s); line-height: 1.5; display: grid; gap: 1px; min-width: 0; }
 .effect-side {
   display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 8px;
@@ -1519,16 +1232,16 @@ summary.setup-head::-webkit-details-marker { display: none; }
   padding-top: 2px; opacity: 0.7;
 }
 .effect-side.active .effect-tag { color: var(--signal); opacity: 1; font-weight: 600; }
-/* `.advice`, not `.when`: base.css `.when` is the timestamp class (nowrap) */
+/* `.advice`, not `.when`, which is the timestamp class */
 .effect-side.advice { color: var(--ink-2); font-style: italic; }
 .effect-text { overflow-wrap: anywhere; }
 .effect-text.missing { font-style: italic; color: var(--ink-3); }
 
-/* ── routine SETTINGS: one draft, one accept (views/routine/settings/tab.js) ────────────────────────
-   Two facts about a value that must never look alike. A CHANGE — the draft differs from
-   what the routine holds — waits on the person who accepts it: SUMMONS. An OVERRIDE — the saved
-   value departs from the routine's pattern — is structure and waits on nobody: IRIS. Each is
-   marked where the value sits, by a rule down the field's edge and a line above its control. */
+/* ── routine SETTINGS: one draft, one accept (views/routine/settings/tab.js) ───────────────
+   Two facts about a value that must never look alike. A CHANGE, where the draft differs from what
+   the routine holds, waits on the person who accepts it: SUMMONS. An OVERRIDE, where the saved
+   value departs from the routine's pattern, waits on nobody: IRIS. Each is marked where the value
+   sits, by a rule down the field's edge and a line above its control. */
 .sf-field { border-left: 3px solid transparent; padding-left: 11px; margin-left: -14px; min-width: 0; }
 .sf-field.sf-override { border-left-color: color-mix(in srgb, var(--iris) 60%, transparent); }
 .sf-field.sf-changed { border-left-color: var(--summons); }
@@ -1554,7 +1267,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
   white-space: nowrap;
 }
 .sf-pat { display: flex; flex-wrap: wrap; gap: 2px 10px; min-width: 0; }
-/* the reason a proposal gives is words a mind wrote — prose — beside the mark it explains */
+/* the reason a proposal gives, in the prose face */
 .sf-why { font-size: 13.5px; color: var(--ink); line-height: 1.45; flex: 1 1 260px; min-width: 0; }
 .sf-back, .sf-note-depart { color: var(--iris); font-size: var(--t-s); }
 .sf-act {
@@ -1564,8 +1277,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 }
 .sf-act:hover { color: var(--signal-2); }
 
-/* the PATTERN leads the settings. Structure, so iris: the pattern is what the page reads the
-   routine's values against, not something anyone is waiting on. */
+/* the PATTERN the page reads the routine's values against: structure, so iris */
 .pattern-bar {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: start;
   margin: var(--s3) 0 var(--s4); padding: var(--s4) var(--s5);
@@ -1618,8 +1330,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
   .pb-acts { flex-direction: row; flex-wrap: wrap; }
 }
 
-/* a PENDING proposal — creation's "check the changes i recommend.", a recommendation, a
-   pattern switch — waits on a person, so it leads the settings in summons */
+/* a PENDING proposal waits on a person, so it leads the settings in summons */
 .draft-banner {
   display: flex; flex-direction: column; gap: 6px; margin: var(--s3) 0;
   padding: var(--s3) var(--s4); border-radius: var(--r3);
@@ -1631,8 +1342,8 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .db-meta { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
 .db-how { color: var(--ink-2); max-width: 72ch; }
 
-/* The ONE accept, at the foot of the viewport while the draft holds changes. It clears the LLM
-   dock's corner on the right (base.css `#llm-tasks`) and, on a phone, the bottom navigation. */
+/* The ONE accept, at the foot of the viewport while the draft holds changes. It clears the docks'
+   corner and, on a phone, the bottom navigation. */
 .accept-bar {
   position: fixed; z-index: 70; bottom: var(--s4);
   left: calc(var(--rail-w) + var(--s5)); right: calc(var(--s4) + 116px);
@@ -1679,7 +1390,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .fl-then b { color: var(--ink-2); font-weight: 600; }
 .fl-report { font-size: var(--t-s); color: var(--ink-2); }
 .fl-report .prose { font-size: 13.5px; }
-/* a verifier's objection to a `met` — on the finish-line card and on the pending goal card */
+/* a verifier's objection to a `met`, on the finish-line card and the pending goal card */
 .fl-disputed { color: var(--warn); cursor: help; }
 .fl-problem { color: var(--err); font-size: var(--t-s); }
 .fl-until { padding-top: var(--s2); border-top: 1px dashed var(--rule-2); display: flex; flex-direction: column; gap: 6px; }
@@ -1715,7 +1426,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
   .dw-strip { grid-column: 2; justify-content: flex-start; }
 }
 
-/* ── the RUN GATE editor (views/routine/settings/gate-editor.js) ───────────────────────────────────────── */
+/* ── the RUN GATE editor (views/routine/settings/gate-editor.js) ─────────────────────────── */
 .gate-editor { display: flex; flex-direction: column; gap: var(--s2); }
 .gate-explain { max-width: 72ch; line-height: 1.5; }
 .gate-checks { display: flex; flex-direction: column; gap: var(--s2); margin-top: 4px; }
@@ -1739,10 +1450,9 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .gate-verdict.gate-skip { color: var(--ink-2); }
 .gate-verdict.gate-error { color: var(--err); }
 .gate-check-result { color: var(--ink-2); }
-/* A tested gate's components, by the operator's order: green (--live) would fire the run, red
-   would not, amber would fire only because the check could not tell, grey was never asked (the
-   gate stopped earlier). Border + tint carry the state as well as the ink, so the chips stay
-   distinguishable at rail width and for a red-green reader. */
+/* A tested gate's components: green would fire the run, red would not, amber would fire only
+   because the check could not tell, and grey was never asked. The border and the tint carry the
+   state beside the ink, so no state is told by one hue. */
 .gate-chip {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
   padding: 4px 8px; margin-top: 4px; border: 1px solid var(--rule);
@@ -1764,7 +1474,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .gate-chip .ref-tag { flex: 0 0 auto; }
 .gate-stderr { max-height: 180px; overflow: auto; background: var(--deck-2); padding: var(--s2); border-radius: var(--r1); }
 
-/* ── shared reminders (views/routine/settings/reminders-picker.js) and triggers ────────────────────────── */
+/* ── shared reminders (views/routine/settings/reminders-picker.js) and triggers ──────────── */
 .rem-list { border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 .rem-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: baseline;
@@ -1810,8 +1520,7 @@ summary.setup-head::-webkit-details-marker { display: none; }
 .sf-body input[type="time"], .sf-body input[type="date"] { width: auto; }
 .gate-editor select[data-gate-add] { flex: 1 1 280px; max-width: 520px; }
 
-/* Run now's optional BRIEF — one line the run started by hand answers for instead of its
-   recipe's Done when. A person's words, so the run page sets it in the prose face. */
+/* Run now's optional BRIEF: a person's words, so the run page sets them in the prose face. */
 input.run-brief { width: 260px; max-width: 100%; }
 .run-brief-line {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0 var(--s3);
@@ -1826,11 +1535,9 @@ input.run-brief { width: 260px; max-width: 100%; }
   input.run-brief { width: 100%; flex: 1 1 100%; }
 }
 
-/* ── the Desktops page (views/screens/desktops.js) ───────────────────────────────────────────────────
-   One card per running agent desktop, each with its INTERACTIVE screen (base.css styles the
-   screen itself, beside the browser's). Cards stack in the order the desktops first appeared and
-   never re-order: moving an <iframe> reloads it, which would drop the screen under the hands of
-   whoever is typing into it. */
+/* ── the Desktops page (views/screens/desktops.js) ─────────────────────────────────────────
+   One card per running desktop, with its INTERACTIVE screen (styled in base.css). Cards never
+   re-order: moving an <iframe> reloads it under the hands of whoever is typing into it. */
 .desktop-list { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s3); }
 .desktop-card { padding: var(--s3); }
 .desktop-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
@@ -1842,135 +1549,3 @@ a.desktop-owner:hover { color: var(--signal); }
 .desktop-folder { color: var(--ink-2); }
 .desktop-screen-wrap { margin-top: var(--s3); }
 .desktop-screen-note { padding: var(--s5) var(--s3); text-align: center; }
-
-/* ── DEVELOPMENT views: Changes (views/changes/page.js, views/changes/routine.js) ─────────────────
-   Development is kept apart from production (operator, 2026-10-08) and the console is text
-   heavy already, so these pages speak in chips, mono numbers and tiny marks, with the words in
-   tooltips. Their quiet mark is the rail's Develop band: IRIS, the palette's structure colour —
-   on the kicker over the title and on each section's tick. A verdict wears the chip state
-   vocabulary (components/ui/change-marks.js); the two tones added here are `measuring` (the
-   machine still collecting runs: signal, without the pulse a live run wears) and the SUMMONS a
-   regression wears on the production routine page's one development line. */
-.kicker.dev { color: var(--iris); }
-.dev-view h2::before { background: var(--iris); }
-.dev-none { padding: var(--s1) 0 var(--s2); }
-.dev-view table.list th.num { text-align: right; }
-.chip.v-measuring { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 40%, transparent); background: var(--signal-dim); }
-.chip.v-summons { color: var(--summons); border-color: color-mix(in srgb, var(--summons) 45%, transparent); background: var(--summons-dim); }
-.chip .v-glyph { font-size: 9px; letter-spacing: 0; }
-a.chip:hover { text-decoration: none; border-color: currentColor; }
-.v-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-
-/* correctness · completeness · effectiveness — three marks in a fixed order, the word in the
-   tooltip, a sign beside the colour so no state is told by colour alone */
-.dim-marks { display: inline-flex; gap: 3px; vertical-align: middle; }
-.dim-mark {
-  display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r1);
-  font-family: var(--f-display); font-size: var(--t-xs); line-height: 1;
-  color: var(--ink-3); border: 1px solid var(--rule-2);
-}
-.dim-mark.better { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-dim); }
-.dim-mark.worse { color: var(--err); border-color: color-mix(in srgb, var(--err) 42%, transparent); background: var(--err-dim); }
-.dim-mark.mixed { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-dim); }
-
-/* a change's row: what changed in mono, the engines inside its windows as a faint note under it,
-   and the whole row a disclosure onto the signals it was judged on */
-.chg-what { font-family: var(--f-display); font-size: var(--t-s); color: var(--ink); }
-.chg-engines { font-family: var(--f-display); font-size: var(--t-xs); margin-top: 2px; }
-table.list tr.chg-row { cursor: pointer; }
-.chg-toggle { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-.chg-toggle .tri { color: var(--iris); font-size: 10px; }
-table.list tr.chg-detail > td, table.list tr.chg-detail:hover > td {
-  background: var(--plate-2); padding: var(--s1) var(--s3) var(--s3);
-}
-table.list.sig-table { width: auto; min-width: min(560px, 100%); }
-table.list.sig-table td, table.list.sig-table th { padding: 3px var(--s3); font-size: var(--t-s); }
-table.list.sig-table tr:hover td { background: transparent; }
-.sig-mark { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
-.sig-mark.better { color: var(--ok); }
-.sig-mark.worse { color: var(--err); }
-
-/* MONTHS of rebuilt history on the same pages (views/changes/folds.js): a verdict and its
-   qualifiers on one line; "≈" — drawn on runs rebuilt from history — a faint glyph, the words in
-   its tooltip; a row nothing could be judged on (`too few runs`) recedes to the third ink; a list
-   shows its newest rows and one row that reveals the rest. Folded and group-collapsed are
-   CLASSES, independent of the `hidden` a row's own disclosure uses, so unfolding hands back
-   exactly what the reader had opened. */
-.v-line { display: inline-flex; align-items: center; gap: 4px 6px; white-space: nowrap; }
-.v-together { display: flex; margin-top: 3px; }
-@media (max-width: 860px) { .v-line { white-space: normal; flex-wrap: wrap; } }
-.rebuilt-mark {
-  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); cursor: help;
-  white-space: nowrap; margin-left: 4px;
-}
-.v-line .rebuilt-mark { margin-left: 0; }
-.chip.v-archived { opacity: 0.72; border-style: dashed; }
-button.chip { cursor: pointer; font-family: var(--f-display); }
-button.chip:hover { border-color: currentColor; }
-.dev-view table.list tr.quiet td { color: var(--ink-3); }
-.dev-view table.list tr.folded, .dev-view table.list tr.collapsed { display: none !important; }
-.dev-view table.list tr.fold-row td { text-align: center; padding: 4px var(--s3); }
-.dev-view table.list tr.fold-row:hover td { background: transparent; }
-.chg-notes { line-height: 1.4; }
-table.list tr.chg-group { cursor: pointer; }
-table.list tr.chg-group td { color: var(--ink-2); font-size: var(--t-s); }
-.chg-group .chg-toggle { white-space: normal; flex-wrap: wrap; }
-table.list tr.in-group > td:first-child { box-shadow: inset 2px 0 0 var(--rule-2); }
-.chg-rules-toggle {
-  font: inherit; font-family: var(--f-display); font-size: var(--t-s); color: var(--signal);
-  background: none; border: none; padding: 0; cursor: pointer;
-}
-.chg-rules-toggle::after { content: " ▸"; font-size: 9px; color: var(--iris); }
-.chg-rules-toggle[aria-expanded="true"]::after { content: " ▾"; }
-.chg-rules-toggle:hover { color: var(--signal-2); text-decoration: underline; text-underline-offset: 2px; }
-.chg-rules { margin-top: 2px; line-height: 1.5; }
-
-/* the WEEKS strip (views/changes/sparkline.js): small multiples on one shared x, each a label, its
-   newest reading in mono and a line in the de-emphasis ink — the newest point in iris, the
-   Develop zone's colour; a week mostly rebuilt from history shaded, a release a tick at the foot
-   in iris (structure), the "usual" a dashed rule. The hover column is each week's readout. */
-.spark-strip { margin-bottom: var(--s2); }
-.spark-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3) var(--s4);
-}
-.spark-cell { margin: 0; min-width: 0; }
-.spark-head {
-  display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2);
-  margin-bottom: 2px;
-}
-.spark-label {
-  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.spark-value { font-family: var(--f-display); font-size: var(--t-s); color: var(--ink); white-space: nowrap; }
-.spark { display: block; width: 100%; height: auto; overflow: visible; }
-.spark-line { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.spark-dot { fill: var(--ink-2); }
-.spark-now { fill: var(--iris); stroke: var(--deck); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.spark-clamp { fill: var(--ink-2); }
-.spark-ref { stroke: var(--rule-2); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-.spark-rebuilt { fill: var(--hover); }
-.spark-rel { stroke: var(--iris); stroke-width: 1.5; opacity: 0.7; vector-effect: non-scaling-stroke; }
-.spark-hit { fill: transparent; }
-.spark-hit:hover { fill: var(--hover-2); }
-.spark-key {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s4);
-  margin-top: var(--s2); font-size: var(--t-xs);
-}
-.spark-key-item { display: inline-flex; align-items: center; gap: 5px; }
-.spark-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
-.spark-swatch.rebuilt { background: var(--hover); border: 1px solid var(--rule); }
-.spark-swatch.rel { width: 2px; height: 9px; border-radius: 1px; background: var(--iris); opacity: 0.7; }
-
-/* the PRODUCTION routine page's one line about development (views/routine/dev-line.js): a quiet
-   link under the routine's name, iris like the rail's Develop band — SUMMONS when its newest
-   change regressed or recipe health flags its recipe, because then a person should look */
-.dev-line {
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
-  margin-top: var(--s1); font-size: var(--t-s); color: var(--ink-3);
-}
-.dev-line:hover { color: var(--ink-2); text-decoration: none; }
-.dev-line .dev-tag {
-  font-family: var(--f-display); font-size: var(--t-xs); color: var(--iris);
-}
-.dev-line .dev-sep { color: var(--rule-2); }
-.dev-line.summons .dev-tag, .dev-line .dev-flag { color: var(--summons); }

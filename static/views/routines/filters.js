@@ -1,59 +1,55 @@
-// How the Routines list is ORDERED and FILTERED — the vocabulary behind the table's sortable
-// headers, the state chips and the search box.
-//
-// Its own module because the page it serves is at the house size bar: a sort key, a state bucket
-// and the two pure functions over them are one responsibility (which routines are shown, in what
-// order), and the view's job is the page — its panels, its loads, its live refresh. The view
-// keeps the sort STATE (which key, which direction, what is typed) because that is the user's
-// current choice and is persisted per browser; this module only says what the choices MEAN.
+// How the routine list is ordered and filtered: what each sort key and each state chip MEANS. Which of
+// them is chosen is the list's controls' (list-controls.js).
 
-import { WORKING as RUNNING } from "/static/lib/states.js";
+import { WORKING } from "/static/lib/states.js";
 
-const tokensOf = (c) => (c.last_run?.usage?.in || 0) + (c.last_run?.usage?.out || 0);
+const tokensOf = (r) => (r.last_run?.usage?.in || 0) + (r.last_run?.usage?.out || 0);
 
-// sort keys: [label, value-fn, descending?]
-export const SORTS = {
-  activity: ["recent activity", (c) => c.last_run?.ts || "", true],
-  name: ["name", (c) => (c.name || c.slug).toLowerCase(), false],
-  next: ["next run", (c) => c.next_fire || "9999", false],
-  state: ["state", (c) => c.active_state || (c.last_run?.state ?? "zz"), false],
-  cost: ["last cost", (c) => c.last_run?.usage?.cost || 0, true],
-  tokens: ["last tokens", tokensOf, true],
-  turns: ["last turns", (c) => c.last_run?.turns || 0, true],
-  duration: ["last duration", (c) => c.last_run?.elapsed_s || 0, true],
-  questions: ["open questions", (c) => c.open_questions || 0, true],
+/** The sort keys: what the menu calls each, the value it compares, and whether it naturally starts
+ *  with the largest. */
+export const SORT_KEYS = {
+  activity: { label: "recent activity", value: (r) => r.last_run?.ts || "", descending: true },
+  name: { label: "name", value: (r) => (r.name || r.slug).toLowerCase() },
+  next: { label: "next run", value: (r) => r.next_fire || "9999" },
+  state: { label: "state", value: (r) => r.active_state || (r.last_run?.state ?? "zz") },
+  cost: { label: "last cost", value: (r) => r.last_run?.usage?.cost || 0, descending: true },
+  tokens: { label: "last tokens", value: tokensOf, descending: true },
+  turns: { label: "last turns", value: (r) => r.last_run?.turns || 0, descending: true },
+  duration: { label: "last duration", value: (r) => r.last_run?.elapsed_s || 0, descending: true },
+  questions: { label: "open questions", value: (r) => r.open_questions || 0, descending: true },
 };
 
-// coarse run-state buckets for the state filter chips
+/** The state chips. FINISHED and DISABLED never overlap: a routine that reached its finish line is not
+ *  one a person switched off. */
 export const STATE_BUCKETS = {
-  active: (c) => RUNNING.has(c.active_state),
-  waiting: (c) => c.active_state === "waiting_user" || (c.open_questions || 0) > 0,
-  ok: (c) => !c.active_state && c.last_run?.state === "finished",
-  failed: (c) => !c.active_state && ["failed", "aborted"].includes(c.last_run?.state),
-  // FINISHED before DISABLED, never both: a routine that reached its finish line is a different
-  // thing from one you switched off — lumping them lost the only state that says "this job is
-  // over". `retired` is derived from the finish line; `enabled` is your switch.
-  finished: (c) => c.retired,
-  disabled: (c) => !c.enabled && !c.retired,
+  active: (r) => WORKING.has(r.active_state),
+  waiting: (r) => r.active_state === "waiting_user" || (r.open_questions || 0) > 0,
+  ok: (r) => !r.active_state && r.last_run?.state === "finished",
+  failed: (r) => !r.active_state && ["failed", "aborted"].includes(r.last_run?.state),
+  finished: (r) => r.retired,
+  disabled: (r) => !r.enabled && !r.retired,
 };
 
-/** Does this card pass the state chips and the search box? (`search` is already lowercased.) */
-export function visible(c, { states, search }) {
-  if (states.size && ![...states].some((s) => STATE_BUCKETS[s]?.(c))) return false;
-  if (search) {
-    const hay = `${c.name} ${c.slug} ${c.description} ${(c.tags || []).join(" ")}`.toLowerCase();
-    if (!hay.includes(search)) return false;
-  }
-  return true;
+/** Does this routine pass the chosen state chips (any of them) and the lowercased search text? */
+export function matches(routine, { states, search }) {
+  if (states.size && ![...states].some((s) => STATE_BUCKETS[s]?.(routine))) return false;
+  if (!search) return true;
+  return `${routine.name} ${routine.slug} ${routine.description} ${(routine.tags || []).join(" ")}`
+    .toLowerCase().includes(search);
 }
 
-/** The cards in the chosen order. `sortDir` (F208) overrides the column's natural direction. */
-export function ordered(list, { sortKey, sortDir }) {
-  const [, valueOf, desc] = SORTS[sortKey] || SORTS.activity;
-  const descending = sortDir ? sortDir === "desc" : desc;
-  return [...list].sort((a, b) => {
-    const va = valueOf(a), vb = valueOf(b);
-    const cmp = typeof va === "string" ? va.localeCompare(vb) : va - vb;
-    return descending ? -cmp : cmp;
+/** Does this sort run largest first? `direction` ("asc" | "desc") overrides the key's natural one. */
+export function isDescending({ key, direction }) {
+  return direction ? direction === "desc" : Boolean(SORT_KEYS[key]?.descending);
+}
+
+/** The routines in the chosen order; an unknown key falls back to recent activity. */
+export function ordered(routines, { key, direction }) {
+  const known = SORT_KEYS[key] ? key : "activity";
+  const { value } = SORT_KEYS[known];
+  const sign = isDescending({ key: known, direction }) ? -1 : 1;
+  return [...routines].sort((a, b) => {
+    const va = value(a), vb = value(b);
+    return sign * (typeof va === "string" ? va.localeCompare(vb) : va - vb);
   });
 }

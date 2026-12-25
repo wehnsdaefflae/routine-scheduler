@@ -836,11 +836,11 @@ def test_typed_body_matches_attachment_dressed_injection(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/conversations")
     dressed = "what's KEY_VAR? do we need a share?\n\n[attached files]\n- attachments/x.png\n"
     got = ui_page.evaluate(
-        "d => import('/static/views/conversations/chat.js').then(m => m.typedBody(d))", dressed)
+        "d => import('/static/views/conversations/bubbles.js').then(m => m.typedBody(d))", dressed)
     assert got == "what's KEY_VAR? do we need a share?"
     # a plain message passes through unchanged (the pre-R473 equality case still holds)
     plain = ui_page.evaluate(
-        "d => import('/static/views/conversations/chat.js').then(m => m.typedBody(d))", "hi there ")
+        "d => import('/static/views/conversations/bubbles.js').then(m => m.typedBody(d))", "hi there ")
     assert plain == "hi there"
 
 
@@ -1309,7 +1309,7 @@ def test_settings_grouped_layout(ui, ui_page):
 
 
 def test_a_failed_endpoints_read_leaves_the_rest_of_settings_standing(ui, ui_page):
-    """Settings loads its sections in parallel, and common.panelSection paints a failed
+    """Settings loads its sections in parallel, and panel.js `panelSection` paints a failed
     read INTO its own panel so one broken section cannot take the page down with it. The
     endpoints section was the one fill not built that way: its rejection reached settings/page.js's
     `await Promise.all(fills)`, and the router replaced the whole page — Secrets included, the

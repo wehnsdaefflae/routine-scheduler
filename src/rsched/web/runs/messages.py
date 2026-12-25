@@ -102,14 +102,17 @@ async def converse(request: Request, run_id: str, text: Annotated[str, Form()],
     admin = admin_token_valid(request.headers.get(ADMIN_HEADER))
     if admin:
         write_admin_marker(run_dir)
-    rid = await runner.resume_terminal(cfg, run_dir.name, reason="converse")
-    if not rid:
-        # Each marker unlocks the next leg of this run dir, whatever starts it: left behind, it
-        # would hand a later leg what nobody asked for it.
-        if admin:
+    rid = None
+    try:
+        rid = await runner.resume_terminal(cfg, run_dir.name, reason="converse")
+    finally:
+        # Each marker unlocks the next leg of this run dir, whatever starts it: left behind by a
+        # refusal or an error, it would hand a later leg what nobody asked for it.
+        if admin and not rid:
             clear_admin_marker(run_dir)
-        if recipe_edit:
+        if recipe_edit and not rid:
             clear_revise_marker(run_dir)
+    if not rid:
         why = runner.resume_blocker(cfg, run_dir.name) or "the run is no longer finished"
         raise HTTPException(409, f"could not resume: {why}")
     return {"ok": True, "delivery": "resumed", "run_id": rid}

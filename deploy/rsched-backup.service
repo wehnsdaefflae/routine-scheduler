@@ -2,65 +2,43 @@
 Description=rsched state snapshot — a dated, hard-linked backup of every data home
 Documentation=file:%h/git-repos/routine-scheduler/deploy/DOCKER.md
 
-# A failed snapshot reaches the operator's phone, because nothing else does: this unit failed every
-# night from 2026-09-12 to 2026-10-01 and the silence held for nineteen nights (F602). systemd is
-# the right carrier for THIS half — it still works when the scheduler daemon is down, which is
-# exactly when a backup failure matters most. The daemon's own backup-watch covers the other half (a
-# snapshot that stopped completing for days, filed into the health stream), so neither mechanism
-# being up is a single point of silence.
+# Carried by systemd rather than the scheduler daemon, because a failed backup matters most when that
+# daemon is down. The daemon's own backup watch covers the other half: a snapshot that stopped
+# completing without any unit failing.
 OnFailure=rsched-backup-failed.service
 
 [Service]
 Type=oneshot
 
-# TWO TIERS (R3204, operator 2026-11-05), and the ORDER is the decision: the nightly snapshot is
-# built on the LOCAL disk, then mirrored to the off-box share from that snapshot. The off-box step
-# can neither fail nor delay the local one — it is sshfs at one round trip per FILE, which is why
-# nothing completed between 2026-11-01 and 11-05 while it was the only tier.
+# TWO TIERS, in this order: the snapshot is built on the local disk, then mirrored off-box from
+# there. The off-box step can neither fail nor delay the local one.
 #
-# RSCHED_BACKUP_LOCAL is the first tier and the script's ARGUMENT; RSCHED_MIRROR is the second and
-# backup.sh reads it from the environment — so this stays a plain command with ONE expanded
-# argument, and no `bash -c` wrapper whose `$VAR` systemd would expand before bash ever saw it
-# (the trap test_the_push_commands_dollars_reach_bash_not_systemd exists for). RSCHED_MIRROR keeps
-# its name and its meaning — the off-box share — so an existing host drop-in still points where it
-# did. `readmodels/backup_state` reads the same two variables and judges each tier on its own stamps,
-# so a fresh local snapshot cannot report `ok` for an off-box copy that is a week behind.
+# RSCHED_BACKUP_LOCAL is the script's argument. RSCHED_MIRROR is this host's view of the off-box
+# root, read by the script and by readmodels/backup_state, which judges each tier on its own stamps.
+# A plain command with one expanded argument, not a `bash -c`, whose `$VAR`s systemd would expand
+# before bash saw them.
 #
-# Override per host with a drop-in rather than editing this:
+# Another host overrides these in a drop-in rather than here:
 #   systemctl --user edit rsched-backup.service
 #   [Service]
 #   Environment=RSCHED_BACKUP_LOCAL=/some/other/disk/rsched-backup
 #   Environment=RSCHED_MIRROR=/some/other/mount/rsched-backup
-# backup.sh REFUSES a target that is not on a mounted filesystem of its own, so an unplugged
-# drive or an unmounted share fails the unit instead of quietly filling the root disk with a copy
-# of itself. Set MIRROR_ROOT empty to run the local tier alone.
+# A target that is not on a mounted filesystem of its own is refused, so an unplugged drive fails the
+# unit instead of filling the root disk. Set MIRROR_ROOT empty to run the local tier alone.
 Environment=RSCHED_BACKUP_LOCAL=/mnt/usb500/rsched-backup
 Environment=RSCHED_MIRROR=/mnt/sshd_volume1/rsched-backup
-# D320 (operator 2026-12-06): the off-box tier goes over ONE SSH SESSION instead of writing to
-# the share above. Measured over the same real directory — one routine's tree, 1,563 files —
-# from this host as the user this unit runs as: 20.85 s walking it through the share, 0.42 s in
-# one ssh session. RSCHED_MIRROR is UNCHANGED and still names this host's view of the far end's
-# directory, because `readmodels/backup_state` stats it here to judge whether this tier is stale and
-# a path it cannot see reports `unknown` forever; RSCHED_MIRROR_SSH_ROOT is the same directory
-# as the NAS itself spells it. Clear RSCHED_MIRROR_SSH in a drop-in to go back to the share.
+# The off-box tier goes over ssh sessions instead of through that mount, where every file costs a
+# round trip. RSCHED_MIRROR_SSH_ROOT is the same directory as the far end spells it. Clear
+# RSCHED_MIRROR_SSH in a drop-in to write through the mount again.
 Environment=RSCHED_MIRROR_SSH=sshd@192.168.0.118
 Environment=RSCHED_MIRROR_SSH_ROOT=/mnt/HD/HD_a2/Important/rsched-backup
 Environment=RSCHED_MIRROR_SSH_KEY=%h/.ssh/id_nas
 ExecStart=/bin/bash %h/git-repos/routine-scheduler/deploy/backup.sh ${RSCHED_BACKUP_LOCAL}
 
-# The snapshot is written to a network share. If the NAS wedges mid-transfer, rsync blocks in
-# uninterruptible IO forever and every later firing skips on the lock — so bound the run and
-# let the next night try again. A run cut short keeps no snapshot: its half-built folder never
-# takes a date, and the next run carries on in it.
-#
-# The bound is NOT a target for a healthy night, and 2h was set as if it were. On the sshfs share a
-# run costs one round trip per FILE, not per changed byte — every unchanged file is still stat'd
-# and hard-linked over SFTP — so its length follows the homes' file count (~270k on this host):
-# 49 min on 2026-10-07, 1h47 by 2026-10-22, and from 2026-10-24 every night hit the 2h bound. Each
-# killed run's leftovers were then deleted inside the next run's 2h, so one timeout caused the next
-# (backup.sh now carries on in them instead). 4h keeps the wedge guard while a healthy night has
-# room to grow; `readmodels/backup_state.ATTEMPT_BOUND_HOURS` reads an attempt older than this as
-# failed, so the two must agree (tests/test_backup_watch.py holds them to it).
+# A wedge guard, not a target: a hung network share blocks rsync forever, and every later firing
+# would then wait on the lock. A run cut short keeps no snapshot and the next one carries on in what
+# it left. readmodels/backup_state.ATTEMPT_BOUND_HOURS reads an attempt older than this as failed, so
+# the two must agree (tests/test_backup_watch.py), and both must exceed a healthy night.
 TimeoutStartSec=6h
 
 # The daemon is doing real work on this box; a backup never deserves to compete with a run.

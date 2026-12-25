@@ -105,9 +105,10 @@ def test_a_field_this_build_does_not_know_is_a_422_not_a_silent_discard(tmp_path
 
 
 def test_every_field_the_composer_sends_is_still_accepted(tmp_path):
-    """The guard must refuse only what this build does not know. Every field
-    `static/views/conversations/new.js` appends is named here, so forbidding extras can never
-    start rejecting the console's own form — which would be a worse failure than the one fixed.
+    """The guard must refuse only what this build does not know. Every field the new-conversation
+    form (`static/views/conversations/new.js`, `new-settings.js`) appends is named here, so
+    forbidding extras can never start rejecting the console's own form — which would be a worse
+    failure than the one fixed.
     """
     from rsched.web.conversations.create import ComposerForm
 

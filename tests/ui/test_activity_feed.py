@@ -96,3 +96,18 @@ def test_reopening_a_row_mid_fetch_renders_its_transcript_once(ui, ui_page):
     expect(body.locator(".ev.error")).to_have_count(1)
     ui_page.wait_for_timeout(500)
     expect(body.locator(".ev.error")).to_have_count(1)
+
+
+def test_a_bug_reported_from_a_feed_row_names_its_run(ui, ui_page):
+    """A turn number alone belongs to every run of the routine."""
+    run_dir = ui.seed_run("uir", DONE, "finished", summary="done")
+    with (run_dir / "transcript.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "assistant_action", "turn": 1,
+                             "payload": {"kind": "util", "name": "fs-ops", "say": "hi"}}) + "\n")
+    panel = _open_feed(ui, ui_page)
+    panel.locator(".logrow .rowhead").first.click()
+    row = panel.locator('.turn[data-turn="1"]')
+    row.hover()
+    row.locator("> .row-bug").click()
+    expect(ui_page.locator(".modal-overlay .bug-box")).to_have_value(
+        re.compile(rf"run uir:{DONE}, turn 1"))

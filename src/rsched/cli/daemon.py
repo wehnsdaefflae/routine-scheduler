@@ -18,10 +18,6 @@ from . import instance
 
 log = logging.getLogger("rsched")
 
-#: The one log line shape: the daemon's own log, and an engine process's stderr, which the
-#: daemon scans for `WARNING`/`ERROR` to re-emit after a clean finish — so the level name has to
-#: be in the line.
-
 #: How long a shutdown waits for open requests. The console's WebSocket streams never close on
 #: their own, so an unbounded wait would hang every restart.
 SHUTDOWN_GRACE_S = 10

@@ -21,7 +21,7 @@ OPERATOR_CLEARABLE: dict[str, str] = {
                    "deferred — resume scheduling, or accept the loss deliberately",
     "lane_fire_paused": "scheduling is paused and this lane's due fires are being dropped, "
                         "not deferred — resume scheduling, or accept the loss deliberately",
-    "oneshot_skipped": "a one-shot was consumed unfired and nothing makes it up (D237) — "
+    "oneshot_skipped": "a one-shot was consumed unfired and nothing makes it up — "
                        "re-arm it if that work is still wanted",
     "lane_chain_member_skipped": "a lane names a member that is not a routine in any home, so "
                                  "every fire of that chain skips it — correct the membership",
@@ -33,9 +33,8 @@ OPERATOR_CLEARABLE: dict[str, str] = {
 #: Any condition that can be asked about NOW has one, the operator's or not.
 RESOLVED: dict[str, str] = {
     "backup_stale": "a snapshot has completed since — the backup watch reads it current",
-    "fire_paused": "scheduling is no longer paused; the skipped fires are gone by design (D237)",
-    "lane_fire_paused": "scheduling is no longer paused; the skipped fires are gone by design "
-                        "(D237)",
+    "fire_paused": "scheduling is no longer paused; the skipped fires are gone by design",
+    "lane_fire_paused": "scheduling is no longer paused; the skipped fires are gone by design",
     "lane_chain_member_skipped": "no lane names that slug any more, or it is a routine again",
     "answer_undelivered": "the answer has been read by a run, or settled",
     "obligation_overdue": "the routine holds no obligation past the overdue line any more — "

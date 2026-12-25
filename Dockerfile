@@ -1,42 +1,27 @@
-# rsched runtime image — the ENGINE ENVIRONMENT only. No app code, no state, no secrets are
-# baked in: the source repo, config, ~/.credentials, ~/routines and the library repo are all
-# bind-mounted (see docker-compose.yml), so the container is disposable and the whole system
-# migrates as a tarball of those directories. Rebuild the image on any dependency/tooling change.
+# rsched runtime image — the ENGINE ENVIRONMENT only. No app code, no state and no secrets are baked
+# in: the source repo, config, ~/.credentials, ~/routines and the library repo are bind-mounted
+# (docker-compose.yml), so the container is disposable. Rebuild on any dependency or tooling change.
 #
-# EVERY IMAGE THIS BUILD READS IS PINNED BY DIGEST, its tag kept beside it for the reader. A tag
-# moves — `python:3.12-slim-trixie` is re-pushed for every Debian point release and Python
-# patch — so a rebuild took whatever had been pushed that day, and two builds of one commit could
-# differ with nothing in the repository to say why: the drift the uv pin below was made against,
-# one layer further down. Each digest names the image INDEX (every platform), so a build still
-# resolves this host's own architecture. Docker reads only the digest when both are given; the
-# tag records what it was resolved FROM, and a bump re-resolves that same tag (deploy/DOCKER.md,
-# "The image"). The images this build only copies from are stages of their own, so their pins
-# are FROM lines like the base's and no COPY can name an unpinned image —
-# tests/test_deploy_image.py holds every FROM, and every `COPY --from`, to that shape.
+# EVERY IMAGE THIS BUILD READS IS PINNED BY DIGEST, its tag kept beside it for the reader: a tag
+# moves, and two builds of one commit must not differ. Each digest names the image INDEX, so a build
+# still resolves this host's own architecture. deploy/DOCKER.md, "The image", says how to bump one.
+# The images this build only copies from are stages of their own, so that no COPY names an unpinned
+# image (tests/test_deploy_image.py).
 #
-# Node 24 LTS: the official node image's own install, copied out below. Its binary is the
-# nodejs.org release build, whose GPG-signed checksum that image verified when it was built, and
-# the digest pins those exact bytes — no third-party apt repository and no `curl | bash`
-# installer. The binary needs glibc >= 2.28 and libstdc++, both in this base (Debian 13: 2.41).
+# Node 24 LTS, copied out below: the nodejs.org release build, whose signed checksum the official
+# image verified — no third-party apt repository and no `curl | bash` installer.
 FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node-dist
-# uv — runs the daemon and each util's inline-dependency script. PINNED, because `:latest`
-# made the resolver that runs this whole system whatever was newest on the day of the last
-# rebuild: a `uv run` or lock-resolution change would then arrive with no diff in the
-# repository, which is the one kind of failure that cannot be bisected. It had already drifted
-# — 0.12.13 in the container against 0.11.28 on the host. Bump it deliberately, like any
-# other dependency, and rebuild.
+# uv — runs the daemon and each util's inline-dependency script, so its version is a dependency like
+# any other.
 FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv-dist
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
-# The claude CLI's version, pinned here beside the image pins and bumped the same deliberate way
-# (the RUN that installs it says why). The value is what the running container reports today, so
-# a rebuild reproduces what is deployed rather than whatever npm published since.
+# The claude CLI's version, pinned for the same reason. Read what the running container has
+# (`claude --version`) before choosing the next value.
 ARG CLAUDE_CODE_VERSION=2.1.287
 
-# Every RUN below is bash with pipefail (hadolint DL4006). /bin/sh judges a pipeline by its LAST
-# command alone: the NodeSource `curl … | bash -` this build used to run exited 0 on a FAILED
-# download, because bash runs an empty script without complaint, and the failure surfaced one
-# command later as an unrelated `Unable to locate package gh`. Under pipefail it is curl's 22.
+# Every RUN below is bash with pipefail (hadolint DL4006): /bin/sh judges a pipeline by its LAST
+# command alone, so a failed download piped into another program would pass.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Runtime tools the routines + setup need:
@@ -47,30 +32,20 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #   sshfs     — mount a bound remote machine's `share` into a routine (docs/remote-machines.md);
 #     needs the fuse device + CAP_SYS_ADMIN at RUN time (see docker-compose.yml)
 #   rsync     — deploy/backup.sh runs on the HOST, but its tests (tests/test_backup_snapshots.py)
-#     drive the real script, and the gate that ships a release runs INSIDE this container
-#     (CLAUDE.md, the browser suite): without rsync here every one of them skips, and a skipped
-#     backup test reads exactly like a passing one
+#     drive the real script, and the gate that ships a release runs INSIDE this container: without
+#     rsync they would all skip, and a skipped backup test reads like a passing one
 #   lib*/fonts-* — Chromium's system libraries, so the page-fetch util's Playwright browser RUNS
 #     here (the ~170 MB browser itself is user-level: downloaded once by the util into the
 #     bind-mounted ~/.cache/ms-playwright — image carries the stable root-owned libs only)
 #   xvfb/xauth — virtual X display so a browser util can run HEADFUL Chrome on this headless
 #     host when a site defeats headless mode; opt-in per util via xvfb-run, no global DISPLAY
-#   wngerman/wswiss/wamerican — system word lists at /usr/share/dict/. A routine that writes
-#     German prose checks its own output against them: without a list the lexical tier stands
-#     DOWN and every ASCII digraph reads as a transliteration, which is 159 false positives a
-#     run and a check its reader learns to ignore (R1009). ~10 MB, and the check states which
-#     lists it had in its own summary line, so the evidence it ran on is never implicit.
-#   build-essential — a C toolchain for util dependency installs (F341, operator choice
-#     2026-08-26). A util declares its deps as PEP 723 inline metadata and uv builds them at
-#     call time; a package published only as an sdist (or one whose wheel misses this
-#     platform) needs a compiler right there, and without one the util fails at its FIRST run
-#     with a build error no routine can act on. The full chain, not just gcc: a compiled dep
-#     that needs g++ or a Makefile is exactly the case a partial toolchain still fails.
-#   virtiofsd — serves a run's granted roots into its micro-VM guest (D170's root sharing). It
-#     runs where the hypervisor runs, in this container, never on the host: it is a userspace
-#     vhost-user backend handing cloud-hypervisor a unix socket, and virtio-fs is a GUEST kernel
-#     driver, so the host needs KVM and nothing else. Debian's package, the same one the desktop
-#     sidecar serves its shares with — one virtiofsd across the deployment
+#   wngerman/wswiss/wamerican — system word lists at /usr/share/dict/, which a routine writing
+#     German prose checks its output against
+#   build-essential — a C toolchain for util dependency installs: uv builds a util's declared
+#     dependencies at call time, and a package with no wheel for this platform needs a compiler
+#     right there. The full chain, because some need g++ or make
+#   virtiofsd — serves a run's granted roots into its micro-VM guest. It runs where the hypervisor
+#     runs, in this container: virtio-fs is a GUEST kernel driver, so the host needs KVM alone
 #   iproute2 iptables dnsmasq-base — the micro-VM guests' network links (deploy/microvm/
 #     net-setup.sh): a tap per slot, NAT out, DNS forwarded — the desktop sidecar's own trio
 #   cpio xz-utils — the guest build below packs the initramfs and unpacks the kernel's modules
@@ -84,8 +59,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
         > /etc/apt/sources.list.d/github-cli.list \
-    # …and READ the repo just added. The NodeSource installer this build used to pipe into bash
-    # ran `apt-get update` itself, and that side effect was the only reason `gh` was ever found.
+    # …and read the repo just added
     && apt-get update \
     && apt-get install -y --no-install-recommends gh gosu \
         libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 \
@@ -97,21 +71,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
 
-# cloud-hypervisor — D170 phase 1 (per-call micro-VMs in place of the Landlock jail) has to be
-# MEASURED in the container runs actually execute in, and this image shipped no hypervisor at
-# all, so the measurement had nowhere to run (D309, the operator's answer (a), 2026-11-22).
-# deploy/Dockerfile.desktop made this same choice first and its block is copied here verbatim,
-# checksums included: ONE hypervisor across the deployment, bumped in both files together
-# (tests/test_deploy_image.py holds the two pins equal).
-# Static binaries from the project's own GitHub release, verified against a pinned sha256 — the
-# same discipline as every FROM above, and the reason no `curl | bash` installer is used.
-# ch-remote comes along because it is how a running VM is asked to shut down; a measurement that
-# can only SIGKILL its guest measures the wrong teardown.
-# WHAT THIS DOES NOT PROVIDE: a bootable guest. cloud-hypervisor needs a kernel (vmlinux) or
-# firmware plus a root filesystem, and this image carries neither — phase 1 builds or fetches
-# those as part of the measurement. /dev/kvm reaches this service through
-# docker-compose.override.yml (untracked: a devices entry for a device the host lacks stops the
-# container from starting), not through docker-compose.yml.
+# cloud-hypervisor — boots the micro-VM a selected util call runs in (docs/sandboxing.md § Micro-VM
+# isolation). Static binaries from the project's own GitHub release, verified against a pinned sha256.
+# The version and checksums are the same as deploy/Dockerfile.desktop's, bumped in both files
+# together (tests/test_deploy_image.py): one hypervisor across the deployment. ch-remote asks a
+# running VM to shut down. /dev/kvm reaches this service through the host's
+# docker-compose.override.yml, never the tracked file: a device the host lacks stops the container
+# from starting.
 ARG CH_VERSION=v53.0
 RUN base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/${CH_VERSION}" \
     && curl -fsSL -o /usr/local/bin/cloud-hypervisor "$base/cloud-hypervisor-static" \
@@ -123,30 +89,25 @@ RUN base="https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download
     && chmod +x /usr/local/bin/cloud-hypervisor /usr/local/bin/ch-remote \
     && cloud-hypervisor --version
 
-# virtiofsd on PATH beside the hypervisor it serves (Debian installs it under /usr/libexec).
-# Running it is what proves the package works here: otherwise a defect surfaces at the first
-# shared root, inside a run.
+# virtiofsd on PATH beside the hypervisor it serves (Debian installs it under /usr/libexec). Running
+# it makes a broken package fail the build rather than the first shared root, inside a run.
 RUN ln -s /usr/libexec/virtiofsd /usr/local/bin/virtiofsd && virtiofsd --version
 
-# The micro-VM GUEST a selected util call boots (D170, docs/sandboxing.md § Micro-VM isolation):
-# Debian's own cloud kernel and an initramfs of a static busybox, the guest init and four
-# modules — fetched through apt, so the kernel is the distribution's signed package rather than
-# a pinned URL that disappears when the mirror moves on. Everything the call runs is this
-# image's own tree, shared read-only per call. net-setup.sh rides along for the entrypoint.
+# The micro-VM GUEST: Debian's own cloud kernel and an initramfs of a static busybox, the guest init
+# and four modules. Fetched through apt, so the kernel is the distribution's signed package rather
+# than a URL that disappears when the mirror moves on. Everything the call runs is this image's own
+# tree, shared read-only per call. net-setup.sh rides along for the entrypoint.
 COPY deploy/microvm/ /opt/rsched-vm/src/
 RUN apt-get update \
     && sh /opt/rsched-vm/src/build-guest.sh /opt/rsched-vm /opt/rsched-vm/src/init \
     && rm -rf /var/lib/apt/lists/* && ls -l /opt/rsched-vm
 
-# Node 24 LTS (the `node-dist` stage) for what still runs on Node in this container:
-#   the claude CLI — `@anthropic-ai/claude-code` is a NATIVE binary now, placed by its npm
-#     postinstall (`node install.cjs`), and the package declares `engines.node >=22`, which the
-#     Node 20 this replaced was already below. The library's `claude` util runs it (`frame-fill`
-#     through `gu claude`); scheduler models go through the model gateway, not this CLI.
-#   `node --check` — the JS syntax gates of library utils: code-search's `sym check` (self-audit's
-#     pre-gate over the console's ES modules) and `html js-check` (inline scripts)
-#   what a run starts itself: a routine's own JS test harnesses, and npm builds of projects whose
-#     engines floor is 22 — one routine was fetching its own Node into /tmp to get past 20
+# Node 24 LTS (the `node-dist` stage) for what runs on Node in this container:
+#   the claude CLI's install — `@anthropic-ai/claude-code` is a native binary placed by its npm
+#     postinstall, and the package needs Node >= 22. The library's `claude` util runs it; scheduler
+#     models go through the model gateway, not this CLI
+#   `node --check` — the JS syntax gates of library utils (`code-search sym check`, `html js-check`)
+#   what a run starts itself: a routine's own JS test harnesses and npm builds
 # Not Playwright: its Python wheel carries its own Node driver.
 # Laid out exactly as the node image lays it out. npm, npx and corepack are RELATIVE symlinks
 # into lib/node_modules, made again here because COPY dereferences a symlink it is handed — an
@@ -159,23 +120,16 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
     && node --version && npm --version \
-    # The postinstall is ALLOWED by name: npm 11 (Node 24's) warns that install scripts are "not
-    # yet covered by allowScripts", the announcement of a default that blocks them — and that
-    # script is the only thing that turns the package into a working CLI.
-    # PINNED, for the same reason every FROM above is: a floating `npm install -g <pkg>` takes
-    # whatever was published that day, so two rebuilds of one commit can ship different CLIs with
-    # nothing in the repository to say why — and this one is a native binary placed by a
-    # postinstall, i.e. the part most likely to change under us. Bump it deliberately, like uv:
-    # read what the running container has (`claude --version`) before choosing the next value.
+    # The postinstall is allowed by name: it is what turns the package into a working CLI, and npm
+    # announces a default that blocks install scripts it was not told about.
     && npm install -g --allow-scripts=@anthropic-ai/claude-code \
        "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && npm cache clean --force \
-    # The postinstall can fail with exit 0 and leave the package's stub in place (a platform
-    # package that did not download, say). Running the CLI is what turns that into a failed
-    # BUILD rather than a `claude` util that fails at its first call.
+    # The postinstall can fail with exit 0 and leave the package's stub in place; running the CLI
+    # turns that into a failed build rather than a `claude` util that fails at its first call.
     && claude --version
 
-# uv, from its pinned stage (the `uv-dist` FROM above says why it is pinned at all)
+# uv, from its pinned stage
 COPY --from=uv-dist /uv /uvx /bin/
 
 # A non-root user whose uid/gid match the host owner of the bind mounts (default 1000), so the
@@ -204,23 +158,17 @@ WORKDIR /home/mark/git-repos/routine-scheduler
 # lockfile alone (as root; chowned to mark after). The package itself installs editable from the
 # bind-mounted source at run time, so `uv run` still re-syncs on a self-audit dependency change.
 COPY pyproject.toml uv.lock ./
-# --locked, not --frozen: `--frozen` installs the lock AS-IS and never checks it against
-# pyproject.toml, so a dependency added without a re-lock builds a GREEN image that is missing
-# the package and fails as an ImportError inside the daemon at run time — with no CI and a
-# pre-commit that runs only ruff, mypy and test_policy, nothing else would catch it.
+# --locked, not --frozen: `--frozen` never checks the lock against pyproject.toml, so a dependency
+# added without a re-lock would build a green image that lacks the package.
 RUN uv sync --locked --no-install-project \
     && chown -R mark:mark /opt/rsched-venv /home/mark
 
-# The image stamps WHICH IMAGE IT IS, so the daemon can publish it on /api/status and no run has
-# to probe PATH for a binary to find out whether its environment is the current one. This image
-# carries no app code, so a container outlives the Dockerfile it was built from with nothing
-# anywhere saying so — and two decided items shipped inert that way, one declaring a dependency
-# the running container did not have, one building against a binary this image installs.
-#
-# The Dockerfile DIGESTS ITSELF: it is copied in and hashed here, so the baked value comes from
-# the bytes that actually built the image rather than a constant somebody must remember to bump.
-# The copy stays in the image because the digest is only meaningful beside what it is over.
-# `web/system/imagestamp.py` reads this file and compares it with the checkout's Dockerfile.
+# The image stamps WHICH IMAGE IT IS, so /api/status can say whether the container still matches the
+# checkout: it carries no app code, so it outlives the Dockerfile it was built from with nothing else
+# to say so. The Dockerfile is copied in and hashed here, so the value comes from the bytes that built
+# the image; the copy stays because the digest is only meaningful beside what it is over.
+# `web/system/skew.py` reads it and compares it with the checkout's Dockerfile — with this file alone:
+# a changed entrypoint or micro-VM file needs a rebuild that the stamp does not report.
 COPY Dockerfile /opt/rsched-image/Dockerfile
 RUN printf 'sha256:%.12s\n' "$(sha256sum /opt/rsched-image/Dockerfile | cut -d' ' -f1)" \
         > /opt/rsched-image/dockerfile.sha256 \

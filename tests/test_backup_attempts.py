@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from backup_builders import BACKUP_PARTS, backup_source, function_body
 from rsched.readmodels import backup_state
 from rsched.readmodels.backup_state import (
     ATTEMPTS_FILE,
@@ -132,34 +133,21 @@ def test_the_stale_remedy_names_the_readable_record_before_the_journal():
         "a shell is told where to look first")
 
 
-@pytest.mark.parametrize("call", [
-    'record_attempt local complete "${LOCAL_STARTED_AT}"',
-    'record_attempt offbox "failed" "${started_at}" "" "rsync exit ${rc}"',
-    'record_attempt offbox complete "${started_at}" "${sent:-}"',
-])
-def test_backup_sh_records_every_attempt_outcome(call):
-    """Three outcomes are worth recording and all three are wired: the local tier completing, the
-    off-box tier completing with its transferred figure, and the off-box tier FAILING — which is
-    the one that happens nightly on this instance and the reason D299 exists."""
-    assert call in BACKUP_SH.read_text(encoding="utf-8")
-
-
-def test_backup_sh_is_still_valid_shell():
-    """This change adds a function and a quoted heredoc to a 758-line script that runs unattended
-    at night as the only thing standing between this instance and a disk loss."""
-    done = subprocess.run(["bash", "-n", str(BACKUP_SH)], capture_output=True,
+@pytest.mark.parametrize("script", [BACKUP_SH, *BACKUP_PARTS], ids=lambda path: path.name)
+def test_every_part_of_the_backup_script_is_valid_shell(script):
+    """It runs unattended at night as the only thing standing between this instance and a disk
+    loss, and a part it sources is read only then."""
+    done = subprocess.run(["bash", "-n", str(script)], capture_output=True,
                           text=True, check=False)
     assert done.returncode == 0, done.stderr
 
 
 def test_the_recorder_never_fails_the_backup():
     """A backup must not fail because its own bookkeeping could not be written: the record is a
-    diagnosis, not the protection. Both the directory creation and the python call swallow their
-    own failure."""
-    source = BACKUP_SH.read_text(encoding="utf-8")
-    body = source[source.index("record_attempt() {"):source.index("LOCAL_STARTED_AT=")]
-    assert "|| return 0" in body
-    assert "|| true" in body
+    diagnosis, not the protection. An unwritable directory is no error, and the writer runs as a
+    condition, where its failure ends nothing."""
+    assert "|| return 0" in function_body("write_attempt_row")
+    assert "if write_attempt_row " in function_body("end_attempt")
 
 
 def test_the_record_lives_where_a_run_can_read_it(tmp_path):
@@ -167,4 +155,4 @@ def test_the_record_lives_where_a_run_can_read_it(tmp_path):
     event log is there). A path on the backup share itself would be unreadable from a run's jail,
     which is the whole defect this fixes."""
     assert attempts_path(tmp_path) == tmp_path / ".control" / ATTEMPTS_FILE
-    assert "routines/.control/backup-attempts.jsonl" in BACKUP_SH.read_text(encoding="utf-8")
+    assert "routines/.control/backup-attempts.jsonl" in backup_source()

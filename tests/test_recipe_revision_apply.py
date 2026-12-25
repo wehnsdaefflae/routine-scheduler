@@ -86,6 +86,28 @@ def test_a_resume_that_cannot_happen_leaves_no_unlock_behind(web, monkeypatch):
     assert len(pending.load_all(tmp / "routines")) == 1       # still the operator's to decide
 
 
+def test_a_resume_that_raises_leaves_neither_unlock_nor_message(web, monkeypatch):
+    """An error is no approval either: the marker, the arming record and the queued instruction
+    all go, and the card stands."""
+    from rsched.runs import revise
+
+    c, tmp = web
+    run_dir = mk_run(tmp / "routines" / "rev", "20260709-130000", "finished")
+    rec = _queued(c.app.state.server, "rev", "20260709-130000", ["main.md — x"])
+
+    async def raises(cfg, ts=None, *, reason=""):
+        assert (run_dir / revise.REVISE_MARKER).exists()
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(c.app.state.runner, "resume_terminal", raises)
+    with pytest.raises(OSError, match="no space"):
+        c.post(f"/api/pending-creations/{rec['id']}/revise")
+    assert not (run_dir / revise.REVISE_MARKER).exists()
+    assert not revise.armed(run_dir)
+    assert not list((tmp / "routines" / "rev" / "inbox").glob("msg-*.json"))
+    assert len(pending.load_all(tmp / "routines")) == 1
+
+
 def test_a_proposal_whose_run_is_gone_says_so_instead_of_resuming_nothing(web):
     """Retention prunes runs and a proposal outlives the run that made it. With no transcript
     there is no reasoning to resume, so the card says to apply it from the routine's own editor
@@ -137,15 +159,15 @@ def test_a_queued_proposal_shows_on_the_decisions_page_read_model(web):
 
 
 def test_the_card_has_its_own_band_rather_than_the_generic_create_it_row():
-    """A kind with no band falls through `pending.js summarize()` to the lane label with a
-    "create it" button that can only 400 — the failure that module's own comment records. The
-    band and its row live in `static/views/decisions/recipe-card.js`."""
+    """A kind with no band of its own in `pending.js` is drawn as a queued creation, with a
+    "create it" button that can only 400. The card lives in
+    `static/views/decisions/recipe-card.js`."""
     root = Path(__file__).resolve().parents[1] / "static" / "views" / "decisions"
     card = (root / "recipe-card.js").read_text(encoding="utf-8")
     assert f'export const RECIPE = "{recipeproposal.KIND}"' in card
     assert "/revise" in card and "apply it" in card
     band = (root / "pending.js").read_text(encoding="utf-8")
-    assert "RECIPE, recipeRow" in band and "RECIPE]" in band
+    assert "kind: RECIPE" in band and "card: recipeCard" in band
 
 
 async def _resumed(cfg, ts=None, *, reason=""):

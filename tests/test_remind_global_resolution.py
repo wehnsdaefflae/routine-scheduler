@@ -111,3 +111,35 @@ def test_resolution_from_the_shared_store_still_asks_for_approval(make_routine, 
     assert f"the approval for delete of global reminder {UNLISTED} is still open" in shown
     assert "the store is unchanged" in shown
     assert status == "ok"
+
+
+def _undeletable(monkeypatch):
+    """The library file that will not go: `delete_global` answers False and leaves it."""
+    monkeypatch.setattr(curated, "delete_global", lambda _home, _rid: False)
+
+
+def test_a_curated_row_that_would_not_go_is_not_reported_deleted(make_routine, scripted,
+                                                                 monkeypatch):
+    d = make_routine(slug="remcur")
+    home = _curated(d)
+    set_capabilities(d, reminders="global", remind_confirm="never")
+    _undeletable(monkeypatch)
+    ep = scripted([{**write_file("state/a.txt"),
+                    "remind": {"op": "delete", "scope": "global", "id": UNLISTED}},
+                   finish()])
+    run_routine(d, server_for(d), run_ts=TS)
+    assert [r["id"] for r in curated.records(home)] == [UNLISTED]
+    shown = prompt_text(ep)
+    assert f"{UNLISTED} was NOT deleted" in shown and f"{UNLISTED} deleted" not in shown
+
+
+def test_the_library_page_is_told_when_a_curated_row_would_not_go(api_client, monkeypatch):
+    c, _tmp = api_client
+    home = c.app.state.server.reminders_home
+    home.mkdir(parents=True, exist_ok=True)
+    curated.write_global(home, reminder(rid=UNLISTED, regex="^util:a", desc="d", scope="global"))
+    _undeletable(monkeypatch)
+    r = c.delete(f"/api/library/reminders/{UNLISTED}")
+    assert r.status_code == 500 and "still in force" in r.json()["detail"]
+    monkeypatch.undo()
+    assert c.delete(f"/api/library/reminders/{UNLISTED}").status_code == 200

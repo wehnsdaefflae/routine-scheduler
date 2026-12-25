@@ -1,7 +1,6 @@
-// The colour theme control: auto / light / dark, on Settings › Appearance. Dark is the shipped
-// default, so a console nobody has touched looks as it always did. `auto` is an explicit CHOICE to
-// follow the machine, not the absence of one — which is why the stored value is written for all
-// three, and the inline script in index.html applies it before the first paint.
+// Settings → Appearance: the colour theme, dark unless chosen. `auto` is a CHOICE to follow the
+// device and not the absence of one, so all three are stored; the inline script in index.html
+// applies the stored one before the first paint.
 
 import { el, storage } from "/static/lib/util.js";
 

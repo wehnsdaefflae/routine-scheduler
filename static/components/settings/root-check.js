@@ -1,23 +1,27 @@
-// The ROOT COMMAND CHECK control (rsched/permissions/rootmodes.py): which calls of a run holding a root
-// login the decision model rates before they run — the `remote` util's commands to such a
-// machine (the default), every tool call, or none. Shared by the routine page (a draft field,
-// `onChange`) and the conversation header (`onSave`). Each warning a run raises offers the
-// same three, for that run or from now on.
+// The root command check: which calls of a run holding a root login the decision model rates before
+// they run (`rsched/permissions/rootmodes.py`). A risky call's own card offers the same three modes.
 
 import { el, toast, toastError } from "/static/lib/util.js";
 
-export const ROOT_CHECK_LABELS = {
-  remote: "remote commands only", any: "every tool call", off: "off",
-};
+const MODES = { remote: "remote commands only", any: "every tool call", off: "off" };
 
+/** The mode's select. `onChange(mode)` reports to a caller that keeps a draft; `onSave(mode)` writes
+ *  at once, and a refused write puts the select back on the mode still held. */
 export function rootCheckControl(value, { onChange, onSave } = {}) {
-  const select = el("select", { "data-root-check": "" },
-    Object.entries(ROOT_CHECK_LABELS).map(([mode, label]) =>
-      el("option", { value: mode, selected: mode === (value || "remote") ? "" : null }, label)));
+  let held = value || "remote";
+  const select = el("select", { "data-root-check": "" }, Object.entries(MODES).map(
+    ([mode, label]) => el("option", { value: mode, selected: mode === held }, label)));
   if (onChange) select.addEventListener("change", () => onChange(select.value));
   if (onSave) select.addEventListener("change", async () => {
-    try { await onSave(select.value); toast(`root command check: ${ROOT_CHECK_LABELS[select.value]}`); }
-    catch (err) { toastError(err); }
+    const mode = select.value;
+    try {
+      await onSave(mode);
+      held = mode;
+      toast(`root command check: ${MODES[mode]}`);
+    } catch (err) {
+      select.value = held;
+      toastError(err);
+    }
   });
   return el("div", {},
     el("label", { class: "row", style: "gap:8px" },

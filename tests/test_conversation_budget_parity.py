@@ -8,8 +8,8 @@ from rsched.config import DEFAULT_BUDGETS
 from rsched.web.conversations.create import BUDGET_FIELDS, ComposerForm
 from servers import authed_client, seeded_server
 
-_HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "head.js"
-_NEW = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "new.js"
+_SETTINGS = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "settings-panel.js"
+_NEW = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "new-settings.js"
 
 
 def test_the_composer_carries_every_budget_the_loader_keeps():
@@ -73,7 +73,7 @@ def test_the_header_editor_sends_every_ceiling_it_shows():
     now shows five, so two inputs would have been read, edited and silently discarded. Pinned on
     the source because the browser test cannot prove what a PATCH body omits.
     """
-    source = _HEAD.read_text(encoding="utf-8")
+    source = _SETTINGS.read_text(encoding="utf-8")
     body = source[source.index("saveBudgets.onclick"):source.index("const budgetField")]
     for key in ("max_turns", "max_wall_clock_min", "max_total_tokens", "max_cost",
                 "ask_timeout_min"):
@@ -86,7 +86,7 @@ def test_the_ask_timeout_is_never_lifted_by_a_blank_field():
     be invisible: an unlimited wait is exactly what a stated default exists to end, so a blank
     field keeps the server's value instead of lifting the bound.
     """
-    source = _HEAD.read_text(encoding="utf-8")
+    source = _SETTINGS.read_text(encoding="utf-8")
     assert "ask_timeout_min: +askIn.value || -1" not in source
     assert "+askIn.value > 0 ? { ask_timeout_min" in source
 
@@ -97,8 +97,12 @@ def test_the_composer_shows_both_fields_with_the_servers_own_defaults():
     default shown — which reads as "no ceiling" to anyone looking at it.
     """
     source = _NEW.read_text(encoding="utf-8")
-    assert 'fd.append("max_cost"' in source
-    assert 'fd.append("ask_timeout_min"' in source
-    assert "costIn.placeholder" in source and "askIn.placeholder" in source
-    # and both reach the rendered row, not only the DOM
-    assert "$ / reply" in source and "ask timeout (min)" in source
+    table = source[source.index("const BUDGETS = ["):source.index("];")]
+    # each is a row of the table, with the label it is rendered under
+    assert '{ name: "max_cost", label: "$ / reply"' in table
+    assert '{ name: "ask_timeout_min", label: "ask timeout (min)"' in table
+    # and every row is rendered, shows its default and is submitted under its own name
+    fields = source[source.index("function budgetFields"):source.index("export function")]
+    assert "const inputs = BUDGETS.map(" in fields and "labelled(BUDGETS[i].label" in fields
+    assert "input.placeholder = " in fields
+    assert "form.append(name, input.value.trim())" in fields

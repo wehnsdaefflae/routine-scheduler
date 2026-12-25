@@ -151,6 +151,16 @@ def _selection(calls: list[dict]) -> set[tuple[tuple[str, ...], tuple[str, ...]]
     return {(tuple(c["files"]), tuple(c["profiles"])) for c in calls}
 
 
+def test_nat64_runs_from_any_directory_by_a_relative_path(tmp_path):
+    """It changes to the checkout's root, so its own location is resolved before that."""
+    root = _checkout(tmp_path)
+    proc = subprocess.run(["bash", "./nat64.sh", "status"], cwd=root / "deploy",
+                          env=_env(root, FLEET), capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert "COMPOSE_PROFILES" in proc.stdout
+
+
 def test_on_gives_every_command_the_override_the_nat64_file_and_the_profile(tmp_path):
     """THE REGRESSION: every compose command nat64.sh runs — and every one typed bare after it,
     a rebuild included — reads the host override, the NAT64 file and the profile."""

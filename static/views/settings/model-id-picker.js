@@ -1,79 +1,76 @@
-// The model-id field: a <select> of the ids an endpoint ITSELF says it serves, a plain text
-// box only when it cannot say.
-//
-// Typing a provider id by hand is how a catalog entry came to name something the endpoint never
-// served. The server asks the endpoint (GET /api/settings/endpoints/<name>/model-ids, the
-// endpoint's own key stays there) and answers `{ok, ids}` or `{ok:false, error}`; this swaps the
-// text box for a dropdown only on a non-empty listing, so a failure or an empty answer costs the
-// operator nothing they had before — the box stays, with the reason beside it. A value the
-// catalog already holds is KEPT as an option even when the listing lacks it, marked "not
-// listed": opening a card must never silently change config.
-//
-// Two callers: the catalog model form (the endpoint select drives `setEndpoint`) and the
-// endpoint card's test box (one fixed endpoint). Answers are cached per endpoint for a short
-// while — one page shows a model form per catalog entry — and only the newest request paints.
+// The model-id field: a <select> of the ids an endpoint ITSELF says it serves, and a plain text box
+// when it cannot say, with the reason beside it. An id already chosen stays selectable and is
+// marked when the listing lacks it: opening a card must never change the config.
 
 import { api } from "/static/data/api.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
 
-const TTL_MS = 30_000;
-const cache = new Map();   // endpoint name → { at, promise }
+const FRESH_MS = 30_000;
 
-function listing(endpoint, force) {
-  const hit = cache.get(endpoint);
-  if (hit && !force && Date.now() - hit.at < TTL_MS) return hit.promise;
-  const promise = api(`/api/settings/endpoints/${encodeURIComponent(endpoint)}/model-ids`)
-    .catch((err) => ({ ok: false, error: err.message }));
-  cache.set(endpoint, { at: Date.now(), promise });
-  return promise;
+/** The endpoints' listings for one page: every model form asks for one, so an answer is shared for
+ *  a short while. `get(name)` resolves `{ ok, ids }` or `{ ok: false, error }` and never rejects;
+ *  `forget(name)` is for an endpoint that was just changed. */
+export function modelIdListings() {
+  const asked = new Map();   // endpoint name → { at, answer }
+  return {
+    get(name) {
+      const hit = asked.get(name);
+      if (hit && Date.now() - hit.at < FRESH_MS) return hit.answer;
+      const answer = api(`/api/settings/endpoints/${encodeURIComponent(name)}/model-ids`)
+        .catch((err) => ({ ok: false, error: err.message }));
+      asked.set(name, { at: Date.now(), answer });
+      return answer;
+    },
+    forget(name) { asked.delete(name); },
+  };
 }
 
-/** `{ node, value(), setEndpoint(name, force?) }` — `node` is a block (the control, then the one-line reason or count) that goes into a `label.field`. */
-export function modelIdPicker({ value = "", placeholder = "model id", width = "220px",
-                                label = "model id" } = {}) {
+/** `{ node, value(), setEndpoint(name) }`. `node` is a block — the control, then a line with the
+ *  count or the reason — that goes into a `label.field`; `setEndpoint` asks that endpoint. */
+export function modelIdPicker({ listings, value = "", placeholder = "model id", label = "model id" }) {
   let current = value;
-  let wanted = 0;
+  const reads = newestRead();
   const hint = el("div", { class: "muted small" });
-  const box = el("div", {});
+  let control = textBox();
+  const node = el("div", {}, control, hint);
 
-  const textBox = () => {
-    const input = el("input", { type: "text", value: current, placeholder,
-      "aria-label": label, style: `width:${width}` });
+  function textBox() {
+    const input = el("input", { type: "text", value: current, placeholder, "aria-label": label,
+      style: "width:220px" });
     input.oninput = () => { current = input.value; };
     return input;
-  };
-  let control = textBox();
-  box.append(control, hint);
-
-  function show(next) { control.replaceWith(next); control = next; }
+  }
 
   function dropdown(ids) {
-    const sel = el("select", { "aria-label": label });
-    if (!current) sel.append(el("option", { value: "" }, "— choose a model id —"));
-    if (current && !ids.includes(current))
-      sel.append(el("option", { value: current }, `${current} (not listed)`));
-    for (const id of ids) sel.append(el("option", { value: id }, id));
+    const sel = el("select", { "aria-label": label },
+      current ? null : el("option", { value: "" }, "— choose a model id —"),
+      current && !ids.includes(current)
+        ? el("option", { value: current }, `${current} (not listed)`) : null,
+      ids.map((id) => el("option", { value: id }, id)));
     sel.value = current;
     sel.onchange = () => { current = sel.value; };
     return sel;
   }
 
-  async function setEndpoint(name, force = false) {
-    const mine = ++wanted;
+  function show(next) { control.replaceWith(next); control = next; }
+
+  async function setEndpoint(name) {
+    const isNewest = reads.begin();
     if (!name) return;
     hint.textContent = "asking the endpoint which models it serves…";
-    const r = await listing(name, force);
-    if (mine !== wanted) return;            // a newer endpoint choice owns the field
-    if (r.ok && r.ids.length) {
-      hint.textContent = `${r.ids.length} offered by this endpoint`;
-      show(dropdown(r.ids));
+    const listing = await listings.get(name);
+    if (!isNewest()) return;
+    if (listing.ok && listing.ids.length) {
+      hint.textContent = `${listing.ids.length} offered by this endpoint`;
+      show(dropdown(listing.ids));
       return;
     }
-    hint.textContent = r.ok
+    hint.textContent = listing.ok
       ? "this endpoint lists no models (a proxy lists none for a signed-out account) — type the id"
-      : `${r.error} — type the id`;
+      : `${listing.error} — type the id`;
     if (control.tagName !== "INPUT") show(textBox());
   }
 
-  return { node: box, value: () => (control.value ?? current).trim(), setEndpoint };
+  return { node, value: () => control.value.trim(), setEndpoint };
 }

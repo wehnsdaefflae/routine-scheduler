@@ -139,7 +139,7 @@ def test_api_stream_gauge_is_imported_where_used():
     assert not problems, "unimported data-helper usage (ReferenceError at runtime):\n" + "\n".join(problems)
 
 
-PANEL_MODULE = "/static/views/settings/common.js"
+PANEL_MODULE = "/static/views/settings/panel.js"
 
 
 def _panel_section_callbacks(text: str) -> list[tuple[int, str]]:

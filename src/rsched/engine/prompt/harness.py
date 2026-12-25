@@ -196,7 +196,7 @@ def _recipe_line(g: GrantPolicy | None) -> str:
                 "permission, or a revision requested from the run view); edit it as "
                 "deliberately as any target's recipe and record why")
     return ("Your own recipe (main.md, stages/) is "
-            "READ-ONLY to you — the routine-improver meta routine refines recipes")
+            "READ-ONLY to you — a revision of it is made outside this run")
 
 
 def _ownership(ctx: RunContext) -> str:

@@ -1,17 +1,6 @@
-// A HAND-BACK, rendered as what it is: a child's result landing in this conversation, not the
-// person speaking. `branches.hand_back` and the detached-task delivery both file an inbox
-// message whose `via` says which channel it came from, and the engine records it as a
-// `user_injection` carrying that `via` — so the chat used to render a branch's conclusion as a
-// USER bubble, in the operator's own voice, with the copied files named only inside the prose.
-//
-// ONE card for both channels, keyed on `via` (`branch` and `background`), because the two
-// deliveries differ in wording and in where the link goes, not in shape.
-//
-// The landed files come from the record's `extra` (inbox.file_message → `handback`), which is
-// the paths `handback.collect` returned: the renderer never parses them out of the text.
-// Each one is a button, not an anchor — the file route needs the console's auth header, so the
-// artifacts panel fetches it (components/files/artifacts.js `openPath`), exactly as a click on its
-// own row does.
+// A HAND-BACK as what it is: a child's result landing in this conversation, not the person speaking. A
+// branch and a detached task both deliver an inbox message whose `via` names the channel; the two
+// differ in wording and in where the link goes, not in shape.
 
 import { el } from "/static/lib/util.js";
 import { md } from "/static/lib/md.js";
@@ -30,27 +19,22 @@ const CHANNELS = {
   },
 };
 
+/** Whether a message that came `via` this channel is a hand-back. */
 export const isHandback = (via) => Object.hasOwn(CHANNELS, String(via || ""));
 
-// The hand-back prose carries a headline line and a "Collected into your artifacts/: …" line,
-// both of which the card itself now says — so the body shows what is left: the child's own
-// summary. Split on the blank lines the one hand-back wording (runs/handback.text)
-// builds the message from, never on a guess about the sentences.
+/** The child's own summary: the message without its headline and its "Collected into your artifacts/"
+ *  paragraph, both of which the card says itself. The paragraphs are those rsched/runs/handback.py
+ *  builds the message from. */
 function summaryOf(text) {
   const parts = String(text || "").split("\n\n").map((p) => p.trim()).filter(Boolean);
   return parts.slice(1).filter((p) => !p.startsWith("Collected into your artifacts/:")).join("\n\n");
 }
 
-/** The card for ONE delivered hand-back, or null when `via` names no hand-back channel.
- *
- * `p` is the `user_injection` payload: `via`, `text`, and the `handback` record the inbox
- * message carried ({name, slug, paths}). `openArtifact(path)` opens a landed file in the
- * artifacts panel; without it the files render as plain names, which is what a transcript
- * replay outside a conversation view gets.
- */
+/** The card for ONE hand-back (`isHandback(p.via)`). `p` is the `user_injection` payload, whose
+ *  `handback` record names the child and the files it landed ({ name, slug, paths }).
+ *  `openArtifact(path)` opens one in the artifacts panel, which holds the auth header an anchor lacks. */
 export function handbackCard(p, { openArtifact } = {}) {
-  const channel = CHANNELS[String(p.via || "")];
-  if (!channel) return null;
+  const channel = CHANNELS[p.via];
   const rec = p.handback || {};
   const name = String(rec.name || rec.slug || "");
   const href = channel.href(String(rec.slug || ""));

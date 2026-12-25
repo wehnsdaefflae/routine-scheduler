@@ -50,7 +50,7 @@ def test_the_run_views_routine_list_is_a_menu_not_a_column():
     """F619's routine list beside a run is the OTHER RUNS menu in the run's head, so the
     transcript keeps the page's width: no left run-rail is mounted for a run, and rail.css
     carries no left grid column for the run view."""
-    src = (STATIC / "views" / "run" / "routine-rail.js").read_text(encoding="utf-8")
+    src = (STATIC / "views" / "run" / "other-runs.js").read_text(encoding="utf-8")
     assert "moreMenu(" in src and '"Other runs"' in src, "the routine list rides a menu"
     assert "run-rail left" not in src, "the run page mounts no left rail"
     rules = _rules((STATIC / "styles" / "rail.css").read_text(encoding="utf-8"))
@@ -78,6 +78,6 @@ def test_rails_persist_at_mid_widths():
 #: class every static/**/*.js module mounts, against all five stylesheets — plus the second rule
 #: the prefix scope could not express, that a STATE class must be REACHABLE where it is mounted.
 #: `conv-head` is waived there, as it was here, as a plain container; `conv-main`, the other of
-#: this check's two waivers, has since been styled (views.css:1013) and needs none. One copy of
+#: this check's two waivers, has since been styled (views.css) and needs none. One copy of
 #: a rule, not two: a narrower duplicate would go green on exactly what the wider one reds on.
 

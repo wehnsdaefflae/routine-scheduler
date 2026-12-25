@@ -31,14 +31,9 @@ def drive(page, body: str):
 
 
 def a2ui_page(ui, ui_page):
-    """A signed-in console page, ready to import the modules — they are served from `static/`, so
-    they load exactly as a user's browser loads them.
-
-    A BUILDER rather than a fixture, which is this repo's own answer to the same problem
-    `tests/test_backup_snapshots.py` states for `share_root`: the sibling module needs the same
-    setup, and IMPORTING a fixture makes every test that takes it read as a redefinition (ruff
-    F811). A plain function is imported without that cost.
-    """
+    """A signed-in console page, ready to import the modules as `static/` serves them. A builder
+    rather than a fixture: a fixture imported from another module reads as a redefinition in every
+    test that takes it (ruff F811)."""
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
     return ui_page

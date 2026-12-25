@@ -205,3 +205,11 @@ def test_a_job_due_by_its_clock_admits_a_fire_its_checks_would_skip(tmp_path):
 def test_parse_day_reads_a_date_or_nothing():
     assert jobs.parse_day("2026-10-20T08:00") == date(2026, 10, 20)
     assert jobs.parse_day("soon") is None
+
+
+def test_every_verb_the_action_accepts_has_its_handler():
+    """The validator lets a verb through to a table lookup, so a verb without one is a crash."""
+    from rsched.engine.actions.schema.jobfields import JOB_VERBS
+    from rsched.engine.jobs import ops
+
+    assert tuple(ops._VERBS) == JOB_VERBS

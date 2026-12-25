@@ -4,7 +4,7 @@ A proposal whose values the operator's accept would refuse must never become a c
 refusal belongs on the turn the run filed, where it can still be corrected. Each value is
 judged against the LIVE vocabulary — the library on disk, the registry, the lane store's own
 tuples — never a copy of one. Only a value the accept would refuse is refused here, with one
-deliberate exception: a lane member naming no routine, which every other lane path refuses.
+deliberate exception: a member NEW to its lane that names no routine, as on every lane path.
 A kind with no fixed vocabulary answers "".
 """
 
@@ -99,8 +99,8 @@ def _lane_problem(server: ServerConfig, fields: dict) -> str:
                     "server's zone, e.g. '0 10 * * *'; '' clears one.")
     members = fields.get("members")
     if isinstance(members, list):
-        known = set(registry.scan(server))
-        if unknown := sorted({str(m) for m in members} - known):
+        lane = lanes.get(server.routines_home, str(fields.get("target") or "").strip())
+        if unknown := lanes.unknown_members(map(str, members), registry.scan(server), lane):
             return (f"members: {', '.join(repr(m) for m in unknown)} "
                     f"{'is' if len(unknown) == 1 else 'are'} not a routine this instance has. A "
                     "lane may only name routines that exist in the registry; `verb=list` and "

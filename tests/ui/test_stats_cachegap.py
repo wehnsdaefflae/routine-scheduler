@@ -80,3 +80,32 @@ def test_a_turn_one_far_down_the_head_is_not_lost_from_the_table(ui, ui_page):
     section = _section(ui_page)
     expect(section).to_contain_text("$0.31")
     expect(section).not_to_contain_text("no retained transcript")
+
+
+def test_a_premium_nothing_prices_is_unknown_and_not_zero_dollars(ui, ui_page):
+    """No recorded price for the model: the re-write is counted, its cost is a dash, and with no
+    warm fire on record nothing is claimed about what a warm one writes."""
+    _fire(ui, "uir", "20261025-140002",
+          {"in": 2, "out": 258, "cache_write": 53992, "model": "proxy/m"})
+
+    ui_page.goto(f"{ui.url}/#/stats")
+    section = _section(ui_page)
+    expect(section).to_contain_text("re-writing 54.0k prompt tokens at a cost no recorded price can name")
+    expect(section).to_contain_text("No warm first turn has been seen")
+    expect(section).not_to_contain_text("$0.00")
+    cells = section.locator("tbody tr", has_text="uir").locator("td")
+    expect(cells.nth(5)).to_have_text("—")            # premium
+    expect(cells.nth(6)).to_have_text("—")            # per cold fire
+    expect(cells.nth(9)).to_have_text("1")            # the unpriced fire, counted
+
+
+def test_a_partly_priced_premium_names_what_it_leaves_out(ui, ui_page):
+    """A headline that quotes only what it could price reads as the whole bill."""
+    _prices(ui)
+    for ts, model in (("20261025-140002", "proxy/m"), ("20261025-150002", "proxy/unpriced")):
+        _fire(ui, "uir", ts, {"in": 2, "out": 258, "cache_write": 53992, "model": model})
+
+    ui_page.goto(f"{ui.url}/#/stats")
+    section = _section(ui_page)
+    expect(section).to_contain_text("$0.31")
+    expect(section).to_contain_text("1 cold fire(s) have no recorded price")

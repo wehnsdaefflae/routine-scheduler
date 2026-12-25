@@ -4,13 +4,14 @@ it left the production routine page, which keeps one line pointing there) and th
 per-util execution table — driven end to end, asserting both the DOM and what landed on disk.
 """
 
+from datetime import UTC, datetime
 
 from playwright.sync_api import expect
 
 from helpers import seed_local_reminders, write_usage_stream
 from run_builders import git_in
 
-from .helpers import confirm_modal, unfold, visible_toast
+from .helpers import confirm_modal, hold_requests, unfold, until, visible_toast
 
 
 def _git(d, *args, date="2026-07-01T10:00:00+00:00"):
@@ -175,6 +176,79 @@ def test_stats_compression_table(ui, ui_page):
     expect(cells.nth(5)).to_have_text("410")          # the estimated saving
     expect(cells.nth(6)).to_have_class("num warn")    # 3 rejected vs 1 applied
     expect(section).to_contain_text("not a billing reading")
+
+
+def test_stats_compression_links_only_a_routine_that_is_there(ui, ui_page):
+    """The usage stream outlives a routine, so a row may name an archived one: it has no page."""
+    ui.seed_run("uir", "20260715-100000", "finished", summary="ok")
+    tally = {"applied": 1, "fallback": 0, "unchanged": 0, "skipped": 0, "tokens_saved": 10, "ms": 1.0}
+    write_usage_stream(ui.routines, [
+        {"routine": slug, "run_id": f"{slug}:20260715-100000", "depth": 0, "status": "ok",
+         "turns": 3, "ts": "2026-07-15T10:05:00+00:00", "compression": tally}
+        for slug in ("uir", "gone")])
+    ui_page.goto(f"{ui.url}/#/stats")
+    section = ui_page.locator(".stat-section", has=ui_page.get_by_role(
+        "heading", name="Output compression by routine"))
+    expect(section.get_by_role("link", name="uir")).to_have_attribute("href", "#/routine/uir")
+    gone = section.locator("tbody tr", has_text="gone")
+    expect(gone).to_have_count(1)
+    expect(gone.locator("a")).to_have_count(0)
+
+
+def test_stats_shows_unpriced_usage_as_a_dash_and_never_as_zero_dollars(ui, ui_page):
+    """A route no price is recorded for processed the context all the same; $0.00 would call it
+    free. The same holds for the month it falls in; a priced run beside it keeps its figure."""
+    ui.seed_run("uir", "20260715-100000", "finished", summary="ok", usage={"in": 1000, "out": 500})
+    write_usage_stream(ui.routines, [
+        {"routine": "uir", "run_id": "uir:20260615-100000", "depth": 0, "status": "ok", "turns": 3,
+         "volume": 2_000_000, "notional_cost": 2.0, "ts": "2026-06-15T10:05:00+00:00"},
+        {"routine": "uir", "run_id": "uir:20260715-100000", "depth": 0, "status": "ok", "turns": 3,
+         "volume": 1500, "ts": "2026-07-15T10:05:00+00:00"}])
+    ui_page.goto(f"{ui.url}/#/stats")
+    expect(ui_page.locator(".stat", has_text="notional cost").locator(".v")).to_have_text("—")
+    by_kind = ui_page.locator(".stat-section", has=ui_page.get_by_role("heading", name="By kind"))
+    row = by_kind.locator("tbody tr", has_text="routine")
+    expect(row.locator("td").nth(4)).to_have_text("1.5k")
+    expect(row.locator("td").nth(6)).to_have_text("—")
+    monthly = ui_page.locator(".stat-section", has=ui_page.get_by_role(
+        "heading", name="Monthly spend by routine")).locator("tbody tr", has_text="uir")
+    expect(monthly.locator("td.num")).to_have_text(["2.00M · $2.00", "1.5k · —"])
+
+
+def test_leaving_stats_takes_the_chart_tooltip_with_it(ui, ui_page):
+    """The tooltip is one node of the PAGE, so nothing but the view's teardown takes it away."""
+    ui.seed_run("uir", datetime.now(UTC).strftime("%Y%m%d-%H%M%S"), "finished", summary="ok",
+                usage={"in": 1000, "out": 500})
+    ui_page.goto(f"{ui.url}/#/stats")
+    ui_page.locator(".chart-svg").first.locator('rect[fill="transparent"]').last.hover()
+    expect(ui_page.locator(".chart-tip")).to_be_visible()
+    ui_page.evaluate("location.hash = '#/help'")
+    expect(ui_page.locator("#view h1")).to_have_text("Help")
+    expect(ui_page.locator(".chart-tip")).to_be_hidden()
+
+
+def test_a_stats_read_overtaken_by_a_refresh_does_not_paint(ui, ui_page):
+    """Two reads in flight: the one begun last is the page's, however late the other answers."""
+    ui.seed_run("uir", "20260715-100000", "finished", summary="ok")
+    ui_page.goto(f"{ui.url}/#/stats")
+    total = ui_page.locator(".stat", has_text="total runs").locator(".v")
+    expect(total).to_have_text("1")
+    held = hold_requests(ui_page, "**/api/stats")
+    refresh = ui_page.get_by_role("button", name="↻ refresh")
+    refresh.click()
+    refresh.click()
+    until(lambda: len(held) == 2, what="both reads to be asked for", page=ui_page)
+    older, newer = held
+    body = older.fetch().json()
+
+    def answer(route, runs: int) -> None:
+        route.fulfill(json={**body, "totals": {**body["totals"], "runs": runs}})
+
+    answer(newer, 22)
+    expect(total).to_have_text("22")
+    answer(older, 11)
+    ui_page.wait_for_timeout(500)
+    expect(total).to_have_text("22")
 
 
 def test_stats_compression_table_is_honest_when_nothing_is_counted(ui, ui_page):

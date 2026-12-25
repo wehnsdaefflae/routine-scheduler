@@ -3,7 +3,7 @@ answered-but-still-yours bands each had a filter chip permanently reading `· 0`
 every row it contained: `syncToolbar` counted `!disposed(q)` alone, and every row in Undelivered
 and Unapplied is `answered` by construction, so the taxonomy said the operator was waited on
 while the toolbar said there was nothing there — the band rendered in the priority sort and could
-not be filtered to. The count now reads `GROUPS`' own `waits` flag
+not be filtered to. The count now reads `BANDS`' own `waits` flag
 (`taxonomy.counted`), the one place that already decides whether a band waits on a
 person; Unproven and Settled carry `waits: false`, so an answered row that merely lacks a proof
 stays OUT of the counts, which is the boundary the operator chose for the header badge too when

@@ -51,6 +51,34 @@ def test_the_headline_says_how_much_history_it_read(ui, ui_page):
     expect(sub).to_contain_text(" of 20")
 
 
+def test_a_short_history_names_the_window_it_does_not_fill(ui, ui_page):
+    """Three runs do not make the ten-run median: the panel names both counts. A routine that
+    fills the window is not told it falls short of it."""
+    write_usage_stream(ui.routines, _runs(3))
+    ui_page.goto(f"{ui.url}/#/changes/uir")
+    sub = ui_page.locator(".cost-panel .sub")
+    expect(sub).to_contain_text("median over its last 3 runs · fewer than the 10 it is read over")
+
+    write_usage_stream(ui.routines, _runs(10))
+    ui_page.reload()
+    expect(sub).to_contain_text("median over its last 10 runs")
+    expect(sub).not_to_contain_text("fewer than")
+
+
+def test_runs_without_a_measured_volume_show_no_figure(ui, ui_page):
+    """The server's median of nothing is 0, and an unmeasured run is no reading: the volume is a
+    dash in the headline and in the windows, while the turns stand."""
+    write_usage_stream(ui.routines, [{**run, "volume": None} for run in _runs(3)])
+    ui_page.goto(f"{ui.url}/#/changes/uir")
+    expect(ui_page.locator("[data-cost-typical]")).to_contain_text("— volume · 20 turns")
+    sub = ui_page.locator(".cost-panel .sub")
+    expect(sub).to_contain_text("3 unmeasured")
+    expect(sub).to_contain_text("dearest — volume")
+    recent = ui_page.locator("[data-cost-window='recent']")
+    expect(recent.locator("td[data-label='volume']")).to_have_text("—")
+    expect(recent.locator("td[data-label='turns']")).to_have_text("20")
+
+
 def test_a_routine_that_never_ran_says_so(ui, ui_page):
     """No usage stream at all: the panel reports no reading rather than rendering zeros."""
     ui_page.goto(f"{ui.url}/#/changes/uir")

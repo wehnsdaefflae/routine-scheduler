@@ -222,3 +222,35 @@ def test_replayed_action_time_is_static_and_respects_reduced_motion(ui, ui_page)
     expect(clock).not_to_have_class("action-time faint small running")
     assert clock.locator("progress").evaluate("node => node.value") == 5
     assert ui_page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+
+
+def test_what_became_of_a_cancel_stays_on_the_running_row(ui, ui_page):
+    """The clock redraws four times a second. A redraw must not wipe the reason a cancel failed,
+    or that one is on its way: nobody reads a line that stands for a quarter second. The call's
+    end replaces it."""
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    ui_page.evaluate("""async () => {
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
+      const mk = (id, cancelAction) => {
+        const box = document.createElement('div'); box.id = id; document.body.append(box);
+        const t = createTranscript(box, {isLive: () => true, cancelAction});
+        t.add({type:'assistant_action', turn:7, ts:new Date().toISOString(),
+               payload:{kind:'shell', command:'sleep 60', say:'x'}});
+        return t;
+      };
+      window.refused = mk('refused', () => Promise.reject(new Error('run is not active')));
+      window.taken = mk('taken', () => Promise.resolve({}));
+    }""")
+    for box in ("refused", "taken"):
+        ui_page.locator(f"#{box} .action-cancel").click()
+    ui_page.wait_for_timeout(900)          # past several redraws
+    refused, taken = (ui_page.locator(f"#{box} .action-time-label") for box in ("refused", "taken"))
+    expect(refused).to_contain_text("cancel failed: run is not active")
+    expect(refused).to_contain_text("elapsed")
+    expect(taken).to_contain_text("cancel sent for turn 7")
+
+    ui_page.evaluate("""window.taken.add({type:'observation', turn:7,
+      ts:new Date().toISOString(), payload:{kind:'shell', exit:125}})""")
+    expect(taken).to_contain_text("completed")
+    expect(taken).not_to_contain_text("cancel sent")

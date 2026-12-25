@@ -1,25 +1,20 @@
-# The image only needs pyproject.toml + uv.lock + the entrypoint at build; the rest is bind-mounted.
+# The build context of all four images. An ALLOWLIST: a new COPY source that is not named here fails
+# the build with "not found" on a file that is plainly present (tests/test_desktop_compose.py).
 *
+# The engine (Dockerfile). The Dockerfile copies itself in, so the build can digest the bytes that
+# built the image (web/system/skew.py publishes the comparison on /api/status).
+!Dockerfile
 !pyproject.toml
 !uv.lock
 !deploy/docker-entrypoint.sh
-# The engine Dockerfile itself: it COPYs itself in so the build can digest the bytes that
-# actually built the image, which /api/status then publishes (web/system/imagestamp.py, goal b9).
-!Dockerfile
-# The tor service's config (deploy/Dockerfile.tor COPYs it) — same shared build context.
+!deploy/microvm/
+# tor (deploy/Dockerfile.tor)
 !deploy/torrc
-# The chrome service's entrypoint (deploy/Dockerfile.chrome COPYs it) — same shared context.
+# chrome (deploy/Dockerfile.chrome)
 !deploy/chrome-entrypoint.sh
-# …and the bearer-token proxy that entrypoint runs in front of CDP and noVNC. This file is
-# an ALLOWLIST (`*` then exceptions), so a new COPY source that is not named here fails the
-# build with "not found" on a file that is plainly present.
+# The bearer-token proxy, shared by chrome and desktop
 !deploy/browser-auth-proxy.py
-# The agent desktop sidecar (deploy/Dockerfile.desktop): its entrypoint, and the guest OS's own
-# files — the control agent, the session scripts, the systemd units and the home skeleton.
+# desktop (deploy/Dockerfile.desktop): the sidecar's entrypoint, the guest OS's own files, the broker
 !deploy/desktop-entrypoint.sh
 !deploy/desktop-guest/
-# …and the broker that runs one desktop per routine inside the sidecar.
 !deploy/desktop-broker/
-# The engine's micro-VM guest (Dockerfile COPYs it): the guest init, its build script, and the
-# tap/NAT setup the entrypoint runs.
-!deploy/microvm/

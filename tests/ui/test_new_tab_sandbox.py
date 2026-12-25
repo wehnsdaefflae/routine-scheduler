@@ -91,3 +91,33 @@ def test_a_passive_file_still_opens_as_itself(ui, ui_page):
     tab.wait_for_load_state()
     assert len(tab.frames) == 1, "a text file was wrapped in a frame it does not need"
     expect(tab.locator("body")).to_contain_text("just words")
+
+
+def test_a_file_is_saved_or_refused_where_it_was_asked_for(ui, ui_page):
+    """`openFile` is the console's one way to hand a fetched file over: `download` saves it under
+    its own name, and a path outside what the console serves is said beside the control, then the
+    control's own words come back."""
+    ui.seed_run("uir", "20260715-150000", "finished", summary="done")
+    art = ui.routine_dir("uir") / "artifacts"
+    art.mkdir(exist_ok=True)
+    (art / "notes.txt").write_text("just words", encoding="utf-8")
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    call = """async ([path, name]) => {
+      const {openFile} = await import('/static/components/files/blob-tab.js');
+      const said = document.createElement('span');
+      said.id = 'said'; said.textContent = '10 B';
+      document.querySelector('#said')?.remove();
+      document.body.append(said);
+      await openFile(`/api/runs/uir:20260715-150000/file?path=${encodeURIComponent(path)}`,
+                     name, said, {download: true});
+    }"""
+
+    with ui_page.expect_download() as got:
+        ui_page.evaluate(call, ["artifacts/notes.txt", "notes.txt"])
+    assert got.value.suggested_filename == "notes.txt"
+    expect(ui_page.locator("#said")).to_have_text("10 B")
+
+    ui_page.evaluate(call, ["/etc/passwd", "passwd"])
+    expect(ui_page.locator("#said")).to_have_text("outside served scope")
+    expect(ui_page.locator("#said")).to_have_text("10 B", timeout=8000)

@@ -3,14 +3,12 @@ Description=Nightly rsched state snapshot (14 daily + 8 weekly kept)
 Documentation=file:%h/git-repos/routine-scheduler/deploy/DOCKER.md
 
 [Timer]
-# 03:30, off the hour and away from the cron lanes routines actually fire on. A night's
-# snapshot copies only what changed and hard-links the rest, so the slot barely matters — what
-# matters is that it is not competing with a run for the same routine dirs it is reading.
+# Off the hour and away from the times routines fire, so it does not compete with a run for the
+# directories it reads.
 OnCalendar=*-*-* 03:30:00
 RandomizedDelaySec=15m
 
-# Persistent, because a backup that silently skips the nights the host was down is not a backup:
-# a missed firing runs once the machine is back rather than waiting for tomorrow.
+# A firing missed while the host was down runs once it is back.
 Persistent=true
 
 [Install]

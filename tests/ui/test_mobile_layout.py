@@ -27,7 +27,7 @@ def test_the_answer_placeholder_is_not_clipped_on_a_phone(ui, ui_page):
     "your answer… (Ctrl+Enter sends)" wraps to two lines. A one-row box clipped the second, so
     the reader saw "your answer… (Ctrl+Enter" and the word "sends)" was unreadable.
     """
-    # The RUN view's live-question card (`run/page.js:345` → `answer-form.questionPanel`), which takes
+    # The RUN view's live-question card (`run/page.js` → `answer-form.questionPanel`), which takes
     # the DEFAULT placeholder. The Decisions page passes its own short one and `control:
     # "input"` (Enter sends there), so it is not the clipping surface — a detail worth naming,
     # because the first version of this test aimed at it and proved nothing.
@@ -169,7 +169,7 @@ def test_the_run_rail_does_not_come_before_the_run_on_a_phone(ui, ui_page):
     ui_page.set_viewport_size(PHONE)
     ui_page.goto(f"{ui.url}/#/run/uir:20260904-000353")
     # `:not(.left)` — the run page has TWO rails since F619 (the routine list rides the left one,
-    # views/run/routine-rail.js); this claim is about the phases & artifacts rail. The left one's
+    # views/run/other-runs.js); this claim is about the phases & artifacts rail. The left one's
     # own copy of it is tests/ui/test_run_routine_rail.py.
     rail = ui_page.locator(".run-view > .run-rail:not(.left)")
     expect(rail).to_be_visible()

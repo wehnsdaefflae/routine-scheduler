@@ -1,47 +1,31 @@
-// Changes — the DEVELOPMENT view of the fleet (#/changes, rail group Develop). Did a change
-// help? Every change is found from the runs' own fingerprints and judged on the runs before
-// against the runs after it (measures/changes/effects.py, served by GET /api/changes). The
-// history reaches back months — runs from before fingerprints were REBUILT from git — so every
-// list here shows its newest rows and folds the rest behind one "show all":
+// Changes: the DEVELOPMENT view of the fleet (#/changes). Did a change help? The server finds every
+// change from the runs' own fingerprints and judges it on the runs before against the runs after it;
+// this page shows the fleet's weeks, each engine release, each model, effort and rule change, and
+// the routines with a measured change, each leading to its own view (#/changes/<slug>).
 //
-//   Weeks                  — the fleet week by week as small multiples (views/changes/sparkline.js):
-//                            runs, failed share, lines met, volume against each routine's usual,
-//                            interventions and challenges per run; releases as ticks, weeks
-//                            mostly rebuilt shaded;
-//   Releases               — each engine release judged on the POOLED runs of the routines that
-//                            held still around it: one verdict, how many routines, the token ratio
-//                            and the met-rate change; how many other releases shared its windows
-//                            and how many routines it had to leave out, only when there are any;
-//   Model & rule changes   — one row per model / effort / rule change: the verdict pooled where it
-//                            was the ONLY change at that run ("alone in A of R"), the batch's
-//                            verdict beside it where it came with others, and each routine's own;
-//   Routines               — every routine with a measured change and the way into its own
-//                            development view (#/changes/<slug>).
-//
-// "≈" marks a reading drawn on rebuilt runs; a routine that is gone (archived) still counts and
-// is named, unlinked. Production and development are kept apart (operator, 2026-10-08), and the
-// console is text heavy already: chips, glyphs and mono numbers here, the explanations in
-// tooltips. Re-read on a finished run only (views/changes/run-finished.js), and only the newest
-// read paints; a list the reader unfolded stays unfolded across the re-read.
+// "≈" marks a reading drawn on runs rebuilt from history, and an archived routine still counts: it
+// is named, unlinked. The history reaches back months, so each list shows its newest rows and folds
+// the rest; a list the reader unfolded stays unfolded across the re-read a finished run brings.
 
 import { api } from "/static/data/api.js";
 import { verdictChip, whatText } from "/static/components/ui/change-marks.js";
-import { foldEntries, rebuiltMark } from "/static/views/changes/folds.js";
+import { th } from "/static/components/ui/table.js";
+import { disclosure, foldEntries, none, rebuiltMark } from "/static/views/changes/folds.js";
 import { onRunFinished } from "/static/views/changes/run-finished.js";
-import { fmt, sparkStrip } from "/static/views/changes/sparkline.js";
+import { sparkStrip } from "/static/views/changes/sparkline.js";
+import { FLEET_SERIES } from "/static/views/changes/week-series.js";
+import { plural } from "/static/lib/format.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el, emptyState, skeleton, when } from "/static/lib/util.js";
 
-const th = (label, title = "", cls = "") => el("th", { title: title || null, class: cls || null }, label);
+const QUIET = new Set(["too few runs", ""]);
+const MANY_QUIET = 3;
 
 function table(cls, heads, rows) {
   return el("div", { class: "tablewrap" },
     el("table", { class: `list stack ${cls}` },
       el("thead", {}, el("tr", {}, ...heads)), el("tbody", {}, ...rows)));
 }
-
-const none = (text) => el("div", { class: "dev-none faint small" }, text);
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const QUIET = new Set(["too few runs", ""]);
 
 /** ×0.50 — after ÷ before, each routine's runs read against its own median. */
 const ratio = (r) => (r == null ? "—" : `×${r.toFixed(2)}`);
@@ -66,24 +50,7 @@ function routineChip(name, verdict, archived) {
   return chip;
 }
 
-const FLEET_SERIES = [
-  { key: "runs", label: "runs", title: "runs per week", pick: (w) => w.runs, format: fmt.count, lo: 0, minSpan: 1 },
-  { key: "failed", label: "failed", title: "share of runs failed or aborted",
-    pick: (w) => w.signals?.failed, format: fmt.share, lo: 0, minSpan: 0.1 },
-  { key: "met_rate", label: "lines met", title: "share of owed Done-when lines met",
-    pick: (w) => w.signals?.met_rate, format: fmt.share, hi: 1, minSpan: 0.2 },
-  { key: "volume", label: "volume ×", log: true, lo: 0.25, hi: 4, ref: 1,
-    title: "context volume per run (fresh, output and cache tokens) against each routine's own median — ×1.00 is usual (log scale, ×0.25–×4)",
-    pick: (w) => w.signals?.volume, format: fmt.ratio },
-  { key: "interventions", label: "interventions", title: "your interventions per run",
-    pick: (w) => w.signals?.interventions, format: fmt.per, lo: 0, minSpan: 0.5 },
-  { key: "challenged", label: "challenged", title: "claims the verifier challenged per run",
-    pick: (w) => w.signals?.challenged, format: fmt.per, lo: 0, minSpan: 0.5 },
-  { key: "recipe_judged", label: "recipes judged", lo: 0, hi: 1, minSpan: 0.2,
-    title: "share of the week's settled recipe changes whose both sides reached the minimum runs — the rest can only read “too few runs”",
-    pick: (w) => w.recipe?.share, format: fmt.share },
-];
-
+/** One release, judged on the pooled runs of the routines that held still around it. */
 function releaseRow(r) {
   const n = (r.routines || []).length;
   const notes = [
@@ -118,30 +85,31 @@ function releases(rows, folds) {
 }
 
 /** The routines a change reached, each with its own verdict; the quiet ones ("too few runs")
- *  fold into one count once there are more than three of them (`key` in `folds` while open). */
+ *  fold into one count once there are more than MANY_QUIET (`key` in `folds` while open). */
 function reachedChips(routines, archived, folds, key) {
   const entries = Object.entries(routines || {});
   const loud = entries.filter(([, v]) => !QUIET.has(v));
   const quiet = entries.filter(([, v]) => QUIET.has(v));
   const chips = loud.map(([name, v]) => routineChip(name, v, archived));
-  if (quiet.length <= 3) {
+  if (quiet.length <= MANY_QUIET) {
     chips.push(...quiet.map(([name, v]) => routineChip(name, v, archived)));
     return el("span", { class: "v-chips" }, ...chips);
   }
-  const hiddenBox = el("span", { class: "v-chips", hidden: !folds.has(key) },
-    ...quiet.map(([name, v]) => routineChip(name, v, archived)));
+  const rest = el("span", { class: "v-chips" }, ...quiet.map(([name, v]) => routineChip(name, v, archived)));
   const more = el("button", { type: "button", class: "chip bare disabled v-more",
-                              "aria-expanded": String(folds.has(key)),
                               title: `${quiet.length} routines met it too soon to judge on their own runs — show them` },
     `∅ ${quiet.length} too few runs`);
-  more.addEventListener("click", () => {
-    hiddenBox.hidden = !hiddenBox.hidden;
-    if (hiddenBox.hidden) folds.delete(key); else folds.add(key);
-    more.setAttribute("aria-expanded", String(!hiddenBox.hidden));
+  const { paint, toggle } = disclosure(folds, key, (open) => {
+    rest.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
   });
-  return el("span", { class: "v-chips" }, ...chips, more, hiddenBox);
+  more.addEventListener("click", toggle);
+  paint();
+  return el("span", { class: "v-chips" }, ...chips, more, rest);
 }
 
+/** One model, effort or rule change: the verdict where it was the ONLY change at that run, and under
+ *  it the batch's where it came with others. */
 function fleetRow(r, archived, folds) {
   const reach = Object.keys(r.routines || {}).length;
   const t = r.together;
@@ -183,6 +151,7 @@ function routines(rows) {
       el("td", { class: "inline" }, when(r.at, { mode: "rel" })))));
 }
 
+/** The page; its teardown stops the re-read. */
 export async function render(view) {
   view.classList.add("dev-view");
   const count = el("span", { class: "mono faint" });
@@ -197,16 +166,16 @@ export async function render(view) {
   view.append(body);
 
   const folds = new Set();        // the lists a reader unfolded survive a live re-read
-  let alive = true, seq = 0;
+  const reads = newestRead();
   async function load() {
-    const mine = ++seq;
+    const isNewest = reads.begin();
     let data;
     try { data = await api("/api/changes"); }
     catch (err) {
-      if (alive && mine === seq) body.replaceChildren(emptyState("✕", "changes unavailable", err.message));
+      if (isNewest()) body.replaceChildren(emptyState("✕", "changes unavailable", err.message));
       return;
     }
-    if (!alive || mine !== seq) return;
+    if (!isNewest()) return;
     count.textContent = data.measured_runs ? `${data.measured_runs} measured runs` : "";
     if (!data.measured_runs) {
       body.replaceChildren(el("div", { class: "dev-none muted", "data-unmeasured": "" },
@@ -226,5 +195,5 @@ export async function render(view) {
 
   await load();
   const stop = onRunFinished(() => { load().catch(() => {}); });
-  return () => { alive = false; stop(); };
+  return () => { reads.dispose(); stop(); };
 }

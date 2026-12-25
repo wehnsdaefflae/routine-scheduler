@@ -1,133 +1,124 @@
-// A routine's PHASE graph as a simple highlighted chain: one node per stage module
-// (server-side, /phasegraph — the modules ARE the phases, nothing parsed from prose),
-// the CURRENT phase lit up, phases before it dimmed as done. setPhase() re-highlights
-// live — the run tail's `state` events carry phase transitions (the engine stamps the
-// stage module each read_file enters into status.json).
-// NAMING (D193): the concept is a PHASE everywhere — the engine's persisted key, the API
-// field, this component. `stages/` is the recipe's FILE layout the nodes come from, and
-// `state` keeps its unrelated meanings (run state, the `state/` dir). CLAUDE.md holds the
-// one rule under "Phase, stage, state".
-// A recorded phase that matches no stage module is appended as its own node: the diagram
-// never lies about where the run says it is. With a `statsUrl` (/api/runs/…/phases) each
-// visited node also shows its instrumentation — turns · tokens · wall-clock · cost —
-// refreshed on every phase transition: the rail is the run's instrument panel. A phase
-// BEFORE the current one that no turn ever ran under (the run never read its module)
-// is marked "skipped" rather than checked off — passed, not done.
-// A node whose phase HAS turns is a LINK to where that phase begins in the transcript
-// (run_view/phases' `first_turn`): `turnHref(n)` from the host view builds the address, and the
-// run view lands and flashes the turn box. A phase with no recorded turn has nowhere to
-// go, so it stays a plain node rather than a link that dead-ends.
+// The chain of a run's PHASES: one node per stage module of the recipe, the current one lit, those
+// before it done — or skipped, when the run recorded no turn in them. A phase the run names that is no
+// stage module is appended as its own node, so the chain never lies about where the run says it is.
+// With a `statsUrl` each visited node carries what the phase took, and leads to its first turn.
 
 import { api } from "/static/data/api.js";
-import { fmtCost, fmtDur, fmtNum } from "/static/lib/format.js";
+import { fmtCost, fmtDur, fmtNum, plural } from "/static/lib/format.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
+import { turnRow } from "/static/components/rail/turn-row.js";
 
+/** A phase's name for comparing: the recipe's spelling of one and the run's may differ in case and
+ *  punctuation. */
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
+const STATS_TITLE = "this phase so far: turns · tokens · wall-clock · cost";
+const DOT = { current: "●", done: "✓", skipped: "»", todo: "○" };
+
+function statsLine(st) {
+  return [plural(st.turns, "turn"), st.tokens && `${fmtNum(st.tokens)} tok`,
+          st.elapsed_s && fmtDur(st.elapsed_s), fmtCost({ cost: st.cost })]
+    .filter(Boolean).join(" · ");
+}
+
+/** The chain's rows, `{ name, desc, stats, status }`, for the run being in `phase`. `stats` maps a
+ *  normalised name to its figures, and is empty when none were recorded or read. */
+function chainOf(phases, phase, stats) {
+  const rows = [...phases];
+  let at = phase ? rows.findIndex((p) => norm(p.name) === norm(phase)) : -1;
+  if (phase && at < 0) {
+    at = rows.length;
+    rows.push({ name: phase, desc: "(recorded phase — not one of the stage modules)" });
+  }
+  // only a run that stamps its phases proves one was skipped; a conversation's reply cycle does not
+  const stamped = Object.keys(stats).length > 0;
+  return rows.map(({ name, desc }, i) => {
+    const st = stats[norm(name)];
+    let status = "todo";
+    if (i === at) status = "current";
+    else if (i < at) status = stamped && !st ? "skipped" : "done";
+    return { name, desc, stats: st, status };
+  });
+}
+
+function phaseNode({ name, desc, stats, status }, turnHref) {
+  const skipped = status === "skipped";
+  const title = skipped ? "skipped — the run recorded no turns in this phase" : desc || name;
+  const turn = stats?.first_turn;
+  let took = null;
+  if (stats) took = el("span", { class: "pg-stats", title: STATS_TITLE }, statsLine(stats));
+  else if (skipped) took = el("span", { class: "pg-stats" }, "skipped");
+  return turnRow({ class: `pg-node ${skipped ? "done skipped" : status}`, title },
+    { turn, turnHref, linkTitle: `${title} — go to turn ${turn}, where this phase begins` },
+    el("span", { class: "pg-dot" }, DOT[status]),
+    el("span", { class: "pg-name" }, name), took);
+}
+
+/** The graph in `container`, read once from `graphUrl`; `setPhase(name)` follows the run live and
+ *  re-reads the figures. */
 export function createPhaseGraph(container, { graphUrl, statsUrl, turnHref }) {
   const box = el("div", { class: "phasegraph" });
   container.append(box);
+  const statsReads = newestRead();
   let phases = [];
   let phase = "";
-  let loadError = "";    // graph fetch failure — distinct from "genuinely no stages"
-  let stats = {};        // norm(phase) → {turns, tokens, cost, elapsed_s, first_turn}
-  let statsLoaded = false;  // only a LOADED stats map can prove a phase was skipped
-  let unphased = null;   // turns from before the run entered any stage
+  let told = false;      // the run itself has said where it is
+  let loadError = "";
+  let stats = {};        // norm(phase) → { turns, tokens, cost, elapsed_s, first_turn }
+  let unphased = null;   // the turns from before the run entered any phase
 
-  function statsLine(st) {
-    const parts = [`${st.turns} turn${st.turns === 1 ? "" : "s"}`];
-    if (st.tokens) parts.push(`${fmtNum(st.tokens)} tok`);
-    if (st.elapsed_s) parts.push(fmtDur(st.elapsed_s));
-    const cost = fmtCost({ cost: st.cost });
-    if (cost) parts.push(cost);
-    return parts.join(" · ");
-  }
-
-  // The node itself: an <a> when there is a turn to land on, a <div> otherwise. Same class
-  // and same children either way, so the stylesheet and the browser suite see one node.
-  function nodeEl(attrs, ...kids) {
-    const turn = attrs.firstTurn;
-    const href = turn != null && turnHref ? turnHref(turn) : null;
-    delete attrs.firstTurn;
-    if (!href) return el("div", attrs, ...kids);
-    return el("a", { ...attrs, href, "data-turn-link": String(turn),
-      title: `${attrs.title || ""} — go to turn ${turn}, where this phase begins`.trim() }, ...kids);
-  }
-
-  function renderInto() {
-    box.replaceChildren();
+  function render() {
     if (!phases.length && !phase) {
-      box.append(el("div", { class: "faint small" }, loadError
+      box.replaceChildren(el("div", { class: "faint small" }, loadError
         ? `phase graph unavailable — ${loadError}`
         : "no phase graph — this routine has no stage modules"));
       return;
     }
-    const cur = norm(phase);
-    let idx = phases.findIndex((s) => norm(s.name) === cur);
-    const rows = [...phases];
-    if (phase && idx < 0) {          // a phase outside the parsed flow — show it anyway
-      rows.push({ name: phase, desc: "(recorded phase — not one of the stage modules)" });
-      idx = rows.length - 1;
+    const nodes = [];
+    for (const row of chainOf(phases, phase, stats)) {
+      const passed = row.status === "done" || row.status === "skipped";
+      nodes.push(phaseNode(row, turnHref), el("div", { class: `pg-link ${passed ? "done" : ""}` }));
     }
-    // Skip detection needs proof the run stamps phases at all — a diagram highlighted
-    // synthetically (a conversation's reply cycle) must not read as skipped work.
-    const anyPhased = statsLoaded && Object.keys(stats).length > 0;
-    rows.forEach((s, i) => {
-      const st = stats[norm(s.name)];
-      // a phase before the current one with no recorded turns was never entered —
-      // the run jumped over its module (every visited phase stamps ≥1 turn)
-      const skipped = anyPhased && phase && i < idx && !st;
-      const cls = !phase ? "todo" : skipped ? "done skipped"
-        : i < idx ? "done" : i === idx ? "current" : "todo";
-      box.append(nodeEl({ class: `pg-node ${cls}`, firstTurn: st ? st.first_turn : null,
-        title: skipped ? "skipped — the run recorded no turns in this phase" : s.desc || s.name },
-        el("span", { class: "pg-dot" }, i === idx && phase ? "●"
-          : skipped ? "»" : i < idx && phase ? "✓" : "○"),
-        el("span", { class: "pg-name" }, s.name),
-        st ? el("span", { class: "pg-stats", title: "this phase so far: turns · tokens · wall-clock · cost" },
-          statsLine(st))
-           : skipped ? el("span", { class: "pg-stats" }, "skipped") : null));
-      if (i < rows.length - 1) box.append(el("div", { class: `pg-link ${i < idx ? "done" : ""}` }));
-    });
+    nodes.pop();   // the last node links to nothing
     if (unphased?.turns) {
-      box.append(el("div", { class: "pg-foot" }, `before any phase: ${statsLine(unphased)}`));
+      nodes.push(el("div", { class: "pg-foot" }, `before any phase: ${statsLine(unphased)}`));
     }
+    box.replaceChildren(...nodes);
   }
 
-  async function refreshStats() {
+  async function readStats() {
     if (!statsUrl) return;
-    try {
-      const r = await api(statsUrl);
-      stats = {};
-      unphased = null;
-      for (const p of r.phases || []) {
-        if (p.phase) stats[norm(p.phase)] = p;
-        else unphased = p;
-      }
-      statsLoaded = true;
-    } catch { return; /* instrumentation is decoration — never break the diagram */ }
-    renderInto();
+    const isNewest = statsReads.begin();
+    let rows;
+    try { rows = (await api(statsUrl)).phases || []; }
+    catch { return; }   // the figures are decoration: the chain stands without them
+    if (!isNewest()) return;
+    stats = Object.fromEntries(rows.filter((p) => p.phase).map((p) => [norm(p.phase), p]));
+    unphased = rows.findLast((p) => !p.phase) || null;
+    render();
   }
 
-  async function refresh() {
+  async function load() {
     try {
-      const g = await api(graphUrl);
-      phases = g.phases || [];
-      phase = g.current || "";
-      loadError = "";
-    } catch (err) { phases = []; loadError = err.message || "fetch failed"; }
-    renderInto();
-    refreshStats();
+      const graph = await api(graphUrl);
+      phases = graph.phases || [];
+      // the graph knows the routine's LATEST run; what this one said of itself stands
+      if (!told) phase = graph.current || "";
+    } catch (err) { loadError = err.message || "fetch failed"; }
+    render();
+    readStats();
   }
 
-  refresh();
+  load();
   return {
-    refresh,
-    setPhase(p) {                      // live: a stream state event carried a new phase
-      if (p == null || p === phase) return;
+    setPhase(p) {
+      if (p === null || p === undefined) return;
+      told = true;
+      if (p === phase) return;
       phase = p;
-      renderInto();
-      refreshStats();                  // a transition moved spend/timing — refresh numbers
+      render();
+      readStats();
     },
   };
 }

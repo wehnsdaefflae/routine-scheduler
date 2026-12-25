@@ -248,3 +248,22 @@ def test_manage_lane_list_names_its_members(tmp_path):
     assert "'Professional · Daily'" in line
     assert "weight-coach → tv-tracker" in line     # fire order, not a count
     assert "cron '0 6 * * *'" in line
+
+
+def test_a_stale_member_does_not_lock_its_lane_against_an_edit(tmp_path):
+    """The same exemption the Routines page has: a member whose routine was deleted out of band
+    rides along with the ones an update keeps, and only a slug NEW to the lane must exist."""
+    server = _server(tmp_path)
+    home = server.routines_home
+    lane = lanes.create(home, name="G", members=[{"slug": "weight-coach"}, {"slug": "ghost"}])
+    ctx = _ctx(server, home="conversations_home")
+
+    def update(*members):
+        return manage_lane.handle_manage_lane(ctx, {
+            "kind": "manage_lane", "verb": "update", "target": lane["id"],
+            "members": list(members)})
+
+    obs = update("news-digest", "weight-coach", "ghost")
+    assert lanes.member_slugs(obs["lane"]) == ["news-digest", "weight-coach", "ghost"]
+    refused = update("weight-coach", "nobody")
+    assert refused["rejected"] and "['nobody']" in refused["reason"]

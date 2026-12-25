@@ -1,21 +1,9 @@
-/* The Messages page's HOOK ACTIVITY panel (views/messages/hook-activity.js): the whole stream by
-   recipient, what fires next, and who spoke into which run.
-
-   Its own file for rail.css's reason, stated in index.html: base.css and views.css are both over
-   the repo's 350-line house bar and held at their ratchet ceilings, so an addition belongs in a
-   new stylesheet exactly as it belongs in a new module (CLAUDE.md Standards,
-   tests/test_file_size.py). Loaded last, so a panel rule wins a specificity tie.
-
-   Colour here is a token and nothing else, and type comes from the three type tokens — the
-   console's own rule (tests/test_stylesheet_tokens.py). Selectors are plain rather than folded
-   into `:is()`: the class contract reads a stylesheet's selectors to decide which mounted class
-   is styled (tests/class_survey.py), and it strips a functional pseudo-class whole. */
+/* The Messages page's HOOK ACTIVITY panel (views/messages/hook-activity.js): what fires next, who
+   spoke into which run, and the whole stream by recipient. */
 
 .hookact-panel > summary { font-weight: 600; }
 
-/* The panel's own subtitle. NOT the page-level `sub` class: base.css styles that only as
-   `.page-head .sub`, so inside this panel it drew nothing, and on the Messages page a second
-   `.sub` in the DOM made an existing test's locator a strict-mode violation. */
+/* The panel's subtitle. Not `.sub`, which base.css styles only inside a `.page-head`. */
 .hookact-sub {
   color: var(--ink-2);
   font-size: var(--t-m);
@@ -30,32 +18,27 @@
   color: var(--ink-3);
 }
 
-/* The two lists. Each holds its own rows and says nothing about them, so the only thing they
-   carry is the gap that keeps the two readings apart. */
+/* the gap that keeps the two readings apart */
 .hookact-fires { margin-bottom: var(--s2); }
 .hookact-spoken { margin-bottom: var(--s2); }
 .hookact-streamrows { margin-bottom: var(--s2); }
 
-/* How many of the stream's rows the fold ATTRIBUTED, against how many there are. A quiet line
-   by design: equal numbers are the ordinary case, and the reading it exists for is the unequal
-   one — a source nothing knows how to place would otherwise be invisible. */
+/* How many of the stream's rows the fold ATTRIBUTED, against how many there are. Quiet, because
+   equal numbers are the ordinary case. */
 .hookact-coverage {
   padding: 3px 0;
 }
 
-/* ZERO IS A READING: an instance with nothing armed and nobody speaking says so, because an
-   absent panel and a quiet one are indistinguishable and only one of them reassures. A line of
-   this panel's own rather than the page-level `.empty` block, which the Routines page already
-   uses for "nothing matches this filter" (views/messages/hook-activity.js says why). */
+/* ZERO IS A READING: an instance with nothing armed says so, because an absent panel and a quiet
+   one look alike. */
 .hookact-quiet {
   padding: 3px 0;
   color: var(--ink-3);
   font-size: var(--t-s);
 }
 
-/* One line per hook — the stamp in a fixed column, so the rows read as a column of moments,
-   then what the row is about. It WRAPS rather than clipping: the freight's first line is the
-   row's whole point, and a row that hides it answers nothing. */
+/* One line per hook: the stamp in a fixed column, then what the row is about. It WRAPS, because the
+   freight's first line is the row's whole point. */
 .hookact-row {
   display: flex;
   flex-wrap: wrap;
@@ -68,25 +51,20 @@
 
 .hookact-row:last-child { border-bottom: 0; }
 
-/* The two row KINDS carry no appearance of their own: a pending one-shot and something spoken
-   into a run are the same shape of line, each under its own caption. They are named so the
-   browser suite can select one list's rows, and so a rule can reach one later. */
+/* The two row KINDS look alike, each under its own caption. They are named so a list's rows can be
+   selected. */
 .hookact-fire { min-width: 0; }
 .hookact-delivery { min-width: 0; }
 .hookact-stream { min-width: 0; }
 
-/* THE STREAM'S THREE BANDS. The fold by recipient was one flat list ordered by weight — 75 rows
-   on the live instance, with the two queues a person drains sitting among recipients the fleet
-   no longer holds. Each band is a disclosure of its own, with its heading and what it holds in
-   the summary, so the list can be read downwards and stopped at any point. */
+/* THE STREAM'S THREE BANDS: each a disclosure with its heading and what it holds in the summary, so
+   the list can be read downwards and stopped at any point. */
 .hookact-band {
   margin-bottom: var(--s1);
 }
 
-/* `display: flex` on a summary REMOVES the disclosure triangle (the default `list-item` display
-   is what draws it), and a band with no marker reads as a dead heading rather than as something
-   that opens — which the folded band makes worse, since it is the one a reader must know to
-   open. `list-item` keeps the marker AND lays the heading out beside its caption. */
+/* `list-item`, because `display: flex` on a summary REMOVES the disclosure triangle and the band
+   would read as a dead heading. */
 .hookact-band > summary {
   display: list-item;
   list-style-position: outside;
@@ -94,8 +72,7 @@
   padding: 3px 0;
 }
 
-/* The band's own name, against the quiet line that says what it holds. The margin is what
-   separates the two now that the summary is a `list-item` rather than a flex row. */
+/* the band's name, set off from the quiet line that says what it holds */
 .hookact-bandname {
   margin-right: var(--s2);
   font-size: var(--t-s);
@@ -105,23 +82,19 @@
 
 .hookact-bandrows { margin-bottom: var(--s1); }
 
-/* A recipient the fleet no longer has. It gets no link — the routine page would be a 404 — so
-   it is drawn as the plain, quiet text it is, which is also what says the row is history. */
+/* A recipient the fleet no longer has: no link, because its page would be a 404. */
 .hookact-goneto {
   color: var(--ink-3);
 }
 
-/* A recipient's row COUNT. Tabular, like the stamp column, because the question the list
-   answers is where the traffic is and that is read by comparing the column down the page. */
+/* A recipient's row COUNT, tabular so that it compares down the column. */
 .hookact-count {
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
-/* A group that is NOT a routine — triage, and the operator's own queue. Both name work for a
-   person, so they are marked rather than left to be recognised by name: SUMMONS is the
-   console's token for something waiting on a human. */
+/* A queue a person drains (triage, the operator's own) rather than a routine: SUMMONS. */
 .hookact-queue { color: var(--summons); }
 
 .hookact-when {
@@ -132,8 +105,7 @@
   font-size: var(--t-s);
 }
 
-/* WHO spoke, in the server's own words. A MACHINE channel is quiet; a person at a console is
-   not — `engine/channels.user_authored` decides which, and the panel never re-derives it. */
+/* WHO spoke, in the server's own words: a MACHINE channel is quiet, a person is not. */
 .hookact-who {
   flex: 0 0 auto;
   color: var(--ink-3);
@@ -145,10 +117,8 @@
   font-weight: 600;
 }
 
-/* A pending one-shot whose instant has passed: the daemon has not consumed it yet. SIGNAL — the
-   machine at work, about to fire late; nothing here waits on a person. */
+/* A pending one-shot whose instant has passed: the daemon is about to fire it late, so signal. */
 .hookact-overdue { color: var(--signal); }
 
-/* A run-tree hook whose inbox write FAILED. The stream is the only record of it anywhere, which
-   is why this is the one loud thing on the panel. */
+/* A hook whose inbox write FAILED. The stream is its only record, so it is the one loud thing here. */
 .hookact-undelivered { color: var(--summons); }

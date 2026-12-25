@@ -17,8 +17,12 @@ _BACKGROUND_SLUG = re.compile(r"bg-(.+)-[0-9a-f]{8}")
 
 def monthly_spend(server: ServerConfig) -> dict:
     """`{"months": [ascending], "by_routine": {slug: {month: {runs, tokens, volume, notional,
-    cost, referrals}}}}`, routines by the latest month's `volume`, descending — the whole context
-    processed, which neither `tokens` (no cache) nor `cost` (0.0 on a subscription) can rank.
+    unpriced_runs, cost, referrals}}}}`, routines by the latest month's `volume`, descending —
+    the whole context processed, which neither `tokens` (no cache) nor `cost` (0.0 on a
+    subscription) can rank.
+
+    `notional` sums what was priced; `unpriced_runs` counts the runs that used tokens at no
+    recorded price, so 0.0 beside 0 unpriced is a free route.
 
     One count per top-level RUN, in the month its newest leg ended; a child's spend is already
     in its parent's. A background task counts for the conversation that launched it, and an
@@ -45,12 +49,14 @@ def monthly_spend(server: ServerConfig) -> dict:
         slug = task.group(1) if task else (name_of(rec) or "?")
         months.add(month)
         cell = by_routine[slug].setdefault(month, {"runs": 0, "tokens": 0, "volume": 0,
-                                                   "notional": 0.0, "cost": 0.0,
-                                                   "referrals": 0})
+                                                   "notional": 0.0, "unpriced_runs": 0,
+                                                   "cost": 0.0, "referrals": 0})
         cell["runs"] += 1
         cell["tokens"] += tokens
         cell["volume"] += volume
         cell["notional"] = round(cell["notional"] + notional, 6)
+        cell["unpriced_runs"] += int(bool(tokens or volume)
+                                     and rec.get("notional_cost") is None)
         cell["cost"] = round(cell["cost"] + cost, 6)
         cell["referrals"] += referrals
     latest = max(months, default="")

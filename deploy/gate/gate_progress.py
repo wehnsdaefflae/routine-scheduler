@@ -1,14 +1,19 @@
-"""gate_progress — pytest plugin recording durable per-test progress for release gates."""
+"""gate_progress — the pytest plugin that records durable per-test progress for a gate.
+
+Every gated invocation loads it (`-p gate_progress`) and it appends one JSON row per test
+event to the file `AUDIT_GATE_PROGRESS` names. The gate reads that ledger for what failed,
+what never finished and when the first test began. Recording is best-effort: a diagnostic may
+never fail the session it measures.
+"""
 import json
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
-#: Under xdist the CONTROLLER replays every worker's runtest hooks, so each test used to be
-#: recorded twice — once by the worker that ran it and once by the controller, which stamps
-#: itself `worker=controller`. Every count read back off the ledger was then DOUBLED under
-#: `-n auto` and single under `-n 0`, which is the worst shape a measurement can have: right
-#: in the configuration nobody uses. Only the process that RAN the test records it.
+#: Whether this process is an xdist CONTROLLER, which replays every worker's runtest hooks.
+#: Only the process that RAN a test records it, or every count read back would be doubled
+#: under `-n auto` and single under `-n 0`.
 _REPLAYING_CONTROLLER = False
 
 
@@ -22,23 +27,10 @@ def record(event, **fields):
     """Append one progress row. BEST-EFFORT BY CONSTRUCTION: a diagnostic may never fail the
     session it is measuring.
 
-    Why the blanket guard (R3093, scheduler-builder, 2026-10-30): these hooks fire inside
-    `pytest_runtest_logstart/logreport/logfinish`, where ANY exception becomes
-    `INTERNALERROR` and kills the whole session — no recorded failure, exit 3, and
-    `candidate_gate` classifies that `timeout`, i.e. "nothing is known". It happened three
-    times in one hour on three different trees: `tests/test_uitest_runner.py::
-    test_the_job_file_carries_no_credential` monkeypatches `AUDIT_GATE_PROGRESS` to an
-    unwritable path to prove `job.json` carries the var's NAME and not a credential, and that
-    value is still in effect for the very `logreport` of that test → `FileNotFoundError`
-    inside the hook → every release gate over main died there. The repo-side trigger was
-    removed in 0.479.0 `7cf0a5fe`, but the NEXT unwritable destination does it again, so the
-    guard is the fix that matters.
-
-    `Exception`, not `OSError` alone: an unserializable field would raise `TypeError` from
-    `json.dumps` with exactly the same fatal consequence. This is the discipline the engine's
-    own best-effort seams already apply (`engine/notes.capture`, `restart.
-    mark_deliberate_shutdown`, `log_health_event` — all documented as never blocking what
-    they describe); this plugin was the one write in that family without it.
+    These hooks fire inside pytest's runtest log hooks, where ANY exception becomes an
+    INTERNALERROR that kills the whole session with no recorded failure. So the guard is
+    `Exception`, not `OSError` alone: an unwritable destination and a field `json.dumps`
+    cannot serialize are equally fatal there.
     """
     destination = os.environ.get('AUDIT_GATE_PROGRESS')
     if not destination:
@@ -53,7 +45,7 @@ def record(event, **fields):
             os.fsync(fd)
         finally:
             os.close(fd)
-    except Exception:       # see the docstring: the SUITE is what is measured
+    except Exception:       # the SUITE is what is measured, never this row
         return
 
 
@@ -80,15 +72,17 @@ def pytest_runtest_call(item):
     if page is None:
         return
     # Record only local fixture request paths/statuses, never headers or credentials.
-    from urllib.parse import urlsplit
     pending = {}
     item._audit_pending_requests = pending
+
     def started(request):
         pending[id(request)] = {'method': request.method,
                                 'path': urlsplit(request.url).path,
                                 'started': time.monotonic()}
+
     def ended(request):
         pending.pop(id(request), None)
+
     def failed(request):
         record('browser_request_failed', nodeid=item.nodeid,
                path=urlsplit(request.url).path, error=request.failure)

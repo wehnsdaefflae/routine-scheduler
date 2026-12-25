@@ -201,7 +201,7 @@ async def _resume_unlocked(runner: Runner, cfg: RoutineConfig, run: _ProposingRu
                            lines: list[str], *, edited: bool) -> tuple[str, int]:
     """Arm the narrow leg and resume the run into it: (the resumed run's id, legs armed so far).
 
-    A refused resume takes back all three things written here and raises 409. A marker left
+    A resume that is refused (409) or raises takes back all three things written here. A marker left
     behind would unlock the recipe for a later leg nobody approved that for; a message left
     behind would wake the run as an ordinary leg, told to edit a recipe that is sealed to it.
     """
@@ -211,11 +211,15 @@ async def _resume_unlocked(runner: Runner, cfg: RoutineConfig, run: _ProposingRu
     revise.write_revise_marker(run.dir, text, leg=revise.NARROW)
     # A LIVE via: a resumed leg drains it at boot, where any other would wait for a fresh run.
     message = inbox.file_message(run.routine_dir, text, via="web-converse")
-    resumed = await runner.resume_terminal(cfg, run.ts, reason="converse")
+    resumed = None
+    try:
+        resumed = await runner.resume_terminal(cfg, run.ts, reason="converse")
+    finally:
+        if not resumed:
+            revise.clear_revise_marker(run.dir)
+            revise.disarm(run.dir)
+            message.unlink(missing_ok=True)
     if resumed:
         return resumed, arms
-    revise.clear_revise_marker(run.dir)
-    revise.disarm(run.dir)
-    message.unlink(missing_ok=True)
     why = runner.resume_blocker(cfg, run.ts) or "the run could not be resumed"
     raise HTTPException(409, f"could not resume {run.run_id}: {why}")

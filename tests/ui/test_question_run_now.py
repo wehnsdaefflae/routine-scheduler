@@ -89,3 +89,16 @@ def test_answer_and_run_now_carries_an_optional_brief(ui, ui_page):
     assert body["run_now"] is True
     assert body["brief"] == "only draft the reply to the grant office"
     expect(card).to_contain_text("answered, run started")
+
+
+def test_a_run_now_click_that_sent_nothing_does_not_arm_the_next_answer(ui, ui_page):
+    """Pressed on an empty box the button files nothing; the plain answer sent afterwards must not
+    start a run nobody asked for with it."""
+    _seed(ui, "q-20260912-120000-4")
+    ui_page.goto(f"{ui.url}/#/questions")
+    card = ui_page.locator(".question-item").first
+    card.locator("[data-answer-run-now]").click()
+    card.locator("textarea.answer-input").fill("later is fine")
+    card.get_by_role("button", name="answer", exact=True).click()
+    expect(card).to_contain_text("answered, queued")
+    assert ui.runner.fired == []

@@ -33,8 +33,8 @@ def test_chat_inline_blocking_is_quick_strip_only():
 
 
 def test_transcript_inline_blocking_is_quick_strip_only():
-    _blocking_branch_is_quick_only(_body("components/transcript/transcript.js", "questionNode"),
-                                   "transcript.js questionNode")
+    _blocking_branch_is_quick_only(_body("components/transcript/question-rows.js", "questionNode"),
+                                   "question-rows.js questionNode")
 
 
 def test_answerform_quick_mode_drops_the_free_text_row():

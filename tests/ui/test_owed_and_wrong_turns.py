@@ -49,6 +49,21 @@ def test_wrong_turns_leave_blocked_work_for_their_own_panel_by_cause(ui, ui_page
     expect(panel.get_by_role("link", name="uir")).to_be_visible()
 
 
+def test_a_conversations_wrong_turn_leads_to_the_conversation(ui, ui_page):
+    """The stream holds both kinds of run under one field, and a conversation has no routine page."""
+    slug = "c-20260715-100000"
+    home = ui.conversations / slug
+    home.mkdir(parents=True)
+    (home / "routine.yaml").write_text(f"name: a chat\nslug: {slug}\n", encoding="utf-8")
+    ui.seed_run(slug, "20260715-100000", "finished", summary="ok", home=ui.conversations)
+    _stream(ui, [{"ts": _now(ui_page), "event": "wrong_turn_detected", "routine": slug,
+                  "run_id": f"{slug}:1", "reason": "schema_rejected", "model": "m1",
+                  "detail": "turn 2: path is required"}])
+    ui_page.goto(f"{ui.url}/#/stats")
+    expect(_section(ui_page, "Wrong turns").get_by_role("link", name=slug)).to_have_attribute(
+        "href", f"#/conversations/{slug}")
+
+
 def test_a_standing_condition_that_ended_leaves_the_table(ui, ui_page):
     """An obligation row whose routine no longer holds anything overdue is resolved: named in
     one line, not a row of the table."""

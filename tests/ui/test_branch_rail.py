@@ -110,3 +110,23 @@ def test_the_section_is_fed_by_one_lineage_read_and_not_a_second_fetch(family, u
     ui_page.goto(f"{family.url}/#/conversations/c-parent")
     expect(ui_page.locator('.branch-row[data-branch="c-branch"]')).to_have_count(1)
     assert len(reads) == 1, f"the lineage was read {len(reads)} times for one view: {reads}"
+
+
+def test_a_branch_that_starts_working_says_so_without_a_reload(family, ui_page):
+    """The row's state follows the relative's own runs: a branch's run event asks for the lineage
+    again although the family itself did not change, and any other run asks for nothing."""
+    ui_page.goto(f"{family.url}/#/conversations/c-parent")
+    row = ui_page.locator('.branch-row[data-branch="c-branch"]')
+    expect(row).to_contain_text("finished")
+    status = family.conversations / "c-branch" / "runs" / "20261124-140000" / "status.json"
+    status.write_text(json.dumps({"state": "waiting_user", "turn": 2}), encoding="utf-8")
+    reads = []
+    ui_page.on("request", lambda r: reads.append(r.url) if "/lineage" in r.url else None)
+    announce = """(run_id) => window.dispatchEvent(new CustomEvent('rsched-bus',
+        { detail: { event: 'run_started', run_id } }))"""
+    ui_page.evaluate(announce, "uir:20261124-140000")
+    ui_page.wait_for_timeout(500)
+    assert reads == []
+    ui_page.evaluate(announce, "c-branch:20261124-140000")
+    expect(row).not_to_contain_text("finished")
+    assert len(reads) == 1, reads

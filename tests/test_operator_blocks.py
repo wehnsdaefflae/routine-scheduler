@@ -1,13 +1,14 @@
 """Blocks only the operator can clear (F796): the classification, the served count, the badge."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 from helpers import tmp_server
 from rsched.core import memo
 from rsched.health.reads import blocked_fleet
 from rsched.health.vocab import BLOCKED_EVENTS
-from rsched.readmodels.health.operator_blocks import OPERATOR_CLEARABLE, annotate
+from rsched.readmodels.health.operator_blocks import OPERATOR_CLEARABLE, RESOLVED, annotate
 from rsched.scheduling import pause
 from servers import authed_client, make_test_server
 
@@ -176,3 +177,9 @@ def test_a_condition_that_cannot_be_told_keeps_counting():
 def test_an_undelivered_answer_is_his_to_clear():
     assert "answer_undelivered" in OPERATOR_CLEARABLE
     assert "Decisions page" in OPERATOR_CLEARABLE["answer_undelivered"]
+
+
+def test_no_line_the_operator_reads_carries_an_internal_id():
+    """A finding or decision id means nothing on the panel these texts are served to."""
+    texts = [*BLOCKED_EVENTS.values(), *OPERATOR_CLEARABLE.values(), *RESOLVED.values()]
+    assert [t for t in texts if re.search(r"\b[DFR]\d+\b", t)] == []

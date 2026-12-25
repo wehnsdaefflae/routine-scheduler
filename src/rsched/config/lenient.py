@@ -35,6 +35,12 @@ BlankableStr = Annotated[str, BeforeValidator(lambda v: "" if v is None else v)]
 HomePath = Annotated[Path, BeforeValidator(_home_path)]
 
 
+#: Put on a vocabulary that has the word `off`: YAML reads a bare `off` as the boolean false, which
+#: would be refused and replaced by a default that is often the opposite of off. Only false is
+#: taken — a bare `on` names no word of any such vocabulary.
+BareOff = BeforeValidator(lambda v: "off" if v is False else v)
+
+
 class ConfigModel(BaseModel):
     """The base of every lenient config model: an unknown key is ignored (the loaders report
     it), and an aliased field also loads by its own name, so a `model_dump` handed to another

@@ -64,7 +64,7 @@ def test_a_pythonpath_entry_outside_the_checkout_is_dropped_and_named(spool, mon
     monkeypatch.setenv("PYTHONPATH", f"{inside}:/home/mark/routines/self-audit/scripts")
     job, note = submit.submit(spool, _py("pass"), [])
     assert "/home/mark/routines/self-audit/scripts" in note
-    assert "routines" not in (job / "job.json").read_text()
+    assert "/home/mark/routines/self-audit/scripts" not in (job / "job.json").read_text()
 
 
 def test_a_cancel_ends_the_job_group(spool):

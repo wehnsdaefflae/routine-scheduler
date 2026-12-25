@@ -108,6 +108,17 @@ def test_a_lane_member_naming_no_routine_is_refused_at_filing(server, sched_ctx)
     assert _queued(server) == []
 
 
+def test_a_proposal_may_keep_the_stale_member_its_lane_already_holds(server, sched_ctx):
+    """The accept takes it, and refusing it would leave a scheduled run no way to propose any
+    edit of that lane's members."""
+    from rsched.fleet import lanes
+
+    lane = lanes.create(server.routines_home, name="G", members=[{"slug": "ghost"}])
+    obs = handle_manage_lane(sched_ctx, {"verb": "update", "target": lane["id"],
+                                         "members": ["ghost", "routine-improver"]})
+    assert obs["queued"] is True and not obs.get("rejected")
+
+
 def test_a_cron_croniter_cannot_parse_is_refused_at_filing(server, sched_ctx):
     obs = handle_manage_lane(sched_ctx, {"verb": "create", "name": "Nightly",
                                          "members": ["routine-improver"],

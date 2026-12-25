@@ -1,23 +1,10 @@
-// Option ladders and explanatory copy for the abilities panel.
+// The abilities panel's vocabulary: the options of every dial and the words for every capability.
 //
-// Every ladder is the SERVER's vocabulary for its key — capabilities.CONFIRM_LEVELS, RUN_HISTORY_LEVELS,
-// capabilities.REMINDER_LEVELS, configdial.LEVELS — value for value and in its order, each with its one line
-// of help. An option
-// the server refuses is a save that 422s; a held value with no option is a dial that cannot show
-// what the routine holds (tests/ui/test_ability_settings.py holds both ends). The approval
-// ladders once led with an `off` the server has never accepted: a write_util that is off is a
-// missing ACTION, not an approval level.
-//
-// A doc's card carries the approval dial its gated action rides on. The other five are
-// SETTINGS no doc switches on (a doc requires actions and utils alone), so they share a card of
-// their own: how far back a run reads, the reminder layer, who approves a shared reminder, who
-// approves the routine's own CONFIG changes, and the job layer. `config_confirm` is on that
-// card rather than a doc's because no permission switches it on: every routine may propose a
-// config change on an `ask_user`, so the dial governs something for all of them.
-//
-// An option marked `heldOnly` is never OFFERED, only shown while it is what the mapping holds:
-// `runs: none` is a child run's scope, and a routine's own run reads its last run regardless
-// (D96), so choosing it would change nothing.
+// A dial's options are the SERVER's levels for its key, value for value and in its order
+// (permissions/capabilities.py, permissions/configdial.py), each with its one line of help: an option
+// the server refuses is a save that fails, and a held value without an option is a dial that cannot
+// show what the routine holds. An option marked `heldOnly` is shown while held and never offered.
+
 export const CONFIRM_OPTIONS = [
   ["always", "on — every create/revise asks you"],
   ["creations", "on — new utils ask; revisions are autonomous"],
@@ -28,6 +15,7 @@ export const RULE_CONFIRM_OPTIONS = [
   ["creations", "on — new rules ask; revisions are autonomous"],
   ["never", "on — fully autonomous (lint-gated)"],
 ];
+// A run reads its last run whatever this says, so `none` would change nothing.
 export const RUNS_OPTIONS = [
   ["none", "none — the same as last: its previous run", { heldOnly: true }],
   ["last", "last — its previous run only"],
@@ -38,46 +26,32 @@ export const REMINDER_OPTIONS = [
   ["local", "local — leaves its own; heeds the shared ones"],
   ["global", "global — as curator: writes the shared ones, and retires a dead row in another routine's store (tally kept)"],
 ];
-// The JOB layer (rsched/fleet/jobs.py, docs/jobs.md): on, the routine keeps its standing work as
-// jobs — the `job` action exists for it, an open job's workspace is the run's working
-// directory, and a run may not finish while a job due in it has no checkpoint.
 export const JOB_OPTIONS = [
   ["off", "off — one recipe, no job list"],
   ["on", "on — keeps jobs; every due job is processed before a run ends"],
 ];
-// Who approves a write to the library's SHARED reminders — revealed only at `global`, the one
-// level that can make one.
 export const REMIND_CONFIRM_OPTIONS = [
   ["always", "on — every shared reminder it writes asks you"],
   ["creations", "on — new ones ask; revising or deleting doesn't"],
   ["never", "on — fully autonomous (regex-checked)"],
 ];
-// Who approves a config change the routine proposes for ITSELF (rsched/permissions/configdial.py, D191).
-// A run can never write routine.yaml: it files an `ask_user` carrying a `config_patch` and the
-// Decisions page applies it with a click. `own_fields` is an allow-list of knobs whose blast
-// radius is the routine's own run (budgets, efforts, deliberation, run retention, the ladder's
-// two numbers); `never` widens that to every patch field that is not SEALED — so it also
-// reaches the schedule, the run gate, the rules and the outcome contract, which is why it is a
-// deliberate choice rather than the convenient one. The SEALED set (permissions, capabilities,
-// the fs roots, the models, the grants, the connections, the machines) is absolute
-// at every level: the dial can never hand a routine its own authority.
+// `own_fields` is the knobs whose reach is the routine's own run; `never` adds every field that is not
+// sealed. The sealed ones (its authority, models, grants and bindings) ask at every level.
 export const CONFIG_CONFIRM_OPTIONS = [
   ["always", "on — every config change it proposes is your decision"],
   ["own_fields", "on — it applies its OWN budgets, efforts, effort level, retention & the "
     + "ladder's two turn numbers; the rest asks"],
   ["never", "on — it applies any unsealed field of its own config (schedule and outcome included)"],
 ];
-// What a mapping that leaves a setting out holds once saved: the server fills a missing key
-// with its all-off value (capabilities.SETTING_DEFAULTS, through capabilities_for), so a dial
-// resting on it shows what the save would write. Every read the panel is given fills all seven.
+
+// What the server writes for a setting a saved mapping leaves out.
 export const SETTING_DEFAULTS = {
   confirm: "always", rule_confirm: "always", remind_confirm: "always",
   config_confirm: "always",
   runs: "none", reminders: "none", jobs: "off",
 };
 
-// What a gated capability MEANS, with a concrete example — a bare action kind told the reader
-// nothing (F178, user order 2026-07-23). Kept verbatim from the panel this replaces.
+// What a gated capability MEANS, with an example: a bare action kind tells a reader nothing.
 export const ACTION_HELP = {
   write_util: "create or revise the shared global utils every routine can call — e.g. write a "
     + "`pdf-stamp` script once and every routine can sign PDFs from then on",
@@ -107,12 +81,10 @@ export const UTIL_HELP = {
   remote: "act on a bound remote machine over SSH — e.g. fetch a file from the NAS or restart "
     + "a service on another box",
 };
-// A reserved util a held doc requires that the library does not have. The mapping says on, so
-// the row would otherwise read as satisfied while every call fails — this is the line the
-// surface's `install_util` diagnosis lands on, carrying the sentence that closes it.
+
+// The note on a required util the library does not have: its row would otherwise read as satisfied.
 export const ABSENT_UTIL = "no util by that name is in the library — every call fails. Only a run "
   + "writes a util, so the act here is unticking this ability.";
-export const KIND_LABEL = { "secret": "secret", "fs-write": "write root", "fs-read": "read root",
-                     "machine": "machine", "connection": "connection", "util": "util",
-                     "action": "action", "permission": "conduct" };
+// The kind column's word for an entity class, where it is not the class itself.
+export const KIND_LABEL = { "fs-write": "write root", "fs-read": "read root", "permission": "conduct" };
 

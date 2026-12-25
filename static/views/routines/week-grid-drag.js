@@ -1,38 +1,31 @@
-// Drag-and-drop for the dashboard week strip (week-grid.js). One pointer gesture, four moves —
-// resolved by DROP TARGET, so every drag reads the same way:
+// Dragging a bar of the week strip (week-grid.js). One gesture, four moves, told apart by where it is
+// dropped:
+//   on a sibling bar of its row   → reorder the lane, before or after by the half of the bar
+//   on another lane's row         → join that lane, leaving the present one
+//   on the strip below            → leave the lane
+//   along its own row             → re-time: the LANE's schedule on a scheduled lane's row, otherwise
+//                                   the routine's own
+// Every one is a change of timing alone. This module owns the gesture; what a move does is the
+// caller's (week-drops.js).
 //
-//   · onto a SIBLING bar in the same row   → reorder the lane (before/after by bar half)
-//   · onto ANOTHER lane's row              → join that lane (leaving the current one, if any)
-//   · onto the remove strip below          → leave the lane
-//   · along the OWN row's empty space      → reschedule — the LANE's cron on a scheduled-lane
-//                                            row, the routine's own cron otherwise (5-min snap)
-//
-// All four move a routine in TIME only: a lane carries no config and no shared store, so
-// joining or leaving one changes nothing about what the routine may do — that is the whole
-// point of keeping the lane apart from the routine's own config (docs/lanes-tags.md).
-//
-// One-shot bars are not draggable (re-arming is the Schedule-once card's job). The controller
-// owns only the gesture: geometry, ghost, tip, target resolution. The semantic ops arrive as
-// HANDLERS from the view — { reorder(lane, slug, targetSlug, after), join(lane, slug,
-// fromLane), leave(lane, slug), reschedule(slug, when), rescheduleLane(lane, when) } — each
-// async, each ending in a data reload that redraws the strip from truth.
-//
-// From the PRESS to the release weekgrid holds its re-renders (active()). The press already
-// names a bar and, by index, the row it was grabbed from; a redraw before the drag threshold
-// swapped the rows out from under that record, so a drop after a re-sort resolved against
-// another row — another lane's schedule. A render held that way is drawn once the gesture is
-// over: `onSettle` is called after every gesture, outside the release's own event dispatch.
+// From the press on, the strip holds its redraws (`active()`): the gesture names its row by index, and
+// a redraw could put another row there.
 
+import { fmtWeekdayTime } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
 
 const DRAG_MIN_PX = 5;        // pointer travel before a press becomes a drag (below: a click)
-const SNAP_MS = 5 * 60_000;   // reschedule drops snap to 5 minutes
-const BAR_PAD = 4;            // widen skinny bars' hit range for sibling targeting (svg px)
+const SNAP_MS = 5 * 60_000;   // a re-timed fire snaps to 5 minutes
+const BAR_PAD = 4;            // a skinny bar is a wider target than it is drawn (svg px)
 
-const fmtAt = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
-
-export function weekDrag(host, handlers, onSettle = null) {
-  let layout = null;          // { svg, rows: [{row, y, rowbg}], hits, t0, span, W, headH, rowH }
+/**
+ * Wire the gesture into `host`. `handlers` is { reorder(lane, slug, targetSlug, after),
+ * join(lane, slug, fromLane), leave(lane, slug), reschedule(slug, when), rescheduleLane(lane, when) };
+ * `onSettle()` follows every gesture, dropped or not. Returns `setLayout(layout)`, to be called with
+ * each drawing ({ svg, rows: [{ row, y, rowbg }], hits, span, W, headH, rowH }), and `active()`.
+ */
+export function weekDrag(host, handlers, onSettle) {
+  let layout = null;
   let gesture = null;         // the press (and, past the threshold, the drag); null when idle
   let suppressClick = false;  // a drag's own release must not fire the bar's <a> navigation
 
@@ -48,10 +41,9 @@ export function weekDrag(host, handlers, onSettle = null) {
     e.stopPropagation();
   }, true);
 
-  // The click a release produces is dispatched in the same task as its pointerup, on the
-  // nearest common ancestor of the press and the release — OUTSIDE this strip when the release
-  // is, where the listener above never sees it. So the flag lives for exactly that dispatch: one
-  // left standing swallowed the next real click on any bar.
+  // That click comes in the same task as the pointerup, on the nearest common ancestor of press and
+  // release — outside this strip when the release is, where the listener above never sees it. The flag
+  // lives for that dispatch alone, or it would swallow the next real click.
   function swallowReleaseClick() {
     suppressClick = true;
     setTimeout(() => { suppressClick = false; });
@@ -59,7 +51,7 @@ export function weekDrag(host, handlers, onSettle = null) {
 
   function setLayout(l) {
     layout = l;
-    host.append(tip, zone);   // re-adopt the overlays after weekgrid's replaceChildren()
+    host.append(tip, zone);   // the redraw dropped them
     l.svg.addEventListener("pointerdown", down);
   }
 
@@ -144,15 +136,13 @@ export function weekDrag(host, handlers, onSettle = null) {
       return { type: "reorder", lane: src.lane, targetSlug: sib.slug, after,
                tip: `${hit.name} → ${after ? "after" : "before"} ${sib.name} in ⛓ ${src.lane.name}` };
     }
-    // empty same-row space: move in time
-    const dt = ((sx - gesture.sx0) / layout.W) * layout.span;
-    if (src.lane && src.lane.cron) {
-      const when = new Date(snap((hit.fireT ?? hit.start) + dt));
+    const moved = ((sx - gesture.sx0) / layout.W) * layout.span;
+    const when = new Date(snap(hit.start + moved));
+    if (src.lane?.cron) {
       return { type: "reschedule-lane", lane: src.lane, when,
-               tip: `⛓ ${src.lane.name} → ${fmtAt.format(when)}` };
+               tip: `⛓ ${src.lane.name} → ${fmtWeekdayTime(when)}` };
     }
-    const when = new Date(snap(hit.start + dt));
-    return { type: "reschedule", when, tip: `${hit.name} → ${fmtAt.format(when)}` };
+    return { type: "reschedule", when, tip: `${hit.name} → ${fmtWeekdayTime(when)}` };
   }
 
   function move(e) {
@@ -192,11 +182,12 @@ export function weekDrag(host, handlers, onSettle = null) {
     if (!live) return;            // a plain click — let the bar's link do its thing
     swallowReleaseClick();
     if (!action || action.type === "none") return;
-    if (action.type === "reorder") handlers.reorder(action.lane, hit.slug, action.targetSlug, action.after);
-    else if (action.type === "join") handlers.join(action.lane, hit.slug, action.from);
-    else if (action.type === "leave") handlers.leave(action.lane, hit.slug);
-    else if (action.type === "reschedule-lane") handlers.rescheduleLane(action.lane, action.when);
-    else if (action.type === "reschedule") handlers.reschedule(hit.slug, action.when);
+    const { type, lane, when } = action;
+    if (type === "reorder") handlers.reorder(lane, hit.slug, action.targetSlug, action.after);
+    else if (type === "join") handlers.join(lane, hit.slug, action.from);
+    else if (type === "leave") handlers.leave(lane, hit.slug);
+    else if (type === "reschedule-lane") handlers.rescheduleLane(lane, when);
+    else handlers.reschedule(hit.slug, when);
   }
 
   // Escape abandons a drag with the button still down; the release, whenever it comes, still
@@ -222,7 +213,7 @@ export function weekDrag(host, handlers, onSettle = null) {
     zone.classList.remove("armed");
     gesture = null;
     // never inside the release's dispatch: a redraw there detaches the bar its click is for
-    if (onSettle) setTimeout(onSettle);
+    setTimeout(onSettle);
   }
 
   return { setLayout, active: () => !!gesture };

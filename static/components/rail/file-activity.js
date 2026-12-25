@@ -1,144 +1,116 @@
-// The run's file activity — which files were read / written / edited, per-path counts
-// derived server-side from the transcript (/api/runs/…/files: observation events, so
-// subruns and user slash commands count too). The transcript shows every touch in
-// order; this rail card answers "what did this run touch" at a glance, rows in
-// first-touched order. poke() coalesces a live burst of file observations into one
-// refetch, so the live tail can call it per event without hammering the endpoint.
+// The rail's FILES card: which files a run read, wrote or edited, in first-touched order, with what
+// was done to each and the way to open or save it. The server derives it from the transcript, child
+// runs and a person's slash commands included (/api/runs/<id>/files).
 
-import { api, apiBlobUrl } from "/static/data/api.js";
-import { newTabHref } from "/static/components/files/blob-tab.js";
+import { api } from "/static/data/api.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
+import { openFile } from "/static/components/files/blob-tab.js";
+
+const POKE_MS = 1500;
+const PENDING_MS = 2000;       // the first wait for verdicts still being checked, then longer
+const PENDING_MAX_MS = 15_000;
 
 function opsLine(f) {
-  const ops = [];
-  if (f.reads) ops.push(f.reads > 1 ? `read ×${f.reads}` : "read");
-  if (f.writes) ops.push(f.writes > 1 ? `wrote ×${f.writes}` : "wrote");
-  if (f.edits) ops.push(f.edits > 1 ? `edit ×${f.edits}` : "edit");
-  if (f.errors) ops.push(`✕${f.errors}`);
-  return ops.join(" · ");
+  const times = (verb, n) => n && (n > 1 ? `${verb} ×${n}` : verb);
+  return [times("read", f.reads), times("wrote", f.writes), times("edit", f.edits),
+          f.errors && `✕${f.errors}`].filter(Boolean).join(" · ");
 }
 
+/** The two controls of a file the console serves; `said` is the node a failure is said in. */
+function fileButtons(route, path, said) {
+  const name = path.split("/").pop();
+  return [
+    el("button", { class: "file-act", title: "open in a new tab",
+                   onclick: () => openFile(route, name, said) }, "⧉"),
+    el("button", { class: "file-act", title: "download",
+                   onclick: () => openFile(route, name, said, { download: true }) }, "⭳")];
+}
+
+/** One touched file. `servable` is the file route's own verdict: only `true` gets the controls, and
+ *  `null` — a network share still being checked — is not yet known, so it gets none either. */
+function fileRow(f, routeOf) {
+  const said = el("span", { class: "file-ops" }, opsLine(f));
+  const notServed = f.servable !== true && f.servable !== null;
+  let controls;
+  if (f.servable === true) controls = fileButtons(routeOf(f.path), f.path, said);
+  else {
+    controls = el("span", { class: "file-act faint",
+      title: notServed ? "the console does not serve this path"
+        : "on a network share — checking whether the console can serve it" },
+      notServed ? "—" : "…");
+  }
+  const title = [f.path, opsLine(f), f.bytes ? `${f.bytes} bytes written` : "",
+                 f.sub ? "touched in a subrun" : "",
+                 notServed ? "\nnot served: outside the run, its routine directory and "
+                   + "the routine's granted read roots" : ""].filter(Boolean).join("\n");
+  return el("div", { class: `file-row${f.errors ? " err" : ""}${notServed ? " unservable" : ""}`, title },
+    // the path is laid out rtl so a long one is cut on the LEFT, keeping the file name; the
+    // left-to-right marks hold its leading and trailing slashes in place
+    el("span", { class: "file-path" }, `\u200e${f.sub ? "↳ " : ""}${f.path}\u200e`),
+    said, controls);
+}
+
+/** One archive a compaction wrote: context the model no longer carries word for word. */
+function historyRow(name, routeOf) {
+  const path = `history/${name}`;
+  const said = el("span", { class: "file-ops" }, "archived");
+  return el("div", { class: "file-row hist", title: `${path} - context archived by compaction` },
+    el("span", { class: "file-path" }, `↷ ${name}`), said, fileButtons(routeOf(path), path, said));
+}
+
+/** The card in `container`, read from `url`. `refresh()` reads now; `poke()` is for the live tail,
+ *  whose file observations come in bursts: one read for each. */
 export function createFileActivity(container, { url }) {
   const box = el("div", { class: "filelist" });
   container.append(box);
-  let timer = null;
-  // /api/runs/<id>/files → /api/runs/<id>/file?path=… — one row's bytes, same auth
-  const fileBase = url.replace(/\/files$/, "/file");
-
-  // Fetch one row's file with the auth header and hand it to the browser as a blob —
-  // view in a new tab (sandboxed unless the type cannot carry script: blob-tab.js) or
-  // download. A non-servable row has no button at all since D172 (see paint), so this
-  // inline failure is now only for a file that disappeared between the paint and the
-  // click — still reported where the click happened, never as a dead new tab.
-  async function grab(path, ops, download) {
-    try {
-      const { url: burl, type } = await apiBlobUrl(`${fileBase}?path=${encodeURIComponent(path)}`);
-      const name = path.split("/").pop();
-      const tab = download ? null : newTabHref(burl, type, name);
-      const a = el("a", download ? { href: burl, download: name }
-                                 : { href: tab.href, target: "_blank" });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => { URL.revokeObjectURL(burl); tab?.revoke(); }, 60_000);
-    } catch (err) {
-      const prev = ops.textContent;
-      ops.textContent = err.status === 400 ? "outside served scope" : "unavailable";
-      setTimeout(() => { ops.textContent = prev; }, 4000);
-    }
-  }
+  const routeOf = (path) =>
+    `${url.replace(/\/files$/, "/file")}?path=${encodeURIComponent(path)}`;
+  const say = (text) => box.replaceChildren(el("div", { class: "faint small" }, text));
+  const reads = newestRead();
+  let loaded = false;
+  let pokeTimer = null, pendingTimer = null;
+  let pendingWait = PENDING_MS;
 
   function paint(files, history) {
-    box.replaceChildren();
-    if (!files.length && !history.length) {
-      box.append(el("div", { class: "faint small" }, "no files read or written"));
-      return;
-    }
-    for (const f of files) {
-      const detail = [f.path, opsLine(f),
-                      f.bytes ? `${f.bytes} bytes written` : "",
-                      f.sub ? "touched in a subrun" : ""].filter(Boolean).join("\n");
-      // LRM sentinels: the path renders rtl so long paths truncate LEFT (the filename
-      // end is the informative part); the marks keep leading/trailing slashes in place.
-      box.append(el("div", { class: `file-row${f.errors ? " err" : ""}`, title: detail },
-        el("span", { class: "file-path" }, "\u200e" + (f.sub ? "↳ " : "") + f.path + "\u200e"),
-        el("span", { class: "file-ops" }, opsLine(f))));
-      const row = box.lastChild;
-      const ops = row.querySelector(".file-ops");
-      // D172: NO click for a row the server will not serve. `servable` is decided by the
-      // same predicate the file route enforces (web/files/servable.py), so the card never offers
-      // a button that answers 400 — which is what it used to do for every path a run read
-      // from a granted fs root. `null` is a row on a network share whose verdict a background
-      // check has not kept yet (web/files/card.py): unknown is never offered as servable.
-      if (f.servable === null) {
-        row.append(el("span", { class: "file-act faint",
-                                title: "on a network share — checking whether the console "
-                                     + "can serve it" }, "…"));
-      } else if (f.servable !== true) {
-        row.classList.add("unservable");
-        row.title = `${detail}\n\nnot served: outside the run, its routine directory and `
-                  + `the routine's granted read roots`;
-        row.append(el("span", { class: "file-act faint",
-                                title: "the console does not serve this path" }, "—"));
-      } else {
-        row.append(
-          el("button", { class: "file-act", title: "open in a new tab",
-                         onclick: () => grab(f.path, ops, false) }, "⧉"),
-          el("button", { class: "file-act", title: "download",
-                         onclick: () => grab(f.path, ops, true) }, "⭳"));
-      }
-    }
-    if (history.length) {
-      // the context the model no longer carries verbatim -- compaction's archive files,
-      // one per pass; servable like any files-card row (user order 2026-08-12)
-      box.append(el("div", { class: "rail-sub faint small" }, "compacted history"));
-      for (const name of history) {
-        const hops = el("span", { class: "file-ops" }, "archived");
-        box.append(el("div", { class: "file-row hist",
-                              title: `history/${name} - context archived by compaction` },
-          el("span", { class: "file-path" }, "↷ " + name), hops,
-          el("button", { class: "file-act", title: "open in a new tab",
-                         onclick: () => grab(`history/${name}`, hops, false) }, "⧉"),
-          el("button", { class: "file-act", title: "download",
-                         onclick: () => grab(`history/${name}`, hops, true) }, "⭳")));
-      }
-    }
+    if (!files.length && !history.length) { say("no files read or written"); return; }
+    box.replaceChildren(...files.map((f) => fileRow(f, routeOf)));
+    if (!history.length) return;
+    box.append(el("div", { class: "rail-sub faint small" }, "compacted history"),
+      ...history.map((name) => historyRow(name, routeOf)));
   }
 
-  let loadedOnce = false;
-  // While the server is still checking rows on a network share (`pending`), fetch again —
-  // sooner at first, then backing off — and stop once the card is gone or nothing is pending.
-  let pendingTimer = null;
-  let pendingWait = 2000;
-  async function refresh() {
-    try {
-      const d = await api(url);
-      paint(d.files || [], d.history || []);
-      loadedOnce = true;
-      clearTimeout(pendingTimer);
-      pendingTimer = null;
-      if (d.pending && box.isConnected) {
-        pendingTimer = setTimeout(() => { pendingTimer = null; if (box.isConnected) refresh(); },
-                                  pendingWait);
-        pendingWait = Math.min(pendingWait * 1.5, 15_000);
-      } else {
-        pendingWait = 2000;
-      }
-    }
-    catch (err) {
-      // decoration on refresh (keep the last render) — but a FIRST load failing
-      // must not read as "no file activity"
-      if (!loadedOnce) box.replaceChildren(
-        el("div", { class: "faint small" }, `file activity unavailable — ${err.message}`));
-    }
+  /** While the server still checks rows on a network share, ask again, less and less often. */
+  function awaitVerdicts(pending) {
+    clearTimeout(pendingTimer);
+    if (!pending) { pendingWait = PENDING_MS; return; }
+    pendingTimer = setTimeout(readIfShown, pendingWait);
+    pendingWait = Math.min(pendingWait * 1.5, PENDING_MAX_MS);
   }
+
+  async function refresh() {
+    const isNewest = reads.begin();
+    let card;
+    try { card = await api(url); }
+    catch (err) {
+      // a failed FIRST read must not look like "no files"; a later one keeps what is painted
+      if (isNewest() && !loaded) say(`file activity unavailable — ${err.message}`);
+      return;
+    }
+    if (!isNewest()) return;
+    paint(card.files || [], card.history || []);
+    loaded = true;
+    awaitVerdicts(card.pending);
+  }
+
+  // a card its view has left asks for nothing more
+  function readIfShown() { if (box.isConnected) refresh(); }
 
   refresh();
   return {
     refresh,
-    poke() {  // live tail: many file observations arrive in bursts — one refetch per lull
-      if (timer) return;
-      // …and none once the card is gone: a view left inside the lull is torn down, and its
-      // refetch would be a request for a card nobody can see
-      timer = setTimeout(() => { timer = null; if (box.isConnected) refresh(); }, 1500);
+    poke() {
+      pokeTimer ??= setTimeout(() => { pokeTimer = null; readIfShown(); }, POKE_MS);
     },
   };
 }

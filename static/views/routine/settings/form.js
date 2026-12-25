@@ -1,26 +1,16 @@
-// The routine page's SETTINGS FORM — one draft over every setting, one accept.
+// The routine's SETTINGS FORM: one draft over the one settings document the server serves
+// (GET …/settings), and one accept that sends every change the person kept.
 //
-// The page reads ONE document (GET /api/routines/<slug>/settings), every control edits this
-// draft instead of the server, a changed control says so where it is — and in the collapsed
-// group it hides in — and a single "accept changes" sends every change the person kept
-// (POST …/settings), which the server routes to the writer that owns each field.
+// Three values per field: SAVED is what the routine holds; the DRAFT is what it will hold once
+// accepted (it starts as saved, overlaid with a pending proposal); the PATTERN's is a reference to
+// read them against. A draft that differs from saved is a CHANGE, a saved value that differs from
+// the pattern an OVERRIDE: two facts, marked apart.
 //
-// Three values per field; the page shows the relation between them:
-//   saved    — what the routine holds now;
-//   draft    — what it WILL hold if the person accepts (starts as saved, overlaid with the
-//              server's pending proposal when there is one — "check the changes i recommend.");
-//   pattern  — what the routine's pattern carries, for the fields it governs. A saved value
-//              that differs from it is an OVERRIDE; a draft value that differs from saved is a
-//              CHANGE. Those are different facts; the page marks them differently.
-//
-// Values are compared in their CANONICAL form, which `canonical` below computes exactly the way
-// the server's `settings/fields.py` does — a list of rules is a set, a trigger's id and token
-// are identity rather than configuration, a capability left empty is the same as one left out,
-// a finish-line outcome is what the operator set and never what a run reported about it. The
-// two sides must agree, or the page marks a change the server then drops as noise (and the
-// accept button offers to "save" nothing).
+// Values compare in the CANONICAL form of the server's settings/fields.py. The two must agree, or
+// the page marks a change the server then drops as none.
 
 import { api } from "/static/data/api.js";
+import { newestRead } from "/static/lib/latest.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const OUTCOME_ID_RE = /^g\d+$/;
@@ -28,16 +18,16 @@ const JUDGES = ["run", "you", "date"];
 const TRIGGER_IDENTITY = new Set(["id", "token", "created"]);
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const jsonOf = (v) => JSON.stringify(v);
+const asList = (keys) => (Array.isArray(keys) ? keys : [keys]);
+const asSet = (v) => [...new Set(v.map(String))].sort();
 
-export function sortKeys(v) {
+function sortKeys(v) {
   if (Array.isArray(v)) return v.map(sortKeys);
   if (isObj(v)) return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])]));
   return v;
 }
 
-const asSet = (v) => [...new Set(v.map(String))].sort();
-
+/** What the operator set of a finish line, never what a run reported about it. */
 function finishLine(doc) {
   const outcomes = [];
   for (const o of Array.isArray(doc.outcomes) ? doc.outcomes : []) {
@@ -56,75 +46,106 @@ function finishLine(doc) {
   return { outcomes, until: DATE_RE.test(until) ? until : "" };
 }
 
-/** The comparable form of one field's value — `settings/fields.canonical`, in the browser. */
-export function canonical(shape, key, value) {
+/** A capabilities mapping without its empty entries: one left out means the same. */
+function capabilities(caps) {
+  const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
+  return Object.fromEntries(Object.keys(caps).sort().filter((k) => !isEmpty(caps[k]))
+    .map((k) => [k, Array.isArray(caps[k]) ? asSet(caps[k]) : caps[k]]));
+}
+
+/** Triggers without their identity: a trigger's id and token are not configuration. */
+function triggers(list) {
+  const rows = list.filter(isObj).map((t) =>
+    sortKeys(Object.fromEntries(Object.entries(t).filter(([k]) => !TRIGGER_IDENTITY.has(k)))));
+  const order = (t) => JSON.stringify(t);
+  return rows.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0));
+}
+
+/** The comparable form of one field's value. Settings the server leaves at their default are
+ *  already spelled out in every value it serves, so no default is filled in here. */
+function canonical(shape, key, value) {
   if (value === null || value === undefined) {
     return shape === "set" ? [] : shape === "map" ? {} : null;
   }
   if (shape === "set") return Array.isArray(value) ? asSet(value) : [];
-  if (key === "capabilities") {
-    const caps = isObj(value) ? value : {};
-    return Object.fromEntries(Object.keys(caps).sort()
-      .filter((k) => !(caps[k] === null || caps[k] === undefined || caps[k] === ""
-                       || (Array.isArray(caps[k]) && !caps[k].length)))
-      .map((k) => [k, Array.isArray(caps[k]) ? asSet(caps[k]) : caps[k]]));
-  }
-  if (key === "triggers") {
-    const rows = (Array.isArray(value) ? value : []).filter(isObj)
-      .map((t) => sortKeys(Object.fromEntries(
-        Object.entries(t).filter(([k]) => !TRIGGER_IDENTITY.has(k)))));
-    return rows.sort((a, b) => (jsonOf(a) < jsonOf(b) ? -1 : jsonOf(a) > jsonOf(b) ? 1 : 0));
-  }
+  if (key === "capabilities") return capabilities(isObj(value) ? value : {});
+  if (key === "triggers") return triggers(Array.isArray(value) ? value : []);
   if (key === "finish_line") return finishLine(isObj(value) ? value : {});
-  if (shape === "map" || shape === "doc") return sortKeys(value);
-  return value;
+  return shape === "map" || shape === "doc" ? sortKeys(value) : value;
 }
 
+export async function loadSettings(slug) {
+  return api(`/api/routines/${slug}/settings`);
+}
+
+/** The form over `payload`, the settings document. Every method that changes something tells the
+ *  subscribers once, over a draft that is never half-applied. */
 export function createSettingsForm(slug, payload) {
-  let data = null;
-  let meta = {};
+  let data = null;                   // the settings document
+  let meta = {};                     // key → its row of the server's field vocabulary
   let draft = {};
-  let reasons = {};
+  let reasons = {};                  // key → why the proposal changes it
   let patternChoice = null;          // a pending pattern switch (a slug, "" for none), or null
   const listeners = new Set();
+  const reads = newestRead();        // `reload` only: whatever replaces the document retires it
 
-  const canon = (key, value) => jsonOf(canonical(meta[key]?.shape, key, value));
+  const canon = (key, value) => JSON.stringify(canonical(meta[key]?.shape, key, value));
+  const savedCopy = (key) => structuredClone(data.fields?.[key]);
   const emit = () => { for (const fn of listeners) fn(form); };
 
-  /** Replace everything with `next`: the saved values, overlaid with its pending proposal. */
-  function reset(next) {
+  function take(next) {
+    reads.begin();
     data = next;
     meta = Object.fromEntries((data.meta || []).map((m) => [m.key, m]));
+  }
+
+  /** Lay the pending proposal over the draft, leaving the fields in `keep` alone. */
+  function overlayProposal(keep = new Set()) {
+    for (const [key, row] of Object.entries(data.draft?.changes || {})) {
+      if (keep.has(key) || !(key in meta)) continue;
+      draft[key] = structuredClone(row.value);
+      if (row.reason) reasons[key] = row.reason;
+    }
+    patternChoice = data.draft?.pattern ?? patternChoice;
+  }
+
+  /** Start over from `next`: its saved values under its pending proposal. */
+  function reset(next) {
+    take(next);
     draft = structuredClone(data.fields || {});
     reasons = {};
     patternChoice = null;
-    const pending = data.draft;
-    if (pending) {
-      for (const [key, row] of Object.entries(pending.changes || {})) {
-        if (!(key in meta)) continue;
-        draft[key] = structuredClone(row.value);
-        if (row.reason) reasons[key] = row.reason;
-      }
-      patternChoice = pending.pattern ?? null;
-    }
+    overlayProposal();
+    emit();
+  }
+
+  /** The saved values moved under the page: every field the person has not edited moves along. */
+  function rebase(next) {
+    const hadProposal = Boolean(data.draft);
+    const edited = new Set(form.changes());
+    take(next);
+    for (const key of Object.keys(meta)) if (!edited.has(key)) draft[key] = savedCopy(key);
+    if (!hadProposal) overlayProposal(edited);
     emit();
   }
 
   const governed = (key) => !!data.pattern?.settings && key in data.pattern.settings
-    // a lane-managed routine's clock is the lane's: its own schedule can depart from nothing
+    // the lane decides when a lane-managed routine fires: its own schedule departs from nothing
     && !(key === "schedule" && data.lane_managed);
 
+  const post = (path, body) =>
+    api(`/api/routines/${slug}/${path}`, { method: "POST", ...(body ? { body } : {}) });
+  const withdrawProposal = () =>
+    api(`/api/routines/${slug}/settings/draft`, { method: "DELETE" });
+
   const form = {
-    slug,
     get payload() { return data; },
     keys: () => Object.keys(meta),
     meta: (key) => meta[key],
     canon,
     saved: (key) => data.fields?.[key],
     get: (key) => draft[key],
-    set(key, value) { form.setMany({ [key]: value }); },
-    /** Several keys edited as ONE change (a conduct doc and the capabilities it switches on),
-     *  so every reader repaints once, over a draft that is never half-applied. */
+    /** Edit `{key: value}` as ONE change (a conduct doc and the capabilities it switches on). */
     setMany(values) {
       for (const [key, value] of Object.entries(values)) {
         draft[key] = structuredClone(value);
@@ -134,109 +155,83 @@ export function createSettingsForm(slug, payload) {
     },
     reason: (key) => reasons[key] || "",
     changed: (key) => canon(key, draft[key]) !== canon(key, data.fields?.[key]),
-    /** Keys whose draft differs from the saved value. */
-    changes() { return Object.keys(meta).filter((k) => form.changed(k)); },
-    governed,
+    changes: () => Object.keys(meta).filter((k) => form.changed(k)),
+    count: () => form.changes().length + (form.patternSwitch() ? 1 : 0),
+
     get pattern() { return data.pattern || null; },
     patternValue: (key) => data.pattern?.settings?.[key],
-    /** The SAVED value departs from the pattern — the server's own list is the authority. */
+    /** The SAVED value departs from the pattern: the server's own list is the authority. */
     override: (key) => (data.overrides || []).includes(key),
-    /** Would the DRAFT value depart from the pattern once accepted? */
+    /** The DRAFT value would depart from it once accepted. */
     draftOverride: (key) => governed(key)
       && canon(key, draft[key]) !== canon(key, data.pattern.settings[key]),
     get pendingPattern() { return patternChoice; },
-    get proposal() { return data.draft || null; },
     patternSwitch: () => patternChoice !== null && patternChoice !== (data.pattern?.slug || ""),
-    count() { return form.changes().length + (form.patternSwitch() ? 1 : 0); },
-    /** Put the saved value back — for one key or a list of keys edited together. */
+    get proposal() { return data.draft || null; },
+
+    /** Put the saved value back, for a key or a list of keys edited together. */
     revert(keys) {
-      for (const key of Array.isArray(keys) ? keys : [keys]) {
-        draft[key] = structuredClone(data.fields?.[key]);
+      for (const key of asList(keys)) {
+        draft[key] = savedCopy(key);
         delete reasons[key];
       }
       emit();
     },
-    /** Set the draft to the pattern's value — for one key or a list of keys. */
+    /** Set the draft to the pattern's value, for a key or a list of keys. */
     toPattern(keys) {
-      const values = Object.fromEntries((Array.isArray(keys) ? keys : [keys])
-        .filter(governed).map((k) => [k, data.pattern.settings[k]]));
-      if (Object.keys(values).length) form.setMany(values);
+      const values = asList(keys).filter(governed).map((k) => [k, data.pattern.settings[k]]);
+      if (values.length) form.setMany(Object.fromEntries(values));
     },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
-    /** Every change back to the saved value. A pending proposal is withdrawn on the server as
-     *  well — otherwise the next visit would lay it over the page again. */
+    /** Drop every change. A pending proposal is withdrawn on the server too, or the next visit
+     *  would lay it over the page again. */
     async discardAll() {
-      if (data.draft) await api(`/api/routines/${slug}/settings/draft`, { method: "DELETE" });
+      if (data.draft) await withdrawProposal();
       reset({ ...data, draft: null });
     },
-    /** Withdraw the pending proposal. A field the proposal set and the person has not touched
-     *  since goes back to its saved value; an edit the person made themselves stays. */
+    /** Withdraw the proposal: a field still on its proposed value goes back to the saved one, an
+     *  edit the person made stays. */
     async discardProposal() {
-      const proposal = data.draft;
-      await api(`/api/routines/${slug}/settings/draft`, { method: "DELETE" });
-      const kept = structuredClone(draft);
-      for (const [key, row] of Object.entries(proposal?.changes || {})) {
-        if (key in meta && canon(key, kept[key]) === canon(key, row.value)) {
-          kept[key] = structuredClone(data.fields?.[key]);
-        }
+      const proposed = data.draft?.changes || {};
+      await withdrawProposal();
+      for (const [key, row] of Object.entries(proposed)) {
+        if (key in meta && canon(key, draft[key]) === canon(key, row.value)) draft[key] = savedCopy(key);
       }
-      data = { ...data, draft: null };
-      draft = kept;
+      take({ ...data, draft: null });
       reasons = {};
       patternChoice = null;
       emit();
     },
+    /** Send the changes kept. Rejects, with the draft untouched, when the server refuses. */
     async accept() {
       const changes = Object.fromEntries(form.changes().map((k) => [k, draft[k]]));
-      const body = { changes };
-      if (form.patternSwitch()) body.pattern = patternChoice;
-      const next = await api(`/api/routines/${slug}/settings`, { method: "POST", body });
+      const next = await post("settings",
+        { changes, ...(form.patternSwitch() ? { pattern: patternChoice } : {}) });
       reset(next);
       return next;
     },
-    /** Propose following another pattern — the server writes it as a pending proposal. */
-    async follow(pattern) {
-      reset(await api(`/api/routines/${slug}/settings/follow`,
-        { method: "POST", body: { pattern } }));
-    },
-    /** "Recommend for this routine": one slow model call; lands as a pending proposal. */
-    async recommend() {
-      reset(await api(`/api/routines/${slug}/settings/recommend`, { method: "POST" }));
-    },
-    /** "Save as new pattern": the routine's SAVED values become a library pattern it follows. */
+    /** Propose following another pattern: its values come back as a pending proposal. */
+    async follow(pattern) { reset(await post("settings/follow", { pattern })); },
+    /** Have a pattern and values recommended: slow, and answered as a pending proposal. */
+    async recommend() { reset(await post("settings/recommend")); },
+    /** Save the routine's SAVED values as a library pattern, which it then follows. */
     async saveAsPattern(body) {
-      const next = await api(`/api/routines/${slug}/patterns`, { method: "POST", body });
+      const next = await post("patterns", body);
       reset(next);
       return next;
     },
-    /** A fresh read after a change that did not go through this form (a grant decided on the
-     *  Decisions page, a cron cleared by its own control): the saved values move under the
-     *  draft; every field the person has not edited moves with them. */
-    rebase(next) {
-      const before = data;
-      const edited = new Set(form.changes());
-      data = next;
-      meta = Object.fromEntries((data.meta || []).map((m) => [m.key, m]));
-      for (const key of Object.keys(meta)) {
-        if (!edited.has(key)) draft[key] = structuredClone(data.fields?.[key]);
-      }
-      if (!before.draft && data.draft) {
-        for (const [key, row] of Object.entries(data.draft.changes || {})) {
-          if (edited.has(key) || !(key in meta)) continue;
-          draft[key] = structuredClone(row.value);
-          if (row.reason) reasons[key] = row.reason;
-        }
-        patternChoice = data.draft.pattern ?? patternChoice;
-      }
-      emit();
+    /** Re-read the document after a change made elsewhere (a grant decided on the Decisions page),
+     *  keeping the edits not accepted yet. A failed read, or one the form has moved past, changes
+     *  nothing. */
+    async reload() {
+      const isNewest = reads.begin();
+      let next;
+      try { next = await loadSettings(slug); } catch { return; }
+      if (isNewest()) rebase(next);
     },
-    reload(next) { reset(next); },
+    dispose: reads.dispose,
   };
   reset(payload);
   return form;
-}
-
-export async function loadSettings(slug) {
-  return api(`/api/routines/${slug}/settings`);
 }

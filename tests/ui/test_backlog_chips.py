@@ -1,4 +1,4 @@
-"""The Messages page's headline number says whom it is waiting on (views/messages/backlog-chips.js)."""
+"""The Messages page's headline number says whom it is waiting on (views/messages/filters.js)."""
 
 
 from playwright.sync_api import expect

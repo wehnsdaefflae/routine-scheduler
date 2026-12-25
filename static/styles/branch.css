@@ -1,39 +1,24 @@
-/* The reply footer's "⑂ branch" control (D306 pt 1, views/conversations/reply-controls.js). Its own file
-   because base.css and views.css are both over the 350-line house bar and frozen at their
-   ratchet ceilings — the same reason static/styles/rail.css says at its own `<link>` in index.html.
-
-   It is a LABELLED text control, not a corner glyph: the glyph it replaced sat at opacity 0
-   until the bubble was hovered, beside three others, and on a touch screen was never visible at
-   all — which is why branching went unused ("unused only because the UI is bad", operator,
-   2026-11-21 code review). So: always visible, at reading contrast (--ink-2, the quiet-but-read
-   ink the footer's own `.msg-meta` siblings use), sitting IN the footer row the reader is
-   already reading. A hover and a keyboard focus lift it to --signal, the console's affordance
-   colour, so it still answers a pointer the way a control should. */
+/* A conversation's branches. First the reply footer's "⑂ branch" control
+   (views/conversations/reply-controls.js): a LABELLED text control, visible at rest at reading
+   contrast on every pointer, lifted to signal on hover and focus. */
 .branch-from {
   background: none; border: none; padding: 0; cursor: pointer;
   font: inherit; font-size: var(--t-xs); line-height: 1;
-  color: var(--ink-2); user-select: none;   /* R3085: never selected with the reply's text */
+  color: var(--ink-2); user-select: none;   /* never selected with the reply's text */
   transition: color 0.12s;
 }
 .branch-from:is(:hover, :focus-visible) { color: var(--signal); }
 
-/* The fork dialog (D306 pt 4): a name and an OPTIONAL first instruction, so starting a branch
-   is one click instead of "fork, land in an empty branch, now type what you wanted". The two
-   fields stack full width inside components/ui/dialog.js's panel. */
+/* The fork dialog: a name and an OPTIONAL first instruction, stacked at full width. */
 .fork-form { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .fork-form label { font-size: var(--t-s); color: var(--ink-2); }
 .fork-form :is(input, textarea) { width: 100%; }
 .fork-form textarea { min-height: 5em; resize: vertical; }
 .fork-hint { font-size: var(--t-xs); color: var(--ink-3); }
 
-/* The rail's BRANCHES section (D306 pt 2, views/conversations/branch-rail.js). The order's own words for
-   what was wrong: branches were "a lineage LINE in the header: names joined by commas, no state,
-   no way to tell a branch working from one long finished". So a row is a line per relative with
-   its state chip — the same `chip(state)` vocabulary every other surface uses, because a second
-   set of words for one fact is how two surfaces come to disagree about it.
-
-   `--rail-w` is narrow, so a row WRAPS rather than truncating: a branch's name is the thing the
-   reader came for, and an ellipsis in the middle of it would make the section useless. */
+/* The rail's BRANCHES section (views/conversations/branch-rail.js): a line per relative with its
+   state chip. A row WRAPS rather than truncating, because the branch's name is what the reader came
+   for. */
 .branch-rail, .branch-rail-body { display: flex; flex-direction: column; gap: var(--s1); }
 .branch-row {
   display: flex;
@@ -43,8 +28,7 @@
   font-size: var(--t-xs);
   line-height: 1.4;
 }
-/* "from" / "branch" — which side of the fork this row is, in the quietest ink: it is a label for
-   the link beside it, never the thing being read. */
+/* which side of the fork a row is; its look is the base `faint small` it is mounted with */
 .branch-role { }
 .branch-name { color: var(--ink); text-decoration: none; }
 .branch-name:is(:hover, :focus-visible) { color: var(--signal); text-decoration: underline; }

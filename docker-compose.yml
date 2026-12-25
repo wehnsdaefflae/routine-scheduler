@@ -15,34 +15,24 @@ services:
         UID: "${RSCHED_UID:-1000}"
         GID: "${RSCHED_GID:-1000}"
     image: rsched:latest
-    # PID 1 must REAP. The daemon is PID 1 here and it waits only on the runs it spawned, so a
-    # grandchild orphaned by an exiting util — a browser util's headless Chrome is the usual one
-    # — is re-parented to it and stays <defunct> forever. 158 had accumulated in 7 hours of
-    # uptime. `init: true` puts tini in front, which reaps orphans and forwards signals, so the
-    # drain-and-exit restart still exits the container and `restart: unless-stopped` still
-    # relaunches it. The daemon keeps reaping its OWN children; tini only takes the orphans.
+    # PID 1 must REAP: the daemon waits only on the runs it spawned, so a grandchild orphaned by an
+    # exiting util (a headless Chrome, usually) would stay <defunct> forever. tini reaps it and
+    # forwards signals, so the daemon's drain-and-exit still ends the container.
     init: true
     container_name: rsched
     restart: unless-stopped          # self-audit's drain-and-exit restart relaunches here, like Restart=always
-    stop_grace_period: 20s           # matches the old systemd TimeoutStopSec (uvicorn bounds its own to 10s)
-    # Does the console ANSWER? A plain GET of the web app manifest, from inside the container.
-    # That route is the app's own (not a static mount) and takes no token BY DESIGN: a browser
-    # fetches a manifest without credentials, so it can never move behind the bearer, and no
-    # credential has to be put in this file or the image to probe it (tests/test_deploy_image.py
-    # serves the path through the real auth rules). Here and not in the Dockerfile because this
-    # file is where the container's supervision lives (restart, init, grace), and because a
-    # retune is then a `docker compose up -d`, not a rebuild.
+    stop_grace_period: 20s           # uvicorn bounds its own graceful shutdown to 10s
+    # Does the console ANSWER? A GET of the web app manifest, from inside the container: a route of
+    # the app's own that takes no token by design (a browser fetches a manifest without
+    # credentials), so none has to be stored here to probe it.
     #
-    # start_period covers a whole BOOT: the port opens only after `uv run` has re-synced (a
-    # download, after a dependency change), the one-shot migrations, the seed sync and the
-    # library adoption have run — on a fresh host, after the library repo has been cloned. Misses
-    # inside it are not counted and the first answer ends it, so a normal boot reads healthy at
-    # the first probe (~30 s). After it, three misses in a row read `unhealthy` (~1.5 min).
+    # start_period covers a whole BOOT, since the port opens only after the dependency sync, the
+    # migrations and the library setup. Misses inside it are not counted and the first answer ends
+    # it; after it, three misses in a row read `unhealthy`.
     #
     # A REPORT, not a supervisor: `restart: unless-stopped` acts when the process EXITS, never on
-    # `unhealthy`, so a hung console stays up and says so (deploy/DOCKER.md, "Health").
-    # `--noproxy '*'`: a proxy set up for the containers' egress (the Docker client's `proxies`
-    # setting lands in every container's environment) must never be handed a loopback probe.
+    # `unhealthy` (deploy/DOCKER.md, "Health"). `--noproxy '*'`: an egress proxy set for the
+    # containers must never be handed a loopback probe.
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--noproxy", "*",
              "--output", "/dev/null", "--max-time", "10",
@@ -52,7 +42,7 @@ services:
       start_period: 5m
       retries: 3
     ports:
-      - "${RSCHED_PORT:-8321}:8321"  # reachable at http://192.168.0.128:8321
+      - "${RSCHED_PORT:-8321}:8321"
     environment:
       HOME: /home/mark
       RSCHED_BIND: "0.0.0.0"         # bind the LAN inside the container without editing the mounted config
@@ -66,55 +56,42 @@ services:
       - ${RSCHED_HOME:-/home/mark}/.credentials:/home/mark/.credentials:ro    # optional file-based secrets (read-only)
       - ${RSCHED_HOME:-/home/mark}/routines:/home/mark/routines
       # PROJECT WORKSPACES a routine works inside, mounted at their HOST path so the paths a
-      # project's own documents name stay true on this host. `create_host_path: false` on both:
-      # a missing source must FAIL the recreate, because docker's default is to invent an empty
-      # root-owned directory and a routine would then read an empty grant folder as an empty
-      # grant folder rather than as a broken mount.
+      # project's own documents name stay true. `create_host_path: false` on each: a missing source
+      # must FAIL the start, because docker's default invents an empty root-owned directory that a
+      # routine would read as an empty folder rather than a broken mount.
       #
-      # llmsectest — the LLMSecTest management repo (docs/… the routine reads `CONTRACT.md`
-      # from here). Read-write: every run writes ledgers, the journal and three git repos.
+      # The LLMSecTest management repo. Read-write: every run writes ledgers, the journal and
+      # three git repos.
       - type: bind
         source: ${RSCHED_HOME:-/home/mark}/git-repos/LLMSecTest_agentic
         target: /home/mark/git-repos/LLMSecTest_agentic
         bind: { create_host_path: false }
-      # …and its canonical grant documents, which live OUTSIDE that repo by design (the
-      # private/public firewall). READ-ONLY: `application.md` is the source of truth for scope
-      # and milestones, and a run reads it — nothing in the project writes it.
-      #
-      # An ABSOLUTE source, not an ${RSCHED_HOME}-relative one, because the vault is not part of
-      # this instance's state: it is the host's own Obsidian store under /srv, synced by
-      # syncthing and snapshotted by restic. It is therefore NOT in deploy/state-paths.sh — see
-      # the declared exclusions there. `/srv` is bound rw further down; this deeper mount is
-      # what makes THIS subtree read-only and what fails the start loudly when it goes missing.
+      # …its grant documents, which live outside that repo. READ-ONLY: a run reads them, nothing in
+      # the project writes them. An ABSOLUTE source, because the host's document store is not part of
+      # this instance's state (deploy/state-paths.sh says so). `/srv` is bound rw further down; this
+      # deeper mount is what makes THIS subtree read-only.
       - type: bind
         source: /srv/ObsidianVault/03. Grants/Prototype Fund/jahrgang 02 winter/LLMSecTest
         target: /srv/ObsidianVault/03. Grants/Prototype Fund/jahrgang 02 winter/LLMSecTest
         read_only: true
         bind: { create_host_path: false }
-      # …and the prior-art PoC its engineering playbook sends a run to read before reinventing
-      # (pytest-plugin architecture, SARIF v2.1.0, the Actions upload). READ-ONLY: it is
-      # reference, never a thing this routine maintains.
+      # …and a reference repo its playbook sends a run to read. READ-ONLY.
       - type: bind
         source: ${RSCHED_HOME:-/home/mark}/git-repos/pytest-sarif-demo
         target: /home/mark/git-repos/pytest-sarif-demo
         read_only: true
         bind: { create_host_path: false }
-      # Conversations + detached background runs are data, exactly like routines — without
-      # these binds they land in the container's writable layer and DIE on every recreate.
+      # Data, exactly like routines: without a bind it lives in the container's writable layer and
+      # DIES on every recreate.
       - ${RSCHED_HOME:-/home/mark}/conversations:/home/mark/conversations
       - ${RSCHED_HOME:-/home/mark}/background:/home/mark/background
-      # The interactive `claude /login` token (~/.claude/.credentials.json) — the ONLY credential
-      # carrying the user:profile scope the subscription-quota read needs. Without this bind it
-      # dies on every recreate and the console's quota chip goes dark with nobody told why. A
-      # DEDICATED host dir, not the host's own ~/.claude: sharing that would put the daemon and
-      # a human's Claude Code in one session/history/settings store.
+      # The interactive `claude /login` token — the ONLY credential carrying the user:profile scope
+      # the subscription-quota read needs. A DEDICATED host dir, not the host's own ~/.claude, which
+      # would put the daemon and a person's Claude Code in one session and settings store.
       - ${RSCHED_HOME:-/home/mark}/.claude-daemon:/home/mark/.claude
-      # Messenger session stores — the SAME rule. Signal/WhatsApp/Telegram authenticate by a
-      # linked session on disk (no API key), so losing these dirs unlinks the account and the
-      # operator has to re-pair by phone. They are the util sandbox's write target for
-      # SIGNAL_/WHATSAPP_/TELEGRAM_SESSION_DIR, and a routine reaches them through its
-      # fs_write_roots. Bind-mount an EMPTY host dir over a populated container path and you
-      # shadow a live session — copy the data out first.
+      # Messenger session stores. Signal/WhatsApp/Telegram authenticate by a linked session on disk,
+      # so losing one of these unlinks the account and someone has to re-pair by phone. Binding an
+      # EMPTY host dir over a populated container path shadows a live session: copy the data first.
       - ${RSCHED_HOME:-/home/mark}/telegram-sessions:/home/mark/telegram-sessions
       - ${RSCHED_HOME:-/home/mark}/signal-sessions:/home/mark/signal-sessions
       - ${RSCHED_HOME:-/home/mark}/whatsapp-sessions:/home/mark/whatsapp-sessions
@@ -122,10 +99,9 @@ services:
       # /etc/timezone (the /etc/localtime symlink trick doesn't survive a bind mount).
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
-      # Host mounts (USB disks, NAS, sshfs) for the fs-roots picker (F190): without this bind
-      # the daemon's mount namespace simply has no /mnt and the picker shows nothing there.
-      # `rslave` propagation makes mounts that appear on the HOST after container start (a
-      # disk plugged in later) show up inside too. Drop the line if the host has no /mnt.
+      # Host mounts (USB disks, NAS, sshfs) for the fs-roots picker, which can offer only what this
+      # mount namespace holds. `rslave` propagation shows a disk mounted on the host after the
+      # container started. Drop a line if the host has no such directory.
       - type: bind
         source: /mnt
         target: /mnt
@@ -141,14 +117,11 @@ services:
       # One merged library repo (workflows/, rules/, permissions/, patterns/, utils/ + gu, …) —
       # see config `libraries_home`.
       - ${RSCHED_HOME:-/home/mark}/.local/share/routine-scheduler-libraries:/home/mark/.local/share/routine-scheduler-libraries
-      # Playwright's browser cache: page-fetch downloads Chromium here once (user-level);
-      # mounted so the ~170 MB download survives container recreation. Libs live in the image.
+      # Playwright's browser cache: page-fetch downloads Chromium here once, and the mount keeps it
+      # across recreations. Its system libraries are in the image.
       - ${RSCHED_HOME:-/home/mark}/.cache/ms-playwright:/home/mark/.cache/ms-playwright
-    # Remote-machine share mounts (sshfs / FUSE): the engine mounts a bound machine's `share`
-    # into the routine dir so filesystem utils act on remote files. FUSE inside a container needs
-    # the fuse device + CAP_SYS_ADMIN (the mount syscall) + AppArmor unconfined (so the mount is
-    # not blocked). Only exercised when a routine binds a machine that sets `share`; inert
-    # otherwise. See docs/remote-machines.md.
+    # /dev/fuse + SYS_ADMIN + AppArmor unconfined: the engine sshfs-mounts a bound machine's `share`
+    # into the routine's directory (docs/remote-machines.md).
     # /dev/net/tun + NET_ADMIN + ip_forward: the micro-VM guests' links (deploy/microvm/
     # net-setup.sh) — taps the entrypoint makes as root and hands to `mark`, so a selected util
     # call's guest reaches the network without the engine holding any privilege.
@@ -160,28 +133,22 @@ services:
     cap_add:
       - SYS_ADMIN
       - NET_ADMIN
-      # SYS_PTRACE lets `uvx py-spy dump --pid <daemon pid>` inside the container sample the
-      # daemon's stacks when the console goes slow — the one measurement that was impossible
-      # on 2026-09-12 (every handler 20-50 s, one thread at 70% CPU, no way to name it).
+      # Lets py-spy sample the daemon's stacks when the console goes slow (deploy/DOCKER.md).
       - SYS_PTRACE
     security_opt:
       - apparmor:unconfined
     networks:
       default:
       browser:
-        # PINNED for the same reason chrome's is: the sidecar has to reach back. The browser
-        # test suite serves its fixture console on this address (tests/ui/conftest.py) and puts
-        # it in the certificate's SAN, so it is a constant a test can name — not whatever
-        # Docker hands out next recreate.
+        # Pinned: the browser test suite serves its fixture console on this address
+        # (tests/ui/conftest.py) and puts it in the certificate's SAN.
         ipv4_address: 172.30.7.2
     depends_on:
       - tor
 
-  # The BROWSER TEST STAGE's own memory cgroup. The browser suite launches a Chromium per xdist
-  # worker, and inside the engine container it shared the daemon's 5 GiB cgroup: the kernel's
-  # OOM killer took the DAEMON eight times between 2026-10-22 and 2026-10-30, each time ending
-  # the container and orphaning every live run. Here a suite that runs out of memory loses a
-  # test worker, and only its own gate hears about it.
+  # The BROWSER TEST STAGE, in a memory cgroup of its own. The suite launches a Chromium per xdist
+  # worker; beside the daemon, running out of memory would take the daemon and with it every live
+  # run. Here it loses a test worker, and only its own gate hears about it.
   #
   # The engine image, NOT a second one: the suite must run on the interpreter and the packages
   # production runs (`uv run --frozen` syncs the baked venv to the committed lock without ever
@@ -214,13 +181,10 @@ services:
   # Headful Chrome on a virtual display — the LOGGED-IN browser behind every `--cdp` util
   # (job-scrape / job-inbox / job-apply, browser-session). See docs/browser-sessions.md.
   #
-  # It sits on its OWN network at a FIXED address, and that is deliberate. Sharing the engine's
-  # network namespace would put CDP on the engine's own loopback and need no configuration at all
-  # — but it couples the two containers' lifetimes: a namespace does not survive its owner being
-  # restarted, and the engine restarts itself routinely (self-audit's drain-and-exit). Every one
-  # of those restarts would strand this browser in a dead namespace, with its sessions unreachable
-  # and nothing reporting it. Measured the hard way on 2026-08-28. A fixed address has neither
-  # container depending on the other's uptime.
+  # It sits on its OWN network at a FIXED address rather than in the engine's network namespace: a
+  # namespace does not survive its owner's restart, and the engine restarts itself routinely, so each
+  # restart would strand this browser with nothing reporting it. This way neither container depends
+  # on the other's uptime.
   #
   # Both ports are fronted by a BEARER-TOKEN proxy in the entrypoint, because neither CDP nor VNC
   # authenticates anything of its own and the engine container is one network away: a `net:`
@@ -241,8 +205,7 @@ services:
         UID: "${RSCHED_UID:-1000}"
         GID: "${RSCHED_GID:-1000}"
     image: rsched-chrome:latest
-    # Chrome is PID 1 here and reaps nothing either; every renderer it outlives becomes a
-    # zombie. Same reason as the engine container above.
+    # Reaps the renderers Chrome outlives, as in the engine container above.
     init: true
     container_name: rsched-chrome
     restart: unless-stopped
@@ -262,16 +225,13 @@ services:
       # — see docs/browser-sessions.md.
       - "127.0.0.1:${RSCHED_VNC_PORT:-6080}:6080"
     # Chrome's own renderer sandbox needs unshare(); Docker's default seccomp profile blocks it.
-    # Relaxing seccomp KEEPS that sandbox working, which is the stronger of the two options —
-    # `--no-sandbox` would trade a container-level restriction for no browser-level one at all,
-    # on the one process here that renders untrusted pages.
+    # Relaxing seccomp KEEPS that sandbox working, on the one process here that renders untrusted
+    # pages; `--no-sandbox` would remove it.
     security_opt:
       - seccomp:unconfined
     shm_size: 1gb                    # Chrome's default 64 MB /dev/shm crashes tabs on real pages
     volumes:
-      # THE session store. Every login a person performs over noVNC lands here, and this is the
-      # only reason the browser is worth keeping: without the bind it dies with the container
-      # layer and every site is logged out again on the next recreate.
+      # THE session store: every login a person performs over noVNC lands here.
       - ${RSCHED_HOME:-/home/mark}/chrome-profile:/home/mark/chrome-profile
       - /etc/localtime:/etc/localtime:ro
       - /etc/timezone:/etc/timezone:ro
@@ -383,26 +343,17 @@ services:
     container_name: rsched-tor
     restart: unless-stopped
     volumes:
-      # A NAMED VOLUME, deliberately not a bind. Every *data* home here is a bind so the
-      # instance migrates as a tarball — but this is Tor's guard/consensus state: regenerable,
-      # not user data, and worth nothing on a new host. A named volume still survives container
-      # recreation (the failure the bind rule exists to prevent), and inherits the image's
-      # debian-tor ownership so the daemon needs no privileged setup.
+      # A NAMED VOLUME, deliberately not a bind: Tor's guard/consensus state is regenerable and worth
+      # nothing on a new host, so it is not part of what migrates. It still survives recreation, and
+      # inherits the image's debian-tor ownership, so tor needs no privileged setup.
       - tor-data:/var/lib/tor
 
 networks:
-  # IPv6 IS ON for both networks, and it is not a nicety. Docker hands a container IPv4 only by
-  # default, so when this line lost IPv4 for three nights running — modem link up, WAN IPv4
-  # disconnected, IPv6 untouched — the host went on working while every container was cut off
-  # from every model endpoint and the whole fleet stopped. Measured from an IPv6-only vantage on
-  # this network: api.anthropic.com and openrouter.ai both answer in 0.03s, so the primary
-  # transport and its first failover rung both survive an IPv4 outage once the containers can
-  # reach them. (nano-gpt and github publish no AAAA, so the last rung and git pushes still need
-  # IPv4 — a run does its work regardless.)
+  # IPv6 IS ON for both networks: Docker gives a container IPv4 only by default, so a line that loses
+  # IPv4 would cut every container off from the model endpoints while the host went on working.
   #
-  # ULA subnets with Docker's NAT66, not a routed prefix: the ISP's delegation is dynamic, and a
-  # container addressing scheme that changes when the prefix does is one that breaks on a lease
-  # renewal. The IPv4 subnets are pinned to what they already were, so no address moves.
+  # ULA subnets with Docker's NAT66, not a routed prefix: an ISP's delegation can change on a lease
+  # renewal, and a container address must not. The IPv4 subnets are pinned so no address moves.
   #
   # CHANGING ANYTHING HERE NEEDS EVERY SERVICE WITH A CONTAINER IN THE SELECTION. A network can
   # only be recreated once every container is off it, so an `up` that leaves a profiled service

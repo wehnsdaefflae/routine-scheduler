@@ -1,22 +1,11 @@
-/* The new-conversation screen's PLAYBOOK PICKER (views/conversations/playbook-picker.js, D307): the
-   library's playbooks readable before they are picked, where the `<select>` used to be.
+/* The new conversation's PLAYBOOK PICKER (views/conversations/playbook-picker.js): the library's
+   playbooks, readable before one is picked. */
 
-   Its own file for rail.css's reason, stated in index.html: base.css and views.css are both
-   over the repo's 350-line house bar and held at their ratchet ceilings, so an addition belongs
-   in a new stylesheet exactly as it belongs in a new module (CLAUDE.md Standards,
-   tests/test_file_size.py). Loaded last, so a card rule wins a specificity tie.
-
-   Colour here is a token and nothing else, and type comes from the three type tokens — the
-   console's own rule (tests/test_stylesheet_tokens.py). Selectors are plain rather than folded
-   into `:is()`: the class contract reads a stylesheet's selectors to decide which mounted class
-   is styled (tests/class_survey.py), and it strips a functional pseudo-class whole. */
-
-/* The block as a whole, above the message box: a `<details>` whose one summary line is all the
-   space it takes until somebody wants the cards (b18). */
+/* the block above the message box: a <details> that takes one line until somebody wants the cards */
 .pb-pick { margin-bottom: var(--s3); }
 
-/* The summary is the folded state's WHOLE surface, so it is a row of three things that fits on
-   one line: the caption, the picked playbook, and the names of the rest. */
+/* The summary is the folded state's WHOLE surface: the caption, the picked playbook and the names
+   of the rest, on one line. */
 .pb-pick > summary {
   display: flex;
   gap: var(--s2);
@@ -24,8 +13,7 @@
   cursor: pointer;
 }
 
-/* Its caption — the invitation the `<select>`'s bare "playbook" label never was. Not an `h2`,
-   whose rule draws the page-section line. */
+/* the caption; not an `h2`, whose rule draws the page-section line */
 .pb-pick-head {
   flex: 0 0 auto;
   font-size: var(--t-s);
@@ -33,8 +21,7 @@
   color: var(--ink-3);
 }
 
-/* What the conversation will start from, named in the folded line: the one thing in this block
-   a person must not have to click to see. */
+/* what the conversation will start from, readable without a click */
 .pb-pick-chosen {
   flex: 0 0 auto;
   font-size: var(--t-s);
@@ -42,8 +29,7 @@
   color: var(--ink);
 }
 
-/* The rest of the library, on the same line — one ellipsised row rather than eleven cards, so
-   a playbook is still DISCOVERED here (D307) at the cost of a line instead of a screen. */
+/* the rest of the library on the same line, as one ellipsised row */
 .pb-pick-names {
   flex: 1 1 auto;
   min-width: 0;
@@ -54,11 +40,10 @@
   color: var(--ink-3);
 }
 
-/* Once something IS picked, the catalogue behind it stops competing with it for the eye. */
+/* once something IS picked, the catalogue behind it stops competing with it */
 .pb-pick-names.pb-dim { opacity: 0.55; }
 
-/* Open: the finder bar, the rows and the no-match line, on one plate that reads as the
-   fold's own content. */
+/* open: the finder bar, the rows and the no-match line, on one plate */
 .pb-pick-body {
   margin-top: var(--s2);
   padding: var(--s2);
@@ -67,7 +52,7 @@
   border-radius: var(--r2);
 }
 
-/* The finder on the left, the "n of m" count on the right, wrapping on a narrow screen. */
+/* the finder on the left, the "n of m" count on the right */
 .pb-pick-bar {
   display: flex;
   gap: var(--s2);
@@ -95,7 +80,7 @@
   gap: var(--s1);
 }
 
-/* A tag chip is a toggle; pressed wears the selection's affirmative tint, as a picked row does. */
+/* a tag chip is a toggle; pressed wears the affirmative tint, as a picked row does */
 .pb-chip {
   padding: 1px var(--s2);
   font-family: inherit;
@@ -128,8 +113,7 @@
   white-space: nowrap;
 }
 
-/* The rows, in the library's order, scrolling inside their own box so the composer below
-   never moves however long the library grows. */
+/* the rows, scrolling inside their own box so the composer below never moves */
 .pb-pick-list {
   display: flex;
   flex-direction: column;
@@ -139,7 +123,7 @@
   border-top: 1px solid var(--rule);
 }
 
-/* One row and its undo control, which belongs UNDER the row it undoes. */
+/* one row, and UNDER it the control that undoes it */
 .pb-slot {
   display: flex;
   flex-direction: column;
@@ -151,8 +135,8 @@
 
 .pb-slot:last-child { border-bottom: 0; }
 
-/* A row is a <button> — the keyboard reaches it with no handler of ours — so every button look
-   it inherits is undone deliberately: left-aligned text, no plate, a marker edge for the pick. */
+/* A row is a <button>, for the keyboard's sake, so the button look it inherits is undone here:
+   left-aligned, no plate, and a marker edge for the pick. */
 .pb-card {
   display: flex;
   flex-direction: column;
@@ -177,14 +161,13 @@
   outline-offset: -2px;
 }
 
-/* SELECTED, in the console's affirmative colour: the row is the live choice, and the message
-   box's placeholder now says the playbook is the brief. */
+/* SELECTED: the affirmative colour */
 .pb-card.pb-on {
   background: var(--signal-dim);
   border-left-color: var(--signal);
 }
 
-/* Title, the permissions it needs, and the tags pushed to the row's far edge. */
+/* title, the permissions it needs, and the tags at the row's far edge */
 .pb-card-head {
   display: flex;
   gap: var(--s2);
@@ -195,8 +178,7 @@
 
 .pb-card-title { font-weight: 600; }
 
-/* A permission the playbook's setup proposes is a CAUTION before the click: it grants power,
-   and the setup panel will show it ticked. */
+/* a permission the playbook's setup proposes is a CAUTION before the click: it grants power */
 .pb-card-needs {
   padding: 0 var(--s1);
   font-size: var(--t-xs);
@@ -205,7 +187,7 @@
   border-radius: var(--r1);
 }
 
-/* The one-line `when`, clipped on an unpicked row and whole on the picked one. */
+/* the one-line `when`, clipped on an unpicked row and whole on the picked one */
 .pb-card-when {
   max-width: 100%;
   overflow: hidden;
@@ -217,7 +199,7 @@
 
 .pb-card.pb-on .pb-card-when { white-space: normal; }
 
-/* The axis ("varies: …") is read once a row is the choice, so only the picked row shows it. */
+/* the axis ("varies: …") shows on the picked row only */
 .pb-card-axis {
   display: none;
   font-size: var(--t-s);
@@ -241,21 +223,19 @@
   border-radius: var(--r1);
 }
 
-/* The undo, under the picked row. A ghost button already, so this only places it. */
+/* the undo is a ghost button already, so this only places it */
 .pb-fresh { margin: 0 var(--s3) var(--s2); }
 
-/* What a search that matched nothing says, in place of an empty list. */
+/* what a search that matched nothing says */
 .pb-none {
   padding: var(--s3);
   font-size: var(--t-s);
   color: var(--ink-3);
 }
 
-/* D307's SECOND place: the offer under a conversation's FINAL reply
-   (views/conversations/playbook-row.js `finalOffer`). It sits between the chat and the composer, so it
-   has to read as the line under that last reply rather than as a banner of its own: the
-   affirmative tint the selected card uses, indented to the assistant bubble's side, and the
-   save control on the same line as the question. */
+/* The offer under a conversation's FINAL reply (views/conversations/playbook-row.js). It reads as
+   the line under that reply, not as a banner: the selected card's tint, indented to the assistant's
+   side, with the save control on the question's line. */
 .pb-final {
   display: flex;
   gap: var(--s2);
@@ -268,7 +248,7 @@
   border-radius: var(--r2);
 }
 
-/* The question itself — the conversation's own ending, stated once. */
+/* the question itself */
 .pb-final-ask {
   flex: 1 1 auto;
   font-size: var(--t-m);

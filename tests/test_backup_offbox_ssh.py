@@ -19,11 +19,11 @@ from pathlib import Path
 
 import pytest
 
-from backup_builders import REAL_DATE, REAL_RSYNC, _plant, share_root
+from backup_builders import REAL_DATE, REAL_RSYNC, _plant, backup_source, share_root
 from deploy_state_builders import DEPLOY, _env, _home
 from helpers import write_executable
 
-SCRIPT = (DEPLOY / "backup.sh").read_text(encoding="utf-8")
+SCRIPT = backup_source()
 
 #: Drops ssh's own flags and the host, then runs what was asked HERE — `sh -s -- …` reads the
 #: heredoc backup.sh pipes it, and rsync's `--server` half talks to the local filesystem.
@@ -136,7 +136,7 @@ def test_an_unchanged_file_is_hardlinked_against_the_remote_snapshot_it_already_
 
 
 def test_retention_is_decided_here_and_only_the_deletes_cross_the_wire(home, tmp_path, tiers):
-    """The policy has ONE implementation. `prune_snapshots` — the same function, KEEP_DAILY and
+    """The policy has ONE implementation. `choose_expired` — the same function, KEEP_DAILY and
     KEEP_WEEKLY — runs on this host over the listing the preparing session already returned, and
     the far end is asked only to delete the names it chose.
     """

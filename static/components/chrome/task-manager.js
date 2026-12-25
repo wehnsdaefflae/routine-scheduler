@@ -1,94 +1,135 @@
-// The LLM task manager overlay: a global, always-accessible, hideable dock mirroring what LLM
-// work is in flight across the whole backend. It mounts into #llm-tasks, a sibling of the
-// workspace rather than a child of #view, so it survives view navigation — but that slot is
-// positioned by base.css alone (the "global chrome" block at the foot of the file). Nothing
-// here sets `position`, so a stylesheet that loses that block leaves this component building
-// and updating correctly at the foot of the document, which is how it spent 0.277.0-0.291.0.
-// It drives itself off the bus like notify.js —
-// window "rsched-bus" for live llm_task / llm_process events + a periodic GET /api/llm-tasks
-// reconcile while the tab is visible (the bus drops events for a slow subscriber). Nothing here initiates LLM work; it
-// is a pure mirror of the backend TaskCenter (the single source of truth).
+// The LLM activity dock: a hideable mirror of the model calls in flight across the whole backend, on
+// every page. The daemon's task centre is the one truth and nothing here starts work: bus events move
+// the mirror, and a periodic re-read of GET /api/llm-tasks catches what the bus dropped and prunes
+// what is over. It fills `#llm-tasks`, a slot in the docks column that base.css alone positions.
 
 import { api } from "/static/data/api.js";
 import { fmtTokens } from "/static/lib/format.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el, storage } from "/static/lib/util.js";
 
-const KEY_OPEN = "llm-tasks-open";           // "1" = panel expanded, else collapsed to the pill
-const RECONCILE_MS = 10000;                  // backstop: catch dropped events + prune done items
+const KEY_OPEN = "llm-tasks-open";   // "1" = the panel is open, else only the pill
+const RECONCILE_MS = 10000;
+const RENDER_MS = 80;                // events come in bursts: one paint for each
 
-// Every status that means the call has not terminated — the mirror of llm_tasks.IN_FLIGHT.
-// A retrying call (F655) is still in flight: counting only "running" made a call on its second
-// attempt vanish from the pill while it was the very thing holding the run up. Module scope, so
-// the handlers defined above the point of use cannot read it in its temporal dead zone.
+// The statuses of a call that has not ended, as rsched/daemon/llm_tasks.py's IN_FLIGHT. A retrying
+// call counts: it is what holds the run up.
 const IN_FLIGHT = new Set(["running", "retrying"]);
+const inFlight = (calls) => calls.filter((t) => IN_FLIGHT.has(t.status)).length;
 
-export function initTaskManager() {
-  const slot = document.getElementById("llm-tasks");
-  if (!slot) return;
+/** The mirror: `processes` (a run, a routine build) and `calls`, by id, as the server words them. */
+function createMirror() {
+  const processes = new Map();
+  const calls = new Map();
+  const expanded = new Set();   // the processes whose calls are listed
 
-  const processes = new Map();   // id -> {id, kind, label, run_id, closed, error}
-  const tasks = new Map();       // id -> {id, status, endpoint, model, purpose, kind, process_id, usage}
-  const expanded = new Set();    // process ids the user has un-collapsed (runs collapse by default)
-  let open = storage.get(KEY_OPEN) === "1";
-
-  slot.hidden = false;
-  const pill = el("button", { class: "lt-pill", type: "button", title: "LLM activity",
-    onclick: () => setOpen(!open) });
-  const panel = el("div", { class: "lt-panel", hidden: true });
-  slot.replaceChildren(pill, panel);
-
-  // ---- live model upkeep ----------------------------------------------------
-  function applyTask(ev) {
-    const t = tasks.get(ev.id) || {};
-    Object.assign(t, ev);   // ev carries id/status/endpoint/model/purpose/kind/process_id/usage
-    tasks.set(ev.id, t);
-  }
   function applyProcess(ev) {
     if (ev.phase === "opened") {
       processes.set(ev.id, { id: ev.id, kind: ev.kind, label: ev.label, run_id: ev.run_id,
-        closed: false });
-      if (ev.kind === "run") expanded.delete(ev.id);   // runs collapse by default (many turns)
-      else expanded.add(ev.id);                        // creation build: show children by default
+                             closed: false });
+      // a run has too many turns to list unasked
+      if (ev.kind === "run") expanded.delete(ev.id);
+      else expanded.add(ev.id);
     } else if (ev.phase === "closed") {
       const p = processes.get(ev.id);
       if (p) { p.closed = true; if (ev.error) p.error = ev.error; }
-      // the process ended — any child still shown running was orphaned (killed mid-call)
-      for (const t of tasks.values()) if (t.process_id === ev.id && IN_FLIGHT.has(t.status)) t.status = "error";
+      // a call still in flight when its process ended was killed with it
+      for (const t of calls.values()) {
+        if (t.process_id === ev.id && IN_FLIGHT.has(t.status)) t.status = "error";
+      }
     }
   }
-  function onBus(e) {
-    const ev = e.detail || {};
-    if (ev.event === "llm_task") applyTask(ev);
-    else if (ev.event === "llm_process") applyProcess(ev);
-    else return;
-    schedule();
-  }
 
-  async function reconcile() {
-    try {
-      const snap = await api("/api/llm-tasks");
+  return {
+    /** Take one bus event; false when it is not about a model call. */
+    apply(ev) {
+      if (ev.event === "llm_task") calls.set(ev.id, { ...calls.get(ev.id), ...ev });
+      else if (ev.event === "llm_process") applyProcess(ev);
+      else return false;
+      return true;
+    },
+    /** Replace everything with the server's snapshot; what the reader unfolded stays unfolded. */
+    load(snap) {
       processes.clear();
       for (const p of snap.processes || []) processes.set(p.id, p);
-      tasks.clear();
-      for (const t of snap.tasks || []) tasks.set(t.id, t);
-      // prune expand-state for processes that no longer exist
+      calls.clear();
+      for (const t of snap.tasks || []) calls.set(t.id, t);
       for (const id of [...expanded]) if (!processes.has(id)) expanded.delete(id);
-      render();
-    } catch { /* the daemon lamp already reports connectivity */ }
-  }
+    },
+    running: () => inFlight([...calls.values()]),
+    isExpanded: (id) => expanded.has(id),
+    toggle(id) { if (!expanded.delete(id)) expanded.add(id); },
+    /** Every process with its calls, and the calls that belong to none. */
+    grouped() {
+      const groups = new Map([...processes.values()].map((p) => [p.id, { process: p, calls: [] }]));
+      const loose = [];
+      for (const t of calls.values()) (groups.get(t.process_id)?.calls || loose).push(t);
+      return { groups: [...groups.values()], loose };
+    },
+  };
+}
 
-  // ---- rendering (debounced) ------------------------------------------------
-  let timer = null;
-  function schedule() {
-    if (timer) return;
-    timer = setTimeout(() => { timer = null; render(); }, 80);
-  }
+const statusDot = (status) => el("span", { class: `lt-dot ${status}`, "aria-hidden": "true" });
 
-  function running() {
-    let n = 0;
-    for (const t of tasks.values()) if (IN_FLIGHT.has(t.status)) n++;
-    return n;
-  }
+/** Which attempt a retried call is on and what ended the one before, which tells a hung call from a
+ *  slow one; null on a first attempt. */
+function retryNote(t) {
+  if (!t.attempt || t.attempt < 2) return null;
+  const attempt = `attempt ${t.attempt}${t.tries ? ` of ${t.tries}` : ""}`;
+  return el("span", { class: "lt-attempt", title: t.after || "" },
+    t.after ? `${attempt} — after ${t.after}` : attempt);
+}
+
+function callRow(t) {
+  const status = t.status || "running";
+  const model = [t.endpoint, t.model].filter(Boolean).join(" / ");
+  return el("div", { class: `lt-task ${status}`, "data-lt-status": status },
+    statusDot(status),
+    el("div", { class: "lt-task-body" },
+      el("div", { class: "lt-purpose" }, t.purpose || "LLM call"),
+      el("div", { class: "lt-meta" },
+        model ? el("span", { class: "lt-model" }, model) : null,
+        retryNote(t),
+        t.usage ? el("span", { class: "lt-usage" }, fmtTokens(t.usage)) : null,
+        t.error ? el("span", { class: "lt-err" }, t.error) : null)));
+}
+
+/** What a process's calls are doing, in words: a bare done/total reads as nothing happening while
+ *  every call is in flight. */
+function callCount(calls) {
+  const running = inFlight(calls);
+  const failed = calls.filter((c) => c.status === "error").length;
+  if (running) return `${running} running`;
+  if (failed) return failed === calls.length ? `${failed} failed` : `${failed} of ${calls.length} failed`;
+  return calls.length ? `${calls.length} done` : "no calls";
+}
+
+function processRow({ process: p, calls }, isOpen, onToggle) {
+  const failed = p.error || calls.some((c) => c.status === "error");
+  const state = !p.closed ? "running" : failed ? "error" : "done";
+  return el("div", { class: "lt-proc" },
+    el("div", { class: `lt-proc-head ${state}`, onclick: onToggle },
+      el("span", { class: "lt-caret" }, isOpen ? "▾" : "▸"),
+      statusDot(state),
+      el("span", { class: "lt-proc-label" }, p.label || p.id),
+      el("span", { class: "lt-proc-count" }, callCount(calls))),
+    isOpen ? el("div", { class: "lt-proc-children" }, calls.map(callRow)) : null);
+}
+
+/** Fill the dock's slot and keep it current, once, at boot. */
+export function initTaskManager() {
+  const slot = document.getElementById("llm-tasks");
+  if (!slot) return;
+  const mirror = createMirror();
+  const reads = newestRead();
+  let open = storage.get(KEY_OPEN) === "1";
+  let paintTimer = null;
+
+  const pill = el("button", { class: "lt-pill", type: "button", title: "LLM activity",
+                              onclick: () => setOpen(true) });
+  const panel = el("div", { class: "lt-panel", hidden: true });
+  slot.replaceChildren(pill, panel);
+  slot.hidden = false;
 
   function setOpen(v) {
     open = v;
@@ -96,104 +137,52 @@ export function initTaskManager() {
     render();
   }
 
-  function statusDot(status) {
-    return el("span", { class: `lt-dot ${status || "running"}`, "aria-hidden": "true" });
+  function renderPill(running) {
+    pill.className = `lt-pill${running ? " active" : ""}`;
+    pill.replaceChildren(el("span", { class: "lt-bolt", "aria-hidden": "true" }, "⚡"),
+      el("span", { class: "lt-pill-n" }, running ? String(running) : "LLM"));
   }
 
-  // A retrying call SAYS which attempt it is on and what ended the one before (F655). The
-  // operator's case: one `started` row covered an 11-minute wait across a 600 s read timeout
-  // and a retry, so a hung run and a slow run looked the same from here. "attempt 2 of 3"
-  // plus the cause is the whole difference, and it rides the row the call already has —
-  // the retry is the same call, not a new one.
-  function retryNote(t) {
-    if (!t.attempt || t.attempt < 2) return null;
-    const bits = [`attempt ${t.attempt}${t.tries ? ` of ${t.tries}` : ""}`];
-    if (t.after) bits.push(`after ${t.after}`);
-    return el("span", { class: "lt-attempt", title: t.after || "" }, bits.join(" — "));
-  }
-
-  function taskRow(t) {
-    const meta = [t.endpoint, t.model].filter(Boolean).join(" / ");
-    return el("div", { class: `lt-task ${t.status || "running"}`, "data-lt-status": t.status || "running" },
-      statusDot(t.status),
-      el("div", { class: "lt-task-body" },
-        el("div", { class: "lt-purpose" }, t.purpose || "LLM call"),
-        el("div", { class: "lt-meta" },
-          meta ? el("span", { class: "lt-model" }, meta) : null,
-          retryNote(t),
-          t.usage ? el("span", { class: "lt-usage" }, fmtTokens(t.usage)) : null,
-          t.error ? el("span", { class: "lt-err" }, t.error) : null)));
-  }
-
-  // The group row SAYS what is happening rather than encoding it (D157-C). `${done}/${total}`
-  // rendered 24 in-flight calls as `0/24` — beside a panel header reading `24 running`, i.e. the
-  // same number counted the opposite way, both correct and neither informative (F572). A reader
-  // wants the state, and only wants a ratio while there is progress to measure.
-  function procCount(children) {
-    const run = children.filter((c) => IN_FLIGHT.has(c.status)).length;
-    const err = children.filter((c) => c.status === "error").length;
-    if (run) return `${run} running`;
-    if (err) return err === children.length ? `${err} failed` : `${err} of ${children.length} failed`;
-    return children.length ? `${children.length} done` : "no calls";
-  }
-
-  function processRow(p, children) {
-    const anyErr = p.error || children.some((c) => c.status === "error");
-    const state = !p.closed ? "running" : anyErr ? "error" : "done";
-    const isOpen = expanded.has(p.id);
-    const head = el("div", { class: `lt-proc-head ${state}`,
-      onclick: () => { isOpen ? expanded.delete(p.id) : expanded.add(p.id); render(); } },
-      el("span", { class: "lt-caret" }, isOpen ? "▾" : "▸"),
-      statusDot(state),
-      el("span", { class: "lt-proc-label" }, p.label || p.id),
-      el("span", { class: "lt-proc-count" }, procCount(children)));
-    const rows = [head];
-    if (isOpen) rows.push(el("div", { class: "lt-proc-children" }, children.map(taskRow)));
-    return el("div", { class: "lt-proc" }, rows);
-  }
-
-  function render() {
-    const runN = running();
-    pill.hidden = open;      // pill and panel are mutually exclusive — one handle at a time
-    panel.hidden = !open;
-    if (!open) {
-      pill.className = `lt-pill${runN ? " active" : ""}`;
-      pill.replaceChildren(el("span", { class: "lt-bolt", "aria-hidden": "true" }, "⚡"),
-        el("span", { class: "lt-pill-n" }, runN ? String(runN) : "LLM"));
-      return;
-    }
-
-    // group tasks under their process; the rest are standalone one-offs
-    const byProc = new Map();
-    const standalone = [];
-    for (const t of tasks.values()) {
-      if (t.process_id && processes.has(t.process_id)) {
-        if (!byProc.has(t.process_id)) byProc.set(t.process_id, []);
-        byProc.get(t.process_id).push(t);
-      } else {
-        standalone.push(t);
-      }
-    }
-    const body = [];
-    for (const p of processes.values()) body.push(processRow(p, byProc.get(p.id) || []));
-    for (const t of standalone) body.push(taskRow(t));
-
+  function renderPanel(running) {
+    const { groups, loose } = mirror.grouped();
+    const rows = [
+      ...groups.map((g) => processRow(g, mirror.isExpanded(g.process.id),
+        () => { mirror.toggle(g.process.id); render(); })),
+      ...loose.map(callRow)];
     panel.replaceChildren(
       el("div", { class: "lt-head" },
         el("span", { class: "lt-title" }, "LLM activity"),
-        el("span", { class: "lt-head-n" }, runN ? `${runN} running` : "idle"),
+        el("span", { class: "lt-head-n" }, running ? `${running} running` : "idle"),
         el("button", { class: "lt-close", type: "button", title: "collapse",
-          onclick: () => setOpen(false) }, "–")),
-      body.length ? el("div", { class: "lt-list" }, body)
+                       onclick: () => setOpen(false) }, "–")),
+      rows.length ? el("div", { class: "lt-list" }, rows)
         : el("div", { class: "lt-empty" }, "No LLM calls in flight."));
   }
 
-  window.addEventListener("rsched-bus", onBus);
+  function render() {
+    pill.hidden = open;   // one handle at a time
+    panel.hidden = !open;
+    (open ? renderPanel : renderPill)(mirror.running());
+  }
+
+  async function reconcile() {
+    const isNewest = reads.begin();
+    let snap;
+    try { snap = await api("/api/llm-tasks"); }
+    catch { return; }   // the daemon lamp reports the link
+    if (!isNewest()) return;
+    mirror.load(snap);
+    render();
+  }
+
+  window.addEventListener("rsched-bus", (e) => {
+    if (!mirror.apply(e.detail || {}) || paintTimer) return;
+    paintTimer = setTimeout(() => { paintTimer = null; render(); }, RENDER_MS);
+  });
   render();
   reconcile();
-  // The backstop is for a dock somebody can SEE: a background tab skips it, and coming back
-  // catches up at once instead of showing up to ten seconds of drift (CLAUDE.md: a poller
-  // takes a predicate for whether anybody can see it).
-  setInterval(() => { if (!document.hidden) reconcile(); }, RECONCILE_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) reconcile(); });
+  // only for a dock somebody can see: a background tab skips the re-read and catches up on return
+  const whileSeen = () => { if (!document.hidden) reconcile(); };
+  setInterval(whileSeen, RECONCILE_MS);
+  document.addEventListener("visibilitychange", whileSeen);
 }

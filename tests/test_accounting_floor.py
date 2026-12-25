@@ -192,8 +192,7 @@ def test_the_console_renders_every_category_problems_can_report():
 
 
 def test_the_transcript_reads_the_accounting_renderers_from_their_own_module():
-    """The extraction the ratchet forced (static/components/transcript/transcript.js was at its ceiling):
-    the renderers moved out, so the import has to come back in — a no-build ES module that
+    """The renderers have one definition, so each caller must import it — a no-build ES module that
     calls a function it does not import is a ReferenceError in the browser and nowhere else.
     """
     from pathlib import Path

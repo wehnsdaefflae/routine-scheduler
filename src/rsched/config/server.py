@@ -8,7 +8,7 @@ unknown key, invalid value and dangling cross-reference comes back as a problem 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import Field
@@ -17,13 +17,13 @@ from rsched.core.paths import config_file, expand, read_yaml
 
 from .base import EFFORT_LEVELS
 from .decisions import DecisionEndpointConfig, DecisionModelConfig, decision_problems
-from .lenient import BlankableStr, ConfigModel, HomePath, validate_lenient
+from .lenient import BareOff, BlankableStr, ConfigModel, HomePath, validate_lenient
 from .machines import MachineConfig
 from .models import EndpointConfig, GatewayConfig, ModelConfig
 
 #: How hard an isolation layer is insisted on: `strict` refuses the call it cannot isolate,
 #: `permissive` falls back and says so, `off` never engages.
-IsolationMode = Literal["strict", "permissive", "off"]
+IsolationMode = Annotated[Literal["strict", "permissive", "off"], BareOff]
 
 #: The mapping sections whose entries are models of their own, by section.
 _ENTRY_SECTIONS: dict[str, type[ConfigModel]] = {

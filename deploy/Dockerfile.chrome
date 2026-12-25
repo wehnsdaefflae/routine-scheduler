@@ -1,28 +1,22 @@
 # Headful Chrome on a virtual display — the LOGGED-IN browser the CDP utils drive.
 #
-# Its own service for the same reason tor is: the engine image stays engine-only and the daemon
-# supervises no second process. What is different here is that this browser carries STATE — the
-# site sessions live in the bind-mounted profile, so a person logs in once and every later run
-# inherits it. Nothing is baked in: no profile, no credentials, no site list.
+# Its own service, so that the engine image stays engine-only and the daemon supervises no second
+# process. The browser carries STATE — the site sessions live in the bind-mounted profile — and
+# nothing of it is baked in: no profile, no credentials, no site list.
 #
-# Google Chrome, not Debian's chromium, on purpose. The sites these utils read (freelancermap,
-# freelance.de, GULP, LinkedIn, XING) score the browser, and a distribution build several major
-# versions behind advertises itself in the user agent. This is also the exact browser the
-# profile was written by, so a seeded profile opens without a version migration.
+# Google Chrome, not Debian's chromium: the sites these utils read score the browser, and a
+# distribution build several major versions behind advertises itself in the user agent.
 #
-# HEADFUL under Xvfb, never `--headless=new`. freelancermap's invisible reCAPTCHA scores
-# headless Chrome badly enough to block the application form; under Xvfb the browser genuinely
-# is not headless, it just renders into a framebuffer nobody displays. Do not "simplify" this
-# into a headless flag.
+# HEADFUL under Xvfb, never `--headless=new`: those sites' bot checks score headless Chrome badly
+# enough to block a form. Under Xvfb the browser renders into a framebuffer nobody displays.
 #
 # The base is pinned by digest, its tag kept for the reader — the engine Dockerfile says why and
 # deploy/DOCKER.md how to bump it. Chrome itself is deliberately NOT pinned: it comes from
 # Google's stable channel at build time, because the sites score the browser's version.
 FROM debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 
-# bash with pipefail for every RUN (hadolint DL4006). The signing key below arrives through a
-# pipe, and /bin/sh judges a pipeline by its last command alone — a missed download failed this
-# step only because gpg happens to refuse empty input. Now the step answers for curl as well.
+# bash with pipefail for every RUN (hadolint DL4006): the signing key below arrives through a pipe,
+# and /bin/sh judges a pipeline by its last command alone.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # chrome              — the browser itself, from Google's own repo (stable channel)
@@ -30,13 +24,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # x11vnc + novnc      — the hands-on path: a person opens the noVNC page and logs a site in
 # websockify          — noVNC's websocket bridge to x11vnc
 # dbus-x11            — Chrome expects a session bus; without it every start logs errors
-# python3             — runs browser-auth-proxy.py, the bearer-token door in front of both
-#                       ports. Neither CDP nor VNC authenticates anything of its own, and the
-#                       engine container is one docker network away. It replaced a bare socat
-#                       forward and keeps that forward's useful property: it listens on the
-#                       address the client dialled and passes `Host` through, so DevTools
-#                       accepts the IP literal and echoes it back in the websocket URL — no
-#                       rewriting. (websockify pulls python3 in anyway; named for the reader.)
+# python3             — runs browser-auth-proxy.py, the bearer-token door in front of both ports:
+#                       neither CDP nor VNC authenticates anything of its own, and the engine
+#                       container is one docker network away
 # procps              — the entrypoint's process supervision
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl gnupg procps \

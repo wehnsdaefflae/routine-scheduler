@@ -7,6 +7,8 @@ import json
 
 from playwright.sync_api import expect
 
+from .helpers import until
+
 
 def _say_event(run_dir, say, *, turn=1, phase=""):
     with (run_dir / "transcript.jsonl").open("a", encoding="utf-8") as fh:
@@ -60,3 +62,40 @@ def test_the_shortcut_is_visible_in_the_box_it_opens(ui, ui_page):
     ui_page.reload()
     ui_page.wait_for_selector("#global-search input")
     expect(ui_page.locator(".gsearch .gs-key")).to_be_hidden()
+
+
+def test_a_click_elsewhere_drops_the_search_still_in_flight(ui, ui_page):
+    """An answer that lands after the reader turned away must not open the dropdown over the page."""
+    held = []
+    ui_page.route("**/api/search?*", held.append)
+    ui_page.goto(f"{ui.url}/#/routines")
+    box = ui_page.locator("#global-search input")
+    box.fill("zebra")
+    until(lambda: held, what="the search to be asked for", page=ui_page)
+    ui_page.locator("h1").click()
+    with ui_page.expect_response("**/api/search?*"):
+        held[0].fulfill(json={"hits": []})
+    ui_page.wait_for_timeout(300)
+    expect(box).to_have_attribute("aria-expanded", "false")
+
+    box.focus()                                      # what the box still says is asked again
+    until(lambda: len(held) > 1, what="the search on return", page=ui_page)
+    held[1].fulfill(json={"hits": []})
+    expect(ui_page.locator(".gs-pop .gs-empty")).to_contain_text("no matches")
+
+
+def test_the_keyboard_walks_the_hits_from_either_end_and_enter_follows(ui, ui_page):
+    hits = [{"kind": "ledger", "home": "routine", "slug": slug, "snippet": "zebra"}
+            for slug in ("uir", "second", "third")]
+    ui_page.route("**/api/search?*", lambda route: route.fulfill(json={"hits": hits}))
+    ui_page.goto(f"{ui.url}/#/stats")
+    box = ui_page.locator("#global-search input")
+    box.fill("zebra")
+    expect(ui_page.locator(".gs-hit")).to_have_count(3)
+    box.press("ArrowUp")                                          # from none: the last one
+    expect(box).to_have_attribute("aria-activedescendant", "gs-opt-2")
+    box.press("ArrowDown")
+    expect(ui_page.locator(".gs-hit.active")).to_have_attribute("href", "#/routine/uir")
+    box.press("Enter")
+    ui_page.wait_for_url(f"{ui.url}/#/routine/uir")
+    expect(ui_page.locator(".gs-pop")).to_be_hidden()

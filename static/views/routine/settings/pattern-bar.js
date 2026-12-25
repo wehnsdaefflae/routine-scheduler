@@ -1,263 +1,236 @@
-// The PATTERN leads a routine's settings: which library pattern it follows, how far it departs
-// from it, and the three ways to change that — have the system recommend one, save these values
-// as a new pattern, or follow another pattern. Plus the banner over a pending proposal.
+// The PATTERN leads a routine's settings: which library pattern it follows, how far it departs from
+// it, and three acts — have one recommended, save these values as a new one, follow another.
 //
-// A pattern is a REFERENCE the page reads the routine's own values against, never a layer: the
-// routine's file holds every value; "follow another pattern" only PROPOSES the values that
-// pattern carries — they are accepted with the page's one accept, like every other change. So
-// nothing in this bar writes a setting; the one write it makes is "Save as new pattern", which
-// adds a document to the LIBRARY from values the routine already holds.
+// A pattern is a REFERENCE the routine's own values are read against, never a layer under them:
+// following one only PROPOSES its values, which wait for the page's accept like every change. The
+// one write made here adds a pattern to the LIBRARY from values the routine already holds.
 
 import { api } from "/static/data/api.js";
 import { confirmDialog } from "/static/components/ui/dialog.js";
 import { reveal } from "/static/components/settings/field.js";
 import { describe } from "/static/components/settings/digest.js";
-import { el, toast, toastError, when } from "/static/lib/util.js";
-
-let catalogue = null;                     // GET /api/patterns, once per page
-export function loadPatterns() {
-  catalogue ??= api("/api/patterns").then((d) => d.patterns || [])
-    .catch((err) => { catalogue = null; throw err; });
-  return catalogue;
-}
-export function forgetPatterns() { catalogue = null; }
+import { plural } from "/static/lib/format.js";
+import { el, toast, toastError } from "/static/lib/util.js";
 
 const REPLACES = "It replaces the changes you have not accepted yet.";
 
-/** Scroll to every field that departs from the pattern — opening the folds they sit in — and
- *  flash them. The first one lands in the middle of the screen. */
+let catalogue = null;                // the library's patterns, read once per page load
+function loadPatterns() {
+  catalogue ??= api("/api/patterns").then((d) => d.patterns || [])
+    .catch((err) => { catalogue = null; throw err; });      // a failed read is asked again
+  return catalogue;
+}
+
+/** Bring the reader to the first field that departs from the pattern, and light up all of them. */
 function showOverrides() {
   const nodes = [...document.querySelectorAll(".sf-field.sf-override")];
   nodes.slice(1).forEach((n) => reveal(n, { flash: true }));
   reveal(nodes[0]);
 }
 
+/** patternBar(form) → node, repainted from the form. The tray under the buttons holds one thing at
+ *  a time: the save form, the picker, or a recommendation's progress and failure. */
 export function patternBar(form) {
   const head = el("div", { class: "pb-head" });
-  const acts = el("div", { class: "pb-acts" });
   const status = el("div", { class: "pb-status" });
   const tray = el("div", { class: "pb-tray" });
-  const node = el("div", { class: "pattern-bar", "data-pattern-bar": "" }, head, acts, status, tray);
-  let titles = {};
-  loadPatterns().then((ps) => { titles = Object.fromEntries(ps.map((p) => [p.slug, p.title])); paint(); })
-    .catch(() => { /* the bar reads without titles; the picker says why when opened */ });
-
-  const recommendBtn = el("button", { type: "button", class: "btn", "data-recommend": "",
-    onclick: recommend }, "Recommend for this routine");
-  const saveBtn = el("button", { type: "button", class: "btn", "data-save-pattern": "",
-    onclick: () => openTray(saveForm()) }, "Save as new pattern");
-  const followBtn = el("button", { type: "button", class: "btn", "data-follow-pattern": "",
-    onclick: () => openTray(followPicker()) }, "Follow another pattern");
-  acts.append(recommendBtn, saveBtn, followBtn);
-
-  function openTray(content) {
+  const closeTray = () => tray.replaceChildren();
+  const openTray = (content) => {
     tray.replaceChildren(content);
     content.querySelector("input,select,button")?.focus();
+  };
+  const recommendBtn = el("button", { type: "button", class: "btn", "data-recommend": "",
+    onclick: () => recommend(form, recommendBtn, tray) }, "Recommend for this routine");
+  const saveBtn = el("button", { type: "button", class: "btn", "data-save-pattern": "",
+    onclick: () => openTray(saveForm(form, { onSaved: readTitles, close: closeTray })) },
+    "Save as new pattern");
+  const followBtn = el("button", { type: "button", class: "btn", "data-follow-pattern": "",
+    onclick: () => openTray(followPicker(form, closeTray)) }, "Follow another pattern");
+
+  let titles = {};
+  const titleOf = (slug) => titles[slug] || slug;
+  function readTitles() {
+    loadPatterns().then((patterns) => {
+      titles = Object.fromEntries(patterns.map((p) => [p.slug, p.title]));
+      paint();
+    }).catch(() => { /* the bar reads without titles; the picker says why when opened */ });
   }
-  const closeTray = () => tray.replaceChildren();
 
   function paint() {
-    const p = form.pattern;
-    const d = form.payload;
-    const over = d.overrides || [];
-    head.replaceChildren(...[
-      el("div", { class: "pb-kicker" }, "settings pattern"),
-      el("div", { class: "pb-title" }, p ? p.title : d.pattern_missing ? "its pattern was deleted"
-                                                   : "follows no pattern"),
-      p ? el("div", { class: "pb-summary prose" }, p.summary) : null,
-      p ? el("div", { class: "pb-meta" },
-            el("span", {}, "built around the workflow "), el("code", {}, p.workflow || "—"),
-            p.when ? el("span", { class: "pb-when" }, ` · pick it when: ${p.when}`) : null)
-        : el("div", { class: "pb-summary muted" }, d.pattern_missing
-            ? "The pattern this routine named is no longer in the library. Nothing changed: every "
-              + "value on this page was always the routine's own. Follow another pattern, or save "
-              + "these values as a new one."
-            : "Every value on this page is the routine's own, read against no pattern. Have one "
-              + "recommended, follow one from the library, or save these values as a new pattern."),
-      p ? el("div", { class: "pb-diff" }, over.length
-            ? el("button", { type: "button", class: "pb-overrides", "data-overrides": String(over.length),
-                title: over.map((k) => form.meta(k)?.label || k).join(", "),
-                onclick: showOverrides },
-                `${over.length} value${over.length === 1 ? "" : "s"} differ${over.length === 1 ? "s" : ""} from it`)
-            : el("span", { class: "muted small", "data-overrides": "0" },
-                "every value it carries is the routine's too"))
-        : null,
-    ].filter(Boolean));
-    // Save as new pattern: offered exactly when the routine's SAVED values match no pattern in
-    // the library — and only over saved values, because that is what the server copies.
+    head.replaceChildren(...headLines(form));
+    // a pattern is saved from what the routine HOLDS, and only where no pattern holds it yet
     const pending = form.count() > 0;
-    const same = d.identical || [];
-    saveBtn.disabled = pending || !d.save_as_enabled;
+    saveBtn.disabled = pending || !form.payload.save_as_enabled;
     saveBtn.title = pending
       ? "accept or discard your changes first — a pattern is saved from the values the routine holds"
-      : d.save_as_enabled ? "copy these values into the library as a new pattern this routine follows"
-      : p && same.includes(p.slug) ? "these values are exactly its own pattern — nothing new to save"
-      : `these values are exactly the pattern ${same.map((s) => titles[s] || s).join(", ")} — follow it instead`;
-    const sw = form.patternSwitch();
-    status.replaceChildren(...[
-      sw ? el("div", { class: "pb-switch", "data-pattern-switch": form.pendingPattern },
-        form.pendingPattern
-          ? `on accept, this routine follows ${titles[form.pendingPattern] || form.pendingPattern}`
-          : "on accept, this routine follows no pattern") : null,
-    ].filter(Boolean));
+      : saveTitle(form, titleOf);
+    status.replaceChildren(...(form.patternSwitch()
+      ? [el("div", { class: "pb-switch", "data-pattern-switch": form.pendingPattern },
+          form.pendingPattern ? `on accept, this routine follows ${titleOf(form.pendingPattern)}`
+            : "on accept, this routine follows no pattern")] : []));
   }
 
-  async function recommend() {
-    if (form.count() && !(await confirmDialog(
-      `Recommend settings for this routine? ${REPLACES}`, { confirmLabel: "recommend", danger: false }))) return;
-    closeTray();
-    recommendBtn.disabled = true;
-    const started = Date.now();
-    const line = el("span", {}, "reading the recipe against the pattern catalogue — this takes a "
-      + "minute or two; the page stays usable");
-    const clock = el("span", { class: "faint" });
-    const tick = setInterval(() => { clock.textContent = ` · ${Math.round((Date.now() - started) / 1000)}s`; }, 1000);
-    // the machine working, so SIGNAL — not the amber `.busy` a stalled stream wears
-    tray.replaceChildren(el("div", { class: "pb-busy", "data-recommend-busy": "" },
-      el("span", { class: "spinner", "aria-hidden": "true" }), el("span", {}, line, clock)));
-    try {
-      await form.recommend();
-      tray.replaceChildren();
-      toast(form.proposal ? "a proposal is waiting — each change is marked where it sits"
-        : "nothing to change — the recommendation matches what this routine holds", 5000);
-    } catch (err) {
-      // no response at all (a dropped connection, a proxy timeout) carries no status
-      tray.replaceChildren(el("div", { class: "pb-error small", "data-recommend-error": "" },
-        err?.status === undefined
-          ? "The recommender did not answer — the connection closed before it finished reading "
-            + "the whole recipe with the system model. Try again in a moment; everything else on "
-            + "this page works without it."
-          : `No recommendation: ${err.message}`));
-    } finally {
-      clearInterval(tick);
-      recommendBtn.disabled = false;
-    }
-  }
-
-  function saveForm() {
-    const title = el("input", { type: "text", placeholder: "a name, e.g. Mailbox watcher",
-      "data-pattern-title": "", "data-nopersist": true });
-    const summary = el("input", { type: "text",
-      placeholder: "one line — what a routine on this pattern does", "data-pattern-summary": "",
-      "data-nopersist": true });
-    const whenIn = el("input", { type: "text", placeholder: "optional — when to pick it",
-      "data-nopersist": true });
-    const keys = form.payload.save_as_fields || [];
-    const boxes = keys.map((k) => ({ k, box: el("input", { type: "checkbox", checked: "",
-      "data-nopersist": true }) }));
-    const save = el("button", { type: "button", class: "btn primary", "data-pattern-save": "",
-      onclick: async () => {
-        if (!title.value.trim() || !summary.value.trim()) {
-          toast("a pattern needs a name and a one-line summary", 3500, { error: true });
-          return;
-        }
-        save.disabled = true;
-        try {
-          const r = await form.saveAsPattern({ title: title.value.trim(), summary: summary.value.trim(),
-            when: whenIn.value.trim(), fields: boxes.filter((b) => b.box.checked).map((b) => b.k) });
-          forgetPatterns();
-          loadPatterns().then((ps) => { titles = Object.fromEntries(ps.map((p) => [p.slug, p.title])); paint(); })
-            .catch(() => {});
-          closeTray();
-          toast(`saved as the pattern ${r.pattern?.title || title.value.trim()} — this routine follows it now`, 5000);
-        } catch (err) { toastError(err, 6000); save.disabled = false; }
-      } }, "save pattern");
-    return el("div", { class: "pb-form", "data-pattern-form": "" },
-      el("div", { class: "muted small" },
-        "The values this routine holds now become a new pattern in the library, which the "
-        + "routine follows from then on. A pattern is never edited afterwards — a different set of values is saved as "
-        + "another new one."),
-      el("label", { class: "field" }, el("span", {}, "name"), title),
-      el("label", { class: "field" }, el("span", {}, "summary"), summary),
-      el("label", { class: "field" }, el("span", {}, "pick it when"), whenIn),
-      el("details", { class: "pb-fields" },
-        el("summary", { class: "small" }, `the ${keys.length} settings it carries`),
-        el("div", { class: "pb-field-list" }, ...boxes.map(({ k, box }) =>
-          el("label", { class: "row small", style: "gap:6px" }, box,
-            el("span", {}, form.meta(k)?.label || k),
-            el("span", { class: "faint" }, describe(k, form.saved(k))))))),
-      el("div", { class: "row", style: "gap:8px" }, save,
-        el("button", { type: "button", class: "btn ghost", onclick: closeTray }, "cancel")));
-  }
-
-  function followPicker() {
-    const box = el("div", { class: "pb-picker", "data-pattern-picker": "" },
-      el("div", { class: "muted small" }, "loading the library's patterns…"));
-    loadPatterns().then((ps) => {
-      const current = form.pattern?.slug || "";
-      box.replaceChildren(
-        el("div", { class: "muted small" },
-          "Following a pattern PROPOSES the values it carries that differ from this routine's. "
-          + "Nothing changes until you accept them at the foot of the page."),
-        ...ps.map((p) => el("div", { class: `pb-choice${p.slug === current ? " current" : ""}`,
-          "data-pattern": p.slug },
-          el("div", { class: "pb-choice-main" },
-            el("div", { class: "pb-choice-title" }, p.title,
-              p.slug === current ? el("span", { class: "faint small" }, " · followed now") : null),
-            el("div", { class: "prose small" }, p.summary),
-            el("div", { class: "faint small" }, `${p.workflow} · ${(p.followers || []).length} `
-              + `routine${(p.followers || []).length === 1 ? "" : "s"} follow it`)),
-          p.slug === current ? null
-            : el("button", { type: "button", class: "btn small", "data-propose": p.slug,
-                onclick: () => follow(p) }, "propose"))),
-        el("div", { class: "row" },
-          el("button", { type: "button", class: "btn ghost small", onclick: closeTray }, "close")));
-    }).catch((err) => box.replaceChildren(el("div", { class: "pb-error small" },
-      `could not read the library's patterns: ${err.message}`)));
-    return box;
-  }
-
-  async function follow(p) {
-    if (form.count() && !(await confirmDialog(`Propose following ${p.title}? ${REPLACES}`,
-      { confirmLabel: "propose", danger: false }))) return;
-    try {
-      await form.follow(p.slug);
-      closeTray();
-      toast(form.proposal ? `following ${p.title} is proposed — check the changes, then accept`
-        : `${p.title} carries exactly this routine's values`, 5000);
-    } catch (err) { toastError(err); }
-  }
-
+  readTitles();
   paint();
   form.subscribe(paint);
-  return node;
+  return el("div", { class: "pattern-bar", "data-pattern-bar": "" }, head,
+    el("div", { class: "pb-acts" }, recommendBtn, saveBtn, followBtn), status, tray);
 }
 
-/** The banner over a PENDING proposal — creation's "check the changes i recommend.", a
- *  recommendation, or a proposed pattern switch. Hidden when there is none. */
-export function draftBanner(form) {
-  const node = el("div", { class: "draft-banner", "data-draft-banner": "", hidden: true });
-  // settings/drafts.py's `source`, as its three writers spell it
-  const SOURCE = { creation: "written when the routine was created",
-                   recommend: "recommended for this routine", follow: "proposed by a pattern switch" };
-  function paint() {
-    const p = form.proposal;
-    node.hidden = !p;
-    if (!p) { node.replaceChildren(); return; }
-    const n = Object.keys(p.changes || {}).length;
-    node.replaceChildren(...[
-      el("div", { class: "db-message" }, p.message || "pending changes"),
-      p.reason ? el("div", { class: "db-reason prose" }, p.reason) : null,
-      el("div", { class: "db-meta" },
-        `${n} change${n === 1 ? "" : "s"}${p.pattern ? " and a pattern switch" : ""} · `,
-        SOURCE[p.source] || p.source || "proposed", p.created ? " · " : "",
-        p.created ? when(p.created) : null),
-      el("div", { class: "db-how small" },
-        "Each proposed value is filled into its control below and marked as a change, with the "
-        + "reason beside it. Edit or revert any of them; nothing is applied until you press "
-        + "accept changes at the foot of the page."),
-      el("div", { class: "row", style: "gap:8px" },
-        el("button", { type: "button", class: "btn small", onclick: () =>
-          reveal(document.querySelector(".sf-field.sf-changed") || document.querySelector("[data-pattern-switch]")) },
-          "show the first change"),
-        el("button", { type: "button", class: "btn small ghost", "data-discard-proposal": "",
-          onclick: async () => {
-            try { await form.discardProposal(); toast("proposal discarded — your own edits stay"); }
-            catch (err) { toastError(err); }
-          } }, "discard proposal")),
-    ].filter(Boolean));
+function headLines(form) {
+  const p = form.pattern;
+  const { overrides = [], pattern_missing: missing } = form.payload;
+  const kicker = el("div", { class: "pb-kicker" }, "settings pattern");
+  if (!p) {
+    return [kicker,
+      el("div", { class: "pb-title" }, missing ? "its pattern was deleted" : "follows no pattern"),
+      el("div", { class: "pb-summary muted" }, missing
+        ? "The pattern this routine named is no longer in the library. Nothing changed: every "
+          + "value on this page was always the routine's own. Follow another pattern, or save "
+          + "these values as a new one."
+        : "Every value on this page is the routine's own, read against no pattern. Have one "
+          + "recommended, follow one from the library, or save these values as a new pattern.")];
   }
-  paint();
-  form.subscribe(paint);
-  return node;
+  const n = overrides.length;
+  return [kicker,
+    el("div", { class: "pb-title" }, p.title),
+    el("div", { class: "pb-summary prose" }, p.summary),
+    el("div", { class: "pb-meta" },
+      el("span", {}, "built around the workflow "), el("code", {}, p.workflow || "—"),
+      p.when ? el("span", { class: "pb-when" }, ` · pick it when: ${p.when}`) : null),
+    el("div", { class: "pb-diff" }, n
+      ? el("button", { type: "button", class: "pb-overrides", "data-overrides": String(n),
+          title: overrides.map((k) => form.meta(k)?.label || k).join(", "), onclick: showOverrides },
+          `${plural(n, "value")} ${n === 1 ? "differs" : "differ"} from it`)
+      : el("span", { class: "muted small", "data-overrides": "0" },
+          "every value it carries is the routine's too"))];
+}
+
+function saveTitle(form, titleOf) {
+  const { save_as_enabled: enabled, identical = [] } = form.payload;
+  if (enabled) return "copy these values into the library as a new pattern this routine follows";
+  return identical.includes(form.pattern?.slug)
+    ? "these values are exactly its own pattern — nothing new to save"
+    : `these values are exactly the pattern ${identical.map(titleOf).join(", ")} — follow it instead`;
+}
+
+/** Ask before an act that replaces the pending changes; true when there are none to lose. */
+async function mayReplace(form, question, confirmLabel) {
+  return !form.count() || confirmDialog(`${question} ${REPLACES}`, { confirmLabel, danger: false });
+}
+
+/** "Recommend for this routine": one slow request, its elapsed time shown in the tray. */
+async function recommend(form, button, tray) {
+  if (!(await mayReplace(form, "Recommend settings for this routine?", "recommend"))) return;
+  button.disabled = true;
+  const started = Date.now();
+  const clock = el("span", { class: "faint" });
+  const tick = setInterval(() => {
+    clock.textContent = ` · ${Math.round((Date.now() - started) / 1000)}s`;
+  }, 1000);
+  tray.replaceChildren(el("div", { class: "pb-busy", "data-recommend-busy": "" },
+    el("span", { class: "spinner", "aria-hidden": "true" }),
+    el("span", {}, el("span", {}, "reading the recipe against the pattern catalogue — this takes a "
+      + "minute or two; the page stays usable"), clock)));
+  try {
+    await form.recommend();
+    tray.replaceChildren();
+    toast(form.proposal ? "a proposal is waiting — each change is marked where it sits"
+      : "nothing to change — the recommendation matches what this routine holds", 5000);
+  } catch (err) {
+    // no answer at all (a dropped connection, a proxy timeout) carries no status
+    tray.replaceChildren(el("div", { class: "pb-error small", "data-recommend-error": "" },
+      err?.status === undefined
+        ? "The recommender did not answer — the connection closed before it finished reading "
+          + "the whole recipe with the system model. Try again in a moment; everything else on "
+          + "this page works without it."
+        : `No recommendation: ${err.message}`));
+  } finally {
+    clearInterval(tick);
+    button.disabled = false;
+  }
+}
+
+/** The form that names a new pattern and picks which of the routine's settings it carries. */
+function saveForm(form, { onSaved, close }) {
+  const input = (placeholder, attrs = {}) =>
+    el("input", { type: "text", placeholder, "data-nopersist": true, ...attrs });
+  const title = input("a name, e.g. Mailbox watcher", { "data-pattern-title": "" });
+  const summary = input("one line — what a routine on this pattern does", { "data-pattern-summary": "" });
+  const whenToPick = input("optional — when to pick it");
+  const fields = (form.payload.save_as_fields || []).map((key) =>
+    ({ key, box: el("input", { type: "checkbox", checked: "", "data-nopersist": true }) }));
+  const save = el("button", { type: "button", class: "btn primary", "data-pattern-save": "",
+    onclick: submit }, "save pattern");
+
+  async function submit() {
+    const name = title.value.trim();
+    if (!name || !summary.value.trim()) {
+      toast("a pattern needs a name and a one-line summary", 3500, { error: true });
+      return;
+    }
+    save.disabled = true;
+    try {
+      const saved = await form.saveAsPattern({ title: name, summary: summary.value.trim(),
+        when: whenToPick.value.trim(), fields: fields.filter((f) => f.box.checked).map((f) => f.key) });
+      catalogue = null;
+      onSaved();
+      close();
+      toast(`saved as the pattern ${saved.pattern?.title || name} — this routine follows it now`, 5000);
+    } catch (err) { toastError(err, 6000); save.disabled = false; }
+  }
+
+  const labelled = (label, node) => el("label", { class: "field" }, el("span", {}, label), node);
+  return el("div", { class: "pb-form", "data-pattern-form": "" },
+    el("div", { class: "muted small" },
+      "The values this routine holds now become a new pattern in the library, which the "
+      + "routine follows from then on. A pattern is never edited afterwards — a different set of values is saved as "
+      + "another new one."),
+    labelled("name", title), labelled("summary", summary), labelled("pick it when", whenToPick),
+    el("details", { class: "pb-fields" },
+      el("summary", { class: "small" }, `the ${fields.length} settings it carries`),
+      el("div", { class: "pb-field-list" }, ...fields.map(({ key, box }) =>
+        el("label", { class: "row small", style: "gap:6px" }, box,
+          el("span", {}, form.meta(key)?.label || key),
+          el("span", { class: "faint" }, describe(key, form.saved(key))))))),
+    el("div", { class: "row", style: "gap:8px" }, save,
+      el("button", { type: "button", class: "btn ghost", onclick: close }, "cancel")));
+}
+
+/** The library's patterns, each with a button that proposes following it. */
+function followPicker(form, close) {
+  const box = el("div", { class: "pb-picker", "data-pattern-picker": "" },
+    el("div", { class: "muted small" }, "loading the library's patterns…"));
+  loadPatterns().then((patterns) => box.replaceChildren(
+    el("div", { class: "muted small" },
+      "Following a pattern PROPOSES the values it carries that differ from this routine's. "
+      + "Nothing changes until you accept them at the foot of the page."),
+    ...patterns.map((p) => patternChoice(p, p.slug === form.pattern?.slug, () => follow(form, p, close))),
+    el("div", { class: "row" },
+      el("button", { type: "button", class: "btn ghost small", onclick: close }, "close")),
+  )).catch((err) => box.replaceChildren(el("div", { class: "pb-error small" },
+    `could not read the library's patterns: ${err.message}`)));
+  return box;
+}
+
+function patternChoice(p, followed, propose) {
+  return el("div", { class: `pb-choice${followed ? " current" : ""}`, "data-pattern": p.slug },
+    el("div", { class: "pb-choice-main" },
+      el("div", { class: "pb-choice-title" }, p.title,
+        followed ? el("span", { class: "faint small" }, " · followed now") : null),
+      el("div", { class: "prose small" }, p.summary),
+      el("div", { class: "faint small" },
+        `${p.workflow} · ${plural((p.followers || []).length, "routine")} follow it`)),
+    followed ? null : el("button", { type: "button", class: "btn small", "data-propose": p.slug,
+      onclick: propose }, "propose"));
+}
+
+async function follow(form, pattern, close) {
+  if (!(await mayReplace(form, `Propose following ${pattern.title}?`, "propose"))) return;
+  try {
+    await form.follow(pattern.slug);
+    close();
+    toast(form.proposal ? `following ${pattern.title} is proposed — check the changes, then accept`
+      : `${pattern.title} carries exactly this routine's values`, 5000);
+  } catch (err) { toastError(err); }
 }

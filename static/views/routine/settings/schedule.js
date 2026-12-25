@@ -1,9 +1,5 @@
-// Routine settings — SCHEDULE & GATE: when this routine fires and whether a scheduled fire
-// becomes a run at all.
-//
-// Open on arrival, with the Goal group: when it runs and when it is finished are the two
-// questions most visits come with. Behind its "more" menu: triggers (event-driven fires), the
-// one-shot future run, and the improvement opt-in.
+// The SCHEDULE & GATE group: when this routine fires and whether a scheduled fire becomes a run at
+// all. Behind its "more" menu: triggers, a one-shot run, and two standing switches.
 
 import { api } from "/static/data/api.js";
 import { el, toast, toastError, when } from "/static/lib/util.js";
@@ -15,6 +11,15 @@ import { scheduleEditor } from "/static/components/settings/schedule.js";
 import { scheduleOnceCard } from "/static/views/routine/settings/schedule-once.js";
 import { triggersEditor } from "/static/views/routine/settings/triggers.js";
 
+/** A yes/no setting that is ON unless it was switched off. */
+function switchField(form, key, attr, label) {
+  return fieldBlock(form, key, (value, set) => {
+    const box = el("input", { type: "checkbox", checked: value !== false, [attr]: "",
+      onchange: () => set(box.checked) });
+    return el("label", { class: "row", style: "gap:8px" }, box, el("span", {}, label));
+  });
+}
+
 export function scheduleGroup(ctx) {
   const { slug, d, form } = ctx;
   const nextFireLine = el("div", { class: "muted mt small", "data-next-fire": "" });
@@ -23,64 +28,47 @@ export function scheduleGroup(ctx) {
   paintNext();
   ctx.onHead(paintNext);
 
-  // D71: a member of a SCHEDULED lane is "lane managed" — the lane's clock decides when it
-  // fires, so the cadence select locks on that state (Disabled stays: switching the routine off
-  // does not touch the lane). The one schedule edit left to it is an ACTION, not a setting:
-  // clearing a cron the lane already suppresses changes no firing, so it saves on its own button
-  // (the surface's `schedule:cron` row sends the reader there) and the draft re-reads after it.
-  const schedule = fieldBlock(form, "schedule", (value, set) => {
-    const spec = value || {};
-    return scheduleEditor(spec.friendly || { frequency: "manual" }, d.server_tz, {
+  // In a scheduled lane the lane decides when this routine fires, so the cadence is locked and only
+  // Disabled stays a choice. Clearing the cron the lane overrides changes no firing: it is an
+  // action, saved by its own button.
+  async function clearCron() {
+    try {
+      await api(`/api/routines/${slug}`, { method: "PATCH",
+        body: { schedule: { friendly: { frequency: "manual" } } } });
+      toast("stored cron cleared — this routine goes on firing with its lane");
+      await form.reload();
+      ctx.refreshHead();
+      ctx.refreshSurface();
+    } catch (err) {
+      toastError(err);
+      throw err;              // the editor keeps its button live for another try
+    }
+  }
+  const schedule = fieldBlock(form, "schedule", (value, set) =>
+    scheduleEditor(value?.friendly || { frequency: "manual" }, d.server_tz, {
       laneManaged: d.lane_managed || null, allowDisabled: true,
-      onChange: set,
-      onClearCron: async () => {
-        try {
-          await api(`/api/routines/${slug}`, { method: "PATCH",
-            body: { schedule: { friendly: { frequency: "manual" } } } });
-          toast("stored cron cleared — this routine goes on firing with its lane");
-          await ctx.reloadSettings();
-          ctx.refreshHead();
-          ctx.refreshSurface();   // the `schedule:cron` row that sent the reader here is closed
-        } catch (err) {
-          toastError(err);
-          throw err;              // the editor keeps its button live for another try
-        }
-      } }).node;
-  });
+      onChange: set, onClearCron: clearCron }).node);
 
   const gate = fieldBlock(form, "run_gate", (value, set) =>
-    gateEditor({ slug, value, onChange: set }).node);
+    gateEditor({ slug, value, onChange: set }));
 
   const triggers = fieldBlock(form, "triggers", (value, set) =>
     triggersEditor({ value, described: d.triggers || [], set }));
   ctx.onDetail(() => triggers.redraw());   // an accepted webhook has its URL now
 
-  const improve = fieldBlock(form, "improve", (value, set) => {
-    const box = el("input", { type: "checkbox", checked: value !== false ? "" : null,
-      "data-improve": "", onchange: () => set(box.checked) });
-    return el("label", { class: "row", style: "gap:8px" }, box,
-      el("span", {}, "include in improvement — the routine-improver meta routine visits this "
-        + "routine and may refine its recipe"));
-  });
+  const improve = switchField(form, "improve", "data-improve",
+    "include in improvement — the routine-improver meta routine visits this "
+    + "routine and may refine its recipe");
+  const chaining = switchField(form, "chain_actions", "data-chain-actions",
+    "action chaining — a reply's actions run in order, in one turn, stopping "
+    + "at the first that fails; off runs only the first action of each reply");
 
-  // ACTION CHAINING (D203): on for every routine, and this is the off switch the operator
-  // asked for — "on for every routine but can be toggled off in the routine settings".
-  const chaining = fieldBlock(form, "chain_actions", (value, set) => {
-    const box = el("input", { type: "checkbox", checked: value !== false ? "" : null,
-      "data-chain-actions": "", onchange: () => set(box.checked) });
-    return el("label", { class: "row", style: "gap:8px" }, box,
-      el("span", {}, "action chaining — a reply's actions run in order, in one turn, stopping "
-        + "at the first that fails; off runs only the first action of each reply"));
-  });
-
-  const node = settingsGroup({
+  const moreKeys = ["triggers", "improve", "chain_actions"];
+  return settingsGroup({
     form, title: "Schedule & gate", hint: "when it fires · whether a fire becomes a run",
     open: true,
-    keys: ["schedule", "run_gate", "triggers", "improve", "chain_actions"],
-    moreKeys: ["triggers", "improve", "chain_actions"],
-    digest: () => [describe("triggers", form.get("triggers")),
-                   describe("improve", form.get("improve")),
-                   describe("chain_actions", form.get("chain_actions"))].join(" · "),
+    keys: ["schedule", "run_gate", ...moreKeys], moreKeys,
+    digest: () => moreKeys.map((key) => describe(key, form.get(key))).join(" · "),
     sections: [
       ...settingsSection({ title: "Schedule", id: "schedule" },
         "when this routine runs on its own — a cron-like cadence in the server's timezone, plus "
@@ -117,5 +105,4 @@ export function scheduleGroup(ctx) {
         chaining.node),
     ],
   });
-  return node;
 }

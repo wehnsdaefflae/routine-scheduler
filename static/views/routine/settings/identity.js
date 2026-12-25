@@ -1,11 +1,8 @@
-// Routine settings — IDENTITY & RECIPE: what the routine is called and how it is found — name,
-// description, tags. Behind "more": where it came
-// from (read-only), its recipe files, and its state and ledger.
+// The IDENTITY & RECIPE group: name, description and tags. Behind "more": where the routine came
+// from, its recipe files, and its state and ledger.
 //
-// The recipe editor is an ACTION on files the routine owns, not a setting: it takes effect at
-// once, on its own button. How the recipe's versions have DONE — the health table, its roll-back
-// and the cautions' tallies — is development information and lives in the routine's development
-// view (#/changes/<slug>, views/changes/routine.js), not on this production page.
+// The recipe editor is an ACTION on files the routine owns: it saves at once, on its own button.
+// How the recipe's versions did is the development view's to say, not this page's.
 
 import { el, skeleton } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
@@ -26,7 +23,8 @@ function textField(node, { required, set, hint }) {
   return el("div", {}, node, problem);
 }
 
-export function identityGroup(ctx, { titleH1, recipeFile = "" }) {
+/** `recipeFile` is the recipe file a deep link opens; the group then arrives unfolded. */
+export function identityGroup(ctx, { recipeFile = "" } = {}) {
   const { slug, d, form } = ctx;
 
   const name = fieldBlock(form, "name", (value, set) => textField(
@@ -43,7 +41,6 @@ export function identityGroup(ctx, { titleH1, recipeFile = "" }) {
   const tags = fieldBlock(form, "tags", (value, set) =>
     tagsEditor(value || [], async (next) => set(next)));
 
-  // -- origin: the library workflow this routine was generated from (provenance only)
   const wf = d.workflow_ref || {};
   const origin = el("div", {},
     el("span", { class: "ref-tag" }, wf.slug || "hand-authored"),
@@ -54,14 +51,13 @@ export function identityGroup(ctx, { titleH1, recipeFile = "" }) {
           : "its origin workflow is no longer in this library — the recipe is the routine's OWN")
         : "written directly, not generated from a library workflow"));
 
-  // -- recipe: the routine's OWN workflow files — a navigable tree; edits save at once
   const navCol = el("div", { class: "recipe-navcol" }, skeleton(["80%", "60%", "70%"]));
   const editorCol = el("div", { class: "recipe-editorcol" },
     el("div", { class: "muted small" }, "pick a file on the left to view or edit it"));
   // the file tree's resize grip goes in beside it, so the pair needs its wrapper first
   const recipeWrap = el("div", { class: "recipe-wrap" }, navCol, editorCol);
   wireRecipeNav(navCol);
-  mountRecipe(navCol, editorCol, slug, recipeFile);
+  ctx.addDisposer(mountRecipe(navCol, editorCol, slug, recipeFile));
 
   const stateFiles = (d.files?.state) || [];
   const node = settingsGroup({
@@ -97,9 +93,6 @@ export function identityGroup(ctx, { titleH1, recipeFile = "" }) {
           el("pre", { class: "doc mt" }, d.ledger_tail || "(empty)"))),
     ],
   });
-  // the header shows the name: it follows the accepted value, not the draft
-  ctx.onDetail(() => { titleH1.textContent = d.name || slug; });
-  // a deep link to one recipe file (#/routine/<slug>?file=…) lands with the recipe unfolded
   if (recipeFile) {
     node.open = true;
     for (const fold of node.querySelectorAll("details.rmore")) fold.open = true;

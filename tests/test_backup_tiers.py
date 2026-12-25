@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from backup_builders import SHM, _backup, _ok
+from backup_builders import SHM, _backup, _ok, backup_source
 from deploy_state_builders import DEPLOY, _env, _home
 
 
@@ -45,7 +45,7 @@ def test_the_unit_passes_the_local_tier_and_hands_the_offbox_one_through_the_env
     assert exec_line.endswith("${RSCHED_BACKUP_LOCAL}"), exec_line
     assert "bash -c" not in exec_line, exec_line
     # And the script reads the off-box tier from that same variable, so the unit needs no wrapper.
-    assert "RSCHED_MIRROR" in (DEPLOY / "backup.sh").read_text(encoding="utf-8")
+    assert "RSCHED_MIRROR" in backup_source()
 
 
 def test_an_explicit_empty_mirror_root_means_local_only_and_is_not_overridden(home, tmp_path):
@@ -232,7 +232,7 @@ def test_the_packing_floor_is_ours_because_gits_own_threshold_never_fires_here(h
         assert still == loose
         # The DEFAULT floor must be low enough to fire on the repos this host actually has: the
         # largest holds 4,344 loose objects and the median around 1,650.
-        source = (DEPLOY / "backup.sh").read_text(encoding="utf-8")
+        source = backup_source()
         default = int(source.split('GC_LOOSE_FLOOR="${GC_LOOSE_FLOOR:-')[1].split("}")[0])
         assert 0 < default <= 1000, (
             f"a default floor of {default} would not pack this host's repos, which is the no-op "
@@ -252,7 +252,7 @@ def test_the_packing_never_detaches_never_prunes_and_never_estimates():
     threshold — half of why this step was a nightly no-op. The count is ours; the gc after it is
     unconditional.
     """
-    source = (DEPLOY / "backup.sh").read_text(encoding="utf-8")
+    source = backup_source()
     invocation = source[source.index("if ! git -c "):source.index("could not be packed")]
     assert "gc.autoDetach=false" in invocation, (
         "a detached gc races the snapshot it is supposed to precede")
@@ -278,6 +278,8 @@ def test_packing_can_be_switched_off_and_a_failure_never_fails_the_night(home, t
         assert "GC_REPOS=0 — not packing" in off.stdout, off.stdout
         on = _backup(home, local, "2026-11-05", overrides={"SKIP_OFFBOX": "1"})
         _ok(on)                                     # the broken repo did not fail the night
+        (broken / "objects").rmdir()                # …nor one without even an object store
+        _ok(_backup(home, local, "2026-11-05", overrides={"SKIP_OFFBOX": "1"}))
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
@@ -285,7 +287,7 @@ def test_packing_can_be_switched_off_and_a_failure_never_fails_the_night(home, t
 def test_no_heredoc_in_deploy_substitutes_a_command_when_it_is_printed():
     """A hazard that fired for real on 2026-11-05, not a hypothetical."""
     offenders = []
-    for script in sorted(DEPLOY.glob("*.sh")):
+    for script in sorted(DEPLOY.rglob("*.sh")):
         lines = script.read_text(encoding="utf-8").splitlines()
         inside = None
         for number, line in enumerate(lines, 1):

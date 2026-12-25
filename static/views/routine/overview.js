@@ -1,7 +1,6 @@
-// A routine's state as sentences under its name — running, idle, off or done; when it fires
-// next; how its last run went; the lane it fires with — and its month's spend for the Settings
-// tab. Words, not tiles: silence means fine, so only a failed or stopped run or a live one wears
-// a colour (quiet.css `.word`).
+// A routine's state in sentences, under its name — running, idle, off or done; when it fires next;
+// how its last run went; the lane it fires with — and its month's spend. Words, not tiles: silence
+// means fine, so only a live run or one that failed or stopped wears a colour.
 
 import { api } from "/static/data/api.js";
 import { fmtNum, fmtUsd } from "/static/lib/format.js";

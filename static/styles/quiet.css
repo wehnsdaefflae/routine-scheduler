@@ -1,9 +1,8 @@
 /* The QUIET layer: what each screen keeps out of sight, and the few words that replace badges.
-   Its own stylesheet because base.css and views.css sit at their size ceilings. Silence means
-   fine — colour here marks only the three states that need the operator: waiting on you
-   (--summons), failed (--err), running now (--live). */
+   Silence means fine, so colour here marks only waiting on you (--summons), failed (--err) and
+   running now (--live). */
 
-/* ⋯ — the controls a screen keeps but rarely needs (components/ui/more-menu.js) */
+/* ⋯: the controls a screen keeps but rarely needs (components/ui/more-menu.js) */
 .more-menu { position: relative; display: inline-block; }
 .more-menu > summary {
   list-style: none; cursor: pointer; padding: 2px 10px; border-radius: var(--r2);
@@ -22,7 +21,7 @@
 }
 .more-pop .filterbar { flex-wrap: wrap; margin: 0; }
 
-/* A state said as a word, never as a badge */
+/* a state said as a word, never as a badge */
 .word { font-size: var(--t-s); margin-left: var(--s2); white-space: nowrap; }
 .word.summons { color: var(--summons); font-weight: 600; }
 .word.err { color: var(--err); }
@@ -41,7 +40,7 @@ td.last-cell { white-space: nowrap; }
 }
 .timeline .ribbon { padding: var(--s2) 0; background: none; }
 
-/* A page's tabs (components/ui/page-tabs.js): words on a hairline, the shown one underlined in ink */
+/* a page's tabs (components/ui/page-tabs.js): words on a hairline, the shown one underlined in ink */
 .page-tabs { display: flex; gap: var(--s5); margin: var(--s4) 0 var(--s4); border-bottom: 1px solid var(--rule); }
 .page-tab {
   background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
@@ -51,7 +50,7 @@ td.last-cell { white-space: nowrap; }
 .page-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .tab-count { margin-left: 6px; font-size: var(--t-s); color: var(--summons); }
 
-/* The routine page: its state as sentences, and the one box that talks to the next run */
+/* the routine page: its state as sentences, and the one box that talks to the next run */
 .status-line { margin: var(--s1) 0 0; color: var(--ink-2); font-size: var(--t-l); max-width: 72ch; }
 .status-line .word { margin-left: 0; font-size: inherit; }
 .nextrun { margin-bottom: var(--s5); }
@@ -62,8 +61,8 @@ table.runs-list th { background: none; }
   .msg-item:not(:hover):not(:focus-within) .msg-ops { opacity: 0; }
 }
 
-/* The run page: one column of transcript under a head that says what the run is; the composer
-   pinned to the foot of the viewport; other runs and the rarely-used levers behind menus */
+/* The run page: one column of transcript under a head that says what the run is, the composer
+   pinned to the foot of the viewport, and the rest behind menus. */
 .run-state { margin-left: 0; font-size: var(--t-l); }
 .runbar { font-size: var(--t-l); color: var(--ink-2); }
 .run-composer {
@@ -73,8 +72,8 @@ table.runs-list th { background: none; }
 .rr-menu .more-pop { width: 340px; max-height: min(70vh, 640px); overflow-y: auto; }
 .rr-menu > summary { font-size: var(--t-m); }
 .run-details { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--rule); padding-top: var(--s3); }
-.run-rail .rail-cap { text-transform: capitalize; }   /* one-word captions: sentence case */
-/* on a phone the tab bar is fixed to the foot, so the composer pins above it (base.css: 58px) */
+.run-rail .rail-cap { text-transform: capitalize; }   /* one-word captions, in sentence case */
+/* the phone's bottom bar is fixed to the foot, so the composer pins above it */
 @media (max-width: 860px) {
   .run-composer { bottom: calc(58px + max(4px, env(safe-area-inset-bottom))); }
 }

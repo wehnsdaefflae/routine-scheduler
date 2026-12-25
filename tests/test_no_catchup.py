@@ -102,4 +102,4 @@ def test_a_leftover_schedule_catchup_key_is_reported_and_read_by_nothing(make_ro
     assert cfg is not None and cfg.cron == "0 7 * * 1"
     assert "catchup" not in RoutineConfig.model_fields
     line = next(p for p in problems if p.startswith("schedule.catchup"))
-    assert "D237" in line and "skipped" in line and "(ignored)" in line
+    assert "was removed" in line and "skipped" in line and "(ignored)" in line

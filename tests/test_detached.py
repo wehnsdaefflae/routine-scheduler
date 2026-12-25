@@ -65,6 +65,26 @@ async def test_intake_idempotent_when_run_exists(tmp_path):
     assert not (server.background_home / ".requests" / "bg-1.json").exists()  # request consumed
 
 
+async def test_a_request_withdrawn_while_its_task_is_being_made_never_fires(tmp_path, monkeypatch):
+    """The cancel route removes the request file and answers "cancelled"; the manager may have
+    read that file already and be making the task in its thread."""
+    server = _server(tmp_path)
+    fr = DetachedFakeRunner()
+    mgr = DetachedManager(server, fr)
+    _request(server, "bg-1", _owner(server))
+    made = mgr._materialize
+
+    def withdrawn_meanwhile(*args):
+        cfg = made(*args)
+        (server.background_home / ".requests" / "bg-1.json").unlink()
+        return cfg
+
+    monkeypatch.setattr(mgr, "_materialize", withdrawn_meanwhile)
+    await mgr.tick()
+    assert fr.fired == []
+    assert not (server.background_home / "bg-1").exists()
+
+
 async def test_intake_and_gc_disk_work_runs_off_the_event_loop(tmp_path, monkeypatch):
     """Materializing a task reads the library and runs `git rev-parse` in it (a git call on the
     stalling disk can take a timeout plus its grace), and the gc removes a whole task dir. On

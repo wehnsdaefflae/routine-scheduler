@@ -1,9 +1,6 @@
-"""The Basic Catalog's EIGHTEEN COMPONENTS as drawn DOM — D310 step 3, the widgets' own coverage,
-beside `test_a2ui_render.py` which pins what the core owns and whose harness this imports: all
-eighteen mounted in one surface with no renderer error, the five interaction elements this console
-has no equivalent for today (Tabs, Modal, ChoicePicker, Slider, DateTimeInput) driven as a user
-drives them, a keystroke that writes the model and sends nothing, an input over a literal that is
-read-only rather than broken, and a failing `@checks` rule shown where a user reads it.
+"""The Basic Catalog's EIGHTEEN COMPONENTS as drawn DOM: all of them mounted in one surface with
+no renderer error, then the inputs, Tabs and Modal driven as a user drives them. What the core
+owns is pinned in `test_a2ui_render.py`.
 """
 
 from __future__ import annotations
@@ -15,18 +12,13 @@ from .a2ui_harness import BASIC, a2ui_page, drive
 
 @pytest.fixture
 def render_page(ui, ui_page):
-    """This module's own page, from the sibling's shared builder. The BUILDER is imported and the
-    fixture is declared here, rather than importing the fixture itself: a fixture crossing a
-    module boundary makes every test that takes it read as a redefinition (ruff F811), which is
-    the same reason `tests/test_backup_snapshots.py` hands out `share_root` as a builder."""
+    """This module's own page, from the shared builder."""
     return a2ui_page(ui, ui_page)
 
 
 def test_every_basic_catalog_component_renders_a_node(render_page):
-    """All EIGHTEEN components of the Basic Catalog, mounted in one surface: the operator chose
-    the full catalog ("We shouldn't be fixated on the controls we already use"), so the claim
-    being pinned is coverage — a component the registry lacks draws the renderer's own error node,
-    and this reads the DOM rather than the registry so a widget that throws is caught as well."""
+    """All eighteen components in one surface. It reads the DOM rather than the registry, because
+    a component the registry lacks and a widget that throws both draw the renderer's error node."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{
             surfaceId: "all", catalogId: "{BASIC}",
@@ -109,9 +101,8 @@ def test_every_basic_catalog_component_renders_a_node(render_page):
 
 
 def test_typing_in_a_field_writes_the_data_model_and_sends_nothing(render_page):
-    """Two-way binding is LOCAL — the spec is explicit that a keystroke sends nothing to the agent
-    and the value travels only when an action carries it — so this asserts both halves: the model
-    changed, and the outward channel stayed empty."""
+    """Two-way binding is LOCAL: a keystroke changes the model and sends nothing to the agent,
+    whose value travels only when an action carries it."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "typing", catalogId: "{BASIC}",
             dataModel: {{}},
@@ -142,14 +133,9 @@ def test_an_input_bound_to_a_literal_is_read_only_rather_than_broken(render_page
 
 
 def test_a_failing_check_is_shown_where_the_user_reads_it(render_page):
-    """`@checks` are evaluated on the renderer and the message belongs beside the field, not in a
-    console log: one element, one class, so a wrong field looks the same whichever catalog drew
-    it, and `aria-invalid` carries it to a screen reader. WHICH message is the spec's own rule and
-    it runs the way round that is easy to get backwards — a validation function's own message
-    WINS, and `CheckRule.message` is the FALLBACK used only when the result omits one (§"Dynamic
-    Boolean and CheckRule Coercion", rule 2, third bullet). Note for whoever reads the spec next:
-    its later summary section states the same rule in reverse, and this test follows the
-    normative coercion section rather than the summary."""
+    """A failing `@checks` rule is shown beside its field and carried to a screen reader by
+    `aria-invalid`. The validation function's own message WINS and `CheckRule.message` is the
+    fallback, by the spec's normative coercion section (its later summary states the reverse)."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "checks", catalogId: "{BASIC}",
             dataModel: {{mail: "not-an-address", agreed: false}},
@@ -178,10 +164,9 @@ def test_a_failing_check_is_shown_where_the_user_reads_it(render_page):
 
 
 def test_a_chip_picker_selects_and_a_slider_writes_a_number(render_page):
-    """The two most visibly NEW elements, driven as a user drives them: a chip toggles its pressed
-    state and writes the selection as a LIST (the catalog's `value` is a DynamicStringList even
-    when the variant is mutually exclusive, so an agent reads one shape), and a slider writes a
-    NUMBER rather than the string the DOM gives."""
+    """A chip toggles its pressed state and writes the selection as a LIST even when the variant
+    is mutually exclusive, so an agent reads one shape; a slider writes a NUMBER rather than the
+    string the DOM gives."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "chips", catalogId: "{BASIC}",
             dataModel: {{pick: [], n: 2}},
@@ -196,8 +181,7 @@ def test_a_chip_picker_selects_and_a_slider_writes_a_number(render_page):
         window.__mount("chips");
         // BOTH chips, in order: clicking one from an empty selection would leave "mutually
         // exclusive" untested (clearing an empty set is a no-op), so the second click is what
-        // proves the first choice was REPLACED rather than added to. Measured red-first
-        // 2026-11-24: with one click the guard stayed green through its own neuter.
+        // proves the first choice was REPLACED rather than added to.
         window.__host.querySelectorAll('.a2-chip')[0].click();
         window.__host.querySelectorAll('.a2-chip')[1].click();
         const slider = window.__host.querySelector('input.a2-slider');
@@ -215,9 +199,8 @@ def test_a_chip_picker_selects_and_a_slider_writes_a_number(render_page):
 
 
 def test_a_tab_switches_to_its_own_child_without_an_agent_round_trip(render_page):
-    """Tabs are new here, and the catalog gives the selection no data path — so it is
-    renderer-local state by construction. Clicking the second tab must show its child and nothing
-    must be sent: a tab that needed the agent would make the whole component useless offline."""
+    """The catalog gives the open tab no data path, so it is the renderer's own state: clicking
+    the second tab shows its child and sends nothing."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "tabs", catalogId: "{BASIC}",
             components: [
@@ -241,9 +224,8 @@ def test_a_tab_switches_to_its_own_child_without_an_agent_round_trip(render_page
 
 
 def test_a_modal_opens_its_content_from_its_trigger(render_page):
-    """The catalog's Modal is a TRIGGER plus CONTENT, so it is a `<dialog>` and not a card that
-    happens to be hidden — which is what gives the focus trap and the Escape key instead of
-    hand-rolling both. The trigger is on the page; the content is only shown once opened."""
+    """The catalog's Modal is a TRIGGER plus CONTENT, drawn as a `<dialog>` so the focus trap and
+    the Escape key come with it; the content shows only once opened."""
     out = drive(render_page, f"""
         window.__store.apply({{createSurface: {{surfaceId: "modal", catalogId: "{BASIC}",
             components: [
@@ -262,3 +244,127 @@ def test_a_modal_opens_its_content_from_its_trigger(render_page):
     assert out["opened"] is True, "the trigger did not open the dialog"
     assert out["trigger"] == "Details"
     assert out["body"] is True
+
+
+def test_a_repaint_keeps_the_open_tab(render_page):
+    """The open tab is the renderer's own state, and any write repaints the whole surface: typing in
+    the second tab must not throw the reader back to the first."""
+    out = drive(render_page, f"""
+        window.__store.apply({{createSurface: {{surfaceId: "keep-tab", catalogId: "{BASIC}",
+            dataModel: {{who: ""}},
+            components: [
+                {{id: "root", component: "Tabs", tabs: [
+                    {{title: "First", child: "a"}}, {{title: "Second", child: "b"}}]}},
+                {{id: "a", component: "Text", text: "page one"}},
+                {{id: "b", component: "TextField", value: {{"@path": "/who"}}}},
+            ]}}}});
+        window.__mount("keep-tab");
+        window.__host.querySelectorAll('.a2-tab')[1].click();
+        const input = window.__host.querySelector('input.a2-input');
+        input.value = "Ada";
+        input.dispatchEvent(new Event('input', {{bubbles: true}}));
+        return {{field: window.__host.querySelector('.a2-tabpanel input')?.value,
+                selected: [...window.__host.querySelectorAll('.a2-tab')].map(
+                    t => t.getAttribute('aria-selected'))}};
+    """)
+    assert out == {"field": "Ada", "selected": ["false", "true"]}
+
+
+def test_the_arrow_keys_move_the_focus_with_the_open_tab(render_page):
+    """The ARIA tabs pattern: only the open tab is in the page's tab order, so an arrow key that
+    moved the selection without the focus would leave the keyboard on a tab it cannot come back to."""
+    out = drive(render_page, f"""
+        window.__store.apply({{createSurface: {{surfaceId: "arrows", catalogId: "{BASIC}",
+            components: [
+                {{id: "root", component: "Tabs", tabs: [
+                    {{title: "First", child: "a"}}, {{title: "Second", child: "b"}}]}},
+                {{id: "a", component: "Text", text: "page one"}},
+                {{id: "b", component: "Text", text: "page two"}},
+            ]}}}});
+        window.__mount("arrows");
+        const press = (key) => {{
+            document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {{key}}));
+            return document.activeElement.textContent;
+        }};
+        window.__host.querySelector('.a2-tab').focus();
+        return [press("ArrowRight"), press("ArrowRight"), press("ArrowLeft")];
+    """)
+    assert out == ["Second", "Second", "First"]
+
+
+def test_a_repaint_leaves_an_open_modal_open(render_page):
+    """A field inside the dialog writes the model on every keystroke, so a repaint that drew the
+    dialog closed would shut it on the first character; closed by the user, it stays closed."""
+    out = drive(render_page, f"""
+        window.__store.apply({{createSurface: {{surfaceId: "keep-modal", catalogId: "{BASIC}",
+            dataModel: {{who: ""}},
+            components: [
+                {{id: "root", component: "Modal", trigger: "open", content: "body"}},
+                {{id: "open", component: "Text", text: "Details"}},
+                {{id: "body", component: "TextField", value: {{"@path": "/who"}}}},
+            ]}}}});
+        window.__mount("keep-modal");
+        const dialog = () => window.__host.querySelector('dialog.a2-dialog');
+        window.__host.querySelector('.a2-modal-trigger').click();
+        const input = dialog().querySelector('input');
+        input.focus();
+        input.value = "A";
+        input.dispatchEvent(new Event('input', {{bubbles: true}}));
+        // The second keystroke comes later, once any event of the replaced dialog has fired.
+        await new Promise(done => setTimeout(done, 50));
+        const again = dialog().querySelector('input');
+        again.value = "Ad";
+        again.dispatchEvent(new Event('input', {{bubbles: true}}));
+        const typed = {{open: dialog().open,
+                       focused: document.activeElement === dialog().querySelector('input')}};
+        dialog().close();
+        await new Promise(done => setTimeout(done, 50));
+        window.__store.apply({{updateDataModel: {{surfaceId: "keep-modal", path: "/who",
+                                                 value: "Ada"}}}});
+        return {{typed, closed: dialog().open}};
+    """)
+    assert out == {"typed": {"open": True, "focused": True}, "closed": False}
+
+
+def test_choosing_an_option_keeps_the_filter_and_the_option_focused(render_page):
+    """A choice writes the model and repaints. The filter's text is not in the model and must
+    survive that, and the focus returns to the option chosen rather than to the picker's first
+    control, the filter."""
+    out = drive(render_page, f"""
+        window.__store.apply({{createSurface: {{surfaceId: "filter", catalogId: "{BASIC}",
+            dataModel: {{pick: []}},
+            components: [{{id: "root", component: "ChoicePicker", filterable: true,
+                options: [{{value: "a", label: "Aye"}}, {{value: "b", label: "Bee"}},
+                          {{value: "c", label: "Beech"}}],
+                value: {{"@path": "/pick"}}}}]}}}});
+        window.__mount("filter");
+        const search = window.__host.querySelector('.a2-filter');
+        search.value = "bee";
+        search.dispatchEvent(new Event('input', {{bubbles: true}}));
+        const second = window.__host.querySelectorAll('.a2-checkbox')[1];
+        second.focus();
+        second.click();
+        const boxes = [...window.__host.querySelectorAll('.a2-checkbox')];
+        return {{filter: window.__host.querySelector('.a2-filter').value,
+                checked: boxes.map(b => b.checked),
+                focused: boxes.indexOf(document.activeElement),
+                pick: window.__store.get("filter").dataModel.pick}};
+    """)
+    assert out == {"filter": "bee", "checked": [False, True], "focused": 1, "pick": ["c"]}
+
+
+def test_two_surfaces_radio_groups_do_not_clear_each_other(render_page):
+    """A radio group is a page-wide NAME, and component ids are unique only within a surface: two
+    surfaces that call their picker the same must still each hold a choice."""
+    out = drive(render_page, f"""
+        for (const surfaceId of ["one", "two"]) {{
+            window.__store.apply({{createSurface: {{surfaceId, catalogId: "{BASIC}",
+                dataModel: {{pick: ["a"]}},
+                components: [{{id: "root", component: "ChoicePicker", variant: "mutuallyExclusive",
+                    options: [{{value: "a", label: "Aye"}}, {{value: "b", label: "Bee"}}],
+                    value: {{"@path": "/pick"}}}}]}}}});
+            window.__mount(surfaceId);
+        }}
+        return [...window.__host.querySelectorAll('input[type=radio]')].map(r => r.checked);
+    """)
+    assert out == [True, False, True, False]

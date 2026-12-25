@@ -1,34 +1,151 @@
-/* The DEVELOPMENT view's additions — a fourth stylesheet for the same reason rail.css is a third:
- * views.css and base.css sit frozen at their ratchet ceilings over the 350-line bar, and the bar
- * is per FILE. Tokens only, like views.css: no colour of its own.
- *
- * The OUTCOME panel (views/changes/outcome-panel.js) leads a routine's development view. A measure
- * that moved the right way wears OK, the wrong way ERR; "no progress" in a count is ERR too,
- * because a routine spending volume on a number that does not move is the reading the panel is
- * there to surface. An undeclared contract is SUMMONS: it waits on a person to declare it. */
+/* The Develop views (views/changes/): the shared marks and rows, then the panels. They speak in
+   chips, mono numbers and small marks, with the words in tooltips. Their own mark is IRIS, on the
+   kicker and on each section's tick. A verdict wears the chip vocabulary
+   (components/ui/change-marks.js) with one tone added: `measuring`, signal without a live run's
+   pulse. */
+.kicker.dev { color: var(--iris); }
+.dev-view h2::before { background: var(--iris); }
+.dev-none { padding: var(--s1) 0 var(--s2); }
+.dev-view table.list th.num { text-align: right; }
+.chip.v-measuring { color: var(--signal); border-color: color-mix(in srgb, var(--signal) 40%, transparent); background: var(--signal-dim); }
+.chip.v-summons { color: var(--summons); border-color: color-mix(in srgb, var(--summons) 45%, transparent); background: var(--summons-dim); }
+.chip .v-glyph { font-size: 9px; letter-spacing: 0; }
+a.chip:hover { text-decoration: none; border-color: currentColor; }
+.v-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+
+/* correctness · completeness · effectiveness: three marks in a fixed order, each with a sign beside
+   its colour and its word in the tooltip */
+.dim-marks { display: inline-flex; gap: 3px; vertical-align: middle; }
+.dim-mark {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r1);
+  font-family: var(--f-display); font-size: var(--t-xs); line-height: 1;
+  color: var(--ink-3); border: 1px solid var(--rule-2);
+}
+.dim-mark.better { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-dim); }
+.dim-mark.worse { color: var(--err); border-color: color-mix(in srgb, var(--err) 42%, transparent); background: var(--err-dim); }
+.dim-mark.mixed { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-dim); }
+
+/* a change's row: what changed in mono, the engines inside its windows as a faint note, and the
+   whole row a disclosure onto the signals it was judged on */
+.chg-what { font-family: var(--f-display); font-size: var(--t-s); color: var(--ink); }
+.chg-engines { font-family: var(--f-display); font-size: var(--t-xs); margin-top: 2px; }
+table.list tr.chg-row { cursor: pointer; }
+.chg-toggle { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.chg-toggle .tri { color: var(--iris); font-size: 10px; }
+table.list tr.chg-detail > td, table.list tr.chg-detail:hover > td {
+  background: var(--plate-2); padding: var(--s1) var(--s3) var(--s3);
+}
+table.list.sig-table { width: auto; min-width: min(560px, 100%); }
+table.list.sig-table td, table.list.sig-table th { padding: 3px var(--s3); font-size: var(--t-s); }
+table.list.sig-table tr:hover td { background: transparent; }
+.sig-mark { font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); }
+.sig-mark.better { color: var(--ok); }
+.sig-mark.worse { color: var(--err); }
+
+/* Rebuilt history (views/changes/folds.js): a verdict and its qualifiers on one line, "≈" on a run
+   rebuilt from history, and a row nothing could be judged on in the third ink. A list shows its
+   newest rows and one that reveals the rest. Folded and group-collapsed are CLASSES beside the
+   `hidden` a row's own disclosure uses, so unfolding hands back what the reader had opened. */
+.v-line { display: inline-flex; align-items: center; gap: 4px 6px; white-space: nowrap; }
+.v-together { display: flex; margin-top: 3px; }
+@media (max-width: 860px) { .v-line { white-space: normal; flex-wrap: wrap; } }
+.rebuilt-mark {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); cursor: help;
+  white-space: nowrap; margin-left: 4px;
+}
+.v-line .rebuilt-mark { margin-left: 0; }
+.chip.v-archived { opacity: 0.72; border-style: dashed; }
+button.chip { cursor: pointer; font-family: var(--f-display); }
+button.chip:hover { border-color: currentColor; }
+.dev-view table.list tr.quiet td { color: var(--ink-3); }
+.dev-view table.list tr.folded, .dev-view table.list tr.collapsed { display: none !important; }
+.dev-view table.list tr.fold-row td { text-align: center; padding: 4px var(--s3); }
+.dev-view table.list tr.fold-row:hover td { background: transparent; }
+.chg-notes { line-height: 1.4; }
+table.list tr.chg-group { cursor: pointer; }
+table.list tr.chg-group td { color: var(--ink-2); font-size: var(--t-s); }
+.chg-group .chg-toggle { white-space: normal; flex-wrap: wrap; }
+table.list tr.in-group > td:first-child { box-shadow: inset 2px 0 0 var(--rule-2); }
+.chg-rules-toggle {
+  font: inherit; font-family: var(--f-display); font-size: var(--t-s); color: var(--signal);
+  background: none; border: none; padding: 0; cursor: pointer;
+}
+.chg-rules-toggle::after { content: " ▸"; font-size: 9px; color: var(--iris); }
+.chg-rules-toggle[aria-expanded="true"]::after { content: " ▾"; }
+.chg-rules-toggle:hover { color: var(--signal-2); text-decoration: underline; text-underline-offset: 2px; }
+.chg-rules { margin-top: 2px; line-height: 1.5; }
+
+/* The WEEKS strip (views/changes/sparkline.js): small multiples on one shared x, each a label, its
+   newest reading and a line, the newest point in iris. A week mostly rebuilt from history is
+   shaded, a release is a tick at the foot, and the "usual" a dashed rule. The hover column is a
+   week's readout. */
+.spark-strip { margin-bottom: var(--s2); }
+.spark-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--s3) var(--s4);
+}
+.spark-cell { margin: 0; min-width: 0; }
+.spark-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2);
+  margin-bottom: 2px;
+}
+.spark-label {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.spark-value { font-family: var(--f-display); font-size: var(--t-s); color: var(--ink); white-space: nowrap; }
+.spark { display: block; width: 100%; height: auto; overflow: visible; }
+.spark-line { fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark-dot { fill: var(--ink-2); }
+.spark-now { fill: var(--iris); stroke: var(--deck); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.spark-clamp { fill: var(--ink-2); }
+.spark-ref { stroke: var(--rule-2); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.spark-rebuilt { fill: var(--hover); }
+.spark-rel { stroke: var(--iris); stroke-width: 1.5; opacity: 0.7; vector-effect: non-scaling-stroke; }
+.spark-hit { fill: transparent; }
+.spark-hit:hover { fill: var(--hover-2); }
+.spark-key {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s4);
+  margin-top: var(--s2); font-size: var(--t-xs);
+}
+.spark-key-item { display: inline-flex; align-items: center; gap: 5px; }
+.spark-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.spark-swatch.rebuilt { background: var(--hover); border: 1px solid var(--rule); }
+.spark-swatch.rel { width: 2px; height: 9px; border-radius: 1px; background: var(--iris); opacity: 0.7; }
+
+/* The PRODUCTION routine page's one line about development (views/routine/dev-line.js): iris, and
+   SUMMONS when a person should look, because its newest change regressed or its recipe is flagged. */
+.dev-line {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  margin-top: var(--s1); font-size: var(--t-s); color: var(--ink-3);
+}
+.dev-line:hover { color: var(--ink-2); text-decoration: none; }
+.dev-line .dev-tag {
+  font-family: var(--f-display); font-size: var(--t-xs); color: var(--iris);
+}
+.dev-line .dev-sep { color: var(--rule-2); }
+.dev-line.summons .dev-tag, .dev-line .dev-flag { color: var(--summons); }
+
+/* The OUTCOME panel (views/changes/outcome-panel.js), which leads a routine's development page: a
+   measure that moved the right way is ok, the wrong way err, and so is "no progress", because a run
+   that spends without moving its number is what the panel is there to surface. An undeclared
+   contract is SUMMONS: a person has to declare it. */
 .outcome-move.ok { color: var(--ok); }
 .outcome-move.bad, .outcome-table .bad { color: var(--err); }
 .outcome-panel .summons { color: var(--summons); }
 .outcome-table td .mono { margin-left: 4px; }
 
-/* The PER-RUN COST panel (views/changes/cost-panel.js, D163) sits beside the outcome panel: what a
- * run of this routine costs, against what it produces. A flagged trend is ERR, like every other
- * flag on this view; nothing else here carries a tone, because every figure is a median over
- * recent runs and says so in words. */
+/* The PER-RUN COST panel (views/changes/cost-panel.js): what a run costs, against what it produces.
+   A flagged trend is err; every other figure is a median and carries no tone. */
 .cost-panel { margin-bottom: 6px; }
 .cost-figure { font-family: var(--f-display); font-size: var(--t-l); }
 .cost-flagged { color: var(--err); margin-top: 6px; }
 
-/* RECIPE HEALTH's process-overhead column (views/changes/routine-health.js): a recipe version whose
- * median run reached the fleet bar wears ERR, like every other flag on this view. Its own token
- * rather than a bare state word: the two state classes that mean this (`bad`, `warn`) are named
- * only by rules this table can never match, which is exactly the shape rule B of
- * tests/test_static_class_contract.py exists to refuse. */
+/* RECIPE HEALTH's process-overhead column (views/changes/routine-health.js): err on a version whose
+   median run reached the fleet's bar. */
 .health-over { color: var(--err); }
 
-/* The MOMENT TEST on a change (views/changes/moment.js): a repeated failure the change
- * removed is OK, one it brought in is ERR, an aim the runs before never repeated is WARN, and
- * what persists is quiet. A window that reached across a neighbouring change wears WARN. */
+/* The MOMENT TEST on a change (views/changes/moment.js): a repeated failure the change removed is
+   ok, one it brought in err, and an aim the runs before never repeated warn, as is a window that
+   reached across a neighbouring change. What persists is quiet. */
 .chg-moment { display: inline-flex; flex-wrap: wrap; gap: 6px; font-family: var(--f-display); font-size: var(--t-xs); }
 .mo-mark { font-family: var(--f-display); font-size: var(--t-xs); white-space: nowrap; }
 .mo-mark.mo-fixed { color: var(--ok); }

@@ -1,24 +1,19 @@
 """gate_evidence_fold — read the release gate's own evidence back and name what is degrading.
 usage: gate_evidence_fold [--gates N] [--slow-s S] [--rerun-min N] [--top N] [--all-stamps] [--json]
 
-The gate has written a junit XML, a progress ledger and a result summary for every stage of
-every candidate since F523, and nothing has ever read any of it back. This folds the last N
-gates into the four facts a run can act on:
+The gate writes a junit XML, a progress ledger and a result summary for every stage of every
+candidate. This folds the last N gates into the four facts a run can act on:
 
-  SLOW      — a test whose worst observed call phase exceeded --slow-s (default 10s). The
-              fast suite is contention-bound, so one 24s test is a measurable share of the
-              whole inner loop and belongs in a finding, not in a human's memory.
+  SLOW      — a test whose worst observed call phase exceeded --slow-s (default 10s).
   RERUN     — a nodeid pytest re-ran more than --rerun-min times across the window. The gate
-              already tells a load flake from a real failure PER GATE; what it cannot see is
-              the same node flaking in gate after gate, which is a fact about the harness.
+              tells a load flake from a real failure PER GATE; the same node flaking in gate
+              after gate is a fact about the harness that only the window shows.
   MEMORY    — the peak share of its cgroup each stage reached, newest first, with the ceiling
-              events that came with it. Read from `memory-peaks.jsonl`, which no result
-              summary carries; three runs hand-parsed that file before this existed, which is
-              how a fast stage sitting at 89-100% went a week unnoticed (F849). A reading the
-              sampler never took, or one whose window does not cover the stage's own work, is
-              reported APART from the series rather than folded into it.
+              events that came with it, read from `memory-peaks.jsonl`. A reading the sampler
+              never took, or one whose window does not cover the stage's own work, is reported
+              APART from the series rather than folded into it.
   VERDICTS  — one line per gate: verdict, flake ratio, and seconds per stage, so a rising
-              gate cost is visible before it is folklore.
+              gate cost is visible.
 
 Durations are read from the progress ledger, whose rows are written by the process that RAN
 the test (see gate_progress.py) — so a figure here is not doubled by the xdist controller.
@@ -40,25 +35,15 @@ def gates(evidence, limit, all_stamps=False):
     """The newest `limit` RELEASE gate stamps, newest first, by the mtime of their result file.
 
     One gate writes `<stamp>.result.json` plus one progress ledger per stage, each named
-    `<stamp>…progress.jsonl`. The store is pruned derived state, not a contract, so a gate's
-    ledgers are found by that stamp PREFIX rather than by a stage vocabulary this script
-    would then have to keep in step with the gate's.
+    `<stamp>…progress.jsonl`, so a gate's ledgers are found by that stamp PREFIX rather than by
+    a stage vocabulary this script would have to keep in step with the gate's.
 
-    RELEASE STAMPS ONLY, by default, and that default is the whole point of the filter
-    (F636/F665, R2466+R2472, 2026-10-11). The evidence directory is shared with every ad-hoc
-    `candidate_gate <tree> tests …` invocation, and the fleet's red-first discipline means a
-    DELIBERATE failure is a normal, frequent event in it: scheduler-builder proves each new
-    test against an unfixed tree before fixing it, so those nodes fail by design, are re-run
-    4x by the flake retry, and land here looking exactly like a flaky node in a gate. Folding
-    them produced two wrong headline readings — two chip nodes "flaking at 4 reruns each"
-    (they were a red-first proof, 15.8s being a failed expect's 15,000ms timeout, and they
-    pass in ~3s with failures=0 in six release XMLs) and a rerun set that appeared to follow
-    the newest feature (it followed whichever nodes their author was iterating on).
-
-    The stamp name carries the distinction the fold needs, so no heuristic is required: the
-    gate writes `<stamp>-release.result.json` for a release and `<stamp>-tests.result.json`
-    for an ad-hoc invocation. `--all-stamps` restores the old behaviour for the rare case of
-    auditing ad-hoc runs on purpose.
+    RELEASE STAMPS ONLY by default. The evidence directory is shared with every ad-hoc
+    `candidate_gate <tree> tests …` invocation, and a DELIBERATE failure is a normal event
+    there: a red-first proof fails by design, is re-run by the flake retry, and would land here
+    looking exactly like a flaky node in a gate. The stamp name carries the distinction
+    (`<stamp>-release.result.json` against `<stamp>-tests.result.json`); `--all-stamps` folds
+    the ad-hoc runs too.
     """
     results = sorted(evidence.glob('*.result.json'), key=lambda f: f.stat().st_mtime,
                      reverse=True)
@@ -68,24 +53,14 @@ def gates(evidence, limit, all_stamps=False):
 
 
 def memory(evidence, stamps):
-    """The gate's own MEMORY record for these stamps, per stage, newest first.
+    """The gate's own MEMORY record for these stamps, per stage, newest first, read straight
+    out of `memory-peaks.jsonl`: no result summary carries it.
 
-    Read straight out of `memory-peaks.jsonl` rather than out of a result summary: the fold
-    above sees only what a `*.result.json` carries, and the memory record is a separate append
-    log. Three runs in a row hand-parsed this file because nothing here read it, which is how a
-    fast stage sitting at 89-100% of the daemon's own cgroup went unnoticed for a week (F849).
-
-    TWO READINGS THAT ARE NOT MEASUREMENTS, excluded from `series` and reported apart, because
-    both read exactly like a stage at its ceiling:
+    TWO READINGS THAT ARE NOT MEASUREMENTS are excluded from `series` and reported apart,
+    because both read exactly like a stage at its ceiling:
       * `samples: 0` — the sampler never got a reading, so the figure is an UPPER BOUND rather
-        than a peak; the tell is a `peak_bytes` a few KB ABOVE `limit_bytes`, which no real
-        peak can be. NOT OBSERVED IN THIS FILE: all 535 rows on 2026-11-09 carried
-        `samples >= 1` and none exceeded its limit. The shape comes from the UITEST
-        container's own reading, which `candidate_gate` prints to stdout (`"bound": "upper"`,
-        `proves_no_oom: false`) and which this file does not receive — a run comparing the two
-        by eye will otherwise read the ui container as pinned at its ceiling when the sampled
-        release-gate figure for the same stage is ~48%. The guard is kept because it costs a
-        branch and the alternative is a silent 100%.
+        than a peak (the tell is a `peak_bytes` just above `limit_bytes`, which no real peak
+        can be);
       * `covers_stage_work: false` — the window does not span the work the stage did, so the
         peak belongs to something else (a ui stage runs in its own container; the engine's
         cgroup reading for it says nothing about the suite).
@@ -123,9 +98,12 @@ def memory(evidence, stamps):
 
 
 def fold(evidence, stamps, slow_s, rerun_min):
-    # `slowest` is a MAX over the whole window, so one bad gate and a chronic cost render the
-    # same. `seen`/`slow_in` separate them: a node slow in 1 of 3 gates is an incident to date,
-    # one slow in 3 of 3 is the suite's cost. Read as "slow_in/seen" beside the seconds.
+    """The slow tests, the re-run nodes and one verdict line per gate over `stamps`.
+
+    `slowest` is a MAX over the whole window, so one bad gate and a chronic cost render the
+    same; `seen`/`slow_in` separate them — a node slow in 1 of 3 gates is an incident, one
+    slow in 3 of 3 is the suite's cost.
+    """
     slowest, seen, slow_in = {}, collections.Counter(), collections.Counter()
     reruns, verdicts = collections.Counter(), []
     for stamp, result_file in stamps:

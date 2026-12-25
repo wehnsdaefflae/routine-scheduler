@@ -2,6 +2,7 @@
 Cancel removes its spool request, and arming from the UI (datetime-local -> absolute UTC)
 writes a new request. DOM and the on-disk request spool are both asserted."""
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from playwright.sync_api import expect
@@ -73,3 +74,14 @@ def test_a_double_pressed_arm_arms_one_one_shot(ui, ui_page):
     expect(ui_page.locator(".oneshot-row")).to_have_count(1)
     ui_page.wait_for_timeout(500)
     assert len(schedule_once.pending_requests(ui.routines, "uir")) == 1
+
+
+def test_the_card_says_when_a_one_shot_last_fired(ui, ui_page):
+    """The fire ledger's instant reads as a time beside the count."""
+    fired = datetime.now(UTC) - timedelta(hours=2)
+    schedule_once.write_state(ui.routines, "uir", {"fires": 2, "last_fired": fired.isoformat()})
+    _open(ui, ui_page)
+    body = ui_page.locator(".oneshot-body")
+    expect(body).to_contain_text("fired 2× as a one-shot · last ")
+    expect(body.locator(".when")).to_have_attribute("title", re.compile(rf"{fired:%Y-%m-%d}T"))
+    expect(body).not_to_contain_text("[object")

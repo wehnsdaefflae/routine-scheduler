@@ -73,6 +73,43 @@ def test_a_cleared_effort_returns_the_role_to_the_provider_default(ui, ui_page):
     until(lambda: not stored_config(ui).get("efforts"), what="the cleared effort")
 
 
+def test_a_retired_effort_in_the_file_is_named_and_the_row_reads_the_default(ui, ui_page):
+    """The server drops a level it no longer lists and names the role at the head of the page; its
+    row then shows what the role really runs at, never a blank."""
+    configure(ui, models={"main": "m"}, efforts={"main": "ultra"})
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    unfold(ui_page)
+    expect(ui_page.locator(".panel.err")).to_contain_text("efforts.main: expected a chat role")
+    picker = ui_page.locator('select[data-effort-role="main"]')
+    expect(picker.locator("option:checked")).to_have_text("effort: provider default")
+
+
+def test_an_effort_the_server_does_not_list_stays_selected_and_marked(ui, ui_page):
+    """A served level outside the list is shown as unknown: a blank control would hide it."""
+    def unlisted(route):
+        response = route.fetch()
+        body = response.json()
+        body["fields"]["efforts"] = {"main": "ultra"}
+        route.fulfill(response=response, json=body)
+
+    configure(ui, models={"main": "m"})
+    ui_page.route("**/api/routines/uir/settings", unlisted)
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    unfold(ui_page)
+    picker = ui_page.locator('select[data-effort-role="main"]')
+    expect(picker.locator("option:checked")).to_have_text("ultra (unknown)")
+
+
+def test_the_settings_name_the_llm_util_and_where_jobs_are_shown(ui, ui_page):
+    """The llm call is a util, and a routine's jobs are listed on the Activity tab: the copy
+    beside the settings names both as they are."""
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    unfold(ui_page)
+    expect(ui_page.get_by_text("the llm util", exact=True)).to_be_visible()
+    expect(ui_page.locator("#sec-permissions + .panel")).to_contain_text(
+        "the list shows under Jobs on the Activity tab")
+
+
 def test_the_composer_sends_efforts_with_the_new_conversation(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/conversations")
     ui_page.wait_for_selector(".conv-setup", state="attached")
@@ -103,6 +140,27 @@ def test_the_conversation_header_changes_effort_without_a_model_change(ui, ui_pa
     assert sent.value.post_data_json["efforts"] == {"main": "max"}
     until(lambda: yaml.safe_load((conv / "routine.yaml").read_text()).get("efforts")
           == {"main": "max"}, what="the saved conversation effort")
+
+
+def test_a_header_save_carries_the_roles_it_did_not_change(ui, ui_page):
+    """The server replaces the role maps whole, so a save that changed one effort must send every
+    stored role again: the supervisor's, and a tool-call model and effort of its own."""
+    slug, conv = start_conversation(ui, ui_page, "a conversation with roles of its own")
+    path = conv / "routine.yaml"
+    until(path.exists, what="the conversation's config", page=ui_page)
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw |= {"models": {"tool_call": "m", "supervisor": "m"}, "efforts": {"tool_call": "low"}}
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    ui_page.reload()
+    line = ui_page.locator(".conv-model")
+    expect(line.locator('select[title*="supervisor"]')).to_have_value("m")
+    line.locator('select[title="main reasoning effort"]').select_option("max")
+    with ui_page.expect_request(lambda r: r.method == "PATCH"
+                                and r.url.endswith(f"/api/conversations/{slug}")) as sent:
+        line.get_by_role("button", name="apply").click()
+    assert sent.value.post_data_json == {
+        "models": {"tool_call": "m", "supervisor": "m"},
+        "efforts": {"main": "max", "tool_call": "low"}}
 
 
 def test_a_live_run_is_switched_to_another_effort_not_another_model(ui, ui_page):

@@ -52,6 +52,21 @@ def test_inbox_message_create_edit_delete(client):
     assert c.delete(f"/api/routines/apir/messages/{mid}").status_code == 404
 
 
+def test_a_bug_report_is_a_ledger_row_and_one_delivery(client):
+    """The console's report-as-bug files a REPORT in the operator's name — an id to answer to —
+    whose delivery is the inbox file a run reads, so nothing is queued twice."""
+    c, tmp = client
+    r = c.post("/api/routines/apir/bug-reports", json={"text": "run apir:1, turn 2\nit broke"})
+    assert r.status_code == 200
+    [row] = ledger.read_reports(ledger.reports_path(tmp / "routines"))
+    assert (row["id"], row["routine"], row["target"]) == (r.json()["report"], "operator", "apir")
+    assert row["title"] == "run apir:1, turn 2" and row["detail"].endswith("it broke")
+    [queued] = (tmp / "routines" / "apir" / "inbox").glob("*.json")
+    assert read_json(queued)["report"] == row["id"]
+    assert c.post("/api/routines/apir/bug-reports", json={"text": " "}).status_code == 400
+    assert c.post("/api/routines/nope/bug-reports", json={"text": "x"}).status_code == 404
+
+
 def test_inbox_edit_keeps_engine_keys_and_drops_feedback_fields(client):
     """An edit rewrites `text` only: engine keys (`report`/`from` — delivery stamping
     matches on them) survive, while structured reviewer-feedback fields (they describe the

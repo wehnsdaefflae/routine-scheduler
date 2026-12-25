@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.788.0] — 2026-12-25
+
+### Changed
+
+- **A bare `off` in YAML means off** for `sandbox`, `vm_isolation`, `root_check` and
+  `models.uncensored`. A config holding a bare `sandbox: off` ran permissive and now runs unjailed.
+- **The merge to `main` is all or nothing**: a failed push or rebase puts `main` and the branch
+  back, and the checks that read `main` run again under the lease.
+  - A candidate adds exactly one CHANGELOG header; one that opens the next major keeps its number.
+  - `docs/` changes owe a full gate, a leaf test module the stage that runs it, and a stamp must
+    come from the gate script `main` holds. `plan` and `--dry-run` fetch and write nothing.
+- **`deploy/backup.sh` needs `deploy/backup/` beside it**; its name, arguments and settings stay. A
+  failed or refused local night leaves a row in the attempt log.
+- **The Dockerfile changes in comments only**, yet the image reads as outdated until it is rebuilt.
+- **The read models serve more**: `unpriced_runs` (usage, monthly spend), `volume_runs` (run
+  health), `priced_cold` (cache gap, whose premium per cold fire counts priced fires only) and
+  `subject_kind` (blocked rows). A free route records a price of 0, an unpriced one none.
+- **The console's pages are reworked**, one module per part, as are its stylesheets and A2UI; some
+  modules under `/static/views` and `/static/components` have new names.
+
+### Fixed
+
+- **Settings**: a refused save kept the secret in its field; the machine dialog replaced a machine
+  of the same name; a blanked temperature, `max_tokens` or `key_env_file` of an endpoint came back;
+  an account label the store refuses was refused only after the sign-in.
+- **Run page and transcript**: files written under `reports/` or `output/` did not refresh the
+  artifact panel; a child's rows appeared in another child's transcript; an unsent model choice was
+  reset; a cancel's outcome vanished at once.
+- **Conversations**: Ctrl+Enter twice sent a message twice, on the run page too; a branch's state in
+  the rail stood still.
+- **Decisions**: a withdrawn card still offered its config change and counted in the badge while
+  history was open; "answer & run now" on an empty box made the next plain answer start a run.
+- **Routine settings**: two quick tag edits lost the first; saving dropped an account not connected.
+- **Changes and Stats**: unpriced costs and unmeasured volumes read as 0; they are a dash.
+- **Library, Messages, A2UI**: a slow document replaced a later one; a reload took the search focus;
+  a repaint closed an open dialog and returned to the first tab.
+- **Lanes and background tasks**: a deleted member locked its lane against edits by a run; a task
+  cancelled while it was being made still fired.
+- **Backup**: a failed off-box promotion was stamped complete; snapshots pruned from a mounted share
+  were kept; the first run there deletes them and may be slow.
+
 ## [0.787.0] — 2026-12-25
 
 ### Changed

@@ -49,7 +49,7 @@ RENDERS_RECORDS: dict[str, str] = {
 
 #: The console's counterpart of RENDERS_RECORDS: JS modules that render a RECORDED transcript.
 RENDERS_RECORDS_JS: dict[str, str] = {
-    "static/components/transcript/transcript.js": "the transcript view of any past run",
+    "static/components/transcript/turn-box.js": "a turn of any past run",
     "static/components/transcript/obs-text.js": "an observation body in a past run",
     "static/views/conversations/command-result.js": "a slash command's recorded result",
     "static/components/transcript/waiting-label.js": "the in-flight label a replayed turn still carries",
@@ -64,6 +64,13 @@ MIN_JS_COMPARISONS = 80
 _JS_COMPARE = re.compile(r"""kind\s*[!=]==?\s*["']([a-z_]+)["']""")
 _JS_ARRAY = re.compile(r"""\[([^\[\]]*)\]""")
 _JS_WORD = re.compile(r"""["']([a-z_]+)["']""")
+#: A module-level object literal and its keys: a per-kind table (`KIND_TEXT`, `BRIEF_FIELD`) keys
+#: on kinds exactly as a chain of comparisons does.
+_JS_TABLE = re.compile(r"^const \w+ = \{(.*?)\};$", re.MULTILINE | re.DOTALL)
+_JS_KEY = re.compile(r"(?:^|[,{])\s*([a-z_]+):", re.MULTILINE)
+#: How many live kinds a literal's keys must name to be a table OF kinds, not one that merely
+#: shares an ordinary word (`report`, `job`) with them.
+KIND_TABLE_KEYS = 3
 
 
 # ── the register ───────────────────────────────────────────────────────────────────────────
@@ -177,5 +184,12 @@ def test_no_console_module_names_a_retired_kind():
             words = set(_JS_WORD.findall(m.group(1)))
             if words & live and words & dead and not exempt:
                 bad.append(f"{rel}: [{m.group(1)[:60]}]")
+        for m in _JS_TABLE.finditer(text):
+            keys = set(_JS_KEY.findall(m.group(1)))
+            if len(keys & live) < KIND_TABLE_KEYS:
+                continue
+            comparisons += len(keys & live)
+            if keys & dead and not exempt:
+                bad.append(f"{rel}: a kind table keyed by {sorted(keys & dead)}")
     assert comparisons >= MIN_JS_COMPARISONS, f"only {comparisons} kind comparisons — widen it"
     assert bad == [], "the console still keys on retired kinds:\n" + "\n".join(bad)

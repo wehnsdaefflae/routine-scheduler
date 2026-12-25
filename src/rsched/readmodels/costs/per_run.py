@@ -51,7 +51,7 @@ def cost_profile(routines_home: Path, slug: str, *, window: int = REGRESSION_WIN
     verdict on that same pair.
 
     Every reading here is BOUNDED to recent runs, so none of them answers for a release the
-    routine no longer runs — and `typical_runs` says how many the median rests on, because a
+    routine no longer runs — and `typical.runs` says how many the median rests on, because a
     routine with three runs and one with thirty give that figure different weight.
     """
     records = usage_runs(routines_home)

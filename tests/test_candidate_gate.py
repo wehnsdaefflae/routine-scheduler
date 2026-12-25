@@ -99,16 +99,12 @@ def _f652_checks(mod, ok):
 
     Driven through a REAL subprocess gate, for two reasons: the whole defect is that a process
     survived a signal, which a mocked Popen cannot be wrong about; and the reaper re-raises the
-    signal to keep the exit status honest, so anything calling it in-process dies with it (the
-    first version of this check SIGTERMed its own harness — exit -15 — which is the behaviour
-    working, not failing).
+    signal to keep the exit status honest, so anything calling it in-process dies with it.
     """
     # Whether the SHARED lock was already held before this check started. It is one lock for
     # the whole box, so another routine's legitimate release gate holds it exactly as an orphan
-    # would — and the lock assertion below cannot tell the two apart. Measured 2026-11-15: this
-    # check FAILED with "still held by an orphan" while the child-survival half PASSED, because
-    # self-audit's own release gate was mid-fast-stage. A check that reds on a healthy box
-    # teaches its reader to disbelieve it, so it reports "could not prove" in that case.
+    # would — and the lock assertion below cannot tell the two apart. A check that reds on a
+    # healthy box teaches its reader to disbelieve it, so it reports "could not prove" then.
     held_before = subprocess.run(['flock', '-n', GATE_LOCK, 'true'],
                                  capture_output=True, check=False).returncode != 0
 
@@ -186,9 +182,8 @@ def _f652_checks(mod, ok):
 
     # THE DISCRIMINATING PIN: a mode that CAN own pytest children installs the handler. The
     # subprocess check above cannot carry this claim on its own — it kills its own strays in
-    # cleanup, so it stays green even with the install removed (measured: the red-direction
-    # probe of 2026-10-18 passed with `for sig in ():`). Asserting the DISPOSITION is what
-    # actually fails when the install goes.
+    # cleanup, so it stays green even with the install removed. Asserting the DISPOSITION is
+    # what actually fails when the install goes.
     outer = signal.getsignal(signal.SIGTERM)
     spawned_detached = []
     real_spawn = mod._spawn_detached
@@ -437,8 +432,8 @@ def _restore_gate_checks(mod, ok):  # noqa: PLR0915 — one group: every way the
         ok('a_red_with_no_recorded_diff_falls_open',
            mod._restore_gate(evidence, tree) is None)
         # A red recorded by a gate whose pytest NEVER RAN authorizes no restore: it examined no
-        # tree. Older result files on disk still carry that shape even now the verdict is
-        # composed as `timeout`, which is why the check lives on both sides (2026-11-10).
+        # tree. A result file on disk may carry that shape though the verdict is composed as
+        # `timeout`, which is why the check lives on both sides.
         (evidence / '4002.result.json').write_text(json.dumps(
             dict(verdict='red', mode='release', root=str(tree),
                  dirty=['src/rsched/__init__.py'],
@@ -536,12 +531,11 @@ def _restore_gate_checks(mod, ok):  # noqa: PLR0915 — one group: every way the
 
 
 def _uitest_checks(mod, ok):
-    """The BROWSER selection runs in the `uitest` container, everything else here (2026-10-30).
-
-    The defect it fixes: the browser stage ran in the engine container's memory cgroup and the
-    kernel's OOM killer took the daemon eight times in eight days. What can silently undo the
-    fix is a selection that STOPS reaching the container, so each shape a browser selection
-    takes is pinned — plus the two that must stay here: the fast suite, and attached mode.
+    """The BROWSER selection runs in the `uitest` container, everything else here: a browser
+    stage in the engine container shares the daemon's memory cgroup, and the kernel takes the
+    daemon. What can silently undo that is a selection that STOPS reaching the container, so
+    each shape a browser selection takes is pinned — plus the two that must stay here: the
+    fast suite, and attached mode.
     """
     plain = {}
     prefix = mod._uitest(plain, ['-m', 'ui', '--durations=15'])
@@ -585,7 +579,7 @@ def _uitest_checks(mod, ok):
 
 
 def _memory_watch_checks(ok):
-    """Per-stage memory sampling (D226, operator 2026-10-31 option c).
+    """Per-stage memory sampling (D226).
 
     Three things have to hold, and the third is the one that would hurt:
 
@@ -593,11 +587,11 @@ def _memory_watch_checks(ok):
        NON-stamped `memory-peaks.jsonl` so `_prune_evidence` (which groups digit-stamped names)
        cannot delete the week of peaks the caps are to be set from;
     2. the `ui` row is marked `covers_stage_work: false` — the browsers run in the `uitest`
-       container since 0.478.0 and this process cannot read a sibling container's cgroup, so a
-       near-idle `ui` peak describes the gate client, not the browsers (R3117);
-    3. NOTHING about sampling may ever reach the gate. F815 is the precedent: `gate_progress`
-       killed three release gates because instrumentation beside a test run did unguarded work.
-       So an unreadable cgroup and an unwritable evidence dir are both driven here.
+       container and this process cannot read a sibling container's cgroup, so a near-idle
+       `ui` peak describes the gate client, not the browsers (R3117);
+    3. NOTHING about sampling may ever reach the gate: instrumentation beside a test run may
+       cost the sample, never the run (F815). So an unreadable cgroup and an unwritable
+       evidence dir are both driven here.
     """
     mod = _load()
     # (1) a readable cgroup — faked, because the host's own numbers would make the check
@@ -675,11 +669,10 @@ def _memory_watch_checks(ok):
     finally:
         fresh.subprocess.Popen = real
 
-    # An OOM kill must reach the VERDICT, not just the evidence file. On 2026-12-24 a fast
-    # stage lost five workers to the kernel and reported `verdict: timeout` with `failed: []`:
-    # the counter was in `memory-peaks.jsonl` and the verdict pointed at nothing. A reader who
-    # has only the verdict must be able to tell "the host ran out of memory" from "the
-    # candidate is broken", because the two call for opposite actions.
+    # An OOM kill must reach the VERDICT, not just the evidence file: a stage that lost
+    # workers to the kernel reports `timeout` with `failed: []`, and a reader who has only the
+    # verdict must be able to tell "the host ran out of memory" from "the candidate is
+    # broken", because the two call for opposite actions.
     killed = _load()
     killed._cgroup_int = reads.get
     # The counters are cumulative for the cgroup's whole life, so the row reports the DELTA
@@ -707,14 +700,12 @@ def _memory_watch_checks(ok):
 
 
 def _gate_progress_checks(ok):
-    """The progress plugin may NEVER fail the session it measures (R3093, 2026-10-30).
+    """The progress plugin may NEVER fail the session it measures (R3093).
 
-    What happened: `record()` wrote with no exception guard inside pytest's `runtest` hooks,
-    where any raise becomes `INTERNALERROR` and kills the whole session — exit 3, no recorded
-    failure, and `candidate_gate` reads that as `timeout` ("nothing is known"). Three release
-    gates died that way in one hour because one test monkeypatched `AUDIT_GATE_PROGRESS` to an
-    unwritable path (`/x/progress.jsonl`) and the plugin tried to write it for that very test's
-    own `logreport`.
+    `record()` runs inside pytest's `runtest` hooks, where any raise becomes `INTERNALERROR`
+    and kills the whole session — exit 3, no recorded failure, and `candidate_gate` reads that
+    as `timeout` ("nothing is known"). One test pointing `AUDIT_GATE_PROGRESS` at an
+    unwritable path is enough to do it.
 
     So both FATAL SHAPES are pinned here, driven through the real `record()`: a destination
     that cannot be opened, and a field `json.dumps` cannot serialize. Each must return without
@@ -755,14 +746,12 @@ def _gate_progress_checks(ok):
 
 
 def _status_blocked_checks(mod, ok):
-    """R3167 (scheduler-builder, 2026-11-02): `status` reported the stage it last COMPLETED
-    and the test count of that stage, so a gate BLOCKED on the box-wide lock read as "still
-    running the fast stage" for ten minutes. The builder spent 6 polls and 28 minutes of a
-    release window establishing what the gate could have said in one line.
+    """R3167: `status` names the stage the gate is IN, never the one it last completed, so a
+    gate BLOCKED on the box-wide lock does not read as "still running the fast stage".
 
-    The state reproduced here is the one it measured: `fast` finished (its progress file has
-    its finishes), `ui` has STARTED — its log exists — and the log is still EMPTY, which is
-    what `flock` waiting looks like. The stage named must be the one the gate is IN, and the
+    The state reproduced here: `fast` finished (its progress file has its finishes), `ui` has
+    STARTED — its log exists — and the log is still EMPTY, which is what `flock` waiting
+    looks like. The stage named must be the one the gate is IN, and the
     reader must be told the stage has produced nothing yet, with the lock as the reason.
     """
     with tempfile.TemporaryDirectory() as tmp:
@@ -819,13 +808,9 @@ class _FakeProcess:
 
 
 def _deadline_starts_at_the_tests_checks(mod, ok):
-    """R3606 §1 + the operator's answer of 2026-11-19: *"Start the stage deadline when its
-    tests begin, not when the process starts"*.
-
-    What it measured: D253's gate spent its ui stage's first 20 minutes in the memory wait, was
-    admitted under a bound, and then hit STAGE_CEILING_S with ~10 minutes left for a stage that
-    needs 1,121-1,289 s — exit 124, `failed: []`, two nodes unresolved. Neither pass nor
-    failure, bought with 30 minutes of browser gate.
+    """R3606: a stage's deadline starts when its tests begin, not when the process starts. A
+    stage that spends its first minutes in the memory wait and is then cut off by the ceiling
+    is neither a pass nor a failure — exit 124, `failed: []`, nodes unresolved.
     """
     # --- the prelude's arithmetic: it comes out of SPARE budget and nothing else -------------
     ok('prelude_is_spare_budget_only',
@@ -998,14 +983,12 @@ def _dispatch_checks(mod, ledgers, ok):  # noqa: PLR0915 — one group: the stag
     ok('fast_rerun_actually_ran', [c['label'] for c in calls][:2] == ['fast', 'fast-serial'],
        repr([c['label'] for c in calls]))
 
-    # 2b — R2895 (scheduler-builder, 2026-10-24): a CLEARED fast flake must still reach the
-    #      BROWSER stage. The `return 'flaky'` used to sit inside the stage loop, so a flaky
-    #      fast stage skipped `ui` entirely and the builder released 0.448.0 — carrying two
-    #      `static/` items — on a verdict whose console suite had never run. Red-first: before
-    #      the fix this very drive raised KeyError('ui'), because `ui` was never called.
+    # 2b — R2895: a CLEARED fast flake must still reach the BROWSER stage. A `flaky` decided
+    #      inside the stage loop would skip `ui` entirely and release on a verdict whose
+    #      console suite never ran.
     ok('cleared_fast_flake_still_runs_the_browser_stage',
        [c['label'] for c in calls] == ['fast', 'fast-serial', 'ui'],
-       'only `green` used to prove the browser suite ran: ' + repr([c['label'] for c in calls]))
+       'a cleared flake skipped the browser suite: ' + repr([c['label'] for c in calls]))
 
     # 2c — and a flake cleared in `fast` must not hide a REAL failure found later in `ui`.
     uireal = 'tests/ui/test_console.py::test_banner@browser'
@@ -1083,13 +1066,12 @@ def _dispatch_checks(mod, ledgers, ok):  # noqa: PLR0915 — one group: the stag
        f'verdict={verdict} calls={[c["label"] for c in calls]}')
 
     # 8 — F651: `--detach` is honoured in tests mode and REFUSED where it cannot work.
-    # Red-first: before the fix, `tests --detach` ran ATTACHED (the branch sat inside the
-    # release path), so no spawn was recorded and the call died at the action's 300s cap.
+    # A `tests --detach` that ran ATTACHED would record no spawn and die at the action's cap.
     spawned = []
-    # Saved and restored at the end of this block: a stub left installed here used to leak into
-    # every later check, and the R2995 detached-child check (which calls the REAL function)
-    # silently measured the stub instead — argv came back None. A leaked double cannot fail
-    # loudly, it can only make a later check meaningless, so the restore is part of the check.
+    # Saved and restored at the end of this block: a stub left installed here would leak into
+    # every later check, and the detached-child check (which calls the REAL function) would
+    # measure the stub instead. A leaked double cannot fail loudly, it can only make a later
+    # check meaningless, so the restore is part of the check.
     _real_spawn_detached = mod._spawn_detached
     mod._spawn_detached = lambda *a, **k: (spawned.append(dict(args=a, kw=k)) or 'STAMP')
     code = _main(mod, [str(SCHEDULER), 'tests', '--detach', '-q'])
@@ -1119,10 +1101,8 @@ def _dispatch_checks(mod, ledgers, ok):  # noqa: PLR0915 — one group: the stag
        mod._tests_verdict(_stage('tests', exit_code=1, unfinished=['a'])) == 'timeout')
 
     # 11 — F693 / R2574: a crashed xdist worker whose node PASSED on another worker is `flaky`
-    #      (releasable), not a `red` with three empty lists. The pre-fix output of exactly this
-    #      input is on disk in three `.result.json` files from 2026-10-15 — verdict `red`,
-    #      `failed: []`, `flaky: []`, one `[worker, node]` pair in `unfinished` — which is the
-    #      red half of this probe; these checks are the green half over the same row shapes.
+    #      (releasable), not a `red` with three empty lists — `failed: []`, `flaky: []` and one
+    #      `[worker, node]` pair in `unfinished`. These checks drive those row shapes.
     crash_node = 'tests/ui/test_routine_page.py::test_archiving@browser'
     serial_no = itertools.count()
 
@@ -1199,11 +1179,10 @@ def _dispatch_checks(mod, ledgers, ok):  # noqa: PLR0915 — one group: the stag
                       unfinished=[['gw5', 'tests/ui/t.py::x']])})
     ok('unresolved_only_stage_is_timeout_not_red', verdict == 'timeout', f'verdict={verdict}')
 
-    # 2026-11-10: pytest never RAN — the shared lock was still held at the ceiling (flock exit
-    # 1, empty log), which `_not_a_red` already detected and the usage block already called
-    # "NOT a red". The verdict was composed as one anyway (no failures, no unfinished nodes →
-    # the red return), and the re-arm guard then demanded the restore of three fixes no check
-    # had looked at. Same class as the crash and unresolved branches above.
+    # pytest never RAN — the shared lock was still held at the ceiling (flock exit 1, empty
+    # log), which `_not_a_red` detects. Composed as a red (no failures, no unfinished nodes),
+    # the verdict would make the re-arm guard demand the restore of changes no check looked
+    # at. Same class as the crash and unresolved branches above.
     verdict, _c, _s, _f, _r = _drive(
         mod, 'fast', 4000,
         {'fast': _stage('fast', exit_code=1, failed=[],
@@ -1236,11 +1215,9 @@ def _dispatch_checks(mod, ledgers, ok):  # noqa: PLR0915 — one group: the stag
 
     # 12 — REPLAY against whatever REAL browser-stage ledgers the evidence dir still holds:
     #      `_progress` must parse each one, and `_crash_only` must agree with what it parsed.
-    #      Deliberately NOT asserting that a crash is present — that was true only of the
-    #      three gates of 2026-10-15, and this check FAILED from the moment the evidence dir
-    #      rotated past them (its glob pinned the literal stamp era `17920*`, which matched
-    #      nothing while 12 real ledgers sat beside it). A selftest that reds on its own age
-    #      hides the next real red, so the era is gone and a pruned dir SKIPS instead.
+    #      Deliberately NOT asserting that a crash is present, and pinning no stamp era: the
+    #      evidence dir rotates, and a selftest that reds on its own age hides the next real
+    #      red. A pruned dir SKIPS instead.
     real_ledgers = sorted(mod.DEFAULT_EVIDENCE.glob('*-ui.progress.jsonl'))
     replayed = [(p.name, mod._progress(p)) for p in real_ledgers]
     if replayed:
@@ -1325,21 +1302,18 @@ def test_a_terminated_gate_takes_its_pytest_children_with_it():
     _run(_f652_checks, _load())
 
 
-# THE RESTORE RULE, ENFORCED (operator, 2026-10-25: "Keep the rule AND make it enforceable — the
-# gate should refuse to re-arm over a tree whose previous verdict was red unless a restore
-# happened"). These drive `_restore_gate` with controlled evidence, so they pin the DISPATCH —
-# which trees are refused, which fall open, and when the marker is written — rather than the
-# text of a condition.
+# THE RESTORE RULE, ENFORCED: the gate refuses to re-arm over a tree whose previous verdict was
+# red unless a restore happened. These drive `_restore_gate` with controlled evidence, so they
+# pin the DISPATCH — which trees are refused, which fall open, and when the marker is written —
+# rather than the text of a condition.
 def test_a_red_refuses_the_next_arming_until_its_restore_is_witnessed():
     _run(_restore_gate_checks, _load())
 
 
 # R2995: the flock ceiling is a CALLER's choice, and it has to travel everywhere the lock is
-# taken. The defect it fixes is not a wrong verdict but NO verdict: a blocked gate returned
-# `invocation_error` after 30 s with pytest never run, costing one turn per 30 s (a
-# scheduler-builder child paid ~5 turns and ~4 min across six calls, and lost a planned
-# red-first verification to it). Each check is one way the ceiling could fail to arrive, which
-# is the only way the fix is silently useless.
+# taken. A blocked gate gives not a wrong verdict but NO verdict — `invocation_error` at the
+# ceiling with pytest never run, one turn per ceiling. Each check is one way the ceiling could
+# fail to arrive, which is the only way the flag is silently useless.
 def test_the_lock_wait_reaches_every_place_the_lock_is_taken():
     _run(_lock_wait_checks, _load())
 
@@ -1450,3 +1424,160 @@ def test_the_evidence_fold_reads_a_release_back_from_the_gates_own_directory(tmp
     assert [(row['stamp'], row['verdict']) for row in folded['verdicts']] == [
         ('1000-release', 'green')]
     assert folded['window'] == 'release stamps only'
+
+
+# ---- which bytes a verdict is about, through the gate's own modes ---------------------------
+
+def _tree(tmp_path):
+    """A throwaway repository the gate accepts as ROOT: a clean `main` holding `src/rsched`."""
+    repo = tmp_path / 'tree'
+    (repo / 'src' / 'rsched').mkdir(parents=True)
+    (repo / 'src' / 'rsched' / '__init__.py').write_text('__version__ = "0.0.0"\n')
+    for words in (('init', '--quiet', '--initial-branch=main'), ('config', 'user.email', 't@t'),
+                  ('config', 'user.name', 't'), ('add', '-A'), ('commit', '--quiet', '-m', 'one')):
+        subprocess.run(['git', '-C', str(repo), *words], capture_output=True, text=True,
+                       check=True, timeout=60)
+    return repo
+
+
+def _head(repo):
+    return subprocess.run(['git', '-C', str(repo), 'rev-parse', 'HEAD'], capture_output=True,
+                          text=True, check=True, timeout=60).stdout.strip()
+
+
+def _commit_under_the_gate(repo):
+    (repo / 'src' / 'rsched' / 'late.py').write_text('x = 1\n')
+    for words in (('add', '-A'), ('commit', '--quiet', '-m', 'made while the gate ran')):
+        subprocess.run(['git', '-C', str(repo), *words], capture_output=True, text=True,
+                       check=True, timeout=60)
+
+
+def _gated(mod, tmp_path, repo, *argv, during=None):
+    """Run one gate mode over `repo` through `main()` with every stage faked green, `during`
+    called inside the first stage that runs. Returns (exit code, the result file's summary)."""
+    pending = [during] if during else []
+
+    def stage(label):
+        while pending:
+            pending.pop()()
+        return _stage(label)
+
+    mod._quality = lambda root, env, python: stage('quality')
+    mod._pytest = lambda root, env, evidence, stamp, label, *rest, **kw: stage(label)
+    mod._sidecar_preflight = lambda *a, **k: (0, 'sidecar ok')
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = _main(mod, [str(repo), *argv, '--python', sys.executable])
+    [result] = (tmp_path / 'gate-evidence').glob('*.result.json')
+    summary = json.loads(result.read_text())
+    result.unlink()
+    return code, summary
+
+
+def test_a_release_verdict_names_the_bytes_the_stages_saw_and_the_stages_that_ran(tmp_path):
+    """What the merge keys on, read back from a whole release through `main()`: the head, the
+    clean tree, this script's hash and every stage that ran — and from a `--from ui` resume,
+    the one stage that did."""
+    mod, repo = _load(), _tree(tmp_path)
+    code, summary = _gated(mod, tmp_path, repo, 'release', '--budget', '9000')
+    assert (code, summary['verdict'], summary['mode']) == (0, 'green', 'release')
+    assert (summary['commit'], summary['dirty']) == (_head(repo), [])
+    assert summary['stages_run'] == ['fast', 'quality', 'ui']
+    assert summary['gate_script']['sha256'] == mod._script_identity()['sha256']
+    assert summary['root'] == str(repo)
+
+    code, resumed = _gated(_load(), tmp_path, repo, 'release', '--from', 'ui', '--budget', '9000')
+    assert (code, resumed['verdict'], resumed['stages_run']) == (0, 'green', ['ui'])
+
+
+@pytest.mark.parametrize('mode', [('release', '--budget', '9000'), ('quality',), ('tests', '-q')])
+def test_a_commit_made_while_the_gate_runs_is_a_red_over_the_head_it_started_on(tmp_path, mode):
+    """Every mode reads the tree BEFORE its first stage and again at the end. The verdict
+    records the head the stages started on, and a head that moved makes it red: read at the
+    end instead, the new head would be recorded as gated by stages that never saw it."""
+    mod, repo = _load(), _tree(tmp_path)
+    started_on = _head(repo)
+    code, summary = _gated(mod, tmp_path, repo, *mode,
+                           during=lambda: _commit_under_the_gate(repo))
+    assert (code, summary['verdict']) == (1, 'red')
+    assert summary['commit'] == started_on != _head(repo)
+    assert 'moved under the gate' in summary['stages'][-1]['failed'][0]
+
+
+@pytest.mark.parametrize('mode', [('release', '--budget', '9000'), ('quality',), ('tests', '-q')])
+def test_an_edit_made_while_the_gate_runs_is_a_red(tmp_path, mode):
+    mod, repo = _load(), _tree(tmp_path)
+    code, summary = _gated(
+        mod, tmp_path, repo, *mode,
+        during=lambda: (repo / 'src' / 'rsched' / '__init__.py').write_text('edited\n'))
+    assert (code, summary['verdict'], summary['dirty']) == (1, 'red', [])
+    assert 'changed under the gate' in summary['stages'][-1]['failed'][0]
+
+
+def test_a_tree_that_became_unreadable_under_the_gate_is_a_red(tmp_path):
+    """Clean when the gate started, unreadable when it ended, is a tree that moved: unknown is
+    not clean, at the end as at the start."""
+    mod, repo = _load(), _tree(tmp_path)
+    readings = iter([()])
+    mod._tree_dirty = lambda root: next(readings, None)
+    code, summary = _gated(mod, tmp_path, repo, 'release', '--budget', '9000')
+    assert (code, summary['verdict'], summary['dirty']) == (1, 'red', [])
+    assert 'unreadable when it ended' in summary['stages'][-1]['failed'][0]
+
+
+def test_status_reads_past_a_progress_row_cut_off_mid_write(tmp_path, capsys):
+    """A poll of a running gate counts the whole rows of its ledger and skips a torn one: the
+    plugin appends with no transaction, and a poll that raised would read as a red."""
+    evidence = tmp_path / 'gate-evidence'
+    evidence.mkdir()
+    whole = json.dumps({'event': 'finish', 'nodeid': 'tests/test_x.py::t'}) + '\n'
+    (evidence / '77-release-fast.progress.jsonl').write_text(
+        whole + '{"event": "fin\n' + '"a bare string"\n' + whole)
+    (evidence / '77-release-fast.log').write_text('2 passed\n')
+    code = _main(_load(), [str(SCHEDULER), 'status', '--stamp', '77-release'])
+    report = json.loads(capsys.readouterr().out)
+    assert (code, report['verdict'], report['stage'], report['tests_finished']) == (
+        2, 'running', 'fast', 2)
+
+
+def test_a_result_file_is_never_found_half_written(tmp_path, monkeypatch):
+    """`status` and the merge read a result's existence as "this gate is finished", so it is
+    written beside its name and moved into place whole."""
+    mod = _load()
+    evidence = tmp_path / 'gate-evidence'
+    evidence.mkdir()
+    seen = []
+    real_replace = Path.replace
+
+    def watched(self, target):
+        seen.append((self.name, json.loads(self.read_text())['verdict'], Path(target).exists()))
+        return real_replace(self, target)
+
+    monkeypatch.setattr(Path, 'replace', watched)
+    mod._record_attached(evidence, '9000', SCHEDULER, _stage('tests'))
+    assert seen == [('9000.result.json.partial', 'green', False)]
+    assert [p.name for p in evidence.iterdir()] == ['9000.result.json']
+
+
+#: A `git` that never answers and records the signal that ended it. SIGKILL leaves no record.
+HANGING_GIT = """#!/bin/sh
+trap 'echo TERM >> "$GIT_SIGNALS"; exit 143' TERM
+sleep 30 &
+wait
+"""
+
+
+def test_a_git_call_out_of_time_is_terminated_and_its_answer_is_unknown(tmp_path, monkeypatch):
+    """Git removes its lock files on SIGTERM and cannot on SIGKILL, so the gate ends a git call
+    that outlives its clock with the first — and records what it could not read as unknown,
+    never as a clean tree."""
+    mod, repo = _load(), _tree(tmp_path)
+    fake = tmp_path / 'bin'
+    fake.mkdir()
+    (fake / 'git').write_text(HANGING_GIT)
+    (fake / 'git').chmod(0o755)
+    monkeypatch.setenv('PATH', f'{fake}{os.pathsep}{os.environ["PATH"]}')
+    monkeypatch.setenv('GIT_SIGNALS', str(tmp_path / 'signals'))
+    mod._GIT_TIMEOUT_S = 0.3
+    _code, summary = _gated(mod, tmp_path, repo, 'quality')
+    assert (summary['commit'], summary['dirty']) == (None, None)
+    assert (tmp_path / 'signals').read_text().split() == ['TERM'] * 4

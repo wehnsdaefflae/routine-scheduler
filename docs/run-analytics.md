@@ -180,21 +180,12 @@ together). Shape: `{slug, runs, typical, typical_window, baseline, recent, trend
 `typical` is the median over the routine's last `typical_window` runs (carrying its own `runs`)
 and `baseline`/`recent` are the compared windows with their `runs_detail`.
 
-**It also reports whether its own figures can be trusted.** Until 0.494.0 a run that spawned
-children under-reported its tree by up to 40% (R3112, two causes, both closed:
-`history.prior_usage` rebuilt a resumed leg's cumulative base without summing `child_end`, so
-children collected in an earlier leg vanished at the resume boundary; an orphaned child's spend
-was written as `usage: {}` with the real figure left in `sub/<n>/transcript.jsonl`). Runs from
-0.494.0 on are sound, but **the stream on disk still carries the older understated rows**, and a
-window straddling the fix would compare two different quantities — reported as one median it
-would read as a cost improvement nobody made. **Every reading here is therefore BOUNDED to
-recent runs**: `typical` covers the routine's last `TYPICAL_WINDOW` runs (`readmodels/costs/
-per_run.py`) as the trend's own pair already did, so a figure answers for how the routine
-behaves now rather than for every release it has ever had — and the old rows leave each window
-as the routine runs. The profile serves `typical_window` and `typical.runs` beside `runs`, so a
-consumer can say how much of the history a median rests on. Measured 2026-12-25 across the live
-stream: three routines still carry an understated run and the shallowest sits 15 runs back, well
-outside a 10-run window.
+**Every reading here is BOUNDED to recent runs**: `typical` covers the routine's last
+`TYPICAL_WINDOW` runs (`readmodels/costs/per_run.py`) as the trend's own pair already did, so a
+figure answers for how the routine behaves now rather than for every release it has ever had —
+and a row an old defect understated (R3112) leaves each window as the routine runs. The profile
+serves `typical_window` and `typical.runs` beside `runs`, so a consumer can say how much of the
+history a median rests on.
 
 **Where it is read.** `GET /api/changes/<slug>/cost` serves the profile (`web/fleet/api_changes.py`,
 behind the same `_routine_home` guard as that view's other per-routine read models — a 404 for
@@ -205,8 +196,8 @@ costs to produce (`static/views/changes/cost-panel.js`, styled in `static/styles
 trend flag compares, and the flag's own `reasons` when it fired.
 
 The window is stated, not implied: the panel prints the `typical` median with the run count
-behind it and the span it covers, so a reader can never take a figure for more history than it
-has. `tests/ui/test_cost_panel.py` loads the page and asserts each element is present before
+behind it, and names `typical_window` when the routine has not run often enough to fill it, so a
+reader can never take a figure for more history than it has. `tests/ui/test_cost_panel.py` loads the page and asserts each element is present before
 asserting what it says; `tests/test_api_cost_profile.py` pins the route, including that the
 served `typical.runs` never exceeds `typical_window`.
 
@@ -529,7 +520,7 @@ tinted segment of the phone's bottom bar — never a row of its own. The develop
 an iris `development` kicker over their title and iris section ticks.
 
 - **Changes** (`#/changes`, `views/changes/page.js`, `GET /api/changes`) — a **Weeks** strip of small
-  multiples (`views/changes/sparkline.js`: runs, failed, lines met, tokens× against each routine's
+  multiples (`views/changes/sparkline.js`: runs, failed, lines met, volume× against each routine's
   own median on a log scale clamped ×0.25–×4 with a dashed ×1.00, interventions and challenges per
   run, recipes judged — the share of the week's settled recipe changes whose both sides reached
   `MIN_RUNS`, `measures/changes/timeline.py`, pending ones apart; no reading is a gap, mostly-rebuilt weeks are shaded, the releases first run that week are
@@ -544,16 +535,16 @@ an iris `development` kicker over their title and iris section ticks.
   rebuilt runs (`views/changes/folds.js`, which also keeps a list's folds open across a live
   re-read).
 - **One routine** (`#/changes/<slug>`, `views/changes/routine.js`, `GET /api/changes/{slug}`) — its
-  own Weeks strip (tokens×, turns×, lines met, interventions); its changes newest first (when ·
+  own Weeks strip (volume×, turns×, lines met, interventions); its changes newest first (when ·
   what changed, e.g. `recipe 1a2b3c4→3c4d5e6`, `model Opus high→Sonnet high` · runs before →
   after · the verdict chip · three tiny marks for correctness, completeness and effectiveness · the
   engine releases inside its windows, as a range "0.379–0.391 (4 releases)" past two), each row
-  opening onto its signal table and its moment table; a last **failures** column carries the
+  opening onto its signal table and its moment table (`views/changes/changes-table.js`); a last **failures** column carries the
   moment test (`views/changes/moment.js`: `✓N gone` in the ok tone, `+N new` in the failure
   tone, an aim's verdict, ⚠ when the window was confounded); consecutive `too few runs` changes
   the moment test could not judge either fold into one line "N changes came faster than it ran ·
   dates" (one it judged keeps its own row), more than three rule entries read "N rules revised", and the
-  list shows 10 then "show N older"; the **Model fit** table, where a rebuilt group shows its
+  list shows 10 then "show N older"; the **Model fit** table (`views/changes/model-fit.js`), where a rebuilt group shows its
   provider id and "≈ N"; and **Recipe health** (the version table, the regression banner with its
   roll-back, the cautions' tallies).
 - **The production routine page** (`#/routine/<slug>`) carries exactly one line about any of it,
@@ -652,7 +643,7 @@ depth-0 run (`engine/finish/outcome.py`) and records what it printed — checked
 `outcome_measures` in status.json and in the usage row, `{"values": …}` or `{"error": …}`. A
 failed or malformed reading is an error, never a zero.
 
-`readmodels/outcome_series.review` reads that back over a window of weeks (default 4) — for each
+`measures/outcome_series.review` reads that back over a window of weeks (default 4) — for each
 measure the readings, a count's change or a level's first → last, and `per_unit`, the window's
 volume per unit of progress (null when it made none); beside it the window's runs, volume and
 notional dollars. `GET /api/changes/{slug}/outcome?weeks=N` serves it and the Outcome panel
@@ -804,7 +795,7 @@ median turns and volume, with the bar as the reference and a version at or over 
 of the readers above are read by a model, and the fourth is a verdict row — none of them answers
 "is this routine drifting toward the bar?" or "did my recipe revision buy its improvement?",
 which is a column's job (R4095; the rule that development information belongs on the routine's
-development view, operator, quoted at `static/views/changes/routine-health.js`).
+development view; `static/views/changes/routine-health.js`).
 
 ## What a run costs (`volume` and `notional_cost`)
 
@@ -836,7 +827,9 @@ its notional is still the list price. The rates are re-read daily with the model
 `.control/model-prices.json`. What no source publishes is UNPRICED — a model without a price, or
 a call that used a token class whose rate its source does not publish, gets no figure at all, and
 the cache's `unpriced` list names every such configured model; nothing is estimated, defaulted or
-borrowed. Rows from before 2026-10-17 carry `notional_cost: null` (what those tokens cost at the
+borrowed. A FREE route is priced at 0.0, which is a figure: `notional_cost` is null only when no
+completion had a price, and every Stats slice and monthly cell counts those runs as
+`unpriced_runs` beside its `notional`. Rows from before 2026-10-17 carry `notional_cost: null` (what those tokens cost at the
 prices of the day was never recorded), and their `volume` was backfilled from what each run
 itself recorded, `null` where nothing did.
 
@@ -939,7 +932,8 @@ instance (`scheduler-builder/scripts/cachegap_probe.py` re-measures any time):
   understating the instance premium by 22% ($102.15 against $124.58). `HEAD_LINES` is 200.
 - **A metered row need not name its model.** Six runs (newsletter-digest/20260717-040002 and
   five token-lab runs) carry a turn-1 row with `cache_write` and no `model`. Their cache state
-  is readable, their price is not: classified, counted as `unpriced`.
+  is readable, their price is not: classified, counted as `unpriced`, and left out of
+  `per_cold_fire`, which divides by `priced_cold`.
 - **A fire that cannot be read stays in the denominator** as `undetermined` (4 of 686 run dirs).
 
 `premium_usd` is an UPPER BOUND, for a measured reason: a warm first turn still writes most of
@@ -1054,8 +1048,10 @@ event name means — so a console renders a label it was not compiled with. `sub
 event's own `routine` field: a routine slug for a refused fire or a capped trigger, an
 opaque LANE ID for a lane's refused, paused or stopped fire (resolve it against the lane
 store, never by reading a prefix), the repo's directory name for a commit that did not land
-(a routine's slug, or the library's own directory), empty for a scheduler tick. `total: 0`
-is the healthy reading.
+(a routine's slug, or the library's own directory), the item a daemon pass was servicing (or
+`(daemon)`) for a scheduler tick, empty for an instance fact. `subject_kind` says which:
+`routine · lane · repo · item · instance` (`health/vocab.SUBJECT_KINDS`). `incident_total: 0`
+with `standing_rows: 0` is the healthy reading.
 
 **WHO CAN CLEAR IT is the second question, and the one a badge can carry** (F796,
 `readmodels/health/operator_blocks.py`). Every row of this fold also says whether it is a block
@@ -1112,7 +1108,8 @@ explained that it ships `vocabulary` "so the console renders a label it was not 
 The panel renders **when there is nothing too** — an absent section and a healthy one are
 indistinguishable, and only one of them reassures, which is also why `backup_stale` was added to
 the vocabulary after nineteen unnoticed nights. A lane subject links to the Routines page and
-never to a route built from the opaque id; an empty subject reads as "the instance".
+never to a route built from the opaque id — the EVENT says a subject is a lane, since a minted id
+has a slug's shape; an empty subject reads as "the instance".
 
 Owed WORK lands here too (`daemon/watches/owed.py`, daily): `obligation_overdue` names a routine
 whose `state/obligations.json` — what a person asked of it or approved, carried from run to run

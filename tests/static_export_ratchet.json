@@ -1,94 +1,20 @@
 {
   "unimported_exports": {
-    "static/a2ui/functions.js": [
-      "BASIC_FUNCTIONS"
-    ],
     "static/a2ui/render.js": [
-      "SurfaceRenderer",
       "supportedCatalogIds"
     ],
     "static/a2ui/surface.js": [
-      "A2uiProtocolError",
       "ENVELOPE_KEYS",
       "writePointer"
     ],
-    "static/components/decisions/taxonomy.js": [
-      "EXPIRING_MS",
-      "classOf"
-    ],
-    "static/components/files/deliverables.js": [
-      "sizeLabel"
-    ],
-    "static/components/settings/digest.js": [
-      "JUDGE_WORDS",
-      "budgetLine",
-      "finishLineLine",
-      "gateLine",
-      "scheduleLine",
-      "triggerLine"
-    ],
-    "static/components/settings/field.js": [
-      "keysOf"
-    ],
-    "static/components/settings/ladder.js": [
-      "derivedTurns"
-    ],
-    "static/components/settings/root-check.js": [
-      "ROOT_CHECK_LABELS"
-    ],
-    "static/components/transcript/concept-links.js": [
-      "permissionLink"
-    ],
     "static/components/transcript/row-tools.js": [
-      "rowAddress",
-      "rowText"
-    ],
-    "static/components/ui/model-picker.js": [
-      "effortOptions"
+      "rowAddress"
     ],
     "static/data/api.js": [
       "detailMessage"
     ],
     "static/data/ref-titles.js": [
       "__seed"
-    ],
-    "static/lib/format.js": [
-      "fmtStamp",
-      "fmtWeekdayTime"
-    ],
-    "static/lib/poll.js": [
-      "pollUntil",
-      "pollWhileLive"
-    ],
-    "static/views/conversations/bg-start.js": [
-      "labelFor"
-    ],
-    "static/views/conversations/goals-rail.js": [
-      "goalsCard"
-    ],
-    "static/views/decisions/lifecycle.js": [
-      "declinedChip",
-      "pickupChip",
-      "proofChip",
-      "withdrawnChip"
-    ],
-    "static/views/messages/item-age.js": [
-      "ageDays",
-      "ageLabel"
-    ],
-    "static/views/routine/settings/form.js": [
-      "canonical",
-      "sortKeys"
-    ],
-    "static/views/routine/settings/held-accept.js": [
-      "heldLine"
-    ],
-    "static/views/routine/settings/pattern-bar.js": [
-      "forgetPatterns",
-      "loadPatterns"
-    ],
-    "static/views/run/accounting.js": [
-      "parseAccounting"
     ]
   }
 }

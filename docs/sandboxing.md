@@ -676,7 +676,9 @@ in the instance then dies with `Permission denied` (observed 2026-08-26). Use
   incapable one keeps working.
 - `strict` — refuse to run utils unsandboxed: the util call returns an error observation
   naming the fix. Same for a `net: none` util on a fs-only (ABI < 4) kernel.
-- `off` — never wrap (pre-0.61 behavior). Secrets scoping still applies.
+- `off` — never wrap. Secrets scoping still applies. Quoted or bare: YAML reads a bare `off`
+  as the boolean false, and the loader takes that as the word, for this key and for
+  `vm_isolation:`.
 
 Set it in **Settings → Server** (takes effect on the next util call) or in `config.yaml` directly.
 

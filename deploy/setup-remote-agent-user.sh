@@ -18,7 +18,7 @@
 #     usually 0666 already, so CUDA/PyTorch/TF need no extra grant)
 #
 # It does NOT touch any other user's home, does NOT grant sudo, and validates
-# sshd with `sshd -t` before reloading (restoring the backup on failure).
+# sshd with `sshd -t` before reloading (taking its own block back out on failure).
 #
 # USAGE (run as root):
 #   AGENT_PUBKEY='ssh-ed25519 AAAA...' AGENT_COOWNER=mark \
@@ -92,8 +92,9 @@ chown root:root "$SSH_AK_DIR/$AGENT_USER"; chmod 644 "$SSH_AK_DIR/$AGENT_USER"
 
 # 5) sshd: scope the key file + light hardening to this user ----------------
 say "sshd: Match User $AGENT_USER block"
+appended=""
 if ! grep -qF "$MARKER" "$SSHD_CONF"; then
-  cp -a "$SSHD_CONF" "$SSHD_CONF.bak-rsched"             # first-run backup only
+  cp -a "$SSHD_CONF" "$SSHD_CONF.bak-rsched"             # the file as it was before this block
   cat >> "$SSHD_CONF" <<EOF
 
 # >>> $MARKER >>>
@@ -106,13 +107,18 @@ Match User $AGENT_USER
 Match all
 # <<< $MARKER <<<
 EOF
+  appended=1
 fi
 if sshd -t; then
   systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload
   echo "sshd config valid; reloaded."
-else
+elif [[ -n "$appended" ]]; then
   echo "ERROR: sshd -t failed — restoring $SSHD_CONF.bak-rsched and aborting." >&2
-  [[ -f "$SSHD_CONF.bak-rsched" ]] && cp -a "$SSHD_CONF.bak-rsched" "$SSHD_CONF"
+  cp -a "$SSHD_CONF.bak-rsched" "$SSHD_CONF"
+  exit 1
+else
+  # The backup is from an earlier run: restoring it would discard every edit made since.
+  echo "ERROR: sshd -t failed on a $SSHD_CONF this run did not change — fix it, then run this again." >&2
   exit 1
 fi
 
@@ -147,5 +153,5 @@ UNINSTALL (reverts this script):
   ${AGENT_COOWNER:+sudo gpasswd -d $AGENT_COOWNER $AGENT_USER 2>/dev/null || true}
   sudo groupdel $AGENT_USER 2>/dev/null || true
   sudo rm -f $SSH_AK_DIR/$AGENT_USER
-  sudo cp -a $SSHD_CONF.bak-rsched $SSHD_CONF && sudo systemctl reload ssh
+  sudo sed -i '/^# >>> $MARKER >>>/,/^# <<< $MARKER <<</d' $SSHD_CONF && sudo systemctl reload ssh
 NEXT

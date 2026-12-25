@@ -155,6 +155,16 @@ def _resolve_target(loop: EngineLoop, op: dict, rid: str) -> Reminder | str:
             "name `scope: global` and it is resolved against the shared store")
 
 
+def _delete(loop: EngineLoop, target: Reminder) -> str:
+    """Delete one row the dial has cleared — the note the run reads."""
+    if not write.remove(loop, target):
+        return (f"{target.id} was NOT deleted — its file in the library could not be removed, so "
+                "it is still in force")
+    if target.scope == "global":
+        write.commit(loop, f"delete reminder {target.id}", target)
+    return f"{target.id} deleted ({target.scope})"
+
+
 def _apply_op(loop: EngineLoop, op: dict, poll_s: float) -> str:
     """One `remind` op, routed by its verb and whose row it names — the note the run reads."""
     verb = str(op.get("op") or "")
@@ -178,10 +188,7 @@ def _apply_op(loop: EngineLoop, op: dict, poll_s: float) -> str:
     if target.scope == "global" and (gate := _approve_global(loop, verb, target, op, poll_s)):
         return gate
     if verb == "delete":
-        write.remove(loop, target)
-        if target.scope == "global":
-            write.commit(loop, f"delete reminder {rid}", target)
-        return f"{rid} deleted ({target.scope})"
+        return _delete(loop, target)
     revised = loop.reminders.update(
         target, regex=str(op.get("regex") or target.regex),
         description=str(op.get("description") or target.description),

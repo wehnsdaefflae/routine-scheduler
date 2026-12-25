@@ -93,3 +93,13 @@ def test_the_uncensoreds_blank_names_the_fleet_default_and_off_stays_offered(ui,
     off = ui_page.locator('select[data-model-role="uncensored"] option[value="off"]')
     expect(off).to_have_text("off · a refusal is not referred")
     expect(_blank(ui_page, "main")).to_have_text("— system default (m) —")
+
+
+def test_a_stored_off_is_shown_where_the_instance_names_no_uncensored_model(ui, ui_page):
+    """A routine may hold `off` from when the instance named a model. The row shows it: with no
+    option to match, the control would read blank."""
+    configure(ui, models={"main": "m", "uncensored": "off"})
+    ui_page.goto(f"{ui.url}/#/routine/uir?tab=settings")
+    _open_models(ui_page)
+    row = ui_page.locator('select[data-model-role="uncensored"]')
+    expect(row.locator("option:checked")).to_have_text("off · a refusal is not referred")

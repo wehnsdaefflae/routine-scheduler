@@ -77,7 +77,7 @@ def test_the_console_names_the_script_the_daemon_actually_runs():
     and "a gate that admits everything" look identical from outside.
     """
     root = Path(__file__).resolve().parent.parent
-    label = (root / "static/views/routine/settings/gate-editor.js").read_text(encoding="utf-8")
+    label = (root / "static/views/routine/settings/gate-script.js").read_text(encoding="utf-8")
     enforcer = (root / "src/rsched/scheduling/gates/prepare.py").read_text(encoding="utf-8")
     doc = (root / "docs/run-gates.md").read_text(encoding="utf-8")
 

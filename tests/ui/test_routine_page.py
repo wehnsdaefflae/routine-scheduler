@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 
 from rsched.messages.reports import ledger
 
-from .helpers import picker_ready, unfold, until, visible_toast
+from .helpers import hold_requests, picker_ready, release, unfold, until, visible_toast
 
 
 def test_messages_inbox_compose_edit_withdraw(ui, ui_page):
@@ -307,6 +307,24 @@ def test_a_slow_recipe_file_never_lands_over_the_one_picked_after_it(ui, ui_page
     assert pane.inner_text() == "stages/gather.md", "a stale read painted over the newer pick"
     assert "file=stages%2Fgather.md" in ui_page.url, ui_page.url
     expect(nav.locator(".rn-file.active")).to_contain_text("gather")
+
+
+def test_a_recipe_file_that_lands_after_leaving_the_page_leaves_the_url_alone(ui, ui_page):
+    """A recipe file still being read when the reader moves on must not write `file=` into the
+    address of the page they moved to."""
+    _recipe_with_a_stage(ui)
+    pattern = "**/api/routines/uir/file?*"
+    held = hold_requests(ui_page, pattern)
+    ui_page.goto(f"{ui.url}#/routine/uir")
+    unfold(ui_page)
+    ui_page.locator(".recipe-navcol .rn-file", has_text="gather").click()
+    until(lambda: held, what="the held recipe read", page=ui_page)
+    ui_page.evaluate("() => { location.hash = '#/routines'; }")
+    expect(ui_page.locator(".recipe-navcol")).to_have_count(0)
+    with ui_page.expect_response(pattern):
+        release(ui_page, pattern, held)
+    ui_page.wait_for_timeout(300)              # the answer's own turn, were anything to act on it
+    assert ui_page.evaluate("() => location.hash") == "#/routines"
 
 
 def test_a_recipe_save_is_one_request_however_often_it_is_pressed(ui, ui_page):

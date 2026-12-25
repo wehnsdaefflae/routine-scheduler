@@ -1,23 +1,22 @@
-// The MOMENT TEST on a change (measures/changes/moment.py), beside its rate verdict: did
-// the failures that repeated before it come back after it? One compact cell for the change's
-// row, and one table for its opened detail.
+// The MOMENT TEST on a change, beside its rate verdict: did the failures that repeated before it
+// come back after it? One compact cell for the change's row, one table for its opened detail.
 //
-// Colour is state, on the tokens base.css has: a repeated failure the change removed is OK, a
-// failure it brought in is the failure tone, an aim the runs before it never repeated is the
-// warning one, and what merely persists is quiet. `confounded` — the window had to reach across
-// a neighbouring change — is a warning mark too, because then the reading belongs to those
-// changes together. Every mark carries its word in a tooltip, never colour alone.
+// Colour is state: a repeated failure the change removed is ok, one it brought in is the failure
+// tone, an aim the runs before never repeated is the warning one, and what merely persists is quiet.
+// A window that had to reach across a neighbouring change is a warning too, because then the reading
+// belongs to those changes together. Every mark carries its word in a tooltip, never colour alone.
 
+import { th } from "/static/components/ui/table.js";
+import { plural } from "/static/lib/format.js";
 import { el } from "/static/lib/util.js";
 
+/** An aim's verdict → [class, glyph, what it means]: the change's commit named the failure. */
 const AIM = {
   fixed: ["mo-fixed", "✓", "the change named this failure, it repeated before and is gone after"],
   persists: ["mo-persists", "·", "the change named this failure and it still happens"],
   unfounded: ["mo-unfounded", "?", "the change named a failure the runs before it did not repeat"],
   measuring: ["mo-quiet", "…", "named, still collecting runs to judge it"],
 };
-
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function confoundMark(f) {
   const n = (f.confounded || []).length;
@@ -59,7 +58,7 @@ const ROWS = [
   ["persists", "still there", "mo-persists"],
 ];
 
-/** The opened detail: each repeated failure with its runs before → after. */
+/** The opened detail: each repeated failure with its runs before → after; null when there is none. */
 export function momentDetail(f) {
   if (!f || (!(f.chronic || []).length && !(f.introduced || []).length && !(f.aims || []).length)) return null;
   const rows = [];
@@ -75,8 +74,8 @@ export function momentDetail(f) {
   }
   return el("table", { class: "list stack sig-table mo-table" },
     el("thead", {}, el("tr", {},
-      el("th", { title: "a failure signature (measures/frictions.py)" }, "failure"),
-      el("th", { class: "num", title: `runs carrying it: ${f.runs_before} judged before → ${f.runs_after} after` }, "runs before → after"),
-      el("th", {}, confoundMark(f)))),
+      th("failure", "a failure signature"),
+      th("runs before → after", `runs carrying it: ${f.runs_before} judged before → ${f.runs_after} after`, "num"),
+      th(confoundMark(f)))),
     el("tbody", {}, ...rows));
 }

@@ -1,64 +1,66 @@
 #!/usr/bin/env python3
-"""The ONE merge path to `main`: rebase, renumber, classify the delta, then fast-forward.
+"""The ONE merge path to `main`: check the stamp, rebase, number the release, land, push.
 
-Three kinds of writer ship to this `main` with nothing ordering them — `self-audit`,
-`scheduler-builder` and the operator's own sessions. The release gate serializes the TEST runs
-behind `/tmp/rsched-gates.lock`; it does not serialize the MERGES. So whoever goes green second
-finds `main` moved, and the costs are all the same shape: a version number taken while a gate
-ran, a refused fast-forward that reads like a success when only the push is checked, and a
-verdict that describes bytes nobody is merging any more.
-
-This script is that missing step, and it has three properties:
-
-- **The version is assigned at MERGE time.** `next_version` reads `main`'s own newest CHANGELOG
-  header and `renumber` rewrites the candidate's top header and `__version__` to the next minor
-  above it. "Your number was taken" stops being a conflict anyone resolves by hand.
-- **One merger at a time.** The MERGE LEASE is its own lock file, never the gate's: a candidate
-  still running tests must not block a candidate that is ready to land, which is exactly what
-  sharing one lock would do.
-- **The re-gate rule is code, not judgement.** `classify` partitions the files `main` gained
-  that the candidate did not write: prose only, test modules only, or anything else. Each class
-  names its own answer, and the answer goes into the merge commit's trailer with the stamp that
-  covered the merged bytes — so "which verdict covers which bytes" stays answerable afterwards.
-
-Stdlib only, and no `rsched` import: the gate script, the builder's close-out and a person at a
-terminal all have to be able to run it, and two of those three are not inside the package.
+Every writer lands through here, one at a time behind the merge lease, and three things hold.
+The release NUMBER is settled at merge time from what `main` has shipped. A gate stamp is
+accepted only when it identifies and covers the bytes being landed. And what `main` gained
+under a candidate is classified in code: anything that can change a test outcome owes a rebase
+and a re-gate. `plan` reads and writes nothing; a merge that fails after it began puts `main`
+and the candidate back. Stdlib only, no `rsched` import: a gate script, a routine's close-out
+and a person at a terminal all run it.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-#: The merge lease. Deliberately NOT the gate lock: a candidate under test must never block a
-#: candidate ready to land, and the two waits have nothing to say to each other.
+#: The merge lease. Never the gate lock: a candidate under test must not block one ready to land.
 LEASE = Path("/tmp/rsched-merge.lock")  # noqa: S108 — a box-wide lease, not temp-file handling
 
-#: How long to wait for the lease before giving up. A merge is seconds of work; a wait longer
-#: than this means the holder died without releasing, which the caller should see rather than
-#: sit through.
+#: How long to wait for the lease. A merge is seconds of work, so a longer wait means the
+#: holder died without releasing — which the caller should be told, not sit through.
 LEASE_WAIT_S = 300
 
-#: The CHANGELOG release header this repo writes, with an EM DASH. `tests/test_policy.py` pins
-#: the same grammar from the other side.
-HEADER = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\] — (\d{4}-\d{2}-\d{2})$", re.MULTILINE)
+#: Seconds one git call may run, and how long a call out of time gets to exit on SIGTERM.
+GIT_TIMEOUT_S = 120
+TERM_GRACE_S = 10
 
-#: Files whose change cannot alter a test outcome: narration and the two ledgers of narration.
+#: The CHANGELOG release header, with an EM DASH; `tests/test_policy.py` pins the same grammar.
+HEADER = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\] — (\d{4}-\d{2}-\d{2})$", re.MULTILINE)
+_DECLARED = re.compile(r'^__version__ = "([^"]+)"$', re.MULTILINE)
+
+CHANGELOG = "CHANGELOG.md"
+VERSION_FILE = "src/rsched/__init__.py"
+#: The gate whose stamps this merge accepts, as `main` holds it.
+GATE_SCRIPT = "deploy/gate/candidate_gate.py"
+
+#: The release gate's stages, in the order it runs them.
+STAGES = ("quality", "fast", "ui")
+
 PROSE_SUFFIXES = (".md", ".txt", ".rst")
+#: Root documents the suite holds to a contract of their own (a line cap, the header grammar,
+#: the one version), so a change to either can fail a test.
+ROOT_DOCS_UNDER_TEST = (CHANGELOG, "CLAUDE.md")
 
 #: A test MODULE is a leaf — it reaches only itself — exactly when pytest collects it by name.
-#: Every other Python file under tests/ (a conftest, a builder module, a guard a conftest
-#: imports) is imported by tests it does not name, so a change to one is never "test modules
-#: only". Derived from the name rather than listed: a list missed every builder added after it.
+#: Every other Python file under tests/ (a conftest, a builder, a guard) is imported by tests
+#: that do not name it. Derived from the name, because a list misses the next builder.
 LEAF_TEST = re.compile(r"(^|/)test_[^/]*\.py$")
+#: The directory whose leaf modules the browser stage runs; every other leaf runs in `fast`.
+BROWSER_TESTS = "tests/ui/"
 
 
 class MergeRefused(Exception):  # noqa: N818 — a refusal decision, not an error condition
@@ -67,7 +69,7 @@ class MergeRefused(Exception):  # noqa: N818 — a refusal decision, not an erro
 
 @dataclass
 class Delta:
-    """How `main` moved under a candidate, and what that costs it."""
+    """A set of changed files, classed by what it can reach."""
 
     files: list[str] = field(default_factory=list)
     #: `prose` · `tests` · `source` — the three classes, in ascending cost.
@@ -84,31 +86,85 @@ class Delta:
             return f"the quality stage plus {' '.join(self.modules)} on the rebased tree"
         return "a full re-gate from the fast stage"
 
+    @property
+    def owed_stages(self) -> tuple[str, ...]:
+        """The gate stages a stamp must have RUN to answer for this delta: none for prose,
+        every stage for source, and for leaf test modules the quality stage plus each stage
+        that runs one of them — a module nobody ran is not covered by a lint pass.
+        """
+        if self.kind == "prose":
+            return ()
+        if self.kind == "source":
+            return STAGES
+        runs = {"ui" if name.startswith(BROWSER_TESTS) else "fast" for name in self.modules}
+        return tuple(stage for stage in STAGES if stage == "quality" or stage in runs)
+
+
+# ---- git ----------------------------------------------------------------------------------
+
+def _terminate(proc: subprocess.Popen[bytes]) -> None:
+    """End git's process group with SIGTERM, which lets it remove its lock files; SIGKILL only
+    whatever is still there after the grace.
+    """
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGTERM)
+    try:
+        proc.wait(timeout=TERM_GRACE_S)
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+
+
+def _run_git(repo: Path, args: tuple[str, ...]) -> tuple[int, bytes, bytes]:
+    """One git call in a process group of its own: (exit code, stdout, stderr). A read never
+    takes the index lock, and a call out of time is terminated, never killed outright.
+    """
+    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+    with subprocess.Popen(["git", "-C", str(repo), *args], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                          start_new_session=True) as proc:
+        try:
+            out, err = proc.communicate(timeout=GIT_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            _terminate(proc)
+            raise MergeRefused(f"git {' '.join(args)} did not finish in {GIT_TIMEOUT_S}s and "
+                               "was terminated") from None
+        except BaseException:
+            _terminate(proc)
+            raise
+    return proc.returncode, out, err
+
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
-    """One git call in `repo`, its stdout stripped. Reads never take the index lock."""
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
-    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                          timeout=120, check=False, env=env)
-    if check and proc.returncode != 0:
-        raise MergeRefused(f"git {' '.join(args)} failed (exit {proc.returncode}): "
-                           f"{(proc.stderr or proc.stdout).strip()}")
-    return proc.stdout.strip()
+    """One git call in `repo`, its stdout stripped; a failure is a refusal carrying git's words."""
+    code, out, err = _run_git(repo, args)
+    if check and code != 0:
+        raise MergeRefused(f"git {' '.join(args)} failed (exit {code}): "
+                           f"{(err or out).decode(errors='replace').strip()}")
+    return out.decode(errors="replace").strip()
+
+
+def _holds(repo: Path, ancestor: str, descendant: str) -> bool:
+    """Whether `descendant` contains `ancestor`."""
+    return _run_git(repo, ("merge-base", "--is-ancestor", ancestor, descendant))[0] == 0
+
+
+def changed(repo: Path, old: str, new: str) -> list[str]:
+    """Every path that differs between two commits, a rename under BOTH its names: the old name
+    is a deletion, and a source file that left is a source change whatever it is called now.
+    """
+    names = git(repo, "diff", "--name-only", "--no-renames", f"{old}..{new}")
+    return [name for name in names.splitlines() if name]
 
 
 def main_worktree(start: Path) -> Path:
     """The repository's MAIN checkout, whatever directory this was invoked from.
 
-    This is not a convenience. The script lives in `deploy/`, so a candidate's worktree holds a
-    copy of it, and that copy is the one a run naturally calls — which made `parents[1]` resolve
-    to the WORKTREE and gave three wrong answers at once on 2026-11-22: the next version was read
-    from the candidate's own CHANGELOG (so the number it had just written became the number it
-    was renumbered ABOVE, 0.588.0 → 0.589.0), the gate evidence was looked for under a path only
-    the main checkout has, and `merge --ff-only` would have run in a worktree that already has
-    the candidate branch checked out, i.e. merged nothing while reporting success.
-
-    `--git-common-dir` is the one directory every worktree of a repository shares, so its parent
-    is the main checkout by construction rather than by where anybody happened to stand.
+    A candidate's worktree holds its own copy of this script, so the script's location says
+    nothing: read from there, the next version would come from the candidate's own CHANGELOG
+    and the fast-forward would run in the tree that already holds the branch. Git's common dir
+    is the one directory every worktree shares, so its parent is the main checkout.
     """
     common = git(start, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if not common:
@@ -116,84 +172,149 @@ def main_worktree(start: Path) -> Path:
     return Path(common).parent
 
 
+# ---- the release number -------------------------------------------------------------------
+
+def _versions(changelog: str) -> list[tuple[int, int, int]]:
+    """Every release a CHANGELOG lists, newest first."""
+    return [(int(major), int(minor), int(patch))
+            for major, minor, patch, _date in HEADER.findall(changelog)]
+
+
+def _dotted(version: tuple[int, int, int]) -> str:
+    return ".".join(str(part) for part in version)
+
+
 def newest_version(changelog: str) -> tuple[int, int, int]:
     """The newest release in a CHANGELOG, as a tuple. Refuses a file with no release header."""
-    found = HEADER.search(changelog)
+    found = _versions(changelog)
     if not found:
         raise MergeRefused("CHANGELOG.md carries no '## [x.y.z] — YYYY-MM-DD' release header")
-    return int(found.group(1)), int(found.group(2)), int(found.group(3))
+    return found[0]
 
 
 def next_version(main_changelog: str) -> str:
-    """The number a merge assigns: the next MINOR above what `main` has already shipped.
-
-    The minor is this repo's unit of a user-facing revision, and a merge is always one of those.
-    A candidate that numbered itself 0.581.0 while main shipped 0.583.0 gets 0.584.0 here —
-    nobody renumbers by hand and nobody ships a repeated version.
+    """The next MINOR above what `main` has shipped: the number an ordinary merge assigns, so a
+    number taken while a gate ran is never a conflict anyone resolves by hand.
     """
     major, minor, _patch = newest_version(main_changelog)
     return f"{major}.{minor + 1}.0"
 
 
 def main_changelog(repo: Path) -> str:
-    """`main`'s OWN CHANGELOG, read out of the ref rather than off any working tree.
-
-    Reading `repo / "CHANGELOG.md"` was wrong even once `repo` is the main checkout: that file
-    is whatever is checked out there, which a session mid-release has already edited. The ref is
-    the only thing that says what main has SHIPPED, which is the question `next_version` asks.
+    """`main`'s OWN CHANGELOG, read out of the ref: the file in the main checkout is whatever a
+    session there has edited, and only the ref says what main has SHIPPED.
     """
-    return git(repo, "show", "main:CHANGELOG.md")
+    return git(repo, "show", f"main:{CHANGELOG}")
+
+
+def _declared(init_py: str) -> str:
+    """The one `__version__` a module declares; refuses none, or more than one."""
+    found = _DECLARED.findall(init_py)
+    if len(found) != 1:
+        raise MergeRefused(f"{VERSION_FILE} declares __version__ {len(found)} times, not once")
+    return found[0]
+
+
+def landing_version(shipped_log: str, base_log: str, candidate_log: str, init_py: str) -> str:
+    """The number this candidate lands as, refusing one whose CHANGELOG is not a single release.
+
+    The candidate's CHANGELOG must be its base's with exactly ONE release header added on top:
+    with none the merge would renumber a release main already shipped, with two it would ship
+    one number twice. That release gets the next minor above `shipped_log`'s newest — unless
+    the candidate opens the next MAJOR (`N+1.0.0` over a shipped `N.x.y`, in its header and its
+    `__version__` alike), which it keeps: a major is a decision the candidate carries, never a
+    number the queue hands out.
+    """
+    base, mine = _versions(base_log), _versions(candidate_log)
+    added = len(mine) - len(base)
+    if added <= 0:
+        raise MergeRefused(
+            f"the candidate's {CHANGELOG} adds no release header of its own, so the merge "
+            f"would renumber a release main already shipped: add one "
+            f"'## [x.y.z] — YYYY-MM-DD' entry for this change")
+    if mine[added:] != base:
+        raise MergeRefused(
+            f"the candidate's {CHANGELOG} changed the releases below its own header: a merge "
+            f"adds one release on top and leaves every shipped one as it is")
+    if added > 1:
+        raise MergeRefused(
+            f"the candidate's {CHANGELOG} adds {added} release headers "
+            f"({', '.join(_dotted(v) for v in mine[:added])}) and a merge lands ONE release: "
+            f"fold them into one entry")
+    shipped = newest_version(shipped_log)
+    if mine[0][0] <= shipped[0]:
+        return next_version(shipped_log)
+    major = f"{shipped[0] + 1}.0.0"
+    if _dotted(mine[0]) != major:
+        raise MergeRefused(
+            f"the candidate's header says {_dotted(mine[0])}, a higher major than main's "
+            f"{_dotted(shipped)}: the one major a merge keeps is {major}")
+    if _declared(init_py) != major:
+        raise MergeRefused(
+            f"the candidate's header says {major} but {VERSION_FILE} declares "
+            f"{_declared(init_py)}: a major the merge keeps is carried by both")
+    return major
 
 
 def renumber(changelog: str, init_py: str, version: str, today: str) -> tuple[str, str]:
-    """Rewrite the candidate's TOP header and `__version__` to `version`.
-
-    Only the top header moves: every header below it is history that main already carries, and
-    the repo's own `test_changelog_versions_never_repeat_or_go_backwards` reads the whole file.
+    """Rewrite the candidate's TOP header and `__version__` to `version`, dated `today`. Every
+    header below the top is history main already carries and stays as it is.
     """
     found = HEADER.search(changelog)
     if not found:
         raise MergeRefused("the candidate's CHANGELOG.md has no release header to renumber")
     rewritten = changelog[:found.start()] + f"## [{version}] — {today}" + changelog[found.end():]
-    bumped, hits = re.subn(r'^__version__ = "[^"]+"$', f'__version__ = "{version}"',
-                           init_py, flags=re.MULTILINE)
+    bumped, hits = _DECLARED.subn(f'__version__ = "{version}"', init_py)
     if hits != 1:
-        raise MergeRefused(f"src/rsched/__init__.py declares __version__ {hits} times, not once")
+        raise MergeRefused(f"{VERSION_FILE} declares __version__ {hits} times, not once")
     return rewritten, bumped
 
 
-def classify(files: list[str]) -> Delta:
-    """Partition the files `main` gained that the candidate did not write.
+def _candidate_version(repo: Path, branch: str, base: str) -> str:
+    """`landing_version` for `branch` as git holds it, against `base` and what main shipped."""
+    return landing_version(main_changelog(repo), git(repo, "show", f"{base}:{CHANGELOG}"),
+                           git(repo, "show", f"{branch}:{CHANGELOG}"),
+                           git(repo, "show", f"{branch}:{VERSION_FILE}"))
 
-    The order of the three classes is the order of their cost, and each test is about what a
-    file can REACH: prose reaches no assertion; a leaf test module reaches only itself; a
-    conftest, a shared helper or anything under `src/`, `static/` or the config reaches
-    everything, so it owes the whole suite.
+
+# ---- what a set of files can reach --------------------------------------------------------
+
+def _free_prose(name: str) -> bool:
+    """Whether `name` is prose that nothing reads as data: a document at the repository root
+    that no test holds to a contract. Prose inside a directory belongs to a tree the product
+    ships or the suite reads whole (`docs/`, the seed library, the served assets), so it can
+    change a test outcome and is classed with the code beside it.
+    """
+    return ("/" not in name and name.endswith(PROSE_SUFFIXES)
+            and name not in ROOT_DOCS_UNDER_TEST)
+
+
+def classify(files: list[str]) -> Delta:
+    """Class a set of changed files by the most expensive thing in it.
+
+    Each class is about what a file can REACH: free prose reaches no assertion; a leaf test
+    module reaches only itself; anything else — source, config, a conftest, a shared helper, a
+    document the suite reads — reaches every test, so one such file makes the whole set source.
     """
     delta = Delta(files=sorted(files))
-    if not files:
-        return delta
-    modules, prose_only = [], True
+    modules = []
     for name in delta.files:
-        if name.endswith(PROSE_SUFFIXES) and name not in PROSE_THE_SUITE_READS:
+        if _free_prose(name):
             continue
-        prose_only = False
-        if name.startswith("tests/") and LEAF_TEST.search(name):
-            modules.append(name)
-            continue
-        delta.kind = "source"
-        return delta
-    if prose_only:
-        return delta
-    delta.kind, delta.modules = "tests", modules
+        if not (name.startswith("tests/") and LEAF_TEST.search(name)):
+            delta.kind = "source"
+            return delta
+        modules.append(name)
+    if modules:
+        delta.kind, delta.modules = "tests", modules
     return delta
 
 
-def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
-    """The recorded verdict of `stamp`, refusing anything that is not green over `tree`.
+# ---- the stamp ----------------------------------------------------------------------------
 
-    A stamp covers BYTES, not a branch: its own result says which tree it ran over, and a
-    verdict from another worktree says nothing about this one.
+def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
+    """The recorded verdict of `stamp`, refusing anything that is not green over `tree`. A
+    stamp covers BYTES: a verdict from another worktree says nothing about this one.
     """
     result = repo / ".audit-wt" / ".gate-evidence" / f"{stamp}.result.json"
     if not result.is_file():
@@ -201,8 +322,6 @@ def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
     try:
         summary = json.loads(result.read_text(encoding="utf-8"))
     except ValueError as exc:
-        # A result file cut off mid-write is a verdict nobody can read, not a crash: the gate
-        # writes it last, so a torn one means the gate died writing it. Re-gate.
         raise MergeRefused(f"gate stamp {stamp}'s result at {result} is not readable JSON "
                            f"({exc}): the gate did not finish writing it — re-gate") from None
     if summary.get("verdict") not in ("green", "flaky"):
@@ -213,45 +332,8 @@ def gate_verdict(repo: Path, stamp: str, tree: Path) -> dict:
     return summary
 
 
-#: Which STAGES each delta class owes — the stages a gate actually ran, not the word its mode
-#: carries: `release --from ui` records mode `release` while only the browser stage ran, and a
-#: `tests` stamp over one selection says nothing about the rest. A prose delta owes nothing it
-#: can change; a leaf test module owes the quality stage plus its own run; anything reaching
-#: every test owes all three.
-OWED_STAGES = {"prose": (), "tests": ("quality",), "source": ("quality", "fast", "ui")}
-
-#: Prose that is READ AS DATA by the suite, so "prose can change no test outcome" is false for
-#: it: `test_prompt_anatomy.py` holds §5.1 byte-for-byte against the projection, and
-#: `test_design_orders.py` reads every heading here. Named rather than derived, because the
-#: reading test is the thing that makes a document code.
-PROSE_THE_SUITE_READS = ("docs/prompt-anatomy.md", "docs/designs.md", "docs/limits.md",
-                         "docs/items.md", "CLAUDE.md")
-
-
-def _renumber_commits(repo: Path, gated: str, head: str, stamp: str) -> bool:
-    """Whether EVERY commit between the gated head and `head` is this merge's own renumber
-    commit for THIS stamp — the one it makes after the gate, which a failed push leaves behind
-    for the retry to trip over. Its trailer names the stamp, so this asks rather than assumes.
-    """
-    revs = [r for r in git(repo, "rev-list", f"{gated}..{head}").splitlines() if r]
-    if not revs:
-        return False
-    return all(f"Merge-gate-stamp: {stamp}" in git(repo, "show", "-s", "--format=%B", rev)
-               for rev in revs)
-
-
-def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
-    """Refuse a stamp that does not identify and cover the bytes this merge would land.
-
-    Three checks, each named in its refusal. (1) CLEANLINESS: a tree with uncommitted paths at
-    gate time was not the tree the branch holds, and a tree git could not read is UNKNOWN, not
-    clean. (2) COMMIT: the verdict must record the head it gated, and that head must be the
-    branch's — or every commit since must be in a class that owes nothing. (3) STAGES: the
-    stamp must have RUN the stages the candidate's own delta owes, read from the verdict rather
-    than inferred from the word `release`, which a `--from ui` resume also carries. A stamp
-    missing a field is refused, never guessed green: only the gate in deploy/gate/ records
-    these, so a private copy's stamp names its own remedy.
-    """
+def _judged_clean(summary: dict, stamp: str) -> None:
+    """Refuse a stamp whose tree was dirty at gate time, or not known to be clean."""
     if "dirty" not in summary:
         raise MergeRefused(
             f"gate {stamp} records no dirty list, so nothing says whether it judged a clean "
@@ -264,157 +346,290 @@ def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
         raise MergeRefused(
             f"gate {stamp} ran over a tree that was not clean (dirty: "
             f"{list(summary['dirty'])}): commit everything, re-gate, and merge with that stamp")
+
+
+def _judged_by_mains_gate(repo: Path, summary: dict, stamp: str) -> None:
+    """Refuse a stamp written by any gate script but the one `main` holds: a private, stale or
+    edited copy applies rules this repo does not ship, and a candidate is never judged by a
+    gate it changed.
+    """
+    script = summary.get("gate_script")
+    recorded = script.get("sha256") if isinstance(script, dict) else None
+    if not recorded:
+        raise MergeRefused(
+            f"gate {stamp} records no gate script hash, so nothing says which copy of the gate "
+            f"judged it: re-gate with the main checkout's {GATE_SCRIPT}")
+    code, shipped, _err = _run_git(repo, ("cat-file", "blob", f"main:{GATE_SCRIPT}"))
+    if code != 0:
+        raise MergeRefused(f"main holds no {GATE_SCRIPT}, so gate {stamp} cannot be checked "
+                           f"against the gate this repository ships")
+    mains = hashlib.sha256(shipped).hexdigest()
+    if recorded != mains:
+        raise MergeRefused(
+            f"gate {stamp} was judged by {script.get('path')} (sha256 {recorded[:12]}), which "
+            f"is not the gate script main holds ({mains[:12]}): re-gate with the main "
+            f"checkout's {GATE_SCRIPT}")
+
+
+def _own_renumber_only(repo: Path, gated: str, head: str, stamp: str) -> bool:
+    """Whether EVERY commit between the gated head and `head` is this merge's own numbering
+    commit for THIS stamp — what an attempt that died after committing leaves for the retry.
+    Its trailer names the stamp, so this asks, and a hand-made bump is still ungated.
+    """
+    revs = [rev for rev in git(repo, "rev-list", f"{gated}..{head}").splitlines() if rev]
+    return bool(revs) and all(
+        f"Merge-gate-stamp: {stamp}" in git(repo, "show", "-s", "--format=%B", rev)
+        for rev in revs)
+
+
+def _since_the_gate(repo: Path, gated: str, branch: str, stamp: str) -> str:
+    """The class of what the branch gained after the gated commit — `none` when it is the
+    branch's head — refusing anything that is not prose or this merge's own numbering.
+    """
+    head = git(repo, "rev-parse", branch)
+    if gated == head:
+        return "none"
+    files = changed(repo, gated, head)
+    if set(files) <= {CHANGELOG, VERSION_FILE} and _own_renumber_only(repo, gated, head, stamp):
+        files = []
+    since = classify(files)
+    if since.kind != "prose":
+        raise MergeRefused(
+            f"gate {stamp} covered {gated[:12]}, but {branch} is at {head[:12]} and the "
+            f"{len(since.files)} files since are {since.kind}: owed is {since.owes}")
+    return since.kind
+
+
+def stamp_covers(repo: Path, summary: dict, branch: str, stamp: str) -> dict:
+    """Refuse a stamp that does not identify and cover the bytes this merge would land.
+
+    Four checks, each named in its refusal: the tree was CLEAN at gate time (unknown is not
+    clean); the stamp was written by the GATE main holds; the COMMIT it gated is the branch's
+    head, or everything since owes nothing; and it RAN the stages the candidate's own delta
+    owes — read from the verdict, never inferred from the mode, which a `--from ui` resume
+    also carries. A stamp missing a field is refused, never guessed green.
+    """
+    _judged_clean(summary, stamp)
     gated = summary.get("commit")
     if not gated:
         raise MergeRefused(
             f"gate {stamp} records no commit, so nothing says which bytes it covered: re-gate "
             f"with deploy/gate/candidate_gate.py, which records the gated head")
-    head = git(repo, "rev-parse", branch)
-    since = Delta()
-    if gated != head:
-        files = [f for f in git(repo, "diff", "--name-only", f"{gated}..{head}").splitlines()
-                 if f]
-        # A merge that pushed badly and is retried finds ITS OWN renumber commit sitting after
-        # the gated head — the version and CHANGELOG this very stamp authorized. It carries
-        # this stamp in its trailer, so it is identified rather than guessed at, and a retry
-        # with the same stamp is not a merge of ungated bytes.
-        mine_only = {"CHANGELOG.md", "src/rsched/__init__.py"}
-        if set(files) <= mine_only and _renumber_commits(repo, gated, head, stamp):
-            files = []
-        since = classify(files)
-        if since.kind != "prose":
-            raise MergeRefused(
-                f"gate {stamp} covered {gated[:12]}, but {branch} is at {head[:12]} and the "
-                f"{len(since.files)} files since are {since.kind}: owed is {since.owes}")
-    base = git(repo, "merge-base", branch, "main")
-    mine = classify([f for f in git(repo, "diff", "--name-only",
-                                    f"{base}..{branch}").splitlines() if f])
-    ran = set(summary.get("stages_run") or ())
+    _judged_by_mains_gate(repo, summary, stamp)
+    since = _since_the_gate(repo, gated, branch, stamp)
     if "stages_run" not in summary:
         raise MergeRefused(
             f"gate {stamp} does not say which stages it ran, so a resumed or partial gate "
             f"cannot be told from a whole one: re-gate with deploy/gate/candidate_gate.py")
-    missing = [s for s in OWED_STAGES[mine.kind] if s not in ran]
+    mine = classify(changed(repo, git(repo, "merge-base", branch, "main"), branch))
+    ran, owed = set(summary["stages_run"] or ()), mine.owed_stages
+    missing = [stage for stage in owed if stage not in ran]
     if missing:
         raise MergeRefused(
             f"gate {stamp} ran {sorted(ran) or 'no release stage'}, and this candidate's delta "
-            f"is {mine.kind}, which owes {list(OWED_STAGES[mine.kind])}: {missing} never ran — "
+            f"is {mine.kind}, which owes {list(owed)}: {missing} never ran — "
             f"re-gate those stages")
-    return {"gated_commit": gated, "commits_since": since.kind if gated != head else "none",
-            "stages_run": sorted(ran), "owed_stages": list(OWED_STAGES[mine.kind])}
+    return {"gated_commit": gated, "commits_since": since, "stages_run": sorted(ran),
+            "owed_stages": list(owed)}
 
 
-def lease(wait_s: int = LEASE_WAIT_S):
-    """Take the merge lease, or refuse after `wait_s`. Returns the held file object."""
-    handle = LEASE.open("a+")
-    deadline = time.monotonic() + wait_s
-    while True:
-        try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            if time.monotonic() >= deadline:
-                handle.close()
-                raise MergeRefused(f"another merge holds {LEASE} after {wait_s}s — read it for "
-                                   f"who, and whether that process still exists") from None
-            time.sleep(2)
-        else:
-            handle.seek(0)
-            handle.truncate()
-            handle.write(f"{os.getpid()} {time.time():.0f}\n")
-            handle.flush()
-            return handle
+# ---- plan and merge -----------------------------------------------------------------------
+
+@contextlib.contextmanager
+def leased(wait_s: int = LEASE_WAIT_S) -> Iterator[None]:
+    """Hold the merge lease for the block, or refuse after `wait_s`."""
+    with LEASE.open("a+") as handle:
+        deadline = time.monotonic() + wait_s
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise MergeRefused(f"another merge holds {LEASE} after {wait_s}s — read it "
+                                       f"for who, and whether that process still exists") from None
+                time.sleep(2)
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"{os.getpid()} {time.time():.0f}\n")
+        handle.flush()
+        yield
 
 
 def plan(repo: Path, tree: Path, branch: str) -> dict:
-    """What this candidate would land: its base, the delta it must answer for, its number."""
-    git(repo, "fetch", "--quiet", "origin")
+    """What this candidate would land: its base, what `main` gained under it, its number.
+    Reads refs and objects only — no fetch, no write.
+
+    The delta is EVERYTHING main gained since the base. A file the candidate changed too is in
+    it: the candidate's stamp judged its own version of that file, never the two together.
+    """
     base = git(repo, "merge-base", branch, "main")
-    gained = [f for f in git(repo, "diff", "--name-only", f"{base}..main").splitlines() if f]
-    mine = {f for f in git(repo, "diff", "--name-only", f"{base}..{branch}").splitlines() if f}
-    delta = classify([f for f in gained if f not in mine])
-    version = next_version(main_changelog(repo))
+    delta = classify(changed(repo, base, "main"))
     return {"repo": str(repo), "tree": str(tree), "branch": branch, "base": base,
             "main": git(repo, "rev-parse", "main"), "branch_head": git(repo, "rev-parse", branch),
             "delta": {"kind": delta.kind, "files": delta.files, "modules": delta.modules,
                       "owes": delta.owes},
-            "version": version}
+            "version": _candidate_version(repo, branch, base)}
+
+
+def _admit(repo: Path, tree: Path, branch: str, stamp: str, verdict: dict) -> tuple[dict, dict]:
+    """Every check that reads `main` or the branch: (the plan, what the stamp covers), or the
+    refusal. Run once before the lease, so a refusal is not kept waiting, and again under it,
+    because `main` can move while a merge waits.
+    """
+    on = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
+    if on != "main":
+        raise MergeRefused(f"the main checkout has {on} checked out, not main: the fast-forward "
+                           "would land on the wrong branch")
+    held = git(tree, "rev-parse", "--abbrev-ref", "HEAD")
+    if held != branch:
+        raise MergeRefused(f"the candidate tree {tree} has {held} checked out, not {branch}: "
+                           "the rebase and the numbering would go to a branch nobody is merging")
+    if _holds(repo, branch, "main"):
+        raise MergeRefused(
+            f"main already holds {branch} ({git(repo, 'rev-parse', branch)[:12]}), so there is "
+            f"nothing to merge. If an earlier merge moved main and its push did not land, "
+            f"compare main with origin/main: `git push origin main` lands it")
+    covered = stamp_covers(repo, verdict, branch, stamp)
+    ahead = plan(repo, tree, branch)
+    delta = ahead["delta"]
+    # One stamp describes one tree, and its stages ran before these files existed — so no stamp
+    # of this candidate answers for them, whatever tier it is.
+    if delta["kind"] != "prose":
+        raise MergeRefused(
+            f"main gained {delta['kind']} changes this candidate never gated "
+            f"({len(delta['files'])} files): gate {stamp} ran {covered['stages_run']} over "
+            f"{covered['gated_commit'][:12]}, which predates them. "
+            f"Rebase onto main, re-gate, and merge with that stamp "
+            f"(owed otherwise: {delta['owes']})")
+    return ahead, covered
+
+
+def _in_step_with_origin(repo: Path) -> None:
+    """Refuse while `origin/main` holds commits local `main` lacks: the number would be read
+    from a main that is not the newest, and the push would be rejected however often retried.
+    """
+    if _holds(repo, "origin/main", "main"):
+        return
+    raise MergeRefused(
+        f"origin/main ({git(repo, 'rev-parse', 'origin/main')[:12]}) holds commits local main "
+        f"({git(repo, 'rev-parse', 'main')[:12]}) does not: bring the main checkout up to it "
+        f"(`git merge --ff-only origin/main`), then rebase the candidate, re-gate, and merge "
+        f"with that stamp")
+
+
+def _rebase(tree: Path) -> None:
+    """Rebase the candidate onto `main`, leaving the tree as it was when that fails."""
+    try:
+        git(tree, "rebase", "main")
+    except MergeRefused as conflict:
+        git(tree, "rebase", "--abort", check=False)
+        raise MergeRefused(
+            f"the candidate does not rebase onto main ({conflict}). The rebase was aborted and "
+            f"the tree is as it was: rebase it by hand, re-gate, and merge with that stamp"
+        ) from None
+
+
+def _number(tree: Path, version: str, stamp: str, delta: dict) -> None:
+    """Write `version` into the candidate and commit it with the trailer that records which
+    stamp covers the landed bytes. The commit is made even when no byte changes: it is where
+    the stamp is recorded.
+    """
+    changelog, init = tree / CHANGELOG, tree / VERSION_FILE
+    old_log, old_init = changelog.read_text(encoding="utf-8"), init.read_text(encoding="utf-8")
+    carried = _dotted(newest_version(old_log))
+    new_log, new_init = renumber(old_log, old_init, version, time.strftime("%Y-%m-%d"))
+    changelog.write_text(new_log, encoding="utf-8")
+    init.write_text(new_init, encoding="utf-8")
+    git(tree, "add", "--", CHANGELOG, VERSION_FILE)
+    subject = (f"The merge records the gate of this candidate, already {version}"
+               if carried == version and _declared(old_init) == version
+               else f"The merge assigns this candidate {version}")
+    git(tree, "commit", "-q", "--allow-empty", "-m", f"{subject}\n\n"
+        f"Merge-gate-stamp: {stamp}\nMerge-delta-class: {delta['kind']}\n"
+        f"Merge-delta-answer: {delta['owes']}\n")
+
+
+def _put_back(repo: Path, tree: Path, main_was: str, branch_was: str) -> str:
+    """Undo a merge that failed after it began — `main` to where it was, the candidate to its
+    rebased head without the numbering commit — and say which of the two happened.
+    """
+    try:
+        if git(repo, "rev-parse", "main") != main_was:
+            git(repo, "reset", "--quiet", "--keep", main_was)
+        git(tree, "reset", "--quiet", "--hard", branch_was)
+    except MergeRefused as stuck:
+        return (f"and it could NOT be undone ({stuck}): compare main with origin/main, and the "
+                f"candidate with {branch_was[:12]}, before merging again")
+    return (f"nothing landed: main is back at {main_was[:12]} and the candidate at "
+            f"{branch_was[:12]}, so the same stamp can be merged again")
+
+
+def _push(repo: Path) -> None:
+    """Push `main`. A connection can drop after the origin took the push, so a failure is
+    believed only once the origin, asked again, does not hold what was pushed.
+    """
+    try:
+        git(repo, "push", "--quiet", "origin", "main")
+    except MergeRefused:
+        with contextlib.suppress(MergeRefused):
+            git(repo, "fetch", "--quiet", "origin")
+        if not _holds(repo, "main", "origin/main"):
+            raise
+
+
+def _land(repo: Path, tree: Path, branch: str, stamp: str, delta: dict) -> tuple[str, str, str]:
+    """Number the rebased candidate, fast-forward `main` to it and push: (version, main's
+    commit, origin's). A failure on the way puts both branches back before it is reported.
+    """
+    main_was, branch_was = git(repo, "rev-parse", "main"), git(repo, "rev-parse", branch)
+    version = _candidate_version(repo, branch, main_was)
+    try:
+        _number(tree, version, stamp, delta)
+        git(repo, "merge", "--ff-only", branch)
+        _push(repo)
+    except MergeRefused as failed:
+        raise MergeRefused(f"{failed} — {_put_back(repo, tree, main_was, branch_was)}") from None
+    git(repo, "fetch", "--quiet", "origin")
+    landed, remote = git(repo, "rev-parse", "main"), git(repo, "rev-parse", "origin/main")
+    if landed != remote:
+        raise MergeRefused(f"main is {landed} and origin/main is {remote}: the push did not "
+                           f"land what was merged")
+    return version, landed, remote
 
 
 def merge(repo: Path, tree: Path, branch: str, stamp: str, *, dry_run: bool = False) -> dict:
-    """Rebase, renumber, fast-forward, push and read `origin` back — under the lease."""
+    """Check, rebase, number, fast-forward, push and read `origin` back — under the lease.
+    `dry_run` stops after the checks and changes nothing.
+    """
     if tree.resolve() == repo.resolve():
         raise MergeRefused(
             f"the candidate tree and the main checkout are the same directory ({repo}): the "
             "rebase would rewrite main's own checkout and the fast-forward would merge a branch "
             "into the tree that already has it checked out — moving nothing while the push "
             "reports success. Build in a worktree (.audit-wt/<item>) and name it with --tree")
-    # The stamp is read BEFORE anything asks git a question: it is the cheapest refusal and the
-    # most common one, and a caller who named a stamp that does not exist should be told that
-    # rather than something about the checkout it also got wrong.
+    # The stamp first: the cheapest refusal and the commonest, and it asks git nothing.
     verdict = gate_verdict(repo, stamp, tree)
-    on = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
-    if on != "main":
-        raise MergeRefused(f"the main checkout has {on} checked out, not main: the fast-forward "
-                           "would land on the wrong branch")
-    covered = stamp_covers(repo, verdict, branch, stamp)
-    ahead = plan(repo, tree, branch)
-    delta = classify(ahead["delta"]["files"])
-    # What MAIN gained under this candidate. The candidate's own stamp cannot answer it,
-    # however many stages it ran: those stages ran before the gained files existed. One stamp
-    # describes one tree, so the reachable remedy is to rebase, re-gate and merge with THAT
-    # stamp — the refusal says so, because the tiered answer the help describes (quality plus
-    # the gained modules) would need a second stamp this script does not yet take.
-    if delta.kind != "prose":
-        raise MergeRefused(
-            f"main gained {delta.kind} changes this candidate never gated ({len(delta.files)} "
-            f"files): gate {stamp} ran {covered['stages_run']} over "
-            f"{covered['gated_commit'][:12]}, which predates them. "
-            f"Rebase onto main, re-gate, and merge with that stamp "
-            f"(owed otherwise: {delta.owes})")
-    held = lease()
-    try:
-        git(tree, "rebase", "main")
-        # Re-read under the lease: main can have moved between `plan` above and the lease below,
-        # and the number that matters is the one true at the instant of the merge.
-        version = next_version(main_changelog(repo))
-        changelog, init = (tree / "CHANGELOG.md"), (tree / "src/rsched/__init__.py")
-        today = time.strftime("%Y-%m-%d")
-        old_log, old_init = changelog.read_text(encoding="utf-8"), init.read_text(encoding="utf-8")
-        new_log, new_init = renumber(old_log, old_init, version, today)
-        if dry_run:
-            return {**ahead, "version": version, "dry_run": True, "covered": covered}
-        changelog.write_text(new_log, encoding="utf-8")
-        init.write_text(new_init, encoding="utf-8")
-        git(tree, "add", "--", "CHANGELOG.md", "src/rsched/__init__.py")
-        # A candidate that already carries the number changes no byte here, and the commit is
-        # still made: it is where the stamp covering the merged bytes is recorded.
-        subject = (f"The merge assigns this candidate {version}"
-                   if (new_log, new_init) != (old_log, old_init)
-                   else f"The merge records the gate of this candidate, already {version}")
-        git(tree, "commit", "-q", "--allow-empty", "-m", f"{subject}\n\n"
-            f"Merge-gate-stamp: {stamp}\nMerge-delta-class: {delta.kind}\n"
-            f"Merge-delta-answer: {delta.owes}\n")
-        git(repo, "merge", "--ff-only", branch)
-        git(repo, "push", "--quiet", "origin", "main")
+    ahead, covered = _admit(repo, tree, branch, stamp, verdict)
+    if dry_run:
+        return {**ahead, "dry_run": True, "covered": covered}
+    with leased():
         git(repo, "fetch", "--quiet", "origin")
-        landed, remote = git(repo, "rev-parse", "main"), git(repo, "rev-parse", "origin/main")
-        if landed != remote:
-            raise MergeRefused(f"main is {landed} and origin/main is {remote}: the push did not "
-                               f"land what was merged")
-        served = re.search(r'__version__ = "([^"]+)"',
-                           (repo / "src/rsched/__init__.py").read_text(encoding="utf-8"))
-        return {**ahead, "version": version, "commit": landed, "origin": remote,
-                "served_version": served.group(1) if served else None,
-                "delta": {"kind": delta.kind, "files": delta.files, "owes": delta.owes},
-                "gate_stamp": stamp, "covered": covered}
-    finally:
-        fcntl.flock(held.fileno(), fcntl.LOCK_UN)
-        held.close()
+        _in_step_with_origin(repo)
+        ahead, covered = _admit(repo, tree, branch, stamp, verdict)
+        _rebase(tree)
+        version, landed, remote = _land(repo, tree, branch, stamp, ahead["delta"])
+    served = _DECLARED.search((repo / VERSION_FILE).read_text(encoding="utf-8"))
+    delta = ahead["delta"]
+    return {**ahead, "version": version, "commit": landed, "origin": remote,
+            "served_version": served.group(1) if served else None,
+            "delta": {"kind": delta["kind"], "files": delta["files"], "owes": delta["owes"]},
+            "gate_stamp": stamp, "covered": covered}
 
 
 def main(argv: list[str] | None = None) -> int:
     """The CLI. `plan` reads; `merge` writes; both print JSON when asked to."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("verb", choices=("plan", "merge"))
     parser.add_argument("--repo", type=Path, default=None,
                         help="the MAIN checkout (default: derived from git's own common dir, so "
@@ -424,7 +639,8 @@ def main(argv: list[str] | None = None) -> int:
                                                   "directory this was invoked from)")
     parser.add_argument("--branch", required=True)
     parser.add_argument("--gate-stamp", help="the green stamp covering the merged bytes")
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="merge: run every check and report, changing nothing")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:

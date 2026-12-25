@@ -1,10 +1,10 @@
-// The routine's recipe as a navigable tree that mirrors the markdown files: main.md (the entry),
-// and the stage modules in Run-flow order — each expandable to its heading
-// outline. onOpen(path, heading?) opens the file in the editor (scrolling to the heading if given).
-// activePath highlights the file currently open in the editor.
+// The recipe as a navigable tree of its files: main.md, then the stage modules in run-flow order,
+// each over its heading outline.
 
 import { el } from "/static/lib/util.js";
 
+/** recipeNav(tree, onOpen, activePath) → node. `onOpen(path, heading?)` opens a file, at a heading when
+ *  one was picked; `activePath` is the file the editor holds. */
 export function recipeNav(tree, onOpen, activePath = "") {
   const root = el("div", { class: "recipe-nav" });
 
@@ -12,7 +12,7 @@ export function recipeNav(tree, onOpen, activePath = "") {
     const headings = entry.outline || [];
     const active = entry.path === activePath;
     const fileBtn = el("button",
-      { class: "rn-file" + (active ? " active" : ""), onclick: () => onOpen(entry.path) },
+      { class: `rn-file${active ? " active" : ""}`, onclick: () => onOpen(entry.path) },
       el("span", { class: "rn-name" }, entry.name || entry.path),
       headings.length ? el("span", { class: "rn-count" }, String(headings.length)) : null);
     const kids = headings.map((h) => el("button",

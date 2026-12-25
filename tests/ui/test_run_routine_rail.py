@@ -1,4 +1,4 @@
-"""The run page's OTHER RUNS menu (views/run/routine-rail.js) — every routine beside the run,
+"""The run page's OTHER RUNS menu (views/run/other-runs.js) — every routine beside the run,
 each expandable to its previous runs, in a menu in the run's head."""
 
 from __future__ import annotations

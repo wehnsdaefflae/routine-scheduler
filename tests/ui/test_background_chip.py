@@ -130,3 +130,34 @@ def test_an_ordinary_observation_is_untouched_by_the_feature(ui, ui_page):
     box = ui_page.locator("#bg")
     expect(box.locator(".obs-collapse").nth(0)).to_have_class("obs-collapse obs-ok")
     expect(box.locator(".obs-collapse").nth(1)).to_have_class("obs-collapse")
+
+
+def test_a_backgrounded_image_read_says_it_is_running(ui, ui_page):
+    """`view_image` may run in the background like any read. Its row has no files yet, which is
+    not the same as there being no image."""
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    assert ui_page.evaluate(_FIXTURE, [
+        {"kind": "view_image", "background": True, "started": True, "handle": "bg4",
+         "brief": "shot.png"}]) == 1
+    row = ui_page.locator("#bg .obs-collapse")
+    expect(row).to_contain_text("view_image running in the background as bg4")
+    expect(row).not_to_contain_text("no image")
+
+
+def test_an_unread_result_that_is_no_command_output_keeps_its_words(ui, ui_page):
+    """Nobody read the result, but the row still holds it: an image's description or a note's
+    text is shown under the warning, and no exit code is made up for it."""
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    late = {"background": True, "unread": True, "started_turn": 1}
+    assert ui_page.evaluate(_FIXTURE, [
+        {**late, "kind": "view_image", "handle": "bg5",
+         "files": [{"path": "shot.png", "text": "a red door"}]},
+        {**late, "kind": "memory_read", "handle": "bg6", "name": "doors",
+         "content": "the door is red"}]) == 2
+    rows = ui_page.locator("#bg .obs-collapse")
+    for i, words in enumerate(("a red door", "the door is red")):
+        expect(rows.nth(i)).to_contain_text("NEVER READ BY THE RUN")
+        expect(rows.nth(i)).to_contain_text(words)
+        expect(rows.nth(i)).not_to_contain_text("undefined")

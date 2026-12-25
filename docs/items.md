@@ -427,8 +427,9 @@ author who can add the field) and never a retracted one, it reads liveness with 
 the row was delivered to, the only one whose `settles` can end it. The flag quotes the words that
 claimed, taken from the text that was judged: the title, else the detail's opening sentence.
 
-`GET /api/items/orphans` serves all three, tagged `kind: "deferral"` / `kind: "undelivered"` /
-`kind: "prose-closure"`, and the Messages page banners them above the list in three groups
+`GET /api/items/orphans` serves these, tagged `kind: "deferral"` / `kind: "undelivered"` /
+`kind: "prose-closure"`, beside the docs/designs.md orders no row quotes
+(`kind: "unrecorded-order"`), and the Messages page banners them above the list, one group per kind
 (`static/views/messages/orphan-banner.js`), because they are invisible to every filter below it. It
 SURFACES rather than gates — a human judges the promise, and the fix for a false-positive
 deferral is to write the closure note so it names what it delivered. Each group filters by its

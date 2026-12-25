@@ -258,3 +258,82 @@ def test_an_attachment_that_could_run_script_opens_sandboxed(ui, ui_page):
                 continue
             assert ran is None, "the file read the operator token"
         tab.close()
+
+
+# One payload per type, holding only what its renderer cannot do without: the rest must fall back.
+MINIMAL = {
+    "header": {}, "assistant_action": {"kind": "shell", "command": "ls"},
+    "observation": {"kind": "shell", "exit": 0},
+    "question": {"question": "Which one?", "mode": "deferred"},
+    "answer": {"text": "the first", "source": "web"}, "user_injection": {"text": "go on"},
+    "child_start": {"n": 1, "label": "c", "workflow": "w", "depth": 1},
+    "child_end": {"n": 1, "label": "c", "status": "ok", "turns": 2},
+    "error": {"where": "schema", "message": "no kind"}, "refusal": {"where": "main"},
+    "finish": {"status": "ok", "summary": "done"},
+}
+
+
+def test_every_event_type_adds_to_the_transcript_and_an_unknown_one_breaks_nothing(ui, ui_page):
+    """The renderer is the web reader of `EVENT_TYPES`: each type leaves something a person can
+    see. A type written by a newer engine adds nothing, and the events after it still render."""
+    from rsched.runs.transcript import EVENT_TYPES
+
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    events = [{"type": t, "turn": 1, "run_id": "uir:1", "payload": MINIMAL.get(t, {})}
+              for t in EVENT_TYPES]
+    texts = ui_page.evaluate("""async (events) => {
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
+      return events.map((ev) => {
+        const box = document.createElement('div');
+        document.body.append(box);
+        const t = createTranscript(box);
+        t.add({type: 'from_a_newer_engine', payload: {x: 1}});
+        const before = box.textContent;
+        t.add(ev);
+        return [ev.type, before, box.textContent];
+      });
+    }""", events)
+    for kind, before, after in texts:
+        assert before == "", f"an unknown type rendered {before!r}"
+        assert after.strip(), f"{kind} adds nothing to the page"
+        assert "undefined" not in after, (kind, after)
+
+
+def test_an_unfolded_child_reads_its_last_events_and_its_rows_name_it(ui, ui_page):
+    """A child's conversation is kept current while the run is live. What it wrote between the
+    last read and the run's end must still arrive, and a row in it is addressed as the CHILD's
+    turn: child and parent both number their turns from 1."""
+    ui_page.goto(f"{ui.url}/#/routines")
+    ui_page.wait_for_selector("h1")
+    ui_page.evaluate("""async () => {
+      const {createTranscript} = await import('/static/components/transcript/transcript.js');
+      const box = document.createElement('div'); box.id = 'childfold'; document.body.append(box);
+      window.live = true;
+      window.childEvents = [{type: 'assistant_action', turn: 1,
+                             payload: {kind: 'shell', command: 'ls', say: 'the first thing'}}];
+      window.childReads = [];
+      const t = createTranscript(box, { slug: 'uir', runId: 'uir:20260905-120000',
+        isLive: () => window.live,
+        loadSub: async (n, offset) => {
+          window.childReads.push(n);
+          return { events: window.childEvents.slice(offset), offset: window.childEvents.length };
+        } });
+      t.add({type: 'child_start', payload: {n: 2, label: 'c', workflow: 'w', depth: 1}});
+      box.querySelector('details').open = true;
+    }""")
+    child = ui_page.locator("#childfold .subtranscript")
+    expect(child).to_contain_text("the first thing")
+    ui_page.evaluate("""() => {
+      window.live = false;
+      window.childEvents.push({type: 'finish', payload: {status: 'ok', summary: 'the last word'}});
+    }""")
+    expect(child).to_contain_text("the last word", timeout=10_000)
+    ui_page.wait_for_timeout(3500)                       # the one read after the end was seen
+    reads = ui_page.evaluate("window.childReads")
+    ui_page.wait_for_timeout(3500)
+    assert ui_page.evaluate("window.childReads") == reads, "an ended run is still polled"
+
+    ui_page.evaluate("document.querySelector('#childfold .row-bug').click()")
+    assert "run uir:20260905-120000, child run 2, turn 1 (shell)" in ui_page.locator(
+        ".bug-box").input_value()

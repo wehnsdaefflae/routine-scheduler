@@ -272,7 +272,7 @@ def test_the_shared_verifier_warning_falls_silent_once_the_fleet_default_splits_
 
 def test_the_routine_page_payload_names_the_tool_call_default():
     """The blank `tool_call` option on a routine's page says what the engine resolves it to, so
-    the page needs the pointer the engine now reads (`settings/models.js` blankLabel)."""
+    the page needs the pointer the engine now reads (`settings/models.js` unsetModelLabel)."""
     from types import SimpleNamespace
 
     from rsched.settings.config_fields import effort_picker

@@ -1,14 +1,6 @@
-/* The conversation rail's GOALS card (static/views/conversations/goals-rail.js).
- *
- * Its own file for rail.css's reason, stated in index.html: base.css and views.css are both over
- * the repo's 350-line house bar and frozen at their ratchet ceilings, so an addition ships as a
- * new stylesheet. Loaded after views.css, so a card rule wins a specificity tie.
- *
- * COLOUR IS STATE here as everywhere: a met goal wears --ok, a dropped one --err, and an OPEN
- * goal wears SUMMONS, because an open goal is the thread's unfinished business and that is the
- * one thing in this console that waits on nobody but the work. The head line is the reply's own
- * declaration, in the quiet ink: it reports, it does not shout.
- */
+/* The conversation rail's GOALS card (views/conversations/goals-rail.js). A met goal is ok, a
+   dropped one err, and an OPEN one SUMMONS: it is the thread's unfinished business. The head line
+   is the reply's own declaration, in the quiet ink. */
 
 .goals-card {
   display: flex;
@@ -76,8 +68,7 @@
 
 .goal-dispute { padding-left: calc(1em + var(--s1)); overflow-wrap: anywhere; }
 
-/* The narrow layout: the rail becomes a full-width block under the chat, so a goal line has the
- * whole screen and must not be clipped to a column that no longer exists. */
+/* On a phone the rail is a full-width block under the chat, so a goal line has the whole screen. */
 @media (max-width: 860px) {
   .goals-card { padding: 0 var(--s2) var(--s3); }
   .goal-line { flex-wrap: wrap; font-size: var(--t-m); }

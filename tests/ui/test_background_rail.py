@@ -18,7 +18,7 @@ from playwright.sync_api import expect
 
 from rsched.core.paths import atomic_write_json
 
-from .helpers import confirm_modal, start_conversation, watch_requests
+from .helpers import confirm_modal, hold_requests, start_conversation, until, watch_requests
 
 ASK = "Keep an eye on the archive."
 TASK_PROMPT = "crawl the whole archive\nand summarise every page"
@@ -153,6 +153,56 @@ def test_a_finished_task_that_has_not_handed_back_says_so(ui, ui_page):
 
     expect(ui_page.locator(".bg-task-delivery")).to_have_text("awaiting delivery")
     expect(ui_page.locator(".bg-task-card .attach-chip")).to_have_count(0)
+
+
+def test_an_event_during_a_read_gets_a_read_of_its_own(ui, ui_page):
+    """The answer in flight may predate what the event announced: a task finishing while the rail
+    was still reading its start would otherwise go on counting time."""
+    slug, _conv_dir = start_conversation(ui, ui_page, ASK)
+    taskid, ts = f"bg-{slug}-eeee", _ts(30)
+    _task(ui, taskid, slug, state="running", ts=ts)
+    ui_page.reload()
+    expect(ui_page.locator(".bg-task-elapsed")).to_be_visible()
+    ui_page.wait_for_timeout(500)                     # the mount's own reads have settled
+    held = hold_requests(ui_page, re.compile(r"/background$"))
+    _bus(ui_page, "run_started", f"{taskid}:{ts}")
+    until(lambda: held, what="the read of the start", page=ui_page)
+    stale = held[0].fetch()                           # it says: running
+    _task(ui, taskid, slug, state="finished", ts=ts)
+    _bus(ui_page, "run_finished", f"{taskid}:{ts}")
+    held[0].fulfill(response=stale)
+    until(lambda: len(held) == 2, what="the read owed to the finish", page=ui_page)
+    held[1].continue_()
+    expect(ui_page.locator(".bg-task-delivery")).to_have_text("awaiting delivery")
+
+
+def test_a_read_that_lands_after_the_view_went_arms_no_clock(ui, ui_page):
+    """The section's own teardown had already run, so a running-time clock armed by a late answer
+    was never stopped again."""
+    ui_page.goto(f"{ui.url}/#/help")
+    ui_page.wait_for_selector("#view h1")
+    armed = ui_page.evaluate("""async () => {
+      const { createBackgroundTasks } =
+        await import('/static/views/conversations/bg-tasks.js');
+      const realFetch = window.fetch, realInterval = window.setInterval;
+      let answer, clocks = 0;
+      window.fetch = () => new Promise((resolve) => { answer = () => resolve(new Response(
+        JSON.stringify([{ taskid: 'bg-c-1', state: 'running', label: 'x',
+                          started: new Date().toISOString() }]),
+        { headers: { 'content-type': 'application/json' } })); });
+      window.setInterval = (fn, ms) => { if (ms === 1000) clocks += 1; return realInterval(fn, ms); };
+      try {
+        const tasks = createBackgroundTasks(document.createElement('div'),
+          { slug: 'c', rail: { toggle() {} }, openArtifact() {} });
+        const read = tasks.refresh();
+        while (!answer) await new Promise((r) => setTimeout(r, 5));
+        tasks.stop();
+        answer();
+        await read;
+        return clocks;
+      } finally { window.fetch = realFetch; window.setInterval = realInterval; }
+    }""")
+    assert armed == 0
 
 
 #: header + the finished reply, so the transcript the chat renders is a complete one.

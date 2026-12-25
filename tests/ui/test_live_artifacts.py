@@ -79,7 +79,7 @@ def _what_the_frame_read(page) -> list[str]:
 def test_a_live_artifact_cannot_read_the_token_or_call_the_api(ui, ui_page):
     """The design's own requirement — "a browser test proving the iframe cannot read
     localStorage or call the API". Proved RED by removing the `sandbox` attribute from
-    `frameNode` in static/components/files/live-frame.js: the probe then reports
+    `frameCard` in static/components/files/live-frame.js: the probe then reports
     `storage:ui-test-token` and the API's JSON, and both assertions below fail.
     """
     _slug, conv_dir = start_conversation(ui, ui_page, ASK)

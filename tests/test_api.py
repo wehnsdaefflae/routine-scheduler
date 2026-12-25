@@ -2287,6 +2287,31 @@ def test_a_converse_that_cannot_resume_leaves_no_unlock_behind(client, monkeypat
     assert not (run_dir / REVISE_MARKER).exists()
 
 
+def test_a_converse_whose_resume_raises_leaves_no_unlock_behind(client, monkeypatch):
+    """A resume can also RAISE (the run dir's disk is full or gone). The error is answered as
+    one, and neither marker may outlive it any more than it outlives a refusal."""
+    from rsched.permissions.admin import ADMIN_HEADER, ADMIN_MARKER, ADMIN_TOKEN_ENV
+    from rsched.runs.revise import REVISE_MARKER
+
+    c, tmp = client
+    run_dir = _mk_run(tmp / "routines", "apir", "20260709-130000", "finished")
+    monkeypatch.setenv(ADMIN_TOKEN_ENV, "admin-secret")
+    armed = []
+
+    async def raises(cfg, ts=None, *, reason=""):
+        armed.append(((run_dir / ADMIN_MARKER).exists(), (run_dir / REVISE_MARKER).exists()))
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(c.app.state.runner, "resume_terminal", raises)
+    with pytest.raises(OSError, match="no space"):
+        c.post("/api/runs/apir:20260709-130000/converse",
+               data={"text": "rewrite the gather stage", "recipe_edit": "1"},
+               headers={ADMIN_HEADER: "admin-secret"})
+    assert armed == [(True, True)]
+    assert not (run_dir / ADMIN_MARKER).exists()
+    assert not (run_dir / REVISE_MARKER).exists()
+
+
 def test_audit_decision_answer_survives_inbox_consumption(client):
     """The D2 re-surfacing loop: a mid-run delivery consumes the feedback message
     instantly, and with the report still listing the decision open it re-entered the

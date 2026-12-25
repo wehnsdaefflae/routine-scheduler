@@ -48,6 +48,9 @@ def authorize_start(request: Request, provider: str, body: AuthorizeStart) -> di
     account = body.account.strip()
     if not account:
         raise HTTPException(400, "an account label is required")
+    if not store.is_label(account):
+        raise HTTPException(400, f"account label {account!r} cannot be stored — use lowercase "
+                                 "letters, digits, - and _, starting with a letter or a digit")
     creds = providers.client_creds(provider)
     if creds is None:
         cid_key, _ = providers.creds_secret_keys(provider)

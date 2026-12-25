@@ -1,4 +1,7 @@
-"""The answer-host catalog's BUTTON VOCABULARY in the browser, where the class a role paints can actually be read: a button says what it MEANS (`role`) and how much room its band gives it (`density`), and this catalog turns the pair into the console's own class — so every combination the four class-shaped names used to spell is drawn by composition, with no name added for a combination, and the one class string a surface could previously choose for itself is no longer reachable from a surface at all; a role the vocabulary does not carry, and a control whose role no surface stated, are both REFUSED in place with a machine-readable code while the surface around them stands, because a silent fallback to a plain button is how the vocabulary it replaces grew its fourth member.
+"""The answer-host catalog's BUTTON VOCABULARY, read as the classes it paints: a button says what
+it MEANS (`role`) and how much room its band gives it (`density`), and the catalog turns the pair
+into the console's own class. A name outside the vocabulary, or a missing role, is REFUSED in
+place with a machine-readable code while the surface around it stands.
 """
 
 from __future__ import annotations
@@ -23,9 +26,7 @@ HARNESS = """
 
 @pytest.fixture
 def role_page(ui, ui_page):
-    """A signed-in console page ready to import the modules, which are served from `static/` and
-    therefore load exactly as a user's browser loads them. This module keeps its own setup rather
-    than importing a sibling test module's builder, because D256 is dissolving those imports."""
+    """A signed-in console page ready to import the modules as `static/` serves them."""
     ui_page.goto(ui.url)
     ui_page.wait_for_selector(".topbar")
     return ui_page
@@ -57,10 +58,8 @@ def _buttons(page, buttons: str):
 
 
 def test_a_role_and_a_density_compose_into_the_consoles_own_class(role_page):
-    """The vocabulary's whole point, as DOM: four roles at two densities draw the eight class
-    strings this console's stylesheet reads, built by composition from two independent facts —
-    so the three class strings the four old names spelled are still painted, and a ninth
-    combination would need no ninth name."""
+    """Four roles at two densities draw the eight class strings the stylesheet reads, by
+    composition, so no combination ever needs a name of its own."""
     out = _buttons(role_page, """[
         {role: "commit"}, {role: "choice"}, {role: "alternate"}, {role: "dismiss"},
         {role: "commit", density: "compact"}, {role: "choice", density: "compact"},
@@ -76,11 +75,8 @@ def test_a_role_and_a_density_compose_into_the_consoles_own_class(role_page):
 
 @pytest.mark.renders_errors
 def test_a_density_defaults_and_a_role_never_does(role_page):
-    """The asymmetry the vocabulary rests on: a density is a property of the BAND, so a control
-    that says nothing takes the regular one and draws exactly as it would with `regular` spelled
-    out — while a role is the one thing only the surface knows, so a button whose meaning nobody
-    stated is refused rather than drawn, which is precisely the shape every call site had before
-    the conversion."""
+    """A density is a property of the BAND, so a control that says nothing takes the regular one;
+    a role is the one thing only the surface knows, so a button without one is refused."""
     out = _buttons(role_page, """[
         {role: "alternate"}, {role: "alternate", density: "regular"}, {},
     ]""")
@@ -91,9 +87,7 @@ def test_a_density_defaults_and_a_role_never_does(role_page):
 @pytest.mark.renders_errors
 def test_a_role_the_vocabulary_does_not_carry_is_refused_in_place(role_page):
     """A name outside the vocabulary draws the renderer's error in that component's place, with
-    its code and the roles it could have been — and the surface around it stands, because
-    progressive rendering means one undrawable control must not take a band down. A silent
-    fallback to a plain button is what let a look-shaped vocabulary accrete a name per surface."""
+    its code and the roles it could have been, and the surface around it stands."""
     out = drive(role_page, """
         window.__store.apply({createSurface: {
             surfaceId: "bad", catalogId: window.__id,
@@ -117,9 +111,8 @@ def test_a_role_the_vocabulary_does_not_carry_is_refused_in_place(role_page):
 
 @pytest.mark.renders_errors
 def test_a_density_the_vocabulary_does_not_carry_is_refused_the_same_way(role_page):
-    """The density half of the same guard, which is the half a test of roles alone would leave
-    free: `small` was a class-shaped variant name, and naming it as a density must be refused
-    rather than quietly dropped, or the old vocabulary survives in a second field."""
+    """The density half of the same guard: `small` is the console's class and not a density, so
+    naming it must be refused rather than quietly dropped."""
     out = _buttons(role_page, """[{role: "choice", density: "small"}]""")
     assert out["classes"] == []
     assert out["errors"] == ["UNKNOWN_BUTTON_ROLE"]

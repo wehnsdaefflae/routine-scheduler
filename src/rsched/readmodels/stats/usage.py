@@ -16,6 +16,7 @@ from rsched.config import ServerConfig, role_default_model
 from rsched.config.models import ModelRef
 from rsched.config.routine import RoutineConfig
 from rsched.endpoints import EndpointError, EndpointRegistry
+from rsched.endpoints.usage import TOKEN_KEYS
 from rsched.runs import registry
 from rsched.runs.registry import RunInfo
 
@@ -26,20 +27,25 @@ _BAD_STATES = frozenset({"failed", "aborted"})
 
 def _empty() -> dict:
     return {"runs": 0, "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0,
-            "tokens_cache_write": 0, "cost": 0.0, "notional": 0.0, "elapsed_s": 0}
+            "tokens_cache_write": 0, "cost": 0.0, "notional": 0.0, "unpriced_runs": 0,
+            "elapsed_s": 0}
 
 
 def _measures(run: RunInfo) -> dict:
     """One run's own numbers, under the names every slice sums. `notional` is the run at list
-    price — the figure a subscription transport, whose `cost` is always 0.0, still has.
+    price — the figure a subscription transport, whose `cost` is always 0.0, still has. A run
+    that used tokens at no recorded price adds 0 to it and 1 to `unpriced_runs`; a run on a free
+    route adds 0 to both.
     """
     usage = run.usage
+    used = any(usage.get(key) for key in TOKEN_KEYS)
     return {"tokens_in": int(usage.get("in") or 0),
             "tokens_out": int(usage.get("out") or 0),
             "tokens_cached": int(usage.get("cached_in") or 0),
             "tokens_cache_write": int(usage.get("cache_write") or 0),
             "cost": float(usage.get("cost") or 0.0),
             "notional": float(usage.get("notional") or 0.0),
+            "unpriced_runs": int(used and usage.get("notional") is None),
             "elapsed_s": int(run.elapsed_s or 0)}
 
 

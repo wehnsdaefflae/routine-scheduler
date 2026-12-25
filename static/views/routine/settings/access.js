@@ -1,14 +1,10 @@
-// Routine settings — SECRETS & ACCESS (D103): which of the SHARED store's secrets this routine's
-// util calls may receive, the access requests it declined FOREVER, and its OWN private store.
+// The SECRETS & ACCESS group: which of the shared store's secrets this routine's util calls may
+// receive, the access requests declined FOREVER, and the routine's own private store.
 //
-// The first two are one setting — routine.yaml's `grants:` (entity ids, entities.py):
-// `secret:<NAME>` rows are the exposure map; a FALSE row of any other class is a deny-forever
-// tombstone an access request left behind. Both editors therefore edit the one draft value and
-// each rebuilds when the other moves it. A grant is never applied without a person's click —
-// a proposal may carry one; it waits for the accept like everything else.
-//
-// The routine's own secrets are not a setting: a value set there is stored at once and never
-// shown again (the API answers with names).
+// The first two are one setting, `grants` by entity id: `secret:<NAME>` rows are the exposure, and
+// a FALSE row of any other class is a request declined for good. Each editor rebuilds when the
+// other moves the draft. The routine's own secrets are no setting: a value set there is stored at
+// once and never shown again.
 
 import { el, skeleton } from "/static/lib/util.js";
 import { settingsSection } from "/static/components/settings/section.js";
@@ -22,37 +18,26 @@ const SECRET = "secret:";
 
 export function accessGroup(ctx) {
   const { slug, form } = ctx;
-  let store = secretStore();
+  let store = secretStore();         // the names the shared store holds, as a promise
 
-  // The dials come from components/settings/secret-exposure.js, which a CONVERSATION's capabilities
-  // panel also mounts (D216 part a — before it, this block was the only three-state exposure
-  // control in the instance and a conversation had none). Only the WRITE differs: here the
-  // change moves the settings DRAFT the operator then accepts, which is why a wholesale
-  // `grants` replace is safe on this page and not on that one.
   const exposure = fieldBlock(form, "grants", (value, set) => {
     const host = el("div", {}, skeleton(["50%"]));
     store.then((sec) => {
       const grants = value || {};
       const rows = exposureRows(grants);
       const names = [...new Set([...(sec.keys || []), ...Object.keys(rows)])].sort();
-      host.replaceChildren(...[
-        sec.error ? el("div", { class: "muted small" }, sec.error) : null,
+      host.replaceChildren(
+        sec.error ? el("div", { class: "muted small" }, sec.error) : "",
         exposureDials(names, rows, (name, state) => {
           const next = { ...grants };
           if (state === null) delete next[`${SECRET}${name}`];
           else next[`${SECRET}${name}`] = state;
           set(next);
-        }, { keys: sec.keys || [] }),
-      ].filter(Boolean));
+        }, { keys: sec.keys || [] }));
     });
     return host;
   }, { noWas: true });
 
-  // The rows themselves come from components/settings/declined-access.js, which a CONVERSATION's
-  // capabilities panel also mounts (F783 — before it, this block was the only editor in the
-  // instance that could clear a deny-forever tombstone, and conversations had no equivalent).
-  // Only the WRITE differs: here the press moves the settings DRAFT the operator then accepts,
-  // which is why a wholesale `grants` replace is safe on this page and not on that one.
   const declined = fieldBlock(form, "grants", (value, set) => {
     const grants = value || {};
     return declinedRows(declinedIds(grants), (eid) => {
@@ -62,14 +47,12 @@ export function accessGroup(ctx) {
     });
   }, { noWas: true });
 
-  // F193: a grant decided elsewhere (a Decisions-page approval) lands in routine.yaml while this
-  // page is open. The web layer persists a forever-decision BEFORE publishing the answer event,
-  // so one re-read suffices — and it goes through the draft, so an edit you have not accepted
-  // survives it.
+  // A grant decided on the Decisions page lands in the routine while this page is open. It is saved
+  // before the event is published, so one re-read suffices.
   const onBus = (e) => {
     if (e.detail?.event === "question_answered" && e.detail.routine === slug) {
       store = secretStore();
-      ctx.reloadSettings();
+      form.reload();
       ctx.refreshSurface();
     }
   };

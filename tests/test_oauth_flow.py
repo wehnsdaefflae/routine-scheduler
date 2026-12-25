@@ -67,6 +67,15 @@ def test_authorize_url_has_pkce_and_notion_params(oauth_client):
     assert q["owner"] == ["user"]                 # Notion-specific authorize_extra
 
 
+@pytest.mark.parametrize("account", ["Work Mail", "Acme", "me@example.com", "-x"])
+def test_a_label_the_store_would_refuse_is_refused_before_the_consent(oauth_client, account):
+    """Asked only at the callback, the person signs in at the provider and is then told the code
+    could not be exchanged."""
+    client, _ = oauth_client
+    r = client.post("/api/settings/oauth/notion/authorize-start", json={"account": account})
+    assert r.status_code == 400 and "cannot be stored" in r.json()["detail"]
+
+
 def test_authorize_requires_public_url(oauth_client):
     client, _ = oauth_client
     client.app.state.server.public_url = ""

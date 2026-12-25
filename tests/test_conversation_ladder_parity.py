@@ -13,7 +13,9 @@ from rsched.settings import configflow
 from rsched.settings.patchmodels import ConversationPatch
 from servers import authed_client, make_test_server
 
-_HEAD = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations" / "head.js"
+_VIEW = Path(__file__).resolve().parents[1] / "static" / "views" / "conversations"
+_MODEL_LINE = _VIEW / "model-line.js"
+_SETTINGS = _VIEW / "settings-panel.js"
 
 
 def _conversation(tmp_path, slug: str = "c-20261106-120000"):
@@ -107,14 +109,17 @@ def test_the_supervisor_role_is_a_conversation_role_too(conv):
 
 
 def test_the_header_save_keeps_a_stored_supervisor_instead_of_erasing_it():
-    """THE REAL DEFECT, pinned on the source because a browser cannot prove what a PATCH body
-    OMITS: the header builds `models` from scratch (main / tool_call / uncensored / decision),
-    so any other save erased a stored `supervisor`. `validate_models` replaces the block
-    wholesale, so an omitted role is a deletion — not a no-op.
+    """`validate_models` replaces the block wholesale, so a role the header's save omits is a
+    deletion, not a no-op: the supervisor's pick has to be in what it hands on, and every role
+    handed on in what it sends. The PATCH itself is pinned in a browser
+    (tests/ui/test_effort_setting.py).
     """
-    source = _HEAD.read_text(encoding="utf-8")
-    body = source[source.index("const models = {}"):source.index("body: { models, efforts }")]
-    assert "supervisor" in body, "the header's model save drops a stored supervisor role"
+    source = _MODEL_LINE.read_text(encoding="utf-8")
+    picked = source[source.index("const picked = "):source.index("async function save(")]
+    assert "supervisor: supervisor.value" in picked, \
+        "the header's model save drops a stored supervisor role"
+    kept = source[source.index("function modelsToSave"):source.index("export function modelLine")]
+    assert "{ ...picked," in kept
 
 
 def test_the_header_mounts_the_ladder_controls_the_routine_page_uses():
@@ -123,10 +128,10 @@ def test_the_header_mounts_the_ladder_controls_the_routine_page_uses():
     its derived-turns hint mirrors `oversight_turns_for`). A second copy of those controls would
     drift from those floors, which is exactly what `settings/ladder.js` was extracted to stop.
     """
-    source = _HEAD.read_text(encoding="utf-8")
+    source = _SETTINGS.read_text(encoding="utf-8")
     assert "settings/ladder.js" in source, "the header does not import the ladder component"
     assert "ladderPanel" in source, "the header does not mount the ladder panel"
-    panel = (_HEAD.parents[2] / "components" / "settings" / "ladder.js").read_text(
+    panel = (_VIEW.parents[1] / "components" / "settings" / "ladder.js").read_text(
         encoding="utf-8")
     body = panel[panel.index("export function ladderPanel"):]
     assert "ladderSwitch(" in body and "ladderIntervals(" in body, \

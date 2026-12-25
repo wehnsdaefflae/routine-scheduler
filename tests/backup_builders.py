@@ -22,6 +22,23 @@ SHM = Path("/dev/shm")  # noqa: S108 — a second FILESYSTEM is the point; mkdte
 
 REAL_DATE, REAL_RSYNC = shutil.which("date"), shutil.which("rsync")
 
+#: The backup script: its entry point, and the parts it sources from `deploy/backup/`.
+BACKUP_PARTS = sorted((DEPLOY / "backup").glob("*.sh"))
+
+
+def backup_source() -> str:
+    """The whole backup script as text, for the properties only its source can show."""
+    return "\n".join(path.read_text(encoding="utf-8")
+                     for path in [*BACKUP_PARTS, DEPLOY / "backup.sh"])
+
+
+def function_body(name: str) -> str:
+    """The text of the backup script's function `name`, between its opening and closing line."""
+    source = backup_source()
+    body = source[source.index(f"\n{name}() ") + 1:]
+    return body[body.index("\n") + 1:min(body.index(end) for end in ("\n}\n", "\n)\n")
+                                        if end in body)]
+
 
 @contextmanager
 def share_root(tmp_path: Path) -> Iterator[Path]:

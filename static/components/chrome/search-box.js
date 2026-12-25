@@ -1,24 +1,24 @@
-// Global header search — instance-wide full text over runs, decisions, memory, ledgers,
-// and recipes (GET /api/search). Results drop down under the topbar input, grouped by
-// routine/conversation, and every hit deep-links into the run / conversation / decisions
-// view. "/" or Ctrl-K focuses the box from anywhere; arrows + Enter drive the list.
-// Snippets arrive with private-use sentinels around matches (the server's MARK_START/END);
-// they become <mark> nodes via textContent only — no HTML rides the payload.
+// The search over the whole instance (GET /api/search), in the header of every page: runs, decisions,
+// memory, ledgers and recipes, grouped by the routine or conversation they belong to, each hit a link
+// to where it is read. "/" or Ctrl-K focuses it from anywhere; arrows and Enter drive the list.
 
 import { api } from "/static/data/api.js";
 import { fmtAbs } from "/static/lib/format.js";
+import { newestRead } from "/static/lib/latest.js";
 import { el } from "/static/lib/util.js";
 
+// The private-use characters the server puts around a match (readmodels/search/index.py).
 const MARK_START = "\ue000";
 const MARK_END = "\ue001";
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
 const LIMIT = 60;
+// The resting box is too narrow for the long hint; focus widens it.
+const REST_HINT = "search";
+const FOCUS_HINT = "search runs, decisions, notes…";
 
-// Where a hit leads: transcript-ish kinds carry a run_ts → the run view (subrun hits keep
-// their sub path in the query, which the run view's transcript pager understands);
-// a conversation's surface is the chat; durable decision records live on the Decisions tab;
-// routine-level files (ledger/memory/recipe/instruction) land on the routine page.
+/** Where a hit is read: a decision on the Decisions page, anything of a conversation in its chat, a
+ *  run's text in the run view (a child run's under `?sub=`), a routine's own files on its page. */
 function hitHref(h) {
   if (h.kind === "decision") return "#/questions";
   if (h.home === "conversation") return `#/conversations/${h.slug}`;
@@ -29,31 +29,28 @@ function hitHref(h) {
   return `#/routine/${h.slug}`;
 }
 
-// match → <mark>match</mark>, built with textContent only.
+/** The snippet with its matches in <mark> nodes, as text only: no HTML rides the payload. */
 function markSnippet(snippet) {
   const out = el("span", { class: "gs-snip" });
-  String(snippet || "").split(MARK_START).forEach((part, i) => {
-    if (i === 0) { if (part) out.append(part); return; }
+  const [before, ...parts] = String(snippet || "").split(MARK_START);
+  out.append(before);
+  for (const part of parts) {
     const end = part.indexOf(MARK_END);
-    if (end === -1) { out.append(part); return; }
-    out.append(el("mark", {}, part.slice(0, end)));
-    const rest = part.slice(end + MARK_END.length);
-    if (rest) out.append(rest);
-  });
+    if (end === -1) out.append(part);
+    else out.append(el("mark", {}, part.slice(0, end)), part.slice(end + MARK_END.length));
+  }
   return out;
 }
 
 function hitMeta(h) {
-  const bits = [];
-  if (h.run_ts) bits.push(`run ${fmtAbs(h.run_ts)}`);
-  if (h.sub) bits.push(`sub ${h.sub}`);
-  if (h.turn !== null && h.turn !== undefined) bits.push(`turn ${h.turn}`);
-  if (h.phase) bits.push(h.phase);
-  return bits.join(" · ");
+  return [h.run_ts && `run ${fmtAbs(h.run_ts)}`, h.sub && `sub ${h.sub}`,
+          h.turn !== null && h.turn !== undefined && `turn ${h.turn}`, h.phase]
+    .filter(Boolean).join(" · ");
 }
 
+/** The hits by routine or conversation, `[{ home, slug, hits }]`, in the order of each one's best. */
 function groupHits(hits) {
-  const groups = new Map();   // "home:slug" → {home, slug, hits[]} in first-hit rank order
+  const groups = new Map();
   for (const h of hits) {
     const key = `${h.home}:${h.slug}`;
     if (!groups.has(key)) groups.set(key, { home: h.home, slug: h.slug, hits: [] });
@@ -62,136 +59,141 @@ function groupHits(hits) {
   return [...groups.values()];
 }
 
+const hitRow = (h, i) => el("a", { class: "gs-hit", href: hitHref(h), tabindex: "-1",
+  role: "option", id: `gs-opt-${i}`, "aria-selected": "false" },
+  el("span", { class: "gs-kind" }, h.kind),
+  markSnippet(h.snippet),
+  el("span", { class: "gs-meta" }, hitMeta(h)));
+
+/** One answer of the search as the dropdown's nodes. */
+function resultNodes({ hits = [], index }) {
+  const nodes = [];
+  let n = 0;
+  for (const g of groupHits(hits)) {
+    nodes.push(el("div", { class: "gs-group" },
+      el("span", { class: `chip ${g.home === "conversation" ? "" : "ok"}` }, g.home),
+      el("b", {}, g.slug)));
+    for (const h of g.hits) nodes.push(hitRow(h, n++));
+  }
+  if (!n) nodes.push(el("div", { class: "gs-empty" }, "no matches"));
+  if (index?.pending > 0) {
+    nodes.push(el("div", { class: "gs-note" },
+      `still indexing — ${index.pending} file(s) pending, results may be incomplete`));
+  }
+  return nodes;
+}
+
+/** The dropdown under `input`, and which of its hits the keyboard is on. */
+function createResults(input) {
+  const node = el("div", { class: "gs-pop", id: "gs-pop", role: "listbox", hidden: true });
+  let active = -1;
+  const rows = () => [...node.querySelectorAll(".gs-hit")];
+
+  function show(nodes) {
+    node.replaceChildren(...nodes);
+    node.hidden = nodes.length === 0;
+    active = -1;
+    input.setAttribute("aria-expanded", String(!node.hidden));
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  return {
+    node, show,
+    /** Move by one hit, wrapping; from none, down is the first and up is the last. */
+    step(by) {
+      const list = rows();
+      if (!list.length) return;
+      active = active < 0 && by < 0 ? list.length - 1 : (active + by + list.length) % list.length;
+      list.forEach((row, i) => {
+        row.classList.toggle("active", i === active);
+        row.setAttribute("aria-selected", String(i === active));
+      });
+      input.setAttribute("aria-activedescendant", list[active].id);
+      list[active].scrollIntoView({ block: "nearest" });
+    },
+    /** Follow the hit the keyboard is on, or the first. */
+    follow() {
+      const list = rows();
+      (list[active] || list[0])?.click();
+    },
+  };
+}
+
+/** "/" outside a field, or Ctrl/Cmd-K from anywhere, jumps to the search. */
+function wireShortcut(input) {
+  document.addEventListener("keydown", (e) => {
+    const at = document.activeElement;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName || "") || at?.isContentEditable;
+    const ctrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+    const slash = e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!ctrlK && !slash) return;
+    e.preventDefault();
+    input.focus();
+    input.select();
+  });
+}
+
+/** Fill the header's search slot, once, at boot. */
 export function initSearchBox() {
   const slot = document.getElementById("global-search");
   if (!slot) return;
-  // the resting slot is icon-sized on desktop (the input expands over the nav on focus),
-  // full-row on mobile — the placeholder only has room once focused / on the wide slot
-  const REST_HINT = "search";
-  const FOCUS_HINT = "search runs, decisions, notes…";
   const input = el("input", {
     class: "gs-input", type: "search", autocomplete: "off", spellcheck: "false",
     placeholder: REST_HINT, title: "search everything ( / or Ctrl-K )",
     "aria-label": "search everything", role: "combobox", "aria-autocomplete": "list",
     "aria-expanded": "false", "aria-controls": "gs-pop",
   });
-  const pop = el("div", { class: "gs-pop", id: "gs-pop", role: "listbox", hidden: true });
-  // The key that opens the fastest route in the console was advertised only in a hover tooltip,
-  // so the one control that reaches any run, decision or note in a keystroke read as a box
-  // saying "search". The Decisions page already teaches its shortcuts this way (`.kbd-hint` +
-  // <kbd>, views/decisions/page.js); this is the same <kbd>, parked in the box and out of the way
-  // the moment the box is in use. Hidden with the rest of the keyboard hints below 861px.
+  // the shortcut, shown in the box until the box is in use
   const key = el("kbd", { class: "gs-key", "aria-hidden": "true" }, "/");
+  const results = createResults(input);
   slot.classList.add("gsearch");
-  slot.append(input, key, pop);
+  slot.append(input, key, results.node);
 
-  let seq = 0;          // stale-response guard (no AbortController in api())
+  const reads = newestRead();
   let timer = null;
-  let active = -1;      // index into the flat hit-row list for keyboard driving
 
-  const rows = () => [...pop.querySelectorAll(".gs-hit")];
-
+  /** Close the dropdown and drop the search still pending or out, which would open it again. */
   function close() {
-    pop.hidden = true;
-    pop.replaceChildren();
-    active = -1;
-    input.setAttribute("aria-expanded", "false");
-    input.removeAttribute("aria-activedescendant");
+    clearTimeout(timer);
+    reads.begin();
+    results.show([]);
   }
 
-  function setActive(i) {
-    const list = rows();
-    if (!list.length) return;
-    active = (i + list.length) % list.length;
-    list.forEach((r, n) => {
-      r.classList.toggle("active", n === active);
-      r.setAttribute("aria-selected", n === active ? "true" : "false");
-    });
-    input.setAttribute("aria-activedescendant", list[active].id);
-    list[active].scrollIntoView({ block: "nearest" });
-  }
-
-  function render(data) {
-    pop.replaceChildren();
-    const groups = groupHits(data.hits || []);
-    if (!groups.length) {
-      pop.append(el("div", { class: "gs-empty" }, "no matches"));
-    }
-    for (const g of groups) {
-      pop.append(el("div", { class: "gs-group" },
-        el("span", { class: `chip ${g.home === "conversation" ? "" : "ok"}` }, g.home),
-        el("b", {}, g.slug)));
-      for (const h of g.hits) {
-        const row = el("a", { class: "gs-hit", href: hitHref(h), tabindex: "-1",
-          role: "option", id: `gs-opt-${rows().length}`, "aria-selected": "false" },
-          el("span", { class: "gs-kind" }, h.kind),
-          markSnippet(h.snippet),
-          el("span", { class: "gs-meta" }, hitMeta(h)));
-        row.addEventListener("click", () => close());
-        pop.append(row);
-      }
-    }
-    if (data.index && data.index.pending > 0) {
-      pop.append(el("div", { class: "gs-note" },
-        `still indexing — ${data.index.pending} file(s) pending, results may be incomplete`));
-    }
-    pop.hidden = false;
-    input.setAttribute("aria-expanded", "true");
-    active = -1;
-    input.removeAttribute("aria-activedescendant");
-  }
-
-  async function run() {
+  async function search() {
     const q = input.value.trim();
     if (q.length < MIN_CHARS) { close(); return; }
-    const my = ++seq;
+    const isNewest = reads.begin();
+    let nodes;
     try {
-      const data = await api(`/api/search?q=${encodeURIComponent(q)}&limit=${LIMIT}`);
-      if (my !== seq || input.value.trim() !== q) return;   // superseded while in flight
-      render(data);
+      nodes = resultNodes(await api(`/api/search?q=${encodeURIComponent(q)}&limit=${LIMIT}`));
     } catch (err) {
-      if (my !== seq) return;
-      pop.replaceChildren(el("div", { class: "gs-empty" }, err.message));
-      pop.hidden = false;
-      input.setAttribute("aria-expanded", "true");
+      nodes = [el("div", { class: "gs-empty" }, err.message)];
     }
+    // an answer to what the box no longer says waits for the search that follows the typing
+    if (isNewest() && input.value.trim() === q) results.show(nodes);
   }
 
   input.addEventListener("input", () => {
     clearTimeout(timer);
-    timer = setTimeout(run, DEBOUNCE_MS);
+    timer = setTimeout(search, DEBOUNCE_MS);
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { close(); input.blur(); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); setActive(active + 1); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active - 1); }
-    else if (e.key === "Enter") {
-      const list = rows();
-      const target = list[active] || list[0];
-      if (target) { target.click(); location.hash = target.getAttribute("href"); }
-    }
+    else if (e.key === "ArrowDown") { e.preventDefault(); results.step(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); results.step(-1); }
+    else if (e.key === "Enter") results.follow();
   });
   input.addEventListener("focus", () => {
     input.placeholder = FOCUS_HINT;
     key.hidden = true;
-    if (input.value.trim().length >= MIN_CHARS) run();
+    if (input.value.trim().length >= MIN_CHARS) search();
   });
   input.addEventListener("blur", () => {
     input.placeholder = REST_HINT;
     key.hidden = false;
   });
-
-  // "/" (outside inputs) or Ctrl/Cmd-K from anywhere jumps to search.
-  document.addEventListener("keydown", (e) => {
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")
-      || document.activeElement?.isContentEditable;
-    const ctrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
-    if (ctrlK || (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
-      e.preventDefault();
-      input.focus();
-      input.select();
-    }
-  });
+  results.node.addEventListener("click", (e) => { if (e.target.closest(".gs-hit")) close(); });
   document.addEventListener("click", (e) => { if (!slot.contains(e.target)) close(); });
   window.addEventListener("hashchange", close);
+  wireShortcut(input);
 }

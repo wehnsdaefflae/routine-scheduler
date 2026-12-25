@@ -52,7 +52,8 @@ def test_publishing_a_screen_reveals_the_nav_link_and_the_preview(ui, ui_page):
     expect(dock).to_be_visible()
     # read-only twice over: noVNC's own switch, and a stylesheet that swallows the click
     src = ui_page.evaluate(
-        "async () => (await import('/static/views/screens/browser.js')).frameSrc({ viewOnly: true })")
+        "async () => (await import('/static/components/screens/relay.js'))"
+        ".screenSrc('browser-view', { viewOnly: true })")
     assert "view_only=1" in src, src
     inert = ui_page.evaluate(
         """() => { const f = document.createElement('iframe');
@@ -84,7 +85,8 @@ def test_both_surfaces_load_through_the_console_not_the_raw_upstream(ui, ui_page
     # fixture's upstream is an address with nothing on it), so the rail's URL is asserted on the
     # builder both surfaces share — which is the single copy this test exists to protect.
     dock_src = ui_page.evaluate(
-        "async () => (await import('/static/views/screens/browser.js')).frameSrc({ viewOnly: true })")
+        "async () => (await import('/static/components/screens/relay.js'))"
+        ".screenSrc('browser-view', { viewOnly: true })")
     assert dock_src.startswith("/browser-view/"), dock_src
     assert "198.51.100.9" not in dock_src            # never the raw upstream
     assert "path=browser-view%2Fwebsockify" in dock_src.replace("%2f", "%2F")

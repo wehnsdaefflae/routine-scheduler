@@ -93,12 +93,15 @@ class _Gap:
         self.last_cold = max(self.last_cold, other.last_cold)
 
     def row(self) -> dict:
-        """The served row: every count, plus the premium per cold fire and the share of a warm
+        """The served row: every count; the premium per cold fire over the `priced_cold` ones it
+        was read from, since a fire with no price adds nothing to it; and the share of a warm
         first turn's cache traffic that was read (None with no warm fire to read it from).
         """
+        priced = self.cold - self.unpriced
         warm_total = self.warm_read_tokens + self.warm_write_tokens
         return {**asdict(self),
-                "per_cold_fire": round(self.premium_usd / self.cold, 6) if self.cold else 0.0,
+                "priced_cold": priced,
+                "per_cold_fire": round(self.premium_usd / priced, 6) if priced else 0.0,
                 "warm_read_share": (round(self.warm_read_tokens / warm_total, 4)
                                     if warm_total else None)}
 

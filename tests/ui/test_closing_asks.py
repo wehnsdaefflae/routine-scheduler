@@ -6,6 +6,8 @@ import json
 
 from playwright.sync_api import expect
 
+from .helpers import visible_toast
+
 
 def _finished_run_with(ui, slug: str, ts: str, payload_extra: dict):
     run_dir = ui.seed_run(slug, ts, "finished", summary="done")
@@ -200,3 +202,25 @@ def test_an_ask_still_open_keeps_its_answer_box_after_the_pass(ui, ui_page):
     expect(ask.get_by_role("button", name="left")).to_have_count(1)
     expect(ask.locator(".answer-input")).to_have_count(1)
     expect(ask.get_by_role("button", name="revise", exact=True)).to_have_count(0)
+
+
+def test_a_revision_the_server_refuses_is_said_and_keeps_the_editor(ui, ui_page):
+    """A failed save must not look like nothing happened: the reason is said, and the words typed
+    stay in an editor whose buttons work again."""
+    qid = "q-20261101-156000-1"
+    ui.seed_question("uir", qid, "which shape?", options=["left"])
+    _finished_run_with(ui, "uir", "20261101-156000", {"closing_asks": [
+        {"qid": qid, "question": "which shape?", "options": ["left"]}]})
+    ui_page.route(f"**/api/questions/{qid}/revise", lambda route: route.fulfill(
+        status=500, content_type="application/json",
+        body=json.dumps({"detail": "the disk is full"})))
+    ui_page.goto(f"{ui.url}/#/run/uir:20261101-156000")
+    ask = ui_page.locator(f'.closing-ask[data-qid="{qid}"]')
+    ask.get_by_role("button", name="left").click()
+    ask.get_by_role("button", name="revise", exact=True).click()
+    ask.locator(".answer-input").fill("left, then right")
+    ask.get_by_role("button", name="save revision", exact=True).click()
+
+    expect(visible_toast(ui_page)).to_contain_text("the disk is full")
+    expect(ask.locator(".answer-input")).to_have_value("left, then right")
+    expect(ask.get_by_role("button", name="save revision", exact=True)).to_be_enabled()

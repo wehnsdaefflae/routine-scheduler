@@ -23,12 +23,11 @@ from .role_models import role_models_view
 
 router = APIRouter()
 
-#: Fields a save that leaves them unset keeps: the console's forms have no control for some, and
-#: send others only when they are filled in.
-KEPT_WHEN_UNSET = ("temperature", "extra_body", "max_tokens", "key_env_file", "tool_choice",
-                   "gateway")
+#: Fields a save that leaves them unset keeps: the console's editor has no control for them, or
+#: (`extra_body`) clears them by sending an empty mapping.
+KEPT_WHEN_UNSET = ("extra_body", "tool_choice", "gateway")
 #: Fields a save keeps only when it does not send them: sent blank, they are cleared.
-KEPT_WHEN_ABSENT = ("base_url", "key_var")
+KEPT_WHEN_ABSENT = ("base_url", "key_var", "key_env_file", "temperature", "max_tokens")
 
 
 def _endpoint_view(name: str, ep: EndpointConfig) -> dict:

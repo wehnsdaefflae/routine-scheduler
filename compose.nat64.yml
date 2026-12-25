@@ -11,20 +11,15 @@
 # Compose's default, dropping the override's memory ceilings with it.
 #
 # What it does: points the two containers that reach arbitrary destinations at public DNS64
-# resolvers. A DNS64 resolver answers an IPv4-only name with a synthetic IPv6 address whose
-# gateway translates; a DUAL-STACK name comes back with its real address, so this changes
-# nothing for the traffic that already works. Measured 2026-09-27 from this network:
-# openrouter.ai and api.anthropic.com resolve real and go direct, github.com is synthesized and
-# answers HTTP 200 with a valid certificate in 0.39s. TLS is end to end, so the gateway carries
-# bytes it cannot read.
+# resolvers. A DNS64 resolver answers an IPv4-only name with a synthetic IPv6 address whose gateway
+# translates, and a dual-stack name with its real address, so traffic that already works is
+# unchanged. TLS is end to end: the gateway carries bytes it cannot read.
 #
-# TURN IT OFF WHEN IPv4 RETURNS. It is not harmful, but with it on an IPv4-only host keeps going
-# through a volunteer's gateway instead of straight out your own line: slower, and someone else
-# sees the destination.
+# TURN IT OFF WHEN IPv4 RETURNS. While it is on, IPv4-only hosts are reached through a volunteer's
+# gateway instead of your own line: slower, and someone else sees the destination.
 #
-# The model gateway is deliberately absent: it is another repo's stack (docs/model-gateway.md),
-# and Anthropic is dual-stack, so model traffic never needs translation and should not touch a
-# third party.
+# The model gateway is deliberately absent: it is another repo's stack (docs/model-gateway.md), and
+# its providers are dual-stack, so model traffic needs no translation.
 services:
   rsched:
     dns:

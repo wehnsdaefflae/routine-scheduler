@@ -288,6 +288,28 @@ def test_message_admin_token_drops_marker_only_when_valid(client, monkeypatch):
     assert (run_dir / ADMIN_MARKER).exists()
 
 
+def test_a_wake_that_raises_takes_the_admin_marker_back(client, monkeypatch):
+    """A marker the failed wake left would hand the next, tokenless reply the full toolset."""
+    from rsched.permissions.admin import ADMIN_HEADER, ADMIN_MARKER, ADMIN_TOKEN_ENV
+    monkeypatch.setenv(ADMIN_TOKEN_ENV, "s3cret-admin-token")
+    c, server = client
+    slug = c.post("/api/conversations", data={"text": "Plan the week"}).json()["slug"]
+    ts = c.get(f"/api/conversations/{slug}").json()["run_id"].split(":")[1]
+    run_dir = server.conversations_home / slug / "runs" / ts
+    atomic_write_json(run_dir / "status.json",
+                      {"run_id": f"{slug}:{ts}", "state": "finished", "turn": 3})
+
+    async def raises(cfg, ts=None, *, reason=""):
+        assert (run_dir / ADMIN_MARKER).exists()
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(c.app.state.runner, "resume_terminal", raises)
+    with pytest.raises(OSError, match="no space"):
+        c.post(f"/api/conversations/{slug}/message", data={"text": "go on"},
+               headers={ADMIN_HEADER: "s3cret-admin-token"})
+    assert not (run_dir / ADMIN_MARKER).exists()
+
+
 def test_create_conversation_admin_token_drops_marker_only_when_valid(client, monkeypatch):
     """D66: the NEW-conversation composer's Admin toggle sends x-admin-token ON CREATE.
     Reply #1 fires on create, so a VALID token must drop the one-shot admin marker on the

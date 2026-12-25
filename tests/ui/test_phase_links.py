@@ -9,7 +9,7 @@ import re
 
 from playwright.sync_api import expect
 
-from .helpers import open_rail
+from .helpers import open_rail, until
 
 SLUG = "uir"
 FLASH = re.compile(r"\bref-flash\b")   # static/lib/landing.js lights what a journey landed on
@@ -130,3 +130,22 @@ def test_a_turn_deep_link_lands_on_load(ui, ui_page):
     ui_page.goto(f"{ui.url}/#/run/{SLUG}:{ts}?turn=2")
 
     expect(ui_page.locator('.turn[data-turn="2"]')).to_have_class(FLASH)
+
+
+def test_the_phase_a_run_reports_outlives_a_later_graph(ui, ui_page):
+    """The graph route names the phase of the routine's LATEST run. Landing after the opened run's
+    own state, it must not light that phase in place of the one this run ended in."""
+    ts = "20260715-154000"
+    _seed(ui, ts, phase="gather", events=[_action(1, "gather", "only phase")])
+    held = []
+    ui_page.route("**/phasegraph", held.append)
+
+    ui_page.set_viewport_size({"width": 1425, "height": 900})
+    ui_page.goto(f"{ui.url}/#/run/{SLUG}:{ts}")
+    open_rail(ui_page, "phases")
+    expect(ui_page.locator(".pg-node.current")).to_contain_text("gather")   # from the run's state
+    until(lambda: held, what="the graph to be asked for", page=ui_page)
+    held[0].fulfill(json={"phases": [{"name": "gather", "desc": ""}, {"name": "act", "desc": ""}],
+                          "current": "act"})
+    expect(ui_page.locator(".pg-node", has_text="act")).to_be_visible()
+    expect(ui_page.locator(".pg-node.current .pg-name")).to_have_text("gather")

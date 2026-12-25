@@ -914,7 +914,7 @@ by a test, by the engine, or by a past incident.
   of those (`action:write_recipe` "on", `schedule:goal` "retired"), because the only undo for a
   deliberate act reads as a defect report on a routine that is fine.
   **A NEW kind is FOUR registrations** — its words (`REMEDIES` in `setup/remedies.py`), the
-  client `FIX` map (`static/views/routine/surface-view.js`, imported by the setup-check strip), the
+  client `FIX` map (`static/views/routine/remedies.js`, imported by the setup-check strip), the
   section anchor it lands on, and its `CASES` row — listed in `docs/rules-permissions.md`. Three
   are bound by equalities so the vocabulary cannot grow at one end alone: emitted kinds ↔
   `REMEDIES` over the five emitter modules' ASTs (`_EMITTERS` in `tests/test_surface.py` — a
@@ -1245,7 +1245,7 @@ by a test, by the engine, or by a past incident.
   the field), exactly as the unproven band refuses to re-open the pre-proof history. A band
   needs an exit or it is noise, and several qualifying rows are deliberate refusals he wrote in
   prose — so the dismissal is a RECORDED ACT with its own control
-  (`static/views/decisions/lifecycle.js`), never an inference from the answer text, for the
+  (`static/views/decisions/answer-fate.js`), never an inference from the answer text, for the
   same reason the applied signal is the control's to declare. It writes no config, touches no
   answer text, re-opens nothing, corrects both copies as the apply route does, and is projected
   with the settled receipt (`decisions/window.SETTLED_FIELDS`) — cut there, a cleared band
@@ -1317,7 +1317,7 @@ by a test, by the engine, or by a past incident.
   link (`static/views/decisions/refs.js` `supersedeNotes`). A named qid that is not an
   open record, parks a live run, or already has an answer queued refuses the whole ask.
 - **An OPEN decision card renders its whole question; a SETTLED one folds to its first line**
-  (`static/views/decisions/question-body.js`, `static/styles/decisions.css`). The open card once carried a
+  (`static/views/decisions/card-parts.js`, `static/styles/decisions.css`). The open card once carried a
   twelve-line clamp with a `read all` toggle (R3811), on the premise that a title and a first
   claim are enough to decide whether to read on. The operator's own traces refuted it: `read
   all` was the page's most-clicked control and half of its clicks came straight after another,
@@ -1378,7 +1378,8 @@ by a test, by the engine, or by a past incident.
   and skip a torn or non-object row without hiding the rest. The engine's own transcript writer
   and the gate kit (a standalone script that cannot import the package) keep their own.
 - **A BLOB URL carries the console's ORIGIN, so a new tab opens only through
-  `components/files/blob-tab.js`** (`newTabHref`). This is the rule behind 0.371.0's token-theft fix: a
+  `components/files/blob-tab.js`** (`newTabHref` decides where; `openTab` opens a file already
+  fetched; `openFile` fetches, opens or saves one, and says a refusal beside the control). This is the rule behind 0.371.0's token-theft fix: a
   `blob:` document inherits the page's origin, so an attachment opened as a page of its own runs
   AS the console — an SVG's script read the operator token out of local storage. `newTabHref` is
   the one decision point: a passive type opens as itself, anything that can carry script opens
@@ -1399,14 +1400,14 @@ by a test, by the engine, or by a past incident.
   undefined-on-failure return would erase) and `skew-banner.js` deliberately leaves its button dead
   on success. Convert an old site only while you are in that file for another reason; the four
   that qualified were `decisions/lifecycle.js`, `swap-card.js` (since deleted with the replacement
-  candidate), `unowned-card.js` and `conversations/page.js` — and that last one is shrink-only, so a conversion there must tighten its
-  ratchet ceiling in the same change. The design system is `base.css` ("watchfloor"): colour is STATE, and the palette turns
-  on one distinction — SIGNAL (cyan) is the machine working and is the interactive colour, SUMMONS
-  (coral) is what waits on a PERSON, IRIS (violet) is structure. Type says who wrote the words:
-  system-ui for the console's own voice, mono for anything a counter emitted, a reading sans at
-  a longer measure for anything a mind wrote (NO serif type anywhere in the console — operator,
-  2026-10-12; `tests/test_stylesheet_tokens.py` pins it at both copies of the type tokens). Dark is the default with a real three-state theme; every token is defined
-  for both. `views.css` builds only on those tokens and adds no colour of its own.
+  candidate), `unowned-card.js` and `conversations/composer.js` (its stop button).
+  The design system is `static/styles/base.css`: colour is STATE. LIVE (teal) is running now, SUMMONS
+  (coral) is what waits on a PERSON, ERR (red) failed and WARN (amber) is the one muted caution;
+  `--signal` (interactive) and `--iris` (structure) are inks. Type is one self-hosted family,
+  Atkinson Hyperlegible, with its Mono for code, paths and ids, and NO serif anywhere
+  (`tests/test_stylesheet_tokens.py` pins it at both copies of the type tokens). Dark is the default
+  with a real three-state theme; every token is defined for both. The other sheets build only on
+  those tokens and add no colour of their own.
   Two machine checks hold the palette, on its INPUTS and on its OUTPUT:
   `tests/test_stylesheet_tokens.py` (every colour a token, every token defined for both themes)
   and `tests/test_static_class_contract.py` (every class a `static/**/*.js` module mounts is
@@ -1419,7 +1420,7 @@ by a test, by the engine, or by a past incident.
   that file's allowlist, which is for classes carrying no meaning at all.
   The console keeps PRODUCTION apart from DEVELOPMENT (operator, 2026-10-08): the rail's Work and
   Fleet groups are the routines doing their jobs, its **Develop** group (Changes, Stats, Library —
-  one iris band, `.nav-zone.dev` in base.css) is how the system is changing and whether that
+  behind one hairline rule, `.nav-zone.dev` in base.css) is how the system is changing and whether that
   helped. Development information about one routine (its measured changes, model fit, Recipe
   health) lives at `#/changes/<slug>`; the production routine page carries ONE line pointing
   there (`views/routine/dev-line.js`) and nothing else of it — a new development reading joins the
@@ -1479,6 +1480,14 @@ field the running build does not know is a 422 naming it rather than work the op
 A bump MUST land with a matching `## [x.y.z]` CHANGELOG.md header in the same commit —
 `tests/test_policy.py` (also a pre-commit hook) fails on a mismatch.
 
+**CHANGELOG conventions the merge holds a candidate to** (`deploy/merge-to-main.py`,
+docs/testing.md): a candidate is exactly ONE release — one new `## [x.y.z] — YYYY-MM-DD` header
+on top, every header below it untouched, and `__version__` declared once. The number a writer
+picks is a placeholder: the merge writes the next minor above main's newest header, and the
+landing date, into both. A MAJOR is the one number a writer chooses: a candidate whose header
+and `__version__` both say `N+1.0.0` while main's newest is `N.y.z` keeps it, any other major
+is refused, and the release after it is `N+1.1.0`.
+
 ## Deploy
 
 Docker (`docker compose up -d` — a disposable engine-only image; source, config, `~/.credentials`,
@@ -1499,7 +1508,9 @@ on the docker host's bridge address (`docs/model-gateway.md`). That inventory ha
 consumers: `bundle.sh` writes the one-shot migration tarball (DOCKER.md's flow ends by
 decommissioning the source, which is why a frozen snapshot is fine there) and `backup.sh` keeps
 DATED SNAPSHOTS of the same homes (nightly via the `rsched-backup` user timer, which nothing here
-installs, deliberately — the backup root is host-specific): `<root>/snapshots/<YYYY-MM-DD>`,
+installs, deliberately — the backup root is host-specific; the script is the entry point and the
+local tier, and `deploy/backup/` holds the attempt log, the trimming, the snapshot bookkeeping and
+the off-box tier): `<root>/snapshots/<YYYY-MM-DD>`,
 rsync `--link-dest` so a file unchanged since the newest earlier snapshot is a hard link into it,
 built under a temporary name that takes the date only once every home copied, and pruned — after
 a successful run only — to the 14 newest plus the newest of each of 8 older ISO weeks. A single

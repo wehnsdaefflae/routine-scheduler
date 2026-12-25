@@ -1,10 +1,7 @@
-// Decision references: a card's own qid, and every `q-…` a decision's text names.
-//
-// A run that corrects another routine's card can only name it by qid ("please decline
-// q-20261218-020004-37"), so the qid is shown on every card, and a qid in a question's text
-// becomes a link that reads as the card it names — routine and first line — and lands on it
-// (#/questions?focus=<qid>, scrolled and flashed). A qid the page does not hold stays text,
-// with a tooltip saying so, never a dead link.
+// Decision references. A card can only be named by its qid, so every card shows its own, and a qid
+// in a question's text becomes a link that reads as the card it names — routine and first line —
+// and lands on it (#/questions?focus=<qid>). A qid the page does not hold stays text with a tooltip
+// saying so, never a dead link.
 
 import { flash, openFolds } from "/static/lib/landing.js";
 import { summaryLine } from "/static/lib/md.js";
