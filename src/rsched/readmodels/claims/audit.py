@@ -137,7 +137,7 @@ def _rejection_detail(key: str, value: object) -> str:
 
 @dataclass(frozen=True)
 class _Prose:
-    turn: int
+    call: Invocation                # the action this prose rode on
     field: str
     text: str
 
@@ -163,7 +163,7 @@ def _records(run_dir: Path) -> tuple[list[_Prose], list[Invocation], list[dict]]
             call = Invocation(turn, kind, str(payload.get("name") or ""), payload.get("args"))
             invocations.append(call)
             open_calls[turn, kind] = call
-            prose.extend(_Prose(turn, field, str(payload[field]))
+            prose.extend(_Prose(call, field, str(payload[field]))
                          for field in PROSE_FIELDS if payload.get(field))
         elif ev.get("type") == "observation":
             if (observed := open_calls.pop((turn, kind), None)) is not None:
@@ -179,7 +179,7 @@ def _records(run_dir: Path) -> tuple[list[_Prose], list[Invocation], list[dict]]
 
 
 def _judge(channel: Channel, call: Invocation | None) -> tuple[str, str]:
-    """(verdict, reason) for a claim resting on `call`, the newest attempt not already spent."""
+    """(verdict, reason) for a claim resting on `call`, None when no attempt is left for it."""
     refused = ""
     if call is None:
         shortfall = ("no invocation of this channel is recorded at or before this turn that is "
@@ -207,6 +207,19 @@ def _judge(channel: Channel, call: Invocation | None) -> tuple[str, str]:
                          f"settles nothing either way")
 
 
+def _attempt(channel: Channel, claimed: Invocation,
+             unspent: list[Invocation]) -> Invocation | None:
+    """The attempt a claim rests on: the call it rode on when that is one, else the newest at or
+    before its turn. A chain runs several calls in one turn, so the newest alone would judge a
+    claim by a later call it says nothing about.
+    """
+    attempts = [call for call in unspent
+                if call.turn <= claimed.turn and channel.evidenced_by(call)]
+    if any(call is claimed for call in attempts):
+        return claimed
+    return attempts[-1] if attempts else None
+
+
 def _claim_rows(prose: list[_Prose], invocations: list[Invocation]) -> list[dict]:
     """One row per claiming sentence and channel. A recorded pair supports ONE claim, or every
     repetition of a claim would read as separately proven.
@@ -219,16 +232,13 @@ def _claim_rows(prose: list[_Prose], invocations: list[Invocation]) -> list[dict
                 hit = channel.claim.search(sentence)
                 if hit is None or _NEGATED.search(sentence[:hit.start()]):
                     continue
-                at = next((i for i in reversed(range(len(unspent)))
-                           if unspent[i].turn <= item.turn
-                           and channel.evidenced_by(unspent[i])), None)
-                call = unspent[at] if at is not None else None
+                call = _attempt(channel, item.call, unspent)
                 verdict, reason = _judge(channel, call)
                 evidence: dict = {}
-                if at is not None and call is not None and verdict == "supported":
+                if call is not None and verdict == "supported":
                     evidence = {"turn": call.turn, "kind": call.kind, "name": call.name}
-                    del unspent[at]
-                rows.append({"turn": item.turn, "field": item.field, "channel": name,
+                    unspent = [other for other in unspent if other is not call]
+                rows.append({"turn": item.call.turn, "field": item.field, "channel": name,
                              "verdict": verdict, "reason": reason,
                              "quote": _clip(sentence, QUOTE_CHARS), "evidence": evidence})
     return rows

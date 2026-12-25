@@ -220,15 +220,28 @@ def test_a_delivered_send_supports_the_claim_and_its_arguments_are_not_served(tm
 
 def test_calls_that_share_a_turn_are_each_judged_by_their_own_outcome(tmp_path):
     """A chain runs several actions of one kind inside one turn, each followed by its own
-    observation, so a failed second write must not borrow the first one's success."""
+    observation: a failed second write must not borrow the first one's success, and the claim
+    riding on the first must not be judged by the second one's failure."""
     run = write_run(tmp_path, [
         action(1, "Wrote the digest to the artifact file.", kind="write_file", path="a.md"),
         observation(1, kind="write_file", path="a.md", bytes=12),
-        action(1, "Moving on.", kind="write_file", path="b.md"),
+        action(1, "Wrote the summary to its file.", kind="write_file", path="b.md"),
         observation(1, kind="write_file", path="b.md", error="read-only path"),
     ])
-    [row] = audit.audit(run)["claims"]
-    assert row["verdict"] == "unsupported" and "is a failure" in row["reason"], row
+    first, second = audit.audit(run)["claims"]
+    assert first["verdict"] == "supported", first
+    assert second["verdict"] == "unsupported" and "is a failure" in second["reason"], second
+
+
+def test_a_claim_ahead_of_the_chained_call_that_makes_it_true_is_supported(tmp_path):
+    """A reply's prose rides its first action, whatever later element does the work."""
+    run = write_run(tmp_path, [
+        action(1, "Wrote the digest to the artifact file.", kind="read_file", path="a.md"),
+        observation(1, kind="read_file", path="a.md", lines=3),
+        action(1, "", kind="write_file", path="a.md"),
+        observation(1, kind="write_file", path="a.md", bytes=12),
+    ])
+    assert [r["verdict"] for r in audit.audit(run)["claims"]] == ["supported"]
 
 
 def test_a_corrected_retry_in_the_same_turn_is_not_judged_by_the_refused_call(tmp_path):

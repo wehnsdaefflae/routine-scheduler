@@ -1187,11 +1187,13 @@ the prose claims one of three verdicts:
 
 - **supported** — a recorded invocation of that channel at or before the claiming turn TOGETHER
   with its recorded, non-failing outcome. Both halves are required: an invocation whose
-  observation never arrived evidences an attempt, not an effect. One recorded pair supports ONE
-  claim, so prose asserting several effects over a single call does not read as several proofs.
+  observation never arrived evidences an attempt, not an effect. A claim rests on the call its
+  prose rode on when that is one of the channel's, else on the newest such call. One recorded
+  pair supports ONE claim, so prose asserting several effects over a single call does not read as
+  several proofs.
 - **unsupported** — no such pair, AND the claim's channel is one the engine dispatches in full
   (file, report and question effects), so these records are the whole story for it. Or the
-  newest recorded SEND the claim rests on was refused by its transport — a fact these records
+  recorded SEND the claim rests on was refused by its transport — a fact these records
   hold in any channel, and the reason names that refusal, never a coverage it does not have.
 - **uncovered** — the claim names a channel an effect can also take where this log never
   reaches: a message, an image, a search, and no recorded attempt settles it. Nothing is
