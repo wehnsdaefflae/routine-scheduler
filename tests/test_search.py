@@ -216,13 +216,26 @@ def test_a_lock_met_while_opening_the_writer_is_raised_and_the_index_kept(index,
     size = index.path.stat().st_size
 
     def locked(_path):
-        raise sqlite3.OperationalError("database is locked")
+        exc = sqlite3.OperationalError("database is locked")
+        exc.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        raise exc
 
     with monkeypatch.context() as patched:
         patched.setattr(schema, "_open", locked)
         with pytest.raises(sqlite3.OperationalError, match="locked"):
             index.refresh()
     assert index.path.stat().st_size == size
+    assert index.search("zeppelin")
+
+
+def test_damage_sqlite_reports_as_an_operational_error_is_rebuilt(index):
+    """An unsupported schema format raises the class a lock raises; taken for one, it would
+    answer every search with "busy" until somebody deleted the file."""
+    index.close()
+    raw = bytearray(index.path.read_bytes())
+    raw[47] = 255                                   # the header's schema format number
+    index.path.write_bytes(raw)
+    index.refresh()
     assert index.search("zeppelin")
 
 

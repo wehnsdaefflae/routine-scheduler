@@ -2786,7 +2786,7 @@ a candidate evaluated by id. On this instance the first measured answer was ZERO
   viewer builds an `<embed>` or `<object>`, and a PDF renders in an `<iframe>`. `frame-ancestors
   'self'` costs nothing either: every frame the console builds is this origin or a blob of it,
   which is exactly why the noVNC screens are RELAYED through `web/screens/screen_proxy.py`.
-- **Search** (`rsched/search/`, `web/fleet/api_search.py`, the console's
+- **Search** (`rsched/readmodels/search/`, `web/fleet/api_search.py`, the console's
   `components/searchbox.js`, focused by `/` or Ctrl-K): SQLite FTS5 over both homes' PROSE —
   transcript say/note/finish/questions/answers/user messages (gz + subrun trees included),
   result.md, history/ archives, LEDGER.md and its `.ledger/` archive, `.memory/`, pending decision records, recipe

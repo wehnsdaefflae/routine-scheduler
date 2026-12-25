@@ -56,15 +56,15 @@ END;
 
 def open_writer(path: Path) -> sqlite3.Connection:
     """The writer's connection to a database of the current schema, created or rebuilt empty
-    where the file is absent, of another version or corrupt. A lock is raised, never healed: it
-    is transient, and no reason to throw a good index away.
+    where the file is absent, of another version or unreadable. A lock is raised, never healed:
+    it is transient, and no reason to throw a good index away.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         return _open(path)
-    except sqlite3.OperationalError:
-        raise
     except sqlite3.DatabaseError as exc:
+        if _is_lock(exc):
+            raise
         log.warning("search index unreadable (%s) — rebuilding from disk", exc)
         remove(path)
         return _open(path)
@@ -88,6 +88,14 @@ def remove(path: Path) -> None:
     for suffix in ("", "-wal", "-shm"):
         with contextlib.suppress(OSError):
             Path(f"{path}{suffix}").unlink()
+
+
+def _is_lock(exc: sqlite3.Error) -> bool:
+    """Whether sqlite was merely busy. The class cannot say: some damage (an unsupported file
+    format, an I/O error) raises the same OperationalError a lock does.
+    """
+    code = getattr(exc, "sqlite_errorcode", 0)   # absent on an error the binding raised itself
+    return code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
 def _open(path: Path) -> sqlite3.Connection:
