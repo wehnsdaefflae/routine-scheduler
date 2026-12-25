@@ -200,8 +200,8 @@ def run_prompt_segment(request: Request, run_id: str, name: str, offset: Offset 
     """The TEXT behind one segment of the prompt-distribution bar — what a click on it opens.
 
     Two segments have recorded text and the rest do not, which the payload says rather than
-    implies (`readmodels/promptsegtext`): `history` and `observations` ARE the message list and
-    are replayed from the transcript through the engine's own renderers, while every always-on
+    implies (`readmodels/run_view/segment_text`): `history` and `observations` ARE the message
+    list, replayed from the transcript through the engine's own renderers, while every always-on
     section answers "text not recorded — the prompt is measured, never stored". Re-composing one
     here is not an option at any fidelity: the composing path drains a shared store and writes
     transcript events, so a GET would mutate state on every tap.
@@ -210,12 +210,12 @@ def run_prompt_segment(request: Request, run_id: str, name: str, offset: Offset 
     newest-first and paged, each with the turn the transcript stamped and a token figure that
     sums to the total the bar draws.
     """
-    from rsched.readmodels.run_view import promptsegtext
+    from rsched.readmodels.run_view import segment_text
 
     _, run_dir = _run_dir(request, run_id)
     if i >= 0:
-        return promptsegtext.body(run_dir, name, i)
-    return promptsegtext.page(run_dir, name, offset=offset)
+        return segment_text.body(run_dir, name, i)
+    return segment_text.page(run_dir, name, offset=offset)
 
 
 @router.get("/runs/{run_id}/files")

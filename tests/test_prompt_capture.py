@@ -7,7 +7,7 @@ from pathlib import Path
 
 from rsched.core import memo
 from rsched.engine.prompt import capture
-from rsched.readmodels.run_view import promptsegtext
+from rsched.readmodels.run_view import segment_text
 
 SECTIONS = [("harness", "H" * 2000), ("schema", "S" * 500),
             ("instruction", "do the thing"), ("digest", "state: fresh")]
@@ -43,7 +43,7 @@ def test_an_unwritable_run_dir_never_raises(tmp_path):
 def test_a_run_with_no_capture_reads_as_nothing_recorded(tmp_path):
     """Every run booted before this shipped, and the state the view must label honestly."""
     assert capture.read(tmp_path) == {}
-    page = promptsegtext.page(tmp_path, "harness")
+    page = segment_text.page(tmp_path, "harness")
     assert page["recorded"] is False and "never stored" in page["note"]
 
 
@@ -55,11 +55,11 @@ def test_a_captured_section_is_served_and_labelled_as_this_legs_composed_text(tm
     run_dir.mkdir(parents=True)
     capture.write(run_dir, SECTIONS)
     memo.reset()
-    page = promptsegtext.page(run_dir, "harness")
+    page = segment_text.page(run_dir, "harness")
     assert page["recorded"] is True
     assert "composed section" in page["note"] and "every turn of this leg" in page["note"]
     assert page["total"] == 1 and page["rows"][0]["chars"] == 2000
-    body = promptsegtext.body(run_dir, "harness", 0)
+    body = segment_text.body(run_dir, "harness", 0)
     assert body["text"] == "H" * 2000 and body["recorded"] is True
 
 

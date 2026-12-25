@@ -312,7 +312,7 @@ the limits (single-writer status.json preserved).
   `prompt_segments`, served by `GET /api/runs/<id>` and drawn as the run rail's stacked `prompt`
   bar (`static/components/promptsegbar.js`, lazily added so a run measured before D270 gains no
   caption); the Stats half of the order is not built. **A click on a segment opens its TEXT**
-  (R3341, `readmodels/run_view/promptsegtext.py` behind `GET /api/runs/<id>/prompt-segment`), and the
+  (R3341, `readmodels/run_view/segment_text.py` behind `GET /api/runs/<id>/prompt-segment`), and the
   answer says which of three things it is holding: the two GROWN segments are REPLAYED from the
   transcript through the engine's own renderers, an always-on section is the leg's COMPOSED text
   captured once at boot (`engine/prompt/capture.py`, on the operator's authorization — the prompt

@@ -48,7 +48,7 @@ const GROWN = { history: "what this run said", observations: "what it was handed
  * rather than implying it: `history` and `observations` ARE the message list and are replayed
  * from the transcript through the engine's own renderers, while every always-on section answers
  * "text not recorded — the prompt is measured, never stored". The server decides that, not this
- * module (readmodels/promptsegtext), so the view cannot offer a click it would refuse.
+ * module (readmodels/run_view/segment_text), so the view cannot offer a click it would refuse.
  *
  * Rows first, bodies on demand: `history` and `observations` run to hundreds of thousands of
  * tokens on a long run, and this console is read on a phone. Each row carries the turn the

@@ -1,4 +1,4 @@
-"""The recursive sub-run tree read-model (web/subruntree.py): reconstruct a run's children from the
+"""The recursive child-run tree (readmodels/run_view/subruntree.py): reconstruct a run's children from the
 on-disk sub/ transcripts, with live stats for running nodes and nested grandchildren."""
 
 from rsched.readmodels.run_view.subruntree import build_tree
@@ -42,3 +42,20 @@ def test_build_tree_empty_when_no_children(tmp_path):
     run.mkdir(parents=True)
     Transcript(run / "transcript.jsonl").close()
     assert build_tree(run) == []
+
+
+def test_a_deep_tree_is_shown_to_its_last_level(tmp_path):
+    """`max_child_depth` is the operator's to set, so the view draws whatever was started rather
+    than ending at a depth of its own."""
+    level = tmp_path / "runs" / "T"
+    for n in range(1, 13):
+        level.mkdir(parents=True)
+        t = Transcript(level / "transcript.jsonl")
+        t.event("child_start", {"n": n, "label": f"level {n}", "mode": "sequential"})
+        t.close()
+        level = level / "sub" / str(n)
+
+    depth, nodes = 0, build_tree(tmp_path / "runs" / "T")
+    while nodes:
+        depth, nodes = depth + 1, nodes[0]["children"]
+    assert depth == 12

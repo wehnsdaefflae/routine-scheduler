@@ -205,6 +205,36 @@ def test_a_locked_index_is_never_discarded(server, index, monkeypatch):
     assert index.path.exists()                      # but the cache is NOT thrown away
 
 
+def test_a_lock_met_while_opening_the_writer_is_raised_and_the_index_kept(index, monkeypatch):
+    """sqlite's lock error is a subclass of the error corruption raises, so healing the one at
+    open must not catch the other: a busy moment would cost a full rebuild."""
+    import sqlite3
+
+    from rsched.readmodels.search import schema
+
+    index.close()
+    size = index.path.stat().st_size
+
+    def locked(_path):
+        raise sqlite3.OperationalError("database is locked")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(schema, "_open", locked)
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            index.refresh()
+    assert index.path.stat().st_size == size
+    assert index.search("zeppelin")
+
+
+def test_the_search_box_splits_snippets_on_the_servers_own_sentinels():
+    """The two characters are spelled once per language; a drift would show them raw."""
+    from pathlib import Path
+
+    js = (Path(__file__).parents[1] / "static/components/searchbox.js").read_text("utf-8")
+    for name, mark in (("MARK_START", MARK_START), ("MARK_END", MARK_END)):
+        assert f'const {name} = "\\u{ord(mark):04x}";' in js
+
+
 def test_corruption_the_writer_meets_heals_like_corruption_a_reader_meets(server, index):
     """F356 healed corruption at the QUERY seam only, and `/api/search` refreshes BEFORE it
     queries. `_db()` proves the header readable at open; damage past it surfaced in `refresh()`
